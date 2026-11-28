@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
@@ -120,6 +121,7 @@ import org.siloserver.silo.tv.ui.theme.Spacing
 internal fun TvDiagnosticsSettingsPane(
     state: DiagnosticsUiState,
     serverName: String,
+    listState: LazyListState,
     firstFocusRequester: FocusRequester,
     onSetDestination: (DiagnosticsDestinationKind) -> Unit,
     onSetConsent: (DiagnosticsConsentMode) -> Unit,
@@ -163,6 +165,7 @@ internal fun TvDiagnosticsSettingsPane(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { viewportPx = it.height },
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = Spacing.xxxl),
     ) {

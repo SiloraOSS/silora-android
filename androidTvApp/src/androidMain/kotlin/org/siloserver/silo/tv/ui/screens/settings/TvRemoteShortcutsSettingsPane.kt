@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -20,13 +21,14 @@ import org.siloserver.silo.tv.data.preferences.TvRemoteShortcutsStore
 import org.siloserver.silo.tv.ui.theme.Spacing
 
 @Composable
-internal fun TvRemoteShortcutsSettingsPane(firstFocusRequester: FocusRequester) {
+internal fun TvRemoteShortcutsSettingsPane(listState: LazyListState, firstFocusRequester: FocusRequester) {
     val store: TvRemoteShortcutsStore = koinInject()
     val mappings by store.mappings.collectAsState(initial = store.currentMappings)
     var editingButton by remember { mutableStateOf<TvRemoteButton?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = Spacing.xxxl),
     ) {

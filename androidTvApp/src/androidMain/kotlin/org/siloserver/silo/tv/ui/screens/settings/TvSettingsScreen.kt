@@ -311,7 +311,7 @@ fun TvSettingsScreen(
         selectedCategory = selectedCategory,
         categoryFocusRequesters = categoryFocusRequesters,
         detailFocusRequester = detailFocusRequester,
-        playbackEntryRequest = detailFocusRequest,
+        paneEntryRequest = detailFocusRequest,
         onDetailFocusChanged = { detailHasFocus = it },
         onRailCategoryFocusChanged = { categoryColumnHasFocus = it },
         onCategorySelected = { selectedCategory = it },
@@ -480,7 +480,7 @@ private fun SettingsSplitLayout(
     selectedCategory: TvSettingsCategory,
     categoryFocusRequesters: Map<TvSettingsCategory, FocusRequester>,
     detailFocusRequester: FocusRequester,
-    playbackEntryRequest: Int,
+    paneEntryRequest: Int,
     onDetailFocusChanged: (Boolean) -> Unit,
     // Observed arrival of the entry claim, so the shell handover below only
     // fires when a category actually took focus.
@@ -582,7 +582,7 @@ private fun SettingsSplitLayout(
             homeSectionsViewModel = homeSectionsViewModel,
             selectedCategory = selectedCategory,
             detailFocusRequester = detailFocusRequester,
-            playbackEntryRequest = playbackEntryRequest,
+            paneEntryRequest = paneEntryRequest,
             onDetailFocusChanged = onDetailFocusChanged,
             onShowAudiobooksTabChanged = onShowAudiobooksTabChanged,
             onProfileLaunchBehaviorChanged = onProfileLaunchBehaviorChanged,
@@ -777,7 +777,7 @@ private fun SettingsRailCategoryRow(
                 right = rightFocusRequester ?: FocusRequester.Default
             }
             .onPreviewKeyEvent { event ->
-                if (category == TvSettingsCategory.Playback && event.key == Key.DirectionRight) {
+                if (event.key == Key.DirectionRight) {
                     if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
                         onClick()
                     }
@@ -892,7 +892,7 @@ private fun SettingsDetailPane(
     homeSectionsViewModel: HomeViewModel,
     selectedCategory: TvSettingsCategory,
     detailFocusRequester: FocusRequester,
-    playbackEntryRequest: Int,
+    paneEntryRequest: Int,
     onDetailFocusChanged: (Boolean) -> Unit,
     onShowAudiobooksTabChanged: (Boolean) -> Unit,
     onProfileLaunchBehaviorChanged: (ProfileLaunchBehavior) -> Unit,
@@ -949,6 +949,11 @@ private fun SettingsDetailPane(
     onSubtitleMatchesDeviceChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The first focusable row can scroll out of composition. Recreate the list
+    // state on rail entry so that row is attached before focus is requested.
+    val listState = rememberSaveable(selectedCategory, paneEntryRequest, saver = LazyListState.Saver) {
+        LazyListState()
+    }
     CompositionLocalProvider(LocalSettingsDetailFocusReporter provides onDetailFocusChanged) {
       Column(modifier = modifier.fillMaxSize()) {
         SettingsPaneHeader(selectedCategory)
@@ -957,6 +962,7 @@ private fun SettingsDetailPane(
             TvSettingsCategory.General -> TvGeneralSettingsPane(
                 state = state,
                 homeSectionsViewModel = homeSectionsViewModel,
+                listState = listState,
                 firstFocusRequester = detailFocusRequester,
                 onShowAudiobooksTabChanged = onShowAudiobooksTabChanged,
                 onProfileLaunchBehaviorChanged = onProfileLaunchBehaviorChanged,
@@ -966,8 +972,7 @@ private fun SettingsDetailPane(
             )
             TvSettingsCategory.Playback -> TvPlaybackSettingsPane(
                 state = state,
-                // Resolution is a lazy item. Re-enter at the top so it can take focus.
-                listState = remember(playbackEntryRequest) { LazyListState() },
+                listState = listState,
                 firstFocusRequester = detailFocusRequester,
                 onResolutionSelected = onResolutionSelected,
                 onMaxBitrateSelected = onMaxBitrateSelected,
@@ -998,6 +1003,7 @@ private fun SettingsDetailPane(
             )
             TvSettingsCategory.Subtitles -> TvSubtitleSettingsPane(
                 state = state,
+                listState = listState,
                 firstFocusRequester = detailFocusRequester,
                 onSubtitleModeChanged = onSubtitleModeChanged,
                 onSubtitleLanguageChanged = onSubtitleLanguageChanged,
@@ -1018,11 +1024,12 @@ private fun SettingsDetailPane(
                 onSubtitleDeviceOverrideEnabledChanged = onSubtitleDeviceOverrideEnabledChanged,
             onSubtitleMatchesDeviceChanged = onSubtitleMatchesDeviceChanged,
             )
-            TvSettingsCategory.RemoteShortcuts -> TvRemoteShortcutsSettingsPane(detailFocusRequester)
-            TvSettingsCategory.Updates -> TvUpdatesSettingsPane(detailFocusRequester)
+            TvSettingsCategory.RemoteShortcuts -> TvRemoteShortcutsSettingsPane(listState, detailFocusRequester)
+            TvSettingsCategory.Updates -> TvUpdatesSettingsPane(listState, detailFocusRequester)
             TvSettingsCategory.Diagnostics -> TvDiagnosticsSettingsPane(
                 state = diagnosticsState,
                 serverName = state.serverName,
+                listState = listState,
                 firstFocusRequester = detailFocusRequester,
                 onSetDestination = diagnosticsViewModel::setDestination,
                 onSetConsent = diagnosticsViewModel::setConsent,
@@ -1037,6 +1044,7 @@ private fun SettingsDetailPane(
             )
             TvSettingsCategory.Server -> TvServerSettingsPane(
                 state = state,
+                listState = listState,
                 firstFocusRequester = detailFocusRequester,
                 onManageServers = onManageServers,
             )
@@ -1100,6 +1108,7 @@ internal fun SettingsPaneHeader(icon: ImageVector, title: String, blurb: String)
 private fun TvGeneralSettingsPane(
     state: TvSettingsViewModel.UiState,
     homeSectionsViewModel: HomeViewModel,
+    listState: LazyListState,
     firstFocusRequester: FocusRequester,
     onShowAudiobooksTabChanged: (Boolean) -> Unit,
     onProfileLaunchBehaviorChanged: (ProfileLaunchBehavior) -> Unit,
@@ -1122,6 +1131,7 @@ private fun TvGeneralSettingsPane(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = Spacing.xxxl),
     ) {
@@ -2012,6 +2022,7 @@ private enum class SeekGroupAction { Import, Retry }
 @Composable
 private fun TvSubtitleSettingsPane(
     state: TvSettingsViewModel.UiState,
+    listState: LazyListState,
     firstFocusRequester: FocusRequester,
     onSubtitleModeChanged: (SubtitleMode) -> Unit,
     onSubtitleLanguageChanged: (String) -> Unit,
@@ -2059,6 +2070,7 @@ private fun TvSubtitleSettingsPane(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = Spacing.xxxl),
     ) {
@@ -2423,12 +2435,14 @@ private fun TvSettingsSubtitlePreview(appearance: SubtitleAppearance) {
 @Composable
 private fun TvServerSettingsPane(
     state: TvSettingsViewModel.UiState,
+    listState: LazyListState,
     firstFocusRequester: FocusRequester,
     onManageServers: () -> Unit,
 ) {
     var showPrivacyPolicy by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = Spacing.xxxl),
     ) {
