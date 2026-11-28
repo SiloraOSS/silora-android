@@ -350,7 +350,20 @@ class SiloraUpdates private constructor(private val context: Context) {
                     UpdateStatus.NEEDS_CONFIRMATION
                 else -> UpdateStatus.AVAILABLE
             }
-            _state.update { it.copy(release = latest, checkedAt = now, status = result, detail = null) }
+            _state.update { current ->
+                // A metadata refresh for the same build does not clear its playback deferral.
+                val keepPlaybackWait = result == UpdateStatus.AVAILABLE && latest != null &&
+                    previous.status == UpdateStatus.WAITING_FOR_PLAYBACK &&
+                    previous.release?.versionCode == latest.versionCode &&
+                    previous.settings.automatic && current.settings.automatic &&
+                    current.settings.waitUntilPlaybackStops && !store.isSnoozed(latest.versionCode, now)
+                current.copy(
+                    release = latest,
+                    checkedAt = now,
+                    status = if (keepPlaybackWait) UpdateStatus.WAITING_FOR_PLAYBACK else result,
+                    detail = null,
+                )
+            }
             true
         } catch (error: CancellationException) {
             status(previous.status, previous.detail)
