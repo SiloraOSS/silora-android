@@ -12,6 +12,8 @@ import android.os.Build
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.Process
+import android.os.RemoteException
+import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -24,6 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 
 internal fun installedCode(context: Context): Long = context.packageManager.getPackageInfo(context.packageName, 0).let {
@@ -128,22 +131,10 @@ internal class UpdateInstaller(private val context: Context, private val shizuku
                 connected.await()
             } ?: throw IOException("Shizuku did not connect in time. Start it and try again.")
             if (service.uid !in listOf(0, 2000)) throw IOException("Shizuku did not provide installation privileges.")
-            val caller = currentCoroutineContext()
-            val check = object : IUpdateCommitCheck.Stub() {
-                override fun canCommit(): Boolean = runBlocking {
-                    caller.isActive && canCommit.invoke() && caller.isActive
-                }
-            }
-            caller.ensureActive()
             return ParcelFileDescriptor.open(apk, ParcelFileDescriptor.MODE_READ_ONLY).use {
-                val result = service.install(context.packageName, arrayOf(it), arrayOf("base.apk"), longArrayOf(apk.length()),
-                    callback(attempt, -1).intentSender, check)
-                when (result) {
-                    IShizukuInstaller.INSTALL_BLOCKED -> false
-                    IShizukuInstaller.INSTALL_RESULT_REPORTED,
-                    IShizukuInstaller.INSTALL_COMMIT_OUTCOME_UNKNOWN -> true
-                    IShizukuInstaller.INSTALL_RETRYABLE_WRITE_TIMEOUT -> throw InstallCommandTimeoutException()
-                    else -> error("Shizuku returned an unexpected installation result.")
+                submitShizukuInstall(canCommit) { check ->
+                    service.install(context.packageName, arrayOf(it), arrayOf("base.apk"), longArrayOf(apk.length()),
+                        callback(attempt, -1).intentSender, check)
                 }
             }
         } finally {
@@ -167,5 +158,35 @@ internal class UpdateInstaller(private val context: Context, private val shizuku
 
     companion object {
         const val EXTRA_SESSION = "silora_update_session"
+    }
+}
+
+internal suspend fun submitShizukuInstall(
+    canCommit: suspend () -> Boolean,
+    install: (IUpdateCommitCheck) -> Int,
+): Boolean {
+    val caller = currentCoroutineContext()
+    val commitApproved = AtomicBoolean(false)
+    val check = object : IUpdateCommitCheck.Stub() {
+        override fun canCommit(): Boolean = runBlocking {
+            val approved = caller.isActive && canCommit.invoke() && caller.isActive
+            if (approved) commitApproved.set(true)
+            approved
+        }
+    }
+    caller.ensureActive()
+    val result = try {
+        install(check)
+    } catch (error: RemoteException) {
+        if (!commitApproved.get()) throw error
+        Log.w("SiloraUpdates", "Lost the Shizuku connection after approving submission. Waiting for Android's result.", error)
+        IShizukuInstaller.INSTALL_COMMIT_OUTCOME_UNKNOWN
+    }
+    return when (result) {
+        IShizukuInstaller.INSTALL_BLOCKED -> false
+        IShizukuInstaller.INSTALL_RESULT_REPORTED,
+        IShizukuInstaller.INSTALL_COMMIT_OUTCOME_UNKNOWN -> true
+        IShizukuInstaller.INSTALL_RETRYABLE_WRITE_TIMEOUT -> throw InstallCommandTimeoutException()
+        else -> error("Shizuku returned an unexpected installation result.")
     }
 }
