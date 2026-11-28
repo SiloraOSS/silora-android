@@ -482,7 +482,7 @@ class SiloraUpdates private constructor(private val context: Context) {
         }
     }
 
-    /** Handles a process killed between committing a self-update and receiving its result. */
+    /** Recovers an interrupted self-update or reconciles its result after process replacement. */
     private fun reconcile(expiredAttemptId: String? = null, recoverInterrupted: Boolean = true): Boolean {
         val attempt = store.attempt()
         if (attempt == null) {
@@ -496,15 +496,22 @@ class SiloraUpdates private constructor(private val context: Context) {
             Log.i("SiloraUpdates", "Recovered installed version ${attempt.version}")
             return true
         }
-        if (recoverInterrupted && attempt.id == restoredAttemptId && liveConfirmationId != attempt.id &&
-            (attempt.phase == InstallPhase.AWAITING_CONFIRMATION || attempt.sessionId?.let { !installer.hasSession(it) } == true)
-        ) {
-            if (attempt.phase == InstallPhase.AWAITING_CONFIRMATION) {
-                attempt.sessionId?.let(installer::abandon)
+        if (recoverInterrupted && attempt.id == restoredAttemptId && liveConfirmationId != attempt.id) {
+            val sessionId = attempt.sessionId
+            if (attempt.phase == InstallPhase.INSTALLING && sessionId != null &&
+                installer.abandonUnsubmittedSession(sessionId)
+            ) {
+                finishAttempt()
+                status(UpdateStatus.AVAILABLE)
+                return false
             }
-            finishAttempt(confirmationVersion = if (attempt.background) 0 else attempt.version)
-            status(if (attempt.background) UpdateStatus.AVAILABLE else UpdateStatus.NEEDS_CONFIRMATION)
-            return false
+            val lostConfirmation = attempt.phase == InstallPhase.AWAITING_CONFIRMATION
+            if (lostConfirmation || sessionId != null && !installer.hasSession(sessionId)) {
+                if (lostConfirmation) sessionId?.let(installer::abandon)
+                finishAttempt(confirmationVersion = if (attempt.background) 0 else attempt.version)
+                status(if (attempt.background) UpdateStatus.AVAILABLE else UpdateStatus.NEEDS_CONFIRMATION)
+                return false
+            }
         }
         if (attempt.id == expiredAttemptId || System.currentTimeMillis() - attempt.startedAt >= INSTALL_TIMEOUT_MS) {
             if (attempt.sessionId != null) installer.abandon(attempt.sessionId)

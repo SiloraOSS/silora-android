@@ -10,9 +10,11 @@ fun interface InstallCommandRunner {
 
 data class InstallSource(val name: String, val size: Long, val input: InputStream)
 
+internal enum class ShellInstallResult { BLOCKED, INSTALLED, RETRYABLE_WRITE_TIMEOUT, COMMIT_OUTCOME_UNKNOWN }
+
 /** Uses Android's session commands under Shizuku's shell identity; no shell interpolation. */
-class ShellPackageInstaller(private val commands: InstallCommandRunner) {
-    fun install(sources: List<InstallSource>, packageName: String, userId: Int, canCommit: () -> Boolean): Boolean {
+internal class ShellPackageInstaller(private val commands: InstallCommandRunner) {
+    fun install(sources: List<InstallSource>, packageName: String, userId: Int, canCommit: () -> Boolean): ShellInstallResult {
         require(sources.isNotEmpty() && sources.size <= 128) { "No valid APKs to install" }
         require(sources.all { it.size > 0 && it.name.matches(Regex("[A-Za-z0-9._-]+\\.apk")) }) { "Invalid APK input" }
         require(sources.map { it.name }.distinct().size == sources.size) { "Duplicate APK names" }
@@ -25,17 +27,31 @@ class ShellPackageInstaller(private val commands: InstallCommandRunner) {
         requireSuccess(created)
         val session = Regex("\\[(\\d+)]").find(created)?.groupValues?.get(1)
             ?: throw IOException("Android did not return an install session")
-        var committed = false
+        val abandon = listOf("install-abandon", session)
+        var abandonOnExit = true
         try {
-            sources.forEach { source ->
-                requireSuccess(commands.run(listOf("install-write", "-S", "${source.size}", session, source.name, "-"), source.input))
+            try {
+                sources.forEach { source ->
+                    requireSuccess(commands.run(listOf("install-write", "-S", "${source.size}", session, source.name, "-"), source.input))
+                }
+            } catch (timeout: InstallCommandTimeoutException) {
+                abandonOnExit = false
+                val abandoned = runCatching { requireSuccess(commands.run(abandon, null)) }.isSuccess
+                if (abandoned) return ShellInstallResult.RETRYABLE_WRITE_TIMEOUT
+                throw timeout
             }
-            if (!canCommit()) return false
-            requireSuccess(commands.run(listOf("install-commit", session), null))
-            committed = true
-            return true
+            if (!canCommit()) return ShellInstallResult.BLOCKED
+            val result = try {
+                requireSuccess(commands.run(listOf("install-commit", session), null))
+                ShellInstallResult.INSTALLED
+            } catch (_: InstallCommandTimeoutException) {
+                // Package manager may already be applying the update.
+                ShellInstallResult.COMMIT_OUTCOME_UNKNOWN
+            }
+            abandonOnExit = false
+            return result
         } finally {
-            if (!committed) runCatching { commands.run(listOf("install-abandon", session), null) }
+            if (abandonOnExit) runCatching { commands.run(abandon, null) }
         }
     }
 

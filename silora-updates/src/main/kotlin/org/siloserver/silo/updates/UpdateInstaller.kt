@@ -96,6 +96,15 @@ internal class UpdateInstaller(private val context: Context, private val shizuku
     fun hasSession(sessionId: Int): Boolean =
         context.packageManager.packageInstaller.getSessionInfo(sessionId)?.appPackageName == context.packageName
 
+    fun abandonUnsubmittedSession(sessionId: Int): Boolean {
+        if (Build.VERSION.SDK_INT < 26) return false
+        val installer = context.packageManager.packageInstaller
+        val session = installer.getSessionInfo(sessionId) ?: return false
+        // Android seals the session during commit, before asynchronous validation can finish.
+        if (session.appPackageName != context.packageName || session.isSealed) return false
+        return runCatching { installer.abandonSession(sessionId) }.isSuccess
+    }
+
     suspend fun shizuku(apk: File, attempt: String, canCommit: suspend () -> Boolean): Boolean {
         val status = shizuku.awaitReady()
         if (!status.ready) throw IOException(status.help)
@@ -127,8 +136,15 @@ internal class UpdateInstaller(private val context: Context, private val shizuku
             }
             caller.ensureActive()
             return ParcelFileDescriptor.open(apk, ParcelFileDescriptor.MODE_READ_ONLY).use {
-                service.install(context.packageName, arrayOf(it), arrayOf("base.apk"), longArrayOf(apk.length()),
+                val result = service.install(context.packageName, arrayOf(it), arrayOf("base.apk"), longArrayOf(apk.length()),
                     callback(attempt, -1).intentSender, check)
+                when (result) {
+                    IShizukuInstaller.INSTALL_BLOCKED -> false
+                    IShizukuInstaller.INSTALL_RESULT_REPORTED,
+                    IShizukuInstaller.INSTALL_COMMIT_OUTCOME_UNKNOWN -> true
+                    IShizukuInstaller.INSTALL_RETRYABLE_WRITE_TIMEOUT -> throw InstallCommandTimeoutException()
+                    else -> error("Shizuku returned an unexpected installation result.")
+                }
             }
         } finally {
             withContext(NonCancellable + Dispatchers.Main.immediate) {

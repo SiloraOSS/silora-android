@@ -30,7 +30,7 @@ class ShizukuInstallService : IShizukuInstaller.Stub() {
         sizes: LongArray,
         result: IntentSender,
         commitCheck: IUpdateCommitCheck,
-    ): Boolean {
+    ): Int {
         cleanup.cancel()
         try {
             val status = try {
@@ -42,8 +42,12 @@ class ShizukuInstallService : IShizukuInstaller.Stub() {
                 // Preserve the caller's Android user/profile, including when Shizuku runs as root.
                 val userId = Binder.getCallingUid() / 100_000
                 val installer = ShellPackageInstaller(InstallProcessRunner())
-                if (!installer.install(sources, packageName, userId, commitCheck::canCommit)) return false
-                PackageInstaller.STATUS_SUCCESS
+                when (installer.install(sources, packageName, userId, commitCheck::canCommit)) {
+                    ShellInstallResult.BLOCKED -> return IShizukuInstaller.INSTALL_BLOCKED
+                    ShellInstallResult.INSTALLED -> PackageInstaller.STATUS_SUCCESS
+                    ShellInstallResult.RETRYABLE_WRITE_TIMEOUT -> return IShizukuInstaller.INSTALL_RETRYABLE_WRITE_TIMEOUT
+                    ShellInstallResult.COMMIT_OUTCOME_UNKNOWN -> return IShizukuInstaller.INSTALL_COMMIT_OUTCOME_UNKNOWN
+                }
             } catch (error: Exception) {
                 val message = error.message ?: "Shizuku could not install the update"
                 Log.w("ShizukuInstall", message.take(700))
@@ -62,7 +66,7 @@ class ShizukuInstallService : IShizukuInstaller.Stub() {
             } catch (error: Exception) {
                 throw IllegalStateException("Installation finished but its result could not be recorded. Reopen Silora.", error)
             }
-            return true
+            return IShizukuInstaller.INSTALL_RESULT_REPORTED
         } finally {
             // Also exit if the caller died and cannot unbind this daemon after completion.
             cleanup = stopAfter(10_000)
