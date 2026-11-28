@@ -99,6 +99,15 @@ internal class UpdateInstaller(private val context: Context, private val shizuku
     fun hasSession(sessionId: Int): Boolean =
         context.packageManager.packageInstaller.getSessionInfo(sessionId)?.appPackageName == context.packageName
 
+    fun abandonInactiveSessions(sessionId: Int?): Boolean {
+        val installer = context.packageManager.packageInstaller
+        val sessions = if (sessionId == null) installer.mySessions else listOfNotNull(installer.getSessionInfo(sessionId))
+        val ownSessions = sessions.filter { it.appPackageName == context.packageName }
+        if (ownSessions.any { it.isActive }) return false
+        ownSessions.forEach { abandon(it.sessionId) }
+        return true
+    }
+
     fun abandonUnsubmittedSession(sessionId: Int): Boolean {
         if (Build.VERSION.SDK_INT < 26) return false
         val installer = context.packageManager.packageInstaller

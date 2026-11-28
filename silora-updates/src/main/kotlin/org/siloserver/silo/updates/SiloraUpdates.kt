@@ -483,40 +483,36 @@ class SiloraUpdates private constructor(private val context: Context) {
     }
 
     /** Recovers an interrupted self-update or reconciles its result after process replacement. */
-    private fun reconcile(expiredAttemptId: String? = null, recoverInterrupted: Boolean = true): Boolean {
+    private fun reconcile(expiredAttemptId: String? = null): Boolean {
         val attempt = store.attempt()
         if (attempt == null) {
             if (cleanupNeedsFlush && store.flush()) cleanupNeedsFlush = false
             postPendingInstallNotification()
             return false
         }
-        val installedVersion = installedCode(context)
-        if (installedVersion >= attempt.version) {
-            completeInstall(attempt, installedVersion)
-            Log.i("SiloraUpdates", "Recovered installed version ${attempt.version}")
-            return true
+        if (reconcileInstalled(attempt)) return true
+
+        val restored = attempt.id == restoredAttemptId && liveConfirmationId != attempt.id
+        val sessionId = attempt.sessionId
+        if (restored && attempt.phase == InstallPhase.INSTALLING && sessionId != null &&
+            installer.abandonUnsubmittedSession(sessionId)
+        ) {
+            finishAttempt()
+            status(UpdateStatus.AVAILABLE)
+            return false
         }
-        if (recoverInterrupted && attempt.id == restoredAttemptId && liveConfirmationId != attempt.id) {
-            val sessionId = attempt.sessionId
-            if (attempt.phase == InstallPhase.INSTALLING && sessionId != null &&
-                installer.abandonUnsubmittedSession(sessionId)
-            ) {
-                finishAttempt()
-                status(UpdateStatus.AVAILABLE)
-                return false
-            }
-            val lostConfirmation = attempt.phase == InstallPhase.AWAITING_CONFIRMATION
-            if (lostConfirmation || sessionId != null && !installer.hasSession(sessionId)) {
-                if (lostConfirmation) sessionId?.let(installer::abandon)
-                finishAttempt(confirmationVersion = if (attempt.background) 0 else attempt.version)
-                status(if (attempt.background) UpdateStatus.AVAILABLE else UpdateStatus.NEEDS_CONFIRMATION)
-                return false
-            }
+        val lostConfirmation = restored && attempt.phase == InstallPhase.AWAITING_CONFIRMATION
+        val missingSession = restored && sessionId != null && !installer.hasSession(sessionId)
+        val expired = attempt.id == expiredAttemptId || System.currentTimeMillis() - attempt.startedAt >= INSTALL_TIMEOUT_MS
+        if (!missingSession && (lostConfirmation || expired) && !installer.abandonInactiveSessions(sessionId)) {
+            watchAttempt(attempt, delayMs = ACTIVE_INSTALL_RECHECK_MS, expireOnWake = expired)
+            status(UpdateStatus.INSTALLING)
+            return false
         }
-        if (attempt.id == expiredAttemptId || System.currentTimeMillis() - attempt.startedAt >= INSTALL_TIMEOUT_MS) {
-            if (attempt.sessionId != null) installer.abandon(attempt.sessionId)
-            else context.packageManager.packageInstaller.mySessions
-                .filter { it.appPackageName == context.packageName }.forEach { installer.abandon(it.sessionId) }
+        if (lostConfirmation || missingSession) {
+            finishAttempt(confirmationVersion = if (attempt.background) 0 else attempt.version)
+            status(if (attempt.background) UpdateStatus.AVAILABLE else UpdateStatus.NEEDS_CONFIRMATION)
+        } else if (expired) {
             finishAttempt()
             status(UpdateStatus.ERROR, "The installation did not finish. Choose Install update to try again.")
         } else {
@@ -526,12 +522,27 @@ class SiloraUpdates private constructor(private val context: Context) {
         return false
     }
 
-    private fun watchAttempt(attempt: InstallAttempt) {
+    private fun reconcileInstalled(attempt: InstallAttempt): Boolean {
+        val installedVersion = installedCode(context)
+        if (installedVersion < attempt.version) return false
+        completeInstall(attempt, installedVersion)
+        Log.i("SiloraUpdates", "Recovered installed version ${attempt.version}")
+        return true
+    }
+
+    private fun watchAttempt(
+        attempt: InstallAttempt,
+        delayMs: Long = (INSTALL_TIMEOUT_MS - (System.currentTimeMillis() - attempt.startedAt)).coerceIn(0L, INSTALL_TIMEOUT_MS),
+        expireOnWake: Boolean = true,
+    ) {
         if (recoveryJob?.isActive == true) return
-        val remaining = (INSTALL_TIMEOUT_MS - (System.currentTimeMillis() - attempt.startedAt)).coerceIn(0L, INSTALL_TIMEOUT_MS)
         recoveryJob = scope.launch {
-            delay(remaining)
-            gate.withLock { reconcile(expiredAttemptId = attempt.id) }
+            delay(delayMs)
+            gate.withLock {
+                if (store.attempt()?.id != attempt.id) return@withLock
+                recoveryJob = null
+                reconcile(expiredAttemptId = attempt.id.takeIf { expireOnWake })
+            }
         }
     }
 
@@ -570,7 +581,7 @@ class SiloraUpdates private constructor(private val context: Context) {
     internal suspend fun onInstallResult(intent: Intent, broadcastCode: Int) = gate.withLock {
         val id = intent.data?.lastPathSegment ?: return@withLock
         val attempt = store.attempt()?.takeIf { it.id == id } ?: return@withLock
-        if (reconcile(recoverInterrupted = false) || store.attempt()?.id != id) return@withLock
+        if (reconcileInstalled(attempt)) return@withLock
         val session = intent.getIntExtra(UpdateInstaller.EXTRA_SESSION, -1)
         val result = if (session < 0) broadcastCode
             else intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
@@ -588,6 +599,7 @@ class SiloraUpdates private constructor(private val context: Context) {
                     if (store.saveAttempt(awaiting)) {
                         liveConfirmationId = id
                         _confirmation.value = InstallConfirmation(prompt, session, id)
+                        watchAttempt(awaiting)
                     } else {
                         installer.abandon(session)
                         finishAttempt(confirmationVersion = attempt.version)
@@ -625,6 +637,7 @@ class SiloraUpdates private constructor(private val context: Context) {
 
     companion object {
         private const val STANDALONE_UPDATER_PACKAGE = "org.silora.updater"
+        private const val ACTIVE_INSTALL_RECHECK_MS = 30_000L
         private val INSTALL_TIMEOUT_MS = TimeUnit.MINUTES.toMillis(15)
         private var instance: SiloraUpdates? = null
 
