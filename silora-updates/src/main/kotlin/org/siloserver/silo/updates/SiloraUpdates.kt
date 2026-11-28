@@ -617,8 +617,11 @@ class SiloraUpdates private constructor(private val context: Context) {
     }
 
     private fun UpdateStatus.withPlaybackPreference(settings: UpdateSettings): UpdateStatus =
-        if (this == UpdateStatus.WAITING_FOR_PLAYBACK && !settings.waitUntilPlaybackStops) UpdateStatus.AVAILABLE
-        else this
+        if (this == UpdateStatus.WAITING_FOR_PLAYBACK && (!settings.automatic || !settings.waitUntilPlaybackStops)) {
+            UpdateStatus.AVAILABLE
+        } else {
+            this
+        }
 
     companion object {
         private const val STANDALONE_UPDATER_PACKAGE = "org.silora.updater"
