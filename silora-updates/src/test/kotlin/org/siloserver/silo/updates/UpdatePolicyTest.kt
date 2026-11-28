@@ -125,12 +125,12 @@ class UpdatePolicyTest {
             for (status in SiloraPlaybackStatus.entries) {
                 val playback = SiloraPlaybackReader { status }
                 val expected = if (status == SiloraPlaybackStatus.IDLE) null else UpdateStatus.WAITING_FOR_PLAYBACK
-                assertEquals(expected, playback.automaticInstallBlock(method, { settings }, { true }))
+                assertEquals(expected, playback.automaticInstallBlock(method, { settings }, { true }, isSnoozed = { false }))
             }
 
             val optedOut = settings.copy(waitUntilPlaybackStops = false)
             val playback = SiloraPlaybackReader { error("Playback should not be read after opting out") }
-            assertNull(playback.automaticInstallBlock(method, { optedOut }, { true }))
+            assertNull(playback.automaticInstallBlock(method, { optedOut }, { true }, isSnoozed = { false }))
         }
     }
 
@@ -141,15 +141,15 @@ class UpdatePolicyTest {
 
         assertEquals(
             UpdateStatus.NEEDS_INSTALL_PERMISSION,
-            playback.automaticInstallBlock(InstallMethod.STANDARD, { settings }, { false }),
+            playback.automaticInstallBlock(InstallMethod.STANDARD, { settings }, { false }, isSnoozed = { false }),
         )
         assertEquals(
             UpdateStatus.AVAILABLE,
-            playback.automaticInstallBlock(InstallMethod.STANDARD, { settings.copy(automatic = false) }, { true }),
+            playback.automaticInstallBlock(InstallMethod.STANDARD, { settings.copy(automatic = false) }, { true }, isSnoozed = { false }),
         )
         assertEquals(
             UpdateStatus.AVAILABLE,
-            playback.automaticInstallBlock(InstallMethod.SHIZUKU, { settings }, { true }),
+            playback.automaticInstallBlock(InstallMethod.SHIZUKU, { settings }, { true }, isSnoozed = { false }),
         )
     }
 
@@ -161,7 +161,35 @@ class UpdatePolicyTest {
             SiloraPlaybackStatus.PLAYING
         }
 
-        assertNull(playback.automaticInstallBlock(InstallMethod.STANDARD, { settings }, { true }))
+        assertNull(playback.automaticInstallBlock(InstallMethod.STANDARD, { settings }, { true }, isSnoozed = { false }))
+    }
+
+    @Test
+    fun laterBlocksBothAutomaticInstallersEvenWhenChosenDuringPlaybackCheck() = runBlocking<Unit> {
+        for (method in InstallMethod.entries) {
+            var snoozed = false
+            val settings = UpdateSettings(automatic = true, method = method)
+            val playback = SiloraPlaybackReader {
+                snoozed = true
+                SiloraPlaybackStatus.IDLE
+            }
+
+            assertEquals(
+                UpdateStatus.AVAILABLE,
+                playback.automaticInstallBlock(method, { settings }, { true }, isSnoozed = { snoozed }),
+            )
+        }
+    }
+
+    @Test
+    fun disablingPlaybackProtectionStillHonorsLater() = runBlocking<Unit> {
+        val settings = UpdateSettings(automatic = true, waitUntilPlaybackStops = false)
+        val playback = SiloraPlaybackReader { error("Playback should not be read after opting out") }
+
+        assertEquals(
+            UpdateStatus.AVAILABLE,
+            playback.automaticInstallBlock(InstallMethod.STANDARD, { settings }, { true }, isSnoozed = { true }),
+        )
     }
 
     @Test

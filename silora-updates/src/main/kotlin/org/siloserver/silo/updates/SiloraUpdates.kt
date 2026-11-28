@@ -384,8 +384,13 @@ class SiloraUpdates private constructor(private val context: Context) {
         status(UpdateStatus.NEEDS_STORAGE)
     }
 
-    private suspend fun backgroundInstallBlock(method: InstallMethod): UpdateStatus? =
-        playback.automaticInstallBlock(method, { state.value.settings }, ::canUseStandard)
+    private suspend fun backgroundInstallBlock(method: InstallMethod, version: Long): UpdateStatus? =
+        playback.automaticInstallBlock(
+            method,
+            readSettings = { state.value.settings },
+            canUseStandard = ::canUseStandard,
+            isSnoozed = { store.isSnoozed(version, System.currentTimeMillis()) },
+        )
 
     /** Returns true if a scheduled worker should retry before its next regular run. */
     private suspend fun install(background: Boolean): Boolean {
@@ -415,7 +420,7 @@ class SiloraUpdates private constructor(private val context: Context) {
                 }
             }
             if (background) {
-                backgroundInstallBlock(current.settings.method)?.let { blocked ->
+                backgroundInstallBlock(current.settings.method, release.versionCode)?.let { blocked ->
                     status(blocked)
                     return blocked == UpdateStatus.WAITING_FOR_PLAYBACK
                 }
@@ -424,7 +429,7 @@ class SiloraUpdates private constructor(private val context: Context) {
             source.download(release, apk) { directory, bytes -> requireUpdateDownloadSpace(context, directory, bytes) }
             installer.verify(apk, release)
             if (background) {
-                backgroundInstallBlock(current.settings.method)?.let { blocked ->
+                backgroundInstallBlock(current.settings.method, release.versionCode)?.let { blocked ->
                     status(blocked)
                     return blocked == UpdateStatus.WAITING_FOR_PLAYBACK
                 }
@@ -436,7 +441,7 @@ class SiloraUpdates private constructor(private val context: Context) {
             status(UpdateStatus.INSTALLING)
             val blockedAtCommit = AtomicReference<UpdateStatus?>()
             val canCommit: suspend () -> Boolean = {
-                val blocked = if (background) backgroundInstallBlock(current.settings.method) else null
+                val blocked = if (background) backgroundInstallBlock(current.settings.method, release.versionCode) else null
                 blockedAtCommit.set(blocked)
                 allowedToCommit.set(blocked == null)
                 blocked == null
