@@ -30,13 +30,26 @@ class UpdatePolicyTest {
         assertEquals(UpdateCheckInterval.OFF, off)
         assertEquals(UpdateCheckInterval.ON_LAUNCH, launchOnly)
         assertFalse(off.enabled)
-        assertFalse(off.shouldCheckOnLaunch(0, now))
+        assertFalse(off.shouldCheckOnLaunch(lastCheck = 0, lastAttempt = 0, now = now))
         assertFalse(launchOnly.enabled)
-        assertTrue(launchOnly.shouldCheckOnLaunch(now - 1, now))
+        assertTrue(launchOnly.shouldCheckOnLaunch(lastCheck = 0, lastAttempt = 0, now = now))
         assertFalse(UpdateSettings(interval = launchOnly, automatic = true).normalized().automatic)
         assertEquals(UpdateCheckInterval.EVERY_12_HOURS, UpdateCheckInterval.fromSavedHours(12, checkOnLaunch = true))
-        assertFalse(UpdateCheckInterval.EVERY_12_HOURS.shouldCheckOnLaunch(now - 1, now))
-        assertTrue(UpdateCheckInterval.EVERY_12_HOURS.shouldCheckOnLaunch(now - TimeUnit.HOURS.toMillis(12), now))
+        val scheduled = UpdateCheckInterval.EVERY_12_HOURS
+        val lastCheck = now - TimeUnit.HOURS.toMillis(12)
+        val lastAttempt = now - TimeUnit.MINUTES.toMillis(10)
+        assertFalse(scheduled.shouldCheckOnLaunch(lastCheck + 1, lastAttempt, now))
+        assertTrue(scheduled.shouldCheckOnLaunch(lastCheck, lastAttempt, now))
+    }
+
+    @Test
+    fun failedCheckSuppressesLaunchOnlyModeForOneHour() {
+        val now = TimeUnit.HOURS.toMillis(24)
+        val hourAgo = now - TimeUnit.HOURS.toMillis(1)
+        val launchOnly = UpdateCheckInterval.ON_LAUNCH
+        assertFalse(launchOnly.shouldCheckOnLaunch(lastCheck = 0, lastAttempt = hourAgo + 1, now = now))
+        assertTrue(launchOnly.shouldCheckOnLaunch(lastCheck = 0, lastAttempt = hourAgo, now = now))
+        assertTrue(launchOnly.shouldCheckOnLaunch(lastCheck = 0, lastAttempt = now + 1, now = now))
     }
 
     @Test

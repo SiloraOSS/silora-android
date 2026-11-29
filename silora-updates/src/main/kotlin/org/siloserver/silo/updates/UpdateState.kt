@@ -11,14 +11,15 @@ enum class UpdateCheckInterval(val hours: Int) {
 
     val enabled: Boolean get() = hours > 0
 
-    internal fun shouldCheckOnLaunch(lastCheck: Long, now: Long): Boolean = when (this) {
+    internal fun shouldCheckOnLaunch(lastCheck: Long, lastAttempt: Long, now: Long): Boolean = when (this) {
         OFF -> false
-        ON_LAUNCH -> true
+        ON_LAUNCH -> lastAttempt <= 0L || now - lastAttempt !in 0L until LAUNCH_CHECK_COOLDOWN_MILLIS
         else -> now - lastCheck >= TimeUnit.HOURS.toMillis(hours.toLong())
     }
 
     companion object {
         internal val DEFAULT = EVERY_12_HOURS
+        private val LAUNCH_CHECK_COOLDOWN_MILLIS = TimeUnit.HOURS.toMillis(1)
 
         internal fun fromSavedHours(hours: Int, checkOnLaunch: Boolean = false): UpdateCheckInterval =
             if (hours == 0) {
@@ -142,6 +143,12 @@ internal class UpdateStore(context: Context) {
     }
 
     fun checkedAt(): Long = prefs.getLong("checked", 0)
+
+    fun checkAttemptedAt(): Long = prefs.getLong("check-attempted", checkedAt())
+
+    fun recordCheckAttempt(time: Long) {
+        prefs.edit().putLong("check-attempted", time).apply()
+    }
 
     fun githubRetryAt(host: String): Long = prefs.getLong("github-retry-at-$host", 0)
 

@@ -91,7 +91,8 @@ class SiloraUpdates private constructor(private val context: Context) {
                     Log.w("SiloraUpdates", "Could not restore update scheduling.", error)
                 }
                 val current = state.value
-                if (current.settings.interval.shouldCheckOnLaunch(current.checkedAt, System.currentTimeMillis())) {
+                val now = System.currentTimeMillis()
+                if (current.settings.interval.shouldCheckOnLaunch(current.checkedAt, store.checkAttemptedAt(), now)) {
                     checkRelease(reportError = false)
                 }
             }
@@ -340,6 +341,9 @@ class SiloraUpdates private constructor(private val context: Context) {
         val previous = state.value
         status(UpdateStatus.CHECKING)
         return try {
+            val startedAt = System.currentTimeMillis()
+            // GitHub's saved backoff can defer a check before it makes a request.
+            if (startedAt >= source.earliestCheckAt()) store.recordCheckAttempt(startedAt)
             val latest = source.latest().takeIf { it.versionCode > installedCode(context) }
             val now = System.currentTimeMillis()
             store.recordCheck(latest, now)
