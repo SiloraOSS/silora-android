@@ -123,6 +123,43 @@ class UpdatePolicyTest {
     }
 
     @Test
+    fun pendingUpdateFollowsPlaybackAcrossAnAutomaticEpisodeHandoff() = runBlocking<Unit> {
+        val offer = UpdatePrompt.UPDATE_AVAILABLE
+        val settings = UpdateSettings(automatic = true)
+        var shown: UpdatePrompt? = null
+        suspend fun checkPlayback(state: Int, playWhenReady: Boolean, expectOffer: Boolean) {
+            val playback = SiloraMediaSession.status(state, playWhenReady)
+            shown = offer.forPlayback(shown, playback)
+            assertEquals(if (expectOffer) offer else null, shown)
+            for (method in InstallMethod.entries) {
+                val block = SiloraPlaybackReader { playback }.automaticInstallBlock(
+                    method, { settings.copy(method = method) }, { true }, { false },
+                )
+                assertEquals(if (expectOffer) null else UpdateStatus.WAITING_FOR_PLAYBACK, block)
+            }
+        }
+
+        var countdown = true
+        var changingEpisode = false
+        UpNextPlayback.track { ended -> changingEpisode || (ended && countdown) }.use {
+            checkPlayback(Player.STATE_READY, true, false)
+            checkPlayback(Player.STATE_READY, false, true) // Deliberate pause during the credits.
+            checkPlayback(Player.STATE_READY, true, false) // The visible offer closes.
+            checkPlayback(Player.STATE_ENDED, false, false) // Up Next counts down.
+            countdown = false
+            changingEpisode = true
+            checkPlayback(Player.STATE_IDLE, false, false) // Waiting for the new item.
+            changingEpisode = false
+            checkPlayback(Player.STATE_BUFFERING, true, false)
+            checkPlayback(Player.STATE_READY, true, false)
+            checkPlayback(Player.STATE_READY, false, true)
+            checkPlayback(Player.STATE_ENDED, false, true) // No automatic successor.
+            changingEpisode = true
+        }
+        checkPlayback(Player.STATE_IDLE, false, true) // Leaving the player releases its handoff.
+    }
+
+    @Test
     fun automaticInstallsWaitByDefaultAndKeepTheOptOutWhenAutomaticInstallsAreDisabled() {
         assertTrue(UpdateSettings().waitUntilPlaybackStops)
         val optedOut = UpdateSettings(automatic = true, waitUntilPlaybackStops = false)

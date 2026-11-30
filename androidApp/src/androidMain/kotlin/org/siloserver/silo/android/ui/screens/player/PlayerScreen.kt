@@ -1,5 +1,6 @@
 package org.siloserver.silo.android.ui.screens.player
 
+import org.siloserver.silo.android.ui.screens.settings.PhoneUpdates
 import org.siloserver.silo.common.i18n.uiText
 import org.siloserver.silo.common.i18n.text
 import android.app.Activity
@@ -265,6 +266,10 @@ fun PlayerScreen(
     viewModel: PlayerViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
+    DisposableEffect(viewModel) {
+        val registration = PhoneUpdates.trackUpNext(viewModel::continuesAfterEpisode)
+        onDispose { registration.close() }
+    }
     val activity = context as? Activity
     val density = LocalDensity.current
     val tabletopPosture = rememberTabletopPlayerPosture(activity)

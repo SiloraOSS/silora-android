@@ -33,6 +33,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
+import org.koin.compose.koinInject
+import org.siloserver.silo.common.player.ActivePlayerHolder
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
@@ -274,6 +276,7 @@ private enum class UpdatePicker { Interval, Hour, Method }
 @Composable
 internal fun TvUpdateDialogs(updates: SiloraUpdates, ready: Boolean, launch: Int) {
     val context = LocalContext.current
+    val playerHolder = koinInject<ActivePlayerHolder>()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val state by updates.state.collectAsState()
     val release = state.release
@@ -301,7 +304,7 @@ internal fun TvUpdateDialogs(updates: SiloraUpdates, ready: Boolean, launch: Int
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
                 while (true) {
-                    prompt = updates.foregroundPrompt(prompt)
+                    prompt = updates.foregroundPrompt(prompt, playerHolder.player.value)
                     delay(if (prompt == UpdatePrompt.UPDATE_AVAILABLE) 1_000L else 5_000L)
                 }
             } finally {

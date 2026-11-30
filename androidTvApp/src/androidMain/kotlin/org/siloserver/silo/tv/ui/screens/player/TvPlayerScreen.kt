@@ -180,6 +180,7 @@ import org.siloserver.silo.model.playback.activeOriginalHttpClaims
 import org.siloserver.silo.model.settings.SubtitleAppearance
 import org.siloserver.silo.model.settings.SubtitlePositionPreset
 import org.siloserver.silo.model.watchtogether.RoomSnapshot
+import org.siloserver.silo.updates.UpNextPlayback
 import org.siloserver.silo.watchtogether.RoomTransportIntent
 import org.siloserver.silo.watchtogether.roomTransportAuthorized
 import org.siloserver.silo.player.formatSubtitleTrackDisplayLabel
@@ -432,6 +433,10 @@ fun TvPlayerScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnExit by rememberUpdatedState(onExit)
     val context = LocalContext.current
+    DisposableEffect(viewModel) {
+        val registration = UpNextPlayback.track(viewModel::continuesAfterEpisode)
+        onDispose { registration.close() }
+    }
     val playerComposeView = LocalView.current
     val hdrDisplayController = remember { HdrDisplayController() }
     val matchContentFrameRate by viewModel.matchContentFrameRate.collectAsState()

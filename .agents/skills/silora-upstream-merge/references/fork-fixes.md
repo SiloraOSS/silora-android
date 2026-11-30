@@ -246,6 +246,23 @@ Existing coverage includes `MarkerTimelineTest`, `NextUpPromptModeTest`,
 the repository disables its release host tests. Device playback requires a real
 server/device run and cannot be inferred from source or unit tests.
 
+### Updater during episode changes (`in-app-updates`)
+
+When upstream changes Up Next timing, shuffle selection, or how the player
+switches episodes, review the updater even if Git merges cleanly and upstream
+never touches `silora-updates/`. On phone/tablet and TV, trace
+`continuesAfterEpisode` from the end-of-episode countdown through the shuffle
+request and the start of the next episode. If upstream moves any of those
+steps, follow the new playback code and adapt the updater's check.
+
+Run `UpdatePolicyTest`. To verify the player integration on the affected client,
+enable **Install updates automatically** and **Wait until playback stops**, then
+let a background check find an update while a series plays on shuffle. Let one
+episode advance unattended. The offer should stay hidden and installation
+should wait throughout the handoff. Pause the next episode to see **Install
+now / Later**, resume to hide it, then pause again to confirm it remains
+available without selecting **Later**.
+
 ## Identity and builds (`identity`, `release-tooling`)
 
 Keep Silora's purple/charcoal artwork, launcher icons, TV banner, wordmarks,

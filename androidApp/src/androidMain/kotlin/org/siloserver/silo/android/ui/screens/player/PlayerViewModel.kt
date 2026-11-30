@@ -6512,6 +6512,10 @@ class PlayerViewModel(
         _uiState.update { it.copy(upNextCountdownSeconds = null) }
     }
 
+    internal fun continuesAfterEpisode(streamEnded: Boolean): Boolean =
+        nextUpTransitionGate.isActive || shuffleAdvanceJob?.isActive == true ||
+            (streamEnded && upNextCountdownJob?.isActive == true)
+
     /**
      * Loads the resolved next episode in place, starting from the beginning.
      *

@@ -20,6 +20,10 @@ fun interface SiloraPlaybackReader {
     suspend fun read(): SiloraPlaybackStatus
 }
 
+/** An open install offer hides on resume without invoking either dismissal action. */
+internal fun UpdatePrompt.forPlayback(showing: UpdatePrompt?, playback: SiloraPlaybackStatus): UpdatePrompt? =
+    takeIf { playback == SiloraPlaybackStatus.IDLE || this == showing && this != UpdatePrompt.UPDATE_AVAILABLE }
+
 internal suspend fun SiloraPlaybackReader.automaticInstallBlock(
     method: InstallMethod,
     readSettings: () -> UpdateSettings,
@@ -37,6 +41,22 @@ internal suspend fun SiloraPlaybackReader.automaticInstallBlock(
         current.waitUntilPlaybackStops && playbackBlocked -> UpdateStatus.WAITING_FOR_PLAYBACK
         else -> null
     }
+}
+
+/**
+ * Video screens own Up Next, including the server request for the next shuffle pick.
+ * Register for the screen's lifetime so a worker in a cold process sees no stale handoff.
+ * Registration and sampling both run on the player's main thread.
+ */
+object UpNextPlayback {
+    private val players = mutableListOf<(Boolean) -> Boolean>()
+
+    fun track(continues: (streamEnded: Boolean) -> Boolean): java.io.Closeable {
+        players.add(continues)
+        return java.io.Closeable { players.remove(continues) }
+    }
+
+    internal fun continues(streamEnded: Boolean) = players.any { it(streamEnded) }
 }
 
 /** Read the actual player state, including buffering with the intent to play. */
@@ -79,9 +99,10 @@ class SiloraMediaSession(context: Context) : SiloraPlaybackReader {
     companion object {
         const val SERVICE_CLASS = "org.siloserver.silo.common.player.SiloPlaybackService"
 
-        fun status(playbackState: Int, playWhenReady: Boolean): SiloraPlaybackStatus =
-            if (playWhenReady && (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING))
-                SiloraPlaybackStatus.PLAYING
-            else SiloraPlaybackStatus.IDLE
+        fun status(playbackState: Int, playWhenReady: Boolean): SiloraPlaybackStatus {
+            val playing = playWhenReady && (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING)
+            val continuing = UpNextPlayback.continues(streamEnded = playbackState == Player.STATE_ENDED)
+            return if (playing || continuing) SiloraPlaybackStatus.PLAYING else SiloraPlaybackStatus.IDLE
+        }
     }
 }

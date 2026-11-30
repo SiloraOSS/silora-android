@@ -5734,6 +5734,10 @@ class TvPlayerViewModel(
         advanceToNextEpisode()
     }
 
+    internal fun continuesAfterEpisode(streamEnded: Boolean): Boolean =
+        nextUpTransitionGate.isActive || shuffleAdvanceJob?.isActive == true ||
+            (streamEnded && nextUpCountdownJob?.isActive == true)
+
     private fun advanceToNextEpisode() {
         nextUpCountdownJob?.cancel()
         nextUpCountdownJob = null

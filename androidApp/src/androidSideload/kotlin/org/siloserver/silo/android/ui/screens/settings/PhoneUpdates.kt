@@ -42,9 +42,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import org.koin.compose.koinInject
 import org.siloserver.silo.android.R
+import org.siloserver.silo.common.player.ActivePlayerHolder
 import org.siloserver.silo.updates.InstallMethod
 import org.siloserver.silo.updates.SiloraUpdates
+import org.siloserver.silo.updates.UpNextPlayback
 import org.siloserver.silo.updates.UpdateCheckInterval
 import org.siloserver.silo.updates.UpdatePrompt
 import org.siloserver.silo.updates.UpdateState
@@ -56,6 +59,8 @@ import org.siloserver.silo.updates.R as UpdatesR
 
 internal object PhoneUpdates {
     const val available = true
+
+    fun trackUpNext(continues: (Boolean) -> Boolean) = UpNextPlayback.track(continues)
 
     fun onLaunch(context: Context) {
         SiloraUpdates.get(context).launch()
@@ -266,6 +271,7 @@ internal object PhoneUpdates {
     @Composable
     fun Dialogs(ready: Boolean, launch: Int) {
         val context = LocalContext.current
+        val playerHolder = koinInject<ActivePlayerHolder>()
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val updates = remember(context) { SiloraUpdates.get(context) }
         val state by updates.state.collectAsStateWithLifecycle()
@@ -295,8 +301,8 @@ internal object PhoneUpdates {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 try {
                     while (true) {
-                        prompt = updates.foregroundPrompt(prompt)
-                        delay(5_000)
+                        prompt = updates.foregroundPrompt(prompt, playerHolder.player.value)
+                        delay(if (prompt == UpdatePrompt.UPDATE_AVAILABLE) 1_000L else 5_000L)
                     }
                 } finally {
                     prompt = null

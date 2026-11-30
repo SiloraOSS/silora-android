@@ -8,6 +8,7 @@ import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.media3.common.Player
 import androidx.work.Operation
 import androidx.work.await
 import kotlinx.coroutines.CancellationException
@@ -153,7 +154,8 @@ class SiloraUpdates private constructor(private val context: Context) {
         offerPolicy.dismiss(version, System.currentTimeMillis())
     }
 
-    suspend fun foregroundPrompt(showing: UpdatePrompt?): UpdatePrompt? {
+    @androidx.annotation.MainThread
+    fun foregroundPrompt(showing: UpdatePrompt?, player: Player?): UpdatePrompt? {
         val current = state.value
         if (!current.canShowForegroundPrompt) return null
 
@@ -166,7 +168,10 @@ class SiloraUpdates private constructor(private val context: Context) {
             current.standaloneUpdaterNoticePending -> UpdatePrompt.STANDALONE_UPDATER
             else -> return null
         }
-        return prompt.takeIf { prompt == showing || idleForPrompt() }
+        // Both clients hold the service's actual player in this process. Sampling it
+        // here avoids binding a new MediaController every second while an offer is open.
+        val playbackStatus = SiloraMediaSession.status(player?.playbackState ?: Player.STATE_IDLE, player?.playWhenReady == true)
+        return prompt.forPlayback(showing, playbackStatus)
     }
 
     @Synchronized
@@ -219,8 +224,6 @@ class SiloraUpdates private constructor(private val context: Context) {
             }
         }
     }
-
-    private suspend fun idleForPrompt(): Boolean = playback.read() == SiloraPlaybackStatus.IDLE
 
     fun installNow(activityContext: Context, @StringRes permissionHelp: Int): Boolean {
         when (state.value.settings.method) {
