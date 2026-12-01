@@ -293,6 +293,24 @@ import. Both release lint tasks ran and passed with the existing baselines.
 Supply-chain and generated-resource checks passed. Device and live-server
 checks remain unverified.
 
+## Imported Edrock v66 TV Trailer focus (December 1, 2026)
+
+- Edrock branch `feat/hevc-level-override-v66` at `6787d3af0f55e6eb1c627a49ab6b5fe8b62ef739`, verified
+  on December 1, 2026. The changelog matches the [build 65 APK
+  publication](https://github.com/edrock200/silo-android/commit/2aee818f5b4a494dfac7aa1307fffc125e614bcb).
+- Silora input `5c6b723a1c9d38ae56a048ce54438b8605c09655` on `main`. Official upstream
+  `9a443da16dc3b84f49dfa0e7c0067c24a6c55bc7`. Edrock upstream base `cf81afafd4d97e6f09a8313562b82256aeadfa87`.
+- Recovery ref `refs/codex/edrock-trailer-focus/20261201T232510Z` points to the Silora input.
+- Adapted `593c77bbec235ca8fdf65b6b460709ab9bd47028` for `trailers`.
+- Use the upstream hero focus owner to remember Trailer. Fall back to Play if
+  Trailer disappears. Existing local trailer playback and embedded YouTube
+  behavior stay in their original paths.
+- Other clients: Apple, Roku and Web are N/A (Android TV D-pad focus).
+
+**Validation** — TV release Kotlin compilation and lint passed. All 1,459 TV debug host tests passed with zero failures, errors or skips. The patch matches Edrock’s runtime diff. D-pad behavior was not exercised on hardware.
+
+The destination is the local Silora commit carrying this feature entry.
+
 ## Recording the next review or import
 
 Record the date, verified source repository, branch and full SHA, Silora input

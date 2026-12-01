@@ -163,7 +163,7 @@ shared playback-session decoding tests.
 ## Trailers (`trailers`)
 
 Keep embedded YouTube playback, external fallback, and the detail-page Trailer
-action. Follow `YoutubeTrailerActivity.kt`, `YoutubeTrailerLauncher.kt`, both
+action. On TV, keep the Trailer button in the detail hero’s last-action focus restoration, with Play as the fallback if Trailer disappears. Follow `YoutubeTrailerActivity.kt`, `YoutubeTrailerLauncher.kt`, both
 manifests, `TrailerRail.kt`/`primaryTrailer()`, phone `TrailersRail.kt` and detail
 components, and `TvItemDetailScreen.kt`.
 

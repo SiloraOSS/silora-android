@@ -4,6 +4,17 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-01 — Edrock v66 TV Trailer focus
+
+The TV detail page returns focus to Trailer when it was the last focused
+action before moving down the page. Play takes focus if Trailer is
+unavailable. Adapted Edrock `593c77bbec235ca8fdf65b6b460709ab9bd47028`
+on top of upstream's hero-action focus restoration in #1099.
+
+**Validation** — TV release Kotlin compilation and lint passed. All 1,459 TV debug host tests passed with zero failures, errors or skips. The patch matches Edrock’s runtime diff. D-pad behavior was not exercised on hardware.
+
+[Source and import record](docs/maintenance/edrock-tracking.md)
+
 ## 2026-12-01 15:24 PST — upstream 9a443da16
 
 **Merge inputs** — Silora `main` at `9416725e9d8f3f00958ef80266af131768078926` and official upstream
