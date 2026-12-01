@@ -4,6 +4,47 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-01 15:24 PST — upstream 9a443da16
+
+**Merge inputs** — Silora `main` at `9416725e9d8f3f00958ef80266af131768078926` and official upstream
+`9a443da16dc3b84f49dfa0e7c0067c24a6c55bc7`. This brings in playback and subtitle recovery,
+TV detail focus, 4K/Dolby Vision buffer sizing, faster library browse,
+and series names on episode cards.
+
+**Upstream commits added**
+
+- `cb588a39f` fix(tv): return to the last focused hero action when moving up (#1099)
+- `1c287a679` fix(player): size TV 4K/DV buffer from runtime heap and plan bitrate (#1107)
+- `010e67f78` fix(playback): harden DV7 stall recovery, supplemental framing, and per-mount video state (#1110)
+- `536a14f36` fix(player): retry mid-body TLS/HTTP2 reload drops and preserve offline state on reset (#1108)
+- `5cf6a9ba7` fix(playback): stop spurious output_route_changed replans and remounts (#1109)
+- `64b73d366` fix(playback): fix session renewal, replan cancellation, exit journaling, and mount attribution (#1113)
+- `b14d66be1` fix(libass): release AssHandler native resources and harden MKV font extraction (#1112)
+- `27ac60e8d` fix(player): avoid video reloads during subtitle switches and sync adjustments (#1111)
+- `bf1c795d7` feat(player): time the recap and credits skip pills like Skip Intro (#1045)
+- `be26d2e2e` fix(home): show the series name on episode poster cards (#1055)
+- `c6add66c0` fix(tv): keep ASS subtitles readable while the player controls are up (#1116)
+- `cf81afafd` perf(library): smooth fast scrolling in the Library Browse grid (#1115)
+- `9a443da16` fix(player): apply playback speed when audio is passthrough or tunneled (#1119)
+
+**Silora merge decisions**
+
+- `credits-auto-skip` retains the saved modes, automatic skips and Watch Party
+  seek rules. Upstream's timed recap/credits controller respects Silora's
+  manual credits policy without suppressing recap prompts.
+- `night-mode` and local audio normalization retain their PCM handling.
+  Playback-speed decoding composes with normalization and DTS output selection.
+  Native subtitle cleanup runs once after player release.
+- `identity` keeps Silora's TV label alongside upstream's larger playback
+  heap. The image cache continues to size itself from the standard memory class.
+- `trailers` retains local-first trailer playback and the TV Trailer button.
+  Upstream's other detail actions use the new focus restoration.
+- `home-explore-removal` keeps the Home progress-page menus alongside
+  the upstream catalog grid changes. `up-next-setting`, `up-next-fixes`
+  and `in-app-updates` retain their transition and playback guards.
+
+**Validation** — JDK 21 ran 7,614 host tests with zero failures, errors or skips. The shared, Android shared, libass and updater suites used release variants. The phone and TV host suites used debug variants. Both apps passed release Kotlin compilation and lint. The supply-chain and generated Silora resource checks passed. The broad MPV source check still reports the same pre-existing substring and comment matches as the fork input. A targeted scan found no MPV runtime references. No device playback was exercised.
+
 ## 2026-11-24 06:41 PST — upstream b7c0412af
 
 **Merge inputs** — `main` at `3f1866db950b315564d3ed876d81e6f3eedab949` and official upstream
