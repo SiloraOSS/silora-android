@@ -21,8 +21,13 @@ command identities when retrying a lost reply. Dedicated screens keep their
 action-specific confirmations. These controls depend on the connected server’s
 API and permissions.
 
-The asset lists 477 operations, including plugin capabilities, provisioning
-status, and direct-connection capabilities and readiness under Server setup.
+The asset lists 510 operations, and the console offers 491 through its
+generic registry. On supported servers, Activity includes Playback Insights,
+playback history details, reported issues and issue reporting. People includes
+a sign-in impact check. Media and Server setup include episode ordering,
+MDBList lists and direct-connection peers. Use web Admin to upload season
+posters or create and edit issue tracker connections with plugin-specific
+credential fields.
 The generic console filters out file uploads, binary downloads and
 raw-protocol operations such as the log WebSocket and request artwork.
 It binds item actions using path positions, supports editable
@@ -55,12 +60,12 @@ on November 8, 2026. This is the `admin-console` entry in
 
 ## Refreshing the API contract
 
-The current asset matches Edrock v57 at `07f394248d89dfaae4d2b73ed8481fccb4ac8e4b`.
+The current asset matches Edrock v66 at `6787d3af0f55e6eb1c627a49ab6b5fe8b62ef739`.
 It regenerates from the official silo-server OpenAPI contract at
-`bfc21bb47b3403db9b266c8f73df6bd156e87517`. The `info.source` stamp,
-`8dcc8ddb 2026-11-23`, identifies the last commit that changed the contract
+`bc17dc056d587d20a1387c4c00b782c1e77a8e36`. The `info.source` stamp,
+`90a0f5b5 2026-11-29`, identifies the last commit that changed the contract
 file in that server checkout. See the
-[import record](maintenance/edrock-tracking.md#imported-v57-admin-api-spec-november-24-2026).
+[import record](maintenance/edrock-tracking.md#imported-edrock-v66-admin-console-contract-december-1-2026).
 The console shows that stamp and does not fetch a new spec at runtime.
 To update from a deliberately selected server checkout, run:
 

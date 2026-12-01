@@ -311,6 +311,37 @@ checks remain unverified.
 
 The destination is the local Silora commit carrying this feature entry.
 
+## Imported Edrock v66 Admin console contract (December 1, 2026)
+
+- Edrock branch `feat/hevc-level-override-v66` at `6787d3af0f55e6eb1c627a49ab6b5fe8b62ef739`, verified
+  on December 1, 2026. The changelog matches the [build 65 APK
+  publication](https://github.com/edrock200/silo-android/commit/2aee818f5b4a494dfac7aa1307fffc125e614bcb).
+- Silora input `9c2a31664497162b0e62766e76a9b031e98c5028` on `main`. Official upstream
+  `9a443da16dc3b84f49dfa0e7c0067c24a6c55bc7`. Edrock upstream base `cf81afafd4d97e6f09a8313562b82256aeadfa87`.
+- Recovery ref `refs/codex/edrock-admin-v66/20261201T232707Z` points to the Silora input.
+- Adapted Admin commits `9524a9b5ba3d642e90f06fcf8154990efbe3c092`,
+  `a90f03bfe0da9ebb43049a4795bfd8d32b5b7a91`,
+  `358becd44a3f00f8d7e2727efc743305b00c2d75`,
+  `2ec577c3321e4534a934c8f8fa93278fb01d71d7`,
+  `e885dd9ff28b9af8b14c6ad2ba40cbe8ec1c44dd` and
+  `36cd47ca02f982633d47379d3aeb73889786c239`. The bundled file stayed
+  identical from v63 through v66.
+- The 510-operation contract regenerates from Silo Server `bc17dc056d587d20a1387c4c00b782c1e77a8e36`.
+  Contract stamp `90a0f5b5 2026-11-29` (`90a0f5b55376e236c330c0d46729fa282b1b920c`),
+  raw OpenAPI blob `3d849259ae551232bf709da839c7527a80309e55`,
+  generated asset blob `9a91e3e8c6b9cd7d78250a3c985b2c3b927c1868`.
+- Of 33 new operations, the generic console exposes 30. The season-poster
+  upload is multipart. The two issue tracker connection writes accept
+  plugin-defined secrets inside the free-form JSON config. Keep all three in
+  web Admin and retain tracker reads and connection testing. Preserve account,
+  primary-profile, menu visibility and mutation confirmation rules.
+- Web already provides the server Admin surfaces. This console is specific to
+  Silora on Android.
+
+**Validation** — All 41 Admin release host tests passed with zero failures, errors or skips. Both apps passed release Kotlin compilation and lint. The generated contract matched Edrock byte for byte. Supply-chain, generated resource and staged diff checks passed. Validation used the bundled contract and host tests.
+
+The destination is the local Silora commit carrying this feature entry.
+
 ## Recording the next review or import
 
 Record the date, verified source repository, branch and full SHA, Silora input

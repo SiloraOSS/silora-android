@@ -3,6 +3,7 @@ package org.siloserver.silo.common.admin
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import org.siloserver.silo.admin.AdminCatalog
@@ -42,6 +43,19 @@ class AdminBundledSpecTest {
         assertTrue(catalog.operations.size < catalog.spec.operations.size, "the spec has uploads and downloads to leave out")
         assertTrue(catalog.operation("GET", "/api/v2/admin/logs/ws") == null)
         assertTrue(catalog.spec.source != null, "admin-spec.py stamps the contract's source")
+    }
+
+    @Test
+    fun issueTrackerCredentialEditsRequireTheWebForm() {
+        val trackers = "/api/v2/admin/issue-trackers"
+        val create = catalog.spec.operations.single { it.path == trackers && it.method == "POST" }
+        val update = catalog.spec.operations.single { it.path == "$trackers/{id}" && it.method == "PATCH" }
+        assertTrue(create.isSupported && update.isSupported)
+        assertNull(catalog.operation("POST", trackers))
+        assertNull(catalog.operation("PATCH", "$trackers/{id}"))
+        assertTrue(catalog.operation("GET", trackers) != null)
+        assertTrue(catalog.operation("POST", "$trackers/{id}/test") != null)
+        assertEquals(AdminCategory.Activity, catalog.resource("issues")?.category)
     }
 
     @Test

@@ -40,8 +40,10 @@ data class AdminQuickAction(
  * finds the operations that apply to one item of a list.
  */
 class AdminCatalog(val spec: AdminSpec) {
-    /** The operations the console offers: those it can send and show (see [AdminOperation.isSupported]). */
-    val operations: List<AdminOperation> = spec.operations.filter { it.isSupported }
+    /** The operations the console can send and present safely. */
+    val operations: List<AdminOperation> = spec.operations.filter {
+        it.isSupported && it.operationId !in WEB_ONLY_CREDENTIAL_EDITS
+    }
 
     val resources: List<AdminResource> = operations
         .groupBy { it.resourceKey }
@@ -118,6 +120,13 @@ class AdminCatalog(val spec: AdminSpec) {
     }
 
     companion object {
+        // Plugin-defined secrets in these request bodies share an untyped JSON
+        // config field. The web form uses the plugin's field metadata to mask them.
+        private val WEB_ONLY_CREDENTIAL_EDITS = setOf(
+            "createIssueTrackerConnection",
+            "updateIssueTrackerConnection",
+        )
+
         private val PARAM = Regex("""\{([^}]+)\}""")
 
         /** `users/{id}/profiles` → `users/{}/profiles`. */
@@ -200,19 +209,25 @@ class AdminCatalog(val spec: AdminSpec) {
             "history-imports" to "Watch history import",
             "history-import-sources" to "History import sources",
             "playback-history" to "Playback history",
+            "insights" to "Playback insights",
             "stream-telemetry" to "Stream telemetry",
             "storage-transitions" to "Storage moves",
             "literary-works" to "Book works",
             "unmatched" to "Unmatched items",
+            "sign-in" to "Sign-in",
+            "issues" to "Reported issues",
+            "issue-trackers" to "Issue trackers",
+            "issue-settings" to "Issue reporting",
         )
 
         private val ACTIVITY = setOf(
             "dashboard", "stats", "sessions", "node-sessions", "requests", "request-counts", "tasks", "jobs",
-            "logs", "server", "system", "playback-history", "stream-telemetry", "downloads",
+            "logs", "server", "system", "playback-history", "insights", "stream-telemetry", "downloads",
+            "issues", "issue-trackers", "issue-settings",
         )
         private val PEOPLE = setOf(
             "users", "invitations", "invite-codes", "access-groups", "policy", "devices", "api-keys",
-            "ips", "rate-limits", "request-users", "request-groups",
+            "ips", "rate-limits", "request-users", "request-groups", "sign-in",
         )
         private val MEDIA = setOf(
             "libraries", "library-jobs", "scan", "autoscan", "catalog", "items", "people", "literary-works",

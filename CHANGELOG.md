@@ -4,6 +4,19 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-01 — Edrock v66 Admin console contract
+
+Refreshed the bundled Admin contract and grouped the new pages on phone and TV.
+Playback Insights, reported issues, playback history details, episode ordering,
+sign-in checks, MDBList lists and direct-connection peers are available on
+supporting servers. The native console exposes 30 more generic operations.
+Web Admin handles season-poster uploads and tracker connection creation and
+editing, including plugin-specific secret inputs.
+
+**Validation** — All 41 Admin release host tests passed with zero failures, errors or skips. Both apps passed release Kotlin compilation and lint. The generated contract matched Edrock byte for byte. Supply-chain, generated resource and staged diff checks passed. Validation used the bundled contract and host tests.
+
+[Source and import record](docs/maintenance/edrock-tracking.md)
+
 ## 2026-12-01 — Edrock v66 TV Trailer focus
 
 The TV detail page returns focus to Trailer when it was the last focused
