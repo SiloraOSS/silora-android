@@ -304,38 +304,34 @@ internal fun TvDiagnosticsSettingsPane(
         // keeps the control sections contiguous.
         item {
             SettingsGroup(title = stringResource(CommonR.string.diagnostics_section_timedCapture)) {
+                val primaryEnabled = capturing || model.canCapture
+                // Keep the primary row mounted so its focus survives the change
+                // from Start Capture to Stop and Review.
+                SettingsActionRow(
+                    label = stringResource(
+                        if (capturing) CommonR.string.diagnostics_capture_stopReview
+                        else CommonR.string.diagnostics_capture_start,
+                    ),
+                    onClick = if (capturing) onStopTimedCapture else onStartTimedCapture,
+                    enabled = primaryEnabled,
+                    modifier = Modifier
+                        .tvRevealsListContext(viewportPx, belowPx = if (capturing) 0 else viewportPx)
+                        .dimWhenDisabled(primaryEnabled),
+                )
                 if (capturing) {
-                    SettingsActionRow(
-                        label = stringResource(CommonR.string.diagnostics_capture_stopReview),
-                        onClick = onStopTimedCapture,
-                    )
                     SettingsActionRow(
                         label = stringResource(CommonR.string.diagnostics_capture_cancel),
                         onClick = onCancelTimedCapture,
                         destructive = true,
                         modifier = Modifier.tvRevealsListContext(viewportPx, belowPx = viewportPx),
                     )
-                    // Explainers sit below their controls here, as they do in
-                    // CAPTURE and MANUAL REPORT. Above the buttons this one was
-                    // pushed off screen by the reveal that shows SENT HISTORY.
-                    SettingsFooterText(
-                        text = stringResource(CommonR.string.diagnostics_capture_runningFooterTv),
-                    )
-                } else {
-                    SettingsActionRow(
-                        label = stringResource(CommonR.string.diagnostics_capture_start),
-                        onClick = onStartTimedCapture,
-                        enabled = model.canCapture,
-                        // The pane's last focus stop in every state, so it owns
-                        // revealing everything that trails it.
-                        modifier = Modifier
-                            .tvRevealsListContext(viewportPx, belowPx = viewportPx)
-                            .dimWhenDisabled(model.canCapture),
-                    )
-                    SettingsFooterText(
-                        text = stringResource(CommonR.string.diagnostics_capture_startFooterTv),
-                    )
                 }
+                SettingsFooterText(
+                    text = stringResource(
+                        if (capturing) CommonR.string.diagnostics_capture_runningFooterTv
+                        else CommonR.string.diagnostics_capture_startFooterTv,
+                    ),
+                )
             }
         }
         item {
@@ -512,8 +508,6 @@ private fun Modifier.tvRevealsListContext(
     abovePx: Int = 0,
     belowPx: Int = 0,
 ): Modifier {
-    if (viewportPx <= 0 || (abovePx <= 0 && belowPx <= 0)) return this
-
     val requester = remember { BringIntoViewRequester() }
     var nodeSize by remember { mutableStateOf(IntSize.Zero) }
     var hasFocus by remember { mutableStateOf(false) }
