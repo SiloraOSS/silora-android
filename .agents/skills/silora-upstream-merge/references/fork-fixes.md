@@ -202,6 +202,16 @@ in `HistoryViewModelV2Test` checks that a populated page followed by
 duplicate-only and empty pages with advancing cursors still reaches the
 next title. It also checks that an invalid cursor surfaces an error.
 
+## TV AI audio source selection (`tv-ai-audio-source`)
+
+In `TvPlayerViewModel.aiAudioSources`, use the playing file's catalog audio
+ordinals for **From audio** in `TvAiTranslateDialog`. A remux or transcode
+can deliver the selected dub as Media3 group 0 even when it has a different
+catalog ordinal. Prefer an in-range desired audio ordinal and reuse
+`selectedServerAudioTrackIndex` for the plan and mounted-track fallbacks.
+Use the mounted list when the catalog is unavailable. Keep the change
+local to the TV AI source picker and preserve the ordinary audio selector.
+
 ## Retired AI subtitle entries (`edrock-ai-subs-fixes`, `tv-live-ai-subtitles`)
 
 Matt requested retiring both entries on November 17, 2026 to remove
@@ -214,7 +224,7 @@ equivalents for every former fix or live-cue feature.
 
 `AiTranscribePlan.kt`, `LiveSubtitleOverlay.kt`, `PlaybackLiveSubtitles.kt`
 and their fork-only tests were removed. Do not restore the cooldown/job-adoption
-API/DI changes, server-ordinal AI audio list, live event handlers/overlays,
+API/DI changes, live event handlers/overlays,
 completed-event track injection, TV inventory-replan fallback or live/cancel
 strings. Use the current upstream subtitle code and tests. Preserve the
 separate active `tv-subtitle-size` entry and unrelated player differences.

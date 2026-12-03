@@ -3098,7 +3098,7 @@ fun TvPlayerScreen(
                     TvAiTranslateDialog(
                         aiState = aiTranslate,
                         subtitleSources = translatableSubtitleSources,
-                        audioSources = state.audioTracks,
+                        audioSources = viewModel.aiAudioSources(state),
                         defaultTargetLanguage = state.preferredTextLanguage
                             ?.takeIf { it.isNotBlank() } ?: "en",
                         onSubmit = viewModel::submitAiTranslate,

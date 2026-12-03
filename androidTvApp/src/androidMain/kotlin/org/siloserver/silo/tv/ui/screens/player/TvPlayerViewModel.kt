@@ -4213,6 +4213,29 @@ class TvPlayerViewModel(
     val pendingLocalAudioSelection: StateFlow<LocalAudioSelection?> =
         _pendingLocalAudioSelection.asStateFlow()
 
+    /** AI jobs identify the source by its ordinal in the playing file's catalog. */
+    internal fun aiAudioSources(state: UiState): List<PlayerTrackEntry> {
+        val catalog = catalogAudioTracks(state)
+        if (catalog.isEmpty()) return state.audioTracks
+        // A remuxed or transcoded dub can be the only mounted group, at ordinal 0.
+        val selected = state.desiredAudioOrdinal?.takeIf { it in catalog.indices }
+            ?: selectedServerAudioTrackIndex(
+                selectedPlayerOrdinal = state.audioTracks.firstOrNull { it.isSelected }?.index,
+                catalogAudioTracks = catalog,
+                currentPlanTrackIndex = state.playbackPlan?.selectedTracks?.audioIndex,
+            )
+        return catalog.mapIndexed { ordinal, track ->
+            PlayerTrackEntry(
+                index = ordinal,
+                label = track.title.orEmpty(),
+                language = track.language,
+                isSelected = ordinal == selected,
+                codecOrMime = track.codec,
+                channelCount = track.channels ?: 0,
+            )
+        }
+    }
+
     private fun catalogAudioTracks(state: UiState): List<AudioTrack> = state.fileVersions
         .firstOrNull { it.fileId == (state.selectedFileId ?: state.mediaFileId) }
         ?.audioTracks

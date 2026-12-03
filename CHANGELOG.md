@@ -4,6 +4,17 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-02 — TV AI subtitle audio-track selection
+
+The **From audio** picker uses the playing file’s audio-track list. It sends
+the chosen track’s original position to the server, even when a remux or
+transcode delivers only one track.
+
+**Source** — Adapted the TV audio-source selection from Edrock
+`0428d8538e4d1de7f727fd93b5cedc1228551c23` in build 66.
+See the [import record](docs/maintenance/edrock-tracking.md#imported-edrock-tv-ai-audio-track-selection-december-2-2026)
+for scope and validation.
+
 ## 2026-12-02 — Admin metadata curation
 
 Added **Media → Metadata curation** to Admin on phone and TV. On compatible

@@ -65,7 +65,7 @@ fun TvAiTranslateDialog(
     aiState: AiTranslateUiState,
     /** Text-based session subtitle tracks (PGS/DVD filtered out by the caller). */
     subtitleSources: List<PlayerSubtitleInfo>,
-    /** ExoPlayer audio track entries (ordinal index = server audio track index). */
+    /** Tracks from the playing file's catalog, with ordinals for AI source selection. */
     audioSources: List<PlayerTrackEntry>,
     defaultTargetLanguage: String,
     onSubmit: (kind: String, sourceIndex: Int, sourceLanguage: String?, targetLanguage: String) -> Unit,

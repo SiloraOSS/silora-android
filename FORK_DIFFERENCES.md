@@ -50,6 +50,7 @@ retired on November 17, 2026; their stable IDs remain in the history below.
 | `night-mode` | Phone/TV Night Mode reduces loud peaks through the compressor/limiter and retains tuning controls. Preserve preference scope, PCM processing, resource cleanup and disabled-control focus behavior. | `ddc5961b6`, `8f5435e58`, `9ee5c033a`, `bbc7b4117` |
 | `tv-display` | Independent resolution and frame-rate matching let viewers choose either adjustment. Preserve the untouched display dimension when only one switch is enabled, alongside upstream selection fixes. | `a4903819f` |
 | `tv-subtitle-size` | TV has an Extra small subtitle choice. Preserve local persistence, server-compatible Small wire fallback and existing phone sizes. | `eae382b4b` |
+| `tv-ai-audio-source` | TV’s AI subtitle **From audio** picker lists the playing file’s catalog audio tracks and submits their server ordinals. This keeps a remuxed or transcoded dub from being mistaken for track 0. Matt requested restoring this part of the retired AI subtitle fixes on December 2, 2026. | `TvPlayerViewModel.aiAudioSources`, `TvAiTranslateDialog`, [Edrock source](https://github.com/edrock200/silo-android/commit/0428d8538e4d1de7f727fd93b5cedc1228551c23) |
 | `tv-remote` | Customizable long presses provide playback shortcuts while ordinary short presses and contextual action limits remain intact. Preserve playback-options focus handling; a Stats shortcut opens playback information, not an admin dashboard. | `04ef9c483`, `64a6d3b14` |
 | `tv-playback-settings-focus` | Right or Select from any Android TV Settings category resets the pane to the top before requesting focus on its entry row. This restores focus even after the lazy list has scrolled that row out of composition. | `TvSettingsScreen.kt` |
 | `tv-keyboard` | Search offers App/System keyboards with System as default and automatic opening off by default. Preserve physical typing, explicit keyboard opening, cursor state, clearing and focus handoffs. | `1d8fc7a5f`, `a42991501`, `660758013`, `bcf487826` |
@@ -77,7 +78,8 @@ AI subtitle creation, transcription planning, finished-track handling and
 realtime events now follow the official upstream version incorporated into
 Silora. Do not preserve or reimport these patches during upstream merges or
 edrock maintenance unless Matt explicitly requests reactivation. The separate
-`tv-subtitle-size` entry remains active.
+`tv-subtitle-size` entry remains active. Matt restored TV audio source selection
+on December 2 under `tv-ai-audio-source`.
 
 | ID | Former behavior | History and recovery |
 | --- | --- | --- |

@@ -7,6 +7,10 @@ the cause was unconfirmed. The purpose is to align the AI subtitle paths with
 official Android upstream. This record does not establish a buffering cause
 or claim a playback fix.
 
+On December 2, Matt requested restoring TV’s catalog audio-track selection
+for AI subtitles. It is tracked separately as `tv-ai-audio-source` in
+[the fork inventory](../../FORK_DIFFERENCES.md).
+
 ## Pinned inputs and recovery
 
 - Silora before retirement: `a4742bb151958836a8f8e9b741a59c000792b461`.

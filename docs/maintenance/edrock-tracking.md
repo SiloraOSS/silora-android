@@ -369,6 +369,29 @@ passed. No device or live server was used.
 
 The destination is the local Silora commit carrying this feature entry.
 
+## Imported Edrock TV AI audio-track selection (December 2, 2026)
+
+- Restored the TV audio-source portion of Edrock
+  `0428d8538e4d1de7f727fd93b5cedc1228551c23` from the verified build 66
+  snapshot above. Silora input is `2f6ed294360c90e8fa6f777b30bfa7b40c7bc3fc`.
+  The shared recovery ref, upstream inputs and publication pin are listed
+  in the Admin metadata curation entry.
+- The TV **From audio** dialog uses the selected file’s catalog order for
+  `source_index`. It prefers the in-range desired audio ordinal, then uses
+  the existing playback-plan and mounted-track resolver. If the catalog is
+  unavailable, it keeps the previous mounted-track list.
+- This restores only the track-selection part of `edrock-ai-subs-fixes`,
+  now maintained as `tv-ai-audio-source`. The rest of the November 17
+  retirement still applies.
+- Apple, Roku and Web use their own player track handling. This corrects
+  the Android TV mapping from Media3 groups to server audio ordinals.
+
+**Validation** — TV release Kotlin compilation and lint passed. All 1,459
+TV debug host tests passed, including the existing track-ordinal tests.
+No direct-play or transcoded job was exercised on a device.
+
+The destination is the local Silora commit carrying this feature entry.
+
 ## Recording the next review or import
 
 Record the date, verified source repository, branch and full SHA, Silora input
