@@ -342,6 +342,33 @@ The destination is the local Silora commit carrying this feature entry.
 
 The destination is the local Silora commit carrying this feature entry.
 
+## Imported Edrock v67 Admin metadata curation (December 2, 2026)
+
+- Source `feat/hevc-level-override-v67` at `320af5903ab2a295cd8f9085e082869cd3341314`,
+  verified December 2 against the [build 66 APK publication](https://github.com/edrock200/silo-android/commit/6240eda8eb26553915040eb958a4245afa3a559a).
+  Edrock’s upstream base is `9a443da16dc3b84f49dfa0e7c0067c24a6c55bc7`.
+  The official upstream comparison was `801955b20d5568f7c0848d16f1fdc085b871e8b3`.
+- Silora input is `2e66855a01be75afd161969484f01abd17e1c366` on `main`,
+  saved at `refs/codex/edrock-v67/20261202`. This import covers the Admin
+  metadata update in the source commit.
+- The bundled contract adds one read, `listAdminMetadataItems`, under
+  **Media → Metadata curation** on phone and TV. It lists metadata locks and
+  missing artwork for movies and series. The Android form accepts one status
+  filter at a time. Uploads and issue tracker credential edits stay in Web
+  Admin, where the server’s Admin tools already provide metadata and artwork
+  controls. Apple and Roku are outside the scope of Silora’s Admin console.
+- The 511-operation contract regenerated from Silo Server
+  `c73924187847bdff2ff6f7067fcc014fc8a20584`. The last contract change is
+  `4db29099bfe674c33e64e8efe3cec2b4954e4f42`. The upstream contract blob is
+  `ea59c93685cc6acd3f828f9a78ea88d97e7deab0`. The bundled asset blob
+  `b1874366d43cb073f9307cf1b8e2a7506219b12b` matches Edrock byte for byte.
+
+**Validation** — All 41 Admin release host tests passed. Both apps passed
+release Kotlin compilation and lint. The supply-chain and diff checks
+passed. No device or live server was used.
+
+The destination is the local Silora commit carrying this feature entry.
+
 ## Recording the next review or import
 
 Record the date, verified source repository, branch and full SHA, Silora input

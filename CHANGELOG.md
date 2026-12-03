@@ -4,6 +4,17 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-02 — Admin metadata curation
+
+Added **Media → Metadata curation** to Admin on phone and TV. On compatible
+servers, administrators can find movies and series with locked metadata or
+missing artwork, search by title, and filter by library or media type. Use
+Web Admin for episode still uploads.
+
+**Source** — Edrock build 66, `320af5903ab2a295cd8f9085e082869cd3341314`.
+The [import record](docs/maintenance/edrock-tracking.md#imported-edrock-v67-admin-metadata-curation-december-2-2026)
+records the contract provenance and validation.
+
 ## 2026-12-02 17:09 PST — upstream 50bb20e0e
 
 **Merge inputs** — Silora `main` at `77024cbc99d650e70ee5acb46e97b2b8289dfa95` and official upstream
