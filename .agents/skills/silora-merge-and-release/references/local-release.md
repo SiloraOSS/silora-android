@@ -18,6 +18,8 @@ The same archive checks apply to interactive and invocation approval.
    build. An amendment, including a changelog-only amendment, changes the
    source SHA and requires an archive built from the new commit. For
    release-only, start with the [committed branch source](release-only.md#pin-and-build).
+   When `--edrock-sync` is selected, follow [Edrock preparation](edrock-sync.md#prepare-the-candidate)
+   before building. Use its final commit for the archive and review.
 2. Verify the pinned inputs are ancestors of HEAD. Require a clean tracked
    tree and index and no untracked build inputs. Run the skill's mandatory
    build from this checkout with the same persistent signing directory and

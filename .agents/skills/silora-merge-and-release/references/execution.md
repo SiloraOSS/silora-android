@@ -34,6 +34,11 @@ reference in the new receipt as authorization for that execution. Bind it to
 the prepared result only after validation. For an interactive run, record the
 actual reply or a reliable reference after presenting the review.
 
+Record whether `--edrock-sync` was selected. For that run, record the Edrock
+snapshot, pre-import commit, recovery refs, scope, validation, and import
+commit SHAs or the verified no-op. Keep the upstream merge SHA distinct from
+the final release source. An older receipt without the flag has Edrock disabled.
+
 Before any push or publication, record the exact source, upstream, push
 destination, workflow, mode, route and approved actions. Local approvals also
 bind the reviewed archive hashes, planned tag and APK versions. Keep
@@ -119,6 +124,10 @@ refs or worktrees, then release it while the preview awaits a choice.
   tested tree. With a missing or incomplete local build receipt, recover an
   archive only if its identity and all validation evidence can be established.
   Otherwise rerun the affected checks and build before binding approval.
+- For an interrupted Edrock import, inspect the recorded pins and local
+  commits before continuing with that same snapshot. Reuse a completed
+  import only when its recorded result matches the candidate. A prepared
+  candidate awaiting approval keeps its pins until Matt requests a new result.
 - Record `push_pending` before attempting the push. On recovery, a remote at
   the approved SHA establishes acceptance. A remote still at the reviewed
   baseline allows the same fast-forward attempt after rechecking eligibility.
@@ -181,8 +190,9 @@ handoff in chat and let the workflow report its cloud build and result.
 Handoff summaries for actual merges must match the chat review and measured
 validation results.
 Use the actual line number in the pushed `CHANGELOG.md` and the accepted run
-ID. The sender independently verifies the run and builds the GitHub links.
-It currently states no device testing occurred; do not use that template to
+ID. In the notifier's `merge_sha` field, pass the final validated release
+source, which includes the Edrock commits when selected. The sender
+independently verifies the run and builds the GitHub links. It currently states no device testing occurred; do not use that template to
 misreport an execution with separately requested device testing. Keep that
 case accurate and report a notification limitation instead of changing the
 sender or hiding the test.

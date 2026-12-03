@@ -1,6 +1,6 @@
 ---
 name: silora-merge-and-release
-description: Merge upstream and release Silora, or release unpublished main commits when upstream is current. Use --github (default) for GitHub builds, --local for locally built APKs, or --release-only for the current branch. Use --unattended to skip the push and publication confirmation for one live release, or --dry-run to preview. Use silora-upstream-merge for merge-only requests.
+description: Merge upstream and release Silora, or release unpublished main commits when upstream is current. Use --github (default) for GitHub builds, --local for locally built APKs, or --release-only for the current branch. Use --edrock-sync to import maintenance updates to adopted Edrock changes after upstream integration. Use --unattended to skip the push and publication confirmation for one live release, or --dry-run to preview. Use silora-upstream-merge for merge-only requests.
 ---
 
 # Silora merge and release
@@ -23,6 +23,10 @@ tooling.
   [local APK releases](references/local-release.md) before preparing the merge.
   Both routes check for [unpublished main commits](references/unpublished-main.md)
   when upstream is already included.
+- `--edrock-sync` adds [Edrock maintenance](references/edrock-sync.md) after
+  upstream integration and before the signed release build. It works with
+  cloud, local, and dry-run merge routes. `--release-only` and `--edrock-sync`
+  conflict because release-only builds an existing commit.
 - `--unattended` in Matt's explicit request to run a live release authorizes
   the push to `SiloraOSS/silora-android` `main` if needed and publication for
   that run. Run the same validation and skip the confirmation pause. It works
@@ -51,8 +55,8 @@ tooling.
 Resolve unrecognized mode flags and conflicting route choices before starting
 live work. In particular, `--github` and `--local` select different routes.
 
-Record the selected operation, mode, release route and any invocation approval
-before any notification or merge. Older receipts default to the merge
+Record the selected operation, mode, release route, Edrock opt-in and any
+invocation approval before any notification or merge. Older receipts default to the merge
 operation and cloud route when those fields are absent. Dry-run restrictions
 apply through errors and resumptions until Matt explicitly selects Release
 this result for the concrete review. An unambiguous "Continue with release"
@@ -82,7 +86,8 @@ resuming local work and recheck the recorded inputs.
   staff Discord milestones in live mode. Dry-run mode authorizes only the
   isolated local preparation described above. A request to create, edit,
   explain, or review the skill does not start a run. Honor narrower user
-  instructions.
+  instructions. `--edrock-sync` also authorizes local imports within the
+  adopted scope described in its reference.
 - Bind approval to the validated commit, destination, workflow and, for
   local releases, the exact signed archive before publication. Use Matt's
   `--unattended` invocation for that live execution or get the usual confirmation
@@ -90,8 +95,8 @@ resuming local work and recheck the recorded inputs.
   Keep the same validation and pre-push checks for both paths.
 - Leave the saved automation, its paused state/schedule/model, the merge skill,
   GitHub workflows, signing configuration, and notification handlers unchanged.
-  Do not create a PR, import edrock changes, or create tags/releases outside
-  the reviewed release tooling.
+  Import Edrock changes in this workflow only when explicitly opted in.
+  Do not create a PR or create tags/releases outside the reviewed release tooling.
 
 ## Prepare the run
 
@@ -145,8 +150,9 @@ status from a successful fetch. Reconcile unfinished executions before taking
 the no-upstream path, including a prepared merge awaiting approval.
 
 If upstream is already included, follow
-[release unpublished main commits](references/unpublished-main.md) before
-building on either route. If the source already matches GitHub Latest, stop
+[release unpublished main commits](references/unpublished-main.md). When
+`--edrock-sync` is selected, complete the import there before comparing the
+candidate with GitHub Latest. If the final source matches Latest, stop
 and report the reason. Send `unchanged` for a live no-change result when no
 build ran. Dry runs make the same decision without notifications.
 
@@ -158,17 +164,21 @@ including the recovery ref and root `CHANGELOG.md`. For live cloud runs, send
 Ask Matt about genuine product decisions or unresolved regressions; routine
 resolutions need no additional approval.
 
+With `--edrock-sync`, use the [Edrock preparation order](references/edrock-sync.md#prepare-the-candidate)
+on either route. It validates and commits the upstream merge first, then
+validates and commits each scoped import. Build from the resulting clean
+commit on both routes.
+
 For the local route, follow the
 [exact-commit build order](references/local-release.md#prepare-the-exact-archive)
-before running the build below. Commit the reviewed merge and changelog first,
-add `--output-file` to the build command, and bind the resulting archive to the
-review.
+before running the build below. Add `--output-file` to the build command
+and bind the resulting archive to the review.
 
 For a live `--local` run, send the first
 [local APK milestone](references/local-release.md#staff-milestones) after the
-merge commit is pinned and before building.
+final release commit is pinned and before building.
 
-Before compiling, write the [shared release highlights](references/release-announcement.md#write-the-shared-highlights-before-building)
+Before the signed release build, write the [shared release highlights](references/release-announcement.md#write-the-shared-highlights-before-building)
 from the candidate and the preceding published build. Use the private
 execution directory for the file and pass it to the signed local validation
 build for both routes. Omit the flag when there is no summary file.
@@ -191,8 +201,8 @@ Fix merge-introduced problems and rerun affected validation; unresolved failures
 stop before push or release. Keep signing material, logs, receipts, and build
 output out of commits. Do not claim device testing without actual validation.
 
-For the cloud route, finalize and commit the merge and changelog together after
-validation, as the merge skill requires. Retain the tested tree/diff evidence:
+For the cloud route without `--edrock-sync`, finalize and commit the merge
+and changelog together after validation, as the merge skill requires. Retain the tested tree/diff evidence:
 during an uncommitted merge the local build can record the old HEAD. A
 changelog-only final edit does not require another local compilation. GitHub
 builds the public artifacts from the final commit.
@@ -201,7 +211,9 @@ Verify both pinned inputs are ancestors of the result. Fetch/recheck Silora
 main before preparing the review. If it moved, inspect the new history and
 safely integrate it only within the authorized merge scope. Repeat validation
 for any added code and prepare an exact-commit archive if the local release
-source changed. Stop for unexpected/unreviewed work. Record the current remote
+source changed. With `--edrock-sync`, check the combined result against the
+recorded Edrock scope and pin, and rebuild from the updated final commit
+before review. Stop for unexpected/unreviewed work. Record the current remote
 SHA as the reviewed push baseline. Persist the local result and evidence,
 then record approval below before pushing.
 
@@ -240,6 +252,8 @@ invocation, use the [current-branch review](references/release-only.md#review-an
 with the same approval rules.
 
 - The meaningful upstream changes, conflict decisions, and retained fork fixes.
+  With `--edrock-sync`, include the pinned Edrock source, imports and their
+  commit SHAs, and any deferred or already-covered changes.
 - The shared What Changed bullets and SHA-256, or the choice to omit the summary.
 - Local checks and their actual results, with device-testing limits.
 - The full local source and pinned upstream SHAs, recovery ref, reviewed remote

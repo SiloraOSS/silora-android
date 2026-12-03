@@ -8,8 +8,8 @@ Do not require Matt to understand or manage Git worktrees.
 ## Prepare the preview
 
 1. Persist `mode: dry_run`, the selected `release_route`, a fresh execution ID,
-   and the original checkout's branch, HEAD and status in the private receipt.
-   Inspect existing executions read-only. Do not resume or modify live work, reuse its
+   the Edrock opt-in, and the original checkout's branch, HEAD and status in
+   the private receipt. Inspect existing executions read-only. Do not resume or modify live work, reuse its
    approval, send notifications, or write to its handoff/delivery receipts.
 2. For release-only, pin the current branch commit and review baseline from
    [current-branch release](release-only.md#pin-and-build). For a merge,
@@ -18,6 +18,8 @@ Do not require Matt to understand or manage Git worktrees.
    route, check whether the live `main` candidate already includes upstream
    without moving the original checkout. If so, use the
    [unpublished-main decision](unpublished-main.md#select-the-candidate).
+   With `--edrock-sync`, select the base and defer the Latest comparison
+   until after the import in the preview checkout.
    An eligible candidate becomes the preview base. Apply the selected
    operation's source checks before preparing the preview. Report
    unexpected commits, tracked edits, divergence or an in-progress operation
@@ -30,15 +32,17 @@ Do not require Matt to understand or manage Git worktrees.
    directory so it does not introduce untracked files there.
    Record the exact path, branch, repository, initial SHA and ownership in the
    receipt. Do not switch, fast-forward or merge into the original checkout.
-4. For release-only or an unpublished-main release, build and verify the
-   pinned commit in the preview checkout on the selected route. For a merge,
-   follow the merge skill, including its fork audit,
-   recovery ref, signed phone/TV tests/lint/builds, changelog, validation and
-   local merge commit. The dry-run request explicitly authorizes this preview
-   branch as the target instead of main. With `--local`, follow the
-   [exact-commit build order](local-release.md#prepare-the-exact-archive).
-   Record completed checks and any refs or commits created by this execution
-   in the receipt. Add a changelog entry when a merge was prepared.
+4. Use the preview branch as the target for any upstream merge. Follow the
+   selected route for its fork audit, recovery, changelog, commit and signed
+   phone and TV validation. With `--edrock-sync`, follow the
+   [Edrock preparation order](edrock-sync.md#prepare-the-candidate) in that
+   checkout, then build from the final commit. Apply the deferred Latest
+   comparison first if upstream was already included. For release-only and
+   unmodified unpublished-main candidates, build and verify the pinned
+   commit on the selected route. With `--local`, use the
+   [exact-commit archive checks](local-release.md#prepare-the-exact-archive).
+   Record completed checks and every ref or commit created by this execution
+   in the receipt.
 5. Record final branch HEAD, tracked/index status and diff evidence, merge
    state when incomplete, and known generated output paths. A normal successful
    preview should have a clean tracked tree. Keep enough evidence to recognize
@@ -85,8 +89,9 @@ the exact pinned commit and its eligibility to fast-forward remote main.
 For unpublished-main releases, recheck Latest before publication.
 Fetch/recheck remote main: it must match the reviewed baseline, or the approved
 result when reconciling a previous push. Reconcile existing exact-source release
-handoffs first. Do not combine another preview, silently add new upstream code,
-or treat failed/missing validation as passed.
+handoffs first. Use the recorded Edrock result if selected. Do not combine
+another preview, rerun the Edrock sync, silently add upstream code, or treat
+failed/missing validation as passed.
 
 If those reviewed inputs still match, reuse the existing local preparation and
 validation; do not merge or build locally again just to change modes. Persist

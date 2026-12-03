@@ -12,6 +12,9 @@ unfinished executions before building.
    remote main. Inspect local-only commits. Apply the usual source checks for
    divergence, tracked edits, in-progress operations and untracked build
    inputs. A dry run selects the candidate without moving local `main`.
+   With `--edrock-sync`, finish the [scoped import](edrock-sync.md) on that
+   base before comparing its resulting commit with Latest. For dry runs,
+   do the import in the isolated preview checkout.
 2. Read GitHub Latest with
    `gh api repos/SiloraOSS/silora-android/releases/latest`. Verify it is
    a regular public release with both APKs and `build-info.json` as nonempty
