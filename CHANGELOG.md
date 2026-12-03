@@ -4,6 +4,26 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-02 17:09 PST — upstream 50bb20e0e
+
+**Merge inputs** — Silora `main` at `77024cbc99d650e70ee5acb46e97b2b8289dfa95` and official upstream
+`50bb20e0ed31f8579969b44b9132470a912ba514`.
+
+**Upstream commits added**
+
+- `50bb20e0e` build(deps): bump addressable from 2.9.1 to 2.10.0 (#1123)
+
+**Silora merge decisions** — Adopted upstream's `Gemfile.lock` update to the
+Fastlane dependencies `addressable` 2.10.0 and `public_suffix` 7.1.0. The lockfile
+applied cleanly.
+
+**Validation** — `./build.sh --tests --lint --release both` passed on the staged
+merge. All 12,749 Gradle unit-test executions and 95 release-script tests
+passed. This includes all 1,459 TV debug tests and the box-set search test that
+failed in upstream CI. Phone and TV release lint passed with warnings, and both
+signed APKs, their R8 mappings, and the archive checksums were verified. The
+test-build metadata records the pre-merge HEAD and flags the staged lockfile.
+
 ## 2026-12-01 — Edrock v66 Admin console contract
 
 Refreshed the bundled Admin contract and grouped the new pages on phone and TV.
