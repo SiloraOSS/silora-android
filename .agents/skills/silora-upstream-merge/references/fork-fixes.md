@@ -93,17 +93,13 @@ isolation/adoption cases in `TvProfileInputPreferencesTest.kt`.
 
 ## Requests-first search (`request-search-order`)
 
-Phone and TV default **Show available to request first** to on. Matt requested
-this default and a one-time reset of saved off values on November 17, 2026.
-`RequestSearchPreferences.kt` migrates all saved `.requests_first` false values
-when its store first opens after updating, including inactive identities, and
-writes the installation marker in the same edit. Keep the stable migration
-marker: subsequent launches/updates must preserve a viewer's later opt-out.
-New/unset profiles use true; missing identities must not write unscoped values.
+Phone and TV default **Show available to request first** to off. Matt restored
+the opt-in default on December 4, 2026. Keep saved `.requests_first` values,
+including those already written by the retired November 17 migration. Missing
+identities use the off default and cannot save unscoped values.
 
 Keep device/server/account/profile isolation, reactive preference/profile
-updates and the `AccountLocalData` cleanup registration. The installation
-marker has no account token and survives account removal. Follow phone
+updates and the `AccountLocalData` cleanup registration. Follow phone
 `SearchScreen.kt`/`SearchResults.kt`/`SettingsPages.kt`, TV
 `TvSearchScreen.kt`/`TvSearchKeyboardSettings.kt`/`TvCatalogGrid.kt`, and
 `RequestSearchPreferencesTest`. Preserve server request gating, media filters,

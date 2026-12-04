@@ -4,6 +4,13 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-04 — library-first search by default
+
+**Show available to request first** is opt-in on phone and TV. Profiles
+using the default see library results first. Saved choices carry forward,
+including values written by the November 17 migration. This version no
+longer runs that migration when opening the preference store.
+
 ## 2026-12-02 — TV AI subtitle audio-track selection
 
 The **From audio** picker uses the playing file’s audio-track list. It sends

@@ -42,53 +42,43 @@ class RequestSearchPreferencesTest {
     }
 
     @Test
-    fun newInstallsAndUnvisitedProfilesDefaultToRequestsFirst() {
+    fun newInstallsAndUnvisitedProfilesDefaultToLibraryFirst() {
         val store = RequestSearchPreferences(prefs, registry)
-        assertTrue(store.isRequestsFirst())
-        registry.activeEntry.value = profileA.copy(profileId = "profile-b")
-        assertTrue(store.isRequestsFirst())
-    }
-
-    @Test
-    fun upgradeEnablesEverySavedOffValueBeforeAnyProfileIsSelected() {
-        val scopes = listOf(
-            profileA,
-            profileA.copy(profileId = "profile-b"),
-            profileA.copy(accountId = accountB),
-            profileA.copy(id = "server-b", url = "https://b.example"),
-        )
-        prefs.edit().apply {
-            scopes.forEach { putBoolean(savedKey(it), false) }
-            putBoolean(savedKey(profileA.copy(profileId = "already-on")), true)
-            putBoolean("unrelated", false)
-            putString("unrelated_text", "keep")
-        }.commit()
-        registry.activeEntry.value = null
-
-        RequestSearchPreferences(prefs, registry)
-
-        scopes.forEach { assertTrue(prefs.getBoolean(savedKey(it), false), savedKey(it)) }
-        assertTrue(prefs.getBoolean(savedKey(profileA.copy(profileId = "already-on")), false))
-        assertFalse(prefs.getBoolean("unrelated", true))
-        assertEquals("keep", prefs.getString("unrelated_text", null))
-    }
-
-    @Test
-    fun optingOutAfterTheMigrationSurvivesReopeningTheStore() {
-        prefs.edit().putBoolean(savedKey(profileA), false).commit()
-        val store = RequestSearchPreferences(prefs, registry)
-        assertTrue(store.isRequestsFirst())
-
-        store.setRequestsFirst(false)
-
         assertFalse(store.isRequestsFirst())
-        assertFalse(RequestSearchPreferences(prefs, registry).isRequestsFirst())
+        registry.activeEntry.value = profileA.copy(profileId = "profile-b")
+        assertFalse(store.isRequestsFirst())
     }
 
     @Test
-    fun laterOptOutStaysScopedToItsServerAccountAndProfile() {
+    fun upgradePreservesSavedOnAndOffChoices() {
+        val otherProfile = profileA.copy(profileId = "profile-b")
+        prefs.edit()
+            .putBoolean(savedKey(profileA), true)
+            .putBoolean(savedKey(otherProfile), false)
+            .commit()
+
         val store = RequestSearchPreferences(prefs, registry)
-        store.setRequestsFirst(false)
+
+        assertTrue(store.isRequestsFirst())
+        registry.activeEntry.value = otherProfile
+        assertFalse(store.isRequestsFirst())
+    }
+
+    @Test
+    fun optingInSurvivesReopeningTheStore() {
+        val store = RequestSearchPreferences(prefs, registry)
+        assertFalse(store.isRequestsFirst())
+
+        store.setRequestsFirst(true)
+
+        assertTrue(store.isRequestsFirst())
+        assertTrue(RequestSearchPreferences(prefs, registry).isRequestsFirst())
+    }
+
+    @Test
+    fun optInStaysScopedToItsServerAccountAndProfile() {
+        val store = RequestSearchPreferences(prefs, registry)
+        store.setRequestsFirst(true)
 
         for (other in listOf(
             profileA.copy(profileId = "profile-b"),
@@ -96,73 +86,68 @@ class RequestSearchPreferencesTest {
             profileA.copy(id = "server-b", url = "https://b.example"),
         )) {
             registry.activeEntry.value = other
-            assertTrue(store.isRequestsFirst())
+            assertFalse(store.isRequestsFirst())
         }
 
         registry.activeEntry.value = profileA
-        assertFalse(store.isRequestsFirst())
+        assertTrue(store.isRequestsFirst())
     }
 
     @Test
-    fun observersStartWithTheMigratedValueAndFollowChoicesAndProfileChanges() = runTest {
-        prefs.edit().putBoolean(savedKey(profileA), false).commit()
+    fun observersStartWithTheDefaultAndFollowChoicesAndProfileChanges() = runTest {
         val store = RequestSearchPreferences(prefs, registry)
         val observed = mutableListOf<Boolean>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             store.requestsFirst.collect { observed += it }
         }
         runCurrent()
-        assertEquals(listOf(true), observed)
+        assertEquals(listOf(false), observed)
 
-        store.setRequestsFirst(false)
+        store.setRequestsFirst(true)
         shadowOf(Looper.getMainLooper()).idle()
         runCurrent()
-        assertEquals(listOf(true, false), observed)
+        assertEquals(listOf(false, true), observed)
 
         registry.activeEntry.value = profileA.copy(profileId = "profile-b")
         runCurrent()
-        assertEquals(listOf(true, false, true), observed)
+        assertEquals(listOf(false, true, false), observed)
     }
 
     @Test
-    fun missingIdentityUsesTheNewDefaultWithoutSavingAnUnscopedChoice() {
+    fun missingIdentityUsesTheDefaultWithoutSavingAnUnscopedChoice() {
         registry.activeEntry.value = null
         val store = RequestSearchPreferences(prefs, registry)
         val before = prefs.all
 
-        store.setRequestsFirst(false)
+        store.setRequestsFirst(true)
 
-        assertTrue(store.isRequestsFirst())
+        assertFalse(store.isRequestsFirst())
         assertEquals(before, prefs.all)
         registry.activeEntry.value = profileA.copy(accountId = null)
-        store.setRequestsFirst(false)
-        assertTrue(store.isRequestsFirst())
+        store.setRequestsFirst(true)
+        assertFalse(store.isRequestsFirst())
         assertEquals(before, prefs.all)
         registry.activeEntry.value = profileA.copy(profileId = null)
-        store.setRequestsFirst(false)
-        assertTrue(store.isRequestsFirst())
+        store.setRequestsFirst(true)
+        assertFalse(store.isRequestsFirst())
         assertEquals(before, prefs.all)
     }
 
     @Test
-    fun signingOutRemovesTheAccountChoiceWithoutResettingOtherAccountsAgain() {
+    fun signingOutRemovesOnlyTheAccountChoice() {
         val otherAccount = profileA.copy(accountId = accountB)
-        prefs.edit()
-            .putBoolean(savedKey(profileA), false)
-            .putBoolean(savedKey(otherAccount), false)
-            .commit()
         val store = RequestSearchPreferences(prefs, registry)
-        store.setRequestsFirst(false)
+        store.setRequestsFirst(true)
         registry.activeEntry.value = otherAccount
-        store.setRequestsFirst(false)
+        store.setRequestsFirst(true)
         registry.accounts.value = listOf(AccountEntry(accountB, profileA.id))
 
         AccountLocalData(context, registry).reconcile()
 
         assertFalse(prefs.contains(savedKey(profileA)))
-        assertFalse(RequestSearchPreferences(prefs, registry).isRequestsFirst())
+        assertTrue(RequestSearchPreferences(prefs, registry).isRequestsFirst())
         registry.activeEntry.value = profileA
-        assertTrue(store.isRequestsFirst())
+        assertFalse(store.isRequestsFirst())
     }
 
     private fun savedKey(entry: ServerEntry): String =
