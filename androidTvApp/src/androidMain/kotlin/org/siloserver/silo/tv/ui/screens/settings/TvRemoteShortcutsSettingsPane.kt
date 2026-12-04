@@ -21,13 +21,17 @@ import org.siloserver.silo.tv.data.preferences.TvRemoteShortcutsStore
 import org.siloserver.silo.tv.ui.theme.Spacing
 
 @Composable
-internal fun TvRemoteShortcutsSettingsPane(listState: LazyListState, firstFocusRequester: FocusRequester) {
+internal fun TvRemoteShortcutsSettingsPane(
+    listState: LazyListState,
+    firstFocusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
     val store: TvRemoteShortcutsStore = koinInject()
     val mappings by store.mappings.collectAsState(initial = store.currentMappings)
     var editingButton by remember { mutableStateOf<TvRemoteButton?>(null) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = Spacing.xxxl),

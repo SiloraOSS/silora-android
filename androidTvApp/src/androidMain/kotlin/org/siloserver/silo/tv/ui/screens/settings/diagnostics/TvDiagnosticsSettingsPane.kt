@@ -131,6 +131,7 @@ internal fun TvDiagnosticsSettingsPane(
     onStopTimedCapture: () -> Unit,
     onCancelTimedCapture: () -> Unit,
     onReportSelected: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     // The crash prompt used to be suppressed by route (`TvRoute.Diagnostics`).
     // Now that this is a pane inside Main, presence is the signal — otherwise
@@ -163,7 +164,7 @@ internal fun TvDiagnosticsSettingsPane(
     val pendingOwnsFirstFocus = tvDiagnosticsPendingOwnsFirstFocus(state.pending.size)
 
     LazyColumn(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .onSizeChanged { viewportPx = it.height },
         state = listState,

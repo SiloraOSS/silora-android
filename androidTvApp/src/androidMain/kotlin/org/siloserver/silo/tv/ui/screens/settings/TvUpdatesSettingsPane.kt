@@ -52,7 +52,11 @@ import org.siloserver.silo.updates.openUpdateStorageSettings
 import org.siloserver.silo.updates.R as UpdatesR
 
 @Composable
-internal fun TvUpdatesSettingsPane(listState: LazyListState, firstFocusRequester: FocusRequester) {
+internal fun TvUpdatesSettingsPane(
+    listState: LazyListState,
+    firstFocusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val updates = remember(context) { SiloraUpdates.get(context) }
     val state by updates.state.collectAsState()
@@ -66,7 +70,7 @@ internal fun TvUpdatesSettingsPane(listState: LazyListState, firstFocusRequester
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 32.dp),
