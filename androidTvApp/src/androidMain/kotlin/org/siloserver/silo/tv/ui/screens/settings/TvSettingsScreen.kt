@@ -4,8 +4,11 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -466,6 +469,12 @@ internal fun tvSettingsCategoryForEligibility(
 
 private val LocalSettingsDetailFocusReporter = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
+// Diagnostics rows reveal their surrounding status and footer text themselves.
+// Use minimal scrolling so TV's default focus pivot cannot pull a visible row
+// away from that context before the row's reveal request arrives.
+@OptIn(ExperimentalFoundationApi::class)
+private val DiagnosticsBringIntoViewSpec = object : BringIntoViewSpec {}
+
 // ---------------------------------------------------------------------------
 // Split settings layout (tvOS parity)
 // ---------------------------------------------------------------------------
@@ -884,6 +893,7 @@ private fun SettingsRailActionRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SettingsDetailPane(
     state: TvSettingsViewModel.UiState,
@@ -1026,22 +1036,26 @@ private fun SettingsDetailPane(
             )
             TvSettingsCategory.RemoteShortcuts -> TvRemoteShortcutsSettingsPane(listState, detailFocusRequester)
             TvSettingsCategory.Updates -> TvUpdatesSettingsPane(listState, detailFocusRequester)
-            TvSettingsCategory.Diagnostics -> TvDiagnosticsSettingsPane(
-                state = diagnosticsState,
-                serverName = state.serverName,
-                listState = listState,
-                firstFocusRequester = detailFocusRequester,
-                onSetDestination = diagnosticsViewModel::setDestination,
-                onSetConsent = diagnosticsViewModel::setConsent,
-                onSetDebugLogging = diagnosticsViewModel::setDebugLogging,
-                onCaptureNow = { diagnosticsViewModel.captureNow(onOpenDiagnosticsReport) },
-                onStartTimedCapture = diagnosticsViewModel::startTimedCapture,
-                onStopTimedCapture = {
-                    diagnosticsViewModel.stopTimedCapture(onOpenDiagnosticsReport)
-                },
-                onCancelTimedCapture = diagnosticsViewModel::cancelTimedCapture,
-                onReportSelected = onOpenDiagnosticsReport,
-            )
+            TvSettingsCategory.Diagnostics -> CompositionLocalProvider(
+                LocalBringIntoViewSpec provides DiagnosticsBringIntoViewSpec,
+            ) {
+                TvDiagnosticsSettingsPane(
+                    state = diagnosticsState,
+                    serverName = state.serverName,
+                    listState = listState,
+                    firstFocusRequester = detailFocusRequester,
+                    onSetDestination = diagnosticsViewModel::setDestination,
+                    onSetConsent = diagnosticsViewModel::setConsent,
+                    onSetDebugLogging = diagnosticsViewModel::setDebugLogging,
+                    onCaptureNow = { diagnosticsViewModel.captureNow(onOpenDiagnosticsReport) },
+                    onStartTimedCapture = diagnosticsViewModel::startTimedCapture,
+                    onStopTimedCapture = {
+                        diagnosticsViewModel.stopTimedCapture(onOpenDiagnosticsReport)
+                    },
+                    onCancelTimedCapture = diagnosticsViewModel::cancelTimedCapture,
+                    onReportSelected = onOpenDiagnosticsReport,
+                )
+            }
             TvSettingsCategory.Server -> TvServerSettingsPane(
                 state = state,
                 listState = listState,

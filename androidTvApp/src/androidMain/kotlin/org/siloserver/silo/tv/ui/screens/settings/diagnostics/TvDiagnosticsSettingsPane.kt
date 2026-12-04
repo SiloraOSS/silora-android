@@ -144,6 +144,7 @@ internal fun TvDiagnosticsSettingsPane(
     var activePicker by remember { mutableStateOf<TvDiagnosticsPicker?>(null) }
     var confirmAlways by remember { mutableStateOf(false) }
     var showPrivacyPolicy by remember { mutableStateOf(false) }
+    val timedCaptureFocusRequester = remember { FocusRequester() }
     val model = tvDiagnosticsScreenModel(state)
     val effectiveConsent = tvDiagnosticsEffectiveConsent(state.consent, state.allowsAutomaticUpload)
     val debugLoggingApplies = state.consent != DiagnosticsConsentMode.NEVER
@@ -314,6 +315,7 @@ internal fun TvDiagnosticsSettingsPane(
                     ),
                     onClick = if (capturing) onStopTimedCapture else onStartTimedCapture,
                     enabled = primaryEnabled,
+                    focusRequester = timedCaptureFocusRequester,
                     modifier = Modifier
                         .tvRevealsListContext(viewportPx, belowPx = if (capturing) 0 else viewportPx)
                         .dimWhenDisabled(primaryEnabled),
@@ -321,7 +323,14 @@ internal fun TvDiagnosticsSettingsPane(
                 if (capturing) {
                     SettingsActionRow(
                         label = stringResource(CommonR.string.diagnostics_capture_cancel),
-                        onClick = onCancelTimedCapture,
+                        onClick = {
+                            // Move focus before Cancel Capture disappears.
+                            timedCaptureFocusRequester.claimFocusOrReport(
+                                target = "timed_capture",
+                                action = "cancel_capture",
+                            )
+                            onCancelTimedCapture()
+                        },
                         destructive = true,
                         modifier = Modifier.tvRevealsListContext(viewportPx, belowPx = viewportPx),
                     )
