@@ -4,6 +4,21 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-05 — Edrock build 71 Admin contract
+
+On supported servers, Admin on phone and TV can read AI token and
+transcription usage in Playback Insights, manage sign-in provider group
+mapping and per-user access groups, and show issue tracker relay status.
+The group-mapping edit opens with the saved On or Off state. Web Admin
+handles edits to tracker connection settings, including the new relay
+switches.
+
+**Validation** — All 42 Admin release unit tests passed. Both apps passed
+release Kotlin compilation and lint with warnings. The bundled contract
+matches Edrock's asset byte for byte.
+
+[Source and import record](docs/maintenance/edrock-tracking.md#imported-edrock-build-71-admin-contract-december-5-2026)
+
 ## 2026-12-05 14:50 PST — upstream ecd342310
 
 **Merge inputs** — Silora `main` at `dafcc615599121030e58c849e0ee99f15ca634d8`

@@ -188,8 +188,11 @@ pagination. The dedicated phone and TV dashboards use `AdminPlaybackSession`.
 Keep the `series_name` alias and `episode_name` fallback for older servers,
 with `series_title` and `media_title` checked against the current bundled
 contract. Keep issue tracker connection creation and editing in web Admin
-while Android’s generic form cannot mask plugin-specific secret fields. Run the Admin contract, asset, access and pagination checks and the
-shared playback-session decoding tests.
+while Android’s generic form cannot mask plugin-specific secret fields. Prefill
+the group mapping form’s enabled switch from the read state and preserve the
+loaded source namespace, rule order and ETag guard. Run the Admin contract,
+asset, access and pagination checks and the shared playback-session decoding
+tests.
 
 ## Trailers (`trailers`)
 

@@ -21,15 +21,20 @@ command identities when retrying a lost reply. Dedicated screens keep their
 action-specific confirmations. These controls depend on the connected server’s
 API and permissions.
 
-The asset lists 511 operations, and the console offers 492 through its
+The asset lists 518 operations, and the console offers 499 through its
 generic registry. On supported servers, Activity includes Playback Insights,
-playback history details, reported issues and issue reporting. People includes
-a sign-in impact check. Media includes **Metadata curation**, which lists
+including AI token and transcription usage by date, model, and feature.
+Activity also includes playback history and reported issues with tracker relay
+status. People includes a sign-in impact check and per-user access group
+management. Server setup includes sign-in provider group mapping, linked
+accounts, and adopting accounts into the provider's rules. Media includes
+**Metadata curation**, which lists
 movies and series with metadata locks and missing artwork. Search by title or
 filter by library, media type, or a single status. Media and Server setup
 also include episode ordering, MDBList lists and direct-connection peers.
-Use web Admin for season poster and episode still uploads, and to create or
-edit issue tracker connections with plugin-specific credential fields.
+Use web Admin for season poster and episode still uploads, and for issue
+tracker connection settings, including the comment relay and tracker message
+switches.
 The generic console filters out file uploads, binary downloads and
 raw-protocol operations such as the log WebSocket and request artwork.
 It binds item actions using path positions, supports editable
@@ -62,12 +67,12 @@ on November 8, 2026. This is the `admin-console` entry in
 
 ## Refreshing the API contract
 
-The current asset matches Edrock v67 at `320af5903ab2a295cd8f9085e082869cd3341314`.
+The current asset matches Edrock build 71 at `2b487f3f68dcdf535f235cfebdedec52fb35c50f`.
 It regenerates from the official silo-server OpenAPI contract at
-`c73924187847bdff2ff6f7067fcc014fc8a20584`. The `info.source` stamp,
-`4db29099 2026-12-01`, identifies the last commit that changed the contract
+`cdf344f9d238ee5e11e04a581538ab14f85b96c8`. The `info.source` stamp,
+`cdf344f9 2026-12-04`, identifies the last commit that changed the contract
 file in that server checkout. See the
-[import record](maintenance/edrock-tracking.md#imported-edrock-v67-admin-metadata-curation-december-2-2026).
+[import record](maintenance/edrock-tracking.md#imported-edrock-build-71-admin-contract-december-5-2026).
 The console shows that stamp and does not fetch a new spec at runtime.
 To update from a deliberately selected server checkout, run:
 

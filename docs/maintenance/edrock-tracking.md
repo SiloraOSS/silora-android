@@ -392,6 +392,52 @@ No direct-play or transcoded job was exercised on a device.
 
 The destination is the local Silora commit carrying this feature entry.
 
+## Imported Edrock build 71 Admin contract (December 5, 2026)
+
+- Verified Edrock branch `feat/hevc-level-override-v72` at
+  `2b487f3f68dcdf535f235cfebdedec52fb35c50f` against the [build 71 APK
+  publication](https://github.com/edrock200/silo-android/commit/52e3251eb77b8c8a0eaff47462f1354ff80ebb41)
+  and the build 71 changelog. The Edrock upstream base and official Silo
+  Android comparison are both `ecd342310d9a00334b6c642649294fdcb2b24cb3`.
+- Silora input `812f71891e4ec5af8c23bf58dd62d88d387bd2b2` on `main` is
+  saved at `refs/codex/edrock-import/20261205T225415Z`. The prior Admin
+  coverage is Edrock build 66 at `320af5903ab2a295cd8f9085e082869cd3341314`.
+- Imported the cumulative contract changes from Edrock
+  `ea571f69428d5f793599f26024c142a227014821`,
+  `144592386c1d8216c0fa43237e8fbcc3144c6ae8`,
+  `28c395bca628aad70d6392c32905de1ec7910014`, and
+  `2b487f3f68dcdf535f235cfebdedec52fb35c50f`. The 518-operation contract
+  regenerates from Silo Server `cdf344f9d238ee5e11e04a581538ab14f85b96c8`
+  (raw blob `19277ead92847a26389063ed528b8bb55c827277`, generated
+  blob `76a4b50114f05eb8b8ffd6fd093cf92295d5c825`).
+- The seven new operations cover AI usage, sign-in provider group mapping
+  and its linked accounts, and per-user access groups. The contract also
+  refreshes tracker relay fields, direct-connection observations, Home row
+  overrides, history-import parameters, and version fields in Admin detail
+  responses. The catalog exposes 499 operations on phone and TV.
+- Silora prefills the group-mapping edit's enabled switch from the loaded
+  state. The existing form keeps the loaded source and rules, sends the
+  version tag, and confirms mutations. Admin keeps its default-off menu and
+  server-enforced primary-profile access. Tracker connection creation and
+  edits stay in Web Admin, including the new relay switches. Web already
+  provides the server Admin surfaces. Apple and Roku are outside the scope
+  of Silora's Admin console.
+- The adopted-feature comparison found no newer Trailer or TV audio-source
+  changes. Edrock's Home removal patch `9067ed33c` is a rebase of the
+  adopted patch `d3d39cec3`. Silora already has the raw HEVC diagnostic
+  behavior and uses its own level-limits switch. The retired live AI subtitle
+  and broader AI subtitle patches remain historical. This entry advances
+  Admin import coverage.
+
+**Validation** — All 42 Admin release unit tests passed with zero failures,
+errors, or skips. This includes the group-mapping form, bundled and
+dedicated-screen contracts, account/profile access, pagination and playback
+session decoding. Both apps passed release Kotlin compilation and lint with
+warnings. The regenerated asset matches Edrock byte for byte. Supply-chain
+and diff checks passed. Validation used the pinned contract and unit tests.
+
+The destination is the local Silora commit carrying this feature entry.
+
 ## Recording the next review or import
 
 Record the date, verified source repository, branch and full SHA, Silora input

@@ -6,6 +6,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.siloserver.silo.admin.AdminCatalog
 import org.siloserver.silo.admin.AdminCategory
 import org.siloserver.silo.admin.AdminFieldKind
@@ -72,5 +74,25 @@ class AdminBundledSpecTest {
         assertTrue(guarded.needsIfMatch && guarded.guarded)
         val settings = AdminForm(catalog.operation("PUT", "/api/v2/admin/settings")!!)
         assertEquals(AdminFieldKind.KeyValues, settings.fields.single().kind)
+    }
+
+    @Test
+    fun groupMappingEditPreservesTheLoadedStateAndRequiresAVersionTag() {
+        val path = "/api/v2/admin/plugins/installations/{id}/group-mapping"
+        val update = catalog.operation("PUT", path)!!
+        val form = AdminForm(update, mapOf("id" to "7"))
+        assertTrue(update.needsIfMatch && update.needsConfirmation)
+        assertTrue(catalog.operation("GET", path) != null)
+        assertNull(form.initialValues()["enabled"])
+
+        for ((state, enabled) in mapOf("on" to true, "off" to false, "releasing" to false)) {
+            val loaded = Json.parseToJsonElement(
+                """{"state":"$state","source":"original","current_source":"new","fallback_access_group_id":"3","rules":[]}""",
+            )
+            val body = form.build(form.initialValues(loaded)).getOrThrow().body!!.jsonObject
+            assertEquals(JsonPrimitive(enabled), body["enabled"], "state=$state")
+            assertEquals(JsonPrimitive("original"), body["source"])
+            assertEquals(loaded.jsonObject["rules"], body["rules"])
+        }
     }
 }

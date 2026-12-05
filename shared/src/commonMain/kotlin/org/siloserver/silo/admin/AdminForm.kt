@@ -112,6 +112,14 @@ class AdminForm(
             val source = current ?: schema?.default
             if (source != null && source !is JsonNull) values[field.key] = toText(source, field.kind)
         }
+        // The group mapping read returns a state, while the write takes an enabled flag.
+        if (operation.operationId == "updateAdminPluginGroupMapping") {
+            val state = (prefill as? JsonObject)?.get("state") as? JsonPrimitive
+            when (state?.contentOrNull) {
+                "on" -> values["enabled"] = "true"
+                "off", "releasing" -> values["enabled"] = "false"
+            }
+        }
         if (bodyIsRawJson && prefill != null) values[RAW_BODY_KEY] = PRETTY.encodeToString(JsonElement.serializer(), prefill)
         return values
     }
