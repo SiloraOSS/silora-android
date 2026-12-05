@@ -109,15 +109,22 @@ updates and the `AccountLocalData` cleanup registration. Follow phone
 library-duplicate suppression, each section's relevance order and TV focus
 navigation for both on/off choices.
 
-## TV voice search (superseded `tv-voice`)
+## TV voice search (`tv-voice-dialog`, superseded `tv-voice`)
 
 Matt requested retiring the fork implementation on November 11, 2026 after
-confirming upstream voice search on his Android 11 Shield. Follow upstream here;
-do not restore `TvSearchVoiceController.kt`, `TvSearchVoiceOverlay.kt` or their
-session tests from older fork commits or merge resolutions.
+confirming upstream voice search on his Android 11 Shield. Keep
+`TvSearchVoiceController.kt`, `TvSearchVoiceOverlay.kt` and their session tests
+retired.
 
-`TvVoiceSearch.kt` and `LegacyTvVoiceSearch.kt` now follow upstream unchanged,
-including PR #945 (`712ddb547f945222aa45fef473bc873db516f492`, fixes #887).
+Follow upstream's recognition and provider behavior, including PR #945
+(`712ddb547f945222aa45fef473bc873db516f492`, fixes #887).
+The active `tv-voice-dialog` entry keeps the direct recognizer's presentation
+in the shared Compose `TvDialog`. In `LegacyTvVoiceSearch.kt`, preserve the
+listening prompt, partial transcript, error display and app explanation after
+microphone permission is denied. Keep the Android permission request in the
+platform flow. Check that Cancel and Back release the recognizer and that a
+successful result closes the dialog and submits the spoken query.
+
 Keep both manifest queries (`android.speech.action.RECOGNIZE_SPEECH` and
 `android.speech.RecognitionService`), optional microphone hardware and upstream's
 `RECORD_AUDIO` declaration without an SDK ceiling.
@@ -126,8 +133,7 @@ Preserve the `tv-keyboard` integration: close the selected keyboard before voice
 launch, update its editable field/cursor on a nonempty spoken result, enforce
 the normal query limit and submit library/request searches. Keep upstream's
 availability-based mic visibility, unavailable message and in-flight
-request-search deduplication. This integration does not require changes to the
-upstream recognizer helpers or their permission-message resources.
+request-search deduplication.
 
 ## Google TV speech-service compatibility (superseded `tv-google-voice`)
 
@@ -140,10 +146,10 @@ permission is available on newer Android. The fork's permission-copy override
 is removed along with its helper differences.
 
 Compare both helper files and the manifest's speech declarations with the
-pinned upstream tree. Follow upstream's lifecycle, dialog, cancellation,
-permission/error handling and query delivery; do not restore the retired
-controller/overlay or the former compatibility patch. The earlier Android 14
-Streamer success and investigation limits remain in
+pinned upstream tree. Preserve upstream's lifecycle, cancellation, permission
+and error handling, and query delivery. Use the active `tv-voice-dialog` entry
+for the direct recognizer's UI. Keep the former compatibility patch retired.
+The earlier Android 14 Streamer success and investigation limits remain in
 `docs/maintenance/2026-11-11-streamer-voice-investigation.md`; they are historical
 evidence, not validation of a later APK.
 
