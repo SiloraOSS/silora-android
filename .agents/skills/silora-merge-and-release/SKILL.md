@@ -1,6 +1,6 @@
 ---
 name: silora-merge-and-release
-description: Merge upstream and release Silora, or release unpublished main commits when upstream is current. Use --github (default) for GitHub builds, --local for locally built APKs, or --release-only for the current branch. Use --edrock-sync to import maintenance updates to adopted Edrock changes after upstream integration. Use --unattended to skip the push and publication confirmation for one live release, or --dry-run to preview. Use silora-upstream-merge for merge-only requests.
+description: Merge upstream and release Silora, or release unpublished main commits when upstream is current. Use --no-publish to merge and build signed APKs locally for testing. Use --github (default) for GitHub releases, --local to publish locally built APKs, or --release-only for the current branch. Use --edrock-sync for maintenance of adopted Edrock changes, --unattended for one approved live release, or --dry-run to preview. Use silora-upstream-merge for merge-only requests.
 ---
 
 # Silora merge and release
@@ -10,6 +10,13 @@ tooling.
 
 ## Select the mode first
 
+- `--no-publish` selects the [local build for testing](references/no-publish.md).
+  Merge upstream as needed, run the signed phone and TV builds, and finish with
+  the local APKs. With `--release-only`, build the current committed branch.
+  This mode builds locally, accepts `--local`, and conflicts with `--github`
+  and `--dry-run`.
+  `--unattended` and `--approved` confer no release authorization in this mode.
+  Follow the build-only reference through completion.
 - `--release-only` or an explicit request to release the current branch
   without merging selects the [current-branch release](references/release-only.md).
   It builds both signed APKs locally and reports progress to the existing
@@ -25,8 +32,8 @@ tooling.
   when upstream is already included.
 - `--edrock-sync` adds [Edrock maintenance](references/edrock-sync.md) after
   upstream integration and before the signed release build. It works with
-  cloud, local, and dry-run merge routes. `--release-only` and `--edrock-sync`
-  conflict because release-only builds an existing commit.
+  cloud, local, dry-run, and build-only merge routes. `--release-only` and
+  `--edrock-sync` conflict because release-only builds an existing commit.
 - `--unattended` in Matt's explicit request to run a live release authorizes
   the push to `SiloraOSS/silora-android` `main` if needed and publication for
   that run. Run the same validation and skip the confirmation pause. It works
@@ -84,7 +91,8 @@ resuming local work and recheck the recorded inputs.
 - An invocation to run this combined workflow authorizes routine upstream
   integration, signed local validation, the local merge commit, and the applicable
   staff Discord milestones in live mode. Dry-run mode authorizes only the
-  isolated local preparation described above. A request to create, edit,
+  isolated local preparation described above. Build-only mode authorizes its
+  local preparation and signed APK build. A request to create, edit,
   explain, or review the skill does not start a run. Honor narrower user
   instructions. `--edrock-sync` also authorizes local imports within the
   adopted scope described in its reference.

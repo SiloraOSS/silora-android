@@ -29,7 +29,9 @@ tracking.
    the current candidate. Resolve or report source verification failures and
    incomplete imports before proceeding. Ask for explicit direction before
    releasing without a requested sync that could not be completed.
-4. Pin the clean final commit. If upstream was already included, compare this
+4. Pin the clean final commit. In build-only mode, continue to the
+   [signed build for testing](no-publish.md#build-and-verify-the-apks).
+   For a release, if upstream was already included, compare this
    result with GitHub Latest using [unpublished-main eligibility](unpublished-main.md#select-the-candidate).
    Generate release highlights and run the full signed phone and TV validation
    build from the final commit on either route. Targeted merge and import

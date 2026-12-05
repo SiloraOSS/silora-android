@@ -23,7 +23,8 @@ Save private state under:
 
 Keep directories mode 700 and reports/receipts mode 600. Write receipt updates
 atomically. Record the `operation`
-(`merge`, `release_only`, or `release_unpublished_main`), `origin_mode`, current `mode` (`live` or `dry_run`),
+(`merge`, `release_only`, or `release_unpublished_main`), `origin_mode`, current
+`mode` (`live`, `dry_run`, or `build_only`),
 `release_route` (`cloud` or `local`), the execution ID, chat
 association when available, worktree, stage, pinned inputs, recovery ref,
 tested-tree evidence/build archive/log paths,
@@ -63,9 +64,15 @@ execution to live; preserve its dry-run origin and record that choice as the
 single push/release approval. A completed/discarded preview does not authorize
 or block an unrelated live run.
 
+Build-only receipts record the owned checkout, tested commit, verified archive
+and actual validation results. Record `build_only_complete` when the signed
+APKs are ready. A build-only run has no publication approval, handoff, or
+delivery intent. Resuming an interrupted build-only run preserves its mode.
+
 Suggested stages are preparing, merging, validating, committed,
 awaiting_approval, approved, push_pending, pushed, dispatch_pending, handed_off,
-published, failed, unchanged, declined, dry_run_complete, dry_run_kept, or discarded.
+published, failed, unchanged, declined, dry_run_complete, dry_run_kept,
+build_only_complete, or discarded.
 Distinguish local failure from a GitHub failure after handoff. A normal approval wait remains resumable and is
 not a failure.
 
