@@ -4,6 +4,44 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-05 14:50 PST — upstream ecd342310
+
+**Merge inputs** — Silora `main` at `dafcc615599121030e58c849e0ee99f15ca634d8`
+and Silo Android `main` at `ecd342310d9a00334b6c642649294fdcb2b24cb3`.
+Single-library Home rows now open and play titles in their library. Arabic
+subtitles and their previews follow the selected font family. Android TV
+receives the direct passthrough seek fix. Automatic playback selection follows
+server edition and version order, while honoring playback history and quality
+preferences.
+
+**Upstream commits added**
+
+- `801955b20` fix(home): open a single-library Home row's titles in that library (#1126)
+- `b15d2be29` fix(player): draw Arabic subtitle text in a face that follows Font family (#1129)
+- `a167f0b02` fix(player): prevent direct passthrough seek stalls on Android TV (#1132)
+- `ecd342310` refactor(playback): trust server edition and version order (#1133)
+
+**Silora merge decisions** — Git merged the production code without conflicts.
+`home-explore-removal` still carries the Home row type into **Explore all** so
+viewers can remove progress entries. The new audio provider works alongside
+`night-mode`'s PCM requirement. The passthrough test now supplies Silora's
+normalization controller, and the Night Mode test names the decode callback
+after the sink gained a capabilities callback. Arabic font selection works
+alongside `tv-subtitle-size`'s **Extra small** option. The server's ordering
+feeds source selection while `up-next-setting`, `up-next-fixes`, and the
+`in-app-updates` playback handoff keep their existing controls and timing.
+The retained `tv-ai-audio-source` picker still uses the selected file's
+catalog audio ordinals. Trimmed one trailing space from the bundled font
+license.
+
+**Validation** — On the staged merge, all 7,620 host tests passed with zero
+failures, errors, or skips. Release suites ran for `shared` (2,606),
+`android-shared` (2,501), and `silora-updates` (33). Debug host suites ran for
+phone (1,022) and TV (1,458), where release host tests are disabled. Both apps
+passed release Kotlin compilation and release lint with warnings. The
+supply-chain and staged diff checks passed. Validation covered source and host
+tests. APK assembly and device playback were outside this run.
+
 ## 2026-12-04 — reset requests-first search to off
 
 The first time an updated phone or TV opens the search preference store,

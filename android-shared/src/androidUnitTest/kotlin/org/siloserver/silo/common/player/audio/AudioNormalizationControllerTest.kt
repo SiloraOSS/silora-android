@@ -58,7 +58,7 @@ class AudioNormalizationControllerTest {
                 else -> null
             }
         } as AudioSink
-        val sink = PassthroughSuppressingAudioSink(delegate, controller::requiresPcm)
+        val sink = PassthroughSuppressingAudioSink(delegate, forceDecode = controller::requiresPcm)
         val encoded = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_E_AC3).build()
         val pcm = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(C.ENCODING_PCM_16BIT).build()
         assertTrue(sink.supportsFormat(encoded))
