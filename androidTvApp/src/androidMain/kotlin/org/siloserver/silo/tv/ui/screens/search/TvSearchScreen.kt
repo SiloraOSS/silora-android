@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -50,6 +52,7 @@ import org.siloserver.silo.tv.ui.focus.TvReturnRelocation
 import org.siloserver.silo.tv.ui.focus.TvReturnResolution
 import org.siloserver.silo.tv.ui.focus.resolveTvReturnTarget
 import org.siloserver.silo.tv.ui.focus.TvFocusAcquisitionBudgetMillis
+import org.siloserver.silo.tv.ui.focus.TvObservedFocusResult
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withTimeoutOrNull
@@ -224,6 +227,7 @@ fun TvSearchScreen(
     val firstFilterChipFocusRequester = remember { FocusRequester() }
     val internalSearchFieldFocusRequester = remember { FocusRequester() }
     val searchGridState = rememberLazyGridState()
+    val requestResultsRowState = rememberLazyListState()
     val activeSearchFieldFocusRequester = searchFieldFocusRequester ?: internalSearchFieldFocusRequester
     val keyboardController = LocalSoftwareKeyboardController.current
     val firstKeyboardKeyFocusRequester = remember { FocusRequester() }
@@ -300,6 +304,18 @@ fun TvSearchScreen(
     val requestSearchSettled = !canSearchRequests ||
         (requestState.hasSubmittedQuery && requestState.submittedQuery == state.query.trim() &&
             requestState.mediaType == requestMediaType && !requestState.isLoading)
+    val requestSectionGridIndex = remember(requestSectionFirst, state.items) {
+        if (requestSectionFirst) {
+            1
+        } else {
+            // Header, then the deduplicated library grid (or its empty state).
+            1 + state.items.distinctBy { it.contentId }.size.coerceAtLeast(1)
+        }
+    }
+    val jumpTargetId = visibleRequestResults.firstOrNull()
+        ?.takeIf { shouldShowRequestSection && !requestSectionFirst && requestSearchSettled }
+        ?.let { tvSearchRequestItemId(it.mediaType, it.tmdbId) }
+    var jumpToRequests by remember(state.query, requestMediaType, jumpTargetId) { mutableStateOf(false) }
     fun submitCurrentSearch() {
         setKeyboardOpen(false)
         keyboardController?.hide()
@@ -582,9 +598,7 @@ fun TvSearchScreen(
             }
             TvSearchRequestSectionId -> {
                 restoreRequestIndex = located.itemIndex
-                searchGridState.scrollToItem(
-                    if (requestSectionFirst) 1 else 1 + state.items.distinctBy { it.contentId }.size.coerceAtLeast(1),
-                )
+                searchGridState.scrollToItem(requestSectionGridIndex)
                 requestFocusUntilObserved(
                     maxAttempts = TvFrameRelocationMaxAttempts,
                     awaitAttempt = { androidx.compose.runtime.withFrameNanos { } },
@@ -617,6 +631,30 @@ fun TvSearchScreen(
     TvHideStockImeOnDispose()
     LaunchedEffect(scrollHeaderIntoView) {
         if (scrollHeaderIntoView > 0) searchGridState.animateScrollToItem(0)
+    }
+    LaunchedEffect(jumpToRequests, requestSectionGridIndex, jumpTargetId) {
+        if (!jumpToRequests || jumpTargetId == null) return@LaunchedEffect
+        val result = withTimeoutOrNull(TvFocusAcquisitionBudgetMillis) {
+            searchGridState.scrollToItem(requestSectionGridIndex)
+            // The row may still be scrolled to a card visited earlier.
+            requestResultsRowState.scrollToItem(0)
+            requestFocusUntilObserved(
+                maxAttempts = TvFrameRelocationMaxAttempts,
+                awaitAttempt = { withFrameNanos { } },
+                requestFocus = firstRequestResultFocusRequester::requestFocus,
+                isFocused = { focusedReturnItemId == jumpTargetId },
+            )
+        }
+        if (result != TvObservedFocusResult.Focused) {
+            searchGridState.scrollToItem(0)
+            requestFocusUntilObserved(
+                maxAttempts = TvFrameRelocationMaxAttempts,
+                awaitAttempt = { withFrameNanos { } },
+                requestFocus = firstFilterChipFocusRequester::requestFocus,
+                isFocused = { focusedRegion == TvSearchFocusRegion.Chips },
+            )
+        }
+        jumpToRequests = false
     }
     // The shell's counter stays raised after it is handled, and this effect
     // relaunches whenever the screen re-enters composition — a Back out of a
@@ -753,6 +791,7 @@ fun TvSearchScreen(
             error = requestState.error?.text(),
             hasSubmittedQuery = requestState.hasSubmittedQuery,
             results = visibleRequestResults,
+            rowState = requestResultsRowState,
             shouldShow = shouldShowRequestSection,
             firstItemFocusRequester = firstRequestResultFocusRequester,
             restoreItemIndex = restoreRequestIndex,
@@ -845,6 +884,9 @@ fun TvSearchScreen(
                 onResultClick(item)
             },
             onLoadMore = viewModel::loadMore,
+            // Reaching the request footer should not itself load another library page.
+            autoLoadMore = requestSectionFirst ||
+                (!jumpToRequests && focusedRegion != TvSearchFocusRegion.RequestResults),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
@@ -940,6 +982,14 @@ fun TvSearchScreen(
                     },
                     onVoiceSearch = ::startVoiceSearch,
                     onMediaTypeChanged = viewModel::onMediaTypeChanged,
+                    onJumpToRequests = if (jumpTargetId != null) {
+                        {
+                            pendingSearchFocus = false
+                            setKeyboardOpen(false)
+                            keyboardController?.hide()
+                            jumpToRequests = true
+                        }
+                    } else null,
                     isKeyboardOpen = isKeyboardOpen,
                     onKeyboardOpenChanged = setKeyboardOpen,
                     peopleRow = {
@@ -1015,6 +1065,7 @@ private fun TvRequestSearchSection(
     error: String?,
     hasSubmittedQuery: Boolean,
     results: List<RequestMediaResult>,
+    rowState: LazyListState,
     shouldShow: Boolean,
     firstItemFocusRequester: FocusRequester,
     /** Applied to every card, so UP is routed the same from any position in the row. */
@@ -1043,6 +1094,7 @@ private fun TvRequestSearchSection(
         when {
             results.isNotEmpty() -> {
                 LazyRow(
+                    state = rowState,
                     // A LazyRow clips along its scroll axis, so a focused card
                     // scaling up at index zero lost its left edge against the
                     // row's bounds. Let the row bleed into the grid gutter and
@@ -1166,6 +1218,7 @@ private fun SearchStage(
     voiceUnavailableMessage: String?,
     onVoiceSearch: () -> Unit,
     onMediaTypeChanged: (TvSearchMediaType) -> Unit,
+    onJumpToRequests: (() -> Unit)?,
     isKeyboardOpen: Boolean,
     onKeyboardOpenChanged: (Boolean) -> Unit,
     peopleRow: @Composable () -> Unit = {},
@@ -1372,6 +1425,17 @@ private fun SearchStage(
             )
         }
 
+        // The shell falls back to the top menu when UP fails, so every
+        // control in this row has an explicit route to the search field.
+        val searchControlModifier = Modifier.focusProperties {
+            up = searchFieldFocusRequester
+            if (hasContentFocusTarget) down = firstContentFocusRequester
+        }
+        val searchControlPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp)
+        val searchControlTextStyle = MaterialTheme.typography.labelMedium.copy(
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+        )
         LazyRow(
             modifier = Modifier
                 .onFocusChanged { onChipsFocusChanged(it.hasFocus) }
@@ -1384,41 +1448,28 @@ private fun SearchStage(
                 mediaTypes,
                 contentType = { _, _ -> "media-type-chip" },
             ) { index, type ->
-                val chipModifier = Modifier
-                    // UP returns to the search field — every chip, no
-                    // exceptions. The shell claims DirectionUp in its own
-                    // preview handler above this row, and when the move it
-                    // performs fails it hands focus to the top menu, so every
-                    // chip needs an explicit target or Up leaves the screen.
-                    .focusProperties { up = searchFieldFocusRequester }
-                    .then(
-                        if (index == 0) {
-                            Modifier.focusRequester(firstFilterChipFocusRequester)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .then(
-                        // Only redirect DOWN when there's actually a card to
-                        // land on — pointing at an unattached FocusRequester
-                        // makes the key event a no-op and traps the user.
-                        if (hasContentFocusTarget) {
-                            Modifier.focusProperties { down = firstContentFocusRequester }
-                        } else {
-                            Modifier
-                        },
-                    )
                 TvFilterChip(
                     text = stringResource(type.label),
                     selected = mediaType == type,
                     onClick = { onMediaTypeChanged(type) },
-                    modifier = chipModifier,
-                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp),
-                    textStyle = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
+                    modifier = searchControlModifier.then(
+                        if (index == 0) Modifier.focusRequester(firstFilterChipFocusRequester) else Modifier,
                     ),
+                    contentPadding = searchControlPadding,
+                    textStyle = searchControlTextStyle,
                 )
+            }
+            if (onJumpToRequests != null) {
+                item(key = "jump-to-requests") {
+                    TvFilterChip(
+                        text = stringResource(CommonR.string.silora_search_jump_to_requests),
+                        selected = false,
+                        onClick = onJumpToRequests,
+                        modifier = searchControlModifier,
+                        contentPadding = searchControlPadding,
+                        textStyle = searchControlTextStyle,
+                    )
+                }
             }
         }
 

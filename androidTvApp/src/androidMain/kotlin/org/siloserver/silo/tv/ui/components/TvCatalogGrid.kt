@@ -56,6 +56,8 @@ import org.siloserver.silo.tv.ui.theme.rememberTvGridBringIntoViewSpec
 import org.siloserver.silo.tv.ui.util.tvArtworkAspectRatioForMediaType
 import org.siloserver.silo.common.i18n.text
 
+private enum class TvCatalogGridKey { Footer }
+
 /**
  * Poster grid with automatic pagination. Fed by a [List] of
  * [BrowseItem] from `CatalogRepository.browse()` (or equivalent). When the
@@ -128,6 +130,7 @@ fun TvCatalogGrid(
     emptyState: (@Composable () -> Unit)? = null,
     /** A separate full-width item between the search header and catalog cards. */
     beforeItems: (@Composable () -> Unit)? = null,
+    autoLoadMore: Boolean = true,
 ) {
     val resolvedGridState = gridState ?: rememberLazyGridState()
     // Keyed lazy lists throw on a repeated key, which is fatal. Paging can
@@ -167,9 +170,9 @@ fun TvCatalogGrid(
     // `loadMoreRequestedSize` guard is read inside the derived state so a failed
     // page (size unchanged) stays gated until a retry or a successful growth.
     val itemOffset = (if (header != null) 1 else 0) + (if (beforeItems != null) 1 else 0)
-    val shouldLoadMore by remember(uniqueItems.size, hasMore, isLoading, itemOffset) {
+    val shouldLoadMore by remember(uniqueItems.size, hasMore, isLoading, itemOffset, autoLoadMore) {
         derivedStateOf {
-            if (!hasMore || isLoading || uniqueItems.isEmpty()) return@derivedStateOf false
+            if (!autoLoadMore || !hasMore || isLoading || uniqueItems.isEmpty()) return@derivedStateOf false
             if (uniqueItems.size == loadMoreRequestedSize) return@derivedStateOf false
             val lastVisible = resolvedGridState.layoutInfo.visibleItemsInfo
                 .lastOrNull()?.index ?: return@derivedStateOf false
@@ -372,7 +375,7 @@ fun TvCatalogGrid(
         }
 
         if (footer != null) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            item(key = TvCatalogGridKey.Footer, span = { GridItemSpan(maxLineSpan) }) {
                 footer()
             }
         }
