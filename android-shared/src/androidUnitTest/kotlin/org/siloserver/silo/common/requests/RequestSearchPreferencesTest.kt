@@ -50,22 +50,36 @@ class RequestSearchPreferencesTest {
     }
 
     @Test
-    fun upgradePreservesSavedOnAndOffChoices() {
-        val otherProfile = profileA.copy(profileId = "profile-b")
-        prefs.edit()
-            .putBoolean(savedKey(profileA), true)
-            .putBoolean(savedKey(otherProfile), false)
-            .commit()
+    fun upgradeResetsSavedChoicesAcrossInactiveServersAccountsAndProfiles() {
+        val previouslyOn = listOf(
+            profileA,
+            profileA.copy(profileId = "profile-b"),
+            profileA.copy(accountId = accountB),
+            profileA.copy(id = "server-b", url = "https://b.example"),
+        )
+        val previouslyOff = profileA.copy(profileId = "profile-c")
+        prefs.edit().apply {
+            previouslyOn.forEach { putBoolean(savedKey(it), true) }
+            putBoolean(savedKey(previouslyOff), false)
+            putBoolean("requests_first_default_enabled_v1", true)
+            putBoolean("unrelated", true)
+        }.commit()
+        registry.activeEntry.value = null
 
         val store = RequestSearchPreferences(prefs, registry)
 
-        assertTrue(store.isRequestsFirst())
-        registry.activeEntry.value = otherProfile
-        assertFalse(store.isRequestsFirst())
+        for (entry in previouslyOn + previouslyOff) {
+            assertFalse(prefs.contains(savedKey(entry)))
+            registry.activeEntry.value = entry
+            assertFalse(store.isRequestsFirst())
+        }
+        assertTrue(prefs.getBoolean("requests_first_default_enabled_v1", false))
+        assertTrue(prefs.getBoolean("unrelated", false))
     }
 
     @Test
-    fun optingInSurvivesReopeningTheStore() {
+    fun optingInAfterTheResetSurvivesReopeningTheStore() {
+        prefs.edit().putBoolean(savedKey(profileA), true).commit()
         val store = RequestSearchPreferences(prefs, registry)
         assertFalse(store.isRequestsFirst())
 
@@ -94,7 +108,8 @@ class RequestSearchPreferencesTest {
     }
 
     @Test
-    fun observersStartWithTheDefaultAndFollowChoicesAndProfileChanges() = runTest {
+    fun observersStartWithTheResetValueAndFollowChoicesAndProfileChanges() = runTest {
+        prefs.edit().putBoolean(savedKey(profileA), true).commit()
         val store = RequestSearchPreferences(prefs, registry)
         val observed = mutableListOf<Boolean>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {

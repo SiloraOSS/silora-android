@@ -4,6 +4,14 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-04 — reset requests-first search to off
+
+The first time an updated phone or TV opens the search preference store,
+it clears every saved choice for **Show available to request first**.
+Every profile on that device starts from Off, including profiles on
+inactive accounts and servers. People can enable it again after the
+reset and keep that choice through later launches and updates.
+
 ## 2026-12-04 — library-first search by default
 
 **Show available to request first** is opt-in on phone and TV. Profiles
