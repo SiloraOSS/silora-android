@@ -177,6 +177,7 @@ fun TvSearchScreen(
     val firstResultFocusRequester = remember { FocusRequester() }
     val firstRequestResultFocusRequester = remember { FocusRequester() }
     val firstPersonFocusRequester = remember { FocusRequester() }
+    val peopleRowEntryFocusRequester = remember { FocusRequester() }
     // One requester per section, addressed by index rather than pinned to the
     // first card. The two sections are separate focus containers, so a single
     // shared requester could not name a position in both.
@@ -366,16 +367,12 @@ fun TvSearchScreen(
     // Match the displayed section order when moving down from the filters.
     val firstContentFocusRequester = when {
         requestSectionFirst && visibleRequestResults.isNotEmpty() -> firstRequestResultFocusRequester
-        state.people.isNotEmpty() -> firstPersonFocusRequester
+        state.people.isNotEmpty() -> peopleRowEntryFocusRequester
         state.items.isNotEmpty() -> firstResultFocusRequester
         state.error != null -> feedbackActionFocusRequester
         visibleRequestResults.isNotEmpty() -> firstRequestResultFocusRequester
-        else -> firstFilterChipFocusRequester
+        else -> null
     }
-    val hasContentFocusTarget = state.items.isNotEmpty() ||
-        state.people.isNotEmpty() ||
-        visibleRequestResults.isNotEmpty() ||
-        state.error != null
 
     LaunchedEffect(requestsEnabled, state.query, requestMediaType) {
         val query = state.query.trim()
@@ -741,6 +738,7 @@ fun TvSearchScreen(
         TvSearchPeopleRow(
             people = state.people,
             firstItemFocusRequester = firstPersonFocusRequester,
+            entryFocusRequester = peopleRowEntryFocusRequester,
             restoreItemIndex = restorePeopleIndex,
             restoreItemFocusRequester = restorePeopleFocusRequester,
             // Follow the chosen section order. Spatial DOWN finds the catalog
@@ -947,7 +945,6 @@ fun TvSearchScreen(
                         isEstimatedCount = !state.totalExact,
                         hasPeople = state.people.isNotEmpty(),
                     ),
-                    hasContentFocusTarget = hasContentFocusTarget,
                     searchFieldFocusRequester = activeSearchFieldFocusRequester,
                     firstFilterChipFocusRequester = firstFilterChipFocusRequester,
                     firstContentFocusRequester = firstContentFocusRequester,
@@ -1202,10 +1199,9 @@ private fun SearchStage(
     mediaType: TvSearchMediaType,
     availableMediaTypes: List<TvSearchMediaType>,
     resultStatus: String?,
-    hasContentFocusTarget: Boolean,
     searchFieldFocusRequester: FocusRequester,
     firstFilterChipFocusRequester: FocusRequester,
-    firstContentFocusRequester: FocusRequester,
+    firstContentFocusRequester: FocusRequester?,
     onSearchFieldFocusChanged: (Boolean) -> Unit,
     onChipsFocusChanged: (Boolean) -> Unit,
     inputValue: TextFieldValue,
@@ -1427,10 +1423,17 @@ private fun SearchStage(
 
         // The shell falls back to the top menu when UP fails, so every
         // control in this row has an explicit route to the search field.
-        val searchControlModifier = Modifier.focusProperties {
-            up = searchFieldFocusRequester
-            if (hasContentFocusTarget) down = firstContentFocusRequester
-        }
+        val searchControlModifier = Modifier
+            .focusProperties { up = searchFieldFocusRequester }
+            .onPreviewKeyEvent { event ->
+                // The preferred card may be outside the lazy viewport. Let Compose
+                // search for a reachable result when the explicit request fails.
+                event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown &&
+                    firstContentFocusRequester?.claimFocusOrReport(
+                        target = "search_first_content",
+                        action = "chip_down",
+                    ) == true
+            }
         val searchControlPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp)
         val searchControlTextStyle = MaterialTheme.typography.labelMedium.copy(
             fontSize = 14.sp,

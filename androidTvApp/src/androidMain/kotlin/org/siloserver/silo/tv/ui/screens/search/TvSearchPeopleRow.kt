@@ -10,9 +10,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import org.siloserver.silo.model.catalog.CastMember
@@ -38,6 +41,7 @@ import org.siloserver.silo.common.R as CommonR
 internal fun TvSearchPeopleRow(
     people: List<Person>,
     firstItemFocusRequester: FocusRequester,
+    entryFocusRequester: FocusRequester,
     onPersonClick: (Person, Int) -> Unit,
     modifier: Modifier = Modifier,
     /** Applied to every card, so UP and DOWN route the same from any position. */
@@ -48,6 +52,11 @@ internal fun TvSearchPeopleRow(
 ) {
     if (people.isEmpty()) return
     val rowState = rememberLazyListState()
+    // Enter at the leading gutter so the rail pin keeps the current scroll
+    // position. An item with a negative offset is already past the gutter.
+    val entryItemIndex by remember(rowState) {
+        derivedStateOf { rowState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= 0 }?.index }
+    }
     val members = remember(people) {
         people.map { CastMember(name = it.name, personId = it.id.toString(), photoUrl = it.photoUrl, photoThumbhash = it.photoThumbhash) }
     }
@@ -84,6 +93,9 @@ internal fun TvSearchPeopleRow(
                             firstItemFocusRequester.takeIf { index == 0 }
                         },
                         cardModifier = cardModifier
+                            .then(
+                                if (index == entryItemIndex) Modifier.focusRequester(entryFocusRequester) else Modifier,
+                            )
                             .tvRailPinOnFocus(rowState, index, Spacing.safeArea)
                             .onFocusChanged { onItemFocusChanged(person, index, it.hasFocus) },
                         onClick = { onPersonClick(person, index) },
