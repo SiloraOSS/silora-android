@@ -48,15 +48,19 @@ including HDMI route changes and stereo/multichannel switches, and is released
 with the player. The setting is client-local and is never sent as an unknown
 server settings key.
 
-## Upstream guard
+## Automated validation
 
-`scripts/check-night-mode.py` protects the audio effect and controller logic,
-including Plezy's parameters, fallback, session cleanup, PCM gating, tunneling
-and offload restrictions. It checks saved-setting and player integration on
-phone and TV. The daily sync runs it before pushing a merge; failures leave the
-remote branch unchanged. Intentional logic changes require review and an
-updated source fingerprint. Run `python3 scripts/test-check-night-mode.py`
-after updating the guard.
+Run `AudioNormalizationControllerTest` for changes to the Android audio output
+path or Night Mode controller. It checks PCM routing, tunneling and offload
+restrictions, renderer reinitialization, recovery when a track callback is
+missing, and preservation of playback position and pause state.
+
+```sh
+./gradlew :android-shared:testReleaseUnitTest --tests '*AudioNormalizationControllerTest'
+```
+
+Use the [signed-device checks below](#device-validation) to verify effect
+attachment, fallback, and the audible result on phone and TV.
 
 ## Device validation
 

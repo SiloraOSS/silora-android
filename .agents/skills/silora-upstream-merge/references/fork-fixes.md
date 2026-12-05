@@ -53,9 +53,9 @@ and falls back on devices without `DynamicsProcessing`. While enabled, it uses
 decoded PCM and blocks passthrough, offload, and tunneling; turning it off
 restores current output preferences. Preserve the source attribution and
 `THIRD_PARTY_NOTICES.md`. Use the observed sink path for audio delay, with the
-existing Night Mode PCM fallback before that path is available. Read `docs/playback/night-mode.md` for behavior, but
-verify referenced guard scripts exist before trying to run them: at this
-snapshot it mentions `scripts/check-night-mode.py`, which is absent.
+existing Night Mode PCM fallback before that path is available. Follow the
+controller tests and signed-device checks in the
+[Night Mode guide](../../../../docs/playback/night-mode.md#automated-validation).
 
 ## TV display and subtitle sizing (`tv-display`, `tv-subtitle-size`)
 
