@@ -828,7 +828,7 @@ fun TvSearchScreen(
                     }
                     state.items.isNotEmpty() -> Unit
                     state.error != null -> up = feedbackActionFocusRequester
-                    state.people.isNotEmpty() -> up = firstPersonFocusRequester
+                    state.people.isNotEmpty() -> up = peopleRowEntryFocusRequester
                     else -> up = firstFilterChipFocusRequester
                 }
             },
@@ -920,15 +920,13 @@ fun TvSearchScreen(
                     }
                 }
             },
-            // UP from the first card lands on the people row when there is
-            // one, else back on the filter chip rail. Without this Compose's
-            // spatial focus search can prefer the wider search field above and
-            // skip over the smaller chip row.
+            // All columns in the first row enter People at its current position.
+            firstRowUpFocusRequester = peopleRowEntryFocusRequester.takeIf { state.people.isNotEmpty() },
             firstItemCardModifier = Modifier.focusProperties {
-                up = when {
-                    state.people.isNotEmpty() -> firstPersonFocusRequester
-                    requestSectionFirst && visibleRequestResults.isNotEmpty() -> firstRequestResultFocusRequester
-                    else -> firstFilterChipFocusRequester
+                if (state.people.isEmpty()) {
+                    up = if (requestSectionFirst && visibleRequestResults.isNotEmpty()) {
+                        firstRequestResultFocusRequester
+                    } else firstFilterChipFocusRequester
                 }
             },
             header = {
@@ -1016,7 +1014,7 @@ fun TvSearchScreen(
                         actionLabel = stringResource(CommonR.string.common_tryAgain),
                         actionFocusRequester = feedbackActionFocusRequester,
                         actionUpFocusRequester = when {
-                            state.people.isNotEmpty() -> firstPersonFocusRequester
+                            state.people.isNotEmpty() -> peopleRowEntryFocusRequester
                             requestSectionFirst && visibleRequestResults.isNotEmpty() -> firstRequestResultFocusRequester
                             else -> firstFilterChipFocusRequester
                         },

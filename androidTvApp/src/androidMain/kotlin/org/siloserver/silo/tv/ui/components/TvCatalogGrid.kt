@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.unit.Dp
@@ -131,6 +132,7 @@ fun TvCatalogGrid(
     /** A separate full-width item between the search header and catalog cards. */
     beforeItems: (@Composable () -> Unit)? = null,
     autoLoadMore: Boolean = true,
+    firstRowUpFocusRequester: FocusRequester? = null,
 ) {
     val resolvedGridState = gridState ?: rememberLazyGridState()
     // Keyed lazy lists throw on a repeated key, which is fatal. Paging can
@@ -323,6 +325,11 @@ fun TvCatalogGrid(
                 }
                 // A box set card opens the box set and has no item menu.
                 val boxSet = item.boxSetCard
+                val firstRowUpModifier = firstRowUpFocusRequester?.let { requester ->
+                    Modifier.focusProperties {
+                        if (index < resolvedGridState.layoutInfo.maxSpan) up = requester
+                    }
+                } ?: Modifier
                 TvMediaCard(
                     hideArtwork = hideArtwork,
                     title = item.title,
@@ -347,7 +354,8 @@ fun TvCatalogGrid(
                     } else {
                         firstItemFocusRequester.takeIf { index == 0 }
                     },
-                    cardModifier = if (index == 0) firstItemCardModifier else Modifier,
+                    cardModifier = (if (index == 0) firstItemCardModifier else Modifier)
+                        .then(firstRowUpModifier),
                     modifier = Modifier
                         .fillMaxWidth()
                         // hasFocus, not isFocused: this modifier lands on the
