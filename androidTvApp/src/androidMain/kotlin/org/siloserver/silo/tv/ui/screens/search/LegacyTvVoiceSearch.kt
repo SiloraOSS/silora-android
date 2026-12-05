@@ -1,7 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.search
 
 import android.Manifest
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -21,10 +20,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.siloserver.silo.tv.ui.components.TvDialog
+import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.common.R as CommonR
+
+private data class VoiceSearchDialogState(val message: String, val permissionDenied: Boolean = false)
 
 /**
  * Recognition through the device's speech recognition service, for Google TV on
@@ -42,7 +46,7 @@ internal fun rememberLegacyTvVoiceSearch(
     val currentOnResult by rememberUpdatedState(onResult)
     val currentOnUnavailable by rememberUpdatedState(onUnavailable)
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
-    var dialog by remember { mutableStateOf<AlertDialog?>(null) }
+    var dialog by remember { mutableStateOf<VoiceSearchDialogState?>(null) }
     val available = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
     val handler = remember { Handler(Looper.getMainLooper()) }
     var startupTimeout by remember { mutableStateOf<Runnable?>(null) }
@@ -66,7 +70,6 @@ internal fun rememberLegacyTvVoiceSearch(
 
     fun stopRecognition() {
         releaseRecognizer()
-        dialog?.dismiss()
         dialog = null
     }
 
@@ -74,17 +77,7 @@ internal fun rememberLegacyTvVoiceSearch(
         stopRecognition()
         val speech = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = speech
-        val listeningDialog = AlertDialog.Builder(context)
-            .setTitle(CommonR.string.search_voiceDialogTitleTv)
-            .setMessage(prompt)
-            .setNegativeButton(android.R.string.cancel) { _, _ ->
-                stopRecognition()
-            }
-            .create()
-        dialog = listeningDialog
-        listeningDialog.setOnCancelListener {
-            stopRecognition()
-        }
+        dialog = VoiceSearchDialogState(prompt)
         speech.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 if (recognizer !== speech) return
@@ -103,7 +96,7 @@ internal fun rememberLegacyTvVoiceSearch(
                 cancelStartupTimeout()
                 partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.takeIf { it.isNotBlank() }
-                    ?.let(listeningDialog::setMessage)
+                    ?.let { dialog = VoiceSearchDialogState(it) }
             }
             override fun onResults(results: Bundle?) {
                 if (recognizer !== speech) return
@@ -116,7 +109,7 @@ internal fun rememberLegacyTvVoiceSearch(
                 if (recognizer !== speech) return
                 Log.w("TvVoiceSearch", "Recognition failed: $error")
                 releaseRecognizer()
-                listeningDialog.setMessage(when (error) {
+                val message = when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
                         context.getString(CommonR.string.search_voiceNoMatchTv)
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
@@ -128,10 +121,10 @@ internal fun rememberLegacyTvVoiceSearch(
                             context.getString(CommonR.string.search_voiceServiceMicDeniedTv)
                         }
                     else -> context.getString(CommonR.string.search_voiceStartFailedTv)
-                })
+                }
+                dialog = VoiceSearchDialogState(message)
             }
         })
-        listeningDialog.show()
         // A binding error can be dropped before the listener is installed (seen
         // on Android 11), so bound the wait for the recogniser to start.
         val timeout = Runnable {
@@ -160,12 +153,10 @@ internal fun rememberLegacyTvVoiceSearch(
         if (granted) {
             if (!startRecognition()) currentOnUnavailable()
         } else {
-            dialog = AlertDialog.Builder(context)
-                .setTitle(CommonR.string.search_voiceDialogTitleTv)
-                .setMessage(CommonR.string.search_voiceMicPermissionTv)
-                .setPositiveButton(android.R.string.ok) { _, _ -> dialog = null }
-                .setOnCancelListener { dialog = null }
-                .show()
+            dialog = VoiceSearchDialogState(
+                message = context.getString(CommonR.string.search_voiceMicPermissionTv),
+                permissionDenied = true,
+            )
         }
     }
     DisposableEffect(lifecycleOwner) {
@@ -177,6 +168,19 @@ internal fun rememberLegacyTvVoiceSearch(
             lifecycleOwner.lifecycle.removeObserver(observer)
             stopRecognition()
         }
+    }
+    dialog?.let { state ->
+        TvDialog(
+            title = stringResource(CommonR.string.search_voiceDialogTitleTv),
+            message = state.message,
+            onDismissRequest = ::stopRecognition,
+            actions = listOf(
+                TvDialogAction(
+                    label = stringResource(if (state.permissionDenied) android.R.string.ok else android.R.string.cancel),
+                    onClick = ::stopRecognition,
+                ),
+            ),
+        )
     }
     return TvVoiceSearchController(available, {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
