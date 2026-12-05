@@ -71,6 +71,20 @@ snapshot it mentions `scripts/check-night-mode.py`, which is absent.
   disabled Night Mode controls. Review `TvPlayerHud.kt` and related settings
   controls when upstream changes focus or layout.
 
+## TV Settings focus (`tv-playback-settings-focus`)
+
+In `TvSettingsScreen.kt`, keep the detail list state and saved child focus
+scoped to the selected category. Returning from the rail with Right or Select
+restores the control and scroll position. On fresh entry or if restoration
+fails, scroll to the top before focusing the first control.
+
+In `TvDiagnosticsSettingsPane.kt`, keep the row's bring-into-view handling so
+the focused control and its status or footer text are visible. The timed
+capture action stays mounted as its label changes from **Start Diagnostic
+Capture** to **Stop & Review**. Cancel returns focus to **Start Diagnostic
+Capture**. Verify these transitions with a TV remote when changing the pane
+or the rail-to-pane focus handoff.
+
 ## TV input settings (`tv-remote`, `tv-keyboard`, `input-scope`)
 
 Keep customizable long-press shortcuts and ordinary short-press behavior,
@@ -108,6 +122,17 @@ updates and the `AccountLocalData` cleanup registration. Follow phone
 `RequestSearchPreferencesTest`. Preserve server request gating, media filters,
 library-duplicate suppression, each section's relevance order and TV focus
 navigation for both on/off choices.
+
+With library-first ordering, keep **Jump to requests** available beside the TV
+filters when a settled search has request results to show. Its Select action
+scrolls to the request section and focuses its first card. Preserve the
+shortcut and both focus directions in `TvSearchScreen.kt`,
+`TvSearchPeopleRow.kt`, and `TvCatalogGrid.kt`. When People is adjacent,
+Down from any filter or the shortcut and Up from any card in the first library
+row focus the leading visible People card at the existing scroll position.
+If the preferred Down target is unavailable, let directional focus search
+find a reachable result. Test with the first People card offscreen and use
+both edges of the first library row for the Up check.
 
 ## TV voice search (`tv-voice-dialog`, superseded `tv-voice`)
 
@@ -239,6 +264,24 @@ records the former behavior, original/v42 source commits and validation.
 Pre-retirement Silora `a4742bb151958836a8f8e9b741a59c000792b461` contains the
 complete former implementation and checklist; local recovery ref:
 `refs/codex/retired-ai-subtitles/2026-11-17`.
+
+## Skip Credits (`credits-auto-skip`)
+
+Keep **Use profile setting**, **Never**, **Ask to skip**, and **Skip
+automatically** in that order in phone `PlaybackSettings.kt` and
+`TvSettingsScreen.kt`. Keep the warning when automatic skipping is active.
+In `AndroidPlayerSettingsStore.kt`, retain the device-local `off`, `ask`, and
+`auto` values, scoped to the server, account, and profile. **Use profile
+setting** clears the local mode and any device override of the profile
+boolean. The inherited boolean maps true to automatic skipping and false to
+the manual action.
+
+Follow `CreditsSkipMode.kt`, `CreditsAutoSkipController.kt`, `MarkerSkipTarget.kt`,
+and the phone and TV player observers. Automatic mode seeks to each marked
+segment's end once per playback and defers during pauses, loading, scrubbing,
+and handoffs. In Watch Party, keep the room-gated manual action for automatic
+mode. Use `CreditsAutoSkipControllerTest`, `MarkerSkipTargetTest`, and the credits
+inheritance and reset cases in `AndroidPlayerSettingsStoreTest`.
 
 ## Up Next (`up-next-setting`, `up-next-fixes`)
 
