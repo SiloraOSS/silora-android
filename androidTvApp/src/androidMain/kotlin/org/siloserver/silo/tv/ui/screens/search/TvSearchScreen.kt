@@ -101,6 +101,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import org.siloserver.silo.model.catalog.BrowseItem
 import org.siloserver.silo.common.requests.RequestSearchPreferences
+import org.siloserver.silo.common.search.RecentSearchesStore
 import org.siloserver.silo.model.feature.RequestsFeatureStore
 import org.siloserver.silo.model.request.RequestMediaResult
 import org.siloserver.silo.model.request.RequestMediaType
@@ -174,6 +175,10 @@ fun TvSearchScreen(
     val requestsEnabled by requestsFeatureStore.isEnabled.collectAsState()
     val requestPreferences: RequestSearchPreferences = koinInject()
     val requestsFirst by requestPreferences.requestsFirst.collectAsState(initial = requestPreferences.isRequestsFirst())
+    val recentSearchesStore: RecentSearchesStore = koinInject()
+    val recentSearches by recentSearchesStore.recent.collectAsState(initial = recentSearchesStore.current())
+    val showRecentSearches = state.query.isBlank() && recentSearches.isNotEmpty()
+    val firstRecentSearchFocusRequester = remember { FocusRequester() }
     val firstResultFocusRequester = remember { FocusRequester() }
     val firstRequestResultFocusRequester = remember { FocusRequester() }
     val firstPersonFocusRequester = remember { FocusRequester() }
@@ -209,6 +214,7 @@ fun TvSearchScreen(
 
 
     val recordReturn: (String, String, Int, Int) -> Unit = { sectionId, itemId, sectionIndex, itemIndex ->
+        recentSearchesStore.record(viewModel.uiState.value.query)
         returnPending = true
         returnRefreshed = false
         returnStandDowns = 0
@@ -322,6 +328,7 @@ fun TvSearchScreen(
         keyboardController?.hide()
         pendingSearchFocus = true
         val query = viewModel.uiState.value.query.trim()
+        recentSearchesStore.record(query)
         if (requestsEnabled && query.length >= 2) {
             requestSearchViewModel.onMediaTypeChanged(requestMediaType)
             requestSearchViewModel.onQueryChanged(query)
@@ -366,6 +373,7 @@ fun TvSearchScreen(
     }
     // Match the displayed section order when moving down from the filters.
     val firstContentFocusRequester = when {
+        showRecentSearches -> firstRecentSearchFocusRequester
         requestSectionFirst && visibleRequestResults.isNotEmpty() -> firstRequestResultFocusRequester
         state.people.isNotEmpty() -> peopleRowEntryFocusRequester
         state.items.isNotEmpty() -> firstResultFocusRequester
@@ -988,7 +996,36 @@ fun TvSearchScreen(
                     isKeyboardOpen = isKeyboardOpen,
                     onKeyboardOpenChanged = setKeyboardOpen,
                     peopleRow = {
-                        if (!requestSectionFirst) PeopleRow()
+                        if (showRecentSearches) {
+                            TvRecentSearchesRow(
+                                queries = recentSearches,
+                                firstItemFocusRequester = firstRecentSearchFocusRequester,
+                                upFocusRequester = firstFilterChipFocusRequester,
+                                onFocusChanged = { focused ->
+                                    setFocusedRegion(TvSearchFocusRegion.RecentSearches, focused)
+                                },
+                                onSelect = { query ->
+                                    // The row leaves with the empty query, so
+                                    // park focus on the filters first; the
+                                    // submit handoff then moves it to results.
+                                    firstFilterChipFocusRequester.claimFocusOrReport(
+                                        target = "search_filter_chips",
+                                        action = "recent_search_selected",
+                                    )
+                                    updateInput(TextFieldValue(query, TextRange(query.length)))
+                                    submitCurrentSearch()
+                                },
+                                onClearAll = {
+                                    firstFilterChipFocusRequester.claimFocusOrReport(
+                                        target = "search_filter_chips",
+                                        action = "recent_searches_cleared",
+                                    )
+                                    recentSearchesStore.clear()
+                                },
+                            )
+                        } else if (!requestSectionFirst) {
+                            PeopleRow()
+                        }
                     },
                 )
             },
@@ -1189,7 +1226,7 @@ private fun RequestSearchFeedbackRow(
  * WITHIN the screen — field to results, results back to field — is a state the
  * arrival test can distinguish. A single screen-wide hasFocus could not.
  */
-private enum class TvSearchFocusRegion { Field, Chips, People, CatalogResults, RequestResults, Feedback }
+private enum class TvSearchFocusRegion { Field, Chips, RecentSearches, People, CatalogResults, RequestResults, Feedback }
 
 @Composable
 private fun SearchStage(
@@ -1484,6 +1521,59 @@ private fun SearchStage(
             color = Color.White.copy(alpha = 0.62f),
             minLines = 1,
         )
+    }
+}
+
+/** Recent queries for this profile, newest first, ending with Clear all. */
+@Composable
+private fun TvRecentSearchesRow(
+    queries: List<String>,
+    firstItemFocusRequester: FocusRequester,
+    upFocusRequester: FocusRequester,
+    onFocusChanged: (Boolean) -> Unit,
+    onSelect: (String) -> Unit,
+    onClearAll: () -> Unit,
+) {
+    val chipModifier = Modifier.focusProperties { up = upFocusRequester }
+    val chipPadding = PaddingValues(horizontal = 22.dp, vertical = 8.dp)
+    val chipTextStyle = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, lineHeight = 18.sp)
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(
+            text = stringResource(CommonR.string.silora_search_recent_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = Color.White.copy(alpha = 0.72f),
+        )
+        LazyRow(
+            modifier = Modifier
+                .onFocusChanged { onFocusChanged(it.hasFocus) }
+                .focusRestorer(firstItemFocusRequester),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(end = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            itemsIndexed(queries, key = { _, query -> "recent:$query" }) { index, query ->
+                TvFilterChip(
+                    text = query,
+                    selected = false,
+                    onClick = { onSelect(query) },
+                    modifier = chipModifier.then(
+                        if (index == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier,
+                    ),
+                    contentPadding = chipPadding,
+                    textStyle = chipTextStyle,
+                )
+            }
+            item(key = "recent-clear-all") {
+                TvFilterChip(
+                    text = stringResource(CommonR.string.silora_search_recent_clear),
+                    selected = false,
+                    onClick = onClearAll,
+                    modifier = chipModifier,
+                    contentPadding = chipPadding,
+                    textStyle = chipTextStyle,
+                )
+            }
+        }
     }
 }
 
