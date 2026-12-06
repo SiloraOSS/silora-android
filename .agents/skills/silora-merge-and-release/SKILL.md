@@ -186,8 +186,8 @@ For a live `--local` run, send the first
 [local APK milestone](references/local-release.md#staff-milestones) after the
 final release commit is pinned and before building.
 
-Before the signed release build, write the [shared release highlights](references/release-announcement.md#write-the-shared-highlights-before-building)
-from the candidate and the preceding published build. Use the private
+Before the signed release build, write the [shared What Changed summary](references/release-announcement.md#write-the-shared-highlights-before-building)
+from the full range between verified GitHub Latest and the candidate. Use the private
 execution directory for the file and pass it to the signed local validation
 build for both routes. Omit the flag when there is no summary file.
 
@@ -262,7 +262,8 @@ with the same approval rules.
 - The meaningful upstream changes, conflict decisions, and retained fork fixes.
   With `--edrock-sync`, include the pinned Edrock source, imports and their
   commit SHAs, and any deferred or already-covered changes.
-- The shared What Changed bullets and SHA-256, or the choice to omit the summary.
+- The verified GitHub Latest baseline, shared What Changed bullets and
+  SHA-256, or the choice to omit the summary.
 - Local checks and their actual results, with device-testing limits.
 - The full local source and pinned upstream SHAs, recovery ref, reviewed remote
   baseline, and local changelog/diff so Matt can inspect the unpublished commit.

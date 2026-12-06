@@ -7,13 +7,20 @@ exception need no user-facing preview or separate approval.
 
 ## Write the shared highlights before building
 
-Compare the candidate against the source of the preceding published Silora
-build. Verify that baseline using the tag and its published build metadata.
-Use the exact candidate diff and commits to find changes users will notice,
-including changes made on the fork. A cumulative upstream list can include
-work already shipped. For a cloud merge that is still staged during local
-validation, use the staged candidate and recheck the bullets against the
-final commit before binding approval.
+Use the current public GitHub Latest release in `SiloraOSS/silora-android`
+as the baseline for **What Changed** on every release route. Read it with
+`gh api repos/SiloraOSS/silora-android/releases/latest`. Verify that it is a
+regular published release and that its tag resolves to the full
+`source_sha` in that release's `build-info.json`. Record the tag and SHA.
+
+Review the full commit range from that source through the exact candidate,
+including official upstream commits brought in by merges and Silora changes.
+Use `git log LATEST_SOURCE..CANDIDATE` and `git diff LATEST_SOURCE CANDIDATE`.
+Summarize the main user-facing changes across the entire range. Group related
+changes by topic and origin to fit the dialog. The generated GitHub Recent
+changes list is a separate commit log. For a staged cloud merge, compare
+the staged tree against the same baseline, then recheck the summary against
+the final commit before binding approval.
 
 Write up to four plain-language bullets in the private execution directory
 as `release-highlights.md`. Keep each bullet to 120 characters before its
@@ -27,20 +34,21 @@ Use `--highlights-file "$execution_dir/release-highlights.md"` on the local
 build and, for the GitHub route, on the cloud dispatch. Keep the file outside
 the checkout and preserve the exact bytes through validation, review,
 publication and announcement. Record its SHA-256, the baseline tag and SHA,
-and the final source SHA in the private execution receipt. When resuming or
-retrying, check the file against the recorded hash. If the baseline moved,
-review the bullets against the new range. Changed bullets require a fresh
-build and the normal review for the changed release inputs.
+and the final source SHA in the private execution receipt. Recheck GitHub
+Latest before approval and before publication. If it advanced, verify the new
+baseline and review the full range again. Changed bullets require a fresh
+build and review. On resumption or retry, check the file against the recorded
+hash.
 
 ## Post after publication
 
 After this live execution verifies public publication and asset read-back,
 record the verified tag and full source SHA. Compare the published
 `build-info.json` highlights SHA-256 with the private release file. Use that
-exact file for Discord. For a previously prepared build that has no bundled
-summary, write the Discord bullets from the published notes and the verified
-range since the preceding public build. Run the helper from the repository
-checkout.
+exact file for Discord. For a previously prepared build without a bundled
+summary, write the Discord bullets from the verified pre-publication GitHub
+Latest baseline and the full range through this release's source. Run the
+helper from the repository checkout.
 
 ```sh
 python3 -B scripts/announce-silora-release.py \
