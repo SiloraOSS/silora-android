@@ -4,6 +4,33 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-05 20:25 PST — upstream ad1e17c33
+
+**Merge inputs** — Silora `main` at `7418618bb402337943514689d49141e05c2ecb20`
+and Silo Android `main` at `ad1e17c333c281fbde93304bb948249f82dc59a6`.
+Phone and TV show a multi-episode file as one episode row, with a range
+label, per-episode descriptions where available, and links back to the
+playable row for episodes included in the file.
+
+**Upstream commits added**
+
+- `ad1e17c33` feat(detail): show a multi-episode file as one episode (#1098)
+
+**Silora merge decisions** — The four overlapping detail files merged
+without conflicts. The new episode-range presentation keeps the phone
+Trailer action and its More menu fallback. TV keeps the Trailer action's
+D-pad focus restoration and falls back to Play when Trailer is absent
+(`trailers`). The changes stay in catalog and detail presentation, with
+no changes to player episode handoffs or updater behavior.
+
+**Validation** — Under JDK 21, release Kotlin compilation passed on phone
+and TV. The shared and Android shared release suites reported 2615 and
+2502 tests respectively, with 0 skipped.
+The TV detail and focus debug host suites ran 240 tests with
+0 skipped. All executed tests passed. Translation regeneration,
+supply-chain and staged diff checks passed. Signed APK validation follows
+from the final release commit. No device testing was performed.
+
 ## 2026-12-05 — Edrock build 71 Admin contract
 
 On supported servers, Admin on phone and TV can read AI token and
