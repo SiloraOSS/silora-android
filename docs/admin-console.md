@@ -67,12 +67,17 @@ on November 8, 2026. This is the `admin-console` entry in
 
 ## Refreshing the API contract
 
-The current asset matches Edrock build 71 at `2b487f3f68dcdf535f235cfebdedec52fb35c50f`.
+The current asset matches Edrock build 72 at `297895113877e4fae51e07b6516cbaa66edc1c2c`.
 It regenerates from the official silo-server OpenAPI contract at
-`cdf344f9d238ee5e11e04a581538ab14f85b96c8`. The `info.source` stamp,
-`cdf344f9 2026-12-04`, identifies the last commit that changed the contract
+`580cc9005f6b45633f0bba42c7fe967ebc8bb59e`. The `info.source` stamp,
+`ff0effd0 2026-12-05`, identifies the last commit that changed the contract
 file in that server checkout. See the
-[import record](maintenance/edrock-tracking.md#imported-edrock-build-71-admin-contract-december-5-2026).
+[import record](maintenance/edrock-tracking.md#imported-edrock-build-72-admin-contract-december-5-2026).
+The Users area offers profile collections, title allowances, catalog and
+library reads, Home dismissals, navigation shortcuts and effective settings
+on servers that support these operations. Account plugin settings are
+readable with secrets redacted by the server. Their update operation requires
+a form that can mask the plugin's secret fields.
 The console shows that stamp and does not fetch a new spec at runtime.
 To update from a deliberately selected server checkout, run:
 

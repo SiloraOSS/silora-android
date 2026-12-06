@@ -4,6 +4,18 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-05 — Edrock build 72 Admin contract
+
+The existing Users area on phone and TV can manage profile collections,
+title allowances and Home dismissals on supported servers. It can read
+effective account settings and the server-redacted plugin settings.
+
+**Validation** — 43 Admin release unit tests, phone and TV release Kotlin
+compilation, and full release lint passed. The bundled API contract matches
+the regenerated official server contract and Edrock's asset.
+
+[Source and import record](docs/maintenance/edrock-tracking.md#imported-edrock-build-72-admin-contract-december-5-2026)
+
 ## 2026-12-05 20:25 PST — upstream ad1e17c33
 
 **Merge inputs** — Silora `main` at `7418618bb402337943514689d49141e05c2ecb20`

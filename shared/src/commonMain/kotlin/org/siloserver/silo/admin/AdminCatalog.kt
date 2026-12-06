@@ -120,11 +120,12 @@ class AdminCatalog(val spec: AdminSpec) {
     }
 
     companion object {
-        // Plugin-defined secrets in these request bodies share an untyped JSON
-        // config field. The web form uses the plugin's field metadata to mask them.
+        // These request maps can carry plugin-defined secrets. The generic
+        // form cannot mask individual keys without the plugin's schema.
         private val WEB_ONLY_CREDENTIAL_EDITS = setOf(
             "createIssueTrackerConnection",
             "updateIssueTrackerConnection",
+            "updateAdminUserPluginSettings",
         )
 
         private val PARAM = Regex("""\{([^}]+)\}""")

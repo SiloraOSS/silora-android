@@ -438,6 +438,38 @@ and diff checks passed. Validation used the pinned contract and unit tests.
 
 The destination is the local Silora commit carrying this feature entry.
 
+## Imported Edrock build 72 Admin contract (December 5, 2026)
+
+- Verified `feat/hevc-level-override-v73` at
+  `297895113877e4fae51e07b6516cbaa66edc1c2c` against the
+  [build 72 APK publication](https://github.com/edrock200/silo-android/commit/4d9ee70b790c538c9aedb26402c17a33f5970bd9)
+  and its changelog. The Edrock upstream base and Silora's official
+  upstream comparison are both `ad1e17c333c281fbde93304bb948249f82dc59a6`.
+- The Silora input is `38317406aea67e5c1d7b7d963c7404d840cd3e60`.
+  Recovery ref `refs/codex/edrock-import/20261206T042615Z` points to that commit.
+- The build 71 comparison found one additional fork patch, the Admin
+  contract refresh. The 573-operation asset regenerates from Silo Server
+  `580cc9005f6b45633f0bba42c7fe967ebc8bb59e` and carries the contract file’s
+  last change stamp, `ff0effd0 2026-12-05`. The regenerated asset matches the
+  Edrock blob `68a93851c5c1ed09a68932ce0cf8502980d0f33c`.
+- The Users area in the existing console gains profile collections, title
+  and collection allowances, catalog and library reads, Home dismissals,
+  navigation shortcuts and effective setting reads. Phone and TV keep the
+  default-off menu, the server's administrator and primary-profile checks,
+  and confirmation on writes. Uploads stay outside the JSON forms.
+- Silora exposes the server-redacted account plugin settings read and keeps
+  the write out of the generic form. The write accepts plugin-defined
+  secret keys in a plain map. The form has no per-key masking for that map.
+- The build 71 comparison found no newer changes for Trailer, Home progress
+  removal, raw HEVC diagnostics or TV AI audio-source selection. The
+  numeric HEVC picker and retired AI subtitle features remain excluded.
+
+**Validation** — 43 Admin release unit tests passed. Both apps passed
+release Kotlin compilation and full release lint. The regenerated asset and
+staged diff checks passed. No live Admin requests or device tests were run.
+
+The destination is the local commit carrying this entry.
+
 ## Recording the next review or import
 
 Record the date, verified source repository, branch and full SHA, Silora input

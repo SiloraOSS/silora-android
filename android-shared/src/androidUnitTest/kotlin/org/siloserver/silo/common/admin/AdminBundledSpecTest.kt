@@ -61,6 +61,15 @@ class AdminBundledSpecTest {
     }
 
     @Test
+    fun userPluginSettingsAllowRedactedReadsWithoutOfferingCredentialEdits() {
+        val path = "/api/v2/admin/users/{id}/settings/plugins/{installation_id}"
+        val update = catalog.spec.operations.single { it.path == path && it.method == "PUT" }
+        assertTrue(update.isSupported)
+        assertTrue(catalog.operation("GET", path) != null)
+        assertNull(catalog.operation("PUT", path))
+    }
+
+    @Test
     fun aDeviceOpensWithItsReadAction() {
         val list = catalog.operation("GET", "/api/v2/admin/devices")!!
         val actions = catalog.itemActions(list, emptyMap(), Json.parseToJsonElement("""{"user_id":"7","device_id":"tv-1"}"""))
