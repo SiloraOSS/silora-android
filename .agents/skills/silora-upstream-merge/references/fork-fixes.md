@@ -134,6 +134,29 @@ If the preferred Down target is unavailable, let directional focus search
 find a reachable result. Test with the first People card offscreen and use
 both edges of the first library row for the Up check.
 
+## Recent searches (`recent-searches`)
+
+`RecentSearchesStore` (android-shared, prefs `silo_recent_searches`) keeps a
+JSON list per server/account/profile under `<identity>.recent_searches`. Keep
+its `AccountLocalData.PREFS_WITH_ACCOUNT_KEYS` registration and the Koin
+singletons in `AndroidModule.kt` and `AndroidTvModule.kt`. Missing identities
+read empty and save nothing.
+
+Save only on an opened result or an explicit submit. On TV that is
+`recordReturn` (every catalog, person and request open) and
+`submitCurrentSearch` (Search/Done and voice) in `TvSearchScreen.kt`. On phone
+it is the wrapped result, box set, person and request callbacks, `onVoiceQuery`,
+and `SearchBar`'s `onSubmit` in `SearchScreen.kt`. Never save from
+`onQueryChanged`.
+
+Show the row only while the query is empty. On TV it renders in `SearchStage`'s
+`peopleRow` slot, which is inside the grid header item, so it never takes height
+from results. `firstContentFocusRequester` points at the first recent chip
+while the row shows, and the chips' Up goes to the first filter chip. Selecting
+an entry or **Clear all** first claims focus on the filter chips, because the
+row leaves composition. On phone the row sits above the initial empty state
+only.
+
 ## TV voice search (`tv-voice-dialog`, superseded `tv-voice`)
 
 Matt requested retiring the fork implementation on November 11, 2026 after

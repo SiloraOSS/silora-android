@@ -49,6 +49,8 @@ import org.siloserver.silo.common.ui.OnViewerAccessChanged
 import org.siloserver.silo.common.ui.rememberViewerAccessKey
 import org.siloserver.silo.network.AccessChangeSignals
 import org.siloserver.silo.common.requests.RequestSearchPreferences
+import org.siloserver.silo.common.search.RecentSearchesStore
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 
 /**
  * The search screen with a search bar and results grid.
@@ -80,6 +82,12 @@ fun SearchScreen(
     val requestsEnabled by requestsFeatureStore.isEnabled.collectAsState()
     val requestPreferences: RequestSearchPreferences = koinInject()
     val requestsFirst by requestPreferences.requestsFirst.collectAsState(initial = requestPreferences.isRequestsFirst())
+    val recentSearchesStore: RecentSearchesStore = koinInject()
+    val recentSearches by recentSearchesStore.recent.collectAsState(initial = recentSearchesStore.current())
+    val keyboardController = LocalSoftwareKeyboardController.current
+    // Opening a result, voice, or the keyboard's Search key saves the query;
+    // as-you-type fragments are never saved.
+    fun rememberQuery() = recentSearchesStore.record(viewModel.uiState.value.query)
     // An access change can add or remove libraries and titles: re-derive the
     // media modes and re-run the current query under the new policy.
     val accessChangeSignals: AccessChangeSignals = koinInject()
@@ -133,7 +141,11 @@ fun SearchScreen(
                 query = state.query,
                 onQueryChanged = { viewModel.onQueryChanged(it) },
                 onClear = { viewModel.clearSearch() },
-                onVoiceQuery = { viewModel.onVoiceQuery(it) },
+                onVoiceQuery = {
+                    recentSearchesStore.record(it)
+                    viewModel.onVoiceQuery(it)
+                },
+                onSubmit = ::rememberQuery,
                 voiceAvailable = voiceAvailable,
                 onVoiceUnavailable = { voiceAvailableState.value = false },
             )
@@ -210,8 +222,14 @@ fun SearchScreen(
                     query = state.query,
                     selectedMediaType = state.mediaType,
                     requestsEnabled = requestsEnabled,
-                    onRequestMediaClick = onRequestMediaClick,
-                    onRequestLibraryItemClick = onRequestLibraryItemClick,
+                    onRequestMediaClick = { mediaType, tmdbId ->
+                        rememberQuery()
+                        onRequestMediaClick(mediaType, tmdbId)
+                    },
+                    onRequestLibraryItemClick = {
+                        rememberQuery()
+                        onRequestLibraryItemClick(it)
+                    },
                 )
             }
 
@@ -242,14 +260,28 @@ fun SearchScreen(
                     }
                 }
                 !state.hasSearched && state.query.isBlank() -> {
-                    SearchEmptyState(
-                        text = stringResource(CommonR.string.silora_search_initial),
-                        subtitle = if (voiceAvailable) {
-                            stringResource(CommonR.string.search_initialBodyVoice)
-                        } else {
-                            stringResource(CommonR.string.search_initialBodyPhone)
-                        },
-                    )
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (recentSearches.isNotEmpty()) {
+                            RecentSearchesRow(
+                                queries = recentSearches,
+                                onSelect = { query ->
+                                    keyboardController?.hide()
+                                    recentSearchesStore.record(query)
+                                    viewModel.onVoiceQuery(query)
+                                },
+                                onClearAll = recentSearchesStore::clear,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        SearchEmptyState(
+                            text = stringResource(CommonR.string.silora_search_initial),
+                            subtitle = if (voiceAvailable) {
+                                stringResource(CommonR.string.search_initialBodyVoice)
+                            } else {
+                                stringResource(CommonR.string.search_initialBodyPhone)
+                            },
+                        )
+                    }
                 }
                 state.error != null -> {
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -305,9 +337,18 @@ fun SearchScreen(
                         totalExact = state.totalExact,
                         isSearching = state.isSearching,
                         hasMore = state.hasMore,
-                        onItemClick = onItemClick,
-                        onBoxSetClick = onBoxSetClick,
-                        onPersonClick = onPersonClick,
+                        onItemClick = {
+                            rememberQuery()
+                            onItemClick(it)
+                        },
+                        onBoxSetClick = {
+                            rememberQuery()
+                            onBoxSetClick(it)
+                        },
+                        onPersonClick = {
+                            rememberQuery()
+                            onPersonClick(it)
+                        },
                         onLoadMore = { viewModel.loadMore() },
                         modifier = Modifier.fillMaxSize(),
                         header = if (requestsFirst) { { RequestSearchContent() } } else null,

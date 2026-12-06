@@ -97,6 +97,7 @@ fun SearchBar(
     onVoiceQuery: (String) -> Unit,
     voiceAvailable: Boolean,
     onVoiceUnavailable: () -> Unit,
+    onSubmit: () -> Unit = {},
     autoFocus: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
@@ -196,7 +197,10 @@ fun SearchBar(
             imeAction = ImeAction.Search,
         ),
         keyboardActions = KeyboardActions(
-            onSearch = { keyboardController?.hide() },
+            onSearch = {
+                keyboardController?.hide()
+                onSubmit()
+            },
         ),
     )
 }

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.siloserver.silo.common.requests.RequestSearchPreferences
 import org.siloserver.silo.common.admin.AdminMenuPreferences
+import org.siloserver.silo.common.search.RecentSearchesStore
 import org.siloserver.silo.common.profiles.ProfileLaunchPreferences
 import org.siloserver.silo.model.server.ServerEntry
 import org.siloserver.silo.network.ServerRegistry
@@ -256,6 +257,7 @@ class AccountLocalData(
             "silo_tv_remote_shortcuts",
             AdminMenuPreferences.PREFS_NAME,
             RequestSearchPreferences.PREFS_NAME,
+            RecentSearchesStore.PREFS_NAME,
         ) + HASHED_CACHE_PREFS
 
         /**
