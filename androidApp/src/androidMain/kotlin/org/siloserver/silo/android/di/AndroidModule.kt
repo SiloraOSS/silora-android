@@ -415,6 +415,8 @@ val androidModule = module {
             userItemStatePort = get(),
             networkEvidenceProvider = get(),
             seriesTrackChoiceWriter = get(),
+            activeProfileStore = get(),
+            mediaTransportClient = get(org.siloserver.silo.common.di.PLAYER_TRANSPORT_OKHTTP_QUALIFIER),
         )
     }
     factory {

@@ -4,6 +4,36 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-06 20:54 PST — upstream c568e0df7
+
+**Merge inputs** — Silora `main` at `0b1af1f1bb1a37a8d9a38d832617d49b9643d4ac`
+and Silo Android `main` at `c568e0df7620e4367a73ccfbdd8fe2e8158ad077`.
+Phone and TV warm playback connections, capabilities and settings before the
+first Play tap. The player uses a smaller first-frame buffer for direct play
+and remux, with a 1.5-second cushion for server transcodes. On Deck loads after
+playback starts.
+
+**Upstream commits added**
+
+- `c568e0df7` perf(player): warm startup probes, cache capabilities and settings, and cut first-frame buffer (#1135)
+
+**Silora merge decisions** — All ten overlapping files merged cleanly. The
+startup changes retain Night Mode's PCM path (`night-mode`) and the HEVC
+playback/diagnostics distinction (`hevc-levels`). The settings refresh retains
+the fork's stored choices, including TV's local Extra small subtitle size
+(`tv-subtitle-size`). Both players retain the fork's Up Next and Skip Credits
+behavior (`up-next-setting`, `up-next-fixes`, `credits-auto-skip`). The updater
+still treats the end countdown, shuffle selection and transition into the next
+episode as continued playback (`in-app-updates`). TV retains the catalog audio
+source picker for AI subtitles (`tv-ai-audio-source`).
+
+**Validation** — JDK 21 release compilation and lint passed on phone and TV,
+with lint warnings. Shared and Android shared release suites ran 2,617 and
+2,506 tests. Phone and TV debug host suites ran 1,022 and 1,459 tests. The
+updater's 17 release policy tests passed, including the episode-handoff case.
+No tests failed or were skipped. Both parent diffs and the staged whitespace
+check passed. Playback startup and timing on hardware remain unverified.
+
 ## 2026-12-05 — Edrock build 72 Admin contract
 
 The existing Users area on phone and TV can manage profile collections,
