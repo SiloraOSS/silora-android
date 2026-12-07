@@ -241,6 +241,10 @@ loaded source namespace, rule order and ETag guard. Run the Admin contract,
 asset, access and pagination checks and the shared playback-session decoding
 tests.
 
+The generic Reported issues records display server-supplied diagnostics,
+including the latest description, media files, paths and provider IDs. The
+poster path is a text field in the same record view.
+
 ## Trailers (`trailers`)
 
 Keep embedded YouTube playback, external fallback, and the detail-page Trailer

@@ -21,12 +21,14 @@ command identities when retrying a lost reply. Dedicated screens keep their
 action-specific confirmations. These controls depend on the connected server’s
 API and permissions.
 
-The asset lists 518 operations, and the console offers 499 through its
+The asset lists 573 operations, and the console offers 551 through its
 generic registry. On supported servers, Activity includes Playback Insights,
 including AI token and transcription usage by date, model, and feature.
 Activity also includes playback history and reported issues with tracker relay
-status. People includes a sign-in impact check and per-user access group
-management. Server setup includes sign-in provider group mapping, linked
+status. When the server supplies them, reported issue records can show the
+latest description, media file details, folder paths, provider IDs and a
+signed poster path. People includes a sign-in impact check and per-user access
+group management. Server setup includes sign-in provider group mapping, linked
 accounts, and adopting accounts into the provider's rules. Media includes
 **Metadata curation**, which lists
 movies and series with metadata locks and missing artwork. Search by title or
@@ -67,12 +69,12 @@ on November 8, 2026. This is the `admin-console` entry in
 
 ## Refreshing the API contract
 
-The current asset matches Edrock build 72 at `297895113877e4fae51e07b6516cbaa66edc1c2c`.
+The current asset matches Edrock build 73 at `87fbe665685804b549f64b7c49f374b3f43143a5`.
 It regenerates from the official silo-server OpenAPI contract at
-`580cc9005f6b45633f0bba42c7fe967ebc8bb59e`. The `info.source` stamp,
-`ff0effd0 2026-12-05`, identifies the last commit that changed the contract
+`835131fe13053363273196eaa29ac503e15aa350`. The `info.source` stamp,
+`b21744ba 2026-12-05`, identifies the last commit that changed the contract
 file in that server checkout. See the
-[import record](maintenance/edrock-tracking.md#imported-edrock-build-72-admin-contract-december-5-2026).
+[import record](maintenance/edrock-tracking.md#imported-edrock-build-73-admin-contract-december-6-2026).
 The Users area offers profile collections, title allowances, catalog and
 library reads, Home dismissals, navigation shortcuts and effective settings
 on servers that support these operations. Account plugin settings are

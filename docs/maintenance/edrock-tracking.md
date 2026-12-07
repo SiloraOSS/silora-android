@@ -470,6 +470,46 @@ staged diff checks passed. No live Admin requests or device tests were run.
 
 The destination is the local commit carrying this entry.
 
+## Imported Edrock build 73 Admin contract (December 6, 2026)
+
+- Verified `feat/hevc-level-override-v74` at
+  `87fbe665685804b549f64b7c49f374b3f43143a5` on December 6 against the
+  [build 73 APK publication](https://github.com/edrock200/silo-android/commit/dd36a4c5597f8f301e191dfc00134499b00cd2c4)
+  and matching changelogs. The APK README still names the older `v58` source
+  branch, so the version table and publication commit establish the
+  published build.
+- Silora input `de69e05b5c5797cce544117e4535197a7ee5218f` on `main` is
+  saved at `refs/codex/edrock-import/20261207T053330Z`. Edrock's upstream
+  base and the official Silo Android comparison are both
+  `c568e0df7620e4367a73ccfbdd8fe2e8158ad077`, already incorporated in Silora.
+- Comparing the fork patches with build 72 at
+  `297895113877e4fae51e07b6516cbaa66edc1c2c` found one added patch, the
+  build 73 changelog and Admin contract refresh. There are no newer fork
+  patches for Trailer, Home progress removal, raw HEVC diagnostics or TV AI
+  audio source selection. The numeric HEVC picker and the retired subtitle
+  suite stay outside this import. This entry advances only Admin coverage.
+- The asset regenerates from Silo Server
+  `835131fe13053363273196eaa29ac503e15aa350` using the contract file's
+  last-change stamp `b21744ba 2026-12-05`. The raw OpenAPI blob is
+  `633933bf86cea1669d2417fdb10dd55e27c3aba3`. The generated blob matches
+  Edrock at `3431bdf9182bbbb6d50b42541e131c737233e934`.
+- The 573 operation definitions are identical to build 72. The contract
+  adds optional issue response fields for the latest report description,
+  signed poster path, media files, folders and provider IDs, plus a schema
+  for media file details. Existing phone and TV record views render these
+  server-supplied JSON values, including the poster path as text.
+- Web Admin already has the issue details from [Silo Server #5910](https://github.com/Silo-Server/silo-server/pull/5910).
+  Apple and Roku are outside the scope of Silora's Android Admin console.
+
+**Validation** — JDK 21 ran 18 shared and 25 Android shared Admin release
+unit tests with zero failures, errors or skips. Phone and TV release Kotlin
+compilation and lint passed with warnings and the existing lint baselines.
+Asset regeneration, supply-chain and diff checks passed. Validation covered
+the pinned contract and host checks. Device behavior and live Admin
+responses remain unverified.
+
+The destination is the local Silora commit carrying this feature entry.
+
 ## Recording the next review or import
 
 Record the date, verified source repository, branch and full SHA, Silora input

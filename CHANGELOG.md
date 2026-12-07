@@ -4,6 +4,19 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-06 — Edrock build 73 Admin contract
+
+The bundled contract now documents the latest description, media file details,
+folder paths, provider IDs and signed poster path for **Activity → Reported
+issues**. On phone and TV, the existing record view displays these fields when
+the server returns them.
+
+**Validation** — All 43 Admin release unit tests passed. Phone and TV release
+Kotlin compilation and lint passed with warnings. The regenerated asset
+matches the Edrock asset byte for byte.
+
+[Source and import record](docs/maintenance/edrock-tracking.md#imported-edrock-build-73-admin-contract-december-6-2026)
+
 ## 2026-12-06 20:54 PST — upstream c568e0df7
 
 **Merge inputs** — Silora `main` at `0b1af1f1bb1a37a8d9a38d832617d49b9643d4ac`
