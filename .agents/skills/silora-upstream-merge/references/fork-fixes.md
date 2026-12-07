@@ -29,7 +29,7 @@ both application startup bindings and settings screens.
 
 The binder retains the last applied value and resubscribes after transient
 `IOException`s with exponential delay capped at 30 seconds. Preserve that
-recovery behavior from `ec68d4ecd`, including later preference/profile changes.
+recovery behavior from `6167211f7`, including later preference/profile changes.
 
 Diagnostics always retain the hardware's reported HEVC levels, independent of
 this switch. Keep the cached `rawProbe()` path used by
@@ -42,11 +42,12 @@ bounds and playback evidence after diagnostic reads.
 
 ## Night Mode (`night-mode`)
 
-Preserve the local per-server/profile preference, player and settings controls,
-and compressor/limiter tuning. Disabled tuning rows must be visibly disabled
-and skipped during TV focus navigation. Follow `NightModeParameters.kt`,
-`AudioNormalizationController.kt`, `AudioNormalizationEffect.kt`, player factory
-and service integration, settings stores, and phone/TV settings and player UI.
+Preserve the default-off toggle, local per-server/profile preferences, player
+and settings controls, and compressor/limiter tuning. Show inactive tuning
+rows as disabled and skip them during TV focus navigation. Follow
+`NightModeParameters.kt`, `AudioNormalizationController.kt`,
+`AudioNormalizationEffect.kt`, player factory and service integration,
+settings stores, and phone/TV settings and player UI.
 
 The effect follows the audio session and channel count, releases its resources,
 and falls back on devices without `DynamicsProcessing`. While enabled, it uses
@@ -62,11 +63,18 @@ controller tests and signed-device checks in the
 - Keep separate **Match resolution** and **Match frame rate** settings and
   runtime handling in `DisplayModeSelector.kt`, `HdrDisplayController.kt`,
   `RefreshRateSelector.kt`, settings storage, and TV settings UI. Preserve
-  upstream selection/tie-tolerance fixes as well as the fork controls.
+  upstream selection/tie-tolerance fixes. Keep the resolution setting local to
+  the profile and off by default. Check `DisplayModeSelectorTest` and
+  `HdrDisplayControllerTest` for the two independent matching modes.
 - Keep TV's **Extra small** (`SubtitleFontSizePreset.XSmall`) option in the HUD
   and settings picker, persistence, previews, and renderer. Follow
   `SubtitleAppearance.kt`, `AndroidSubtitleTextSizePolicy.kt`, and
-  `TvSubtitleAppearanceOptions.kt`. Keep the phone's minimum size unchanged.
+  `TvSubtitleAppearanceOptions.kt`. For bitmap subtitles, check `SubtitleManager.kt`.
+  `ServerSettingsFlusher.kt` sends Small for the TV-only Extra small preset.
+  `AndroidPlayerSettingsStore.kt` restores Extra small from the resolved Small
+  value only while the matching device override still applies. When changing
+  subtitle persistence, check a server refresh and removal of the device
+  override. Keep the phone's minimum size unchanged.
 - Preserve the TV playback-options panel's focus handling and the skip over
   disabled Night Mode controls. Review `TvPlayerHud.kt` and related settings
   controls when upstream changes focus or layout.
@@ -93,9 +101,14 @@ including contextual limits on actions such as Next Episode. Follow
 `TvRemoteShortcutsSettingsPane.kt`, and player integration.
 
 Keep App/System search keyboard selection, System as the default, and optional
-automatic keyboard opening (default off). Follow `TvSearchKeyboardStore.kt`,
-`TvSearchKeyboard.kt`, `TvSearchScreen.kt`, `TvSearchTextEditing.kt`, and their
-shell/settings integration. Keep upstream voice search integrated with those
+automatic keyboard opening (default off). In `TvMainShell.kt` and
+`TvSearchScreen.kt`, consume each explicit Search entry request once so Back
+from a result or a dismissed keyboard cannot reopen it. The Clear button
+focuses the field before clearing the query and opens the selected keyboard.
+With the keyboard closed, Down from the field reaches the filters. Preserve
+physical typing and cursor edits in `TvSearchKeyboard.kt` and
+`TvSearchTextEditing.kt`, and check the keyboard state and settings through
+`TvSearchKeyboardStore.kt`. Keep upstream voice search integrated with those
 keyboard controls, as described below.
 
 `input-scope` is the storage detail for keyboard mode, automatic opening and
@@ -147,7 +160,8 @@ of the first row.
 JSON list per server/account/profile under `<identity>.recent_searches`. Keep
 its `AccountLocalData.PREFS_WITH_ACCOUNT_KEYS` registration and the Koin
 singletons in `AndroidModule.kt` and `AndroidTvModule.kt`. Missing identities
-read empty and save nothing.
+read empty and save nothing. Keep the 10-entry limit, the 100-character limit,
+whitespace normalization, and case-insensitive deduplication.
 
 Save only on an opened result or an explicit submit. On TV that is
 `recordReturn` (every catalog, person and request open) and
@@ -212,6 +226,9 @@ evidence, not validation of a later APK.
 
 Follow [Admin console maintenance](../../../../docs/admin-console.md) and the
 current contract in `android-shared/src/androidMain/assets/admin/openapi-admin.json`.
+Keep the asset source stamp and use `scripts/admin-spec.py` to regenerate the
+contract. [Edrock import history](../../../../docs/maintenance/edrock-tracking.md)
+records the separately approved imports and their source pins.
 Preserve the default-off profile menu setting, full server/account/profile
 credential scope, primary-profile access checks, stale-response guards and
 pagination. The dedicated phone and TV dashboards use `AdminPlaybackSession`.
@@ -264,6 +281,8 @@ TV `ui/screens/personal/TvPersonalScreens.kt`. The empty-page regression
 in `HistoryViewModelV2Test` checks that a populated page followed by
 duplicate-only and empty pages with advancing cursors still reaches the
 next title. It also checks that an invalid cursor surfaces an error.
+Use this regression to verify that an incorporated upstream fix is equivalent
+before retiring the fork patch.
 
 ## TV AI audio source selection (`tv-ai-audio-source`)
 
@@ -290,7 +309,8 @@ and their fork-only tests were removed. Do not restore the cooldown/job-adoption
 API/DI changes, live event handlers/overlays,
 completed-event track injection, TV inventory-replan fallback or live/cancel
 strings. Use the current upstream subtitle code and tests. Preserve the
-separate active `tv-subtitle-size` entry and unrelated player differences.
+active `tv-subtitle-size` entry, the separately restored catalog audio
+selection in `tv-ai-audio-source`, and other active player differences.
 
 The [retirement and restoration record](../../../../docs/maintenance/2026-11-17-ai-subtitles-retirement.md)
 records the former behavior, original/v42 source commits and validation.
@@ -320,12 +340,15 @@ inheritance and reset cases in `AndroidPlayerSettingsStoreTest`.
 
 Follow `NextUpPromptMode.kt`, `MarkerTimeline.kt`, `NextUpDismissal.kt`, both
 player ViewModels, phone `PlayerNextUpScreen.kt`, TV `TvPlayerScreen.kt`, settings
-stores, and phone/TV playback settings. `docs/playback/up-next.md` records the
+stores, and phone/TV playback settings. The
+[Up Next guide](../../../../docs/playback/up-next.md) records the
 two trigger modes, eligible-credit filtering, fallback timing, saved wire
-values, and dismissal/end-countdown behavior. Preserve Time remaining → At end
-for end-only prompts; do not restore the removed After playback ends choice.
-Its unreleased `off` value uses Credits markers without migration, per Matt’s
-November 8 clarification. Keep the next-item artwork after playback ends.
+values, and dismissal/end-countdown behavior. New settings scopes use Time
+remaining, while existing scopes retain their inherited Credits markers mode
+or saved selection. Preserve Time remaining → At end for end-only prompts.
+Keep the duplicate After playback ends choice retired. Its unreleased `off`
+value uses Credits markers without migration, per Matt’s November 8
+clarification. Keep the next-item artwork after playback ends.
 
 Retain profile/server/device trigger scope, existing timing overrides, startup
 settings readiness, skip controls, manual TV action, and Watch Party transition
@@ -338,7 +361,34 @@ Existing coverage includes `MarkerTimelineTest`, `NextUpPromptModeTest`,
 the repository disables its release host tests. Device playback requires a real
 server/device run and cannot be inferred from source or unit tests.
 
-### Updater during episode changes (`in-app-updates`)
+## In-app updates (`in-app-updates`)
+
+Check phone `PhoneUpdates.kt`, TV `TvUpdatesSettingsPane.kt`, both app build
+files, and the `silora-updates` module. Phone bundle builds and the phone release
+channel use the stub and exclude the updater library and its install permissions.
+Sideloaded phone and TV builds use the same installer and update rules.
+
+- `UpdateState.kt` and `UpdateSchedule.kt` own defaults, the launch-only
+  cooldown, custom local-hour scheduling, and disabling automatic installs in
+  both unscheduled modes. Keep Off and On launch distinct.
+- `SiloraReleaseSource.kt`, `UpdateHttp.kt`, and `UpdateInstaller.kt` match
+  GitHub Latest, build metadata, APK checksum, expected package and code, and
+  the installed signer. Keep per-host backoff and reuse only verified downloads.
+- `SiloraUpdates.kt`, `UpdateInstaller.kt`, `ShellPackageInstaller.kt`, and
+  `UpdateStorage.kt` handle queued manual actions, snoozes, permission and
+  storage failures, and recovery of Standard and Shizuku submissions. Preserve
+  the distinction between a cancelled or abandoned session and one whose
+  result is still unknown.
+- Check the one-time standalone updater notice, the opt-in system notification
+  after an automatic install, and per-build `What Changed` delivery in
+  `SiloraUpdates.kt`. Preserve the shared release highlights asset and the
+  phone's picture-in-picture dialog suppression.
+
+`UpdatePolicyTest`, `UpdateHttpTest`, `UpdateStorageTest`, and
+`ShellPackageInstallerTest` cover these paths. When installer device testing
+is in scope, use a signed sideload build.
+
+### Updater during episode changes
 
 When upstream changes Up Next timing, shuffle selection, or how the player
 switches episodes, review the updater even if Git merges cleanly and upstream
@@ -362,12 +412,26 @@ startup assets, visible labels, diagnostics/client identity, and
 `org.silora.app` in both app modules. Keep existing `org.siloserver.silo`
 Kotlin packages and module namespaces; do not perform another namespace cut.
 Keep `README-SILORA.md` and the link to it from the upstream-aligned README.
+Follow `scripts/generate-silora-branding.py`, `scripts/sync-silora-strings.py`,
+and `TvLauncherIconAssetsTest`. `ClientBuildIdentity.kt` avoids repeating the
+upstream build number in Settings when the fork version label already has it.
 
 Preserve existing fork workflows, signing/version metadata, APK verification,
 and Linux/macOS build helpers when resolving overlaps. Local signed builds
 retain matching R8 mappings beside their APKs. Relevant files include
 `scripts/build-local-release.py`, `scripts/fork-release.py`, `build.sh`,
-`build-mac.sh`, `.github/workflows/fork-*.yml`, and `docs/fork-releases.md`.
+`build-mac.sh`, `run-manual-release-workflow.sh`, and `.github/workflows/fork-*.yml`.
+The fork's `gradle.properties` sets `-Xmx8g` and `-XX:MaxMetaspaceSize=1g`.
+The YAML records workflow triggers, and GitHub Actions reports whether they
+are enabled. As of December 6, 2026, GitHub reported Silora Daily and the
+inherited workflows listed in the manifest as manually disabled.
+Follow the [release skill](../../silora-merge-and-release/SKILL.md) for
+`--no-publish`, the local reservation and release lock, and the exact-SHA
+GitHub and local archive handoffs. Preserve the verified GitHub Latest baseline
+for the shared What Changed summary, the exact highlights through APK staging
+and Discord publication, and the separately generated GitHub commit list.
+Use the release scripts' tests for source and archive identity, release order,
+dependency retries, and verified announcements.
 Preserving these files does not authorize running a release or changing its
 schedule, destinations, secrets, or publishing behavior.
 
