@@ -20,11 +20,20 @@ This repository contains only the Silo Android clients. Shared Kotlin logic live
 
 ## Fork maintenance
 
-Use [FORK_DIFFERENCES.md](FORK_DIFFERENCES.md) for intentional Silora differences
-and update it alongside explicitly requested new fork work. Inherited upstream
-instructions and old merge resolutions do not establish a custom product
-decision. When integrating upstream, update its instructions with its code and
-preserve the active fork differences rather than freezing old product text.
+Before finishing a source change, check whether it affects an intentional
+Silora fork difference. When explicitly requested work adds, changes, or
+retires a difference, update both files in the same change using the same ID.
+
+- [FORK_DIFFERENCES.md](FORK_DIFFERENCES.md) records the intended behavior,
+  rationale, and status.
+- [fork-fixes.md](.agents/skills/silora-upstream-merge/references/fork-fixes.md)
+  records implementation and test pointers and what to verify during an upstream
+  merge or before retiring a patch.
+
+If source or tests move, refresh the affected pointers in both files where
+they are referenced. Inherited upstream instructions and old merge resolutions
+do not establish a custom product decision. When integrating upstream, update
+its instructions with its code and preserve the active fork differences.
 
 ## Build, Test, and Development Commands
 
