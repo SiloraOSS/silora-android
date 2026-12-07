@@ -1,6 +1,6 @@
 # Silora fork preservation checklist
 
-Updated November 6, 2026. This is the source/test map for active IDs in
+Updated December 5, 2026. This is the source/test map for active IDs in
 [FORK_DIFFERENCES.md](../../../../FORK_DIFFERENCES.md), not a separate approval
 list. Required behavior and status belong in that manifest. Recheck these
 pointers against current code when integrating upstream; do not use an old
