@@ -1,6 +1,6 @@
 # Silora fork preservation checklist
 
-Updated December 5, 2026. This is the source/test map for active IDs in
+Updated December 6, 2026. This is the source/test map for active IDs in
 [FORK_DIFFERENCES.md](../../../../FORK_DIFFERENCES.md), not a separate approval
 list. Required behavior and status belong in that manifest. Recheck these
 pointers against current code when integrating upstream; do not use an old
@@ -131,8 +131,15 @@ shortcut and both focus directions in `TvSearchScreen.kt`,
 Down from any filter or the shortcut and Up from any card in the first library
 row focus the leading visible People card at the existing scroll position.
 If the preferred Down target is unavailable, let directional focus search
-find a reachable result. Test with the first People card offscreen and use
-both edges of the first library row for the Up check.
+find a reachable result.
+
+In `TvSearchScreen.kt`, Up from a library-first request row also focuses the
+leading visible People card when People is directly above it. A library grid
+or a **Try Again** action between those rows takes precedence. Up from
+**Try Again** uses that same People target whenever the People row is present.
+Check these paths with the first People card offscreen and verify that the
+row keeps its scroll position. For the library grid, check Up from both ends
+of the first row.
 
 ## Recent searches (`recent-searches`)
 
