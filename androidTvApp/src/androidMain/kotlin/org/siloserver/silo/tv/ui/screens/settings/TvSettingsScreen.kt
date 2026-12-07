@@ -621,6 +621,7 @@ private fun SettingsSplitLayout(
             detailFocusRequester = detailFocusRequester,
             listState = detailListState,
             detailListFocusRequester = detailListFocusRequester,
+            updatesRailFocusRequester = categoryFocusRequesters.getValue(TvSettingsCategory.Updates),
             onDetailFocusChanged = onDetailFocusChanged,
             onShowAudiobooksTabChanged = onShowAudiobooksTabChanged,
             onProfileLaunchBehaviorChanged = onProfileLaunchBehaviorChanged,
@@ -936,6 +937,7 @@ private fun SettingsDetailPane(
     detailFocusRequester: FocusRequester,
     listState: LazyListState,
     detailListFocusRequester: FocusRequester,
+    updatesRailFocusRequester: FocusRequester,
     onDetailFocusChanged: (Boolean) -> Unit,
     onShowAudiobooksTabChanged: (Boolean) -> Unit,
     onProfileLaunchBehaviorChanged: (ProfileLaunchBehavior) -> Unit,
@@ -1071,7 +1073,10 @@ private fun SettingsDetailPane(
                 listState, detailFocusRequester, modifier = listModifier,
             )
             TvSettingsCategory.Updates -> TvUpdatesSettingsPane(
-                listState, detailFocusRequester, modifier = listModifier,
+                listState = listState,
+                firstFocusRequester = detailFocusRequester,
+                railFocusRequester = updatesRailFocusRequester,
+                modifier = listModifier,
             )
             TvSettingsCategory.Diagnostics -> CompositionLocalProvider(
                 LocalBringIntoViewSpec provides DiagnosticsBringIntoViewSpec,

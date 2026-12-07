@@ -21,11 +21,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -33,14 +36,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import org.koin.compose.koinInject
 import org.siloserver.silo.common.player.ActivePlayerHolder
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.tv.ui.components.TvDialogActionStyle
+import org.siloserver.silo.tv.ui.focus.claimFocusOrReport
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 import org.siloserver.silo.updates.InstallMethod
+import org.siloserver.silo.updates.ShizukuState
 import org.siloserver.silo.updates.SiloraUpdates
 import org.siloserver.silo.updates.UpdateCheckInterval
 import org.siloserver.silo.updates.UpdatePrompt
@@ -55,18 +61,34 @@ import org.siloserver.silo.updates.R as UpdatesR
 internal fun TvUpdatesSettingsPane(
     listState: LazyListState,
     firstFocusRequester: FocusRequester,
+    railFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val windowInfo = LocalWindowInfo.current
     val updates = remember(context) { SiloraUpdates.get(context) }
     val state by updates.state.collectAsState()
     val manualActionPending by updates.manualActionPending.collectAsState()
     val shizuku by updates.shizukuState.collectAsState()
+    var awaitingShizukuPermission by remember(state.settings.method) { mutableStateOf(false) }
+    // Keep the focused row and status in place until the dialog returns focus to Silora.
+    val displayedShizuku = if (shizuku.ready && awaitingShizukuPermission) ShizukuState.PERMISSION_REQUIRED else shizuku
     var picker by remember { mutableStateOf<UpdatePicker?>(null) }
     var showInstallPermission by rememberSaveable { mutableStateOf(false) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) updates.setNotifyOnAutomaticInstall(true)
         else Toast.makeText(context, UpdatesR.string.updates_notification_permission_help, Toast.LENGTH_LONG).show()
+    }
+
+    LaunchedEffect(awaitingShizukuPermission, shizuku, windowInfo) {
+        if (!awaitingShizukuPermission || shizuku == ShizukuState.PERMISSION_REQUIRED) return@LaunchedEffect
+        if (shizuku.ready) {
+            snapshotFlow { windowInfo.isWindowFocused }.first { it }
+            if (awaitingShizukuPermission) {
+                railFocusRequester.claimFocusOrReport(target = "settings_updates_category", action = "shizuku_authorized")
+            }
+        }
+        awaitingShizukuPermission = false
     }
 
     LazyColumn(
@@ -158,12 +180,20 @@ internal fun TvUpdatesSettingsPane(
                 }
             }
             InstallMethod.SHIZUKU -> {
-                item(key = "shizukuStatus") { SettingsInfoRow("Shizuku", shizuku.help, singleLine = false) }
-                if (!shizuku.ready) {
+                item(key = "shizukuStatus") { SettingsInfoRow("Shizuku", displayedShizuku.help, singleLine = false) }
+                if (!displayedShizuku.ready) {
                     item(key = "authorizeShizuku") {
-                        SettingsActionRow(stringResource(R.string.updates_authorize_shizuku), onClick = {
-                            updates.requestShizukuPermission()?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-                        })
+                        SettingsActionRow(
+                            label = stringResource(R.string.updates_authorize_shizuku),
+                            onClick = {
+                                val error = updates.requestShizukuPermission()
+                                awaitingShizukuPermission = error == null
+                                error?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                            },
+                            modifier = Modifier.onFocusChanged {
+                                if (!it.isFocused && windowInfo.isWindowFocused) awaitingShizukuPermission = false
+                            },
+                        )
                     }
                 }
             }

@@ -93,6 +93,10 @@ Capture** to **Stop & Review**. Cancel returns focus to **Start Diagnostic
 Capture**. Verify these transitions with a TV remote when changing the pane
 or the rail-to-pane focus handoff.
 
+In `TvUpdatesSettingsPane.kt`, keep focus on **Authorize Shizuku** while the
+permission prompt is open. After a grant, return focus to **Updates** in the
+rail when Silora regains window focus and the shortcut disappears.
+
 ## TV input settings (`tv-remote`, `tv-keyboard`, `input-scope`)
 
 Keep customizable long-press shortcuts and ordinary short-press behavior,
