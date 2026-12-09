@@ -140,13 +140,17 @@ updates and the `AccountLocalData` cleanup registration. Follow phone
 library-duplicate suppression, each section's relevance order and TV focus
 navigation for both on/off choices.
 
-With library-first ordering, keep **Jump to requests** available beside the TV
-filters when a settled search has request results to show. Its Select action
-scrolls to the request section and focuses its first card. Preserve the
-shortcut and both focus directions in `TvSearchScreen.kt`,
-`TvSearchPeopleRow.kt`, and `TvCatalogGrid.kt`. When People is adjacent,
-Down from any filter or the shortcut and Up from any card in the first library
-row focus the leading visible People card at the existing scroll position.
+With library-first ordering, keep **Jump to requests** in the phone result
+count row and beside the TV filters when a settled search has request results
+to show. On phone, fetch request matches from `SearchScreen.kt` before the
+`RequestSearchSection.kt` footer comes into view. Verify in `SearchResults.kt`
+that the shortcut scrolls with the count, wraps on narrow layouts, and reaches
+the footer even when more titles can load. On TV, Select scrolls to the request
+section and focuses its first card. Preserve the shortcut and both focus
+directions in `TvSearchScreen.kt`, `TvSearchPeopleRow.kt`, and `TvCatalogGrid.kt`.
+When People is adjacent, Down from any filter or the shortcut and Up from any
+card in the first library row focus the leading visible People card at the
+existing scroll position.
 If the preferred Down target is unavailable, let directional focus search
 find a reachable result.
 

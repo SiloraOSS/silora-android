@@ -14,67 +14,31 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
-import org.koin.compose.viewmodel.koinViewModel
 import org.siloserver.silo.android.ui.screens.requests.RequestMediaCard
 import org.siloserver.silo.common.requests.rememberRequestRouter
 import org.siloserver.silo.common.ui.components.DeferImagePresentationWhileScrolling
 import org.siloserver.silo.model.request.RequestMediaResult
 import org.siloserver.silo.model.request.RequestMediaType
-import org.siloserver.silo.model.request.withoutLibraryTitles
-import org.siloserver.silo.viewmodel.RequestSearchViewModel
+import org.siloserver.silo.viewmodel.RequestSearchUiState
 import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.common.R as CommonR
 
 @Composable
-fun RequestSearchSection(
-    query: String,
-    selectedMediaType: MobileSearchMediaType,
-    requestsEnabled: Boolean,
+internal fun RequestSearchSection(
+    state: RequestSearchUiState,
+    results: List<RequestMediaResult>,
     onRequestMediaClick: (mediaType: String, tmdbId: Int) -> Unit,
     onRequestLibraryItemClick: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    viewModel: RequestSearchViewModel = koinViewModel(),
 ) {
-    val state by viewModel.uiState.collectAsState()
     val router = rememberRequestRouter(koinInject(), onRequestLibraryItemClick, onRequestMediaClick)
-    val trimmedQuery = query.trim()
-    val requestMediaType = selectedMediaType.toRequestMediaType()
-    val matchingResults = state.results.filter { result ->
-        selectedMediaType.allowsRequestResult(result)
-    }
-    val visibleResults = matchingResults.withoutLibraryTitles()
-    // Every match is already in the library results, so there is nothing to say here.
-    val onlyLibraryMatches = matchingResults.isNotEmpty() && visibleResults.isEmpty()
-
-    LaunchedEffect(requestsEnabled, trimmedQuery, requestMediaType) {
-        if (!requestsEnabled || requestMediaType == null || trimmedQuery.length < 2) {
-            viewModel.onQueryChanged("")
-            return@LaunchedEffect
-        }
-        delay(300)
-        viewModel.onMediaTypeChanged(requestMediaType)
-        viewModel.onQueryChanged(trimmedQuery)
-        viewModel.search()
-    }
-
-    val shouldShowSection = visibleResults.isNotEmpty() ||
-        state.isLoading ||
-        state.error != null ||
-        (state.hasSubmittedQuery && !onlyLibraryMatches)
-
-    if (!requestsEnabled || trimmedQuery.length < 2 || !shouldShowSection) return
 
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .padding(top = 24.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -87,7 +51,7 @@ fun RequestSearchSection(
             modifier = Modifier.padding(horizontal = 2.dp),
         )
         when {
-            visibleResults.isNotEmpty() -> {
+            results.isNotEmpty() -> {
                 val rowState = rememberLazyListState()
                 DeferImagePresentationWhileScrolling(rowState) {
                 LazyRow(
@@ -96,7 +60,7 @@ fun RequestSearchSection(
                     contentPadding = PaddingValues(end = 16.dp),
                 ) {
                     items(
-                        visibleResults,
+                        results,
                         key = { "${it.mediaType}-${it.tmdbId}" },
                         contentType = { item -> item.mediaType },
                     ) { item ->
@@ -139,14 +103,14 @@ private fun RequestSearchFeedback(
     }
 }
 
-private fun MobileSearchMediaType.toRequestMediaType(): String? = when (this) {
+internal fun MobileSearchMediaType.toRequestMediaType(): String = when (this) {
     MobileSearchMediaType.All -> RequestMediaType.All
     MobileSearchMediaType.Video -> RequestMediaType.All
     MobileSearchMediaType.Audio -> RequestMediaType.Audiobook
     MobileSearchMediaType.Reading -> RequestMediaType.Ebook
 }
 
-private fun MobileSearchMediaType.allowsRequestResult(item: RequestMediaResult): Boolean =
+internal fun MobileSearchMediaType.allowsRequestResult(item: RequestMediaResult): Boolean =
     when (this) {
         MobileSearchMediaType.All -> true
         MobileSearchMediaType.Video -> item.mediaType == RequestMediaType.Movie || item.mediaType == RequestMediaType.Series

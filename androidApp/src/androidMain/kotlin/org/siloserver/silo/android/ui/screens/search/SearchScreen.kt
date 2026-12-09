@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import org.siloserver.silo.android.ui.components.SiloTopBar
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.model.navigation.MediaMode
@@ -45,12 +46,15 @@ import org.siloserver.silo.model.feature.RequestsFeatureStore
 import org.siloserver.silo.network.ApiResult
 import org.siloserver.silo.repository.PersonalDataRepository
 import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
 import org.siloserver.silo.common.ui.OnViewerAccessChanged
 import org.siloserver.silo.common.ui.rememberViewerAccessKey
 import org.siloserver.silo.network.AccessChangeSignals
 import org.siloserver.silo.common.requests.RequestSearchPreferences
 import org.siloserver.silo.common.search.RecentSearchesStore
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import org.siloserver.silo.model.request.withoutLibraryTitles
+import org.siloserver.silo.viewmodel.RequestSearchViewModel
 
 /**
  * The search screen with a search bar and results grid.
@@ -82,6 +86,34 @@ fun SearchScreen(
     val requestsEnabled by requestsFeatureStore.isEnabled.collectAsState()
     val requestPreferences: RequestSearchPreferences = koinInject()
     val requestsFirst by requestPreferences.requestsFirst.collectAsState(initial = requestPreferences.isRequestsFirst())
+    val requestSearchViewModel = koinViewModel<RequestSearchViewModel>()
+    val requestState by requestSearchViewModel.uiState.collectAsState()
+    val trimmedQuery = state.query.trim()
+    val requestMediaType = state.mediaType.toRequestMediaType()
+    val canSearchRequests = requestsEnabled && trimmedQuery.length >= 2
+    val currentRequestState = requestState.takeIf {
+        canSearchRequests && it.hasSubmittedQuery &&
+            it.submittedQuery == trimmedQuery && it.mediaType == requestMediaType
+    }
+    val matchingRequestResults = currentRequestState?.results.orEmpty().filter(state.mediaType::allowsRequestResult)
+    val visibleRequestResults = matchingRequestResults.withoutLibraryTitles()
+    // Hide the section when every match is already available in the library.
+    val showRequestSection = currentRequestState != null &&
+        (visibleRequestResults.isNotEmpty() || matchingRequestResults.isEmpty() ||
+            currentRequestState.isLoading || currentRequestState.error != null)
+
+    // Query at screen level so the shortcut can appear before the lazy footer is visible.
+    LaunchedEffect(canSearchRequests, trimmedQuery, requestMediaType) {
+        if (!canSearchRequests) {
+            requestSearchViewModel.onQueryChanged("")
+            return@LaunchedEffect
+        }
+        delay(300)
+        requestSearchViewModel.onMediaTypeChanged(requestMediaType)
+        requestSearchViewModel.onQueryChanged(trimmedQuery)
+        requestSearchViewModel.search()
+    }
+
     val recentSearchesStore: RecentSearchesStore = koinInject()
     val recentSearches by recentSearchesStore.recent.collectAsState(initial = recentSearchesStore.current())
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -218,10 +250,10 @@ fun SearchScreen(
 
             @Composable
             fun RequestSearchContent() {
+                if (!showRequestSection) return
                 RequestSearchSection(
-                    query = state.query,
-                    selectedMediaType = state.mediaType,
-                    requestsEnabled = requestsEnabled,
+                    state = currentRequestState,
+                    results = visibleRequestResults,
                     onRequestMediaClick = { mediaType, tmdbId ->
                         rememberQuery()
                         onRequestMediaClick(mediaType, tmdbId)
@@ -351,8 +383,10 @@ fun SearchScreen(
                         },
                         onLoadMore = { viewModel.loadMore() },
                         modifier = Modifier.fillMaxSize(),
-                        header = if (requestsFirst) { { RequestSearchContent() } } else null,
-                        footer = if (!requestsFirst) { { RequestSearchContent() } } else null,
+                        header = if (showRequestSection && requestsFirst) { { RequestSearchContent() } } else null,
+                        footer = if (showRequestSection && !requestsFirst) { { RequestSearchContent() } } else null,
+                        showJumpToRequests = !requestsFirst && !state.isLoadingPeople &&
+                            currentRequestState?.isLoading == false && visibleRequestResults.isNotEmpty(),
                     )
                 }
             }
