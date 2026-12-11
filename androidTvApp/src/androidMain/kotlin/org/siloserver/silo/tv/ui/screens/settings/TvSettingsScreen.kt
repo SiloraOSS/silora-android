@@ -115,6 +115,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ClickableSurfaceBorder
+import androidx.tv.material3.ClickableSurfaceColors
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -126,6 +128,13 @@ import org.siloserver.silo.common.settings.CardPresentationSupport
 import org.siloserver.silo.common.settings.ConnectionSpeedSettingsModel
 import org.siloserver.silo.common.settings.PlayerSettingsStore
 import org.siloserver.silo.common.settings.TitleArtStore
+import org.siloserver.silo.common.settings.UiStyle
+import org.siloserver.silo.common.settings.UiStyleStore
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.UiStyleArtwork
+import org.siloserver.silo.common.ui.theme.labelRes
+import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.common.ui.theme.uiStyleSettingsBackdrop
 import org.siloserver.silo.common.settings.UseProfileSettingsCopy
 import org.siloserver.silo.common.settings.bufferingQualityModeLabel
 import org.siloserver.silo.common.settings.learnedLimitLabel
@@ -584,6 +593,7 @@ private fun SettingsSplitLayout(
         modifier = Modifier
             .fillMaxSize()
             .background(SettingsBackground)
+            .uiStyleSettingsBackdrop()
             // tvOS TVSettingsView: safeAreaX 88pt + HStack spacing 52pt, with a
             // 490pt rail — halved to Android dp. Full-screen surface (the shell
             // hides the top bar on this route), so only the safe-area inset.
@@ -789,14 +799,16 @@ private fun SettingsRailCategoryRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val foreground = if (isFocused) FocusedContent else Color.White
+    val palette = LocalUiStyle.current.palette
+    val foreground = if (isFocused) FocusedContent else palette?.text ?: Color.White
+    val focusBorder = settingsFocusBorder()
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         shape = ClickableSurfaceDefaults.shape(shape = RowShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent,
-            contentColor = Color.White,
+            containerColor = if (selected) palette?.surface ?: Color.White.copy(alpha = 0.14f) else Color.Transparent,
+            contentColor = palette?.text ?: Color.White,
             focusedContainerColor = FocusedContainer,
             focusedContentColor = FocusedContent,
             pressedContainerColor = FocusedContainer,
@@ -804,12 +816,12 @@ private fun SettingsRailCategoryRow(
         ),
         border = ClickableSurfaceDefaults.border(
             border = if (selected) {
-                Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)), shape = RowShape)
+                Border(BorderStroke(1.dp, palette?.border ?: Color.White.copy(alpha = 0.10f)), shape = RowShape)
             } else {
                 Border.None
             },
-            focusedBorder = Border.None,
-            pressedBorder = Border.None,
+            focusedBorder = focusBorder,
+            pressedBorder = focusBorder,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
         modifier = (focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
@@ -858,7 +870,7 @@ private fun SettingsRailCategoryRow(
                 Text(
                     text = stringResource(category.railDescription),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 17.sp),
-                    color = foreground.copy(alpha = 0.62f),
+                    color = supportingSettingsColor(isFocused, alpha = 0.62f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1175,6 +1187,9 @@ private fun TvGeneralSettingsPane(
     onUseProfileCardDefault: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showUiStylePicker by remember { mutableStateOf(false) }
+    val uiStyleStore: UiStyleStore = koinInject()
+    val uiStyle = LocalUiStyle.current
     var showPosterSizePicker by remember { mutableStateOf(false) }
     var showProfileLaunchPicker by remember { mutableStateOf(false) }
     var showHomeSectionsEditor by remember { mutableStateOf(false) }
@@ -1205,6 +1220,18 @@ private fun TvGeneralSettingsPane(
                     focusRequester = firstFocusRequester,
                 )
                 SettingsFooterText(text = stringResource(profileLaunchDescription(state.profileLaunchBehavior, CommonR.string.settings_profileLaunch_automatic_detailAndroidTv)))
+            }
+        }
+        item(key = "ui-style") {
+            val title = stringResource(CommonR.string.silora_ui_style_title)
+            SettingsGroup(title = title) {
+                SettingsValueRow(
+                    label = title,
+                    value = stringResource(uiStyle.labelRes),
+                    onClick = { showUiStylePicker = true },
+                )
+                UiStyleArtwork(uiStyle, Modifier.padding(start = 12.dp).width(144.dp).height(48.dp))
+                SettingsFooterText(text = stringResource(CommonR.string.silora_ui_style_device))
             }
         }
         item {
@@ -1306,6 +1333,18 @@ private fun TvGeneralSettingsPane(
         // cascade (Collections). (QA 2026-07-08.)
     }
 
+    if (showUiStylePicker) {
+        TvSettingsPickerSheet(
+            title = stringResource(CommonR.string.silora_ui_style_title),
+            options = UiStyle.entries.map { PickerOption(it.id, stringResource(it.labelRes)) },
+            selectedId = uiStyle.id,
+            onSelect = { id ->
+                showUiStylePicker = false
+                uiStyleStore.select(UiStyle.fromId(id))
+            },
+            onDismiss = { showUiStylePicker = false },
+        )
+    }
     if (showPosterSizePicker) {
         TvSettingsPickerSheet(
             title = stringResource(CommonR.string.settings_cards_posterSize),
@@ -2662,7 +2701,7 @@ fun TvSettingsPickerSheet(
                 modifier = Modifier
                     .width(380.dp)
                     .heightIn(max = 460.dp)
-                    .tvDialogSurface(),
+                    .tvDialogSurface(stylePalette = LocalUiStyle.current.palette),
             ) {
                 Row(
                     modifier = Modifier
@@ -2746,21 +2785,13 @@ private fun TvSettingsPickerOptionRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val foreground = if (isFocused) FocusedContent else Color.White
+    val foreground = if (isFocused) FocusedContent else SettingsRowContent
 
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         shape = ClickableSurfaceDefaults.shape(shape = RowShape),
-        colors = ClickableSurfaceDefaults.colors(
-            // tvOS: the current option keeps the "selected" fill at rest.
-            containerColor = Color.White.copy(alpha = if (selected) 0.14f else 0.07f),
-            contentColor = Color.White,
-            focusedContainerColor = FocusedContainer,
-            focusedContentColor = FocusedContent,
-            pressedContainerColor = FocusedContainer,
-            pressedContentColor = FocusedContent,
-        ),
+        colors = invertedRowColors(selected = selected),
         border = invertedRowBorder(),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
         modifier = modifier
@@ -2786,7 +2817,7 @@ private fun TvSettingsPickerOptionRow(
                     Text(
                         text = detail,
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
-                        color = foreground.copy(alpha = 0.72f),
+                        color = supportingSettingsColor(isFocused, alpha = 0.72f),
                     )
                 }
             }
@@ -2936,7 +2967,8 @@ private val RailRowHeight = 50.dp
  * The one settings-surface ground color: black, like the Apple apps'
  * `siloBackground`. Shared so no screen re-hardcodes it.
  */
-internal val SettingsBackground = Color(0xFF000000)
+internal val SettingsBackground: Color
+    @Composable get() = MaterialTheme.colorScheme.background
 
 /** Graphite tile behind the pane header glyph (Apple `siloIconTile`). */
 private val PaneHeaderTile = Color(0xFF3A3A3C)
@@ -3028,7 +3060,7 @@ private fun SettingsAccountRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
-                    color = foreground.copy(alpha = 0.62f),
+                    color = supportingSettingsColor(isFocused, alpha = 0.62f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -3084,14 +3116,14 @@ internal fun SettingsValueRow(
             Text(
                 text = label,
                 style = SettingsRowTextStyle(),
-                color = if (isFocused) FocusedContent else Color.White,
+                color = if (isFocused) FocusedContent else SettingsRowContent,
                 modifier = Modifier.weight(1f),
             )
             if (value.isNotBlank()) {
                 Text(
                     text = value,
                     style = SettingsRowTextStyle(),
-                    color = (if (isFocused) FocusedContent else Color.White).copy(alpha = 0.68f),
+                    color = supportingSettingsColor(isFocused, alpha = 0.68f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -3099,7 +3131,7 @@ internal fun SettingsValueRow(
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = (if (isFocused) FocusedContent else Color.White).copy(alpha = 0.55f),
+                tint = (if (isFocused) FocusedContent else SettingsRowContent).copy(alpha = 0.55f),
                 modifier = Modifier.size(14.dp),
             )
         }
@@ -3206,7 +3238,7 @@ internal fun SettingsToggleRow(
             Text(
                 text = label,
                 style = SettingsRowTextStyle(),
-                color = if (isFocused) FocusedContent else Color.White,
+                color = if (isFocused) FocusedContent else SettingsRowContent,
                 modifier = Modifier.weight(1f),
             )
             // tvOS TVSettingsToggleRow: the state reads as text — semibold and
@@ -3215,8 +3247,7 @@ internal fun SettingsToggleRow(
                 text = if (checked) stringResource(CommonR.string.settings_on) else stringResource(CommonR.string.settings_off),
                 style = SettingsRowTextStyle(),
                 fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
-                color = (if (isFocused) FocusedContent else Color.White)
-                    .copy(alpha = if (checked) 0.9f else 0.55f),
+                color = supportingSettingsColor(isFocused, alpha = if (checked) 0.9f else 0.55f),
             )
         }
     }
@@ -3225,14 +3256,15 @@ internal fun SettingsToggleRow(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun SettingsInfoRow(label: String, value: String, singleLine: Boolean = true) {
+    val palette = LocalUiStyle.current.palette
     Row(
         modifier = Modifier
             .widthIn(max = RowMaxWidth)
             .fillMaxWidth()
             .let { if (singleLine) it.height(RowHeight) else it.heightIn(min = RowHeight) }
             .clip(RowShape)
-            .background(Color.White.copy(alpha = 0.07f))
-            .border(1.dp, Color.White.copy(alpha = 0.09f), RowShape)
+            .background(palette?.surface ?: Color.White.copy(alpha = 0.07f))
+            .border(1.dp, palette?.border ?: Color.White.copy(alpha = 0.09f), RowShape)
             .padding(horizontal = 12.dp, vertical = if (singleLine) 0.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -3262,7 +3294,7 @@ internal fun SettingsFooterText(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
-        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+        color = LocalUiStyle.current.palette?.mutedText ?: MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
         // The modifier goes outermost so a caller measuring this footer sees the
         // laid-out block, not the text before its width cap and padding apply.
         modifier = modifier
@@ -3274,26 +3306,53 @@ internal fun SettingsFooterText(text: String, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun invertedRowColors() = ClickableSurfaceDefaults.colors(
-    containerColor = Color.White.copy(alpha = 0.07f),
-    contentColor = Color.White,
-    focusedContainerColor = FocusedContainer,
-    focusedContentColor = FocusedContent,
-    pressedContainerColor = FocusedContainer,
-    pressedContentColor = FocusedContent,
-)
+private fun invertedRowColors(selected: Boolean = false): ClickableSurfaceColors {
+    val palette = LocalUiStyle.current.palette
+    val container = if (selected) palette?.raised else palette?.surface
+    return ClickableSurfaceDefaults.colors(
+        containerColor = container ?: Color.White.copy(alpha = if (selected) 0.14f else 0.07f),
+        contentColor = SettingsRowContent,
+        focusedContainerColor = FocusedContainer,
+        focusedContentColor = FocusedContent,
+        pressedContainerColor = FocusedContainer,
+        pressedContentColor = FocusedContent,
+    )
+}
+
+private val SettingsRowContent: Color
+    @Composable get() = LocalUiStyle.current.palette?.text ?: Color.White
+
+@Composable
+private fun supportingSettingsColor(isFocused: Boolean, alpha: Float): Color {
+    val palette = LocalUiStyle.current.palette
+    return when {
+        palette == null -> (if (isFocused) FocusedContent else Color.White).copy(alpha = alpha)
+        isFocused -> palette.text.copy(alpha = alpha.coerceAtLeast(0.88f))
+        else -> palette.mutedText
+    }
+}
 
 /**
  * tvOS `TVSettingsPaneRowStyle` parity: resting rows carry a hairline
- * `white 0.09` border over the `white 0.07` fill; the focused platter drops it.
+ * `white 0.09` border over the `white 0.07` fill. Tinted presets use an
+ * outline to distinguish their darker focused fill from the resting rows.
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun invertedRowBorder() = ClickableSurfaceDefaults.border(
-    border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)), shape = RowShape),
-    focusedBorder = Border.None,
-    pressedBorder = Border.None,
-)
+private fun invertedRowBorder(): ClickableSurfaceBorder {
+    val palette = LocalUiStyle.current.palette
+    val focused = settingsFocusBorder()
+    return ClickableSurfaceDefaults.border(
+        border = Border(BorderStroke(1.dp, palette?.border ?: Color.White.copy(alpha = 0.09f)), shape = RowShape),
+        focusedBorder = focused,
+        pressedBorder = focused,
+    )
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun settingsFocusBorder(): Border =
+    LocalUiStyle.current.palette?.let { Border(BorderStroke(1.dp, it.focusOutline), shape = RowShape) } ?: Border.None
 
 // ---------------------------------------------------------------------------
 // Option data + value formatting

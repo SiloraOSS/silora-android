@@ -3,10 +3,15 @@ package org.siloserver.silo.android.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import org.siloserver.silo.common.settings.UiStyle
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 
 // iOS pins .preferredColorScheme(.dark) in ContentView.swift, so Android matches by
 // always emitting the Plezy OLED scheme regardless of system or preference toggles.
@@ -56,6 +61,7 @@ private val SiloDarkColorScheme = darkColorScheme(
 
 @Composable
 fun SiloTheme(
+    style: UiStyle = UiStyle.Default,
     content: @Composable () -> Unit,
 ) {
     val view = LocalView.current
@@ -66,10 +72,46 @@ fun SiloTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = SiloDarkColorScheme,
-        typography = SiloTypography,
-        shapes = SiloShapes,
-        content = content,
-    )
+    val scheme = remember(style) {
+        val palette = style.palette ?: return@remember SiloDarkColorScheme
+        SiloDarkColorScheme.copy(
+            primary = palette.accent,
+            onPrimary = palette.onAccent,
+            primaryContainer = palette.raised,
+            onPrimaryContainer = palette.text,
+            secondary = palette.text,
+            onSecondary = palette.background,
+            secondaryContainer = palette.chrome,
+            onSecondaryContainer = palette.text,
+            tertiary = palette.link,
+            onTertiary = palette.background,
+            tertiaryContainer = palette.raised,
+            onTertiaryContainer = palette.link,
+            background = palette.background,
+            onBackground = palette.text,
+            surface = palette.surface,
+            onSurface = palette.text,
+            surfaceVariant = palette.chrome,
+            onSurfaceVariant = palette.mutedText,
+            surfaceContainerLowest = palette.background,
+            surfaceContainerLow = palette.chrome,
+            surfaceContainer = palette.surface,
+            surfaceContainerHigh = palette.raised,
+            surfaceContainerHighest = palette.raised,
+            surfaceDim = palette.background,
+            surfaceBright = palette.raised,
+            outline = palette.border,
+            outlineVariant = palette.border,
+            inverseSurface = palette.text,
+            inverseOnSurface = palette.background,
+        )
+    }
+    CompositionLocalProvider(LocalUiStyle provides style) {
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = SiloTypography,
+            shapes = SiloShapes,
+            content = content,
+        )
+    }
 }

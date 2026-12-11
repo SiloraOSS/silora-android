@@ -16,6 +16,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.lerp
 import org.siloserver.silo.common.ui.components.ThumbhashImage
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.UiStylePalette
+import org.siloserver.silo.common.ui.theme.palette
 
 /**
  * The artwork-matched canvas behind a movie/series detail page, matching iOS
@@ -42,8 +45,10 @@ fun DetailPageSurface(
 ) {
     val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val usesArtworkGlass = canBlur && !backdropUrl.isNullOrBlank()
+    val palette = LocalUiStyle.current.palette
+    val surfaceColor = detailPageSurfaceColor(tint, palette)
 
-    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier = modifier.fillMaxSize().background(palette?.background ?: Color.Black)) {
         if (usesArtworkGlass) {
             ThumbhashImage(
                 url = backdropUrl,
@@ -66,17 +71,21 @@ fun DetailPageSurface(
                     .blur(BackdropBlurRadius, BlurredEdgeTreatment.Rectangle),
             )
             Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
-            Box(modifier = Modifier.fillMaxSize().background(tint.copy(alpha = 0.10f)))
+            val wash = if (palette != null) surfaceColor.copy(alpha = 0.87f) else tint.copy(alpha = 0.10f)
+            Box(modifier = Modifier.fillMaxSize().background(wash))
         } else {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(lerp(Color.Black, tint, 0.42f)),
+                    .background(surfaceColor),
             )
         }
         content()
     }
 }
+
+internal fun detailPageSurfaceColor(tint: Color, palette: UiStylePalette?): Color =
+    if (palette != null) lerp(palette.surface, tint, 0.12f) else lerp(Color.Black, tint, 0.42f)
 
 private const val BackdropScale = 1.18f
 private val BackdropBlurRadius = 46.dp

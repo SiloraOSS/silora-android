@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.ui.theme.UiStylePalette
 import org.siloserver.silo.tv.ui.focus.TvContentInitialFocusMaxAttempts
 import org.siloserver.silo.tv.ui.focus.requestFocusUntilObserved
 import org.siloserver.silo.tv.ui.focus.tvModalFocusBoundary
@@ -62,11 +63,14 @@ internal object TvDialogDefaults {
 }
 
 /** The card every TV dialog and content modal is drawn on. */
-internal fun Modifier.tvDialogSurface(shape: Shape = TvDialogDefaults.Shape): Modifier = this
+internal fun Modifier.tvDialogSurface(
+    shape: Shape = TvDialogDefaults.Shape,
+    stylePalette: UiStylePalette? = null,
+): Modifier = this
     .shadow(elevation = 30.dp, shape = shape, ambientColor = Color.Black, spotColor = Color.Black)
     .clip(shape)
-    .background(TvPlayerChrome.Card)
-    .border(1.dp, TvPlayerChrome.PanelStroke, shape)
+    .background(stylePalette?.surface ?: TvPlayerChrome.Card)
+    .border(1.dp, stylePalette?.border ?: TvPlayerChrome.PanelStroke, shape)
 
 /**
  * The one TV confirmation and alert: a title, what happens, and a row of

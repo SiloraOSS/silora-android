@@ -87,7 +87,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -137,6 +136,8 @@ import androidx.compose.ui.geometry.Size
 import org.siloserver.silo.model.catalog.EpisodeLabel
 import org.siloserver.silo.model.catalog.EpisodeCodeStyle
 import org.siloserver.silo.common.i18n.text
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 
 // ── Tokens ────────────────────────────────────────────────────
 
@@ -349,7 +350,7 @@ private fun ExpandedDetailHero(
     val hasPortrait = portraitArtwork.reserveSpace || !portraitArtwork.url.isNullOrBlank()
     val portraitAspect = coverAspectRatio ?: (2f / 3f)
     val posterHeight = posterWidth / portraitAspect
-    val pageSurface = lerp(Color.Black, dominantColor, 0.42f)
+    val pageSurface = detailPageSurfaceColor(dominantColor, LocalUiStyle.current.palette)
 
     Column(
         modifier = Modifier
@@ -1358,6 +1359,9 @@ fun PrimaryPillButton(
     val castState by koinInject<SiloCastController>().state.collectAsState()
     val remoteStatus = castState.engagedStatus()?.takeIf { playsOnConnectedTv }
     val ready = LocalDetailActionsReady.current
+    val palette = LocalUiStyle.current.palette
+    val fill = palette?.accent ?: Color.White
+    val foreground = palette?.onAccent ?: Color.Black
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1368,16 +1372,16 @@ fun PrimaryPillButton(
             enabled = ready,
             shape = PillShape,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color.White,
-                contentColor = Color.Black,
-                disabledContainerColor = Color.White.copy(alpha = 0.45f),
-                disabledContentColor = Color.Black.copy(alpha = 0.7f),
+                containerColor = fill,
+                contentColor = foreground,
+                disabledContainerColor = fill.copy(alpha = 0.45f),
+                disabledContentColor = foreground.copy(alpha = 0.7f),
             ),
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
-                .then(if (progress != null && progress > 0f) Modifier.pillProgressTrack(progress) else Modifier)
+                .then(if (progress != null && progress > 0f) Modifier.pillProgressTrack(progress, foreground) else Modifier)
                 // TalkBack reads the destination with Play, not as a separate stop.
                 .semantics { remoteStatus?.let { stateDescription = it } },
         ) {
@@ -1423,7 +1427,7 @@ fun PrimaryPillButton(
 }
 
 /** Apple `PhonePrimaryPillButton.progressTrack`: a 3dp track inset 24dp, 6dp above the pill's bottom. */
-private fun Modifier.pillProgressTrack(progress: Float): Modifier = drawWithContent {
+private fun Modifier.pillProgressTrack(progress: Float, color: Color): Modifier = drawWithContent {
     drawContent()
     val inset = 24.dp.toPx()
     val width = (size.width - inset * 2).coerceAtLeast(0f)
@@ -1431,13 +1435,13 @@ private fun Modifier.pillProgressTrack(progress: Float): Modifier = drawWithCont
     val top = size.height - 6.dp.toPx() - height
     val radius = CornerRadius(height / 2, height / 2)
     drawRoundRect(
-        color = Color.Black.copy(alpha = 0.14f),
+        color = color.copy(alpha = 0.14f),
         topLeft = Offset(inset, top),
         size = Size(width, height),
         cornerRadius = radius,
     )
     drawRoundRect(
-        color = Color.Black.copy(alpha = 0.78f),
+        color = color.copy(alpha = 0.78f),
         topLeft = Offset(inset, top),
         size = Size(maxOf(4.dp.toPx(), width * progress.coerceIn(0f, 1f)), height),
         cornerRadius = radius,
@@ -1467,6 +1471,12 @@ fun CircleActionButton(
     modifier: Modifier = Modifier,
 ) {
     val ready = LocalDetailActionsReady.current
+    val palette = LocalUiStyle.current.palette
+    val fill = if (isActive) {
+        palette?.focusedSurface ?: SiloDetailActionControlActive
+    } else {
+        palette?.surface ?: SiloDetailActionControl
+    }
     Column(
         modifier = modifier
             .alpha(if (ready) 1f else DetailActionDisabledAlpha)
@@ -1478,13 +1488,14 @@ fun CircleActionButton(
             modifier = Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(if (isActive) SiloDetailActionControlActive else SiloDetailActionControl),
+                .background(fill)
+                .then(if (palette != null && isActive) Modifier.border(1.dp, palette.focusOutline, CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = if (isActive) activeIcon else icon,
                 contentDescription = contentDescription,
-                tint = if (isActive) activeTint else Color.White,
+                tint = if (isActive) activeTint else palette?.text ?: Color.White,
                 modifier = Modifier.size(19.dp),
             )
         }
@@ -1492,7 +1503,8 @@ fun CircleActionButton(
             text = label,
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = if (isActive) 0.92f else 0.60f),
+            color = if (isActive) palette?.text ?: Color.White.copy(alpha = 0.92f)
+            else palette?.mutedText ?: Color.White.copy(alpha = 0.60f),
             maxLines = 1,
         )
     }
@@ -1510,6 +1522,7 @@ fun CircleOverflowButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val ready = LocalDetailActionsReady.current
+    val palette = LocalUiStyle.current.palette
     Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
@@ -1522,17 +1535,22 @@ fun CircleOverflowButton(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)
-                    .background(SiloDetailActionControl),
+                    .background(palette?.surface ?: SiloDetailActionControl),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Filled.MoreHoriz,
                     contentDescription,
-                    tint = Color.White,
+                    tint = palette?.text ?: Color.White,
                     modifier = Modifier.size(19.dp),
                 )
             }
-            Text(stringResource(CommonR.string.detail_more), fontSize = 10.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.60f))
+            Text(
+                text = stringResource(CommonR.string.detail_more),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette?.mutedText ?: Color.White.copy(alpha = 0.60f),
+            )
         }
         SiloDropdownMenu(
             expanded = expanded,
@@ -1850,6 +1868,7 @@ fun SeasonChips(
     // renders "Season 1" even when there is no alternative season because it
     // anchors the browser before the "Season 1 Episodes" heading.
     if (seasons.isEmpty()) return
+    val palette = LocalUiStyle.current.palette
 
     val selectedSeasonIndex = seasons.indexOfFirst {
         it.seasonNumber == selectedSeasonNumber
@@ -1904,11 +1923,12 @@ fun SeasonChips(
             Box {
                 Surface(
                     shape = PillShape,
-                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.06f),
-                    border = if (isSelected) {
-                        null
-                    } else {
-                        androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+                    color = if (isSelected) palette?.focusedSurface ?: Color.White
+                    else palette?.surface ?: Color.White.copy(alpha = 0.06f),
+                    border = when {
+                        palette != null -> androidx.compose.foundation.BorderStroke(1.dp, if (isSelected) palette.focusOutline else palette.border)
+                        isSelected -> null
+                        else -> androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
                     },
                     modifier = Modifier
                         .height(36.dp)
@@ -1926,7 +1946,7 @@ fun SeasonChips(
                             text = label,
                             fontSize = 14.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) Color.Black else Color.White,
+                            color = palette?.text ?: if (isSelected) Color.Black else Color.White,
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }

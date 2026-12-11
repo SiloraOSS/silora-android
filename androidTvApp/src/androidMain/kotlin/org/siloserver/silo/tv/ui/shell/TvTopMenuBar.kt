@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -46,7 +45,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
@@ -58,9 +56,14 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.ui.theme.UiWordmark
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.common.ui.theme.usesSiloArtwork
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.UiText
 import org.siloserver.silo.tv.ui.focus.claimFocusOrReport
@@ -71,8 +74,9 @@ import org.siloserver.silo.common.ui.components.profileAvatarDisplayText
 import org.siloserver.silo.common.ui.components.rememberProfileAvatarImage
 import org.siloserver.silo.tv.ui.theme.ChromeSelectedBorder
 import org.siloserver.silo.tv.ui.theme.ChromeSelectedFill
+import org.siloserver.silo.tv.ui.theme.FocusedContainer
+import org.siloserver.silo.tv.ui.theme.FocusedContent
 import org.siloserver.silo.tv.ui.theme.SiloOnSurface
-import org.siloserver.silo.tv.ui.theme.DarkBackground
 import org.siloserver.silo.tv.ui.theme.Spacing
 import org.siloserver.silo.tv.ui.theme.TvSkyline
 import org.siloserver.silo.tv.ui.theme.navRailLabel
@@ -685,23 +689,22 @@ internal fun TvAccountState.shownName(): String =
 /** The Silo brand lockup image, sized to the bar. */
 @Composable
 private fun TvSiloWordmark() {
-    Image(
-        painter = painterResource(id = R.drawable.silo_wordmark),
-        contentDescription = stringResource(CommonR.string.silora_app_name),
-        contentScale = ContentScale.Fit,
+    val aspect = if (LocalUiStyle.current.usesSiloArtwork) 764f / 400f else 3f
+    UiWordmark(
+        siloraWordmark = R.drawable.silo_wordmark,
+        showSiloStyleReference = true,
         modifier = Modifier
             .height(TvSiloWordmarkHeight)
-            .width(TvSiloWordmarkHeight * TvSiloWordmarkAspect),
+            .width(TvSiloWordmarkHeight * aspect),
     )
 }
 
 /** Brand lockup height inside the 32dp bar; the Silora drawable is 1200:400. */
 private val TvSiloWordmarkHeight = 26.dp
-private const val TvSiloWordmarkAspect = 3f
 
 /**
  * A center-cluster type tab with inverted-capsule chrome (§5.1):
- * - focused → solid `SiloOnSurface` capsule, text in the background color;
+ * - focused → a filled capsule with contrasting text;
  * - selected (not focused) → low-alpha [ChromeSelectedFill] capsule;
  * - resting → bare label at reduced opacity.
  *
@@ -725,8 +728,9 @@ private fun TvTopMenuTab(
     LaunchedEffect(isInteractionFocused) { onFocusChanged(isInteractionFocused) }
 
     val shape = RoundedCornerShape(percent = 50)
+    val palette = LocalUiStyle.current.palette
     val containerColor = when {
-        isFocused -> SiloOnSurface
+        isFocused -> FocusedContainer
         isSelected -> ChromeSelectedFill
         else -> Color.Transparent
     }
@@ -736,9 +740,9 @@ private fun TvTopMenuTab(
         else -> Color.Transparent
     }
     val textColor = when {
-        isFocused -> DarkBackground
-        isSelected -> SiloOnSurface
-        else -> SiloOnSurface.copy(alpha = 0.62f)
+        isFocused -> FocusedContent
+        isSelected -> palette?.text ?: SiloOnSurface
+        else -> palette?.mutedText ?: SiloOnSurface.copy(alpha = 0.62f)
     }
 
     Surface(
@@ -750,15 +754,21 @@ private fun TvTopMenuTab(
             contentColor = textColor,
             // Keep the inverted look while focused/pressed; the capsule is the
             // only focus cue, so the focused container matches our own fill.
-            focusedContainerColor = SiloOnSurface,
-            focusedContentColor = DarkBackground,
-            pressedContainerColor = SiloOnSurface,
-            pressedContentColor = DarkBackground,
+            focusedContainerColor = FocusedContainer,
+            focusedContentColor = FocusedContent,
+            pressedContainerColor = FocusedContainer,
+            pressedContentColor = FocusedContent,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         border = ClickableSurfaceDefaults.border(
             border = Border(border = BorderStroke(1.dp, borderColor), shape = shape),
-            focusedBorder = Border(border = BorderStroke(0.dp, Color.Transparent), shape = shape),
+            focusedBorder = Border(
+                border = BorderStroke(1.dp, palette?.focusOutline ?: Color.Transparent),
+                shape = shape,
+            ),
+        ),
+        glow = ClickableSurfaceDefaults.glow(
+            focusedGlow = palette?.let { Glow(it.focusOutline.copy(alpha = 0.12f), 6.dp) } ?: Glow.None,
         ),
         modifier = modifier
             .focusProperties { this.canFocus = canFocus }
@@ -808,8 +818,9 @@ private fun TvTopMenuIconButton(
     LaunchedEffect(isInteractionFocused) { onFocusChanged(isInteractionFocused) }
 
     val shape = CircleShape
-    val containerColor = if (isFocused) SiloOnSurface else Color.Transparent
-    val iconColor = if (isFocused) DarkBackground else SiloOnSurface.copy(alpha = 0.62f)
+    val palette = LocalUiStyle.current.palette
+    val containerColor = if (isFocused) FocusedContainer else Color.Transparent
+    val iconColor = if (isFocused) FocusedContent else palette?.mutedText ?: SiloOnSurface.copy(alpha = 0.62f)
 
     Surface(
         onClick = onClick,
@@ -818,15 +829,21 @@ private fun TvTopMenuIconButton(
         colors = ClickableSurfaceDefaults.colors(
             containerColor = containerColor,
             contentColor = iconColor,
-            focusedContainerColor = SiloOnSurface,
-            focusedContentColor = DarkBackground,
-            pressedContainerColor = SiloOnSurface,
-            pressedContentColor = DarkBackground,
+            focusedContainerColor = FocusedContainer,
+            focusedContentColor = FocusedContent,
+            pressedContainerColor = FocusedContainer,
+            pressedContentColor = FocusedContent,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         border = ClickableSurfaceDefaults.border(
             border = Border(border = BorderStroke(0.dp, Color.Transparent), shape = shape),
-            focusedBorder = Border(border = BorderStroke(0.dp, Color.Transparent), shape = shape),
+            focusedBorder = Border(
+                border = BorderStroke(1.dp, palette?.focusOutline ?: Color.Transparent),
+                shape = shape,
+            ),
+        ),
+        glow = ClickableSurfaceDefaults.glow(
+            focusedGlow = palette?.let { Glow(it.focusOutline.copy(alpha = 0.12f), 6.dp) } ?: Glow.None,
         ),
         modifier = Modifier
             .focusProperties { this.canFocus = canFocus }

@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 
 /** Bar heights for the two apps' cards. */
 object WatchProgressBarDefaults {
@@ -48,7 +50,7 @@ private val BelowCornerLabelInset = 4.dp
  * client's `WatchProgressBar`. The dark track carries a keyline (outline
  * plus a soft drop shadow) and the fill a hairline edge, so the bar stays
  * legible on bright artwork where a light fill on a translucent track would
- * vanish. Keep it in step with the web and Apple clients.
+ * vanish. Silora's tinted styles use their focus outline color for the fill.
  *
  * It places itself at the artwork's bottom edge, inset 10dp from the sides
  * and 8dp from the bottom (4dp when [belowCornerLabel], to clear a box set's
@@ -65,6 +67,7 @@ fun BoxScope.WatchProgressBar(
     if (!(fraction > 0f)) return
     val clamped = fraction.coerceAtMost(1f)
     val bottomInset = if (belowCornerLabel) BelowCornerLabelInset else BottomInset
+    val fillColor = LocalUiStyle.current.palette?.focusOutline ?: DefaultFillColor
     Spacer(
         modifier = modifier
             .align(Alignment.BottomCenter)
@@ -86,7 +89,7 @@ fun BoxScope.WatchProgressBar(
                     scale(scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, scaleY = 1f) {
                         drawTrackKeyline(trackPath, keyline)
                         drawRoundRect(color = TrackColor, cornerRadius = CornerRadius(radius))
-                        drawFill(size.width * clamped, hairline)
+                        drawFill(size.width * clamped, hairline, fillColor)
                     }
                 }
             },
@@ -117,9 +120,9 @@ private fun DrawScope.drawTrackKeyline(track: Path, keyline: Stroke) {
     }
 }
 
-private fun DrawScope.drawFill(width: Float, hairline: Stroke) {
+private fun DrawScope.drawFill(width: Float, hairline: Stroke, color: Color) {
     drawRoundRect(
-        color = FillColor,
+        color = color,
         size = Size(width, size.height),
         cornerRadius = CornerRadius(size.height / 2f),
     )
@@ -141,7 +144,7 @@ private fun DrawScope.drawOutsideStroke(color: Color, stroke: Stroke, width: Flo
 
 private val TrackColor = Color.Black.copy(alpha = 0.55f)
 private val KeylineColor = Color.Black.copy(alpha = 0.35f)
-private val FillColor = Color(0xFFEDEDED)
+private val DefaultFillColor = Color(0xFFEDEDED)
 private val FillHairlineColor = Color.Black.copy(alpha = 0.4f)
 
 // Spread and alpha of each shadow capsule. Stacked, they fall off from about

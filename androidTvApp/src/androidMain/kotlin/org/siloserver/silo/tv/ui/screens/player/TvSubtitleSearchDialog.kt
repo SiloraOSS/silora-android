@@ -50,6 +50,7 @@ import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.ui.theme.UiStylePalette
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.LocaleFormat
 import org.siloserver.silo.common.i18n.displayUppercase
@@ -554,18 +555,21 @@ internal fun TvDialogActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    palette: UiStylePalette? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val shape = RoundedCornerShape(16.dp)
+    val focusOutline = palette?.focusOutline ?: Color.White.copy(alpha = 0.98f)
+    val textColor = palette?.text ?: Color.White
 
     Surface(
         onClick = { if (enabled) onClick() },
         interactionSource = interactionSource,
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.08f),
-            contentColor = if (enabled) Color.White else Color.White.copy(alpha = 0.42f),
+            containerColor = palette?.surface ?: Color.White.copy(alpha = 0.08f),
+            contentColor = if (enabled) textColor else textColor.copy(alpha = 0.42f),
             focusedContainerColor = FocusedContainer,
             focusedContentColor = FocusedContent,
             pressedContainerColor = FocusedContainer,
@@ -582,7 +586,7 @@ internal fun TvDialogActionRow(
         ),
         glow = ClickableSurfaceDefaults.glow(
             focusedGlow = Glow(
-                elevationColor = Color.White.copy(alpha = 0.18f),
+                elevationColor = (palette?.focusOutline ?: Color.White).copy(alpha = 0.18f),
                 elevation = 16.dp,
             ),
         ),
@@ -591,7 +595,7 @@ internal fun TvDialogActionRow(
             .heightIn(min = 52.dp)
             .then(
                 if (isFocused) {
-                    Modifier.border(2.dp, Color.White.copy(alpha = 0.98f), shape)
+                    Modifier.border(2.dp, focusOutline, shape)
                 } else {
                     Modifier
                 },
@@ -609,7 +613,7 @@ internal fun TvDialogActionRow(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = if (isFocused) FocusedContent else Color.White,
+                color = if (isFocused) FocusedContent else textColor,
             )
         }
     }

@@ -35,6 +35,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import org.siloserver.silo.common.settings.UiStyleStore
 import org.siloserver.silo.common.diagnostics.DiagnosticsLifecycleLogger
 import org.siloserver.silo.common.i18n.AppLanguageStore
 import org.siloserver.silo.common.i18n.AppLocales
@@ -203,7 +204,9 @@ class MainTvActivity : ComponentActivity() {
             val profileAwayTracker = remember { get<ProfileAwayTracker>(ProfileAwayTracker::class.java) }
             val profileCoverVisible by profileAwayTracker.selectionRequired.collectAsState()
 
-            SiloTvTheme {
+            val uiStyleStore = remember { get<UiStyleStore>(UiStyleStore::class.java) }
+            val uiStyle by uiStyleStore.style.collectAsState()
+            SiloTvTheme(style = uiStyle) {
                 val resolvedRoute = startRoute
                 val splashVisible = resolvedRoute == null || !splashPlaybackComplete
                 Box(

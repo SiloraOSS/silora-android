@@ -22,6 +22,8 @@ import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Glow
 import androidx.tv.material3.CardScale
 import org.siloserver.silo.common.ui.marquee.rememberReduceMotion
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 
 /**
  * Signature focus grammar for non-Card focusables (rail items, chips, pills,
@@ -132,22 +134,26 @@ fun siloCardDefaults(
     outlined: Boolean = false,
 ): SiloCardFocus {
     val scale = cardFocusedScale(focusedScale)
+    val focusOutline = LocalUiStyle.current.palette?.focusOutline
     val outline = Border(
         border = BorderStroke(CardOutline.width, CardOutline.color),
         shape = shape,
     )
+    val focusedOutline = focusOutline?.let {
+        Border(border = BorderStroke(CardOutline.width, it), shape = shape)
+    } ?: outline
     return SiloCardFocus(
         scale = CardDefaults.scale(focusedScale = scale),
         focusedScale = scale,
         border = if (outlined) {
-            CardDefaults.border(border = outline, focusedBorder = outline)
+            CardDefaults.border(border = outline, focusedBorder = focusedOutline)
         } else {
-            CardDefaults.border(focusedBorder = outline)
+            CardDefaults.border(focusedBorder = focusedOutline)
         },
         glow = CardDefaults.glow(
             focusedGlow = Glow(
-                elevationColor = CardOutline.shadowColor,
-                elevation = CardOutline.shadowElevation,
+                elevationColor = focusOutline?.copy(alpha = 0.16f) ?: CardOutline.shadowColor,
+                elevation = if (focusOutline != null) 8.dp else CardOutline.shadowElevation,
             ),
         ),
     )

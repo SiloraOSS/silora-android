@@ -2,6 +2,8 @@
 
 package org.siloserver.silo.tv.ui.screens.player
 
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.i18n.LocaleFormat
 import org.siloserver.silo.common.i18n.displayUppercase
 import org.siloserver.silo.common.i18n.stringResourceWithNames
@@ -3878,6 +3880,7 @@ private fun TvPlayerNextUpOverlay(
     onDeckItems: List<TvOnDeckItem> = emptyList(),
     onPlayOnDeckItem: (TvOnDeckItem) -> Unit = {},
 ) {
+    val palette = LocalUiStyle.current.palette
     val primaryFocus = remember { FocusRequester() }
     var upNextHasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(nextEpisode?.contentId, videoEnded) {
@@ -3968,7 +3971,7 @@ private fun TvPlayerNextUpOverlay(
                             .clip(RoundedCornerShape(8.dp))
                             .border(
                                 width = 1.dp,
-                                color = Color.White.copy(alpha = 0.16f),
+                                color = palette?.border ?: Color.White.copy(alpha = 0.16f),
                                 shape = RoundedCornerShape(8.dp),
                             ),
                         contentAlignment = Alignment.Center,
@@ -4112,6 +4115,7 @@ private fun TvPlayerNextUpOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 TvDialogActionRow(
+                                    palette = palette,
                                     title = stringResource(CommonR.string.upNext_playNow),
                                     onClick = onPlayNow,
                                     modifier = Modifier
@@ -4128,6 +4132,7 @@ private fun TvPlayerNextUpOverlay(
 
                             if (shuffle != null) {
                                 TvDialogActionRow(
+                                    palette = palette,
                                     title = stringResource(CommonR.string.upNext_pickAnother),
                                     onClick = onPickAnother,
                                     enabled = !shuffle.pickingAnother,
@@ -4137,12 +4142,14 @@ private fun TvPlayerNextUpOverlay(
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 if (!videoEnded || countdownSeconds != null) {
                                     TvDialogActionRow(
+                                        palette = palette,
                                         title = if (videoEnded) stringResource(CommonR.string.silora_cancel_autoplay) else stringResource(CommonR.string.upNext_keepWatching),
                                         onClick = onKeepWatching,
                                         modifier = Modifier.width(220.dp),
                                     )
                                 }
                                 TvDialogActionRow(
+                                    palette = palette,
                                     title = stringResource(CommonR.string.common_back),
                                     onClick = onBack,
                                     modifier = Modifier.width(140.dp),
@@ -4155,21 +4162,27 @@ private fun TvPlayerNextUpOverlay(
                                     style = androidx.tv.material3.MaterialTheme.typography.bodyMedium,
                                 )
                             }
-                            // Interactive toggle (was a dead focusable): OK flips
-                            // auto-play; focus inverts the pill so the D-pad stop is
-                            // visible.
+                            // Keep D-pad focus visible on the compact playback controls.
+                            val toggleShape = RoundedCornerShape(percent = 50)
+                            val toggleText = palette?.mutedText ?: Color.White.copy(alpha = 0.54f)
+                            val toggleFocusedText = palette?.text ?: Color.Black
+                            val toggleFocusedFill = palette?.focusedSurface ?: Color.White
                             var autoPlayToggleFocused by remember { mutableStateOf(false) }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 androidx.tv.material3.Text(
                                     text = stringResource(
                                         if (autoPlayEnabled) CommonR.string.upNext_autoPlayOn else CommonR.string.upNext_autoPlayOff,
                                     ),
-                                    color = if (autoPlayToggleFocused) Color.Black else Color.White.copy(alpha = 0.54f),
+                                    color = if (autoPlayToggleFocused) toggleFocusedText else toggleText,
                                     style = androidx.tv.material3.MaterialTheme.typography.labelMedium,
                                     modifier = Modifier
                                         .onFocusChanged { autoPlayToggleFocused = it.isFocused }
-                                        .clip(RoundedCornerShape(percent = 50))
-                                        .background(if (autoPlayToggleFocused) Color.White else Color.Transparent)
+                                        .clip(toggleShape)
+                                        .background(if (autoPlayToggleFocused) toggleFocusedFill else Color.Transparent)
+                                        .then(
+                                            if (autoPlayToggleFocused && palette != null) Modifier.border(1.dp, palette.focusOutline, toggleShape)
+                                            else Modifier,
+                                        )
                                         .clickable { onToggleAutoPlay() }
                                         .padding(horizontal = 12.dp, vertical = 4.dp),
                                 )
@@ -4182,12 +4195,16 @@ private fun TvPlayerNextUpOverlay(
                                     )
                                     androidx.tv.material3.Text(
                                         text = stringResource(CommonR.string.upNext_stopShuffling),
-                                        color = if (stopFocused) Color.Black else Color.White.copy(alpha = 0.54f),
+                                        color = if (stopFocused) toggleFocusedText else toggleText,
                                         style = androidx.tv.material3.MaterialTheme.typography.labelMedium,
                                         modifier = Modifier
                                             .onFocusChanged { stopFocused = it.isFocused }
-                                            .clip(RoundedCornerShape(percent = 50))
-                                            .background(if (stopFocused) Color.White else Color.Transparent)
+                                            .clip(toggleShape)
+                                            .background(if (stopFocused) toggleFocusedFill else Color.Transparent)
+                                            .then(
+                                                if (stopFocused && palette != null) Modifier.border(1.dp, palette.focusOutline, toggleShape)
+                                                else Modifier,
+                                            )
                                             .clickable { onStopShuffling() }
                                             .padding(horizontal = 12.dp, vertical = 4.dp),
                                     )
@@ -4211,6 +4228,7 @@ private fun TvPlayerNextUpOverlay(
                             )
                             if (!videoEnded) {
                                 TvDialogActionRow(
+                                    palette = palette,
                                     title = stringResource(CommonR.string.upNext_keepWatching),
                                     onClick = onKeepWatching,
                                     modifier = Modifier
@@ -4218,12 +4236,14 @@ private fun TvPlayerNextUpOverlay(
                                         .focusRequester(primaryFocus),
                                 )
                                 TvDialogActionRow(
+                                    palette = palette,
                                     title = stringResource(CommonR.string.common_back),
                                     onClick = onBack,
                                     modifier = Modifier.width(160.dp),
                                 )
                             } else {
                                 TvDialogActionRow(
+                                    palette = palette,
                                     title = stringResource(CommonR.string.common_back),
                                     onClick = onBack,
                                     modifier = Modifier
@@ -4257,7 +4277,9 @@ private fun TvPlayerNextUpOverlay(
  */
 @Composable
 private fun TvNextUpBackdrop(url: String?, thumbhash: String?, hole: () -> androidx.compose.ui.geometry.Rect?) {
-    if (url.isNullOrBlank() && thumbhash.isNullOrBlank()) return
+    val palette = LocalUiStyle.current.palette
+    val hasArtwork = !url.isNullOrBlank() || !thumbhash.isNullOrBlank()
+    if (palette == null && !hasArtwork) return
     val holeRadius = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
     Box(
         modifier = Modifier
@@ -4276,24 +4298,36 @@ private fun TvNextUpBackdrop(url: String?, thumbhash: String?, hole: () -> andro
                 }
             },
     ) {
-        ThumbhashImage(
-            url = url,
-            thumbhash = thumbhash,
-            contentDescription = null,
-            decodeSizePx = 48,
-            // Its own cache entry: under the URL alone, a full-size copy
-            // cached by another screen comes back sharp instead of tiny.
-            cacheKey = url?.let { "next-up-backdrop:$it" },
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = 1.12f
-                    scaleY = 1.12f
-                },
-        )
+        if (palette != null) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(palette.raised, palette.background)),
+                ),
+            )
+        }
+        if (hasArtwork) {
+            ThumbhashImage(
+                url = url,
+                thumbhash = thumbhash,
+                contentDescription = null,
+                decodeSizePx = 48,
+                // Its own cache entry: under the URL alone, a full-size copy
+                // cached by another screen comes back sharp instead of tiny.
+                cacheKey = url?.let { "next-up-backdrop:$it" },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = if (palette != null) 0.15f else 1f
+                        scaleX = 1.12f
+                        scaleY = 1.12f
+                    },
+            )
+        }
         // tvOS dims to ~4% (0.18 under a 0.78 scrim), which barely reads on a
         // TV in a dim room; keep ~40% and let the scrim carry legibility.
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
+        if (palette == null) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
+        }
         // Deeper at the bottom so the On Deck row reads over the art.
         Box(
             Modifier
@@ -4301,7 +4335,7 @@ private fun TvNextUpBackdrop(url: String?, thumbhash: String?, hole: () -> andro
                 .background(
                     Brush.verticalGradient(
                         0.55f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.85f),
+                        1f to (palette?.background ?: Color.Black).copy(alpha = 0.85f),
                     ),
                 ),
         )
@@ -4368,11 +4402,12 @@ private fun TvNextUpOnDeckRow(
 }
 
 /**
- * Auto-play countdown ring (tvOS CountdownRing). A circular track with a white
+ * Auto-play countdown ring (tvOS CountdownRing). A circular track with a
  * progress arc draining as the countdown runs, the remaining seconds centered.
  */
 @Composable
 private fun TvCountdownRing(seconds: Int, totalSeconds: Int) {
+    val indicator = LocalUiStyle.current.palette?.focusOutline ?: Color.White
     val progress = if (totalSeconds > 0) {
         (seconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -4386,11 +4421,11 @@ private fun TvCountdownRing(seconds: Int, totalSeconds: Int) {
                 cap = androidx.compose.ui.graphics.StrokeCap.Round,
             )
             drawCircle(
-                color = Color.White.copy(alpha = 0.12f),
+                color = indicator.copy(alpha = 0.12f),
                 style = stroke,
             )
             drawArc(
-                color = Color.White,
+                color = indicator,
                 startAngle = -90f,
                 sweepAngle = 360f * progress,
                 useCenter = false,

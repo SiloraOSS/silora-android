@@ -1,6 +1,9 @@
 package org.siloserver.silo.android.ui.theme
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 
 // Plezy OLED Dark palette — mirrors iosApp/iosApp/Theme/Colors.swift exactly.
 // Pure-black backgrounds, EDEDED primary text, white-at-opacity for everything else.
@@ -55,7 +58,8 @@ val SiloOpaqueControlBorder = Color.White.copy(alpha = 0.46f)
  * Settings page ground. Pure black, like the Apple apps' Settings backdrop
  * (`siloBackground`), so the grouped cells read as an inset list.
  */
-val SiloSettingsBackground = Color(0xFF000000)
+val SiloSettingsBackground: Color
+    @Composable get() = LocalUiStyle.current.palette?.background ?: Color(0xFF000000)
 
 // --- Settings grouped list (Apple Settings parity) ---
 //
@@ -66,13 +70,15 @@ val SiloSettingsBackground = Color(0xFF000000)
 // already Apple's `siloOnSurface` / `siloSecondaryText`.
 
 /** Grouped row background. Apple `siloGroupedCell`. */
-val SiloGroupedCell = Color(0xFF1C1C1E)
+val SiloGroupedCell: Color
+    @Composable get() = LocalUiStyle.current.palette?.surface ?: Color(0xFF1C1C1E)
 
 /** Graphite tile behind an overview row's glyph. Apple `siloIconTile`. */
 val SiloIconTile = Color(0xFF3A3A3C)
 
 /** Switch track while on. Apple `siloSwitchOn`, the system dark-mode green. */
-val SiloSwitchOn = Color(0xFF30D158)
+val SiloSwitchOn: Color
+    @Composable get() = LocalUiStyle.current.palette?.accent ?: Color(0xFF30D158)
 
 /** Switch track while off, Apple's dark grouped-cell switch fill. */
 val SiloSwitchOff = Color(0xFF39393D)
@@ -152,10 +158,15 @@ val Scrim = SiloOverlay
 // reproduced by tinting alone. The previous 30%-white fill just lightened
 // whatever poster art scrolled underneath and swallowed the labels over bright
 // covers. The selected tab inverts to a light chip instead of a brighter wash.
-val SiloNavPillSurface = Color(0xFF15191F)
-val SiloNavPillBorder = Color.White.copy(alpha = 0.10f)
-val SiloNavPillSelected = Color(0xFFEDEDED)
-val SiloNavPillSelectedContent = Color(0xFF0B0B0C)
+private val DefaultNavPillSurface = Color(0xFF15191F)
+val SiloNavPillSurface: Color
+    @Composable get() = LocalUiStyle.current.palette?.chrome ?: DefaultNavPillSurface
+val SiloNavPillBorder: Color
+    @Composable get() = LocalUiStyle.current.palette?.border ?: Color.White.copy(alpha = 0.10f)
+val SiloNavPillSelected: Color
+    @Composable get() = LocalUiStyle.current.palette?.focusedSurface ?: Color(0xFFEDEDED)
+val SiloNavPillSelectedContent: Color
+    @Composable get() = LocalUiStyle.current.palette?.text ?: Color(0xFF0B0B0C)
 val SiloNavPillContent = Color.White.copy(alpha = 0.58f)
 
 /**
@@ -163,4 +174,5 @@ val SiloNavPillContent = Color.White.copy(alpha = 0.58f)
  * translucent: hero artwork still reads through, but a dark disc holds a white
  * glyph over a pale poster, which the old white-on-white wash did not.
  */
-val SiloOverlayPillSurface = SiloNavPillSurface.copy(alpha = 0.62f)
+val SiloOverlayPillSurface: Color
+    @Composable get() = SiloNavPillSurface.copy(alpha = 0.62f)

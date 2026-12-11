@@ -1,6 +1,7 @@
 package org.siloserver.silo.android.ui.screens.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +70,8 @@ import org.siloserver.silo.android.ui.theme.SiloOnSurface
 import org.siloserver.silo.android.ui.theme.SiloSecondaryText
 import org.siloserver.silo.android.ui.theme.SiloSwitchOff
 import org.siloserver.silo.android.ui.theme.SiloSwitchOn
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import kotlin.math.ceil
 import org.siloserver.silo.common.R as CommonR
 
@@ -87,28 +90,34 @@ private const val ChevronAlpha = 0.35f
 /** Opacity of a menu row's up/down indicator, a little stronger than a chevron. */
 private const val MenuIndicatorAlpha = 0.55f
 
+private val SettingsPrimaryText: Color
+    @Composable get() = LocalUiStyle.current.palette?.text ?: SiloOnSurface
+
+private val SettingsSupportingText: Color
+    @Composable get() = LocalUiStyle.current.palette?.mutedText ?: SiloSecondaryText
+
 /**
  * Draws the grouped-list hairline along this element's top edge, inset from
  * the leading edge to where the row's label starts (past the icon tile on an
  * overview row) and from the trailing edge by the row padding.
  */
+@Composable
 fun Modifier.settingsRowDivider(
     show: Boolean,
     startInset: Dp = SettingsDimens.dividerStartInset,
-): Modifier =
-    if (!show) {
-        this
-    } else {
-        drawBehind {
-            val start = startInset.toPx()
-            val end = SettingsDimens.dividerEndInset.toPx()
-            drawRect(
-                color = SiloGroupedSeparator,
-                topLeft = Offset(start, 0f),
-                size = Size(size.width - start - end, SettingsDimens.separatorThickness.toPx()),
-            )
-        }
+): Modifier {
+    if (!show) return this
+    val color = LocalUiStyle.current.palette?.border?.copy(alpha = 0.65f) ?: SiloGroupedSeparator
+    return drawBehind {
+        val start = startInset.toPx()
+        val end = SettingsDimens.dividerEndInset.toPx()
+        drawRect(
+            color = color,
+            topLeft = Offset(start, 0f),
+            size = Size(size.width - start - end, SettingsDimens.separatorThickness.toPx()),
+        )
     }
+}
 
 /**
  * A settings group: a title-case header above the grouped rows and an
@@ -119,7 +128,7 @@ fun SettingsSection(
     title: String?,
     modifier: Modifier = Modifier,
     footer: String? = null,
-    footerColor: Color = SiloSecondaryText,
+    footerColor: Color = SettingsSupportingText,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -146,15 +155,19 @@ fun SettingsSectionCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val background = SiloGroupedCell
+    val shape = RoundedCornerShape(SettingsDimens.groupRadius)
+    val border = LocalUiStyle.current.palette?.let { Modifier.border(1.dp, it.border, shape) } ?: Modifier
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(SettingsDimens.groupRadius))
-            .background(SiloGroupedCell)
+            .clip(shape)
+            .background(background)
+            .then(border)
             .drawWithContent {
                 drawContent()
                 drawRect(
-                    color = SiloGroupedCell,
+                    color = background,
                     size = Size(size.width, ceil(SettingsDimens.separatorThickness.toPx())),
                 )
             },
@@ -168,7 +181,7 @@ fun SettingsSectionHeader(title: String) {
     Text(
         text = title,
         style = SettingsTextStyles.sectionHeader,
-        color = SiloSecondaryText,
+        color = SettingsSupportingText,
         modifier = Modifier.padding(
             start = SettingsDimens.headerStartInset,
             end = SettingsDimens.headerStartInset,
@@ -179,7 +192,7 @@ fun SettingsSectionHeader(title: String) {
 
 /** Section footer: the explanation that would otherwise ride on each row. */
 @Composable
-fun SettingsSectionFooter(text: String, color: Color = SiloSecondaryText) {
+fun SettingsSectionFooter(text: String, color: Color = SettingsSupportingText) {
     Text(
         text = text,
         style = SettingsTextStyles.rowDescription,
@@ -244,7 +257,7 @@ fun SettingsRow(
     description: String? = null,
     value: String? = null,
     icon: ImageVector? = null,
-    labelColor: Color = SiloOnSurface,
+    labelColor: Color = SettingsPrimaryText,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     showDivider: Boolean = true,
@@ -303,10 +316,11 @@ fun SettingsRow(
                 labelText()
             }
             if (!description.isNullOrBlank()) {
+                val supportingText = SettingsSupportingText
                 Text(
                     text = description,
                     style = SettingsTextStyles.rowDescription,
-                    color = SiloSecondaryText.copy(alpha = SiloSecondaryText.alpha * contentAlpha),
+                    color = supportingText.copy(alpha = supportingText.alpha * contentAlpha),
                 )
             }
         }
@@ -325,7 +339,7 @@ fun SettingsNavigationRow(
     onClick: (() -> Unit)? = null,
     showChevron: Boolean = onClick != null,
     enabled: Boolean = true,
-    labelColor: Color = SiloOnSurface,
+    labelColor: Color = SettingsPrimaryText,
 ) {
     SettingsRow(
         label = label,
@@ -408,11 +422,12 @@ fun SettingsButtonRow(
  */
 @Composable
 private fun SettingsRowValue(value: String, enabled: Boolean) {
+    val supportingText = SettingsSupportingText
     Text(
         text = value,
         style = SettingsTextStyles.rowValue,
-        color = SiloSecondaryText.copy(
-            alpha = SiloSecondaryText.alpha * if (enabled) 1f else SettingsDimens.disabledAlpha,
+        color = supportingText.copy(
+            alpha = supportingText.alpha * if (enabled) 1f else SettingsDimens.disabledAlpha,
         ),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -611,11 +626,14 @@ fun SettingsIndexedDropdownRow(
 /** A popup-menu option with a leading checkmark on the current choice. */
 @Composable
 private fun SettingsMenuItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalUiStyle.current.palette
+    val selectedBackground = if (selected && palette != null) Modifier.background(palette.focusedSurface) else Modifier
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .widthIn(min = MenuDimens.minWidth)
             .heightIn(min = MenuDimens.rowMinHeight)
+            .then(selectedBackground)
             .clickable(onClick = onClick)
             .padding(horizontal = MenuDimens.rowHorizontalPadding, vertical = MenuDimens.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
@@ -625,7 +643,7 @@ private fun SettingsMenuItem(label: String, selected: Boolean, onClick: () -> Un
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = stringResource(CommonR.string.settings_menu_selected),
-                    tint = SiloForeground,
+                    tint = palette?.focusOutline ?: SiloForeground,
                     modifier = Modifier.size(SettingsDimens.menuIndicatorSize),
                 )
             }
@@ -633,7 +651,7 @@ private fun SettingsMenuItem(label: String, selected: Boolean, onClick: () -> Un
         Text(
             text = label,
             style = SettingsTextStyles.menuLabel,
-            color = SiloForeground,
+            color = palette?.text ?: SiloForeground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
@@ -34,11 +37,16 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import org.siloserver.silo.common.cards.LocalEpisodeSpoilerPrefs
 import org.siloserver.silo.common.ui.components.ThumbhashImage
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.model.section.SectionItem
+import org.siloserver.silo.tv.ui.theme.TvSkyline
 import kotlin.math.floor
 
 /**
@@ -48,8 +56,7 @@ import kotlin.math.floor
  * the leading edge and the bottom by a two-axis corner mask into a color
  * sampled from the art itself, which is carried (dimmed) diagonally
  * topEnd → bottomStart across the page so the metadata and rows sit on the same
- * tint. The shell owns the single shared top-navigation shadow so this artwork
- * does not double-darken Home relative to other root pages.
+ * tint. The tinted styles also fade the bright artwork behind the top navigation.
  *
  * Driven by whichever row card holds focus — pass that item's marquee
  * [content]; when null the page renders flat on the app background.
@@ -63,7 +70,12 @@ fun TvRootHeroBackdrop(
 ) {
     val spoilerPrefs = LocalEpisodeSpoilerPrefs.current
     val tintState = LocalAmbientBackdropTint.current
-    val ambientAccent = tintState.accent
+    val palette = LocalUiStyle.current.palette
+    val ambientAccent = if (palette != null && content != null) {
+        tintState.accent?.let { lerp(it, palette.raised, 0.8f) } ?: palette.raised
+    } else {
+        tintState.accent
+    }
 
     // tvOS first-frame parity: the FIRST artwork/tint to arrive snaps in with
     // no animation — a cold entry paints the finished hero instead of fading
@@ -103,12 +115,14 @@ fun TvRootHeroBackdrop(
         else -> 0.0f
     }
     val midWashAlpha = when {
+        isVisible && palette != null -> 0.64f
         isVisible -> 0.5f
         hasTintOnlyWash -> 0.18f
         hasEmptyWash -> 0.15f
         else -> 0.0f
     }
     val trailingWashAlpha = when {
+        isVisible && palette != null -> 0.24f
         isVisible -> 0.18f
         hasTintOnlyWash -> 0.08f
         hasEmptyWash -> 0.07f
@@ -187,6 +201,24 @@ fun TvRootHeroBackdrop(
         // (Calendar) skip it.
         if (content != null || hasDisplayedArtwork) {
             CornerFade(washStops = washStops)
+        }
+
+        if (palette != null && (content?.heroBackdropUrl != null || hasDisplayedArtwork)) {
+            // Keep resting navigation labels readable even over a white hero.
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(TvSkyline.barTopInset + TvSkyline.barHeight + 32.dp)
+                    .drawWithCache {
+                        val scrim = Brush.verticalGradient(
+                            0f to background.copy(alpha = 0.82f),
+                            0.54f to background.copy(alpha = 0.77f),
+                            1f to background.copy(alpha = 0f),
+                        )
+                        onDrawBehind { drawRect(scrim) }
+                    },
+            )
         }
 
         // From Android 9 the wash is dithered in its shader; this white grain

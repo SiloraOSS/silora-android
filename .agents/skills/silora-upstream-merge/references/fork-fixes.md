@@ -429,6 +429,47 @@ should wait throughout the handoff. Pause the next episode to see **Install
 now / Later**, resume to hide it, then pause again to confirm it remains
 available without selecting **Later**.
 
+## Interface styles (`ui-style`)
+
+Preserve **UI Style** in phone Settings → Interface and TV Settings → General.
+`UiStyleStore.kt` saves stable preset IDs on the device, and each main activity
+applies the selection at its theme root. Default uses Silora branding and Silo
+uses the stock palette with the original upstream wordmark. Both Silo presets
+show that wordmark in the signed-in header and style settings. Keep each
+mark's native aspect ratio. Silo Blue uses layered navy, steel-blue fills and a
+cool focus outline. Sigma uses graphite, forest-green fills and a sage focus
+outline, with the glossy SigmaStreams wordmark and sign-in backdrop.
+`UiStyle.kt` supplies both palettes, and `UiStyleSettingsBackdrop.kt` draws the
+subtle curves behind Settings. Keep the Settings row colors and menu
+outlines readable. Preserve the tinted artwork wash in `TvRootHeroBackdrop.kt`
+and the crisp outline and soft halo in `FocusModifier.kt`. Keep the default
+card scale and reduced-motion behavior. The phone uses the tinted backdrop
+and selected-control treatment in Home and Settings. `WatchProgressBar.kt`
+uses the focus outline color for watched progress on thumbnails in the tinted
+styles. Default and Silo use the stock neutral fill.
+
+Movie and series details blend their artwork into the chosen palette in
+`DetailPageSurface.kt` and `TvItemDetailScreen.kt`. Preserve the artwork
+fade, including the expanded phone hero, and apply the same palette to
+playback actions and season and episode selection. See `DetailSharedComponents.kt`,
+`EpisodeParts.kt`, `TvSquaredButtons.kt`, `TvSeasonPicker.kt`, and the
+custom TV episode and trailer cards.
+
+Switch through all four options and restart on Sigma to verify persistence.
+Check the original wordmarks, the Home artwork fade, the Settings wash and
+selected controls, and TV D-pad focus on bright and dark cards. Open a movie
+from Continue Watching and a series from Next Up. Check the detail backdrop,
+Play or Resume, and season and episode selection. Switch back to Default and
+Silo to check the stock appearance.
+
+
+Open the player's Up Next overlay from its transport controls, then check it
+again near an episode's end. Verify the backdrop, Play Now, D-pad focus,
+autoplay countdown ring, and the On Deck card progress. Check that the live
+preview remains visible when the overlay opens before the video ends.
+See `PlayerNextUpScreen.kt`, `PlayerScreen.kt`, and `TvPlayerScreen.kt`.
+
+
 ## Identity and builds (`identity`, `release-tooling`)
 
 Keep Silora's purple/charcoal artwork, launcher icons, TV banner, wordmarks,

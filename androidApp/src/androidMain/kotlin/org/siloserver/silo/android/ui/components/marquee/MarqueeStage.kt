@@ -1,9 +1,6 @@
 package org.siloserver.silo.android.ui.components.marquee
 
-import org.siloserver.silo.common.R as CommonR
-import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,13 +26,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.siloserver.silo.android.R
 import org.siloserver.silo.common.ui.marquee.MarqueeScrim
 import org.siloserver.silo.common.ui.marquee.MarqueeScrimStyle
+import org.siloserver.silo.common.ui.theme.UiWordmark
 
 /**
  * A first-run screen on the phone: transparent over the shared backdrop, a
@@ -105,10 +101,8 @@ fun MarqueeStage(
 /** The Silo wordmark for a first-run top bar. */
 @Composable
 fun MarqueeWordmark(width: Dp = 150.dp) {
-    Image(
-        painter = painterResource(R.drawable.silo_wordmark),
-        contentDescription = stringResource(CommonR.string.silora_app_name),
-        contentScale = ContentScale.Fit,
+    UiWordmark(
+        siloraWordmark = R.drawable.silo_wordmark,
         modifier = Modifier.width(width),
     )
 }

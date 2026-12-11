@@ -1,6 +1,9 @@
 package org.siloserver.silo.tv.ui.theme
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 
 // tvOS monochrome palette — mirrors iOS Plezy OLED Dark with white-at-opacity for
 // every accent. Token names from the legacy lavender palette are kept so existing
@@ -29,8 +32,10 @@ val DarkOutlineVariant = Color.White.copy(alpha = 0.08f)
 val Scrim = Color(0xFF000000)
 
 // Focus signature — tvOS uses a white-on-white card style with a soft shadow.
-val FocusedContainer = SiloOnSurface
-val FocusedContent = DarkBackground
+val FocusedContainer: Color
+    @Composable get() = LocalUiStyle.current.palette?.focusedSurface ?: SiloOnSurface
+val FocusedContent: Color
+    @Composable get() = LocalUiStyle.current.palette?.text ?: DarkBackground
 val SelectedContainer = Color.White.copy(alpha = 0.12f)
 val SubtleSurface = Color.White.copy(alpha = 0.08f)
 val ElevatedSurface = DarkSurfaceElevated.copy(alpha = 0.80f)
@@ -41,8 +46,10 @@ val HeroIndicatorInactive = Color.White.copy(alpha = 0.32f)
 // `siloChromeSelectedBorder` in iOS `Theme/Colors.swift`. The focused
 // capsule inverts to a solid `SiloOnSurface` fill (white-on-background);
 // a selected-but-unfocused tab carries only this low-alpha chrome.
-val ChromeSelectedFill = Color.White.copy(alpha = 0.14f)
-val ChromeSelectedBorder = Color.White.copy(alpha = 0.10f)
+val ChromeSelectedFill: Color
+    @Composable get() = LocalUiStyle.current.palette?.raised ?: Color.White.copy(alpha = 0.14f)
+val ChromeSelectedBorder: Color
+    @Composable get() = LocalUiStyle.current.palette?.border ?: Color.White.copy(alpha = 0.10f)
 
 // Legacy lavender accent collapses to monochrome white-at-opacity. tvOS does not
 // use a chromatic accent — focus state is the lift+glow, progress is white-on-white.

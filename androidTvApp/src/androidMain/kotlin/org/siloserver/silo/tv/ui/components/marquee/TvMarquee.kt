@@ -1,7 +1,6 @@
 package org.siloserver.silo.tv.ui.components.marquee
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -42,10 +41,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -66,6 +63,7 @@ import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.Text
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.CircularProgressIndicator
+import org.siloserver.silo.common.ui.theme.UiWordmark
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.stringResourceWithNames
 import org.siloserver.silo.common.ui.marquee.MarqueeColors
@@ -199,10 +197,8 @@ fun TvMarqueeScreen(
         MarqueeScrim(MarqueeScrimStyle.Leading)
         Column(Modifier.fillMaxSize().padding(horizontal = 45.dp, vertical = 30.dp)) {
             Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(R.drawable.silo_wordmark),
-                    contentDescription = stringResource(CommonR.string.silora_app_name),
-                    contentScale = ContentScale.Fit,
+                UiWordmark(
+                    siloraWordmark = R.drawable.silo_wordmark,
                     modifier = Modifier.width(120.dp),
                 )
                 Spacer(Modifier.weight(1f))

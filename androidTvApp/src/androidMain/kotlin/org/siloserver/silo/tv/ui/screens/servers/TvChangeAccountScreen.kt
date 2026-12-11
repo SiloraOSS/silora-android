@@ -2,7 +2,6 @@ package org.siloserver.silo.tv.ui.screens.servers
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,8 +49,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,6 +62,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.context.GlobalContext
+import org.siloserver.silo.common.ui.theme.UiWordmark
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.displayUppercase
 import org.siloserver.silo.common.i18n.stringResourceWithNames
@@ -218,10 +216,8 @@ fun TvChangeAccountScreen(
                 .fillMaxSize()
                 .padding(horizontal = 45.dp, vertical = 30.dp),
         ) {
-            Image(
-                painter = painterResource(R.drawable.silo_wordmark),
-                contentDescription = "Silora", // i18n-ignore
-                contentScale = ContentScale.Fit,
+            UiWordmark(
+                siloraWordmark = R.drawable.silo_wordmark,
                 modifier = Modifier.height(32.dp).width(63.dp),
             )
             TvMarqueeHeadline(

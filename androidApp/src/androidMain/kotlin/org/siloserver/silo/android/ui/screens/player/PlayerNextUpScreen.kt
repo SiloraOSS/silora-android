@@ -51,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.LocaleFormat
 import org.siloserver.silo.common.i18n.displayUppercase
@@ -92,6 +94,8 @@ fun PlayerNextUpScreen(
     onStopShuffling: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalUiStyle.current.palette
+    val secondaryText = palette?.mutedText ?: Color.White.copy(alpha = 0.54f)
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val sideBySide = maxWidth > maxHeight && !compactTabletop
         val panelAlignment = if (sideBySide) Alignment.Start else Alignment.CenterHorizontally
@@ -214,16 +218,24 @@ fun PlayerNextUpScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(if (autoPlayEnabled) CommonR.string.upNext_autoPlayOn else CommonR.string.upNext_autoPlayOff),
-                        color = Color.White.copy(alpha = 0.54f),
+                        color = secondaryText,
                         fontSize = 12.sp,
-                        modifier = Modifier.clip(CircleShape).clickable(onClick = onToggleAutoPlay)
+                        modifier = Modifier.clip(CircleShape)
+                            .background(
+                                when {
+                                    palette == null -> Color.Transparent
+                                    autoPlayEnabled -> palette.focusedSurface
+                                    else -> palette.surface
+                                },
+                            )
+                            .clickable(onClick = onToggleAutoPlay)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                     if (shuffle != null) {
-                        Text("·", color = Color.White.copy(alpha = 0.54f), fontSize = 12.sp)
+                        Text("·", color = secondaryText, fontSize = 12.sp)
                         Text(
                             text = stringResource(CommonR.string.upNext_stopShuffling),
-                            color = Color.White.copy(alpha = 0.54f),
+                            color = secondaryText,
                             fontSize = 12.sp,
                             modifier = Modifier.clip(CircleShape).clickable(onClick = onStopShuffling)
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -288,11 +300,12 @@ private fun NextUpVideoPane(
     videoEnded: Boolean,
     nextEpisode: PlayerViewModel.NextEpisodeInfo?,
 ) {
+    val borderColor = LocalUiStyle.current.palette?.border ?: Color.White.copy(alpha = 0.16f)
     Box(
         modifier = modifier.aspectRatio(16f / 9f)
             .onGloballyPositioned { onBoundsChanged(it.videoViewportBounds()) }
             .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(8.dp)),
+            .border(1.dp, borderColor, RoundedCornerShape(8.dp)),
         contentAlignment = Alignment.Center,
     ) {
         if (videoEnded) {
@@ -323,13 +336,16 @@ private fun NextUpActionButtons(
     pickAnother: PickAnotherAction? = null,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalUiStyle.current.palette
+    val textColor = palette?.text ?: Color.White
+    val border = palette?.let { androidx.compose.foundation.BorderStroke(1.dp, it.border) }
     if (hasNextEpisode) {
         Button(
             onClick = onPlayNow,
             modifier = modifier,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color.White,
-                contentColor = Color.Black,
+                containerColor = palette?.accent ?: Color.White,
+                contentColor = palette?.onAccent ?: Color.Black,
             ),
         ) {
             Icon(
@@ -345,37 +361,40 @@ private fun NextUpActionButtons(
         OutlinedButton(
             onClick = pickAnother.onClick,
             enabled = pickAnother.enabled,
+            border = border ?: ButtonDefaults.outlinedButtonBorder(enabled = pickAnother.enabled),
             modifier = modifier,
         ) {
             Icon(
                 imageVector = Icons.Filled.Shuffle,
                 contentDescription = null,
-                tint = Color.White,
+                tint = textColor,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(stringResource(CommonR.string.upNext_pickAnother), color = Color.White)
+            Text(stringResource(CommonR.string.upNext_pickAnother), color = textColor)
         }
     }
     if (!videoEnded || countdownSeconds != null) {
         OutlinedButton(
             onClick = onKeepWatching,
+            border = border ?: ButtonDefaults.outlinedButtonBorder(enabled = true),
             modifier = modifier,
         ) {
-            Text(if (videoEnded) stringResource(CommonR.string.silora_cancel_autoplay) else stringResource(CommonR.string.upNext_keepWatching), color = Color.White)
+            Text(if (videoEnded) stringResource(CommonR.string.silora_cancel_autoplay) else stringResource(CommonR.string.upNext_keepWatching), color = textColor)
         }
     }
     OutlinedButton(
         onClick = onBack,
+        border = border ?: ButtonDefaults.outlinedButtonBorder(enabled = true),
         modifier = modifier,
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
             contentDescription = null,
-            tint = Color.White,
+            tint = textColor,
             modifier = Modifier.size(18.dp),
         )
-        Text(stringResource(CommonR.string.common_back), color = Color.White)
+        Text(stringResource(CommonR.string.common_back), color = textColor)
     }
 }
 
@@ -432,6 +451,7 @@ private fun CountdownRing(
     seconds: Int,
     totalSeconds: Int,
 ) {
+    val indicator = LocalUiStyle.current.palette?.focusOutline ?: Color.White
     val fraction = if (totalSeconds > 0) {
         (seconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -444,12 +464,12 @@ private fun CountdownRing(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
             drawCircle(
-                color = Color.White.copy(alpha = 0.2f),
+                color = indicator.copy(alpha = 0.2f),
                 style = stroke,
                 radius = size.minDimension / 2f - stroke.width / 2f,
             )
             drawArc(
-                color = Color.White,
+                color = indicator,
                 startAngle = -90f,
                 sweepAngle = 360f * fraction,
                 useCenter = false,

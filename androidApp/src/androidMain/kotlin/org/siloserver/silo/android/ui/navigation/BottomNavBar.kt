@@ -119,6 +119,8 @@ import org.siloserver.silo.android.ui.theme.SiloNavPillBorder
 import org.siloserver.silo.android.ui.theme.SiloNavPillContent
 import org.siloserver.silo.android.ui.theme.SiloNavPillSelected
 import org.siloserver.silo.android.ui.theme.SiloNavPillSelectedContent
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.android.ui.theme.SiloNavPillSurface
 
 /**
@@ -818,6 +820,12 @@ private fun PillTabItem(
         else -> SiloNavPillContent
     }
     val chip = if (selected) SiloNavPillSelected.copy(alpha = SiloNavPillSelected.alpha * (1f - p)) else Color.Transparent
+    val outline = LocalUiStyle.current.palette?.focusOutline
+    val chipBorder = if (selected && outline != null && p < 1f) {
+        Modifier.border(1.dp, outline.copy(alpha = 0.55f * (1f - p)), CircleShape)
+    } else {
+        Modifier
+    }
     val interaction = remember { MutableInteractionSource() }
     // selectable (not clickable) so TalkBack announces which tab is active —
     // the chip and filled icon alone are not perceivable. Minimized, the
@@ -857,6 +865,7 @@ private fun PillTabItem(
                 .matchParentSize()
                 .clip(CircleShape)
                 .background(chip)
+                .then(chipBorder)
                 .indication(interaction, ripple(bounded = true, color = tint)),
         )
         Column(

@@ -59,6 +59,7 @@ import org.siloserver.silo.android.ui.theme.SettingsTextStyles
 import org.siloserver.silo.android.ui.theme.SiloOnSurface
 import org.siloserver.silo.android.ui.theme.SiloSecondaryText
 import org.siloserver.silo.android.ui.theme.SiloSettingsBackground
+import org.siloserver.silo.common.ui.theme.uiStyleSettingsBackdrop
 import org.siloserver.silo.android.R
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.diagnostics.DiagnosticsAvailabilityUi
@@ -186,6 +187,7 @@ fun SettingsScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .uiStyleSettingsBackdrop()
                 .padding(padding),
             contentPadding = PaddingValues(
                 start = SettingsDimens.pageGutter,

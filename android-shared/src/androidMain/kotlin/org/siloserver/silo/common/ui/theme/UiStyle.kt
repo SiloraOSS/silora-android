@@ -1,0 +1,111 @@
+package org.siloserver.silo.common.ui.theme
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import org.siloserver.silo.common.R
+import org.siloserver.silo.common.settings.UiStyle
+
+val LocalUiStyle = compositionLocalOf { UiStyle.Default }
+
+data class UiStylePalette(
+    val background: Color,
+    val chrome: Color,
+    val surface: Color,
+    val raised: Color,
+    val border: Color,
+    val text: Color,
+    val mutedText: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val focusedSurface: Color,
+    val focusOutline: Color,
+    val link: Color,
+)
+
+// Slate blue for large highlights, with a lighter accent for small indicators.
+private val SiloBluePalette = UiStylePalette(
+    background = Color(0xFF0B1021),
+    chrome = Color(0xFF111B2E),
+    surface = Color(0xFF17263C),
+    raised = Color(0xFF223754),
+    border = Color(0xFF384C68),
+    text = Color(0xFFF1F4FA),
+    mutedText = Color(0xFFBAC9DA),
+    accent = Color(0xFF94ADC9),
+    onAccent = Color(0xFF0B1536),
+    focusedSurface = Color(0xFF344D70),
+    focusOutline = Color(0xFFA0C3E8),
+    link = Color(0xFFAAC0D9),
+)
+
+// A dark green variation of the SigmaStreams palette for phone and TV.
+private val SigmaPalette = UiStylePalette(
+    background = Color(0xFF101615),
+    chrome = Color(0xFF151F1C),
+    surface = Color(0xFF1B2A24),
+    raised = Color(0xFF293D32),
+    border = Color(0xFF43594D),
+    text = Color(0xFFEDF3EE),
+    mutedText = Color(0xFFB6C9BD),
+    accent = Color(0xFF95AF9E),
+    onAccent = Color(0xFF111E17),
+    focusedSurface = Color(0xFF355044),
+    focusOutline = Color(0xFFA6C9AE),
+    link = Color(0xFF7BBCE5),
+)
+
+val UiStyle.usesSiloArtwork: Boolean
+    get() = this == UiStyle.Silo || this == UiStyle.SiloBlue
+
+val UiStyle.palette: UiStylePalette?
+    get() = when (this) {
+        UiStyle.Default, UiStyle.Silo -> null
+        UiStyle.SiloBlue -> SiloBluePalette
+        UiStyle.Sigma -> SigmaPalette
+    }
+
+@get:StringRes
+val UiStyle.labelRes: Int
+    get() = when (this) {
+        UiStyle.Default -> R.string.silora_ui_style_default
+        UiStyle.Silo -> R.string.silora_ui_style_silo
+        UiStyle.SiloBlue -> R.string.silora_ui_style_silo_blue
+        UiStyle.Sigma -> R.string.silora_ui_style_sigma
+    }
+
+@Composable
+fun UiStyleArtwork(style: UiStyle, modifier: Modifier = Modifier) {
+    val (artwork, description) = when (style) {
+        UiStyle.Default -> return
+        UiStyle.Silo, UiStyle.SiloBlue -> R.drawable.ui_style_silo_reference to R.string.silora_ui_style_silo_artwork
+        UiStyle.Sigma -> R.drawable.ui_style_sigma_wordmark to R.string.silora_ui_style_sigma_brand
+    }
+    Image(painterResource(artwork), stringResource(description), modifier, contentScale = ContentScale.Fit)
+}
+
+@Composable
+fun UiWordmark(
+    @DrawableRes siloraWordmark: Int,
+    modifier: Modifier = Modifier,
+    showSiloStyleReference: Boolean = false,
+) {
+    val style = LocalUiStyle.current
+    if (style == UiStyle.Sigma || (showSiloStyleReference && style.usesSiloArtwork)) {
+        UiStyleArtwork(style, modifier)
+    } else {
+        Image(
+            painter = painterResource(siloraWordmark),
+            contentDescription = stringResource(R.string.silora_app_name),
+            modifier = modifier,
+            contentScale = ContentScale.Fit,
+        )
+    }
+}

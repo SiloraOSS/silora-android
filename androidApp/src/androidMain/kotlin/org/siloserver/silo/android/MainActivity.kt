@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.lifecycleScope
+import org.siloserver.silo.common.settings.UiStyleStore
 import org.siloserver.silo.common.diagnostics.DiagnosticsLifecycleLogger
 import org.siloserver.silo.android.downloads.LEGACY_PUBLIC_DOWNLOAD_PERMISSION
 import org.siloserver.silo.android.downloads.hasLegacyPublicDownloadPermission
@@ -221,7 +222,9 @@ class MainActivity : ComponentActivity() {
                 launchAccountBackfill()
             }
 
-            SiloTheme {
+            val uiStyleStore = remember { get<UiStyleStore>(UiStyleStore::class.java) }
+            val uiStyle by uiStyleStore.style.collectAsState()
+            SiloTheme(style = uiStyle) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val resolvedRoute = startRoute
                     if (resolvedRoute == null || !splashPlaybackComplete) {

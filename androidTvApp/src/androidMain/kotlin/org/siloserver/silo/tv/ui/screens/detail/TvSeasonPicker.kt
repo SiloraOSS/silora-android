@@ -38,6 +38,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
@@ -263,17 +265,20 @@ internal fun TvModeTab(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
+    val palette = LocalUiStyle.current.palette
+    val focusOutline = palette?.focusOutline ?: Color.White.copy(alpha = 0.98f)
+    val glowColor = (palette?.focusOutline ?: Color.White).copy(alpha = if (isFocused) 0.08f else 0f)
     val fill by animateColorAsState(
         targetValue = when {
-            isFocused -> Color.White
-            isSelected -> Color.White.copy(alpha = 0.20f)
-            else -> Color.White.copy(alpha = 0.05f)
+            isFocused -> palette?.focusedSurface ?: Color.White
+            isSelected -> palette?.raised ?: Color.White.copy(alpha = 0.20f)
+            else -> palette?.surface ?: Color.White.copy(alpha = 0.05f)
         },
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
         label = "seriesModeFill",
     )
     val labelColor by animateColorAsState(
-        targetValue = if (isFocused) Color.Black else Color.White,
+        targetValue = palette?.text ?: if (isFocused) Color.Black else Color.White,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
         label = "seriesModeLabel",
     )
@@ -282,10 +287,11 @@ internal fun TvModeTab(
         isSelected -> 1.dp
         else -> 0.75.dp
     }
-    val borderColor = if (isFocused) {
-        Color.Black.copy(alpha = 0.12f)
-    } else {
-        Color.White.copy(alpha = if (isSelected) 0.70f else 0.30f)
+    val borderColor = when {
+        palette != null && isSelected && !isFocused -> palette.accent
+        palette != null -> palette.border
+        isFocused -> Color.Black.copy(alpha = 0.12f)
+        else -> Color.White.copy(alpha = if (isSelected) 0.70f else 0.30f)
     }
 
     Box(
@@ -299,13 +305,13 @@ internal fun TvModeTab(
                 elevation = if (isFocused) 6.dp else 0.dp,
                 shape = CircleShape,
                 clip = false,
-                ambientColor = Color.White.copy(alpha = if (isFocused) 0.08f else 0f),
-                spotColor = Color.White.copy(alpha = if (isFocused) 0.08f else 0f),
+                ambientColor = glowColor,
+                spotColor = glowColor,
             )
             .height(26.dp)
-            // Same outward white focus outline as Play and the selector
+            // Same outward focus outline as the selector
             // controls, without changing this row's stable measurements.
-            .seriesModeFocusRing(visible = isFocused)
+            .seriesModeFocusRing(visible = isFocused, color = focusOutline)
             .background(fill, CircleShape)
             .border(borderWidth, borderColor, CircleShape)
             // tvOS treats each season as a focus-driven mode: moving
@@ -328,13 +334,13 @@ internal fun TvModeTab(
     }
 }
 
-private fun Modifier.seriesModeFocusRing(visible: Boolean): Modifier = drawWithContent {
+private fun Modifier.seriesModeFocusRing(visible: Boolean, color: Color): Modifier = drawWithContent {
     drawContent()
     if (!visible) return@drawWithContent
     val inset = 1.5.dp.toPx()
     val stroke = 1.25.dp.toPx()
     drawRoundRect(
-        color = Color.White.copy(alpha = 0.98f),
+        color = color,
         topLeft = Offset(-inset, -inset),
         size = Size(size.width + inset * 2f, size.height + inset * 2f),
         cornerRadius = CornerRadius((size.height + inset * 2f) / 2f),
@@ -359,10 +365,12 @@ private fun TvSeasonChip(
     val isPressed by interactionSource.collectIsPressedAsState()
     var isFocused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(TvControlCorner)
+    val palette = LocalUiStyle.current.palette
 
     val fill by animateColorAsState(
         targetValue = when {
-            isSelected -> Color.White
+            isFocused && palette != null -> palette.focusedSurface
+            isSelected -> palette?.raised ?: Color.White
             isFocused -> Color.White.copy(alpha = 0.18f)
             else -> Color.Transparent
         },
@@ -370,12 +378,18 @@ private fun TvSeasonChip(
         label = "chipFill",
     )
     val labelColor by animateColorAsState(
-        targetValue = if (isSelected) Color.Black else Color.White,
+        targetValue = palette?.text ?: if (isSelected) Color.Black else Color.White,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
         label = "chipLabel",
     )
-    val borderWidth = if (!isSelected && !isFocused) 1.5.dp else 0.dp
-    val borderColor = if (!isSelected && !isFocused) Color.White.copy(alpha = 0.25f) else Color.Transparent
+    val borderWidth = if (palette != null || (!isSelected && !isFocused)) 1.5.dp else 0.dp
+    val borderColor = when {
+        palette != null && isFocused -> palette.focusOutline
+        palette != null && isSelected -> palette.accent
+        palette != null -> palette.border
+        !isSelected && !isFocused -> Color.White.copy(alpha = 0.25f)
+        else -> Color.Transparent
+    }
     val scale by animateFloatAsState(
         // Apple: focused 1.04, pressed base * 0.97.
         targetValue = (if (isFocused) 1.04f else 1f) * (if (isPressed) 0.97f else 1f),

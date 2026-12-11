@@ -79,6 +79,8 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -152,6 +154,8 @@ import org.siloserver.silo.tv.ui.components.TvMediaRow
 import org.siloserver.silo.tv.ui.components.TvOptionDialog
 import org.siloserver.silo.tv.ui.components.TvPillVariant
 import org.siloserver.silo.tv.ui.components.TvPrimaryPillButton
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.ui.components.TvRowStyle
 import org.siloserver.silo.tv.ui.components.TvSquareToggleButton
 import org.siloserver.silo.tv.ui.components.rememberAmbientBackdropTintState
@@ -868,7 +872,14 @@ private fun TvDetailContent(
     LaunchedEffect(heroArtwork.url) {
         detailPageTint.set(item = null, url = heroArtwork.url)
     }
-    val pageSurfaceColor = tvDetailPageSurfaceColor(detailPageTint.accent)
+    val palette = LocalUiStyle.current.palette
+    val sampledSurface = tvDetailPageSurfaceColor(detailPageTint.accent)
+    val pageSurfaceColor = palette?.let { lerp(sampledSurface, it.raised, 0.8f) } ?: sampledSurface
+    val pageBackground = if (palette != null) {
+        Modifier.background(Brush.verticalGradient(listOf(pageSurfaceColor, palette.background)))
+    } else {
+        Modifier.background(pageSurfaceColor)
+    }
     var chaptersDialogOpen by remember(detail.contentId) { mutableStateOf(false) }
 
     // The first focusable body rail (episode rail, else cast). An Up press from
@@ -1055,7 +1066,7 @@ private fun TvDetailContent(
                 }
                 false
             }
-            .background(pageSurfaceColor),
+            .then(pageBackground),
     ) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides detailBringIntoViewSpec) {
             LazyColumn(

@@ -4,7 +4,9 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Scaffold
@@ -18,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
 import org.siloserver.silo.android.ui.components.SiloConfirmDialog
 import org.siloserver.silo.android.ui.components.SiloTopBar
@@ -35,6 +38,12 @@ import org.siloserver.silo.common.settings.profileLaunchDescription
 import org.siloserver.silo.common.settings.profileLaunchTitle
 import org.siloserver.silo.common.settings.PlayerSettingsStore
 import org.siloserver.silo.common.settings.TitleArtStore
+import org.siloserver.silo.common.settings.UiStyle
+import org.siloserver.silo.common.settings.UiStyleStore
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.UiStyleArtwork
+import org.siloserver.silo.common.ui.theme.labelRes
+import org.siloserver.silo.common.ui.theme.uiStyleSettingsBackdrop
 import org.siloserver.silo.common.settings.UseProfileSettingsCopy
 import org.siloserver.silo.common.settings.shownIn
 import org.siloserver.silo.model.feature.MetadataAiFeatureStore
@@ -70,6 +79,7 @@ internal fun SettingsPageScaffold(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .uiStyleSettingsBackdrop()
                 .padding(padding),
             contentPadding = PaddingValues(
                 start = SettingsDimens.pageGutter,
@@ -105,6 +115,23 @@ fun SettingsInterfaceScreen(viewModel: SettingsViewModel, onBackClick: () -> Uni
     LaunchedEffect(appLanguageStore) { appLanguageStore.refresh() }
 
     SettingsPageScaffold(title = stringResource(CommonR.string.settings_interface_title), onBackClick = onBackClick) {
+        item(key = "ui-style") {
+            val store: UiStyleStore = koinInject()
+            val style = LocalUiStyle.current
+            SettingsSection(
+                title = null,
+                footer = stringResource(CommonR.string.silora_ui_style_device),
+            ) {
+                SettingsIndexedDropdownRow(
+                    label = stringResource(CommonR.string.silora_ui_style_title),
+                    value = stringResource(style.labelRes),
+                    options = UiStyle.entries.map { stringResource(it.labelRes) },
+                    selectedIndex = style.ordinal,
+                    onIndexSelected = { store.select(UiStyle.entries[it]) },
+                )
+                UiStyleArtwork(style, Modifier.padding(horizontal = 16.dp).width(144.dp).height(48.dp))
+            }
+        }
         item(key = "app-language") {
             AppLanguageSettingsSection(store = appLanguageStore)
         }

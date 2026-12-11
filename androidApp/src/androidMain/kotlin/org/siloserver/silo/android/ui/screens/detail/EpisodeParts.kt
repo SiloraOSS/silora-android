@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import org.siloserver.silo.android.ui.theme.PillShape
 import org.siloserver.silo.common.i18n.text
 import org.siloserver.silo.common.ui.components.EpisodeRangeCountTag
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.model.catalog.EpisodeListItem
 import org.siloserver.silo.model.catalog.EpisodeRange
 
@@ -50,6 +52,7 @@ internal fun EpisodePartTabs(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val palette = LocalUiStyle.current.palette
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -68,8 +71,13 @@ internal fun EpisodePartTabs(
                 // The season chips' pill, smaller: these sit inside the hero.
                 Surface(
                     shape = PillShape,
-                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.06f),
-                    border = if (isSelected) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                    color = if (isSelected) palette?.focusedSurface ?: Color.White
+                    else palette?.surface ?: Color.White.copy(alpha = 0.06f),
+                    border = when {
+                        palette != null -> BorderStroke(1.dp, if (isSelected) palette.focusOutline else palette.border)
+                        isSelected -> null
+                        else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+                    },
                     modifier = Modifier
                         .height(32.dp)
                         .selectable(selected = isSelected, enabled = enabled, role = Role.Tab, onClick = { onSelect(index) })
@@ -84,7 +92,7 @@ internal fun EpisodePartTabs(
                             text = EpisodeRange.partCode(part.episodeNumber).text(),
                             fontSize = 14.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) Color.Black else Color.White,
+                            color = palette?.text ?: if (isSelected) Color.Black else Color.White,
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }

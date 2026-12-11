@@ -44,6 +44,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -250,10 +252,15 @@ internal fun SquaredPillSurface(
 
     val shape = if (capsule) RoundedCornerShape(percent = 50) else RoundedCornerShape(TvControlCorner)
     val primary = kind == PillKind.Primary
+    val palette = LocalUiStyle.current.palette
+    val focusOutlineColor = palette?.focusOutline
+        ?: Color.White.copy(alpha = if (primary) 0.94f else 0.98f)
 
     // --- Body visuals (per kind) ---
     val foreground by animateColorAsState(
-        targetValue = if (stableHero) {
+        targetValue = if (palette != null) {
+            if (primary && !stableHero && !isFocused) palette.onAccent else palette.text
+        } else if (stableHero) {
             if (isFocused) Color.Black else Color.White
         } else when (kind) {
             // The Play pill remains the bright primary action at rest. Making
@@ -267,7 +274,13 @@ internal fun SquaredPillSurface(
         label = "pillForeground",
     )
     val fill by animateColorAsState(
-        targetValue = if (stableHero) {
+        targetValue = if (palette != null) {
+            when {
+                isFocused -> palette.focusedSurface
+                primary && !stableHero -> palette.accent
+                else -> palette.surface
+            }
+        } else if (stableHero) {
             if (isFocused) Color.White else Color.White.copy(alpha = 0.10f)
         } else when (kind) {
             PillKind.Primary -> if (isFocused) Color.White else Color.White.copy(alpha = 0.76f)
@@ -278,6 +291,8 @@ internal fun SquaredPillSurface(
     )
     val innerBorderColor by animateColorAsState(
         targetValue = when {
+            palette != null && isFocused && stableHero -> focusOutlineColor
+            palette != null -> palette.border
             isFocused && primary -> Color.Black.copy(alpha = 0.18f)
             isFocused -> Color.Black.copy(alpha = 0.12f)
             primary -> Color.White.copy(alpha = 0.12f)
@@ -298,7 +313,6 @@ internal fun SquaredPillSurface(
     )
 
     // --- Compact focus treatment (shared by both pills) ---
-    val focusOutlineColor = if (primary) Color.White.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.98f)
     val focusOutlineShape = if (capsule) RoundedCornerShape(percent = 50) else RoundedCornerShape(TvControlCorner + 2.dp)
     val shadowOpacity by animateFloatAsState(
         targetValue = if (isFocused) 0.24f else 0.14f,
@@ -339,8 +353,8 @@ internal fun SquaredPillSurface(
                 elevation = if (focusGlowAlpha > 0f) 6.dp else 0.dp,
                 shape = focusOutlineShape,
                 clip = false,
-                ambientColor = SiloOnSurface.copy(alpha = focusGlowAlpha),
-                spotColor = SiloOnSurface.copy(alpha = focusGlowAlpha),
+                ambientColor = (palette?.focusOutline ?: SiloOnSurface).copy(alpha = focusGlowAlpha),
+                spotColor = (palette?.focusOutline ?: SiloOnSurface).copy(alpha = focusGlowAlpha),
             )
             // Body lift shadow (black, opacity/radius animated).
             .shadow(
@@ -359,7 +373,7 @@ internal fun SquaredPillSurface(
                 corner = if (capsule) 50.dp else TvControlCorner + 2.dp,
             )
             .background(fill, shape)
-            .then(if (stableHero) Modifier else Modifier.border(innerBorderWidth, innerBorderColor, shape))
+            .then(if (stableHero && palette == null) Modifier else Modifier.border(innerBorderWidth, innerBorderColor, shape))
             .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(
@@ -416,19 +430,26 @@ fun TvSquareToggleButton(
     )
 
     val shape = CircleShape
+    val palette = LocalUiStyle.current.palette
+    val glowColor = (palette?.focusOutline ?: SiloOnSurface).copy(alpha = if (isFocused) 0.15f else 0f)
 
     val fill by animateColorAsState(
-        targetValue = if (isFocused) Color.White else Color.White.copy(alpha = 0.10f),
+        targetValue = if (isFocused) palette?.focusedSurface ?: Color.White else palette?.surface ?: Color.White.copy(alpha = 0.10f),
         animationSpec = focusSpring(),
         label = "toggleFill",
     )
     val foreground by animateColorAsState(
-        targetValue = if (isFocused) Color.Black else Color.White,
+        targetValue = palette?.text ?: if (isFocused) Color.Black else Color.White,
         animationSpec = focusSpring(),
         label = "toggleForeground",
     )
     val innerBorderColor by animateColorAsState(
-        targetValue = if (isFocused) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.34f),
+        targetValue = when {
+            palette != null && isFocused && titleOnFocus != null -> palette.focusOutline
+            palette != null -> palette.border
+            isFocused -> Color.Black.copy(alpha = 0.12f)
+            else -> Color.White.copy(alpha = 0.34f)
+        },
         animationSpec = focusSpring(),
         label = "toggleInnerBorder",
     )
@@ -470,8 +491,8 @@ fun TvSquareToggleButton(
                 elevation = if (isFocused) 10.dp else 0.dp,
                 shape = focusOutlineShape,
                 clip = false,
-                ambientColor = SiloOnSurface.copy(alpha = if (isFocused) 0.15f else 0f),
-                spotColor = SiloOnSurface.copy(alpha = if (isFocused) 0.15f else 0f),
+                ambientColor = glowColor,
+                spotColor = glowColor,
             )
             // Lift shadow (black@0.34, r16, y6).
             .shadow(
@@ -484,14 +505,14 @@ fun TvSquareToggleButton(
             // Focus ring: white@0.96, 3dp, inset −2.5.
             .focusRing(
                 visible = isFocused && titleOnFocus == null,
-                color = Color.White.copy(alpha = 0.96f),
+                color = palette?.focusOutline ?: Color.White.copy(alpha = 0.96f),
                 width = 1.5.dp,
                 inset = 2.5.dp,
                 corner = 22.dp,
             )
             .background(fill, shape)
             .then(if (titleOnFocus != null) Modifier.clip(shape) else Modifier)
-            .then(if (titleOnFocus == null) Modifier.border(innerBorderWidth, innerBorderColor, shape) else Modifier)
+            .then(if (titleOnFocus == null || palette != null) Modifier.border(innerBorderWidth, innerBorderColor, shape) else Modifier)
             .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .semantics { this.contentDescription = contentDescription }

@@ -40,6 +40,8 @@ import org.siloserver.silo.android.ui.theme.MenuDimens
 import org.siloserver.silo.android.ui.theme.SettingsTextStyles
 import org.siloserver.silo.android.ui.theme.SiloDestructive
 import org.siloserver.silo.android.ui.theme.SiloForeground
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 
 // Menus share one surface with the dialogs: the raised card colour, a faint
 // hairline, a 20dp radius and a real shadow, because a popup floats over
@@ -70,6 +72,7 @@ fun SiloDropdownMenu(
     properties: PopupProperties = PopupProperties(focusable = true),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val palette = LocalUiStyle.current.palette
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
@@ -78,10 +81,10 @@ fun SiloDropdownMenu(
         scrollState = scrollState,
         properties = properties,
         shape = RoundedCornerShape(MenuDimens.cornerRadius),
-        containerColor = SiloMenuColors.Surface,
+        containerColor = palette?.surface ?: SiloMenuColors.Surface,
         tonalElevation = 0.dp,
         shadowElevation = 12.dp,
-        border = BorderStroke(MenuDimens.borderThickness, SiloMenuColors.Stroke),
+        border = BorderStroke(MenuDimens.borderThickness, palette?.border ?: SiloMenuColors.Stroke),
         content = content,
     )
 }

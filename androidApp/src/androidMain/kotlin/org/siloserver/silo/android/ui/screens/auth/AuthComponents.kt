@@ -1,7 +1,6 @@
 package org.siloserver.silo.android.ui.screens.auth
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -30,8 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -39,6 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.siloserver.silo.common.ui.theme.UiWordmark
 import org.siloserver.silo.android.ui.components.siloKeyboardActions
 import org.siloserver.silo.android.R
 import org.siloserver.silo.common.R as CommonR
@@ -101,13 +99,11 @@ fun SiloLogo(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.silo_wordmark),
-            contentDescription = "Silora", // i18n-ignore
+        UiWordmark(
+            siloraWordmark = R.drawable.silo_wordmark,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp),
-            contentScale = ContentScale.Fit,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(

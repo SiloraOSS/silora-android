@@ -3,6 +3,7 @@ package org.siloserver.silo.tv.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -11,6 +12,9 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Shapes
 import androidx.tv.material3.darkColorScheme
 import org.siloserver.silo.common.ui.components.LocalDefaultArtworkMarkMaxSize
+import org.siloserver.silo.common.settings.UiStyle
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 
 private val SiloTvDarkColorScheme = darkColorScheme(
     primary = SiloPrimary,
@@ -65,6 +69,7 @@ private val TvDefaultArtworkMarkMaxSize = 64.dp
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun SiloTvTheme(
+    style: UiStyle = UiStyle.Default,
     content: @Composable () -> Unit,
 ) {
     val deviceDensity = LocalDensity.current
@@ -76,12 +81,38 @@ fun SiloTvTheme(
         fontScale = deviceDensity.fontScale * TvUiFontScale,
     )
 
+    val scheme = remember(style) {
+        val palette = style.palette ?: return@remember SiloTvDarkColorScheme
+        SiloTvDarkColorScheme.copy(
+            primary = palette.accent,
+            onPrimary = palette.onAccent,
+            primaryContainer = palette.raised,
+            onPrimaryContainer = palette.text,
+            secondary = palette.text,
+            onSecondary = palette.background,
+            secondaryContainer = palette.chrome,
+            onSecondaryContainer = palette.text,
+            tertiary = palette.link,
+            onTertiary = palette.background,
+            tertiaryContainer = palette.raised,
+            onTertiaryContainer = palette.link,
+            background = palette.background,
+            onBackground = palette.text,
+            surface = palette.surface,
+            onSurface = palette.text,
+            surfaceVariant = palette.chrome,
+            onSurfaceVariant = palette.mutedText,
+            border = palette.border,
+            borderVariant = palette.border,
+        )
+    }
     MaterialTheme(
-        colorScheme = SiloTvDarkColorScheme,
+        colorScheme = scheme,
         typography = SiloTvTypography,
         shapes = SiloTvShapes,
     ) {
         CompositionLocalProvider(
+            LocalUiStyle provides style,
             LocalDensity provides tvDensity,
             LocalDefaultArtworkMarkMaxSize provides TvDefaultArtworkMarkMaxSize,
         ) {

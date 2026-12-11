@@ -73,6 +73,10 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import org.siloserver.silo.common.i18n.displayUppercase
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.tv.ui.theme.FocusedContainer
+import org.siloserver.silo.tv.ui.theme.FocusedContent
 import org.siloserver.silo.tv.ui.theme.SiloOnSurface
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 
@@ -599,13 +603,27 @@ private fun SelectorMenuRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val visual = tvSelectorRowVisualState(focused, option.selected, option.enabled)
+    val palette = LocalUiStyle.current.palette
+    val visual = tvSelectorRowVisualState(
+        focused = focused,
+        selected = option.selected,
+        enabled = option.enabled,
+        focusedContainer = FocusedContainer,
+        focusedContent = FocusedContent,
+        palette = palette,
+    )
     val shape = RoundedCornerShape(10.dp)
+    val border = if (palette != null && visual.border != Color.Transparent) {
+        Modifier.border(1.dp, visual.border, shape)
+    } else {
+        Modifier
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(visual.container)
+            .then(border)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -635,10 +653,15 @@ private fun SelectorMenuRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (option.detail.isNotBlank()) {
+                val detailColor = when {
+                    palette == null || !option.enabled -> visual.content.copy(alpha = 0.6f)
+                    focused -> palette.text.copy(alpha = 0.88f)
+                    else -> palette.mutedText
+                }
                 Text(
                     text = option.detail,
                     style = TvPlayerType.RowDetail,
-                    color = visual.content.copy(alpha = 0.6f),
+                    color = detailColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),

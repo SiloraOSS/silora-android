@@ -1,6 +1,8 @@
 package org.siloserver.silo.android.ui.screens.player
 
 import org.siloserver.silo.android.ui.screens.settings.PhoneUpdates
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.i18n.uiText
 import org.siloserver.silo.common.i18n.text
 import android.app.Activity
@@ -49,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.stringResourceWithNames
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1893,11 +1896,19 @@ fun PlayerScreen(
             sessionState is SessionState.Reconnecting,
     )
 
-    // UI
+    // The video viewport stays above the Up Next wash, including in tabletop.
+    val upNextPalette = LocalUiStyle.current.palette.takeIf {
+        uiState.showUpNext && !isInPictureInPictureMode
+    }
+    val playerBackground = if (upNextPalette != null) {
+        Modifier.background(Brush.verticalGradient(listOf(upNextPalette.raised, upNextPalette.background)))
+    } else {
+        Modifier.background(Color.Black)
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .then(playerBackground)
             .onGloballyPositioned { coordinates ->
                 val bounds = coordinates.boundsInWindow()
                 val next = Rect(

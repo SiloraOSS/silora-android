@@ -1,7 +1,5 @@
 package org.siloserver.silo.android.ui.components
 
-import org.siloserver.silo.common.R as CommonR
-import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -17,12 +15,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import org.siloserver.silo.android.R
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.UiWordmark
+import org.siloserver.silo.common.ui.theme.usesSiloArtwork
 import org.siloserver.silo.model.profile.Profile
 
 // Height of the floating top bar's body, excluding the status-bar inset: the
@@ -106,12 +105,13 @@ fun SiloWordmark(
     modifier: Modifier = Modifier,
     width: Dp = 144.dp,
 ) {
-    androidx.compose.foundation.Image(
-        painter = painterResource(id = R.drawable.silo_wordmark),
-        contentDescription = stringResource(CommonR.string.silora_app_name),
-        contentScale = ContentScale.Fit,
+    val aspect = if (LocalUiStyle.current.usesSiloArtwork) 764f / 400f else 3f
+    val height = width / 3f
+    UiWordmark(
+        siloraWordmark = R.drawable.silo_wordmark,
+        showSiloStyleReference = true,
         modifier = modifier
-            .width(width)
-            .height(width / 3f),
+            .width(height * aspect)
+            .height(height),
     )
 }

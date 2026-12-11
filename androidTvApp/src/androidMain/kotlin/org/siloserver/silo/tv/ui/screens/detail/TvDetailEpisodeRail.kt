@@ -51,6 +51,8 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -477,9 +479,10 @@ private fun TvDetailEpisodeCard(
         )
     }
 
-    // Scale + shadow only — no TV Material focus halo. The white outline on
-    // the still (driven by isFocused below) is the focus cue, shared with the
-    // current episode and every other card, as on tvOS.
+    val palette = LocalUiStyle.current.palette
+    val outlineColor = if (isFocused) palette?.focusOutline ?: CardOutline.color else CardOutline.color
+    val shadowColor = if (isFocused) palette?.focusOutline?.copy(alpha = 0.16f) ?: Color.Black else Color.Black
+    // Keep the current-episode border distinct from D-pad focus.
     val focusedScale = cardFocusedScale()
     val scale by animateFloatAsState(
         targetValue = if (isFocused) focusedScale else 1f,
@@ -519,14 +522,14 @@ private fun TvDetailEpisodeCard(
                 .shadow(
                     elevation = if (isFocused) CardOutline.shadowElevation else 8.dp,
                     shape = shape,
-                    ambientColor = Color.Black,
-                    spotColor = Color.Black,
+                    ambientColor = shadowColor,
+                    spotColor = shadowColor,
                 )
                 .clip(shape)
-                .background(DarkSurfaceElevated)
+                .background(palette?.raised ?: DarkSurfaceElevated)
                 .then(
                     if (isFocused || isCurrent) {
-                        Modifier.border(CardOutline.width, CardOutline.color, shape)
+                        Modifier.border(CardOutline.width, outlineColor, shape)
                     } else {
                         Modifier
                     },

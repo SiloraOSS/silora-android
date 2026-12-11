@@ -34,6 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -133,6 +135,7 @@ private fun TvDetailTrailerCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val palette = LocalUiStyle.current.palette
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.05f else 1f,
         animationSpec = tween(180),
@@ -158,9 +161,9 @@ private fun TvDetailTrailerCard(
                 .height(132.dp)
                 .shadow(if (isFocused) 16.dp else 7.dp, cardShape, clip = false)
                 .clip(cardShape)
-                .background(DarkSurfaceElevated)
+                .background(palette?.raised ?: DarkSurfaceElevated)
                 .then(
-                    if (isFocused) Modifier.border(2.dp, Color.White.copy(alpha = 0.94f), cardShape)
+                    if (isFocused) Modifier.border(2.dp, palette?.focusOutline ?: Color.White.copy(alpha = 0.94f), cardShape)
                     else Modifier,
                 ),
             contentAlignment = Alignment.Center,

@@ -3,6 +3,7 @@ package org.siloserver.silo.tv.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -10,6 +11,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 
 /**
  * Shared surface chrome for every Skyline anchored menu — the cascade
@@ -25,8 +28,10 @@ import androidx.compose.ui.unit.dp
  * without one a 92% fill let the synopsis and Continue Watching cards read
  * through the menu as a second layer of text.
  */
+@Composable
 fun Modifier.tvSkylinePanelChrome(corner: Dp = 11.dp): Modifier {
     val shape = RoundedCornerShape(corner)
+    val palette = LocalUiStyle.current.palette
     return this
         .shadow(
             elevation = 4.dp,
@@ -46,8 +51,8 @@ fun Modifier.tvSkylinePanelChrome(corner: Dp = 11.dp): Modifier {
         .background(
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF1D1F24),
-                    Color(0xFF17181B),
+                    palette?.raised ?: Color(0xFF1D1F24),
+                    palette?.surface ?: Color(0xFF17181B),
                 ),
             ),
         )
@@ -55,8 +60,8 @@ fun Modifier.tvSkylinePanelChrome(corner: Dp = 11.dp): Modifier {
             width = 0.5.dp,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.22f),
-                    Color.White.copy(alpha = 0.05f),
+                    palette?.border ?: Color.White.copy(alpha = 0.22f),
+                    palette?.border?.copy(alpha = 0.45f) ?: Color.White.copy(alpha = 0.05f),
                 ),
             ),
             shape = shape,

@@ -1,0 +1,32 @@
+package org.siloserver.silo.common.settings
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class UiStyle(val id: String) {
+    Default("default"),
+    Silo("silo"),
+    SiloBlue("silo_blue"),
+    Sigma("sigma");
+
+    companion object {
+        fun fromId(id: String?): UiStyle = entries.firstOrNull { it.id == id } ?: Default
+    }
+}
+
+/** The app's appearance is local to this installation, across accounts and profiles. */
+class UiStyleStore(context: Context) {
+    private val preferences = context.getSharedPreferences("silora_appearance", Context.MODE_PRIVATE)
+    private val selected = MutableStateFlow(UiStyle.fromId(preferences.getString(KEY, null)))
+    val style = selected.asStateFlow()
+
+    fun select(style: UiStyle) {
+        preferences.edit().putString(KEY, style.id).apply()
+        selected.value = style
+    }
+
+    private companion object {
+        const val KEY = "ui_style"
+    }
+}

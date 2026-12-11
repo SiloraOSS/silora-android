@@ -50,6 +50,7 @@ import android.content.SharedPreferences
 import org.siloserver.silo.network.AndroidServerRegistry
 import org.siloserver.silo.network.EncryptedTokenManagerImpl
 import org.siloserver.silo.common.requests.RequestSearchPreferences
+import org.siloserver.silo.common.settings.UiStyleStore
 import org.siloserver.silo.common.search.RecentSearchesStore
 import org.siloserver.silo.network.ServerRegistry
 import org.siloserver.silo.network.TokenManager
@@ -117,6 +118,7 @@ import org.koin.dsl.module
  * the viewModel DSL for proper lifecycle integration.
  */
 val androidModule = module {
+    single { UiStyleStore(androidContext()) }
     single {
         RecentSearchesStore(
             androidContext().getSharedPreferences(

@@ -4,8 +4,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
-import org.siloserver.silo.tv.ui.theme.FocusedContainer
-import org.siloserver.silo.tv.ui.theme.FocusedContent
+import org.siloserver.silo.tv.ui.theme.DarkBackground
+import org.siloserver.silo.tv.ui.theme.SiloOnSurface
 
 class TvSelectorRowVisualStateTest {
 
@@ -13,8 +13,8 @@ class TvSelectorRowVisualStateTest {
     fun focusedRowsUseInvertedTvContrast() {
         val state = tvSelectorRowVisualState(focused = true, selected = false, enabled = true)
 
-        assertEquals(FocusedContainer, state.container)
-        assertEquals(FocusedContent, state.content)
+        assertEquals(SiloOnSurface, state.container)
+        assertEquals(DarkBackground, state.content)
         assertTrue(state.border.alpha > 0f)
     }
 

@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
@@ -34,6 +37,9 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
+import org.siloserver.silo.common.R
+import org.siloserver.silo.common.settings.UiStyle
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
 
 /** Silo's mark colors and the first-run ink, matching the Apple apps. */
 object MarqueeColors {
@@ -69,6 +75,16 @@ fun rememberReduceMotion(): Boolean {
  */
 @Composable
 fun MarqueeBackdrop(modifier: Modifier = Modifier, mirrored: Boolean = false) {
+    if (LocalUiStyle.current == UiStyle.Sigma) {
+        Image(
+            painter = painterResource(R.drawable.ui_style_sigma_login),
+            contentDescription = null,
+            modifier = modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
+        return
+    }
+
     val context = LocalContext.current
     val reduceMotion = rememberReduceMotion()
     val drifts = remember(context, reduceMotion) { !reduceMotion && !isLowRam(context) }
