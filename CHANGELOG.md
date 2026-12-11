@@ -4,6 +4,42 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-11 13:20 PST — upstream 83e28c8e4
+
+**Merge inputs** — Silora `main` at `6190d8ad3e48998f9fe7f366c5fbd872757a507c` and Silo Android
+`main` at `83e28c8e471a885b34dc59a9a0d73b8863326dfe`. Playback can report sustained headroom to
+support server-directed connection recovery and retesting. Android decoder
+bitrate reports no longer act as hard limits. The merge also adds SDR, HDR
+and Dolby Vision subtitle brightness controls, clears subtitle search results
+on episode changes, sends a versioned Silo User-Agent, and gives TV pairing
+and SiloCast distinct mDNS instance names.
+
+**Upstream commits added**
+
+- `974ac543b` feat(subtitles): add separate SDR, HDR, and Dolby Vision subtitle brightness (#1174)
+- `ca4f096fa` chore(network): send a Silo User-Agent with the app version (#1189)
+- `41f247402` fix(tv): use distinct mDNS instance names for SiloCast and pairing (#1190)
+- `bf385ce34` fix(playback): stop treating Android's reported decoder bitrate as a hard limit (#1193)
+- `3d6faa0b4` fix(player): clear subtitle search results when the episode changes (#1194)
+- `83e28c8e4` feat(player): support connection_recovery_v1 headroom recovery and retest_after (#1192)
+
+**Silora merge decisions** — Combined upstream brightness controls with TV's
+local Extra small size (`tv-subtitle-size`), TV Settings focus restoration
+(`tv-playback-settings-focus`) and phone style surfaces (`ui-style`).
+Both player ViewModels keep Night Mode alongside the brightness controller,
+and the upstream mount test uses Silora's normalization dependency
+(`night-mode`). Playback keeps the fork's HEVC level override and raw decoder
+diagnostics (`hevc-levels`) alongside upstream's bitrate change. Episode
+transitions keep Up Next, Skip Credits, updater playback protection and the
+TV catalog audio source picker (`up-next-setting`, `up-next-fixes`,
+`credits-auto-skip`, `in-app-updates`, `tv-ai-audio-source`).
+
+**Validation** — With JDK 21, release host tests passed in shared (2,634)
+and Android shared (2,568). Debug host tests passed in phone (1,022) and TV
+(1,464). All 7,688 tests ran with zero failures or skips. Both apps passed
+release compilation and lint with warnings. The staged diff passed the
+whitespace check. Device playback remains to be tested.
+
 ## 2026-12-06 — Edrock build 73 Admin contract
 
 The bundled contract now documents the latest description, media file details,
