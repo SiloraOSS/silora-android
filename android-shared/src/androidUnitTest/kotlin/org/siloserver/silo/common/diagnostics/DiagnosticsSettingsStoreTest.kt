@@ -3,7 +3,11 @@ package org.siloserver.silo.common.diagnostics
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -111,7 +115,48 @@ class DiagnosticsSettingsStoreTest {
     }
 
     @Test
-    fun hostedDestinationDefaultsOnAndCapabilityCacheContainsNoCredential() = runTest {
+    fun freshInstallUsesMySiloServerForSettingsAndUploadPolicy() = runTest {
+        val store = newStore()
+        val selfHostedReport = PendingReportBinding(
+            serverInstanceId = bindingA.serverInstanceId,
+            accountUserId = bindingA.accountUserId,
+            ownershipGeneration = 1,
+            destinationKind = DiagnosticsDestinationKind.SELF_HOSTED,
+        )
+        val hostedReport = selfHostedReport.copy(destinationKind = DiagnosticsDestinationKind.HOSTED)
+
+        assertEquals(DiagnosticsDestinationKind.SELF_HOSTED, store.destinationKind())
+        assertTrue(store.permitsUpload(selfHostedReport, noticeVersion = 1, requireAlwaysConsent = false))
+        assertFalse(store.permitsUpload(hostedReport, noticeVersion = 1, requireAlwaysConsent = false))
+        assertFalse(store.permitsUpload(selfHostedReport, noticeVersion = 1, requireAlwaysConsent = true))
+    }
+
+    @Test
+    fun upgradeMigratesSavedHostedDestinationOnceAndRemembersLaterChoices() = runTest {
+        val file = File(temporaryFolder.root, "diagnostics-upgrade.preferences_pb")
+        val oldScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+        val oldData = PreferenceDataStoreFactory.create(scope = oldScope) { file }
+        val oldStore = DiagnosticsSettingsStore(oldData, RecordingBindingPurger())
+        oldStore.setDestinationKind(DiagnosticsDestinationKind.HOSTED)
+        oldStore.setConsent(bindingA, DiagnosticsConsentMode.NEVER, noticeVersion = 1)
+        oldScope.coroutineContext.job.cancelAndJoin()
+
+        val migrations = listOf(DiagnosticsSettingsStore.ServerDestinationMigration)
+        val upgradeScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+        val upgradedData = PreferenceDataStoreFactory.create(migrations = migrations, scope = upgradeScope) { file }
+        val upgradedStore = DiagnosticsSettingsStore(upgradedData, RecordingBindingPurger())
+        assertEquals(DiagnosticsDestinationKind.SELF_HOSTED, upgradedStore.destinationKind())
+        assertEquals(DiagnosticsConsentMode.NEVER, upgradedStore.consent(bindingA, 1).mode)
+        upgradedStore.setDestinationKind(DiagnosticsDestinationKind.HOSTED)
+        upgradeScope.coroutineContext.job.cancelAndJoin()
+
+        val reopenedData = PreferenceDataStoreFactory.create(migrations = migrations, scope = backgroundScope) { file }
+        val reopenedStore = DiagnosticsSettingsStore(reopenedData, RecordingBindingPurger())
+        assertEquals(DiagnosticsDestinationKind.HOSTED, reopenedStore.destinationKind())
+    }
+
+    @Test
+    fun hostedCapabilitiesAreCachedIndependentlyOfTheDestination() = runTest {
         val store = newStore()
         val capabilities = HostedDiagnosticsCapabilities(
             status = HostedDiagnosticsAvailability.AVAILABLE,
@@ -123,9 +168,6 @@ class DiagnosticsSettingsStoreTest {
             consentNoticeVersion = 1,
         )
 
-        assertEquals(DiagnosticsDestinationKind.HOSTED, store.destinationKind())
-        store.setDestinationKind(DiagnosticsDestinationKind.SELF_HOSTED)
-        assertEquals(DiagnosticsDestinationKind.SELF_HOSTED, store.destinationKind())
         store.cacheHostedCapabilities(capabilities)
         assertEquals(capabilities, store.hostedCapabilities())
     }
@@ -296,7 +338,7 @@ class DiagnosticsSettingsStoreTest {
             serverInstanceId = bindingA.serverInstanceId,
             accountUserId = bindingA.accountUserId,
             ownershipGeneration = 1,
-            destinationKind = DiagnosticsDestinationKind.HOSTED,
+            destinationKind = DiagnosticsDestinationKind.SELF_HOSTED,
         )
 
         assertFalse(store.permitsUpload(pending, noticeVersion = 1, requireAlwaysConsent = false))
@@ -328,7 +370,10 @@ class DiagnosticsSettingsStoreTest {
         historyLimit: Int = 20,
     ): DiagnosticsSettingsStore {
         val scope = TestScope(UnconfinedTestDispatcher())
-        val dataStore = PreferenceDataStoreFactory.create(scope = scope) {
+        val dataStore = PreferenceDataStoreFactory.create(
+            migrations = listOf(DiagnosticsSettingsStore.ServerDestinationMigration),
+            scope = scope,
+        ) {
             temporaryFolder.newFile("diagnostics-${System.nanoTime()}.preferences_pb")
         }
         return DiagnosticsSettingsStore(dataStore, purger, historyLimit)

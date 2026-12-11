@@ -33,6 +33,7 @@ val diagnosticsModule = module {
     single<org.siloserver.silo.viewmodel.HomeDiagnosticsObserver> { DiagnosticsHomeLoadObserver }
     single<DataStore<Preferences>>(DIAGNOSTICS_DATA_STORE) {
         PreferenceDataStoreFactory.create(
+            migrations = listOf(DiagnosticsSettingsStore.ServerDestinationMigration),
             produceFile = { androidContext().preferencesDataStoreFile("silo_diagnostics") },
         )
     }

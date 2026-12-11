@@ -896,6 +896,28 @@ class DiagnosticsCoordinatorTest {
     }
 
     @Test
+    fun offlineStateIgnoresCachedHostedReportsWhenMySiloServerIsSelected() = runTest {
+        val hosted = hostedContext()
+        val fixture = fixture(
+            MutableIdentityResolver(null),
+            DefaultIdentityTransitionBarrier(),
+            RecordingCaptureController(),
+            backgroundScope,
+            UnconfinedTestDispatcher(testScheduler),
+        )
+        fixture.settings.cacheContext(hosted)
+        val report = fixture.reports.save(reportCapture(hosted, "previous-destination"))
+
+        fixture.coordinator.start()
+        fixture.coordinator.refresh()
+
+        val state = fixture.coordinator.state.value
+        assertEquals(DiagnosticsDestinationKind.SELF_HOSTED, state.destinationKind)
+        assertTrue(state.pending.isEmpty())
+        assertEquals(DiagnosticsDestinationKind.HOSTED, fixture.reports.load(report.id)?.binding?.destinationKind)
+    }
+
+    @Test
     fun signOutPurgesTheOldBindingAfterTheSynchronousGateCloses() = runTest {
         val identity = MutableIdentityResolver(ADULT_A)
         val transitions = DefaultIdentityTransitionBarrier()

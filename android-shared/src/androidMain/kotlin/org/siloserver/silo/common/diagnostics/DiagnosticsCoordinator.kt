@@ -284,7 +284,7 @@ class DefaultDiagnosticsCoordinator(
         }
         scheduleHostedDeletionDrain()
         val selectedDestination = runCatching { settings.destinationKind() }
-            .getOrDefault(DiagnosticsDestinationKind.HOSTED)
+            .getOrDefault(mutableState.value.destinationKind)
         val resolved = runCatching { identity.resolve(requirePersistentCapture = true) }.getOrNull()
         try {
             capture.reconcileStoredEvidence()
@@ -887,7 +887,9 @@ class DefaultDiagnosticsCoordinator(
 
     private suspend fun trustedCachedContext(): CachedDiagnosticsContext? =
         runCatching { settings.cachedContext() }.getOrNull()?.takeIf { cached ->
-            runCatching { identity.matchesCachedIdentity(cached) }.getOrDefault(false)
+            runCatching {
+                cached.destinationKind == settings.destinationKind() && identity.matchesCachedIdentity(cached)
+            }.getOrDefault(false)
         }
 
     private suspend fun request(command: (CompletableDeferred<Unit>) -> Command) {

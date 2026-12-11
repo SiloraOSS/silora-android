@@ -1,5 +1,6 @@
 package org.siloserver.silo.common.diagnostics
 
+import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -13,6 +14,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.siloserver.silo.model.diagnostics.DiagnosticsAvailabilityStatus
 import org.siloserver.silo.network.api.HostedDiagnosticsCapabilities
+
+internal val DEFAULT_DIAGNOSTICS_DESTINATION = DiagnosticsDestinationKind.SELF_HOSTED
 
 @Serializable
 data class DiagnosticsBinding(
@@ -185,11 +188,13 @@ class DiagnosticsSettingsStore(
     suspend fun debugLogging(): Boolean =
         dataStore.data.first()[DEBUG_LOGGING_KEY] ?: false
 
-    /** Hosted collection is the device default; self-hosted remains an explicit compatibility choice. */
     suspend fun destinationKind(): DiagnosticsDestinationKind =
-        dataStore.data.first()[DESTINATION_KIND_KEY]
+        dataStore.data.first().selectedDestination()
+
+    private fun Preferences.selectedDestination(): DiagnosticsDestinationKind =
+        this[DESTINATION_KIND_KEY]
             ?.let { raw -> DiagnosticsDestinationKind.entries.firstOrNull { it.name == raw } }
-            ?: DiagnosticsDestinationKind.HOSTED
+            ?: DEFAULT_DIAGNOSTICS_DESTINATION
 
     /**
      * Fail-closed send-time policy check. Callers perform this while holding
@@ -201,10 +206,7 @@ class DiagnosticsSettingsStore(
         requireAlwaysConsent: Boolean,
     ): Boolean {
         val preferences = dataStore.data.first()
-        val destination = preferences[DESTINATION_KIND_KEY]
-            ?.let { raw -> DiagnosticsDestinationKind.entries.firstOrNull { it.name == raw } }
-            ?: DiagnosticsDestinationKind.HOSTED
-        if (destination != binding.destinationKind) return false
+        if (preferences.selectedDestination() != binding.destinationKind) return false
         val erasures = decodeErasureIndex(preferences[ERASURE_INDEX_KEY]) ?: return false
         if (binding.binding in erasures.bindings) return false
         if (!requireAlwaysConsent) return true
@@ -507,10 +509,26 @@ class DiagnosticsSettingsStore(
         remove(key as Preferences.Key<Any>)
     }
 
+    internal object ServerDestinationMigration : DataMigration<Preferences> {
+        override suspend fun shouldMigrate(currentData: Preferences): Boolean =
+            currentData[SERVER_DESTINATION_MIGRATED_KEY] != true
+
+        override suspend fun migrate(currentData: Preferences): Preferences =
+            currentData.toMutablePreferences().apply {
+                if (this[DESTINATION_KIND_KEY] == DiagnosticsDestinationKind.HOSTED.name) {
+                    this[DESTINATION_KIND_KEY] = DEFAULT_DIAGNOSTICS_DESTINATION.name
+                }
+                this[SERVER_DESTINATION_MIGRATED_KEY] = true
+            }
+
+        override suspend fun cleanUp() = Unit
+    }
+
     private companion object {
         const val DEFAULT_HISTORY_LIMIT = 20
         val DEBUG_LOGGING_KEY = booleanPreferencesKey("diagnostics.device.debug_logging")
         val DESTINATION_KIND_KEY = stringPreferencesKey("diagnostics.device.destination_kind")
+        val SERVER_DESTINATION_MIGRATED_KEY = booleanPreferencesKey("diagnostics.device.server_destination_migrated")
         val HOSTED_CAPABILITIES_KEY = stringPreferencesKey("diagnostics.hosted.capabilities")
         val CACHED_CONTEXT_KEY = stringPreferencesKey("diagnostics.last_context")
         val BINDING_INDEX_KEY = stringPreferencesKey("diagnostics.binding_index")

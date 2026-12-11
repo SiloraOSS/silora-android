@@ -1,6 +1,6 @@
 # Silora fork preservation checklist
 
-Updated December 6, 2026. This is the source/test map for active IDs in
+Updated December 10, 2026. This is the source/test map for active IDs in
 [FORK_DIFFERENCES.md](../../../../FORK_DIFFERENCES.md), not a separate approval
 list. Required behavior and status belong in that manifest. Recheck these
 pointers against current code when integrating upstream; do not use an old
@@ -12,6 +12,18 @@ For Kotlin paths below:
 - Android helpers: `android-shared/src/androidMain/kotlin/org/siloserver/silo/common/`.
 - Phone UI: `androidApp/src/androidMain/kotlin/org/siloserver/silo/android/`.
 - TV UI: `androidTvApp/src/androidMain/kotlin/org/siloserver/silo/tv/`.
+
+## Diagnostics report destination (`diagnostics-server-default`)
+
+`DiagnosticsSettingsStore.kt` shares the device default with the send-time
+policy and the initial `DiagnosticsUiState` in `DiagnosticsPresentationModels.kt`.
+Keep `ServerDestinationMigration` registered in `DiagnosticsModule.kt` so it
+runs before phone or TV reads the diagnostics preferences. Keep the migration
+marker stable so choosing **Silo Diagnostics** again survives later launches.
+`DiagnosticsCoordinator.kt` uses cached context for offline Settings only when
+it matches the selected destination. Verify the default, upgrade, restart, and
+original report binding with `DiagnosticsSettingsStoreTest` and
+`DiagnosticsCoordinatorTest`.
 
 ## HEVC level limits (`hevc-levels`)
 

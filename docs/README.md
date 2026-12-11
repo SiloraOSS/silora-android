@@ -28,8 +28,8 @@ inherited from Silo and the fork's HEVC setting.
   apps can open downloaded videos, audiobooks, and ebooks.
 - Android TV has a dedicated audiobook detail/player flow; ebooks remain
   phone-only.
-- Client diagnostics are Android-native: the hosted Silo collector is the
-  default destination, and self-hosted ingest remains an explicit choice.
+- Client diagnostics are Android-native. Silora defaults to **My Silo Server**
+  on phone and TV and offers **Silo Diagnostics** as a destination choice.
   Adult profiles can review local reports and choose consent, while child
   profiles are excluded.
   No third-party observability SDK is part of the Android implementation.
