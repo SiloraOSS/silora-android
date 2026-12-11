@@ -62,6 +62,23 @@ private val SigmaPalette = UiStylePalette(
     link = Color(0xFF7BBCE5),
 )
 
+// The Silora mark's indigo facets shade the plum surfaces. Its light facet
+// (#B59AF4) is the focus outline and thumbnail progress color.
+private val SiloraPurplePalette = UiStylePalette(
+    background = Color(0xFF140E20),
+    chrome = Color(0xFF1C142A),
+    surface = Color(0xFF251B36),
+    raised = Color(0xFF322348),
+    border = Color(0xFF53426E),
+    text = Color(0xFFF4EFFA),
+    mutedText = Color(0xFFCDBEDE),
+    accent = Color(0xFFAE98D6),
+    onAccent = Color(0xFF1B112D),
+    focusedSurface = Color(0xFF4C386B),
+    focusOutline = Color(0xFFB59AF4),
+    link = Color(0xFFC6B0F6),
+)
+
 val UiStyle.usesSiloArtwork: Boolean
     get() = this == UiStyle.Silo || this == UiStyle.SiloBlue
 
@@ -70,6 +87,7 @@ val UiStyle.palette: UiStylePalette?
         UiStyle.Default, UiStyle.Silo -> null
         UiStyle.SiloBlue -> SiloBluePalette
         UiStyle.Sigma -> SigmaPalette
+        UiStyle.SiloraPurple -> SiloraPurplePalette
     }
 
 @get:StringRes
@@ -79,14 +97,20 @@ val UiStyle.labelRes: Int
         UiStyle.Silo -> R.string.silora_ui_style_silo
         UiStyle.SiloBlue -> R.string.silora_ui_style_silo_blue
         UiStyle.Sigma -> R.string.silora_ui_style_sigma
+        UiStyle.SiloraPurple -> R.string.silora_ui_style_silora_purple
     }
 
 @Composable
-fun UiStyleArtwork(style: UiStyle, modifier: Modifier = Modifier) {
+fun UiStyleArtwork(
+    style: UiStyle,
+    @DrawableRes siloraWordmark: Int,
+    modifier: Modifier = Modifier,
+) {
     val (artwork, description) = when (style) {
         UiStyle.Default -> return
         UiStyle.Silo, UiStyle.SiloBlue -> R.drawable.ui_style_silo_reference to R.string.silora_ui_style_silo_artwork
         UiStyle.Sigma -> R.drawable.ui_style_sigma_wordmark to R.string.silora_ui_style_sigma_brand
+        UiStyle.SiloraPurple -> siloraWordmark to R.string.silora_app_name
     }
     Image(painterResource(artwork), stringResource(description), modifier, contentScale = ContentScale.Fit)
 }
@@ -99,7 +123,7 @@ fun UiWordmark(
 ) {
     val style = LocalUiStyle.current
     if (style == UiStyle.Sigma || (showSiloStyleReference && style.usesSiloArtwork)) {
-        UiStyleArtwork(style, modifier)
+        UiStyleArtwork(style, siloraWordmark, modifier)
     } else {
         Image(
             painter = painterResource(siloraWordmark),

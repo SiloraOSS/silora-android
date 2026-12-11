@@ -1243,7 +1243,11 @@ private fun TvGeneralSettingsPane(
                     value = stringResource(uiStyle.labelRes),
                     onClick = { showUiStylePicker = true },
                 )
-                UiStyleArtwork(uiStyle, Modifier.padding(start = 12.dp).width(144.dp).height(48.dp))
+                UiStyleArtwork(
+                    style = uiStyle,
+                    siloraWordmark = R.drawable.silo_wordmark,
+                    modifier = Modifier.padding(start = 12.dp).width(144.dp).height(48.dp),
+                )
                 SettingsFooterText(text = stringResource(CommonR.string.silora_ui_style_device))
             }
         }

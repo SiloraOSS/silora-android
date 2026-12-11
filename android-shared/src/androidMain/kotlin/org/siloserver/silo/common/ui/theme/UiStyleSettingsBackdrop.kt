@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.LayoutDirection
 
-/** A static wash behind settings content for the two tinted styles. */
+/** A static wash behind settings content for tinted styles. */
 @Composable
 fun Modifier.uiStyleSettingsBackdrop(): Modifier {
     val palette = LocalUiStyle.current.palette ?: return this

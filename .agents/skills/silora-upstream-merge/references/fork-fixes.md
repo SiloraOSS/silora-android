@@ -438,8 +438,10 @@ uses the stock palette with the original upstream wordmark. Both Silo presets
 show that wordmark in the signed-in header and style settings. Keep each
 mark's native aspect ratio. Silo Blue uses layered navy, steel-blue fills and a
 cool focus outline. Sigma uses graphite, forest-green fills and a sage focus
-outline, with the glossy SigmaStreams wordmark and sign-in backdrop.
-`UiStyle.kt` supplies both palettes, and `UiStyleSettingsBackdrop.kt` draws the
+outline, with the glossy SigmaStreams wordmark and sign-in backdrop. Silora
+Purple uses the Silora wordmark in the header and style settings. Its plum
+surfaces and lavender focus outline come from `branding/silora-mark.svg`.
+`UiStyle.kt` supplies the palettes, and `UiStyleSettingsBackdrop.kt` draws the
 subtle curves behind Settings. Keep the Settings row colors and menu
 outlines readable. Preserve the tinted artwork wash in `TvRootHeroBackdrop.kt`
 and the crisp outline and soft halo in `FocusModifier.kt`. Keep the default
@@ -455,7 +457,7 @@ playback actions and season and episode selection. See `DetailSharedComponents.k
 `EpisodeParts.kt`, `TvSquaredButtons.kt`, `TvSeasonPicker.kt`, and the
 custom TV episode and trailer cards.
 
-Switch through all four options and restart on Sigma to verify persistence.
+Switch through all five options and restart on Silora Purple to verify persistence.
 Check the original wordmarks, the Home artwork fade, the Settings wash and
 selected controls, and TV D-pad focus on bright and dark cards. Open a movie
 from Continue Watching and a series from Next Up. Check the detail backdrop,

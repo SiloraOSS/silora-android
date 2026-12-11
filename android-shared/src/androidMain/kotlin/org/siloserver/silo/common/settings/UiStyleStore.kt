@@ -8,7 +8,8 @@ enum class UiStyle(val id: String) {
     Default("default"),
     Silo("silo"),
     SiloBlue("silo_blue"),
-    Sigma("sigma");
+    Sigma("sigma"),
+    SiloraPurple("silora_purple");
 
     companion object {
         fun fromId(id: String?): UiStyle = entries.firstOrNull { it.id == id } ?: Default

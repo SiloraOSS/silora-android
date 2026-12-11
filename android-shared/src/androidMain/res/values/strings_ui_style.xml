@@ -6,6 +6,7 @@
     <string name="silora_ui_style_silo" translatable="false">Silo</string>
     <string name="silora_ui_style_silo_blue">Silo Blue</string>
     <string name="silora_ui_style_sigma" translatable="false">Sigma</string>
+    <string name="silora_ui_style_silora_purple">Silora Purple</string>
     <string name="silora_ui_style_silo_artwork">Silo artwork used as a style reference</string>
     <string name="silora_ui_style_sigma_brand" translatable="false">SigmaStreams</string>
 </resources>
