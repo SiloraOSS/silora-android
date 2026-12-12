@@ -42,10 +42,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import org.siloserver.silo.common.cards.LocalEpisodeSpoilerPrefs
-import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.ui.components.ThumbhashImage
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.batmanBackdrop
+import org.siloserver.silo.common.ui.theme.hasBatmanBackdrop
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.model.section.SectionItem
 import org.siloserver.silo.tv.ui.theme.TvSkyline
@@ -206,7 +206,7 @@ fun TvRootHeroBackdrop(
             CornerFade(washStops = washStops)
         }
 
-        if (style == UiStyle.BatmanComic || style == UiStyle.BatmanDarkKnight) {
+        if (style.hasBatmanBackdrop) {
             Box(Modifier.matchParentSize().batmanBackdrop())
         }
 

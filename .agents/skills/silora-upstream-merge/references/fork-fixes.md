@@ -441,13 +441,14 @@ cool focus outline. Sigma uses graphite, forest-green fills and a sage focus
 outline, with the glossy SigmaStreams wordmark and sign-in backdrop. Silora
 Purple uses plum surfaces and lavender highlights. Batman · Comic uses ink-blue
 surfaces and gold highlights. Batman · Dark Knight uses charcoal and frosted
-steel.
-`BatmanBackdrop.kt` adds the Comic halftone and Dark Knight searchlight to Home and Settings. Silora Red pairs warm charcoal with red focus
+steel. Joker uses plum surfaces, crimson accents, and a muted green focus outline.
+`BatmanBackdrop.kt` adds the Comic halftone, Dark Knight searchlight, and Joker
+lighting to Home and Settings. Silora Red pairs warm charcoal with red focus
 fills and outlines. Pokémon uses warm gold gradients, yellow focus fills with
 dark labels, and red outlines and progress indicators.
 
 The signed-in phone and TV headers use themed Silora prism and lettering colors
-for Silora Purple, both Batman presets, Silora Red, and Pokémon.
+for Silora Purple, both Batman presets, Joker, Silora Red, and Pokémon.
 `scripts/generate-silora-branding.py` generates the themed vectors from
 `branding/silora-mark.svg` and `branding/silora-wordmark.svg`. Comic uses the
 bat emblem for the top-right profile button, and Pokémon uses a Poké Ball.

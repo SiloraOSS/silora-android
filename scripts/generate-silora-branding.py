@@ -22,6 +22,7 @@ THEMED_WORDMARK_COLORS = {
     "silora_purple": (PRISM_FACETS, "#D8C3FF"),
     "batman_comic": (("#8B602D", "#F1CF8C", "#AD8044", "#DAB06A"), "#F1CF8C"),
     "batman_dark_knight": (("#54636D", "#C6D4DA", "#73828B", "#A8BAC2"), "#CCD9DF"),
+    "joker": (("#963A4D", "#CFE99F", "#778B50", "#AFCC83"), "#CFE99F"),
     "silora_red": (("#A12D21", "#FF6D4F", "#D64430", "#E45B43"), "#FFB4A4"),
     "pokemon": (("#C63A2B", "#FFE283", "#C78E2D", "#F2CA4D"), "#FFE283"),
 }

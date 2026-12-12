@@ -13,7 +13,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.siloserver.silo.common.settings.UiStyle
 
-/** Static comic ink or a soft searchlight behind the regular page content. */
+val UiStyle.hasBatmanBackdrop: Boolean
+    get() = this == UiStyle.BatmanComic || this == UiStyle.BatmanDarkKnight || this == UiStyle.Joker
+
+/** Static effects behind the regular page content for the Batman and Joker styles. */
 @Composable
 fun Modifier.batmanBackdrop(): Modifier {
     val style = LocalUiStyle.current
@@ -21,6 +24,7 @@ fun Modifier.batmanBackdrop(): Modifier {
     return when (style) {
         UiStyle.BatmanComic -> comicInk(palette)
         UiStyle.BatmanDarkKnight -> searchlight(palette)
+        UiStyle.Joker -> jokerLighting(palette)
         else -> this
     }
 }
@@ -76,4 +80,32 @@ private fun Modifier.searchlight(palette: UiStylePalette): Modifier = drawWithCa
         end = Offset(size.width * 0.68f, size.height * 0.75f),
     )
     onDrawBehind { drawRect(beam) }
+}
+
+private fun Modifier.jokerLighting(palette: UiStylePalette): Modifier = drawWithCache {
+    val width = size.width
+    val height = size.height
+    val greenLight = Brush.radialGradient(
+        0f to palette.accent.copy(alpha = 0.19f),
+        0.54f to palette.accent.copy(alpha = 0.08f),
+        1f to Color.Transparent,
+        center = Offset(width * 0.90f, height * 0.52f),
+        radius = maxOf(width * 0.70f, height * 0.46f, 1f),
+    )
+    val crimsonLight = Brush.linearGradient(
+        0.23f to Color.Transparent,
+        0.37f to palette.link.copy(alpha = 0.07f),
+        0.42f to palette.link.copy(alpha = 0.19f),
+        0.44f to palette.focusedSurface.copy(alpha = 0.29f),
+        0.66f to Color.Transparent,
+        start = Offset(width * 0.20f, height),
+        end = Offset(width * 0.62f, height * 0.30f),
+    )
+    val direction = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
+    onDrawBehind {
+        scale(direction, 1f) {
+            drawRect(greenLight)
+            drawRect(crimsonLight)
+        }
+    }
 }

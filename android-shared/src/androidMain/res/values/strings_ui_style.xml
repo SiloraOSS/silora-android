@@ -10,6 +10,7 @@
     <string name="silora_ui_style_batman_comic">Batman · Comic</string>
     <string name="silora_ui_style_batman_dark_knight">Batman · Dark Knight</string>
     <string name="silora_ui_style_batman_emblem">Batman emblem</string>
+    <string name="silora_ui_style_joker" translatable="false">Joker</string>
     <string name="silora_ui_style_silora_red">Silora Red</string>
     <string name="silora_ui_style_pokemon" translatable="false">Pokémon</string>
     <string name="silora_ui_style_poke_ball" translatable="false">Poké Ball</string>

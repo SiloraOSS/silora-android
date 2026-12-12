@@ -114,6 +114,22 @@ private val BatmanDarkKnightPalette = UiStylePalette(
     link = Color(0xFFC6D4DA),
 )
 
+private val JokerPalette = UiStylePalette(
+    background = Color(0xFF120F17),
+    chrome = Color(0xFF1B1721),
+    surface = Color(0xFF242132),
+    raised = Color(0xFF32283D),
+    border = Color(0xFF5B4A62),
+    text = Color(0xFFF1EEE6),
+    mutedText = Color(0xFFCBC1CD),
+    accent = Color(0xFFAFCC83),
+    onAccent = Color(0xFF202615),
+    focusedSurface = Color(0xFF562B40),
+    focusOutline = Color(0xFFBCDC90),
+    link = Color(0xFFF4999D),
+    accentOutline = Color(0xFF8E3949),
+)
+
 // Warm charcoal and coral highlights echo the Silora Red prism.
 private val SiloraRedPalette = UiStylePalette(
     background = Color(0xFF15100F),
@@ -161,6 +177,7 @@ private val UiStyle.themedSiloraWordmark: Int?
         UiStyle.SiloraPurple -> R.drawable.ui_style_silora_purple_wordmark
         UiStyle.BatmanComic -> R.drawable.ui_style_batman_comic_wordmark
         UiStyle.BatmanDarkKnight -> R.drawable.ui_style_batman_dark_knight_wordmark
+        UiStyle.Joker -> R.drawable.ui_style_joker_wordmark
         UiStyle.SiloraRed -> R.drawable.ui_style_silora_red_wordmark
         UiStyle.Pokemon -> R.drawable.ui_style_pokemon_wordmark
         else -> null
@@ -182,6 +199,7 @@ val UiStyle.palette: UiStylePalette?
         UiStyle.SiloraPurple -> SiloraPurplePalette
         UiStyle.BatmanComic -> BatmanComicPalette
         UiStyle.BatmanDarkKnight -> BatmanDarkKnightPalette
+        UiStyle.Joker -> JokerPalette
         UiStyle.SiloraRed -> SiloraRedPalette
         UiStyle.Pokemon -> PokemonPalette
     }
@@ -196,6 +214,7 @@ val UiStyle.labelRes: Int
         UiStyle.SiloraPurple -> R.string.silora_ui_style_silora_purple
         UiStyle.BatmanComic -> R.string.silora_ui_style_batman_comic
         UiStyle.BatmanDarkKnight -> R.string.silora_ui_style_batman_dark_knight
+        UiStyle.Joker -> R.string.silora_ui_style_joker
         UiStyle.SiloraRed -> R.string.silora_ui_style_silora_red
         UiStyle.Pokemon -> R.string.silora_ui_style_pokemon
     }
