@@ -265,10 +265,14 @@ class TvFocusMarqueeModelTest {
         assertTrue(source.contains("content.specLine"))
         assertTrue(source.contains("?.split(\" · \")"))
         assertTrue(source.contains("badges.forEach { badge -> MarqueeBadge(badge.uppercase()) }"))
-        assertTrue(source.contains("Color.White.copy(alpha = 0.08f)"))
-        assertTrue(source.contains("Color.White.copy(alpha = 0.24f)"))
+        // The Hi-Fi title uses the receiver's display font. Rating and format
+        // badges share their own sans-serif treatment across all styles.
+        val badge = source.substringAfter("private fun MarqueeBadge(label: String) {", "")
+            .substringBefore("\n}")
+        assertTrue(badge.contains("Color.White.copy(alpha = 0.08f)"))
+        assertTrue(badge.contains("Color.White.copy(alpha = 0.24f)"))
         assertTrue(source.contains("private val MarqueeBadgeSize = 10.5.sp"))
-        assertFalse(source.contains("FontFamily.Monospace"))
+        assertFalse(badge.contains("FontFamily.Monospace"))
     }
 
     @Test

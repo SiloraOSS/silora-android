@@ -1,5 +1,27 @@
 package org.siloserver.silo.tv.ui.screens.library
 
+import androidx.compose.foundation.layout.size
+
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import org.siloserver.silo.tv.ui.components.TvMediaCardActions
+import org.siloserver.silo.tv.ui.components.TvMediaCardContextMenu
+import org.siloserver.silo.model.catalog.MediaItemUserState
+import org.siloserver.silo.common.overlays.LocalCardOverlayUiState
+import org.siloserver.silo.common.overlays.CardOverlays
+import org.siloserver.silo.common.overlays.CardOverlayVariant
+import org.siloserver.silo.common.overlays.CardWatchStatusBadge
+import org.siloserver.silo.overlays.CardWatchStatus
+import org.siloserver.silo.overlays.OverlayDataExtractor
+
+import org.siloserver.silo.common.ui.theme.hiFiFaceplate
+import org.siloserver.silo.common.ui.theme.HiFiTrackLine
+import org.siloserver.silo.common.ui.theme.HiFiIvory
+
 import org.siloserver.silo.viewmodel.DetailSeeds
 import org.siloserver.silo.common.i18n.LocaleFormat
 import org.siloserver.silo.common.i18n.text
@@ -418,6 +440,7 @@ private fun LibraryTab(
     val style = LocalUiStyle.current
     val videoBrowse = showBrowseControls && tvMediaModeForLibraryType(state.libraryType) == MediaMode.Video
     val spotlight = style == UiStyle.Spotlight && videoBrowse
+    val receiver = style == UiStyle.HiFi && videoBrowse
     val reportMenuHide = onMenuHiddenFraction.takeIf {
         videoBrowse && style != UiStyle.Silo && state.browseError == null
     }
@@ -441,9 +464,9 @@ private fun LibraryTab(
             onDispose { reportMenuHide(0f) }
         }
     }
-    var spotlightItemId by remember(state.browseFilter) { mutableStateOf<String?>(null) }
-    val spotlightItem = if (spotlight) {
-        state.browseItems.firstOrNull { it.contentId == spotlightItemId } ?: state.browseItems.firstOrNull()
+    var previewItemId by remember(state.browseFilter) { mutableStateOf<String?>(null) }
+    val previewItem = if (spotlight || receiver) {
+        state.browseItems.firstOrNull { it.contentId == previewItemId } ?: state.browseItems.firstOrNull()
     } else null
     val gridHeaderCount = listOf(
         showBrowseControls,
@@ -492,8 +515,17 @@ private fun LibraryTab(
     // Grid + right-edge alphabet rail (tvOS `TVLibraryGridView`): the rail
     // sits to the right of the grid and jumps the browse name-prefix filter.
     Row(modifier = Modifier.fillMaxSize()) {
+        if (receiver && previewItem != null) {
+            LibraryPreview(
+                item = previewItem,
+                receiver = true,
+                modifier = Modifier.fillMaxWidth(0.33f).fillMaxHeight()
+                    .padding(start = Spacing.safeArea, end = Spacing.md, top = TvTopMenuLayout.contentTopInset, bottom = Spacing.xl),
+            )
+        }
         Box(modifier = Modifier.weight(1f)) {
             LibraryGrid(
+                receiver = receiver,
                 spotlight = spotlight,
                 state = state,
                 onItemClick = { contentId ->
@@ -512,7 +544,7 @@ private fun LibraryTab(
                     state.browseItems.getOrNull(index)?.let { item ->
                         if (focused) {
                             restoration.onItemFocused(item.contentId, index)
-                            if (spotlight) spotlightItemId = item.contentId
+                            if (spotlight || receiver) previewItemId = item.contentId
                         } else {
                             restoration.onItemFocusLost(item.contentId)
                         }
@@ -528,9 +560,9 @@ private fun LibraryTab(
                 onShuffle = onShuffle,
             )
         }
-        if (spotlightItem != null) {
-            SpotlightLibraryPreview(
-                item = spotlightItem,
+        if (spotlight && previewItem != null) {
+            LibraryPreview(
+                item = previewItem,
                 modifier = Modifier.weight(0.32f)
                     .padding(top = LibraryBrowseContentTopInset, start = Spacing.sm, end = Spacing.md),
             )
@@ -577,7 +609,7 @@ private fun LibraryTab(
 }
 
 @Composable
-private fun SpotlightLibraryPreview(item: BrowseItem, modifier: Modifier = Modifier) {
+private fun LibraryPreview(item: BrowseItem, modifier: Modifier = Modifier, receiver: Boolean = false) {
     val spoilers = LocalEpisodeSpoilerPrefs.current
     val content = remember(item, spoilers) {
         TvMarqueeContent.from(
@@ -613,6 +645,32 @@ private fun SpotlightLibraryPreview(item: BrowseItem, modifier: Modifier = Modif
             spoilers = spoilers,
         )
     }
+    if (receiver) {
+        BoxWithConstraints(modifier.hiFiFaceplate().padding(12.dp)) {
+            val width = minOf(maxWidth, maxHeight * 0.48f)
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val seriesPoster = item.seriesPosterUrl?.takeIf { it.isNotBlank() }
+                Box(Modifier.align(Alignment.CenterHorizontally).width(width).aspectRatio(2f / 3f)) {
+                    TvSpotlightArtwork(
+                        url = seriesPoster ?: content.posterUrl, thumbhash = if (seriesPoster != null)
+                            item.seriesPosterThumbhash else content.posterThumbhash,
+                        mediaType = item.type, modifier = Modifier.fillMaxSize(),
+                    )
+                    val overlays = LocalCardOverlayUiState.current
+                    if (overlays.enabled) CardOverlays(data = OverlayDataExtractor.fromBrowseItem(item),
+                        prefs = overlays.prefs, variant = CardOverlayVariant.Poster, modifier = Modifier.fillMaxSize(),
+                        cardWidth = width)
+                }
+                Text(content.title, style = MaterialTheme.typography.titleLarge, color = HiFiIvory,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                content.synopsis?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        return
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         TvSpotlightArtwork(
             url = content.backdropUrl ?: content.posterUrl,
@@ -622,6 +680,32 @@ private fun SpotlightLibraryPreview(item: BrowseItem, modifier: Modifier = Modif
         )
         TvSpotlightCopy(content, modifier = Modifier.fillMaxWidth(), compact = true)
     }
+}
+
+@Composable
+private fun HiFiLibraryTrack(
+    item: BrowseItem,
+    index: Int,
+    actions: TvMediaCardActions,
+    userState: MediaItemUserState?,
+    open: () -> Unit,
+    modifier: Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    var menu by remember(item.contentId) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(2.dp)
+    val focus = siloCardDefaults(shape, focusedScale = 1f)
+    Card(onClick = open, onLongClick = if (actions.isEmpty) null else { { menu = true } },
+        interactionSource = interaction, shape = CardDefaults.shape(shape = shape),
+        scale = focus.scale, border = focus.border, glow = focus.glow, modifier = modifier) {
+        HiFiTrackLine(item.title, listOfNotNull(item.year.takeIf { it > 0 }?.toString(), item.genres.firstOrNull())
+            .joinToString(" · "), (index + 1).toString(), focused,
+            modifier = Modifier.heightIn(min = 46.dp),
+            trailing = { Box(Modifier.size(26.dp)) { CardWatchStatusBadge(CardWatchStatus.of(userState), Modifier.fillMaxSize()) } })
+    }
+    TvMediaCardContextMenu(menu, { menu = false }, actions, userState?.played == true,
+        userState?.isFavorite == true, userState?.inWatchlist == true)
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
@@ -648,9 +732,10 @@ private fun LibraryGrid(
     onClearFilters: () -> Unit = {},
     onShuffle: (() -> Unit)? = null,
     spotlight: Boolean = false,
+    receiver: Boolean = false,
 ) {
     var attachedRestoreItemId by remember { mutableStateOf<String?>(null) }
-    val columnCount = tvPresetGridColumns(if (spotlight) 5 else LibraryBrowseGridColumns)
+    val columnCount = if (receiver) 1 else tvPresetGridColumns(if (spotlight) 5 else LibraryBrowseGridColumns)
     val nearEnd by remember(
         gridState,
         state.browseHasMore,
@@ -667,7 +752,7 @@ private fun LibraryGrid(
                 state.browseItems.isNotEmpty() &&
                     lastVisible != null &&
                     lastVisible.index >= state.browseItems.size -
-                        (LibraryGridLoadMoreRowsThreshold * if (spotlight) columnCount else LibraryBrowseGridColumns)
+                        (LibraryGridLoadMoreRowsThreshold * if (spotlight || receiver) columnCount else LibraryBrowseGridColumns)
             }
         }
     }
@@ -705,9 +790,9 @@ private fun LibraryGrid(
                     }
                 },
             horizontalArrangement = Arrangement.spacedBy(LibraryGridColumnSpacing),
-            verticalArrangement = Arrangement.spacedBy(LibraryGridRowSpacing),
+            verticalArrangement = Arrangement.spacedBy(if (receiver) 3.dp else LibraryGridRowSpacing),
             contentPadding = PaddingValues(
-                start = Spacing.safeArea,
+                start = if (receiver) Spacing.sm else Spacing.safeArea,
                 // The control-row embed uses the taller tvOS library inset
                 // (`ContinuumTheme.Skyline.libraryContentTopInset`, 216pt → 108dp).
                 top = browseTopInset,
@@ -818,7 +903,16 @@ private fun LibraryGrid(
                             }
                         }
                     }
-                    TvMediaCard(
+                    val open = {
+                        DetailSeeds.offer(item)
+                        onItemClick(item.contentId)
+                    }
+                    val target = restoredItemFocusRequester.takeIf { index == restoredItemIndex }
+                    val slot = Modifier.fillMaxWidth().onFocusChanged { onItemFocused(index, it.hasFocus) }
+                    if (receiver) {
+                        HiFiLibraryTrack(item, index, actions, userState, open,
+                            slot.then(if (target != null) Modifier.focusRequester(target) else Modifier))
+                    } else TvMediaCard(
                         title = item.title,
                         posterUrl = item.posterUrl,
                         posterThumbhash = item.posterThumbhash,
@@ -827,14 +921,9 @@ private fun LibraryGrid(
                         mediaType = item.type,
                         width = TvCardWidth,
                         fillWidth = true,
-                        onClick = {
-                            DetailSeeds.offer(item)
-                            onItemClick(item.contentId)
-                        },
-                        focusRequester = restoredItemFocusRequester.takeIf { index == restoredItemIndex },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { onItemFocused(index, it.hasFocus) },
+                        onClick = open,
+                        focusRequester = target,
+                        modifier = slot,
                         overlay = org.siloserver.silo.overlays.OverlayDataExtractor.fromBrowseItem(item),
                         actions = actions,
                     )

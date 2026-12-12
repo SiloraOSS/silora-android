@@ -1,5 +1,7 @@
 package org.siloserver.silo.android.ui.screens.home
 
+import org.siloserver.silo.common.ui.theme.isHiFi
+
 import org.siloserver.silo.model.catalog.seriesHeroBackdrop
 import org.siloserver.silo.domain.settings.CatalogLanguageRevision
 import androidx.compose.foundation.background
@@ -393,6 +395,7 @@ fun HomeScreen(
                             val libraryId = section.libraryIdInt
                             HomeSectionRow(
                                 section = section,
+                                showReceiver = isHiFi && section.id == regularSections.firstOrNull { it.items.isNotEmpty() }?.id,
                                 onItemClick = { contentId ->
                                     val item = section.items.firstOrNull { it.contentId == contentId }
                                     val seriesId = item

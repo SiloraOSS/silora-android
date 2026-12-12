@@ -27,6 +27,7 @@ THEMED_WORDMARK_COLORS = {
     "pokemon": (("#C63A2B", "#FFE283", "#C78E2D", "#F2CA4D"), "#FFE283"),
     "seahawks": (("#356384", "#B4DB88", "#A5ACAF", "#69BE28"), "#D6DDE0"),
     "silora_amber": (("#8C471E", "#FFE1A2", "#B86E32", "#EDAA57"), "#FFDEA3"),
+    "hi_fi": (("#73684F", "#E7DDC6", "#958D77", "#CBC3AC"), "#EEE9DB"),
     "video_club": (("#964C44", "#F0B497", "#AA5E4F", "#D78368"), "#F5E6CD"),
     "midnight_cinema": (("#97724F", "#FFE8BC", "#C19F74", "#E8D5AE"), "#FFE8BC"),
     "aurora": (("#227A72", "#ACF5D6", "#3CA9A9", "#8DDEC4"), "#ACF5D6"),

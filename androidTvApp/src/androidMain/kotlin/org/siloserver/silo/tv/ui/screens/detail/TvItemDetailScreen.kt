@@ -878,7 +878,7 @@ private fun TvDetailContent(
     val palette = uiStyle.palette
     val spotlight = uiStyle == UiStyle.Spotlight &&
         detail.type in setOf("movie", "series", "season", "episode")
-    val videoClubMovie = uiStyle == UiStyle.VideoClub && detail.type == "movie"
+    val coverMovie = (uiStyle == UiStyle.VideoClub || uiStyle == UiStyle.HiFi) && detail.type == "movie"
     val sampledSurface = tvDetailPageSurfaceColor(detailPageTint.accent)
     val pageSurfaceColor = palette?.let { lerp(sampledSurface, it.raised, 0.8f) } ?: sampledSurface
     val pageBackground = if (palette != null) {
@@ -1104,7 +1104,7 @@ private fun TvDetailContent(
                         )
                     } else {
                         TvDetailHero(
-                            posterArtwork = if (spotlight || videoClubMovie) {
+                            posterArtwork = if (spotlight || coverMovie) {
                                 val hidePoster = detail.type == "episode" && spoilerPrefs.hidesImage(
                                     EpisodeSpoilers.isUnwatched(detail.userData), detail.posterIsEpisodeStill,
                                 )
@@ -1123,7 +1123,7 @@ private fun TvDetailContent(
                                     mediaType = detail.type,
                                     progress = if (position != null && duration != null) (position / duration).toFloat() else null,
                                     genres = detail.genres,
-                                    starring = if (videoClubMovie) seriesStarringNames(detail)?.let {
+                                    starring = if (coverMovie) seriesStarringNames(detail)?.let {
                                         stringResourceWithNames(CommonR.string.detail_starring, it)
                                     } else null,
                                 )

@@ -451,6 +451,18 @@ when Back moves focus to it from a deep row, with readable labels.
 column and technical readout while retaining existing actions and episode
 navigation. `TvSpotlightPreview.kt` shares artwork and editorial styling.
 
+**Silora Hi-Fi** (`hi_fi`) is a phone and TV preset. Keep `HiFi.kt`'s
+passive receiver display, shelf-position needle and title rows. In
+`TvSkylineSectionFeed.kt`, Left and Right should tune the marquee to the
+focused cover. In `TvLibraryDetailScreen.kt`, Hi-Fi uses the existing video
+Browse grid with a single column. Up and Down update the cover on the left.
+Verify Sort, Filter, the alphabet rail, long press and focus restoration
+after opening a movie. Keep episode spoiler preferences on all preview art
+and text. The phone Home readout follows the leading cover and `CatalogGrid.kt`
+keeps position-based paging, letter jumps and single-tap entry in its title
+list. Wide layouts show a separate cover. Movie details use the smoked
+receiver panel while retaining the existing actions and full metadata.
+
 **Silora Video Club** (`video_club`) is selectable on both Android clients.
 `VideoClub.kt` supplies the shelf lips, section tabs, paper labels and case
 jacket. On TV, move between posters in Favorites and Library Browse. The

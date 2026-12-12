@@ -1,5 +1,10 @@
 package org.siloserver.silo.android.ui.screens.libraries
 
+import org.siloserver.silo.model.navigation.mobileMediaModeForLibraryType
+import org.siloserver.silo.model.navigation.MediaMode
+
+import org.siloserver.silo.common.ui.theme.isHiFi
+
 import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.common.ui.theme.amberGlassWall
 import org.siloserver.silo.android.ui.components.PosterArtworkAspectRatio
@@ -1703,6 +1708,9 @@ private fun BrowseTabContent(
             else -> {
                 val dateLocale = currentFormatLocale()
                 CatalogGrid(
+                    receiver = isHiFi && mobileMediaModeForLibraryType(
+                        state.libraries.firstOrNull { it.id == state.selectedLibraryId }?.type,
+                    ) == MediaMode.Video,
                     items = state.catalogItems,
                     // A re-sort keeps the old page up while it reloads, and
                     // loadMoreCatalog turns a next page away until then. Count

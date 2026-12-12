@@ -1,5 +1,27 @@
 package org.siloserver.silo.android.ui.screens.browse
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.ContentScale
+import org.siloserver.silo.common.ui.components.DefaultArtworkKind
+import org.siloserver.silo.common.ui.components.SpoilerImage
+import org.siloserver.silo.android.ui.components.MediaCardContextMenu
+import org.siloserver.silo.common.overlays.CardWatchStatusBadge
+import org.siloserver.silo.overlays.CardWatchStatus
+
+import org.siloserver.silo.common.ui.theme.HiFiTrackLine
+import org.siloserver.silo.common.ui.theme.hiFiFaceplate
+import org.siloserver.silo.common.ui.theme.HiFiIvory
+
 import org.siloserver.silo.android.ui.navigation.LocalBottomNavPageMovedItself
 import org.siloserver.silo.android.ui.navigation.ReportBottomNavPageTop
 import org.siloserver.silo.android.ui.components.sharedArtworkAspectRatio
@@ -96,6 +118,7 @@ fun CatalogGrid(
     header: (@Composable () -> Unit)? = null,
     /** Hoisted by a caller that keeps the position while the grid is away, or scrolls it. */
     gridState: LazyGridState = rememberCatalogGridState(),
+    receiver: Boolean = false,
 ) {
     // Feeds the shared header's glass when this grid fills For You.
     ReportTabHeaderScrim(gridState)
@@ -190,18 +213,30 @@ fun CatalogGrid(
             minCardWidth = cardWidth,
         )
         val cellWidth = columns.cellWidth
+        val wideReceiver = receiver && maxWidth >= 600.dp
+        val coverInset = if (wideReceiver) (maxWidth * 0.32f).coerceAtMost(260.dp) else 0.dp
+        val leadingTrack = if (receiver) (gridState.firstVisibleItemIndex - headerCount).coerceAtLeast(0) else 0
+        if (wideReceiver) {
+            val item = if (pager == null) uniqueItems.getOrNull(leadingTrack) else pager.item(leadingTrack, pages)
+            if (item != null) Column(Modifier.width(coverInset).padding(start = 12.dp, top = topContentInset + 8.dp)
+                .hiFiFaceplate().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HiFiBrowseCover(item, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
+                Text(item.title, color = HiFiIvory, style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
         DeferImagePresentationWhileScrolling(gridState) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(columns.count),
+            columns = GridCells.Fixed(if (receiver) 1 else columns.count),
             state = gridState,
             contentPadding = PaddingValues(
-                start = 16.dp,
+                start = 16.dp + coverInset,
                 top = 8.dp + topContentInset,
                 end = endPadding,
                 bottom = 8.dp + bottomContentInset,
             ),
             horizontalArrangement = Arrangement.spacedBy(MediaGridDefaults.PosterGridHorizontalSpacing),
-            verticalArrangement = Arrangement.spacedBy(MediaGridDefaults.PosterGridVerticalSpacing),
+            verticalArrangement = Arrangement.spacedBy(if (receiver) 2.dp else MediaGridDefaults.PosterGridVerticalSpacing),
             modifier = Modifier.fillMaxSize(),
         ) {
             if (header != null) {
@@ -219,18 +254,22 @@ fun CatalogGrid(
                 ) { position ->
                     val item = pager.item(position, pages)
                     if (item != null) {
-                        CatalogGridCard(item, cellWidth, cardSubtitle, onItemClick, reserveTextLines = true)
+                        CatalogGridCard(item, cellWidth, cardSubtitle, onItemClick, reserveTextLines = true,
+                            trackIndex = position.takeIf { receiver }, selected = position == leadingTrack, showCover = !wideReceiver)
+                    } else if (receiver) {
+                        Box(Modifier.fillMaxWidth().height(76.dp).background(MaterialTheme.colorScheme.surface))
                     } else {
                         MediaCardPlaceholder(width = cellWidth, artworkAspectRatio = placeholderAspectRatio)
                     }
                 }
             } else {
-                items(
+                itemsIndexed(
                     items = uniqueItems,
-                    key = { it.contentId },
-                    contentType = { item -> item.type },
-                ) { item ->
-                    CatalogGridCard(item, cellWidth, cardSubtitle, onItemClick)
+                    key = { _, item -> item.contentId },
+                    contentType = { _, item -> item.type },
+                ) { index, item ->
+                    CatalogGridCard(item, cellWidth, cardSubtitle, onItemClick,
+                        trackIndex = index.takeIf { receiver }, selected = index == leadingTrack, showCover = !wideReceiver)
                 }
             }
 
@@ -301,6 +340,9 @@ private fun CatalogGridCard(
     cardSubtitle: ((BrowseItem) -> String?)?,
     onItemClick: (String) -> Unit,
     reserveTextLines: Boolean = false,
+    trackIndex: Int? = null,
+    selected: Boolean = false,
+    showCover: Boolean = true,
 ) {
     val heroHandoff = LocalHeroSourceHandoff.current
     val (baseActions, userState, positionSeconds) = rememberBrowseItemCardActions(item)
@@ -311,6 +353,26 @@ private fun CatalogGridCard(
     val spoilerPrefs = LocalEpisodeSpoilerPrefs.current
     val hideArtwork = EpisodeSpoilers.hidesBrowseArtwork(item, spoilerPrefs, userState.played, positionSeconds = positionSeconds)
     val hideDetailArtwork = EpisodeSpoilers.hidesBrowseArtwork(item, spoilerPrefs, userState.played, selectBackdrop = true, positionSeconds = positionSeconds)
+    val open = {
+        heroHandoff?.pendingArtworkUrl = (item.backdropUrl ?: item.posterUrl).takeUnless { hideDetailArtwork }
+        heroHandoff?.pendingArtworkThumbhash = if (hideDetailArtwork) null else item.backdropThumbhash ?: item.posterThumbhash
+        DetailSeeds.offer(item)
+        onItemClick(item.contentId)
+    }
+    if (trackIndex != null) {
+        var menu by remember(item.contentId) { mutableStateOf(false) }
+        Box {
+            HiFiTrackLine(item.title, cardSubtitle?.invoke(item) ?: item.year.takeIf { it > 0 }?.toString(),
+                (trackIndex + 1).toString(), selected,
+                modifier = Modifier.height(76.dp).combinedClickable(onClick = open,
+                    onLongClick = if (actions.isEmpty) null else { { menu = true } }),
+                leading = if (showCover) { { HiFiBrowseCover(item, Modifier.width(40.dp).height(60.dp), hideArtwork) } } else null,
+                trailing = { Box(Modifier.size(26.dp)) { CardWatchStatusBadge(CardWatchStatus.of(userState), Modifier.fillMaxSize()) } })
+            MediaCardContextMenu(menu, { menu = false }, actions, userState.played == true,
+                userState.isFavorite == true, userState.inWatchlist == true)
+        }
+        return
+    }
     MediaCard(
         hideArtwork = hideArtwork,
         hideDetailArtwork = hideDetailArtwork,
@@ -321,12 +383,7 @@ private fun CatalogGridCard(
         subtitle = cardSubtitle?.invoke(item),
         type = item.type,
         userState = userState,
-        onClick = {
-            heroHandoff?.pendingArtworkUrl = (item.backdropUrl ?: item.posterUrl).takeUnless { hideDetailArtwork }
-            heroHandoff?.pendingArtworkThumbhash = if (hideDetailArtwork) null else item.backdropThumbhash ?: item.posterThumbhash
-            DetailSeeds.offer(item)
-            onItemClick(item.contentId)
-        },
+        onClick = open,
         width = cardWidth,
         // posterGridColumns gives every cell this width, give or take the
         // pixel Fixed spreads over the first cells, which badges can't show.
@@ -381,3 +438,12 @@ internal fun LoadMoreNearEnd(
  */
 val LocalBrowseCardHomeRemoval =
     androidx.compose.runtime.staticCompositionLocalOf<((org.siloserver.silo.model.catalog.BrowseItem) -> Pair<String, () -> Unit>?)?> { null }
+
+@Composable
+private fun HiFiBrowseCover(item: BrowseItem, modifier: Modifier, hidden: Boolean = EpisodeSpoilers.hidesBrowseArtwork(
+    item, LocalEpisodeSpoilerPrefs.current, item.userState?.played, positionSeconds = item.positionSeconds,
+)) {
+    SpoilerImage(hidden = hidden, url = item.posterUrl, thumbhash = item.posterThumbhash,
+        contentDescription = null, contentScale = ContentScale.Crop,
+        defaultArtwork = DefaultArtworkKind.forItemType(item.type), modifier = modifier)
+}

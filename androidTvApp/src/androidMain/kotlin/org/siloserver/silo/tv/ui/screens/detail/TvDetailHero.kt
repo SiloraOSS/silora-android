@@ -1,5 +1,8 @@
 package org.siloserver.silo.tv.ui.screens.detail
 
+import org.siloserver.silo.common.ui.theme.isHiFi
+import org.siloserver.silo.common.ui.theme.hiFiFaceplate
+
 import org.siloserver.silo.common.ui.theme.isVideoClub
 import org.siloserver.silo.common.ui.theme.videoClubJacket
 import org.siloserver.silo.common.ui.theme.VideoClubInk
@@ -134,6 +137,7 @@ internal fun TvDetailHero(
 
     if (posterArtwork != null) {
         val club = isVideoClub
+        val receiver = isHiFi
         BoxWithConstraints(modifier.fillMaxWidth().heightIn(min = heroHeight)) {
             val posterWidth = (maxWidth * 0.18f).coerceIn(105.dp, 158.dp)
             val factsWidth = (maxWidth * 0.22f).coerceIn(124.dp, 210.dp)
@@ -144,34 +148,41 @@ internal fun TvDetailHero(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
-                    modifier = if (club) Modifier.fillMaxWidth().videoClubJacket() else Modifier,
+                    modifier = when {
+                        receiver -> Modifier.fillMaxWidth().hiFiFaceplate().padding(16.dp)
+                        club -> Modifier.fillMaxWidth().videoClubJacket()
+                        else -> Modifier
+                    },
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    Column(Modifier.width(posterWidth)) {
-                        TvSpotlightArtwork(
-                            url = posterArtwork.url,
-                            thumbhash = posterArtwork.thumbhash,
-                            mediaType = posterArtwork.mediaType,
-                            progress = posterArtwork.progress,
-                            modifier = Modifier.width(posterWidth).height(posterWidth * 1.5f),
-                        )
-                        if (club) {
-                            val shelfGenres = posterArtwork.genres.filter { it.isNotBlank() }.take(2)
-                            if (shelfGenres.isNotEmpty()) Text(
-                                shelfGenres.joinToString(" · "),
-                                modifier = Modifier.videoClubLabel(selected = true),
-                                color = VideoClubInk,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                    val cover: @Composable () -> Unit = {
+                        Column(Modifier.width(posterWidth)) {
+                            TvSpotlightArtwork(
+                                url = posterArtwork.url,
+                                thumbhash = posterArtwork.thumbhash,
+                                mediaType = posterArtwork.mediaType,
+                                progress = posterArtwork.progress,
+                                modifier = Modifier.width(posterWidth).height(posterWidth * 1.5f),
                             )
+                            if (club) {
+                                val shelfGenres = posterArtwork.genres.filter { it.isNotBlank() }.take(2)
+                                if (shelfGenres.isNotEmpty()) Text(
+                                    shelfGenres.joinToString(" · "),
+                                    modifier = Modifier.videoClubLabel(selected = true),
+                                    color = VideoClubInk,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
+                    if (!receiver) cover()
                     Box(Modifier.weight(1f)) {
                         EditorialColumn(
                             title = title,
                             seriesTitle = seriesTitle,
-                            logoUrl = logoUrl.takeUnless { club },
+                            logoUrl = logoUrl.takeUnless { club || receiver },
                             // Movie source tokens are its type followed by its two shelf genres.
                             sourceTokens = if (club) sourceTokens.take(1) else sourceTokens,
                             ratingChip = ratingChip,
@@ -187,7 +198,7 @@ internal fun TvDetailHero(
                             machineTranslated = machineTranslated && !compactSeries,
                             partOfLink = partOfLink,
                             episodeTabs = episodeTabs,
-                            playbackSummary = if (club) {
+                            playbackSummary = if (club || receiver) {
                                 {
                                     posterArtwork.starring?.let { HeroCreditLine(it) }
                                     playbackSummary?.invoke()
@@ -195,7 +206,8 @@ internal fun TvDetailHero(
                             } else null,
                         )
                     }
-                    if (!club) Column(
+                    if (receiver) cover()
+                    if (!club && !receiver) Column(
                         Modifier.width(factsWidth)
                             .padding(top = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),

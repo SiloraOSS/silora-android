@@ -1,5 +1,17 @@
 package org.siloserver.silo.tv.ui.components
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.layout.ContentScale
+import org.siloserver.silo.common.ui.components.ThumbhashImage
+import org.siloserver.silo.common.ui.components.DefaultArtworkKind
+
+import org.siloserver.silo.common.ui.theme.isHiFi
+import org.siloserver.silo.common.ui.theme.hiFiFaceplate
+import org.siloserver.silo.common.ui.theme.HiFiTuningScale
+
 import org.siloserver.silo.common.i18n.sectionTitle
 import org.siloserver.silo.model.catalog.seriesHeroBackdrop
 import androidx.compose.animation.core.AnimationSpec
@@ -1003,7 +1015,10 @@ fun TvSkylineSectionFeed(
                 .background(MaterialTheme.colorScheme.background),
         ) {
             val presentation = LocalCardPresentation.current
-            val bandHeight = tvSkylineRowBandHeight(presentation)
+            val receiver = isHiFi
+            val posterScale = presentation.posterSize.posterScale * if (receiver) 0.80f else 1f
+            val bandHeight = (tvSkylineRowBandHeight(presentation) -
+                if (receiver) RowDimens.DensePosterWidth * presentation.posterSize.posterScale * 0.30f else 0.dp)
                 .coerceAtMost(maxHeight * TvSkylineRowBandMaxFraction)
             val trailingPreviewPadding = (bandHeight - TvSkylineRowBandBottomInset).coerceAtLeast(0.dp)
 
@@ -1012,29 +1027,50 @@ fun TvSkylineSectionFeed(
             // its line fades into reserved space and episode art may upgrade,
             // but neither event replays/reflows the whole marquee.
             if (!spotlightHome) {
-                TvRootHeroBackdrop(
-                    content = marquee.backdropContent,
-                    modifier = Modifier.fillMaxSize(),
+                val translation = rememberTvMarqueeTranslation(
+                    item = marquee.content?.source,
+                    autoTranslate = isFeaturedMarqueeContent(marquee.content, rows),
+                    onTranslated = onMarqueeTranslated,
                 )
-                TvFocusMarquee(
-                    content = marquee.content,
-                    detailLine = marquee.enrichment?.detailLine,
-                    airDate = marquee.enrichment?.airDate,
-                    translation = rememberTvMarqueeTranslation(
-                        item = marquee.content?.source,
-                        autoTranslate = isFeaturedMarqueeContent(marquee.content, rows),
-                        onTranslated = onMarqueeTranslated,
-                    ),
-                    startPadding = TvSkyline.safeAreaX,
-                    // Keep the marquee out of the top-menu-bar zone: the block is
-                    // bottom-anchored and grows upward, and the raised typography
-                    // floors made it tall enough to collide with the bar.
-                    topPadding = TvSkyline.barTopInset + TvSkyline.barHeight,
-                    bottomPadding = bandHeight + TvSkylineMarqueeBottomGap,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .offset(y = contentVerticalOffset),
-                )
+                if (receiver) {
+                    val display = marquee.content?.underPrefs(LocalEpisodeSpoilerPrefs.current)
+                    Column(
+                        Modifier.fillMaxSize().offset(y = contentVerticalOffset)
+                            .padding(horizontal = TvSkyline.safeAreaX)
+                            .padding(top = TvTopMenuLayout.contentTopInset, bottom = bandHeight + 10.dp)
+                            .hiFiFaceplate().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Box(Modifier.weight(1f)) {
+                                TvFocusMarquee(content = display, detailLine = marquee.enrichment?.detailLine,
+                                    airDate = marquee.enrichment?.airDate, translation = translation, startPadding = 0.dp)
+                            }
+                            if (display != null) {
+                                ThumbhashImage(
+                                    url = display.heroBackdropUrl, thumbhash = display.heroBackdropThumbhash,
+                                    contentDescription = null, contentScale = ContentScale.Crop,
+                                    defaultArtwork = DefaultArtworkKind.forItemType(display.source.type),
+                                    modifier = Modifier.fillMaxHeight().aspectRatio(16f / 9f),
+                                )
+                            }
+                        }
+                        val section = rows.getOrNull(focusedRowIndex.coerceAtLeast(0))
+                        HiFiTuningScale(focusedItemIndex.coerceAtLeast(0), section?.tvMarqueeItems()?.size ?: 0)
+                    }
+                } else {
+                    TvRootHeroBackdrop(content = marquee.backdropContent, modifier = Modifier.fillMaxSize())
+                    TvFocusMarquee(
+                        content = marquee.content,
+                        detailLine = marquee.enrichment?.detailLine,
+                        airDate = marquee.enrichment?.airDate,
+                        translation = translation,
+                        startPadding = TvSkyline.safeAreaX,
+                        topPadding = TvSkyline.barTopInset + TvSkyline.barHeight,
+                        bottomPadding = bandHeight + TvSkylineMarqueeBottomGap,
+                        modifier = Modifier.fillMaxSize().offset(y = contentVerticalOffset),
+                    )
+                }
             }
 
             val spotlightHeight = ((maxHeight - TvTopMenuLayout.contentTopInset) * 0.69f)
@@ -1124,8 +1160,7 @@ fun TvSkylineSectionFeed(
                                 itemSpacing = TvSkylineItemSpacing,
                                 rowTopPadding = TvSkylineRowCardVerticalPadding,
                                 rowBottomPadding = TvSkylineRowCardVerticalPadding,
-                                posterWidth = RowDimens.DensePosterWidth *
-                                    presentation.posterSize.posterScale,
+                                posterWidth = RowDimens.DensePosterWidth * posterScale,
                                 owners = collectionOwners,
                                 showCounts = showCollectionCounts,
                                 firstItemFocusRequester = resolvedFirstRowFocusRequester
@@ -1175,8 +1210,7 @@ fun TvSkylineSectionFeed(
                             itemSpacing = TvSkylineItemSpacing,
                             rowTopPadding = TvSkylineRowCardVerticalPadding,
                             rowBottomPadding = TvSkylineRowCardVerticalPadding,
-                            posterWidth = RowDimens.DensePosterWidth *
-                                presentation.posterSize.posterScale,
+                            posterWidth = RowDimens.DensePosterWidth * posterScale,
                             firstItemFocusRequester = resolvedFirstRowFocusRequester
                                 .takeIf { isFirstRow },
                             rowContainerFocusRequester = when {

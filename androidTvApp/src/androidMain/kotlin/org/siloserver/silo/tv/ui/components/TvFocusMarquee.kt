@@ -1,5 +1,10 @@
 package org.siloserver.silo.tv.ui.components
 
+import androidx.compose.ui.text.font.FontFamily
+
+import org.siloserver.silo.common.ui.theme.isHiFi
+import org.siloserver.silo.common.ui.theme.HiFiIvory
+
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -157,7 +162,8 @@ private fun TvMarqueeBlock(
     // height bounded so it never climbs into the top-menu-bar zone.
     var titleLineCount by remember(content.id) { mutableStateOf(1) }
     // "Show title art" off: the marquee always names the title in text.
-    val logoUrl = titleLogoUrl(content.logoUrl)
+    val receiver = isHiFi
+    val logoUrl = titleLogoUrl(content.logoUrl).takeUnless { receiver }
     var logoLoaded by remember(logoUrl) { mutableStateOf(false) }
     // The text fallback stays invisible while the logo gets a short grace
     // period, so a cached or fast logo never flashes the text title first. A
@@ -230,10 +236,11 @@ private fun TvMarqueeBlock(
         } else {
             Text(
                 text = content.title,
-                color = Color.White,
-                fontWeight = FontWeight.Black,
-                fontSize = MarqueeTitleSize,
-                lineHeight = MarqueeTitleSize * 1.15f,
+                color = if (receiver) HiFiIvory else Color.White,
+                fontFamily = if (receiver) FontFamily.Monospace else null,
+                fontWeight = if (receiver) FontWeight.Medium else FontWeight.Black,
+                fontSize = if (receiver) 26.sp else MarqueeTitleSize,
+                lineHeight = if (receiver) 29.sp else MarqueeTitleSize * 1.15f,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 onTextLayout = { titleLineCount = it.lineCount },

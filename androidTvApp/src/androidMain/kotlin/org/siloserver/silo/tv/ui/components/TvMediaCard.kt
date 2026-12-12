@@ -1,5 +1,8 @@
 package org.siloserver.silo.tv.ui.components
 
+import org.siloserver.silo.common.ui.theme.isHiFi
+import org.siloserver.silo.common.ui.theme.hiFiPilot
+
 import org.siloserver.silo.common.ui.theme.isVideoClub
 import org.siloserver.silo.common.ui.theme.VideoClubInk
 import org.siloserver.silo.common.ui.theme.VideoClubShelfLip
@@ -281,7 +284,11 @@ fun TvMediaCard(
         }
 
         if (club) VideoClubShelfLip() else Spacer(modifier = Modifier.height(11.dp))
-        Column(if (club) Modifier.videoClubLabel(isFocused) else Modifier) {
+        Column(when {
+            club -> Modifier.videoClubLabel(isFocused)
+            isHiFi -> Modifier.hiFiPilot(isFocused)
+            else -> Modifier
+        }) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall.copy(

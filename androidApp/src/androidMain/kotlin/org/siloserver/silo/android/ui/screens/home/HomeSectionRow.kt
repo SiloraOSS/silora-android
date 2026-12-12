@@ -51,6 +51,7 @@ fun HomeSectionRow(
     onToggleWatchlist: ((String, Boolean) -> Unit)? = null,
     /** Removes a Continue Watching or Next Up card; see [HomeDismissal]. */
     onRemoveFromHome: ((SectionItem) -> Unit)? = null,
+    showReceiver: Boolean = false,
     onCenteredContinueWatchingItemChanged: ((SectionItem?) -> Unit)? = null,
     onCollectionClick: ((SectionCollectionCard) -> Unit)? = null,
     activeProfileId: String? = null,
@@ -84,6 +85,7 @@ fun HomeSectionRow(
     val cardStyle = if (useBackdrop) CardStyle.Backdrop else CardStyle.Poster
 
     MediaRow(
+        showReceiver = showReceiver,
         title = sectionTitle(section),
         items = rowItems,
         onItemClick = onItemClick,

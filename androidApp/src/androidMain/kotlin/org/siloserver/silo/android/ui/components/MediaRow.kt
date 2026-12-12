@@ -1,5 +1,17 @@
 package org.siloserver.silo.android.ui.components
 
+import androidx.compose.ui.text.style.TextOverflow
+
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.layout.heightIn
+import org.siloserver.silo.common.ui.components.SpoilerImage
+import org.siloserver.silo.common.ui.components.DefaultArtworkKind
+import androidx.compose.ui.layout.ContentScale
+
+import org.siloserver.silo.common.ui.theme.HiFiTuningScale
+import org.siloserver.silo.common.ui.theme.hiFiFaceplate
+import org.siloserver.silo.common.ui.theme.HiFiIvory
+
 import org.siloserver.silo.common.ui.theme.isVideoClub
 import org.siloserver.silo.common.ui.theme.videoClubSectionTab
 
@@ -117,6 +129,7 @@ fun MediaRow(
     cardStyle: CardStyle = CardStyle.Poster,
     icon: ImageVector? = null,
     modifier: Modifier = Modifier,
+    showReceiver: Boolean = false,
     cardActions: (SectionItem) -> MediaCardActions = { MediaCardActions() },
     /** Publishes the card nearest the viewport centre after a row settles. */
     onCenteredItemChanged: ((SectionItem?) -> Unit)? = null,
@@ -243,6 +256,28 @@ fun MediaRow(
             heroHandoff?.pendingArtworkUrl = item.backdropUrl ?: item.posterUrl
             heroHandoff?.pendingArtworkThumbhash = item.backdropThumbhash ?: item.posterThumbhash
             onItemClick(item.contentId)
+        }
+        if (showReceiver && rowItems.isNotEmpty()) {
+            val index = rowState.firstVisibleItemIndex.coerceIn(rowItems.indices)
+            val model = rowItems[index]
+            val item = model.item
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                .hiFiFaceplate().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.seriesTitle ?: item.title, fontFamily = FontFamily.Monospace, fontSize = 21.sp,
+                            lineHeight = 25.sp, color = HiFiIvory, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val info = listOfNotNull(item.title.takeIf { !item.seriesTitle.isNullOrBlank() },
+                            item.year.takeIf { it > 0 }?.toString(), item.genres.firstOrNull()).joinToString(" · ")
+                        if (info.isNotBlank()) Text(info, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    SpoilerImage(hidden = model.hidesArtwork, url = model.backdropUrl, thumbhash = model.backdropThumbhash,
+                        contentDescription = null, contentScale = ContentScale.Crop,
+                        defaultArtwork = DefaultArtworkKind.forItemType(item.type), modifier = Modifier.width(96.dp).aspectRatio(16f / 9f))
+                }
+                HiFiTuningScale(index, rowItems.size)
+            }
         }
         val currentItems = rememberUpdatedState(rowItems)
         val currentOnCenteredItemChanged = rememberUpdatedState(onCenteredItemChanged)

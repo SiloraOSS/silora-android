@@ -19,6 +19,7 @@ enum class UiStyle(val id: String, val tvOnly: Boolean = false) {
     Seahawks("seahawks"),
     SiloraAmber("silora_amber"),
     VideoClub("video_club"),
+    HiFi("hi_fi"),
     MidnightCinema("midnight_cinema"),
     Aurora("aurora"),
     Blueprint("blueprint"),
