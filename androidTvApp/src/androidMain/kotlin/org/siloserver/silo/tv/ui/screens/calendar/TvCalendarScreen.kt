@@ -65,6 +65,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -136,8 +139,8 @@ import org.siloserver.silo.common.i18n.isRightToLeftText
  *  - A focusable week strip: prev/next chevrons around seven day cells (weekday
  *    + day number + an event-dot when the day has releases), a selected-day
  *    highlight independent of "today", a "Today" jump, and a trailing
- *    "June 2026" month-year label. Selecting a day scrolls the day list to that
- *    shelf and hands focus to its first card.
+ *    "June 2026" month-year label. Selecting a populated day focuses its first
+ *    card. An empty day keeps focus in the strip and shows a day-specific message.
  *  - A vertical stack of per-day shelves: each day is a heading ("Today" /
  *    "Monday, June 9") over a HORIZONTAL row (LazyRow) of portrait poster
  *    cards. Event-less days render a "Nothing scheduled" stub so the week keeps
@@ -204,6 +207,7 @@ fun TvCalendarScreen(
     var shelfFocusDay by remember { mutableStateOf<String?>(null) }
     var shelfFocusRequest by remember { mutableIntStateOf(0) }
     var shelfFocusItemIndex by remember { mutableIntStateOf(0) }
+    var pickedEmptyDay by remember(state.weekStart, state.filter) { mutableStateOf<String?>(null) }
 
     // Where the viewer was when they opened something. The day is the section
     // and the item's own contentId is its identity — NOT detailContentId, which
@@ -436,6 +440,9 @@ fun TvCalendarScreen(
                     weekDates = state.weekDates,
                     today = state.today,
                     selectedDay = state.selectedDay,
+                    emptyDay = pickedEmptyDay?.takeIf {
+                        it == state.selectedDay && !state.isLoading && state.error == null && state.itemsFor(it).isEmpty()
+                    },
                     isCurrentWeek = state.isCurrentWeek,
                     hasEvents = { date -> state.itemsFor(date).isNotEmpty() },
                     firstSegmentFocusRequester = filterFocusRequester,
@@ -447,10 +454,9 @@ fun TvCalendarScreen(
                     onSelectDay = { date ->
                         viewModel.selectDay(date)
                         val index = state.weekDates.indexOf(date)
-                        if (index >= 0) {
-                            scope.launch { listState.animateScrollToItem(index + 1) }
-                        }
-                        if (state.itemsFor(date).isNotEmpty()) {
+                        if (index >= 0 && state.itemsFor(date).isNotEmpty()) {
+                            pickedEmptyDay = null
+                            scope.launch { listState.animateScrollToItem(index + CalendarShelfIndexOffset) }
                             shelfFocusDay = date
                             // Explicitly zero. Relying on the consume callback
                             // to have reset it makes this depend on the
@@ -460,6 +466,10 @@ fun TvCalendarScreen(
                             // to inherit the restoration's card index.
                             shelfFocusItemIndex = 0
                             shelfFocusRequest += 1
+                        } else {
+                            shelfFocusDay = null
+                            pickedEmptyDay = date
+                            snapControlsToInitialPosition()
                         }
                     },
                     onPrevWeek = viewModel::prevWeek,
@@ -540,6 +550,7 @@ private fun CalendarControls(
     weekDates: List<String>,
     today: String,
     selectedDay: String,
+    emptyDay: String?,
     isCurrentWeek: Boolean,
     hasEvents: (String) -> Boolean,
     firstSegmentFocusRequester: FocusRequester,
@@ -589,6 +600,18 @@ private fun CalendarControls(
             onNextWeek = onNextWeek,
             onToday = onToday,
         )
+        if (emptyDay != null) {
+            val locale = currentFormatLocale()
+            val weekday = remember(emptyDay, locale) {
+                LocalDate.parse(emptyDay).format(LocaleFormat.dateFormatter("EEEE", "EEEE", locale))
+            }
+            Text(
+                text = stringResource(CommonR.string.silora_calendar_nothing_scheduled_for_day, weekday),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
     }
 }
 

@@ -91,6 +91,15 @@ controller tests and signed-device checks in the
   disabled Night Mode controls. Review `TvPlayerHud.kt` and related settings
   controls when upstream changes focus or layout.
 
+## TV Calendar day selection (`tv-calendar-focus`)
+
+In `TvCalendarScreen.kt`, keep the week strip visible when the viewer selects
+a date with no titles. Show the selected weekday under the strip and keep
+the date focused. Verify Left and Right reach the adjacent dates and Up
+reaches the active filter. Select a populated day, open its first poster,
+and verify Back restores that poster. Check both paths on Android TV when
+upstream changes the week strip or the shelf focus handoff.
+
 ## TV Settings focus (`tv-playback-settings-focus`)
 
 In `TvSettingsScreen.kt`, keep the detail list state and saved child focus
