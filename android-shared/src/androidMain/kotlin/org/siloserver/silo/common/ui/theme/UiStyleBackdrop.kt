@@ -14,11 +14,12 @@ import org.siloserver.silo.common.settings.UiStyle
 
 /** These styles draw their own backdrop over a flat base, independent of the artwork tint. */
 val UiStyle.hasIndependentBackdrop: Boolean
-    get() = this == UiStyle.MidnightCinema || this == UiStyle.Aurora
+    get() = this == UiStyle.MidnightCinema || this == UiStyle.Aurora || this == UiStyle.Blueprint
 
 fun Modifier.independentBackdrop(style: UiStyle, background: Color): Modifier = when (style) {
     UiStyle.MidnightCinema -> midnightCinemaBackdrop(background)
     UiStyle.Aurora -> auroraBackdrop()
+    UiStyle.Blueprint -> blueprintBackdrop()
     else -> this
 }
 
@@ -56,5 +57,35 @@ private fun Modifier.auroraBackdrop(): Modifier = drawWithCache {
                 drawCircle(brush = blueLight, radius = radius, center = blueCenter)
             }
         }
+    }
+}
+
+private fun Modifier.blueprintBackdrop(): Modifier = drawWithCache {
+    val spacing = 28.dp.toPx().coerceAtLeast(1f)
+    val grid = Path().apply {
+        val left = (size.width % spacing) / 2f
+        val top = (size.height % spacing) / 2f
+        for (column in 0..(size.width / spacing).toInt()) {
+            val x = left + column * spacing
+            moveTo(x, 0f)
+            lineTo(x, size.height)
+        }
+        for (row in 0..(size.height / spacing).toInt()) {
+            val y = top + row * spacing
+            moveTo(0f, y)
+            lineTo(size.width, y)
+        }
+    }
+    val edge = Color(0xFF88ACC9).copy(alpha = 0.22f)
+    val sideFade = Brush.horizontalGradient(
+        0f to edge, 0.26f to Color.Transparent, 0.74f to Color.Transparent, 1f to edge,
+    )
+    val topAndBottomFade = Brush.verticalGradient(
+        0f to edge, 0.18f to Color.Transparent, 0.82f to Color.Transparent, 1f to edge,
+    )
+    val stroke = Stroke(width = 0.7.dp.toPx())
+    onDrawBehind {
+        drawPath(grid, sideFade, style = stroke)
+        drawPath(grid, topAndBottomFade, style = stroke)
     }
 }

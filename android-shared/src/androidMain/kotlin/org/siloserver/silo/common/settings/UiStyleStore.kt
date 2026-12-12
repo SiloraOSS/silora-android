@@ -17,7 +17,8 @@ enum class UiStyle(val id: String) {
     SiloraRed("pokemon"),
     Pokemon("pokemon_yellow"),
     MidnightCinema("midnight_cinema"),
-    Aurora("aurora");
+    Aurora("aurora"),
+    Blueprint("blueprint");
 
     companion object {
         fun fromId(id: String?): UiStyle = entries.firstOrNull { it.id == id } ?: Default

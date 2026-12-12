@@ -203,6 +203,24 @@ private val AuroraPalette = UiStylePalette(
     accentOutline = AuroraMint,
 )
 
+private val BlueprintIce = Color(0xFFBDDFFF)
+private val BlueprintPalette = UiStylePalette(
+    background = Color(0xFF111B27),
+    chrome = Color(0xFF162333),
+    surface = Color(0xFF1C2B3C),
+    raised = Color(0xFF25364A),
+    border = Color(0xFF476179),
+    text = Color(0xFFF1F6FC),
+    mutedText = Color(0xFFB8CCDF),
+    accent = Color(0xFFA6C9E8),
+    onAccent = Color(0xFF142434),
+    focusedSurface = Color(0xFF314D68),
+    focusOutline = BlueprintIce,
+    link = Color(0xFFC4DFFF),
+    accentOutline = BlueprintIce,
+    hasFocusGlow = false,
+)
+
 val UiStyle.usesSiloArtwork: Boolean
     get() = this == UiStyle.Silo || this == UiStyle.SiloBlue
 
@@ -217,6 +235,7 @@ private val UiStyle.themedSiloraWordmark: Int?
         UiStyle.Pokemon -> R.drawable.ui_style_pokemon_wordmark
         UiStyle.MidnightCinema -> R.drawable.ui_style_midnight_cinema_wordmark
         UiStyle.Aurora -> R.drawable.ui_style_aurora_wordmark
+        UiStyle.Blueprint -> R.drawable.ui_style_blueprint_wordmark
         else -> null
     }
 
@@ -241,6 +260,7 @@ val UiStyle.palette: UiStylePalette?
         UiStyle.Pokemon -> PokemonPalette
         UiStyle.MidnightCinema -> MidnightCinemaPalette
         UiStyle.Aurora -> AuroraPalette
+        UiStyle.Blueprint -> BlueprintPalette
     }
 
 @get:StringRes
@@ -258,6 +278,7 @@ val UiStyle.labelRes: Int
         UiStyle.Pokemon -> R.string.silora_ui_style_pokemon
         UiStyle.MidnightCinema -> R.string.silora_ui_style_midnight_cinema
         UiStyle.Aurora -> R.string.silora_ui_style_aurora
+        UiStyle.Blueprint -> R.string.silora_ui_style_blueprint
     }
 
 @Composable
