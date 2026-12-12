@@ -75,6 +75,21 @@ existing Night Mode PCM fallback before that path is available. Follow the
 controller tests and signed-device checks in the
 [Night Mode guide](../../../../docs/playback/night-mode.md#automated-validation).
 
+## Android TV IPTV prototype (`tv-iptv`)
+
+Preserve the debug-only Live TV profile-menu entry in `TvMainShell` and the
+signed-in account/profile guard in `TvAppNavigation`. The `livetv` TV screen
+owns the provider session. Xtream calls go directly to the provider, and
+Media3 receives a credential-free URI. Check `XtreamProviderTest` for request
+encoding and safe errors. On a one-connection subscription, switch repeatedly,
+press Back, background the app and verify that another player can tune.
+Keep `LiveTvStore` in the existing encrypted `AndroidServerRegistry.accountScopedKey`
+namespace. Explicit sign-out and server removal sweep those slots. A provider
+login belongs to the Silo account on this TV. Favorites belong to its individual
+profiles and provider lineup. Verify profile switching, process restart, password
+rotation, and sign-out with `LiveTvStoreTest` and the TV profile menu. The guide
+and phone support are outside this prototype.
+
 ## TV display and subtitle sizing (`tv-display`, `tv-subtitle-size`)
 
 - Keep separate **Match resolution** and **Match frame rate** settings and

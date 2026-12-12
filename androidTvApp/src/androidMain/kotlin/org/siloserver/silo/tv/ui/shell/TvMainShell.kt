@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.AdminPanelSettings
@@ -237,6 +238,7 @@ fun TvMainShell(
     onOpenWatchParty: () -> Unit,
     /** Fork: open the admin console (administrator accounts only). */
     onOpenAdmin: () -> Unit = {},
+    onOpenLiveTv: () -> Unit = {},
     // Plays the first pick of a shuffle started from a library screen.
     onPlayShuffle: (shuffle: org.siloserver.silo.model.shuffle.Shuffle, libraryId: Int?) -> Unit = { _, _ -> },
     onOpenPersonDetail: (personId: Long) -> Unit,
@@ -1884,6 +1886,8 @@ fun TvMainShell(
                 onRequests = openRequests,
                 showWatchParty = watchPartyEnabled,
                 onWatchParty = closeMenuAnd(onOpenWatchParty),
+                onLiveTv = if (org.siloserver.silo.tv.BuildConfig.DEBUG && !isHandoffSession &&
+                    openAccount?.needsSignIn == false) closeMenuAnd(onOpenLiveTv) else null,
                 showAdmin = adminVisible,
                 onAdmin = closeMenuAnd(onOpenAdmin),
                 onSettings = {
@@ -2149,6 +2153,7 @@ private fun TvProfileDropdown(
     onRequests: () -> Unit,
     showWatchParty: Boolean,
     onWatchParty: () -> Unit,
+    onLiveTv: (() -> Unit)?,
     showAdmin: Boolean,
     onAdmin: () -> Unit,
     onSettings: () -> Unit,
@@ -2203,6 +2208,13 @@ private fun TvProfileDropdown(
             )
         }
 
+        if (onLiveTv != null) {
+            ProfileDropdownRow(
+                label = stringResource(org.siloserver.silo.tv.R.string.live_tv),
+                icon = Icons.Filled.LiveTv,
+                onClick = onLiveTv,
+            )
+        }
         if (showAdmin) {
             ProfileDropdownRow(
                 label = "Admin",

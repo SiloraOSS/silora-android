@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,8 @@ import org.siloserver.silo.repository.ProfileRepository
 import org.siloserver.silo.repository.ProfileVerificationRecovery
 import org.siloserver.silo.tv.MainTvActivity
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
+import org.siloserver.silo.tv.ui.screens.livetv.LiveTvStore
+import org.siloserver.silo.tv.ui.screens.livetv.TvLiveScreen
 import org.siloserver.silo.tv.ui.shell.TvMainShell
 import org.siloserver.silo.tv.ui.screens.audiobook.TvAudiobookPlayerScreen
 import org.siloserver.silo.tv.ui.screens.auth.TvLoginScreen
@@ -1449,6 +1452,9 @@ fun TvAppNavigation(
                 onChangeAccount = {
                     navController.navigate(TvRoute.ChangeAccount().route) { launchSingleTop = true }
                 },
+                onOpenLiveTv = {
+                    navController.navigate(TvRoute.LiveTv.route) { launchSingleTop = true }
+                },
                 onOpenAdmin = {
                     navController.navigate(TvRoute.AdminConsole.route) { launchSingleTop = true }
                 },
@@ -2034,6 +2040,34 @@ fun TvAppNavigation(
             TvAudiobookPlayerScreen(
                 onExit = { navController.popBackStack() },
             )
+        }
+
+        if (org.siloserver.silo.tv.BuildConfig.DEBUG) {
+            composable(TvRoute.LiveTv.route) {
+                val account by serverRegistry.activeAccount.collectAsState()
+                val transitions: org.siloserver.silo.network.IdentityTransitionBarrier = koinInject()
+                val prefs: android.content.SharedPreferences = koinInject()
+                val generation by transitions.generation.collectAsState()
+                val active = account
+                androidx.compose.runtime.key(active?.localAccountId, active?.serverId, active?.profileId, active?.needsSignIn, generation) {
+                    var store by remember { mutableStateOf<LiveTvStore?>(null) }
+                    LaunchedEffect(Unit) {
+                        val signedIn = transitions.withCurrentGeneration(generation) {
+                            val identity = tokenManager.snapshotCurrentScope()
+                            val profile = identity?.profileId
+                            if (active != null && !active.needsSignIn && !profile.isNullOrBlank() &&
+                                identity.serverId == active.serverId && identity.accountId == active.localAccountId &&
+                                identity.credentialGenerationId == null && !tokenManager.getAccessToken().isNullOrBlank()
+                            ) {
+                                store = LiveTvStore(prefs, active.serverId, active.localAccountId, profile, transitions, generation)
+                                true
+                            } else false
+                        }
+                        if (signedIn == false) navController.popBackStack()
+                    }
+                    store?.let { TvLiveScreen(it) }
+                }
+            }
         }
 
         composable(TvRoute.AdminConsole.route) {

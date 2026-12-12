@@ -69,6 +69,8 @@ sealed class TvRoute(val route: String) {
     data object ProfileSelection : TvRoute("profiles")
 
     /** Fork: the admin console, for administrator accounts. */
+    data object LiveTv : TvRoute("live-tv")
+
     data object AdminConsole : TvRoute("admin")
 
     // --- Profile management (no drawer) ---
