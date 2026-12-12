@@ -451,6 +451,19 @@ when Back moves focus to it from a deep row, with readable labels.
 column and technical readout while retaining existing actions and episode
 navigation. `TvSpotlightPreview.kt` shares artwork and editorial styling.
 
+**Silora Video Club** (`video_club`) is selectable on both Android clients.
+`VideoClub.kt` supplies the shelf lips, section tabs, paper labels and case
+jacket. On TV, move between posters in Favorites and Library Browse. The
+focused cover lifts while its title and year stay on the shelf. Keep the lift
+in the draw pass in `VideoClubCoverLift.kt` so Down still targets the next
+row and Up returns to the shelf above. With reduced
+motion enabled only the label and focus ring should change. Open a movie,
+move between Play and the other actions, then check Back restores its poster.
+`TvDetailHero.kt` and phone `AdaptiveDetailHero` group movie art and credits
+with the existing synopsis and playback controls. Check the compact phone
+layout, single-tap opening and equal heights for loaded and placeholder grid
+cards when changing `TvMediaCard.kt` or phone `MediaCard.kt`.
+
 **Silora Amber** (`silora_amber`) uses the original layouts and control shapes
 on phone and TV. `AmberGlass.kt` draws the flat amber glass with two angular
 corner bevels and one tapered reflection. Keep the center clear behind text

@@ -1,5 +1,10 @@
 package org.siloserver.silo.tv.ui.screens.detail
 
+import org.siloserver.silo.common.ui.theme.isVideoClub
+import org.siloserver.silo.common.ui.theme.videoClubJacket
+import org.siloserver.silo.common.ui.theme.VideoClubInk
+import org.siloserver.silo.common.ui.theme.videoClubLabel
+
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,12 +63,13 @@ import org.siloserver.silo.tv.ui.components.TvHeroFactToken
 import org.siloserver.silo.tv.ui.components.bidiIsolated
 import org.siloserver.silo.tv.ui.components.hasRightToLeftScript
 
-internal data class TvSpotlightDetailArtwork(
+internal data class TvDetailPosterArtwork(
     val url: String?,
     val thumbhash: String?,
     val mediaType: String,
     val progress: Float?,
     val genres: List<String>,
+    val starring: String?,
 )
 
 /**
@@ -111,7 +117,7 @@ internal fun TvDetailHero(
      * Series page they take the synopsis's third line, so the hero keeps its height.
      */
     episodeTabs: (@Composable () -> Unit)? = null,
-    spotlightArtwork: TvSpotlightDetailArtwork? = null,
+    posterArtwork: TvDetailPosterArtwork? = null,
 ) {
     // tvOS 690pt on a 1080pt canvas. Android TV's 1920×1080 emulator reports
     // a 960×540dp layout canvas, so the same fraction produces 345dp.
@@ -126,7 +132,8 @@ internal fun TvDetailHero(
     }
     val heroHeight = screenHeight * HERO_HEIGHT_FRACTION + extraHeight - seriesLift
 
-    if (spotlightArtwork != null) {
+    if (posterArtwork != null) {
+        val club = isVideoClub
         BoxWithConstraints(modifier.fillMaxWidth().heightIn(min = heroHeight)) {
             val posterWidth = (maxWidth * 0.18f).coerceIn(105.dp, 158.dp)
             val factsWidth = (maxWidth * 0.22f).coerceIn(124.dp, 210.dp)
@@ -136,20 +143,37 @@ internal fun TvDetailHero(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    TvSpotlightArtwork(
-                        url = spotlightArtwork.url,
-                        thumbhash = spotlightArtwork.thumbhash,
-                        mediaType = spotlightArtwork.mediaType,
-                        progress = spotlightArtwork.progress,
-                        modifier = Modifier.width(posterWidth).height(posterWidth * 1.5f),
-                    )
+                Row(
+                    modifier = if (club) Modifier.fillMaxWidth().videoClubJacket() else Modifier,
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    Column(Modifier.width(posterWidth)) {
+                        TvSpotlightArtwork(
+                            url = posterArtwork.url,
+                            thumbhash = posterArtwork.thumbhash,
+                            mediaType = posterArtwork.mediaType,
+                            progress = posterArtwork.progress,
+                            modifier = Modifier.width(posterWidth).height(posterWidth * 1.5f),
+                        )
+                        if (club) {
+                            val shelfGenres = posterArtwork.genres.filter { it.isNotBlank() }.take(2)
+                            if (shelfGenres.isNotEmpty()) Text(
+                                shelfGenres.joinToString(" · "),
+                                modifier = Modifier.videoClubLabel(selected = true),
+                                color = VideoClubInk,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                     Box(Modifier.weight(1f)) {
                         EditorialColumn(
                             title = title,
                             seriesTitle = seriesTitle,
-                            logoUrl = logoUrl,
-                            sourceTokens = sourceTokens,
+                            logoUrl = logoUrl.takeUnless { club },
+                            // Movie source tokens are its type followed by its two shelf genres.
+                            sourceTokens = if (club) sourceTokens.take(1) else sourceTokens,
                             ratingChip = ratingChip,
                             overview = overview,
                             tagline = tagline,
@@ -163,9 +187,15 @@ internal fun TvDetailHero(
                             machineTranslated = machineTranslated && !compactSeries,
                             partOfLink = partOfLink,
                             episodeTabs = episodeTabs,
+                            playbackSummary = if (club) {
+                                {
+                                    posterArtwork.starring?.let { HeroCreditLine(it) }
+                                    playbackSummary?.invoke()
+                                }
+                            } else null,
                         )
                     }
-                    Column(
+                    if (!club) Column(
                         Modifier.width(factsWidth)
                             .padding(top = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -175,9 +205,9 @@ internal fun TvDetailHero(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        if (spotlightArtwork.genres.isNotEmpty()) {
+                        if (posterArtwork.genres.isNotEmpty()) {
                             Text(
-                                spotlightArtwork.genres.joinToString(" · "),
+                                posterArtwork.genres.joinToString(" · "),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 3,

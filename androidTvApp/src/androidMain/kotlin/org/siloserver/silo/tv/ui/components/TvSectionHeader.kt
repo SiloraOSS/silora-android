@@ -1,5 +1,8 @@
 package org.siloserver.silo.tv.ui.components
 
+import org.siloserver.silo.common.ui.theme.isVideoClub
+import org.siloserver.silo.common.ui.theme.videoClubSectionTab
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +58,10 @@ fun TvSectionHeader(
                     color = Color.White.copy(alpha = 0.7f),
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = if (isVideoClub) Modifier.videoClubSectionTab() else Modifier,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (icon != null) {
                     Icon(
                         imageVector = icon,

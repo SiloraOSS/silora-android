@@ -1,5 +1,11 @@
 package org.siloserver.silo.android.ui.screens.detail
 
+import org.siloserver.silo.common.i18n.stringResourceWithNames
+
+import org.siloserver.silo.common.ui.theme.isVideoClub
+import org.siloserver.silo.common.ui.theme.videoClubJacket
+import org.siloserver.silo.common.ui.theme.VideoClubPaper
+
 import org.siloserver.silo.common.i18n.LocaleFormat
 import org.siloserver.silo.common.i18n.displayUppercase
 import org.siloserver.silo.common.i18n.localizedResources
@@ -217,7 +223,62 @@ fun AdaptiveDetailHero(
     actions: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        if (maxWidth >= ExpandedDetailBreakpoint) {
+        if (isVideoClub && detail.type == "movie") {
+            val wide = maxWidth >= ExpandedDetailBreakpoint
+            val posterWidth = (maxWidth * 0.27f).coerceIn(80.dp, 190.dp)
+            val metadata = (factsLine + sourceTokens).distinct()
+            val summary: @Composable () -> Unit = {
+                if (!overviewText.isNullOrBlank()) OverviewBlock(overviewText)
+                directorText?.let {
+                    DetailCreditBlock(text = it, isLoading = isCreditLoading, reserveSpace = false, expanded = wide)
+                }
+                val cast = remember(detail.cast) {
+                    detail.cast.sortedBy { it.order }.map { it.name.trim() }.filter { it.isNotEmpty() }.distinct().take(3)
+                }
+                if (cast.isNotEmpty()) {
+                    Text(
+                        stringResourceWithNames(CommonR.string.detail_starring, cast.joinToString(", ")),
+                        color = VideoClubPaper,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+                translation?.invoke()
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = if (wide) 32.dp else 16.dp)
+                    .padding(top = 88.dp).videoClubJacket(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    ThumbhashImage(
+                        url = portraitArtwork.url,
+                        thumbhash = portraitArtwork.thumbhash,
+                        contentDescription = null,
+                        defaultArtwork = DefaultArtworkKind.forItemType(detail.type),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.width(posterWidth).aspectRatio(2f / 3f).clip(RoundedCornerShape(3.dp)),
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            displayTitle,
+                            color = VideoClubPaper,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (wide) 32.sp else 23.sp,
+                            lineHeight = if (wide) 36.sp else 27.sp,
+                        )
+                        belowTitle?.invoke()
+                        val facts = (listOfNotNull(detail.contentRating) + metadata).joinToString(" · ")
+                        if (facts.isNotBlank()) Text(facts, color = VideoClubPaper, fontSize = 14.sp, lineHeight = 18.sp)
+                        if (wide) summary()
+                    }
+                }
+                DetailRatingsRow(ratings = ExternalRatings.forPhone(detail.titleRatings()))
+                if (!wide) summary()
+                actions()
+                if (wide) expandedBelowOverview?.invoke() else belowOverview?.invoke()
+            }
+        } else if (maxWidth >= ExpandedDetailBreakpoint) {
             val horizontalPadding = expandedDetailHorizontalPadding(maxWidth)
             // The expanded header keeps Play + the bottom action row inside
             // the portrait's vertical boundary. A 200pt minimum gives that

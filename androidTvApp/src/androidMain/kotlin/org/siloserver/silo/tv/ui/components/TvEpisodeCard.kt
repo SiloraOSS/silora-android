@@ -1,5 +1,12 @@
 package org.siloserver.silo.tv.ui.components
 
+import org.siloserver.silo.common.ui.theme.isVideoClub
+import org.siloserver.silo.common.ui.theme.VideoClubInk
+import org.siloserver.silo.common.ui.theme.VideoClubShelfLip
+import org.siloserver.silo.common.ui.theme.videoClubLabel
+
+import org.siloserver.silo.tv.ui.theme.CardOutline
+
 import org.siloserver.silo.common.ui.components.SpoilerImage
 import org.siloserver.silo.common.ui.components.DefaultArtworkKind
 import org.siloserver.silo.common.ui.components.ThumbhashImage
@@ -96,8 +103,9 @@ fun TvEpisodeCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
-    val cardShape = TvEpisodeCardShape
-    val cardFocus = siloCardDefaults(shape = cardShape)
+    val club = isVideoClub
+    val cardShape = if (club) RoundedCornerShape(3.dp) else TvEpisodeCardShape
+    val cardFocus = siloCardDefaults(shape = cardShape, focusedScale = if (club) 1f else CardOutline.FocusedScale)
 
     var menuExpanded by remember(contentKey) { mutableStateOf(false) }
 
@@ -121,7 +129,7 @@ fun TvEpisodeCard(
             scale = cardFocus.scale,
             border = cardFocus.border,
             glow = cardFocus.glow,
-            modifier = cardModifier
+            modifier = cardModifier.videoClubCoverLift(club, isFocused)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f),
@@ -172,10 +180,9 @@ fun TvEpisodeCard(
             }
         }
 
+        if (club) VideoClubShelfLip()
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 7.dp),
+            modifier = if (club) Modifier.videoClubLabel(isFocused) else Modifier.fillMaxWidth().padding(top = 7.dp),
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -185,7 +192,7 @@ fun TvEpisodeCard(
                     fontSize = 15.5.sp,
                     lineHeight = 18.5.sp,
                 ),
-                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.78f),
+                color = if (club && isFocused) VideoClubInk else if (isFocused) Color.White else Color.White.copy(alpha = 0.78f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
@@ -205,7 +212,7 @@ fun TvEpisodeCard(
                         fontSize = 14.sp,
                         lineHeight = 18.sp,
                     ),
-                    color = Color.White.copy(alpha = 0.75f),
+                    color = if (club && isFocused) VideoClubInk else Color.White.copy(alpha = 0.75f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Start,

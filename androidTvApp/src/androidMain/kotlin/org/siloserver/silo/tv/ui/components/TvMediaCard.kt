@@ -1,5 +1,12 @@
 package org.siloserver.silo.tv.ui.components
 
+import org.siloserver.silo.common.ui.theme.isVideoClub
+import org.siloserver.silo.common.ui.theme.VideoClubInk
+import org.siloserver.silo.common.ui.theme.VideoClubShelfLip
+import org.siloserver.silo.common.ui.theme.videoClubLabel
+
+import org.siloserver.silo.tv.ui.theme.CardOutline
+
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -124,8 +131,9 @@ fun TvMediaCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
 
-    val cardShape = TvMediaCardShape
-    val cardFocus = siloCardDefaults(shape = cardShape, outlined = highlighted)
+    val club = isVideoClub
+    val cardShape = if (club) RoundedCornerShape(3.dp) else TvMediaCardShape
+    val cardFocus = siloCardDefaults(shape = cardShape, focusedScale = if (club) 1f else CardOutline.FocusedScale, outlined = highlighted)
 
     var menuExpanded by remember(contentKey) { mutableStateOf(false) }
 
@@ -145,7 +153,7 @@ fun TvMediaCard(
             isInWatchlist = userState?.inWatchlist == true,
         )
 
-        Box {
+        Box(Modifier.videoClubCoverLift(club, isFocused)) {
             if (sleeves != null) {
                 // The card scales inside its own layer, out of reach of anything
                 // passed in, so the sleeves sit on a layer behind it that scales
@@ -272,39 +280,40 @@ fun TvMediaCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(11.dp))
-
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontSize = 15.5.sp,
-                lineHeight = 18.5.sp,
-            ),
-            color = if (isFocused) {
-                Color.White
-            } else {
-                Color.White.copy(alpha = 0.78f)
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Start,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        val metadata = caption ?: year?.takeIf { it > 0 }?.let { LocaleFormat.integer(it, currentNumberLocale()) }
-        if (metadata != null) {
+        if (club) VideoClubShelfLip() else Spacer(modifier = Modifier.height(11.dp))
+        Column(if (club) Modifier.videoClubLabel(isFocused) else Modifier) {
             Text(
-                text = metadata,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 15.5.sp,
+                    lineHeight = 18.5.sp,
                 ),
-                color = Color.White.copy(alpha = 0.70f),
-                maxLines = if (caption != null) captionMaxLines else Int.MAX_VALUE,
+                color = if (club && isFocused) VideoClubInk else if (isFocused) {
+                    Color.White
+                } else {
+                    Color.White.copy(alpha = 0.78f)
+                },
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            val metadata = caption ?: year?.takeIf { it > 0 }?.let { LocaleFormat.integer(it, currentNumberLocale()) }
+            if (metadata != null) {
+                Text(
+                    text = metadata,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                    ),
+                    color = if (club && isFocused) VideoClubInk else Color.White.copy(alpha = 0.70f),
+                    maxLines = if (caption != null) captionMaxLines else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
     }

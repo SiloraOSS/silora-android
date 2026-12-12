@@ -1,5 +1,10 @@
 package org.siloserver.silo.android.ui.components
 
+import org.siloserver.silo.common.ui.theme.isVideoClub
+import org.siloserver.silo.common.ui.theme.videoClubLabel
+import org.siloserver.silo.common.ui.theme.VideoClubShelfLip
+import org.siloserver.silo.common.ui.theme.VideoClubInk
+
 import org.siloserver.silo.common.i18n.displayUppercase
 import org.siloserver.silo.common.ui.components.SpoilerImage
 import org.siloserver.silo.common.ui.components.DefaultArtworkKind
@@ -180,7 +185,7 @@ fun MediaCard(
                 },
                 onLongClick = if (actions.isEmpty) null else { { menuExpanded = true } },
             ),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isVideoClub) 0.dp else 4.dp),
     ) {
         Box(
             modifier = Modifier
@@ -273,16 +278,19 @@ fun MediaCard(
         }
 
         val caption = subtitle ?: year?.takeIf { it > 0 }?.let { LocaleFormat.integer(it, currentNumberLocale()) }
-        if (reserveTextLines) {
-            // Always as tall as two title lines and a caption, so rows keep one
-            // height; a short title keeps its caption under it and the spare
-            // room goes below.
-            Box {
-                MediaCardTextLinesTemplate()
-                MediaCardTitleAndCaption(title, caption, captionMaxLines = 1)
+        if (isVideoClub) VideoClubShelfLip()
+        Box(if (isVideoClub) Modifier.videoClubLabel(selected = true) else Modifier) {
+            if (reserveTextLines) {
+                // Always as tall as two title lines and a caption, so rows keep one
+                // height; a short title keeps its caption under it and the spare
+                // room goes below.
+                Box {
+                    MediaCardTextLinesTemplate()
+                    MediaCardTitleAndCaption(title, caption, captionMaxLines = 1)
+                }
+            } else {
+                MediaCardTitleAndCaption(title, caption, captionMaxLines = if (subtitle != null) subtitleMaxLines else Int.MAX_VALUE)
             }
-        } else {
-            MediaCardTitleAndCaption(title, caption, captionMaxLines = if (subtitle != null) subtitleMaxLines else Int.MAX_VALUE)
         }
 
         MediaCardContextMenu(
@@ -303,7 +311,7 @@ private fun MediaCardTitleAndCaption(title: String, caption: String?, captionMax
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = if (isVideoClub) VideoClubInk else MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
@@ -313,7 +321,7 @@ private fun MediaCardTitleAndCaption(title: String, caption: String?, captionMax
             Text(
                 text = caption,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isVideoClub) VideoClubInk else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = captionMaxLines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
@@ -348,7 +356,7 @@ fun MediaCardPlaceholder(
 ) {
     Column(
         modifier = modifier.width(width),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isVideoClub) 0.dp else 4.dp),
     ) {
         Box(
             modifier = Modifier
@@ -357,6 +365,9 @@ fun MediaCardPlaceholder(
                 .clip(MaterialTheme.shapes.small)
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
         )
-        MediaCardTextLinesTemplate()
+        if (isVideoClub) VideoClubShelfLip()
+        Box(if (isVideoClub) Modifier.videoClubLabel(selected = false) else Modifier) {
+            MediaCardTextLinesTemplate()
+        }
     }
 }

@@ -1,5 +1,8 @@
 package org.siloserver.silo.android.ui.components
 
+import org.siloserver.silo.common.ui.theme.isVideoClub
+import org.siloserver.silo.common.ui.theme.videoClubSectionTab
+
 import org.siloserver.silo.viewmodel.DetailSeeds
 import org.siloserver.silo.common.R as CommonR
 import androidx.compose.ui.res.stringResource
@@ -371,13 +374,13 @@ internal fun MediaRowHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            modifier = if (onExploreAllClick != null) {
+            modifier = (if (onExploreAllClick != null) {
                 Modifier
                     .clip(MaterialTheme.shapes.small)
                     .clickable(onClickLabel = stringResource(CommonR.string.rows_exploreAll), role = Role.Button, onClick = onExploreAllClick)
             } else {
                 Modifier
-            },
+            }).then(if (isVideoClub) Modifier.videoClubSectionTab() else Modifier),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

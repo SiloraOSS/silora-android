@@ -1,5 +1,10 @@
 package org.siloserver.silo.android.ui.components
 
+import org.siloserver.silo.common.ui.theme.isVideoClub
+import org.siloserver.silo.common.ui.theme.VideoClubShelfLip
+import org.siloserver.silo.common.ui.theme.videoClubLabel
+import org.siloserver.silo.common.ui.theme.VideoClubInk
+
 import org.siloserver.silo.common.R as CommonR
 import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.common.i18n.LocaleFormat
@@ -194,14 +199,16 @@ fun BackdropCard(
         // movie cards as few as one. In a mixed row (Continue Watching) the
         // LazyRow's height would otherwise change with whichever items are
         // visible, bouncing every row below it during horizontal scrolls.
-        Column(modifier = Modifier.height(backdropInfoBlockHeight())) {
+        if (isVideoClub) VideoClubShelfLip()
+        Column(modifier = (if (isVideoClub) Modifier.videoClubLabel(selected = true) else Modifier)
+            .height(backdropInfoBlockHeight())) {
             if (seriesTitle != null) {
                 // Episode card: show series title, then episode tag + episode title
                 Text(
                     text = seriesTitle,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (isVideoClub) VideoClubInk else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
@@ -209,7 +216,7 @@ fun BackdropCard(
                 Text(
                     text = episodeCaption(seasonNumber, episodeNumber, title, episodeLabels, airDate).orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isVideoClub) VideoClubInk else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
@@ -219,7 +226,7 @@ fun BackdropCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (isVideoClub) VideoClubInk else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
@@ -231,7 +238,7 @@ fun BackdropCard(
                 Text(
                     text = stringResource(CommonR.string.shell_card_minutesLeft, remainingMinutes),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isVideoClub) VideoClubInk else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

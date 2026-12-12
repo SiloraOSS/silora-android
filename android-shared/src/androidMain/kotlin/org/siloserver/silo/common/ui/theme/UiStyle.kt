@@ -208,6 +208,24 @@ private val SiloraAmberPalette = UiStylePalette(
     watchProgressFill = Color(0xFFD8A166),
 )
 
+private val VideoClubPalette = UiStylePalette(
+    background = Color(0xFF0D1928),
+    chrome = Color(0xFF122235),
+    surface = Color(0xFF192D44),
+    raised = Color(0xFF263C53),
+    border = Color(0xFF4E6277),
+    text = VideoClubPaper,
+    mutedText = Color(0xFFCAD0D1),
+    accent = Color(0xFFE39B82),
+    onAccent = VideoClubInk,
+    focusedSurface = Color(0xFF344B62),
+    focusOutline = VideoClubPaper,
+    link = Color(0xFFF0B29B),
+    backdropHighlight = Color(0xFF40566E),
+    hasFocusGlow = false,
+    watchProgressFill = Color(0xFFD78D74),
+)
+
 private val CinemaIvory = Color(0xFFFFE8BC)
 private val MidnightCinemaPalette = UiStylePalette(
     background = Color(0xFF0A0908),
@@ -290,6 +308,7 @@ private val UiStyle.themedSiloraWordmark: Int?
         UiStyle.Pokemon -> R.drawable.ui_style_pokemon_wordmark
         UiStyle.Seahawks -> R.drawable.ui_style_seahawks_wordmark
         UiStyle.SiloraAmber -> R.drawable.ui_style_silora_amber_wordmark
+        UiStyle.VideoClub -> R.drawable.ui_style_video_club_wordmark
         UiStyle.MidnightCinema -> R.drawable.ui_style_midnight_cinema_wordmark
         UiStyle.Aurora -> R.drawable.ui_style_aurora_wordmark
         UiStyle.Blueprint -> R.drawable.ui_style_blueprint_wordmark
@@ -317,6 +336,7 @@ val UiStyle.palette: UiStylePalette?
         UiStyle.Pokemon -> PokemonPalette
         UiStyle.Seahawks -> SeahawksPalette
         UiStyle.SiloraAmber -> SiloraAmberPalette
+        UiStyle.VideoClub -> VideoClubPalette
         UiStyle.MidnightCinema -> MidnightCinemaPalette
         UiStyle.Aurora -> AuroraPalette
         UiStyle.Blueprint -> BlueprintPalette
@@ -338,6 +358,7 @@ val UiStyle.labelRes: Int
         UiStyle.Pokemon -> R.string.silora_ui_style_pokemon
         UiStyle.Seahawks -> R.string.silora_ui_style_seahawks
         UiStyle.SiloraAmber -> R.string.silora_ui_style_silora_amber
+        UiStyle.VideoClub -> R.string.silora_ui_style_video_club
         UiStyle.MidnightCinema -> R.string.silora_ui_style_midnight_cinema
         UiStyle.Aurora -> R.string.silora_ui_style_aurora
         UiStyle.Blueprint -> R.string.silora_ui_style_blueprint
