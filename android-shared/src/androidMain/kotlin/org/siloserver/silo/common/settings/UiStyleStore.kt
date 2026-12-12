@@ -16,6 +16,7 @@ enum class UiStyle(val id: String, val tvOnly: Boolean = false) {
     // Preserve the saved selections for the previously named Pokémon variants.
     SiloraRed("pokemon"),
     Pokemon("pokemon_yellow"),
+    Seahawks("seahawks"),
     MidnightCinema("midnight_cinema"),
     Aurora("aurora"),
     Blueprint("blueprint"),

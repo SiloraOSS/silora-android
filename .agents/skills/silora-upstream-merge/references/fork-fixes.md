@@ -465,7 +465,10 @@ steel. Joker uses plum surfaces, crimson accents, and a muted green focus outlin
 `BatmanBackdrop.kt` adds the Comic halftone, Dark Knight searchlight, and Joker
 lighting to Home and Settings. Silora Red pairs warm charcoal with red focus
 fills and outlines. Pokémon uses warm gold gradients, yellow focus fills with
-dark labels and thumbnail progress, and red focus outlines. Midnight Cinema uses
+dark labels and thumbnail progress, and red focus outlines. Seahawks uses the
+original phone and TV layouts, College Navy surfaces, Action Green accents,
+and Wolf Grey focus outlines. Use muted green (`#88B66A`) for thumbnail
+progress and show the saved avatar on the profile button. Midnight Cinema uses
 warm charcoal control fills and an ivory focus outline. Preserve its upper-right
 oval projector glow
 and fade into near-black on phone and TV Home and Settings in
@@ -483,8 +486,9 @@ the saved profile avatar. Keep the Aurora and Blueprint backdrops in
 `UiStyleBackdrop.kt`.
 
 The signed-in phone and TV headers use themed Silora prism and lettering colors
-for Silora Purple, both Batman presets, Joker, Silora Red, Pokémon, Midnight
-Cinema (ivory), Aurora (mint), and Blueprint (pale blue).
+for Silora Purple, both Batman presets, Joker, Silora Red, Pokémon, Seahawks
+(green prism with silver lettering), Midnight Cinema (ivory), Aurora (mint),
+and Blueprint (pale blue).
 `scripts/generate-silora-branding.py` generates the themed vectors from
 `branding/silora-mark.svg` and `branding/silora-wordmark.svg`. Comic uses the
 bat emblem for the top-right profile button, and Pokémon uses a Poké Ball.
