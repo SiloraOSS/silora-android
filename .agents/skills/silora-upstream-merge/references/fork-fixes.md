@@ -439,19 +439,20 @@ show that wordmark in the signed-in header and style settings. Keep each
 mark's native aspect ratio. Silo Blue uses layered navy, steel-blue fills and a
 cool focus outline. Sigma uses graphite, forest-green fills and a sage focus
 outline, with the glossy SigmaStreams wordmark and sign-in backdrop. Silora
-Purple uses the Silora wordmark in the header and style settings. Its plum
-surfaces and lavender focus outline come from `branding/silora-mark.svg`.
-Batman · Comic uses ink-blue surfaces and gold highlights. Batman · Dark Knight
-uses charcoal and frosted steel. `BatmanBackdrop.kt` adds the Comic halftone
-and Dark Knight searchlight to Home and Settings. Silora Red pairs warm
-charcoal with red focus fills and outlines. It uses a red Silora wordmark
-generated from the canonical brand artwork and shows the saved profile avatar.
-Pokémon uses warm gold gradients, yellow focus fills with dark labels,
-and red outlines and progress indicators. Comic uses the bat emblem for the
-top-right profile button, and Pokémon uses a Poké Ball. Preserve the button's
-click and focus behavior
-and the saved avatar inside the menu and profile picker. See
-`TopBarActions.kt` and `TvTopMenuBar.kt`.
+Purple uses plum surfaces and lavender highlights. Batman · Comic uses ink-blue
+surfaces and gold highlights. Batman · Dark Knight uses charcoal and frosted
+steel.
+`BatmanBackdrop.kt` adds the Comic halftone and Dark Knight searchlight to Home and Settings. Silora Red pairs warm charcoal with red focus
+fills and outlines. Pokémon uses warm gold gradients, yellow focus fills with
+dark labels, and red outlines and progress indicators.
+
+The signed-in phone and TV headers use themed Silora prism and lettering colors
+for Silora Purple, both Batman presets, Silora Red, and Pokémon.
+`scripts/generate-silora-branding.py` generates the themed vectors from
+`branding/silora-mark.svg` and `branding/silora-wordmark.svg`. Comic uses the
+bat emblem for the top-right profile button, and Pokémon uses a Poké Ball.
+Preserve the button's click and focus behavior and the saved avatar inside the
+menu and profile picker. See `TopBarActions.kt` and `TvTopMenuBar.kt`.
 `UiStyle.kt` supplies the palettes, and `UiStyleSettingsBackdrop.kt` draws the
 curved wash for the other tinted styles. Keep the Settings row colors and menu
 outlines readable. Preserve the tinted artwork wash in `TvRootHeroBackdrop.kt`

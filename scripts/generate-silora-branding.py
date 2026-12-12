@@ -16,15 +16,18 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 BACKGROUND = "#25252D"
 SPLASH_DURATION = "1.6"
-RED_MARK_COLORS = {
-    "#5736B4": "#A12D21",
-    "#B59AF4": "#FF6D4F",
-    "#6856A3": "#D64430",
-    "#6544C6": "#E45B43",
+PRISM_FACETS = ("#5736B4", "#B59AF4", "#6856A3", "#6544C6")
+THEMED_WORDMARK_COLORS = {
+    # Prism gradient start/end, side facet, and front facet, followed by lettering.
+    "silora_purple": (PRISM_FACETS, "#D8C3FF"),
+    "batman_comic": (("#8B602D", "#F1CF8C", "#AD8044", "#DAB06A"), "#F1CF8C"),
+    "batman_dark_knight": (("#54636D", "#C6D4DA", "#73828B", "#A8BAC2"), "#CCD9DF"),
+    "silora_red": (("#A12D21", "#FF6D4F", "#D64430", "#E45B43"), "#FFB4A4"),
+    "pokemon": (("#C63A2B", "#FFE283", "#C78E2D", "#F2CA4D"), "#FFE283"),
 }
 
 
-def generate_wordmark_vector(destination, mark_colors):
+def generate_wordmark_vector(destination, mark_colors, text_color=None):
     """Render an Android wordmark vector from the canonical Silora artwork."""
     svg = "{http://www.w3.org/2000/svg}"
     android = "http://schemas.android.com/apk/res/android"
@@ -72,7 +75,7 @@ def generate_wordmark_vector(destination, mark_colors):
     lettering = ET.parse(ROOT / "branding/silora-wordmark.svg").getroot().find(f"{svg}g")
     for source in lettering.findall(f"{svg}path"):
         element(translated_group(vector, source), "path",
-                fillColor=lettering.attrib["fill"], pathData=source.attrib["d"])
+                fillColor=text_color or lettering.attrib["fill"], pathData=source.attrib["d"])
     ET.indent(vector, space="    ")
     destination.write_text('<?xml version="1.0" encoding="utf-8"?>\n'
                            '<!-- Silora artwork from branding/silora-{mark,wordmark}.svg.\n'
@@ -82,10 +85,13 @@ def generate_wordmark_vector(destination, mark_colors):
 
 def generate_wordmark_vectors():
     generate_wordmark_vector(ROOT / "androidTvApp/src/androidMain/res/drawable/silo_wordmark.xml", {})
-    generate_wordmark_vector(
-        ROOT / "android-shared/src/androidMain/res/drawable/ui_style_silora_red_wordmark.xml",
-        RED_MARK_COLORS,
-    )
+    drawables = ROOT / "android-shared/src/androidMain/res/drawable"
+    for style, (facets, lettering) in THEMED_WORDMARK_COLORS.items():
+        generate_wordmark_vector(
+            drawables / f"ui_style_{style}_wordmark.xml",
+            dict(zip(PRISM_FACETS, facets, strict=True)),
+            lettering,
+        )
 
 
 def render(name, width, height):

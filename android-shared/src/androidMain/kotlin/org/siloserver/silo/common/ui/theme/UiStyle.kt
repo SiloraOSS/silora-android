@@ -156,6 +156,17 @@ val UiStyle.usesSiloArtwork: Boolean
     get() = this == UiStyle.Silo || this == UiStyle.SiloBlue
 
 @get:DrawableRes
+private val UiStyle.themedSiloraWordmark: Int?
+    get() = when (this) {
+        UiStyle.SiloraPurple -> R.drawable.ui_style_silora_purple_wordmark
+        UiStyle.BatmanComic -> R.drawable.ui_style_batman_comic_wordmark
+        UiStyle.BatmanDarkKnight -> R.drawable.ui_style_batman_dark_knight_wordmark
+        UiStyle.SiloraRed -> R.drawable.ui_style_silora_red_wordmark
+        UiStyle.Pokemon -> R.drawable.ui_style_pokemon_wordmark
+        else -> null
+    }
+
+@get:DrawableRes
 val UiStyle.profileButtonArtwork: Int?
     get() = when (this) {
         UiStyle.BatmanComic -> R.drawable.ui_style_batman_emblem
@@ -192,17 +203,14 @@ val UiStyle.labelRes: Int
 @Composable
 fun UiStyleArtwork(
     style: UiStyle,
-    @DrawableRes siloraWordmark: Int,
     modifier: Modifier = Modifier,
 ) {
     val (artwork, description) = when (style) {
-        UiStyle.Default -> return
         UiStyle.Silo, UiStyle.SiloBlue -> R.drawable.ui_style_silo_reference to R.string.silora_ui_style_silo_artwork
         UiStyle.Sigma -> R.drawable.ui_style_sigma_wordmark to R.string.silora_ui_style_sigma_brand
-        UiStyle.SiloraPurple, UiStyle.BatmanDarkKnight -> siloraWordmark to R.string.silora_app_name
         UiStyle.BatmanComic -> R.drawable.ui_style_batman_emblem to R.string.silora_ui_style_batman_emblem
-        UiStyle.SiloraRed -> R.drawable.ui_style_silora_red_wordmark to R.string.silora_app_name
         UiStyle.Pokemon -> R.drawable.ui_style_poke_ball to R.string.silora_ui_style_poke_ball
+        else -> (style.themedSiloraWordmark ?: return) to R.string.silora_app_name
     }
     Image(painterResource(artwork), stringResource(description), modifier, contentScale = ContentScale.Fit)
 }
@@ -211,17 +219,18 @@ fun UiStyleArtwork(
 fun UiWordmark(
     @DrawableRes siloraWordmark: Int,
     modifier: Modifier = Modifier,
-    showSiloStyleReference: Boolean = false,
+    useHeaderArtwork: Boolean = false,
 ) {
     val style = LocalUiStyle.current
-    if (style == UiStyle.Sigma || style == UiStyle.SiloraRed || (showSiloStyleReference && style.usesSiloArtwork)) {
-        UiStyleArtwork(style, siloraWordmark, modifier)
-    } else {
-        Image(
-            painter = painterResource(siloraWordmark),
-            contentDescription = stringResource(R.string.silora_app_name),
-            modifier = modifier,
-            contentScale = ContentScale.Fit,
-        )
+    if (style == UiStyle.Sigma || (useHeaderArtwork && style.usesSiloArtwork)) {
+        UiStyleArtwork(style, modifier)
+        return
     }
+    val artwork = if (useHeaderArtwork || style == UiStyle.SiloraRed) style.themedSiloraWordmark else null
+    Image(
+        painter = painterResource(artwork ?: siloraWordmark),
+        contentDescription = stringResource(R.string.silora_app_name),
+        modifier = modifier,
+        contentScale = ContentScale.Fit,
+    )
 }

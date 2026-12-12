@@ -696,7 +696,7 @@ private fun TvSiloWordmark() {
     val aspect = if (LocalUiStyle.current.usesSiloArtwork) 764f / 400f else 3f
     UiWordmark(
         siloraWordmark = R.drawable.silo_wordmark,
-        showSiloStyleReference = true,
+        useHeaderArtwork = true,
         modifier = Modifier
             .height(TvSiloWordmarkHeight)
             .width(TvSiloWordmarkHeight * aspect),

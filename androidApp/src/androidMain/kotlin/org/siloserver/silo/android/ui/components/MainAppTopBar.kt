@@ -109,7 +109,7 @@ fun SiloWordmark(
     val height = width / 3f
     UiWordmark(
         siloraWordmark = R.drawable.silo_wordmark,
-        showSiloStyleReference = true,
+        useHeaderArtwork = true,
         modifier = modifier
             .width(height * aspect)
             .height(height),

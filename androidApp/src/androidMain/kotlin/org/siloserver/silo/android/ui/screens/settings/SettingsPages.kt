@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
-import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.components.SiloConfirmDialog
 import org.siloserver.silo.android.ui.components.SiloTopBar
 import org.siloserver.silo.android.ui.screens.downloads.DownloadsViewModel
@@ -133,7 +132,6 @@ fun SettingsInterfaceScreen(viewModel: SettingsViewModel, onBackClick: () -> Uni
                 )
                 UiStyleArtwork(
                     style = style,
-                    siloraWordmark = R.drawable.silo_wordmark,
                     modifier = Modifier.padding(horizontal = 16.dp).width(144.dp).height(48.dp),
                 )
             }
