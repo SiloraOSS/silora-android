@@ -472,7 +472,9 @@ Preserve the button's click and focus behavior and the saved avatar inside the
 menu and profile picker. See `TopBarActions.kt` and `TvTopMenuBar.kt`.
 `UiStyle.kt` supplies the palettes, and `UiStyleSettingsBackdrop.kt` draws the
 curved wash for the other tinted styles. Keep the Settings row colors and menu
-outlines readable. Preserve the tinted artwork wash in `TvRootHeroBackdrop.kt`. Preserve the crisp
+outlines readable. In `TvRootHeroBackdrop.kt`, check the tinted artwork wash
+and navigation fade over bright hero art. The fade ends 32 dp below the bar,
+with opacity 0.72 at the top and 0.67 at the 54% stop. Preserve the crisp
 outline and soft halo in `FocusModifier.kt`. Keep the default
 card scale and reduced-motion behavior. The phone uses the tinted backdrop
 and selected-control treatment in Home and Settings. `WatchProgressBar.kt`

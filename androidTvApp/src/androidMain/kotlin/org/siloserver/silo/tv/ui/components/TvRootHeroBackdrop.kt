@@ -217,7 +217,7 @@ fun TvRootHeroBackdrop(
         }
 
         if (palette != null && (content?.heroBackdropUrl != null || hasDisplayedArtwork)) {
-            // Keep resting navigation labels readable even over a white hero.
+            // The original fade geometry with 10 percentage points less opacity.
             Box(
                 Modifier
                     .align(Alignment.TopCenter)
@@ -225,8 +225,8 @@ fun TvRootHeroBackdrop(
                     .height(TvSkyline.barTopInset + TvSkyline.barHeight + 32.dp)
                     .drawWithCache {
                         val scrim = Brush.verticalGradient(
-                            0f to background.copy(alpha = 0.82f),
-                            0.54f to background.copy(alpha = 0.77f),
+                            0f to background.copy(alpha = 0.72f),
+                            0.54f to background.copy(alpha = 0.67f),
                             1f to background.copy(alpha = 0f),
                         )
                         onDrawBehind { drawRect(scrim) }
