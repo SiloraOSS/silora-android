@@ -1,33 +1,34 @@
 package org.siloserver.silo.tv.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.BorderStroke
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.amberGlassControl
-import org.siloserver.silo.tv.ui.theme.SiloBlue
-import org.siloserver.silo.tv.ui.theme.DarkOnPrimary
+import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.ui.theme.FocusedContainer
 import org.siloserver.silo.tv.ui.theme.FocusedContent
 
-/**
- * Focusable filter chip. Resting state stays quiet, selection reads as a white
- * capsule, and focus keeps that same inversion so chip rails feel closer to
- * tvOS than branded Android TV chrome.
- */
+/** The fill marks the active filter. The outline follows D-pad focus. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvFilterChip(
@@ -39,18 +40,30 @@ fun TvFilterChip(
     textStyle: TextStyle = MaterialTheme.typography.labelLarge,
 ) {
     val shape = RoundedCornerShape(100.dp)
+    val palette = LocalUiStyle.current.palette
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val fill = if (selected) FocusedContainer else Color.Transparent
+    val label = if (selected) FocusedContent else Color.White.copy(alpha = 0.82f)
+    val focusRing = Border(
+        border = BorderStroke(2.dp, palette?.focusOutline ?: Color.White),
+        shape = shape,
+        // Keep the entire stroke visible at either end of a scrolling row.
+        inset = (-1).dp,
+    )
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) SiloBlue else Color.Transparent,
-            contentColor = if (selected) DarkOnPrimary else Color.White.copy(alpha = 0.82f),
-            focusedContainerColor = FocusedContainer,
-            focusedContentColor = FocusedContent,
-            pressedContainerColor = FocusedContainer,
-            pressedContentColor = FocusedContent,
+            containerColor = fill,
+            contentColor = label,
+            focusedContainerColor = fill,
+            focusedContentColor = label,
+            pressedContainerColor = fill,
+            pressedContentColor = label,
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
         border = ClickableSurfaceDefaults.border(
             border = Border(
                 border = BorderStroke(
@@ -59,16 +72,19 @@ fun TvFilterChip(
                 ),
                 shape = shape,
             ),
-            focusedBorder = Border(
-                border = BorderStroke(0.dp, Color.Transparent),
-                shape = shape,
-            ),
+            focusedBorder = focusRing,
+            pressedBorder = focusRing,
         ),
         modifier = modifier,
     ) {
         Box(
             modifier = Modifier
                 .amberGlassControl(shape)
+                .then(
+                    if (palette == null && selected && isFocused) {
+                        Modifier.border(3.5.dp, Color.Black, shape)
+                    } else Modifier
+                )
                 .padding(contentPadding),
             contentAlignment = Alignment.Center,
         ) {

@@ -533,6 +533,13 @@ focus routing. Keep Blueprint's TV focus halo off. These presets use
 the saved profile avatar. Keep the Aurora and Blueprint backdrops in
 `UiStyleBackdrop.kt`.
 
+In `TvChip.kt`, keep the active filter filled when D-pad focus moves. Use the
+palette's focus outline for the remote target. On TV Search, move from All to
+Movies, press OK, then move back to All. The fill should move only on OK.
+Check Sigma's green fill and sage ring, and the dark edge between the pale
+selected fill and white ring in Default and Silo. Library genre and Favorites
+filters share this component.
+
 The signed-in phone and TV headers use themed Silora prism and lettering colors
 for Silora Purple, both Batman presets, Joker, Silora Red, Silora Amber, Pokémon, Seahawks
 (green prism with silver lettering), Midnight Cinema (ivory), Aurora (mint),
