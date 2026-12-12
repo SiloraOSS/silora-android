@@ -50,6 +50,7 @@ import androidx.tv.material3.Glow
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.common.ui.theme.UiStylePalette
 import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 import org.siloserver.silo.common.R as CommonR
@@ -605,6 +606,7 @@ internal fun TvDialogActionRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .amberGlassControl(shape, visible = enabled)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             contentAlignment = Alignment.Center,
         ) {

@@ -27,6 +27,8 @@ internal val GrainBrush by lazy {
 /** Apply after the panel fill, inside its clip and below its labels and icons. */
 @Composable
 fun Modifier.settingsPanelGrain(visible: Boolean = true): Modifier {
-    if (!visible || LocalUiStyle.current != UiStyle.MidnightCinema) return this
+    if (!visible) return this
+    if (LocalUiStyle.current == UiStyle.SiloraAmber) return amberGlassControl()
+    if (LocalUiStyle.current != UiStyle.MidnightCinema) return this
     return drawBehind { drawRect(GrainBrush, alpha = 0.075f) }
 }

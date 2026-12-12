@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.library
 
+import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.common.i18n.uppercaseForUi
 import org.siloserver.silo.common.i18n.errorText
 import org.siloserver.silo.common.i18n.text
@@ -306,7 +307,7 @@ private fun BrowseControlPill(
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            modifier = Modifier.amberGlassControl().padding(horizontal = 14.dp, vertical = 7.dp),
         ) {
             content(foreground)
         }
@@ -918,6 +919,7 @@ private fun BrowsePanelRow(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
+                .amberGlassControl(visible = isFocused)
                 .padding(horizontal = 12.dp, vertical = 9.dp),
         ) {
             content(foreground)

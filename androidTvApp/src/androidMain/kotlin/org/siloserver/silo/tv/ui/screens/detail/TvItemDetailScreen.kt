@@ -154,6 +154,7 @@ import org.siloserver.silo.tv.ui.components.TvMediaRow
 import org.siloserver.silo.tv.ui.components.TvOptionDialog
 import org.siloserver.silo.tv.ui.components.TvPillVariant
 import org.siloserver.silo.tv.ui.components.TvPrimaryPillButton
+import org.siloserver.silo.common.ui.theme.amberGlassWall
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.ui.theme.palette
@@ -1070,7 +1071,8 @@ private fun TvDetailContent(
                 }
                 false
             }
-            .then(pageBackground),
+            .then(pageBackground)
+            .amberGlassWall(),
     ) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides detailBringIntoViewSpec) {
             LazyColumn(

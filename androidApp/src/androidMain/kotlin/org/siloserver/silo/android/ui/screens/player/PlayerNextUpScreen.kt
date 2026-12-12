@@ -52,7 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 import org.siloserver.silo.common.R as CommonR
@@ -232,6 +234,7 @@ fun PlayerNextUpScreen(
                                     else -> palette.surface
                                 },
                             )
+                            .amberGlassControl()
                             .then(
                                 if (autoPlayOutline != null) Modifier.border(1.dp, autoPlayOutline, shape)
                                 else Modifier,
@@ -344,18 +347,21 @@ private fun NextUpActionButtons(
     pickAnother: PickAnotherAction? = null,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalUiStyle.current.palette
+    val style = LocalUiStyle.current
+    val palette = style.palette
     val textColor = palette?.text ?: Color.White
     val border = palette?.let { BorderStroke(1.dp, it.border) }
     val outlinedShape = uiStyleButtonShape(ButtonDefaults.outlinedShape)
     if (hasNextEpisode) {
+        val shape = uiStyleButtonShape(ButtonDefaults.shape)
+        val fill = palette?.accent ?: Color.White
         Button(
             onClick = onPlayNow,
-            modifier = modifier,
-            shape = uiStyleButtonShape(ButtonDefaults.shape),
+            modifier = modifier.amberGlassControl(shape, base = fill),
+            shape = shape,
             border = palette?.accentOutline?.let { BorderStroke(1.5.dp, it) },
             colors = ButtonDefaults.buttonColors(
-                containerColor = palette?.accent ?: Color.White,
+                containerColor = if (style == UiStyle.SiloraAmber) Color.Transparent else fill,
                 contentColor = palette?.onAccent ?: Color.Black,
             ),
         ) {
@@ -374,7 +380,7 @@ private fun NextUpActionButtons(
             enabled = pickAnother.enabled,
             shape = outlinedShape,
             border = border ?: ButtonDefaults.outlinedButtonBorder(enabled = pickAnother.enabled),
-            modifier = modifier,
+            modifier = modifier.amberGlassControl(outlinedShape, visible = pickAnother.enabled),
         ) {
             Icon(
                 imageVector = Icons.Filled.Shuffle,
@@ -391,7 +397,7 @@ private fun NextUpActionButtons(
             onClick = onKeepWatching,
             shape = outlinedShape,
             border = border ?: ButtonDefaults.outlinedButtonBorder(enabled = true),
-            modifier = modifier,
+            modifier = modifier.amberGlassControl(outlinedShape),
         ) {
             Text(if (videoEnded) stringResource(CommonR.string.silora_cancel_autoplay) else stringResource(CommonR.string.upNext_keepWatching), color = textColor)
         }
@@ -400,7 +406,7 @@ private fun NextUpActionButtons(
         onClick = onBack,
         shape = outlinedShape,
         border = border ?: ButtonDefaults.outlinedButtonBorder(enabled = true),
-        modifier = modifier,
+        modifier = modifier.amberGlassControl(outlinedShape),
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,

@@ -44,6 +44,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.buttonCorner
 import org.siloserver.silo.common.ui.theme.palette
@@ -384,6 +385,7 @@ internal fun SquaredPillSurface(
                 corner = focusCorner,
             )
             .background(fill, shape)
+            .amberGlassControl(shape)
             .then(if (stableHero && palette == null) Modifier else Modifier.border(innerBorderWidth, innerBorderColor, shape))
             .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
             .onFocusChanged { isFocused = it.isFocused }
@@ -524,6 +526,7 @@ fun TvSquareToggleButton(
                 corner = focusCorner,
             )
             .background(fill, shape)
+            .amberGlassControl(shape)
             .then(if (titleOnFocus != null) Modifier.clip(shape) else Modifier)
             .then(if (titleOnFocus == null || palette != null) Modifier.border(innerBorderWidth, innerBorderColor, shape) else Modifier)
             .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)

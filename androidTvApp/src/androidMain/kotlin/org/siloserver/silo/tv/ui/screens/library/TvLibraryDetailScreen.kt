@@ -85,6 +85,7 @@ import org.siloserver.silo.tv.ui.components.TvErrorScreen
 import org.siloserver.silo.tv.ui.components.TvFilterChip
 import org.siloserver.silo.common.cards.LocalEpisodeSpoilerPrefs
 import org.siloserver.silo.common.settings.UiStyle
+import org.siloserver.silo.common.ui.theme.amberGlassWall
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.model.catalog.BrowseItem
 import org.siloserver.silo.model.navigation.MediaMode
@@ -179,7 +180,8 @@ fun TvLibraryDetailScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .then(if (state.selectedTab == TvLibraryTab.Recommended) Modifier else Modifier.amberGlassWall()),
     ) {
         when (state.selectedTab) {
             TvLibraryTab.Recommended -> RecommendedTab(

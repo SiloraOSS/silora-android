@@ -137,6 +137,8 @@ import androidx.compose.ui.geometry.Size
 import org.siloserver.silo.model.catalog.EpisodeLabel
 import org.siloserver.silo.model.catalog.EpisodeCodeStyle
 import org.siloserver.silo.common.i18n.text
+import org.siloserver.silo.common.settings.UiStyle
+import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
@@ -1361,7 +1363,9 @@ fun PrimaryPillButton(
     val castState by koinInject<SiloCastController>().state.collectAsState()
     val remoteStatus = castState.engagedStatus()?.takeIf { playsOnConnectedTv }
     val ready = LocalDetailActionsReady.current
-    val palette = LocalUiStyle.current.palette
+    val style = LocalUiStyle.current
+    val palette = style.palette
+    val shape = uiStyleButtonShape(PillShape)
     val fill = palette?.accent ?: Color.White
     val foreground = palette?.onAccent ?: Color.Black
     Column(
@@ -1372,10 +1376,10 @@ fun PrimaryPillButton(
         Button(
             onClick = onClick,
             enabled = ready,
-            shape = uiStyleButtonShape(PillShape),
+            shape = shape,
             border = palette?.accentOutline?.takeIf { ready }?.let { BorderStroke(1.5.dp, it) },
             colors = ButtonDefaults.buttonColors(
-                containerColor = fill,
+                containerColor = if (style == UiStyle.SiloraAmber) Color.Transparent else fill,
                 contentColor = foreground,
                 disabledContainerColor = fill.copy(alpha = 0.45f),
                 disabledContentColor = foreground.copy(alpha = 0.7f),
@@ -1384,6 +1388,7 @@ fun PrimaryPillButton(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
+                .amberGlassControl(shape, visible = ready, base = fill)
                 .then(if (progress != null && progress > 0f) Modifier.pillProgressTrack(progress, foreground) else Modifier)
                 // TalkBack reads the destination with Play, not as a separate stop.
                 .semantics { remoteStatus?.let { stateDescription = it } },
@@ -1493,6 +1498,7 @@ fun CircleActionButton(
                 .size(42.dp)
                 .clip(shape)
                 .background(fill)
+                .amberGlassControl()
                 .then(if (palette != null && isActive) Modifier.border(1.dp, palette.focusOutline, shape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
@@ -1539,7 +1545,8 @@ fun CircleOverflowButton(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(uiStyleButtonShape(CircleShape))
-                    .background(palette?.surface ?: SiloDetailActionControl),
+                    .background(palette?.surface ?: SiloDetailActionControl)
+                    .amberGlassControl(),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1587,7 +1594,7 @@ fun VersionPillButton(
         // iOS PhoneVersionPillButton: leading version icon 13pt (0.78), label
         // 12pt medium (0.7), value 13pt semibold, chevron 10pt (0.6).
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.amberGlassControl().padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1945,7 +1952,7 @@ fun SeasonChips(
                             },
                         ),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.amberGlassControl(), contentAlignment = Alignment.Center) {
                         Text(
                             text = label,
                             fontSize = 14.sp,

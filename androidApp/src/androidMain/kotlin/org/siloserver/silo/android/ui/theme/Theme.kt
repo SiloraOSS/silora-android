@@ -3,14 +3,13 @@ package org.siloserver.silo.android.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import org.siloserver.silo.common.settings.UiStyle
-import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.ProvideUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 
 // iOS pins .preferredColorScheme(.dark) in ContentView.swift, so Android matches by
@@ -106,7 +105,7 @@ fun SiloTheme(
             inverseOnSurface = palette.background,
         )
     }
-    CompositionLocalProvider(LocalUiStyle provides style) {
+    ProvideUiStyle(style) {
         MaterialTheme(
             colorScheme = scheme,
             typography = SiloTypography,

@@ -17,6 +17,7 @@ enum class UiStyle(val id: String, val tvOnly: Boolean = false) {
     SiloraRed("pokemon"),
     Pokemon("pokemon_yellow"),
     Seahawks("seahawks"),
+    SiloraAmber("silora_amber"),
     MidnightCinema("midnight_cinema"),
     Aurora("aurora"),
     Blueprint("blueprint"),

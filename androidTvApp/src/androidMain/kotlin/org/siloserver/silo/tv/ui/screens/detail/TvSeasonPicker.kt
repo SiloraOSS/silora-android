@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -313,6 +314,7 @@ internal fun TvModeTab(
             // controls, without changing this row's stable measurements.
             .seriesModeFocusRing(visible = isFocused, color = focusOutline)
             .background(fill, CircleShape)
+            .amberGlassControl(CircleShape)
             .border(borderWidth, borderColor, CircleShape)
             // tvOS treats each season as a focus-driven mode: moving
             // laterally updates the page immediately, without an extra Select.
@@ -409,6 +411,7 @@ private fun TvSeasonChip(
                 scaleY = scale
             }
             .background(fill, shape)
+            .amberGlassControl(shape)
             .border(borderWidth, borderColor, shape)
             .onFocusChanged { isFocused = it.isFocused }
             .clickable(

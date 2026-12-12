@@ -15,7 +15,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.lerp
+import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.ui.components.ThumbhashImage
+import org.siloserver.silo.common.ui.theme.amberGlassWall
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.UiStylePalette
 import org.siloserver.silo.common.ui.theme.palette
@@ -49,7 +51,9 @@ fun DetailPageSurface(
     val surfaceColor = detailPageSurfaceColor(tint, palette)
 
     Box(modifier = modifier.fillMaxSize().background(palette?.background ?: Color.Black)) {
-        if (usesArtworkGlass) {
+        if (LocalUiStyle.current == UiStyle.SiloraAmber) {
+            Box(Modifier.matchParentSize().amberGlassWall())
+        } else if (usesArtworkGlass) {
             ThumbhashImage(
                 url = backdropUrl,
                 thumbhash = backdropThumbhash,

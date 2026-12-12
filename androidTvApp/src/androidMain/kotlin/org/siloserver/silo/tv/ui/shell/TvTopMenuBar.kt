@@ -63,6 +63,7 @@ import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.common.ui.theme.UiWordmark
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
@@ -786,6 +787,7 @@ private fun TvTopMenuTab(
     ) {
         Box(
             modifier = Modifier
+                .amberGlassControl(shape, visible = isFocused || isSelected)
                 .padding(
                     horizontal = TvSkyline.tabPaddingHorizontal,
                     vertical = TvSkyline.tabPaddingVertical,
@@ -861,7 +863,7 @@ private fun TvTopMenuIconButton(
             .focusRequester(focusRequester)
             .size(TvSkyline.barIconSize),
     ) {
-        Box(modifier = Modifier.fillMaxWidth().fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.fillMaxWidth().fillMaxHeight().amberGlassControl(shape, visible = isFocused), contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,

@@ -1,5 +1,7 @@
 package org.siloserver.silo.android.ui.screens.libraries
 
+import org.siloserver.silo.common.ui.theme.amberGlassControl
+import org.siloserver.silo.common.ui.theme.amberGlassWall
 import org.siloserver.silo.android.ui.components.PosterArtworkAspectRatio
 import org.siloserver.silo.android.ui.components.CollectionPosterCard
 import org.siloserver.silo.model.navigation.isAudiobookLikeLibraryType
@@ -1270,7 +1272,8 @@ fun LibrariesScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .amberGlassWall(),
     ) {
         // Phones (and a folded foldable) switch pages and libraries from a
         // dock above the nav pill (iOS #1137); wider windows keep the chip
@@ -1761,6 +1764,7 @@ private fun LibraryActiveFilterChip(
         modifier = Modifier
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
+            .amberGlassControl()
             .padding(horizontal = 10.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2158,7 +2162,7 @@ private fun LibrarySubtabChip(
             text = label,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.amberGlassControl().padding(horizontal = 16.dp, vertical = 8.dp),
         )
     }
 }

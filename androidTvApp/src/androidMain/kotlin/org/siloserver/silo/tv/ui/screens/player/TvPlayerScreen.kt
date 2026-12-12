@@ -2,6 +2,8 @@
 
 package org.siloserver.silo.tv.ui.screens.player
 
+import org.siloserver.silo.common.ui.theme.amberGlassControl
+import org.siloserver.silo.common.ui.theme.amberGlassWall
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
@@ -4221,6 +4223,7 @@ private fun TvPlayerNextUpOverlay(
                                         .onFocusChanged { autoPlayToggleFocused = it.isFocused }
                                         .clip(toggleShape)
                                         .background(if (autoPlayToggleFocused) toggleFocusedFill else Color.Transparent)
+                                        .amberGlassControl(visible = autoPlayToggleFocused)
                                         .then(
                                             if (autoPlayToggleFocused && palette != null) Modifier.border(1.dp, palette.focusOutline, toggleShape)
                                             else Modifier,
@@ -4243,6 +4246,7 @@ private fun TvPlayerNextUpOverlay(
                                             .onFocusChanged { stopFocused = it.isFocused }
                                             .clip(toggleShape)
                                             .background(if (stopFocused) toggleFocusedFill else Color.Transparent)
+                                            .amberGlassControl(visible = stopFocused)
                                             .then(
                                                 if (stopFocused && palette != null) Modifier.border(1.dp, palette.focusOutline, toggleShape)
                                                 else Modifier,
@@ -4344,7 +4348,7 @@ private fun TvNextUpBackdrop(url: String?, thumbhash: String?, hole: () -> andro
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(listOf(palette.raised, palette.background)),
-                ),
+                ).amberGlassWall(),
             )
         }
         if (hasArtwork) {

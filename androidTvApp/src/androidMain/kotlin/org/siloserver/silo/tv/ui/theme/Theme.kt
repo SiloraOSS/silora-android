@@ -13,7 +13,7 @@ import androidx.tv.material3.Shapes
 import androidx.tv.material3.darkColorScheme
 import org.siloserver.silo.common.ui.components.LocalDefaultArtworkMarkMaxSize
 import org.siloserver.silo.common.settings.UiStyle
-import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.ProvideUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 
 private val SiloTvDarkColorScheme = darkColorScheme(
@@ -112,11 +112,10 @@ fun SiloTvTheme(
         shapes = SiloTvShapes,
     ) {
         CompositionLocalProvider(
-            LocalUiStyle provides style,
             LocalDensity provides tvDensity,
             LocalDefaultArtworkMarkMaxSize provides TvDefaultArtworkMarkMaxSize,
         ) {
-            content()
+            ProvideUiStyle(style, content)
         }
     }
 }

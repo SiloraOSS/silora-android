@@ -119,6 +119,7 @@ import org.siloserver.silo.android.ui.theme.SiloNavPillBorder
 import org.siloserver.silo.android.ui.theme.SiloNavPillContent
 import org.siloserver.silo.android.ui.theme.SiloNavPillSelected
 import org.siloserver.silo.android.ui.theme.SiloNavPillSelectedContent
+import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
@@ -867,6 +868,7 @@ private fun PillTabItem(
                 .matchParentSize()
                 .clip(chipShape)
                 .background(chip)
+                .amberGlassControl(visible = selected && p < 1f)
                 .then(chipBorder)
                 .indication(interaction, ripple(bounded = true, color = tint)),
         )

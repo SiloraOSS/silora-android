@@ -451,6 +451,16 @@ when Back moves focus to it from a deep row, with readable labels.
 column and technical readout while retaining existing actions and episode
 navigation. `TvSpotlightPreview.kt` shares artwork and editorial styling.
 
+**Silora Amber** (`silora_amber`) uses the original layouts and control shapes
+on phone and TV. `AmberGlass.kt` draws the flat amber glass with two angular
+corner bevels and one tapered reflection. Keep the center clear behind text
+and soften the edges over Home artwork. Only the controls use the crystal
+texture, `ui_style_amber_control`, loaded at the theme root for this preset.
+Check the smaller crystal pattern inside nav pills, Settings rows, Browse
+filters and playback actions. On TV, check the focus ring on a movie poster
+and the Play button, then verify Back returns to the same poster. On phone,
+check light and dark button labels, circular detail actions and the library dock.
+
 Preserve **UI Style** in phone Settings → Interface and TV Settings → General.
 `UiStyleStore.kt` saves stable preset IDs on the device, and each main activity
 applies the selection at its theme root. Default uses Silora branding and Silo
@@ -486,7 +496,7 @@ the saved profile avatar. Keep the Aurora and Blueprint backdrops in
 `UiStyleBackdrop.kt`.
 
 The signed-in phone and TV headers use themed Silora prism and lettering colors
-for Silora Purple, both Batman presets, Joker, Silora Red, Pokémon, Seahawks
+for Silora Purple, both Batman presets, Joker, Silora Red, Silora Amber, Pokémon, Seahawks
 (green prism with silver lettering), Midnight Cinema (ivory), Aurora (mint),
 and Blueprint (pale blue).
 `scripts/generate-silora-branding.py` generates the themed vectors from

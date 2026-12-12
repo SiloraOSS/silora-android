@@ -1,5 +1,6 @@
 package org.siloserver.silo.common.ui.theme
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -14,9 +15,12 @@ import org.siloserver.silo.common.settings.UiStyle
 
 /** These styles draw their own backdrop over a flat base, independent of the artwork tint. */
 val UiStyle.hasIndependentBackdrop: Boolean
-    get() = this == UiStyle.MidnightCinema || this == UiStyle.Aurora || this == UiStyle.Blueprint
+    get() = this == UiStyle.MidnightCinema || this == UiStyle.Aurora ||
+        this == UiStyle.Blueprint || this == UiStyle.SiloraAmber
 
-fun Modifier.independentBackdrop(style: UiStyle, background: Color): Modifier = when (style) {
+@Composable
+fun Modifier.independentBackdrop(style: UiStyle, background: Color, overArtwork: Boolean = false): Modifier = when (style) {
+    UiStyle.SiloraAmber -> amberGlassWall(overArtwork)
     UiStyle.MidnightCinema -> midnightCinemaBackdrop(background)
     UiStyle.Aurora -> auroraBackdrop()
     UiStyle.Blueprint -> blueprintBackdrop()

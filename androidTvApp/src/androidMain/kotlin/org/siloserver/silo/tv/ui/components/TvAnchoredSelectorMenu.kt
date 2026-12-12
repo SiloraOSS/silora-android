@@ -73,6 +73,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import org.siloserver.silo.common.i18n.displayUppercase
+import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.ui.theme.FocusedContainer
@@ -486,6 +487,7 @@ private fun ConnectedSelectorTrigger(
             .height(23.dp)
             .clip(CircleShape)
             .background(fill)
+            .amberGlassControl()
             .border(
                 width = if (focused) 1.25.dp else 0.dp,
                 color = if (focused) Color.White.copy(alpha = 0.95f) else Color.Transparent,
@@ -623,6 +625,7 @@ private fun SelectorMenuRow(
             .fillMaxWidth()
             .clip(shape)
             .background(visual.container)
+            .amberGlassControl(visible = visual.container != Color.Transparent)
             .then(border)
             .clickable(
                 interactionSource = interactionSource,

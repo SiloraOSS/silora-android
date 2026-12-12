@@ -1,6 +1,5 @@
 package org.siloserver.silo.tv.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -18,6 +17,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.tv.ui.theme.SiloBlue
 import org.siloserver.silo.tv.ui.theme.DarkOnPrimary
 import org.siloserver.silo.tv.ui.theme.FocusedContainer
@@ -68,7 +68,7 @@ fun TvFilterChip(
     ) {
         Box(
             modifier = Modifier
-                .background(Color.Transparent)
+                .amberGlassControl(shape)
                 .padding(contentPadding),
             contentAlignment = Alignment.Center,
         ) {

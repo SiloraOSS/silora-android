@@ -211,7 +211,7 @@ fun TvRootHeroBackdrop(
         }
 
         if (style.hasIndependentBackdrop) {
-            Box(Modifier.matchParentSize().independentBackdrop(style, background))
+            Box(Modifier.matchParentSize().independentBackdrop(style, background, overArtwork = content?.heroBackdropUrl != null))
         } else if (style.hasBatmanBackdrop) {
             Box(Modifier.matchParentSize().batmanBackdrop())
         }

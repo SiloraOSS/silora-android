@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.android.ui.components.SiloDropdownMenu
 import org.siloserver.silo.android.ui.components.SiloDropdownMenuItem
 import org.siloserver.silo.android.ui.theme.SiloNavPillBorder
@@ -179,6 +180,7 @@ internal fun LibraryScopeSwitch(
             .height(36.dp)
             .clip(CircleShape)
             .background(SiloNavPillSurface)
+            .amberGlassControl()
             .border(1.dp, SiloNavPillBorder, CircleShape)
             .padding(3.dp)
             .selectableGroup(),
@@ -196,6 +198,7 @@ internal fun LibraryScopeSwitch(
                     .fillMaxHeight()
                     .clip(CircleShape)
                     .background(fill)
+                    .amberGlassControl(visible = fill != Color.Transparent)
                     .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(scope) }),
                 contentAlignment = Alignment.Center,
             ) {
@@ -236,6 +239,7 @@ internal fun LibraryDock(
             .shadow(elevation = 16.dp, shape = CircleShape, clip = false)
             .clip(CircleShape)
             .background(SiloNavPillSurface)
+            .amberGlassControl()
             .border(1.dp, SiloNavPillBorder, CircleShape),
     ) {
         LibraryDockContent(
@@ -450,7 +454,8 @@ private fun LibraryDockSegments(
                 .width(fillWidth)
                 .fillMaxHeight()
                 .clip(CircleShape)
-                .background(SiloNavPillSelected),
+                .background(SiloNavPillSelected)
+                .amberGlassControl(),
         )
         Row(
             modifier = Modifier

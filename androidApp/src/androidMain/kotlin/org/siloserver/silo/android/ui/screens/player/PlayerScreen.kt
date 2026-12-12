@@ -1,6 +1,7 @@
 package org.siloserver.silo.android.ui.screens.player
 
 import org.siloserver.silo.android.ui.screens.settings.PhoneUpdates
+import org.siloserver.silo.common.ui.theme.amberGlassWall
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.i18n.uiText
@@ -1924,6 +1925,7 @@ fun PlayerScreen(
     }
     val playerBackground = if (upNextPalette != null) {
         Modifier.background(Brush.verticalGradient(listOf(upNextPalette.raised, upNextPalette.background)))
+            .amberGlassWall()
     } else {
         Modifier.background(Color.Black)
     }

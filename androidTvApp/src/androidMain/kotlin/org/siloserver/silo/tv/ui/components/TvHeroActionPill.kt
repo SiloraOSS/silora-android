@@ -36,6 +36,7 @@ import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.ui.theme.amberGlassControl
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.hasIndependentBackdrop
 import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
@@ -207,6 +208,7 @@ fun TvHeroActionPill(
         Row(
             modifier = Modifier
                 .height(controlHeight)
+                .amberGlassControl(pillShape, visible = enabled)
                 .padding(horizontal = horizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
