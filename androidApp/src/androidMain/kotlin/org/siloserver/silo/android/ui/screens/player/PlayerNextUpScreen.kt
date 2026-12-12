@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.LocaleFormat
 import org.siloserver.silo.common.i18n.displayUppercase
@@ -218,11 +219,12 @@ fun PlayerNextUpScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val autoPlayOutline = palette?.accentOutline?.takeIf { autoPlayEnabled }
+                    val shape = uiStyleButtonShape(CircleShape)
                     Text(
                         text = stringResource(if (autoPlayEnabled) CommonR.string.upNext_autoPlayOn else CommonR.string.upNext_autoPlayOff),
                         color = palette?.focusContentOverride?.takeIf { autoPlayEnabled } ?: secondaryText,
                         fontSize = 12.sp,
-                        modifier = Modifier.clip(CircleShape)
+                        modifier = Modifier.clip(shape)
                             .background(
                                 when {
                                     palette == null -> Color.Transparent
@@ -231,7 +233,7 @@ fun PlayerNextUpScreen(
                                 },
                             )
                             .then(
-                                if (autoPlayOutline != null) Modifier.border(1.dp, autoPlayOutline, CircleShape)
+                                if (autoPlayOutline != null) Modifier.border(1.dp, autoPlayOutline, shape)
                                 else Modifier,
                             )
                             .clickable(onClick = onToggleAutoPlay)
@@ -243,7 +245,7 @@ fun PlayerNextUpScreen(
                             text = stringResource(CommonR.string.upNext_stopShuffling),
                             color = secondaryText,
                             fontSize = 12.sp,
-                            modifier = Modifier.clip(CircleShape).clickable(onClick = onStopShuffling)
+                            modifier = Modifier.clip(shape).clickable(onClick = onStopShuffling)
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
@@ -345,10 +347,12 @@ private fun NextUpActionButtons(
     val palette = LocalUiStyle.current.palette
     val textColor = palette?.text ?: Color.White
     val border = palette?.let { BorderStroke(1.dp, it.border) }
+    val outlinedShape = uiStyleButtonShape(ButtonDefaults.outlinedShape)
     if (hasNextEpisode) {
         Button(
             onClick = onPlayNow,
             modifier = modifier,
+            shape = uiStyleButtonShape(ButtonDefaults.shape),
             border = palette?.accentOutline?.let { BorderStroke(1.5.dp, it) },
             colors = ButtonDefaults.buttonColors(
                 containerColor = palette?.accent ?: Color.White,
@@ -368,6 +372,7 @@ private fun NextUpActionButtons(
         OutlinedButton(
             onClick = pickAnother.onClick,
             enabled = pickAnother.enabled,
+            shape = outlinedShape,
             border = border ?: ButtonDefaults.outlinedButtonBorder(enabled = pickAnother.enabled),
             modifier = modifier,
         ) {
@@ -384,6 +389,7 @@ private fun NextUpActionButtons(
     if (!videoEnded || countdownSeconds != null) {
         OutlinedButton(
             onClick = onKeepWatching,
+            shape = outlinedShape,
             border = border ?: ButtonDefaults.outlinedButtonBorder(enabled = true),
             modifier = modifier,
         ) {
@@ -392,6 +398,7 @@ private fun NextUpActionButtons(
     }
     OutlinedButton(
         onClick = onBack,
+        shape = outlinedShape,
         border = border ?: ButtonDefaults.outlinedButtonBorder(enabled = true),
         modifier = modifier,
     ) {

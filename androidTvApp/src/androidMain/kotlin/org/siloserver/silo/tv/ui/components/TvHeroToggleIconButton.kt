@@ -32,6 +32,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 import org.siloserver.silo.tv.ui.theme.SiloBlueGlow
 import org.siloserver.silo.tv.ui.theme.DarkBackground
 import org.siloserver.silo.tv.ui.theme.FocusedContainer
@@ -54,7 +55,7 @@ internal fun TvHeroToggleIconButton(
     val isFocused by interactionSource.collectIsFocusedAsState()
     val palette = LocalUiStyle.current.palette
     val accentOutline = palette?.accentOutline
-    val shape = RoundedCornerShape(100.dp)
+    val shape = uiStyleButtonShape(RoundedCornerShape(100.dp))
     val restBackground = if (selected) {
         selectedContainerColor
     } else {

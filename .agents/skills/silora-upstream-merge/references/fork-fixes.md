@@ -455,7 +455,10 @@ fine, static grain over Midnight Cinema's phone Settings groups and TV Settings
 rows, below text and within the panel edges. Aurora uses diffuse teal and blue
 light above the poster rows, mint focus outlines, and deep blue-green controls.
 Blueprint uses a faint grid near the screen edges, flat slate controls, and a
-pale-blue focus outline. Keep Blueprint's TV focus halo off. These presets use
+pale-blue focus outline. `UiStyleButtonShape.kt` supplies its 4dp corner radius for
+phone and TV navigation and playback buttons and TV Settings action rows. Match
+the TV focus ring to the button shape and preserve control sizes, semantics, and
+focus routing. Keep Blueprint's TV focus halo off. These presets use
 the saved profile avatar. Keep the Aurora and Blueprint backdrops in
 `UiStyleBackdrop.kt`.
 

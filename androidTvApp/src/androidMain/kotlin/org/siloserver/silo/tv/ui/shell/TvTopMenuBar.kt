@@ -66,6 +66,7 @@ import androidx.tv.material3.Text
 import org.siloserver.silo.common.ui.theme.UiWordmark
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 import org.siloserver.silo.common.ui.theme.profileButtonArtwork
 import org.siloserver.silo.common.ui.theme.usesSiloArtwork
 import org.siloserver.silo.common.R as CommonR
@@ -731,7 +732,7 @@ private fun TvTopMenuTab(
     val isInteractionFocused by interactionSource.collectIsFocusedAsState()
     LaunchedEffect(isInteractionFocused) { onFocusChanged(isInteractionFocused) }
 
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = uiStyleButtonShape(RoundedCornerShape(percent = 50))
     val palette = LocalUiStyle.current.palette
     val containerColor = when {
         isFocused -> FocusedContainer
@@ -823,7 +824,7 @@ private fun TvTopMenuIconButton(
     val isInteractionFocused by interactionSource.collectIsFocusedAsState()
     LaunchedEffect(isInteractionFocused) { onFocusChanged(isInteractionFocused) }
 
-    val shape = CircleShape
+    val shape = uiStyleButtonShape(CircleShape)
     val palette = LocalUiStyle.current.palette
     val containerColor = if (isFocused) FocusedContainer else Color.Transparent
     val iconColor = if (isFocused) FocusedContent else palette?.mutedText ?: SiloOnSurface.copy(alpha = 0.62f)

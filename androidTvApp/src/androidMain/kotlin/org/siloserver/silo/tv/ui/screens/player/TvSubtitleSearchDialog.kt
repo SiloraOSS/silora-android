@@ -51,6 +51,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import org.siloserver.silo.common.ui.theme.UiStylePalette
+import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.LocaleFormat
 import org.siloserver.silo.common.i18n.displayUppercase
@@ -559,7 +560,7 @@ internal fun TvDialogActionRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(16.dp)
+    val shape = uiStyleButtonShape(RoundedCornerShape(16.dp))
     val focusOutline = palette?.focusOutline ?: Color.White.copy(alpha = 0.98f)
     val textColor = palette?.text ?: Color.White
 

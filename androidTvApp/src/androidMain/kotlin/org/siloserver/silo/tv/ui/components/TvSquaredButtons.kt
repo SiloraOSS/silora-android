@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.buttonCorner
 import org.siloserver.silo.common.ui.theme.palette
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -250,7 +251,12 @@ internal fun SquaredPillSurface(
     val isPressed by interactionSource.collectIsPressedAsState()
     var isFocused by remember { mutableStateOf(false) }
 
-    val shape = if (capsule) RoundedCornerShape(percent = 50) else RoundedCornerShape(TvControlCorner)
+    val corner = LocalUiStyle.current.buttonCorner
+    val shape = when {
+        corner != null -> RoundedCornerShape(corner)
+        capsule -> CircleShape
+        else -> RoundedCornerShape(TvControlCorner)
+    }
     val primary = kind == PillKind.Primary
     val palette = LocalUiStyle.current.palette
     val focusOutlineColor = palette?.focusOutline
@@ -317,7 +323,8 @@ internal fun SquaredPillSurface(
     )
 
     // --- Compact focus treatment (shared by both pills) ---
-    val focusOutlineShape = if (capsule) RoundedCornerShape(percent = 50) else RoundedCornerShape(TvControlCorner + 2.dp)
+    val focusCorner = corner?.plus(2.dp) ?: if (capsule) 50.dp else TvControlCorner + 2.dp
+    val focusOutlineShape = if (capsule && corner == null) CircleShape else RoundedCornerShape(focusCorner)
     val shadowOpacity by animateFloatAsState(
         targetValue = if (isFocused) 0.24f else 0.14f,
         animationSpec = focusSpring(),
@@ -374,7 +381,7 @@ internal fun SquaredPillSurface(
                 color = focusOutlineColor,
                 width = 1.25.dp,
                 inset = 1.5.dp,
-                corner = if (capsule) 50.dp else TvControlCorner + 2.dp,
+                corner = focusCorner,
             )
             .background(fill, shape)
             .then(if (stableHero && palette == null) Modifier else Modifier.border(innerBorderWidth, innerBorderColor, shape))
@@ -433,7 +440,8 @@ fun TvSquareToggleButton(
         label = "toggleWidth",
     )
 
-    val shape = CircleShape
+    val corner = LocalUiStyle.current.buttonCorner
+    val shape = corner?.let { RoundedCornerShape(it) } ?: CircleShape
     val palette = LocalUiStyle.current.palette
     val glowColor = (palette?.focusOutline ?: SiloOnSurface).copy(alpha = if (isFocused) 0.15f else 0f)
 
@@ -475,7 +483,8 @@ fun TvSquareToggleButton(
     )
     val scale = focusScale * pressScale
 
-    val focusOutlineShape = CircleShape
+    val focusCorner = corner?.plus(2.5.dp) ?: 22.dp
+    val focusOutlineShape = if (corner != null) RoundedCornerShape(focusCorner) else CircleShape
 
     Box(
         modifier = modifier
@@ -512,7 +521,7 @@ fun TvSquareToggleButton(
                 color = palette?.focusOutline ?: Color.White.copy(alpha = 0.96f),
                 width = 1.5.dp,
                 inset = 2.5.dp,
-                corner = 22.dp,
+                corner = focusCorner,
             )
             .background(fill, shape)
             .then(if (titleOnFocus != null) Modifier.clip(shape) else Modifier)

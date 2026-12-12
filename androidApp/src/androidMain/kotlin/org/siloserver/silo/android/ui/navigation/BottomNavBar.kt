@@ -121,6 +121,7 @@ import org.siloserver.silo.android.ui.theme.SiloNavPillSelected
 import org.siloserver.silo.android.ui.theme.SiloNavPillSelectedContent
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 import org.siloserver.silo.android.ui.theme.SiloNavPillSurface
 
 /**
@@ -820,9 +821,10 @@ private fun PillTabItem(
         else -> SiloNavPillContent
     }
     val chip = if (selected) SiloNavPillSelected.copy(alpha = SiloNavPillSelected.alpha * (1f - p)) else Color.Transparent
+    val chipShape = uiStyleButtonShape(CircleShape)
     val outline = LocalUiStyle.current.palette?.focusOutline
     val chipBorder = if (selected && outline != null && p < 1f) {
-        Modifier.border(1.dp, outline.copy(alpha = 0.55f * (1f - p)), CircleShape)
+        Modifier.border(1.dp, outline.copy(alpha = 0.55f * (1f - p)), chipShape)
     } else {
         Modifier
     }
@@ -863,7 +865,7 @@ private fun PillTabItem(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .clip(CircleShape)
+                .clip(chipShape)
                 .background(chip)
                 .then(chipBorder)
                 .indication(interaction, ripple(bounded = true, color = tint)),

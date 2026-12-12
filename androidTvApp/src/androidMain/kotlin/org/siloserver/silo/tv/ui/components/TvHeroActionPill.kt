@@ -38,6 +38,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.hasIndependentBackdrop
+import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.ui.theme.DarkBackground
 import org.siloserver.silo.tv.ui.theme.DarkOnPrimary
@@ -115,7 +116,7 @@ fun TvHeroActionPill(
     val restBg = if (selected) backdropPalette?.focusedSurface ?: Color.White.copy(alpha = 0.14f) else baseRestBg
     val restBorder = if (selected) backdropPalette?.focusOutline ?: Color.White.copy(alpha = 0.70f) else baseRestBorder
 
-    val pillShape = RoundedCornerShape(100.dp)
+    val pillShape = uiStyleButtonShape(RoundedCornerShape(100.dp))
     val controlHeight = heightOverride ?: when (variant) {
         TvPillVariant.Filled -> 58.dp
         TvPillVariant.Hollow -> 44.dp

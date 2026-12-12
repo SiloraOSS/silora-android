@@ -139,6 +139,7 @@ import org.siloserver.silo.model.catalog.EpisodeCodeStyle
 import org.siloserver.silo.common.i18n.text
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 
 // ── Tokens ────────────────────────────────────────────────────
 
@@ -1371,7 +1372,7 @@ fun PrimaryPillButton(
         Button(
             onClick = onClick,
             enabled = ready,
-            shape = PillShape,
+            shape = uiStyleButtonShape(PillShape),
             border = palette?.accentOutline?.takeIf { ready }?.let { BorderStroke(1.5.dp, it) },
             colors = ButtonDefaults.buttonColors(
                 containerColor = fill,
@@ -1474,6 +1475,7 @@ fun CircleActionButton(
 ) {
     val ready = LocalDetailActionsReady.current
     val palette = LocalUiStyle.current.palette
+    val shape = uiStyleButtonShape(CircleShape)
     val fill = if (isActive) {
         palette?.focusedSurface ?: SiloDetailActionControlActive
     } else {
@@ -1489,9 +1491,9 @@ fun CircleActionButton(
         Box(
             modifier = Modifier
                 .size(42.dp)
-                .clip(CircleShape)
+                .clip(shape)
                 .background(fill)
-                .then(if (palette != null && isActive) Modifier.border(1.dp, palette.focusOutline, CircleShape) else Modifier),
+                .then(if (palette != null && isActive) Modifier.border(1.dp, palette.focusOutline, shape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -1536,7 +1538,7 @@ fun CircleOverflowButton(
             Box(
                 modifier = Modifier
                     .size(42.dp)
-                    .clip(CircleShape)
+                    .clip(uiStyleButtonShape(CircleShape))
                     .background(palette?.surface ?: SiloDetailActionControl),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1575,7 +1577,7 @@ fun VersionPillButton(
     label: String = stringResource(CommonR.string.detail_version),
 ) {
     Surface(
-        shape = PillShape,
+        shape = uiStyleButtonShape(PillShape),
         color = SiloOpaqueControl,
         border = androidx.compose.foundation.BorderStroke(1.dp, SiloOpaqueControlBorder),
         modifier = modifier
@@ -1924,7 +1926,7 @@ fun SeasonChips(
             // unselected), hpad 16, height 36, unselected fill white-0.06.
             Box {
                 Surface(
-                    shape = PillShape,
+                    shape = uiStyleButtonShape(PillShape),
                     color = if (isSelected) palette?.focusedSurface ?: Color.White
                     else palette?.surface ?: Color.White.copy(alpha = 0.06f),
                     border = when {

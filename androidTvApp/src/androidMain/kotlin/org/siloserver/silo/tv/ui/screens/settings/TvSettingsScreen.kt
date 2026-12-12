@@ -138,6 +138,7 @@ import org.siloserver.silo.common.ui.theme.UiStyleArtwork
 import org.siloserver.silo.common.ui.theme.labelRes
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.ui.theme.settingsPanelGrain
+import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 import org.siloserver.silo.common.ui.theme.uiStyleSettingsBackdrop
 import org.siloserver.silo.common.settings.UseProfileSettingsCopy
 import org.siloserver.silo.common.settings.bufferingQualityModeLabel
@@ -3101,7 +3102,9 @@ private fun SettingsRowTextStyle() =
     MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 19.sp)
 
 // tvOS pane rows: 14pt corners, content capped at 1080pt — halved to dp.
-private val RowShape = RoundedCornerShape(7.dp)
+private val DefaultRowShape = RoundedCornerShape(7.dp)
+private val RowShape
+    @Composable get() = uiStyleButtonShape(DefaultRowShape)
 private val RowMaxWidth = 540.dp
 
 /**
@@ -3423,10 +3426,10 @@ internal fun SettingsInfoRow(label: String, value: String, singleLine: Boolean =
             .widthIn(max = RowMaxWidth)
             .fillMaxWidth()
             .let { if (singleLine) it.height(RowHeight) else it.heightIn(min = RowHeight) }
-            .clip(RowShape)
+            .clip(DefaultRowShape)
             .background(palette?.surface ?: Color.White.copy(alpha = 0.07f))
             .settingsPanelGrain()
-            .border(1.dp, palette?.border ?: Color.White.copy(alpha = 0.09f), RowShape)
+            .border(1.dp, palette?.border ?: Color.White.copy(alpha = 0.09f), DefaultRowShape)
             .padding(horizontal = 12.dp, vertical = if (singleLine) 0.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
