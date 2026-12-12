@@ -472,7 +472,7 @@ private fun VolumeHud(level: Float) {
                 modifier = Modifier
                     .width(barWidth * level.coerceIn(0f, 1f))
                     .height(4.dp)
-                    .background(PlayerChrome.Paper),
+                    .background(PlayerChrome.Accent),
             )
         }
         Text(
@@ -489,7 +489,7 @@ private fun DismissHint(armed: Boolean, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .clip(shape)
-            .background(if (armed) PlayerChrome.Paper else PlayerChrome.Disc)
+            .background(if (armed) PlayerChrome.FocusFill else PlayerChrome.Disc)
             .border(1.dp, PlayerChrome.DiscStroke, shape)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

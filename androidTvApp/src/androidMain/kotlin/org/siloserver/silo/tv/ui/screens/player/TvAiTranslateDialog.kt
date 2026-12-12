@@ -158,8 +158,8 @@ fun TvAiTranslateDialog(
             Column(
                 modifier = Modifier
                     .width(340.dp)
-                    .background(color = DarkBackground.copy(alpha = 0.68f), shape = panelShape)
-                    .border(0.6.dp, Color.White.copy(alpha = 0.20f), panelShape)
+                    .background(color = TvPlayerChrome.palette?.surface ?: DarkBackground.copy(alpha = 0.68f), shape = panelShape)
+                    .border(0.6.dp, TvPlayerChrome.palette?.border ?: Color.White.copy(alpha = 0.20f), panelShape)
                     .padding(horizontal = 14.dp, vertical = 14.dp)
                     .then(initialFocusModifier),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -171,7 +171,7 @@ fun TvAiTranslateDialog(
                         letterSpacing = 1.1.sp,
                         fontWeight = FontWeight.Bold,
                     ),
-                    color = Color.White.copy(alpha = 0.58f),
+                    color = TvPlayerChrome.OverlayText.copy(alpha = 0.58f),
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
 
@@ -188,7 +188,7 @@ fun TvAiTranslateDialog(
                         Text(
                             text = stringResource(CommonR.string.player_aiTranslate_submitting),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.72f),
+                            color = TvPlayerChrome.OverlayText.copy(alpha = 0.72f),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                         )
                     }
@@ -200,7 +200,7 @@ fun TvAiTranslateDialog(
                             Text(
                                 text = stringResource(CommonR.string.player_aiTranslate_noSources),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.66f),
+                                color = TvPlayerChrome.OverlayText.copy(alpha = 0.66f),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                             )
                             // The empty state used to render explanatory text and
@@ -304,7 +304,7 @@ fun TvAiTranslateDialog(
                                 Text(
                                     text = stringResource(CommonR.string.player_aiTranslate_transcribeOnly),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.66f),
+                                    color = TvPlayerChrome.OverlayText.copy(alpha = 0.66f),
                                     modifier = Modifier.padding(horizontal = 8.dp),
                                 )
                             }
@@ -422,7 +422,7 @@ private fun TvAiJobProgress(
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
-            color = Color.White,
+            color = TvPlayerChrome.OverlayText,
         )
         // Determinate bar — plain Boxes to keep the TV dialog idiom (no
         // Material phone widgets beyond what the player already uses).
@@ -438,14 +438,14 @@ private fun TvAiJobProgress(
                     .fillMaxWidth(fraction)
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(Color.White.copy(alpha = 0.92f)),
+                    .background(TvPlayerChrome.palette?.watchProgressFill ?: TvPlayerChrome.FocusOutline ?: Color.White.copy(alpha = 0.92f)),
             )
         }
         message?.takeIf { it.isNotBlank() }?.let {
             Text(
                 text = it,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.66f),
+                color = TvPlayerChrome.OverlayText.copy(alpha = 0.66f),
             )
         }
         TvDialogActionRow(

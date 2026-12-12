@@ -191,9 +191,9 @@ private fun TvOptionDialogRow(
             // The current choice keeps a soft fill at rest; focus inverts to Paper.
             containerColor = if (selected) TvPlayerChrome.Selected else Color.Transparent,
             contentColor = content,
-            focusedContainerColor = TvPlayerChrome.Paper,
+            focusedContainerColor = TvPlayerChrome.FocusFill,
             focusedContentColor = TvPlayerChrome.Ink,
-            pressedContainerColor = TvPlayerChrome.Paper,
+            pressedContainerColor = TvPlayerChrome.FocusFill,
             pressedContentColor = TvPlayerChrome.Ink,
             disabledContainerColor = Color.Transparent,
             disabledContentColor = TvPlayerChrome.Faint,

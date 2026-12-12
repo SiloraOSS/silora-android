@@ -155,7 +155,7 @@ fun SubtitleSearchSheet(
                     onClick = { onSearch(selectedLanguage) },
                     enabled = !tools.searchLoading,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = PlayerChrome.Paper,
+                        containerColor = PlayerChrome.FocusFill,
                         contentColor = PlayerChrome.Ink,
                     ),
                 ) {

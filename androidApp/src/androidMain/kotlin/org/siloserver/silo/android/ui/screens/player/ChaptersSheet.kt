@@ -194,7 +194,7 @@ private fun ChapterRow(
                     modifier = Modifier
                         .fillMaxWidth(progress.coerceIn(0f, 1f))
                         .height(2.dp)
-                        .background(PlayerChrome.Paper),
+                        .background(PlayerChrome.Progress),
                 )
             }
         }

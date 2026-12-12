@@ -185,7 +185,7 @@ private fun BufferingQualityPillSlot(
             1 -> BufferingPillCard(progress = fill.floatValue) {
                 Text(
                     text = stringResource(CommonR.string.bufferingQuality_prompt_title),
-                    color = Color.White,
+                    color = PlayerChrome.OverlayText,
                     fontSize = 13.sp,
                     lineHeight = 17.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -208,7 +208,7 @@ private fun BufferingQualityPillSlot(
                 // The caption is its own element, outside the action.
                 Text(
                     text = stringResource(CommonR.string.bufferingQuality_lowered),
-                    color = Color.White.copy(alpha = 0.75f),
+                    color = PlayerChrome.OverlayText.copy(alpha = 0.75f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -234,7 +234,7 @@ private fun BufferingPillCard(
         modifier = Modifier
             .widthIn(max = 360.dp)
             .clip(shape)
-            .background(Color.Black.copy(alpha = 0.65f), shape),
+            .background(PlayerChrome.Scrim.copy(alpha = 0.65f), shape),
     ) {
         // matchParentSize so the fill takes the card's bounds, not the screen's.
         Box(Modifier.matchParentSize()) {
@@ -242,7 +242,7 @@ private fun BufferingPillCard(
                 modifier = Modifier
                     .fillMaxWidth(progress.coerceIn(0f, 1f))
                     .fillMaxHeight()
-                    .background(Color.White.copy(alpha = 0.14f)),
+                    .background(PlayerChrome.Highlight.copy(alpha = 0.14f)),
             )
         }
         Column(
@@ -265,13 +265,13 @@ private fun BufferingPillAction(
         modifier = Modifier
             .heightIn(min = 36.dp)
             .clip(shape)
-            .background(if (primary) Color.White else Color.White.copy(alpha = 0.16f), shape)
+            .background(if (primary) PlayerChrome.palette?.focusedSurface ?: Color.White else PlayerChrome.palette?.raised ?: Color.White.copy(alpha = 0.16f), shape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Text(
             text = label,
-            color = if (primary) Color.Black else Color.White,
+            color = if (primary) PlayerChrome.palette?.onFocusedSurface ?: Color.Black else PlayerChrome.OverlayText,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
         )

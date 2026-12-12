@@ -184,8 +184,8 @@ fun TvSubtitleSearchDialog(
             Column(
                 modifier = Modifier
                     .width(340.dp)
-                    .background(color = DarkBackground.copy(alpha = 0.68f), shape = panelShape)
-                    .border(0.6.dp, Color.White.copy(alpha = 0.20f), panelShape)
+                    .background(color = TvPlayerChrome.palette?.surface ?: DarkBackground.copy(alpha = 0.68f), shape = panelShape)
+                    .border(0.6.dp, TvPlayerChrome.palette?.border ?: Color.White.copy(alpha = 0.20f), panelShape)
                     .padding(horizontal = 14.dp, vertical = 14.dp)
                     .then(rememberTvDialogInitialFocus(languageRowFocus)),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -197,7 +197,7 @@ fun TvSubtitleSearchDialog(
                         letterSpacing = 1.1.sp,
                         fontWeight = FontWeight.Bold,
                     ),
-                    color = Color.White.copy(alpha = 0.58f),
+                    color = TvPlayerChrome.OverlayText.copy(alpha = 0.58f),
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
 
@@ -255,7 +255,7 @@ fun TvSubtitleSearchDialog(
                     Text(
                         text = stringResource(CommonR.string.subtitleSearch_emptyResults),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.56f),
+                        color = TvPlayerChrome.OverlayText.copy(alpha = 0.56f),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     )
                 }
@@ -312,8 +312,8 @@ private fun TvSubtitleResultRow(
         interactionSource = interactionSource,
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.04f),
-            contentColor = Color.White,
+            containerColor = TvPlayerChrome.palette?.surface ?: Color.White.copy(alpha = 0.04f),
+            contentColor = TvPlayerChrome.OverlayText,
             focusedContainerColor = FocusedContainer,
             focusedContentColor = FocusedContent,
             pressedContainerColor = FocusedContainer,
@@ -330,7 +330,7 @@ private fun TvSubtitleResultRow(
         ),
         glow = ClickableSurfaceDefaults.glow(
             focusedGlow = Glow(
-                elevationColor = Color.White.copy(alpha = 0.18f),
+                elevationColor = TvPlayerChrome.Highlight.copy(alpha = 0.18f),
                 elevation = 16.dp,
             ),
         ),
@@ -339,7 +339,7 @@ private fun TvSubtitleResultRow(
             .heightIn(min = 56.dp)
             .then(
                 if (isFocused) {
-                    Modifier.border(2.dp, Color.White.copy(alpha = 0.98f), shape)
+                    Modifier.border(2.dp, TvPlayerChrome.Highlight.copy(alpha = 0.98f), shape)
                 } else {
                     Modifier
                 },
@@ -364,7 +364,7 @@ private fun TvSubtitleResultRow(
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                     ),
-                    color = Color.White,
+                    color = TvPlayerChrome.OverlayText,
                 )
             }
             Column(
@@ -380,7 +380,7 @@ private fun TvSubtitleResultRow(
                     ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (isFocused) FocusedContent else Color.White,
+                    color = if (isFocused) FocusedContent else TvPlayerChrome.OverlayText,
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -399,7 +399,7 @@ private fun TvSubtitleResultRow(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
                             ),
-                            color = Color.White,
+                            color = TvPlayerChrome.OverlayText,
                         )
                     }
                     if (result.hearingImpaired) {
@@ -433,7 +433,7 @@ private fun TvSubtitleResultRow(
             }
             if (isDownloading) {
                 CircularProgressIndicator(
-                    color = if (isFocused) FocusedContent else Color.White,
+                    color = if (isFocused) FocusedContent else TvPlayerChrome.OverlayText,
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(20.dp),
                 )
@@ -466,8 +466,8 @@ internal fun TvDialogCyclerRow(
         interactionSource = interactionSource,
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.04f),
-            contentColor = if (enabled) Color.White else Color.White.copy(alpha = 0.42f),
+            containerColor = TvPlayerChrome.palette?.surface ?: Color.White.copy(alpha = 0.04f),
+            contentColor = if (enabled) Color.White else TvPlayerChrome.OverlayText.copy(alpha = 0.42f),
             focusedContainerColor = FocusedContainer,
             focusedContentColor = FocusedContent,
             pressedContainerColor = FocusedContainer,
@@ -484,7 +484,7 @@ internal fun TvDialogCyclerRow(
         ),
         glow = ClickableSurfaceDefaults.glow(
             focusedGlow = Glow(
-                elevationColor = Color.White.copy(alpha = 0.18f),
+                elevationColor = TvPlayerChrome.Highlight.copy(alpha = 0.18f),
                 elevation = 16.dp,
             ),
         ),
@@ -501,7 +501,7 @@ internal fun TvDialogCyclerRow(
             }
             .then(
                 if (isFocused) {
-                    Modifier.border(2.dp, Color.White.copy(alpha = 0.98f), shape)
+                    Modifier.border(2.dp, TvPlayerChrome.Highlight.copy(alpha = 0.98f), shape)
                 } else {
                     Modifier
                 },
@@ -521,14 +521,14 @@ internal fun TvDialogCyclerRow(
                     fontWeight = FontWeight.SemiBold,
                 ),
                 maxLines = 1,
-                color = if (isFocused) FocusedContent else Color.White,
+                color = if (isFocused) FocusedContent else TvPlayerChrome.OverlayText,
             )
             // One line: a long value (an audio track like "German AAC Stereo
             // (Deutsch)") must not grow the row and push the dialog's other
             // rows out of D-pad reach. Only the value truncates; both chevrons
             // stay visible as the cue that Left/Right cycle it.
             val valueStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp)
-            val valueColor = if (isFocused) FocusedContent else Color.White.copy(alpha = 0.80f)
+            val valueColor = if (isFocused) FocusedContent else TvPlayerChrome.OverlayText.copy(alpha = 0.80f)
             Row(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.End,

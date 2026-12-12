@@ -195,12 +195,12 @@ private fun TvIntroPromptPill(
     )
 
     val shape = RoundedCornerShape(28.dp)
-    val borderColor = if (isFocused) Color.White else Color.White.copy(alpha = 0.25f)
+    val borderColor = if (isFocused) TvPlayerChrome.Highlight else TvPlayerChrome.palette?.border ?: Color.White.copy(alpha = 0.25f)
     Column(horizontalAlignment = Alignment.End) {
         if (caption != null) {
             Text(
                 text = caption,
-                color = Color.White.copy(alpha = 0.7f),
+                color = TvPlayerChrome.OverlayText.copy(alpha = 0.7f),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(end = 12.dp, bottom = 6.dp),
@@ -210,7 +210,7 @@ private fun TvIntroPromptPill(
             modifier = Modifier
                 .then(initialFocusModifier)
                 .clip(shape)
-                .background(Color.Black.copy(alpha = 0.65f), shape)
+                .background(TvPlayerChrome.Scrim.copy(alpha = 0.65f), shape)
                 .border(BorderStroke(2.dp, borderColor), shape)
                 .focusRequester(focusRequester)
                 // With the controls up, Left/Right reach the focused pill rather
@@ -248,16 +248,16 @@ private fun TvIntroPromptPill(
                         .fillMaxHeight()
                         .background(
                             if (isFocused) {
-                                Color.White.copy(alpha = 0.40f)
+                                TvPlayerChrome.Highlight.copy(alpha = 0.40f)
                             } else {
-                                Color.White.copy(alpha = 0.14f)
+                                TvPlayerChrome.Highlight.copy(alpha = 0.14f)
                             },
                         ),
                 )
             }
             Text(
                 text = label,
-                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.55f),
+                color = if (isFocused) TvPlayerChrome.OverlayText else TvPlayerChrome.OverlayText.copy(alpha = 0.55f),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(horizontal = 32.dp, vertical = 18.dp),

@@ -118,6 +118,7 @@ import org.siloserver.silo.android.ui.screens.personal.PersonalListsScreen
 import org.siloserver.silo.android.ui.screens.personal.WatchlistScreen
 import org.siloserver.silo.android.ui.screens.player.MobilePlayerRouteTarget
 import org.siloserver.silo.android.ui.screens.player.PlayerScreen
+import org.siloserver.silo.android.ui.screens.player.ProvidePlayerChrome
 import org.siloserver.silo.android.ui.screens.player.PlayerViewModel
 import org.siloserver.silo.android.ui.screens.profiles.CreateProfileScreen
 import org.siloserver.silo.android.ui.screens.profiles.EditProfileScreen
@@ -2330,24 +2331,26 @@ fun AppNavigation(
                     }
                 }
             }
-            PlayerScreen(
-                libraryId = backStackEntry.arguments?.getString("libraryId")?.toIntOrNull(),
-                contentId = backStackEntry.arguments?.getString("contentId") ?: "",
-                initialFileId = backStackEntry.arguments?.getString("fileId")?.toIntOrNull(),
-                initialVersionChosen = backStackEntry.arguments?.getString("versionChosen") == "true",
-                initialQuality = VideoPlayerRouteArgs.normalizeQuality(
-                    backStackEntry.arguments?.getString("quality"),
-                ),
-                initialAudioTrackIndex = backStackEntry.arguments?.getString("audioTrackIndex")?.toIntOrNull(),
-                initialSubtitleTrackIndex = backStackEntry.arguments?.getString("subtitleTrackIndex")?.toIntOrNull(),
-                resumePositionOverride = VideoPlayerRouteArgs.parseResumePosition(
-                    backStackEntry.arguments?.getString("resumePosition"),
-                ),
-                roomId = backStackEntry.arguments?.getString("roomId"),
-                shuffleId = backStackEntry.arguments?.getString("shuffleId"),
-                navController = navController,
-                viewModel = playerViewModel,
-            )
+            ProvidePlayerChrome {
+                PlayerScreen(
+                    libraryId = backStackEntry.arguments?.getString("libraryId")?.toIntOrNull(),
+                    contentId = backStackEntry.arguments?.getString("contentId") ?: "",
+                    initialFileId = backStackEntry.arguments?.getString("fileId")?.toIntOrNull(),
+                    initialVersionChosen = backStackEntry.arguments?.getString("versionChosen") == "true",
+                    initialQuality = VideoPlayerRouteArgs.normalizeQuality(
+                        backStackEntry.arguments?.getString("quality"),
+                    ),
+                    initialAudioTrackIndex = backStackEntry.arguments?.getString("audioTrackIndex")?.toIntOrNull(),
+                    initialSubtitleTrackIndex = backStackEntry.arguments?.getString("subtitleTrackIndex")?.toIntOrNull(),
+                    resumePositionOverride = VideoPlayerRouteArgs.parseResumePosition(
+                        backStackEntry.arguments?.getString("resumePosition"),
+                    ),
+                    roomId = backStackEntry.arguments?.getString("roomId"),
+                    shuffleId = backStackEntry.arguments?.getString("shuffleId"),
+                    navController = navController,
+                    viewModel = playerViewModel,
+                )
+            }
         }
 
         // ---- Personal data ----

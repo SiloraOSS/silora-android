@@ -63,6 +63,7 @@ internal object TvDialogDefaults {
 }
 
 /** The card every TV dialog and content modal is drawn on. */
+@Composable
 internal fun Modifier.tvDialogSurface(
     shape: Shape = TvDialogDefaults.Shape,
     stylePalette: UiStylePalette? = null,
@@ -209,7 +210,7 @@ fun TvDialogButton(
     val destructive = style == TvDialogActionStyle.Destructive
     val (fill, textColor) = when {
         isFocused && destructive -> TvPlayerChrome.Stop to Color.White
-        isFocused -> TvPlayerChrome.Paper to TvPlayerChrome.Ink
+        isFocused -> TvPlayerChrome.FocusFill to TvPlayerChrome.Ink
         destructive -> TvPlayerChrome.StopRest to TvPlayerChrome.StopText
         else -> Color.White.copy(alpha = 0.08f) to TvPlayerChrome.Paper
     }

@@ -296,7 +296,7 @@ private fun TvBufferingPillCard(
         modifier = Modifier
             .widthIn(max = 560.dp)
             .clip(shape)
-            .background(Color.Black.copy(alpha = 0.72f), shape),
+            .background(TvPlayerChrome.Scrim.copy(alpha = 0.72f), shape),
     ) {
         // Sized to the card via matchParentSize; plain fillMaxWidth/Height
         // would take the screen's constraints instead.
@@ -305,14 +305,14 @@ private fun TvBufferingPillCard(
                 modifier = Modifier
                     .fillMaxWidth(progress.coerceIn(0f, 1f))
                     .fillMaxHeight()
-                    .background(Color.White.copy(alpha = 0.10f)),
+                    .background(TvPlayerChrome.Highlight.copy(alpha = 0.10f)),
             )
         }
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
             if (title != null) {
                 Text(
                     text = title,
-                    color = Color.White,
+                    color = TvPlayerChrome.OverlayText,
                     fontSize = 18.sp,
                     lineHeight = 24.sp,
                     fontWeight = FontWeight.Medium,
@@ -321,7 +321,7 @@ private fun TvBufferingPillCard(
             if (caption != null) {
                 Text(
                     text = caption,
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = TvPlayerChrome.OverlayText.copy(alpha = 0.7f),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -379,19 +379,19 @@ private fun TvBufferingPillButton(
     val isFocused by interactionSource.collectIsFocusedAsState()
     val shape = RoundedCornerShape(percent = 50)
     val background = when {
-        isFocused -> Color.White
-        emphasized -> Color.White.copy(alpha = 0.24f)
+        isFocused -> TvPlayerChrome.palette?.focusedSurface ?: Color.White
+        emphasized -> TvPlayerChrome.palette?.raised ?: Color.White.copy(alpha = 0.24f)
         else -> Color.Transparent
     }
     val borderColor = when {
-        isFocused -> Color.White
+        isFocused -> TvPlayerChrome.Highlight
         emphasized -> Color.Transparent
         else -> Color.White.copy(alpha = 0.35f)
     }
     val textColor = when {
-        isFocused -> Color.Black
-        emphasized -> Color.White
-        else -> Color.White.copy(alpha = 0.8f)
+        isFocused -> TvPlayerChrome.palette?.onFocusedSurface ?: Color.Black
+        emphasized -> TvPlayerChrome.OverlayText
+        else -> TvPlayerChrome.OverlayText.copy(alpha = 0.8f)
     }
     Box(
         modifier = Modifier

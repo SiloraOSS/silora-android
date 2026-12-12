@@ -406,6 +406,7 @@ fun TvPlayerScrubber(
             } else {
                 emptyList()
             }
+            val chrome = TvPlayerChrome
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -414,9 +415,9 @@ fun TvPlayerScrubber(
             ) {
                 drawTvSegmentedTrack(
                     chapterFractions = chapterFractions,
-                    trackColor = Color.White.copy(alpha = trackAlpha),
-                    bufferedColor = Color.White.copy(alpha = 0.20f),
-                    playedColor = TvPlayerChrome.Paper,
+                    trackColor = chrome.OverlayText.copy(alpha = trackAlpha),
+                    bufferedColor = chrome.OverlayText.copy(alpha = 0.20f),
+                    playedColor = chrome.Progress,
                     playedFraction = totalProgress,
                     bufferedFraction = bufferedFrac.coerceAtLeast(totalProgress),
                     bands = markerBands,
@@ -438,7 +439,7 @@ fun TvPlayerScrubber(
                         .size(puckSize)
                         .shadow(8.dp, CircleShape, clip = false)
                         .clip(CircleShape)
-                        .background(Color.White),
+                        .background(chrome.Highlight),
                 )
             }
 
@@ -593,7 +594,7 @@ private fun TvScrubberAutoSeekChip(rate: Int, modifier: Modifier = Modifier) {
         modifier = modifier
             .shadow(8.dp, RoundedCornerShape(percent = 50), clip = false)
             .clip(RoundedCornerShape(percent = 50))
-            .background(Color.White)
+            .background(TvPlayerChrome.palette?.focusedSurface ?: Color.White)
             .padding(horizontal = 9.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -601,12 +602,12 @@ private fun TvScrubberAutoSeekChip(rate: Int, modifier: Modifier = Modifier) {
         Icon(
             imageVector = if (rate < 0) Icons.Filled.FastRewind else Icons.Filled.FastForward,
             contentDescription = null,
-            tint = Color.Black,
+            tint = TvPlayerChrome.palette?.onFocusedSurface ?: Color.Black,
             modifier = Modifier.size(12.dp),
         )
         Text(
             text = "${abs(rate)}x", // i18n-ignore
-            color = Color.Black,
+            color = TvPlayerChrome.palette?.onFocusedSurface ?: Color.Black,
             maxLines = 1,
             softWrap = false,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),

@@ -403,6 +403,7 @@ internal fun TvPlayerHud(
     }
     BackHandler(enabled = activePicker != null) { closePicker() }
 
+    val chrome = TvPlayerChrome
     val pickerOpen = activePicker != null
     val chromeAlpha by animateFloatAsState(
         targetValue = if (pickerOpen) 0.3f else 1f,
@@ -418,13 +419,13 @@ internal fun TvPlayerHud(
             .fillMaxSize()
             .drawBehind {
                 if (pickerOpen) {
-                    drawRect(Color.Black.copy(alpha = 0.55f))
+                    drawRect(chrome.Scrim.copy(alpha = 0.55f))
                 } else {
-                    drawRect(Color.Black.copy(alpha = 0.10f))
+                    drawRect(chrome.Scrim.copy(alpha = 0.10f))
                     drawRect(
                         Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.60f),
-                            1f to Color.Black.copy(alpha = 0.30f),
+                            0f to chrome.Scrim.copy(alpha = 0.60f),
+                            1f to chrome.Scrim.copy(alpha = 0.30f),
                             endY = 300.dp.toPx(),
                             tileMode = TileMode.Clamp,
                         ),
@@ -563,12 +564,12 @@ internal fun TvPlayerHud(
                         val outline = Path().apply { addRoundRect(RoundRect(size.toRect(), corner)) }
                         val window = panelWindow.bounds
                         if (window == null) {
-                            drawPath(outline, TvPlayerChrome.Smoke)
+                            drawPath(outline, chrome.Smoke)
                         } else {
                             val hole = Path().apply {
                                 addRoundRect(RoundRect(window, CornerRadius(HudPreviewCorner.toPx())))
                             }
-                            drawPath(Path.combine(PathOperation.Difference, outline, hole), TvPlayerChrome.Smoke)
+                            drawPath(Path.combine(PathOperation.Difference, outline, hole), chrome.Smoke)
                         }
                     }
                     .border(width = 1.dp, color = TvPlayerChrome.PanelStroke, shape = panelShape)
@@ -728,7 +729,8 @@ internal data class TvHudSubtitleBrightness(
 )
 
 /** The rail floats on the picture, so it carries its own smoked ground. */
-private val HudRailFill = TvPlayerChrome.Smoke.copy(alpha = 0.78f)
+private val HudRailFill: Color
+    @Composable get() = TvPlayerChrome.Smoke.copy(alpha = 0.78f)
 private val HudPreviewCorner = 12.dp
 
 /**
@@ -809,8 +811,8 @@ private fun HudTabPill(
     // white-16% marker so the one Paper element on screen is the control
     // you're on. Focus is an inversion, never a scale.
     val bg = when {
-        isFocused -> TvPlayerChrome.Paper
-        isSelected -> Color.White.copy(alpha = 0.16f)
+        isFocused -> TvPlayerChrome.FocusFill
+        isSelected -> TvPlayerChrome.SelectedTab
         else -> Color.Transparent
     }
     val fg = when {
@@ -824,6 +826,7 @@ private fun HudTabPill(
             .height(HudTabHeight)
             .clip(CircleShape)
             .background(bg)
+            .playerFocusBorder(isFocused, CircleShape)
             .focusRequester(focusRequester)
             .focusable(enabled = enabled, interactionSource = interactionSource)
             .padding(horizontal = 15.dp),
@@ -2238,7 +2241,7 @@ private fun HudSubtitleTrackRow(
                 }
             }
             .graphicsLayer { alpha = rowAlpha }
-            .hudRow(colors.background)
+            .hudRow(colors.background, isFocused)
             .clickable(
                 enabled = enabled && !row.unplayable,
                 interactionSource = interactionSource,
@@ -2436,7 +2439,7 @@ private fun StyleColorSwatch(
             .size(32.dp)
             .border(
                 width = 2.dp,
-                color = if (isFocused) TvPlayerChrome.Paper else Color.Transparent,
+                color = if (isFocused) TvPlayerChrome.FocusOutline ?: TvPlayerChrome.Paper else Color.Transparent,
                 shape = CircleShape,
             )
             .padding(4.dp)
@@ -2565,7 +2568,7 @@ private fun HudActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .hudRow(colors.background)
+            .hudRow(colors.background, isFocused)
             .clickable(enabled = enabled, interactionSource = interactionSource, indication = null) { onClick() }
             .padding(horizontal = HudRowPadding, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2592,9 +2595,10 @@ private data class HudRowColors(
     val chevron: Color,
 )
 
+@Composable
 private fun hudRowColors(focused: Boolean, current: Boolean = false): HudRowColors = when {
     focused -> HudRowColors(
-        background = TvPlayerChrome.Paper,
+        background = TvPlayerChrome.FocusFill,
         content = TvPlayerChrome.Ink,
         detail = TvPlayerChrome.InkMuted,
         chevron = TvPlayerChrome.Ink.copy(alpha = 0.45f),
@@ -2614,10 +2618,12 @@ private fun hudRowColors(focused: Boolean, current: Boolean = false): HudRowColo
 }
 
 /** The shared row ground: 34dp tall, a 10dp radius, filled by state. */
-private fun Modifier.hudRow(background: Color): Modifier =
+@Composable
+private fun Modifier.hudRow(background: Color, focused: Boolean): Modifier =
     heightIn(min = HudRowHeight)
         .clip(RoundedCornerShape(HudRowCorner))
         .background(background)
+        .playerFocusBorder(focused, RoundedCornerShape(HudRowCorner))
 
 /** The leading check column, kept even when empty so labels line up. */
 @Composable
@@ -2847,6 +2853,7 @@ private fun HudChapterRow(
             .heightIn(min = 35.dp)
             .clip(RoundedCornerShape(HudRowCorner))
             .background(colors.background)
+            .playerFocusBorder(isFocused, RoundedCornerShape(HudRowCorner))
             .clickable(enabled = true, interactionSource = interactionSource, indication = null) { onSelect() }
             .semantics { selected = isCurrent },
     ) {
@@ -2906,13 +2913,13 @@ private fun HudChapterRow(
                     .fillMaxWidth()
                     .height(2.dp)
                     .clip(RoundedCornerShape(1.dp))
-                    .background(if (isFocused) TvPlayerChrome.Ink.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.14f)),
+                    .background(if (isFocused) TvPlayerChrome.Ink.copy(alpha = 0.14f) else TvPlayerChrome.OverlayText.copy(alpha = 0.14f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progress)
                         .height(2.dp)
-                        .background(if (isFocused) TvPlayerChrome.Ink else TvPlayerChrome.Paper),
+                        .background(if (isFocused) TvPlayerChrome.Ink else TvPlayerChrome.Progress),
                 )
             }
         }
@@ -3061,7 +3068,7 @@ internal fun HudFocusedSettingRow(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .then(if (entryFocusRequester != null) Modifier.focusRequester(entryFocusRequester) else Modifier)
             .graphicsLayer { alpha = rowAlpha }
-            .hudRow(colors.background)
+            .hudRow(colors.background, isFocused)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -3221,7 +3228,7 @@ private fun HudPickerOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = rowAlpha }
-            .hudRow(colors.background)
+            .hudRow(colors.background, isFocused)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .bringIntoViewRequester(bringIntoViewRequester)
             .onFocusChanged { state ->

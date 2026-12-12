@@ -204,7 +204,7 @@ fun PlayerControls(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .playerScrim(boost = scrimBoost)
+            .playerScrim(boost = scrimBoost, color = PlayerChrome.Scrim)
             .then(
                 if (tabletopMode) {
                     Modifier.onGloballyPositioned {
@@ -371,18 +371,18 @@ fun PlayerControls(
  * the chrome to read over any frame, while a paused picture stays visible in
  * the middle. [boost] adds an even dim while scrubbing.
  */
-private fun Modifier.playerScrim(boost: Float): Modifier = drawBehind {
-    drawRect(Color.Black.copy(alpha = 0.12f + boost))
+private fun Modifier.playerScrim(boost: Float, color: Color): Modifier = drawBehind {
+    drawRect(color.copy(alpha = 0.12f + boost))
     val top = 116.dp.toPx()
     drawRect(
-        brush = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.6f), 1f to Color.Transparent, endY = top),
+        brush = Brush.verticalGradient(0f to color.copy(alpha = 0.6f), 1f to Color.Transparent, endY = top),
         size = Size(size.width, top),
     )
     val bottom = 200.dp.toPx()
     drawRect(
         brush = Brush.verticalGradient(
             0f to Color.Transparent,
-            1f to Color.Black.copy(alpha = 0.78f),
+            1f to color.copy(alpha = 0.78f),
             startY = size.height - bottom,
             endY = size.height,
         ),
@@ -460,6 +460,7 @@ private fun PlayerTopBar(
 }
 
 /** Dresses a foreign button (Cast) as a player disc. */
+@Composable
 private fun Modifier.playerDiscSurface(): Modifier = this
     .minimumInteractiveComponentSize()
     .size(PlayerChrome.DiscSize)
@@ -500,7 +501,7 @@ private fun PlayerTransportControls(
                     forward = false,
                     seconds = skipBackSeconds,
                     contentDescription = null,
-                    tint = PlayerChrome.Paper,
+                    tint = PlayerChrome.Accent,
                     modifier = Modifier.size(31.dp),
                 )
             }
@@ -511,9 +512,9 @@ private fun PlayerTransportControls(
                 onClick = onPlayPause,
                 size = 70.dp,
                 enabled = playPauseEnabled,
-                fill = if (isLoading) Color.Transparent else PlayerChrome.Paper,
+                fill = if (isLoading) Color.Transparent else PlayerChrome.FocusFill,
                 contentColor = PlayerChrome.Ink,
-                stroke = Color.Transparent,
+                stroke = if (isLoading) Color.Transparent else PlayerChrome.FocusOutline ?: Color.Transparent,
                 stateDescription = stringResource(CommonR.string.common_loading).takeIf { isLoading },
             ) {
                 if (isLoading) {
@@ -540,7 +541,7 @@ private fun PlayerTransportControls(
                     forward = true,
                     seconds = skipForwardSeconds,
                     contentDescription = null,
-                    tint = PlayerChrome.Paper,
+                    tint = PlayerChrome.Accent,
                     modifier = Modifier.size(31.dp),
                 )
             }
@@ -742,8 +743,8 @@ private fun TabletopSliderControl(
             value = value,
             onValueChange = onValueChange,
             colors = SliderDefaults.colors(
-                thumbColor = PlayerChrome.Paper,
-                activeTrackColor = PlayerChrome.Paper,
+                thumbColor = PlayerChrome.Accent,
+                activeTrackColor = PlayerChrome.Accent,
                 inactiveTrackColor = Color.White.copy(alpha = 0.22f),
             ),
             modifier = Modifier.weight(1f),
@@ -771,7 +772,7 @@ private fun TabletopActionButton(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = PlayerChrome.Paper,
+            tint = PlayerChrome.Accent,
             modifier = Modifier.size(19.dp),
         )
         Text(text = label, style = PlayerType.PillLabel, maxLines = 1)

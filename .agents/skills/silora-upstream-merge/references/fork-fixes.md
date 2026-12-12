@@ -588,6 +588,15 @@ Play or Resume, and season and episode selection. Switch back to Default and
 Silo to check the stock appearance.
 
 
+Both video player routes provide their palette to the OSD. Keep the shared
+roles in `PlayerOsdColors.kt` and the client-specific surfaces in
+`PlayerChrome.kt` and `TvPlayerChrome.kt`. Check Play/Pause over a bright
+frame, scrub the timeline, and open the playback settings. On TV, move focus
+from Play/Pause to an adjacent action and through the HUD tabs and rows.
+Verify Sigma's muted green progress fill and sage focus ring, Pokémon's
+yellow progress and red focus ring, and the monochrome controls in stock Silo.
+Subtitle previews and chapter marker bands retain their own colors.
+
 Open the player's Up Next overlay from its transport controls, then check it
 again near an episode's end. Verify the backdrop, Play Now, D-pad focus,
 autoplay countdown ring, and the On Deck card progress. Check that the live

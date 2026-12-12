@@ -267,7 +267,7 @@ fun AiTranslateSheet(
                             (if (mode == AiMode.Audio) audioTracks.isNotEmpty() else sourceTracks.isNotEmpty()),
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = PlayerChrome.Paper,
+                            containerColor = PlayerChrome.FocusFill,
                             contentColor = PlayerChrome.Ink,
                         ),
                     ) {

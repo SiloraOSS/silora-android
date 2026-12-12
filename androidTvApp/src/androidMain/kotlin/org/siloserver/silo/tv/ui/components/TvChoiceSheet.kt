@@ -140,7 +140,7 @@ private fun ChoiceRow(
             .fillMaxWidth()
             .height(if (detail == null) 44.dp else RowHeight)
             .clip(RowShape)
-            .background(if (focused) TvPlayerChrome.Paper else Color.White.copy(alpha = 0.07f))
+            .background(if (focused) TvPlayerChrome.FocusFill else Color.White.copy(alpha = 0.07f))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

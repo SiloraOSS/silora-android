@@ -60,6 +60,7 @@ import org.siloserver.silo.tv.ui.screens.library.TvLibraryCollectionDetailScreen
 import org.siloserver.silo.tv.ui.screens.library.TvSectionBrowseScreen
 import org.siloserver.silo.viewmodel.SectionBrowseArgs
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerScreen
+import org.siloserver.silo.tv.ui.screens.player.ProvideTvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.profiles.TvProfileSelectionScreen
 import org.siloserver.silo.tv.ui.screens.profiles.asProfile
 import org.siloserver.silo.model.profile.householdPrimary
@@ -1953,54 +1954,56 @@ fun TvAppNavigation(
             remember(earlyPlaybackDisplayId, capabilityDetector) {
                 capabilityDetector.bindPlaybackDisplay(earlyPlaybackDisplayId)
             }
-            TvPlayerScreen(
-                libraryId = backStack.arguments?.getString("libraryId")?.toIntOrNull(),
-                contentId = contentId,
-                preferredFileId = preferredFileId,
-                versionChosen = versionChosen,
-                preferredQuality = preferredQuality,
-                roomId = roomId,
-                resumePositionOverride = resumePositionOverride,
-                initialAudioTrackIndex = audioTrackIndex,
-                initialAudioPickedThisSession = audioPickedThisSession,
-                initialSubtitleTrackIndex = subtitleTrackIndex,
-                initialSubtitleAutoResolved = subtitleAutoResolved,
-                autoAdvanceCount = autoAdvanceCount,
-                episodeSelectionHandoff = episodeSelectionHandoff,
-                navigationSettled = !transition.isRunning,
-                shuffleId = backStack.arguments?.getString(TvRoute.Player.ARG_SHUFFLE_ID),
-                castLaunchId = castLaunchId,
-                onStaleCastLaunch = leaveStaleCastLaunch,
-                onExit = { navController.popBackStack() },
-                // Up Next On Deck pick: replace this player with the pick's.
-                // No resume override: the On Deck snapshot dates from when
-                // this item started, so the player reads the saved position.
-                onPlayOnDeckItem = { pickContentId, pickType ->
-                    navController.navigateToTvPlayback(
-                        destination = tvPlayDestinationFor(
-                            itemType = pickType,
+            ProvideTvPlayerChrome {
+                TvPlayerScreen(
+                    libraryId = backStack.arguments?.getString("libraryId")?.toIntOrNull(),
+                    contentId = contentId,
+                    preferredFileId = preferredFileId,
+                    versionChosen = versionChosen,
+                    preferredQuality = preferredQuality,
+                    roomId = roomId,
+                    resumePositionOverride = resumePositionOverride,
+                    initialAudioTrackIndex = audioTrackIndex,
+                    initialAudioPickedThisSession = audioPickedThisSession,
+                    initialSubtitleTrackIndex = subtitleTrackIndex,
+                    initialSubtitleAutoResolved = subtitleAutoResolved,
+                    autoAdvanceCount = autoAdvanceCount,
+                    episodeSelectionHandoff = episodeSelectionHandoff,
+                    navigationSettled = !transition.isRunning,
+                    shuffleId = backStack.arguments?.getString(TvRoute.Player.ARG_SHUFFLE_ID),
+                    castLaunchId = castLaunchId,
+                    onStaleCastLaunch = leaveStaleCastLaunch,
+                    onExit = { navController.popBackStack() },
+                    // Up Next On Deck pick: replace this player with the pick's.
+                    // No resume override: the On Deck snapshot dates from when
+                    // this item started, so the player reads the saved position.
+                    onPlayOnDeckItem = { pickContentId, pickType ->
+                        navController.navigateToTvPlayback(
+                            destination = tvPlayDestinationFor(
+                                itemType = pickType,
+                                contentId = pickContentId,
+                                fileId = null,
+                            ),
                             contentId = pickContentId,
-                            fileId = null,
-                        ),
-                        contentId = pickContentId,
-                        lastPlaybackNavigation = lastPlaybackNavigation,
-                    )
-                },
-                // Host Stop: back to the room's lobby in place of the player.
-                // The membership is kept, so the lobby follows the next Start.
-                onReturnToWatchPartyLobby = { id ->
-                    navController.navigate(TvRoute.WatchPartyLobby(id, hostStopped = true).route) {
-                        popUpTo(TvRoute.Player.ROUTE) { inclusive = true }
-                    }
-                },
-                // The party ended under the player: the hub says why and
-                // offers Rejoin when the room may still be going.
-                onWatchPartyEnded = {
-                    navController.navigate(TvRoute.WatchPartyHub(showEnded = true).route) {
-                        popUpTo(TvRoute.Player.ROUTE) { inclusive = true }
-                    }
-                },
-            )
+                            lastPlaybackNavigation = lastPlaybackNavigation,
+                        )
+                    },
+                    // Host Stop: back to the room's lobby in place of the player.
+                    // The membership is kept, so the lobby follows the next Start.
+                    onReturnToWatchPartyLobby = { id ->
+                        navController.navigate(TvRoute.WatchPartyLobby(id, hostStopped = true).route) {
+                            popUpTo(TvRoute.Player.ROUTE) { inclusive = true }
+                        }
+                    },
+                    // The party ended under the player: the hub says why and
+                    // offers Rejoin when the room may still be going.
+                    onWatchPartyEnded = {
+                        navController.navigate(TvRoute.WatchPartyHub(showEnded = true).route) {
+                            popUpTo(TvRoute.Player.ROUTE) { inclusive = true }
+                        }
+                    },
+                )
+            }
         }
 
         composable(

@@ -120,11 +120,16 @@ internal fun playerSheetScrimColor(tabletopPaneHeight: Dp?): Color =
 // Opaque equivalents of the docked panel's smoke and its raised washes, for
 // sheets: a portrait sheet covers the picture, so there is nothing to show
 // through it.
-internal val PlayerSheetBackground = Color(0xFF131417)
-internal val PlayerSheetCardColor = Color(0xFF1C1D20)
-internal val PlayerSheetSelectedColor = Color(0xFF26272B)
-internal val PlayerSheetDividerColor = Color.White.copy(alpha = 0.07f)
+internal val PlayerSheetBackground: Color
+    @Composable get() = PlayerChrome.palette?.chrome ?: Color(0xFF131417)
+internal val PlayerSheetCardColor: Color
+    @Composable get() = PlayerChrome.palette?.surface ?: Color(0xFF1C1D20)
+internal val PlayerSheetSelectedColor: Color
+    @Composable get() = PlayerChrome.palette?.raised ?: Color(0xFF26272B)
+internal val PlayerSheetDividerColor: Color
+    @Composable get() = PlayerChrome.palette?.border ?: Color.White.copy(alpha = 0.07f)
 
+@Composable
 internal fun playerSheetShape(tabletopPaneHeight: Dp?): Shape =
     if (tabletopPaneHeight == null) {
         RoundedCornerShape(topStart = PlayerChrome.PanelRadius, topEnd = PlayerChrome.PanelRadius)
@@ -176,7 +181,7 @@ internal fun PlayerModalBottomSheet(
         shape = playerSheetShape(tabletopPaneHeight),
         dragHandle = playerSheetDragHandle(tabletopPaneHeight),
         containerColor = PlayerSheetBackground,
-        contentColor = Color.White,
+        contentColor = PlayerChrome.OverlayText,
         scrimColor = playerSheetScrimColor(tabletopPaneHeight),
     ) {
         KeepPlayerSheetImmersive()

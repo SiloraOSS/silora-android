@@ -288,12 +288,15 @@ private fun ProgressBarContent(
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
+            val chrome = PlayerChrome
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(barHeight + 12.dp),
             ) {
                 drawSeekBar(
+                    progressColor = chrome.Progress,
+                    trackColor = chrome.OverlayText,
                     barHeightPx = barHeight.toPx(),
                     playedFraction = playedFraction,
                     bufferedFraction = bufferedFraction,
@@ -403,6 +406,8 @@ private fun markerBandColor(kind: MarkerKind): Color = when (kind) {
 }
 
 private fun DrawScope.drawSeekBar(
+    progressColor: Color,
+    trackColor: Color,
     barHeightPx: Float,
     playedFraction: Float,
     bufferedFraction: Float,
@@ -438,13 +443,13 @@ private fun DrawScope.drawSeekBar(
             }
         }
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.22f * alpha),
+            color = trackColor.copy(alpha = 0.22f * alpha),
             topLeft = segmentTopLeft,
             size = segmentSize,
             cornerRadius = radius,
         )
-        fill(Color.White.copy(alpha = 0.22f * alpha), bufferedFraction * width)
-        fill(PlayerChrome.Paper.copy(alpha = alpha), playedFraction * width)
+        fill(trackColor.copy(alpha = 0.22f * alpha), bufferedFraction * width)
+        fill(progressColor.copy(alpha = alpha), playedFraction * width)
         markers.forEach { (from, to, color) ->
             fill(color.copy(alpha = 0.45f * alpha), untilX = to * width, fromX = maxOf(start, from * width))
         }
@@ -454,7 +459,7 @@ private fun DrawScope.drawSeekBar(
         val x = fraction * width
         val tickWidth = 2.dp.toPx()
         drawRoundRect(
-            color = PlayerChrome.Paper.copy(alpha = 0.55f),
+            color = progressColor.copy(alpha = 0.55f),
             topLeft = Offset(x - tickWidth / 2f, top - 5.dp.toPx()),
             size = Size(tickWidth, barHeightPx + 10.dp.toPx()),
             cornerRadius = CornerRadius(tickWidth / 2f),
@@ -464,7 +469,7 @@ private fun DrawScope.drawSeekBar(
     if (showHead) {
         val center = Offset(playedFraction * width, size.height / 2f)
         drawCircle(color = Color.Black.copy(alpha = 0.35f), radius = 8.dp.toPx(), center = center)
-        drawCircle(color = PlayerChrome.Paper, radius = 6.5.dp.toPx(), center = center)
+        drawCircle(color = progressColor, radius = 6.5.dp.toPx(), center = center)
     }
 }
 

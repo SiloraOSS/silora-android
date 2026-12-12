@@ -3660,8 +3660,8 @@ private fun TvPlayerIdleOverlay(
                 .background(
                     Brush.verticalGradient(
                         0.00f to Color.Transparent,
-                        0.56f to Color.Black.copy(alpha = 0.55f),
-                        1.00f to Color.Black.copy(alpha = 0.86f),
+                        0.56f to TvPlayerChrome.Scrim.copy(alpha = 0.55f),
+                        1.00f to TvPlayerChrome.Scrim.copy(alpha = 0.86f),
                     ),
                 ),
         )
@@ -3865,20 +3865,20 @@ private fun TvRoomIndicator(
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black.copy(alpha = 0.55f))
+            .background(TvPlayerChrome.Scrim.copy(alpha = 0.55f))
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         androidx.tv.material3.Text(
             text = pluralStringResource(CommonR.plurals.player_watchParty_watching, memberCount, memberCount),
-            color = Color.White,
+            color = TvPlayerChrome.OverlayText,
             style = androidx.tv.material3.MaterialTheme.typography.labelLarge,
         )
         if (joinCode != null) {
             androidx.tv.material3.Text(
                 text = stringResource(CommonR.string.player_watchParty_partyCode, joinCode),
-                color = Color.White.copy(alpha = 0.80f),
+                color = TvPlayerChrome.OverlayText.copy(alpha = 0.80f),
                 style = androidx.tv.material3.MaterialTheme.typography.labelMedium,
             )
         }
@@ -4936,14 +4936,14 @@ private fun TvPlayerOverlays(
                 Box(
                     modifier = Modifier
                         .background(
-                            color = Color.Black.copy(alpha = 0.82f),
+                            color = TvPlayerChrome.Scrim.copy(alpha = 0.82f),
                             shape = RoundedCornerShape(12.dp),
                         )
                         .padding(horizontal = 24.dp, vertical = 14.dp),
                 ) {
                     Text(
                         text = message.textRes?.let { stringResource(it) } ?: tvPlayerMessageText(message.text),
-                        color = Color.White,
+                        color = TvPlayerChrome.OverlayText,
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -4983,7 +4983,7 @@ private fun TvPlayerOverlays(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(percent = 50))
-                        .background(Color.Black.copy(alpha = 0.55f))
+                        .background(TvPlayerChrome.Scrim.copy(alpha = 0.55f))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -4991,12 +4991,12 @@ private fun TvPlayerOverlays(
                     androidx.tv.material3.Icon(
                         imageVector = Icons.Filled.Bedtime,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.85f),
+                        tint = TvPlayerChrome.OverlayText.copy(alpha = 0.85f),
                         modifier = Modifier.size(16.dp),
                     )
                     androidx.tv.material3.Text(
                         text = formatSleepCountdown(sleepRemaining),
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = TvPlayerChrome.OverlayText.copy(alpha = 0.85f),
                         style = androidx.tv.material3.MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -5096,12 +5096,12 @@ private fun TvPlayerOverlays(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(percent = 50))
-                        .background(Color.Black.copy(alpha = 0.72f))
+                        .background(TvPlayerChrome.Scrim.copy(alpha = 0.72f))
                         .padding(horizontal = 20.dp, vertical = 10.dp),
                 ) {
                     Text(
                         text = stringResource(CommonR.string.buffering_watchPartyOffer, qualityOfferLabel),
-                        color = Color.White,
+                        color = TvPlayerChrome.OverlayText,
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -5131,7 +5131,7 @@ private fun TvPlayerOverlays(
 private fun TvPlayerLoadingSpinner() {
     val loading = stringResource(CommonR.string.common_loading)
     CircularProgressIndicator(
-        color = TvPlayerChrome.Paper,
+        color = TvPlayerChrome.Accent,
         strokeWidth = 4.dp,
         modifier = Modifier
             .size(64.dp)

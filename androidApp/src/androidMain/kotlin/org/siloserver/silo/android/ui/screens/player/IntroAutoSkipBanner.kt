@@ -134,7 +134,7 @@ private fun IntroPromptPill(
         if (caption != null) {
             Text(
                 text = caption,
-                color = Color.White.copy(alpha = 0.75f),
+                color = PlayerChrome.OverlayText.copy(alpha = 0.75f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(end = 10.dp, bottom = 4.dp),
@@ -143,7 +143,7 @@ private fun IntroPromptPill(
         Box(
             modifier = Modifier
                 .clip(shape)
-                .background(Color.Black.copy(alpha = 0.65f), shape)
+                .background(PlayerChrome.Scrim.copy(alpha = 0.65f), shape)
                 .clickable(onClick = onClick),
         ) {
             // matchParentSize so the fill takes the pill's bounds, not the screen's.
@@ -152,7 +152,7 @@ private fun IntroPromptPill(
                     modifier = Modifier
                         .fillMaxWidth(progress.coerceIn(0f, 1f))
                         .fillMaxHeight()
-                        .background(Color.White.copy(alpha = 0.22f)),
+                        .background(PlayerChrome.Highlight.copy(alpha = 0.22f)),
                 )
             }
             Row(
@@ -162,13 +162,13 @@ private fun IntroPromptPill(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = PlayerChrome.OverlayText,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.size(6.dp))
                 Text(
                     text = label,
-                    color = Color.White,
+                    color = PlayerChrome.OverlayText,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                 )

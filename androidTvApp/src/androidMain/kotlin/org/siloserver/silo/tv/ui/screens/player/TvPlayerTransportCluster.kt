@@ -208,11 +208,12 @@ private fun TransportIconButton(
     // Focus inverts the disc to Paper — no scale, so a button never crosses
     // its own hit target or nudges its neighbours.
     val fill by animateColorAsState(
-        targetValue = if (isFocused) TvPlayerChrome.Paper else TvPlayerChrome.ButtonRest,
+        targetValue = if (isFocused) TvPlayerChrome.FocusFill else TvPlayerChrome.ButtonRest,
         animationSpec = tween(120),
         label = "transportBg",
     )
-    val tint = if (isFocused) TvPlayerChrome.Ink else TvPlayerChrome.Paper
+    val tint = if (isFocused) TvPlayerChrome.Ink else TvPlayerChrome.Accent
+    val ring = if (isFocused) TvPlayerChrome.FocusOutline else TvPlayerChrome.ButtonRing
     val expanded = isFocused && label != null
 
     Row(
@@ -222,7 +223,7 @@ private fun TransportIconButton(
             .then(if (isFocused) Modifier.shadow(10.dp, shape, clip = false) else Modifier)
             .clip(shape)
             .background(fill)
-            .then(if (isFocused) Modifier else Modifier.border(1.dp, TvPlayerChrome.ButtonRing, shape))
+            .then(if (ring != null) Modifier.border(if (isFocused) 2.dp else 1.dp, ring, shape) else Modifier)
             .animateContentSize(animationSpec = tween(160))
             .let { mod -> if (focusRequester != null) mod.focusRequester(focusRequester) else mod }
             .focusProperties {

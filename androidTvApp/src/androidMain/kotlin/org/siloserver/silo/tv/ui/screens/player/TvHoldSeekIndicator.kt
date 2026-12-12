@@ -88,7 +88,7 @@ fun TvHoldSeekIndicator(
                     .size(240.dp, 135.dp)
                     .shadow(9.dp, shape, clip = false)
                     .clip(shape)
-                    .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+                    .border(1.dp, TvPlayerChrome.OverlayText.copy(alpha = 0.18f), shape)
                 if (thumbnail != null) {
                     Image(
                         bitmap = thumbnail,
@@ -97,13 +97,13 @@ fun TvHoldSeekIndicator(
                         modifier = frame,
                     )
                 } else {
-                    Box(frame.background(Color.Black.copy(alpha = 0.42f)))
+                    Box(frame.background(TvPlayerChrome.Scrim.copy(alpha = 0.42f)))
                 }
             }
 
             // Chip: direction-signed rate (large) + preview time.
             Surface(
-                color = Color.Black.copy(alpha = 0.42f),
+                color = TvPlayerChrome.Scrim.copy(alpha = 0.42f),
                 shape = RoundedCornerShape(percent = 50),
             ) {
                 Row(
@@ -113,14 +113,14 @@ fun TvHoldSeekIndicator(
                 ) {
                     Text(
                         text = if (rate == 0) stringResource(CommonR.string.player_seek_paused) else formatRate(rate),
-                        color = Color.White,
+                        color = TvPlayerChrome.OverlayText,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace,
                     )
                     Text(
                         text = formatTime(previewTimeSec, durationSec),
-                        color = Color.White.copy(alpha = 0.75f),
+                        color = TvPlayerChrome.OverlayText.copy(alpha = 0.75f),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.Monospace,
@@ -136,13 +136,13 @@ fun TvHoldSeekIndicator(
                         .width(260.dp)
                         .height(2.dp)
                         .clip(RoundedCornerShape(1.dp))
-                        .background(Color.White.copy(alpha = 0.22f)),
+                        .background(TvPlayerChrome.Highlight.copy(alpha = 0.22f)),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progress)
                             .height(2.dp)
-                            .background(Color.White, RoundedCornerShape(1.dp)),
+                            .background(TvPlayerChrome.Highlight, RoundedCornerShape(1.dp)),
                     )
                 }
             }
@@ -150,7 +150,7 @@ fun TvHoldSeekIndicator(
             // Hint row.
             Text(
                 text = stringResource(CommonR.string.player_seek_holdHint),
-                color = Color.White.copy(alpha = 0.55f),
+                color = TvPlayerChrome.OverlayText.copy(alpha = 0.55f),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
             )

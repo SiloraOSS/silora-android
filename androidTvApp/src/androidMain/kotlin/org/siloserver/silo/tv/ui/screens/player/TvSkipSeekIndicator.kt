@@ -69,7 +69,7 @@ fun TvSkipSeekIndicator(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Surface(
-                color = Color.Black.copy(alpha = 0.42f),
+                color = TvPlayerChrome.Scrim.copy(alpha = 0.42f),
                 shape = RoundedCornerShape(percent = 50),
             ) {
                 Row(
@@ -79,14 +79,14 @@ fun TvSkipSeekIndicator(
                 ) {
                     Text(
                         text = formatSkipDelta(snapshot.deltaSeconds),
-                        color = Color.White,
+                        color = TvPlayerChrome.OverlayText,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Monospace,
                     )
                     Text(
                         text = formatSkipTime(snapshot.targetSec, snapshot.durationSec),
-                        color = Color.White.copy(alpha = 0.75f),
+                        color = TvPlayerChrome.OverlayText.copy(alpha = 0.75f),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.Monospace,
@@ -104,14 +104,14 @@ fun TvSkipSeekIndicator(
                         .fillMaxWidth()
                         .height(4.dp)
                         .clip(RoundedCornerShape(percent = 50))
-                        .background(Color.White.copy(alpha = 0.22f)),
+                        .background(TvPlayerChrome.Highlight.copy(alpha = 0.22f)),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progress)
                             .height(4.dp)
                             .clip(RoundedCornerShape(percent = 50))
-                            .background(TvPlayerChrome.Paper),
+                            .background(TvPlayerChrome.Progress),
                     )
                 }
             }
