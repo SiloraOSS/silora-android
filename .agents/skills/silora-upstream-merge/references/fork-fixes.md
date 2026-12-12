@@ -504,7 +504,11 @@ Preserve **UI Style** in phone Settings → Interface and TV Settings → Genera
 applies the selection at its theme root. Default uses Silora branding and Silo
 uses the stock palette with the original upstream wordmark. Both Silo presets
 show that wordmark in the signed-in header and style settings. Keep each
-mark's native aspect ratio. Silo Blue uses layered navy, steel-blue fills and a
+mark's native aspect ratio. For the Silo preset, use upstream as the reference
+when changing appearance, layout, or navigation. Keep a shared fix when a
+stock-only path would add substantial maintenance, as with Calendar focus.
+The TV Browse menu scrolling away with the posters is an accepted exception.
+Silo Blue uses layered navy, steel-blue fills and a
 cool focus outline. Sigma uses graphite and forest-green fills, a sage
 `#A6C9AE` focus outline, and glossy SigmaStreams branding. Silora
 Purple uses plum surfaces and lavender highlights. Batman · Comic uses ink-blue
