@@ -25,6 +25,7 @@ THEMED_WORDMARK_COLORS = {
     "joker": (("#963A4D", "#CFE99F", "#778B50", "#AFCC83"), "#CFE99F"),
     "silora_red": (("#A12D21", "#FF6D4F", "#D64430", "#E45B43"), "#FFB4A4"),
     "pokemon": (("#C63A2B", "#FFE283", "#C78E2D", "#F2CA4D"), "#FFE283"),
+    "midnight_cinema": (("#97724F", "#FFE8BC", "#C19F74", "#E8D5AE"), "#FFE8BC"),
 }
 
 

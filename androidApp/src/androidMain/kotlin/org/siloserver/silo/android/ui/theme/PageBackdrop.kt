@@ -1,5 +1,6 @@
 package org.siloserver.silo.android.ui.theme
 
+import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -9,7 +10,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.midnightCinemaBackdrop
 import org.siloserver.silo.common.ui.theme.palette
 
 /**
@@ -27,7 +30,9 @@ private val PageBackdropHighlightRadius = 520.dp
 @Composable
 fun Modifier.siloPageBackdrop(): Modifier {
     val background = MaterialTheme.colorScheme.background
-    val palette = LocalUiStyle.current.palette
+    val style = LocalUiStyle.current
+    if (style == UiStyle.MidnightCinema) return this.background(background).midnightCinemaBackdrop(background)
+    val palette = style.palette
     val highlightRadiusPx = with(LocalDensity.current) { PageBackdropHighlightRadius.toPx() }
     return drawWithCache {
         val highlight = Brush.radialGradient(

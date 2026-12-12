@@ -36,6 +36,7 @@ import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.ui.theme.DarkBackground
@@ -89,26 +90,29 @@ fun TvHeroActionPill(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val accentOutline = LocalUiStyle.current.palette?.accentOutline
-    val (baseRestBg, restFg, baseRestBorder) = when (variant) {
-        TvPillVariant.Filled -> Triple(
+    val style = LocalUiStyle.current
+    val cinemaPalette = style.palette.takeIf { style == UiStyle.MidnightCinema }
+    val accentOutline = style.palette?.accentOutline
+    val (baseRestBg, restFg, baseRestBorder) = when {
+        cinemaPalette != null -> Triple(cinemaPalette.raised, cinemaPalette.text, cinemaPalette.border)
+        variant == TvPillVariant.Filled -> Triple(
             Color.White.copy(alpha = 0.92f),
             DarkOnPrimary,
             Color.White.copy(alpha = 0.42f),
         )
-        TvPillVariant.Hollow -> Triple(
+        variant == TvPillVariant.Hollow -> Triple(
             DarkBackground.copy(alpha = 0.42f),
             Color.White,
             Color.White.copy(alpha = 0.24f),
         )
-        TvPillVariant.Ghost -> Triple(
+        else -> Triple(
             SelectedContainer,
             Color.White.copy(alpha = 0.85f),
             Color.Transparent,
         )
     }
-    val restBg = if (selected) Color.White.copy(alpha = 0.14f) else baseRestBg
-    val restBorder = if (selected) Color.White.copy(alpha = 0.70f) else baseRestBorder
+    val restBg = if (selected) cinemaPalette?.focusedSurface ?: Color.White.copy(alpha = 0.14f) else baseRestBg
+    val restBorder = if (selected) cinemaPalette?.focusOutline ?: Color.White.copy(alpha = 0.70f) else baseRestBorder
 
     val pillShape = RoundedCornerShape(100.dp)
     val controlHeight = heightOverride ?: when (variant) {

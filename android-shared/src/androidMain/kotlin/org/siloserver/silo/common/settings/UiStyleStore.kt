@@ -15,7 +15,8 @@ enum class UiStyle(val id: String) {
     Joker("joker"),
     // Preserve the saved selections for the previously named Pokémon variants.
     SiloraRed("pokemon"),
-    Pokemon("pokemon_yellow");
+    Pokemon("pokemon_yellow"),
+    MidnightCinema("midnight_cinema");
 
     companion object {
         fun fromId(id: String?): UiStyle = entries.firstOrNull { it.id == id } ?: Default

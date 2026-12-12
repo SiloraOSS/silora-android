@@ -437,18 +437,24 @@ applies the selection at its theme root. Default uses Silora branding and Silo
 uses the stock palette with the original upstream wordmark. Both Silo presets
 show that wordmark in the signed-in header and style settings. Keep each
 mark's native aspect ratio. Silo Blue uses layered navy, steel-blue fills and a
-cool focus outline. Sigma uses graphite, forest-green fills and a sage focus
-outline, with the glossy SigmaStreams wordmark and sign-in backdrop. Silora
+cool focus outline. Sigma uses graphite and forest-green fills, a sage
+`#A6C9AE` focus outline, and glossy SigmaStreams branding. Silora
 Purple uses plum surfaces and lavender highlights. Batman · Comic uses ink-blue
 surfaces and gold highlights. Batman · Dark Knight uses charcoal and frosted
 steel. Joker uses plum surfaces, crimson accents, and a muted green focus outline.
 `BatmanBackdrop.kt` adds the Comic halftone, Dark Knight searchlight, and Joker
 lighting to Home and Settings. Silora Red pairs warm charcoal with red focus
 fills and outlines. Pokémon uses warm gold gradients, yellow focus fills with
-dark labels, and red outlines and progress indicators.
+dark labels, red focus outlines and matching thumbnail progress. Midnight Cinema uses
+warm charcoal control fills and an ivory focus outline. Preserve its upper-right
+oval projector glow
+and fade into near-black on phone and TV Home and Settings in
+`MidnightCinemaBackdrop.kt`. Keep the dark shadow under its TV poster outline
+so focus stays visible beside bright artwork. Midnight Cinema uses the saved profile avatar.
 
 The signed-in phone and TV headers use themed Silora prism and lettering colors
-for Silora Purple, both Batman presets, Joker, Silora Red, and Pokémon.
+for Silora Purple, both Batman presets, Joker, Silora Red, Pokémon, Midnight
+Cinema (ivory).
 `scripts/generate-silora-branding.py` generates the themed vectors from
 `branding/silora-mark.svg` and `branding/silora-wordmark.svg`. Comic uses the
 bat emblem for the top-right profile button, and Pokémon uses a Poké Ball.
@@ -456,8 +462,8 @@ Preserve the button's click and focus behavior and the saved avatar inside the
 menu and profile picker. See `TopBarActions.kt` and `TvTopMenuBar.kt`.
 `UiStyle.kt` supplies the palettes, and `UiStyleSettingsBackdrop.kt` draws the
 curved wash for the other tinted styles. Keep the Settings row colors and menu
-outlines readable. Preserve the tinted artwork wash in `TvRootHeroBackdrop.kt`
-and the crisp outline and soft halo in `FocusModifier.kt`. Keep the default
+outlines readable. Preserve the tinted artwork wash in `TvRootHeroBackdrop.kt`. Preserve the crisp
+outline and soft halo in `FocusModifier.kt`. Keep the default
 card scale and reduced-motion behavior. The phone uses the tinted backdrop
 and selected-control treatment in Home and Settings. `WatchProgressBar.kt`
 uses the focus outline color for watched progress on thumbnails in the tinted
@@ -470,7 +476,7 @@ playback actions and season and episode selection. See `DetailSharedComponents.k
 `EpisodeParts.kt`, `TvSquaredButtons.kt`, `TvSeasonPicker.kt`, and the
 custom TV episode and trailer cards.
 
-Switch through all nine options and restart on Pokémon to verify persistence.
+Switch through the style picker and restart on Pokémon to verify persistence.
 Saved selections for the previous Pokémon Red (`pokemon`) and Pokémon Yellow
 (`pokemon_yellow`) styles should open as Silora Red and Pokémon, respectively.
 Check the wordmarks, themed profile buttons and profile menu access, the Home artwork fade, the Settings wash and

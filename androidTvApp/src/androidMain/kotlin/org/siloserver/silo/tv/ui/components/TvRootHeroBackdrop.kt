@@ -42,10 +42,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import org.siloserver.silo.common.cards.LocalEpisodeSpoilerPrefs
+import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.ui.components.ThumbhashImage
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.batmanBackdrop
 import org.siloserver.silo.common.ui.theme.hasBatmanBackdrop
+import org.siloserver.silo.common.ui.theme.midnightCinemaBackdrop
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.model.section.SectionItem
 import org.siloserver.silo.tv.ui.theme.TvSkyline
@@ -74,7 +76,10 @@ fun TvRootHeroBackdrop(
     val tintState = LocalAmbientBackdropTint.current
     val style = LocalUiStyle.current
     val palette = style.palette
-    val ambientAccent = if (palette != null && content != null) {
+    val isMidnightCinema = style == UiStyle.MidnightCinema
+    val ambientAccent = if (isMidnightCinema) {
+        palette?.background
+    } else if (palette != null && content != null) {
         tintState.accent?.let { lerp(it, palette.raised, 0.8f) } ?: palette.raised
     } else {
         tintState.accent
@@ -206,7 +211,9 @@ fun TvRootHeroBackdrop(
             CornerFade(washStops = washStops)
         }
 
-        if (style.hasBatmanBackdrop) {
+        if (isMidnightCinema) {
+            Box(Modifier.matchParentSize().midnightCinemaBackdrop(background))
+        } else if (style.hasBatmanBackdrop) {
             Box(Modifier.matchParentSize().batmanBackdrop())
         }
 
