@@ -12,6 +12,8 @@ enum class UiStyle(val id: String) {
     SiloraPurple("silora_purple"),
     BatmanComic("batman_comic"),
     BatmanDarkKnight("batman_dark_knight"),
+    // Preserve the saved selections for the previously named Pokémon variants.
+    SiloraRed("pokemon"),
     Pokemon("pokemon_yellow");
 
     companion object {

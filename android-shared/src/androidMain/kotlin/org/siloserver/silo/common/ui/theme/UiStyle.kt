@@ -114,6 +114,22 @@ private val BatmanDarkKnightPalette = UiStylePalette(
     link = Color(0xFFC6D4DA),
 )
 
+// Warm charcoal and coral highlights echo the Silora Red prism.
+private val SiloraRedPalette = UiStylePalette(
+    background = Color(0xFF15100F),
+    chrome = Color(0xFF201513),
+    surface = Color(0xFF2C1B18),
+    raised = Color(0xFF3D231E),
+    border = Color(0xFF663831),
+    text = Color(0xFFFFF6ED),
+    mutedText = Color(0xFFD9C6BC),
+    accent = Color(0xFFE45B43),
+    onAccent = Color(0xFF250D0B),
+    focusedSurface = Color(0xFF8F251C),
+    focusOutline = Color(0xFFFF6D4F),
+    link = Color(0xFFFF9A83),
+)
+
 private val PikachuYellow = Color(0xFFF2CA4D)
 private val PokeBallRed = Color(0xFFC63A2B)
 private val PokemonControlText = Color(0xFF21180A)
@@ -155,6 +171,7 @@ val UiStyle.palette: UiStylePalette?
         UiStyle.SiloraPurple -> SiloraPurplePalette
         UiStyle.BatmanComic -> BatmanComicPalette
         UiStyle.BatmanDarkKnight -> BatmanDarkKnightPalette
+        UiStyle.SiloraRed -> SiloraRedPalette
         UiStyle.Pokemon -> PokemonPalette
     }
 
@@ -168,6 +185,7 @@ val UiStyle.labelRes: Int
         UiStyle.SiloraPurple -> R.string.silora_ui_style_silora_purple
         UiStyle.BatmanComic -> R.string.silora_ui_style_batman_comic
         UiStyle.BatmanDarkKnight -> R.string.silora_ui_style_batman_dark_knight
+        UiStyle.SiloraRed -> R.string.silora_ui_style_silora_red
         UiStyle.Pokemon -> R.string.silora_ui_style_pokemon
     }
 
@@ -183,6 +201,7 @@ fun UiStyleArtwork(
         UiStyle.Sigma -> R.drawable.ui_style_sigma_wordmark to R.string.silora_ui_style_sigma_brand
         UiStyle.SiloraPurple, UiStyle.BatmanDarkKnight -> siloraWordmark to R.string.silora_app_name
         UiStyle.BatmanComic -> R.drawable.ui_style_batman_emblem to R.string.silora_ui_style_batman_emblem
+        UiStyle.SiloraRed -> R.drawable.ui_style_silora_red_wordmark to R.string.silora_app_name
         UiStyle.Pokemon -> R.drawable.ui_style_poke_ball to R.string.silora_ui_style_poke_ball
     }
     Image(painterResource(artwork), stringResource(description), modifier, contentScale = ContentScale.Fit)
@@ -195,7 +214,7 @@ fun UiWordmark(
     showSiloStyleReference: Boolean = false,
 ) {
     val style = LocalUiStyle.current
-    if (style == UiStyle.Sigma || (showSiloStyleReference && style.usesSiloArtwork)) {
+    if (style == UiStyle.Sigma || style == UiStyle.SiloraRed || (showSiloStyleReference && style.usesSiloArtwork)) {
         UiStyleArtwork(style, siloraWordmark, modifier)
     } else {
         Image(

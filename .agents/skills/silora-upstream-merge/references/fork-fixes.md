@@ -443,7 +443,10 @@ Purple uses the Silora wordmark in the header and style settings. Its plum
 surfaces and lavender focus outline come from `branding/silora-mark.svg`.
 Batman · Comic uses ink-blue surfaces and gold highlights. Batman · Dark Knight
 uses charcoal and frosted steel. `BatmanBackdrop.kt` adds the Comic halftone
-and Dark Knight searchlight to Home and Settings. Pokémon uses warm gold gradients, yellow focus fills with dark labels,
+and Dark Knight searchlight to Home and Settings. Silora Red pairs warm
+charcoal with red focus fills and outlines. It uses a red Silora wordmark
+generated from the canonical brand artwork and shows the saved profile avatar.
+Pokémon uses warm gold gradients, yellow focus fills with dark labels,
 and red outlines and progress indicators. Comic uses the bat emblem for the
 top-right profile button, and Pokémon uses a Poké Ball. Preserve the button's
 click and focus behavior
@@ -465,7 +468,9 @@ playback actions and season and episode selection. See `DetailSharedComponents.k
 `EpisodeParts.kt`, `TvSquaredButtons.kt`, `TvSeasonPicker.kt`, and the
 custom TV episode and trailer cards.
 
-Switch through all eight options and restart on Pokémon to verify persistence.
+Switch through all nine options and restart on Pokémon to verify persistence.
+Saved selections for the previous Pokémon Red (`pokemon`) and Pokémon Yellow
+(`pokemon_yellow`) styles should open as Silora Red and Pokémon, respectively.
 Check the wordmarks, themed profile buttons and profile menu access, the Home artwork fade, the Settings wash and
 selected controls, and TV D-pad focus on bright and dark cards. Open a movie
 from Continue Watching and a series from Next Up. Check the detail backdrop,
