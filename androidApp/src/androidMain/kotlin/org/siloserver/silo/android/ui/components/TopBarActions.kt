@@ -2,11 +2,13 @@ package org.siloserver.silo.android.ui.components
 
 import org.siloserver.silo.common.R as CommonR
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -38,12 +40,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import org.siloserver.silo.android.ui.screens.profiles.ProfileAvatar
+import org.siloserver.silo.common.i18n.stringResourceWithNames
 import org.siloserver.silo.common.ui.components.avatarRef
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.common.ui.theme.profileButtonArtwork
 import org.siloserver.silo.model.profile.Profile
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -188,9 +196,23 @@ fun TopBarProfileMenu(
     onSignOutClick: (removeServer: Boolean) -> Unit,
 ) {
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
+    val style = LocalUiStyle.current
+    val themedArtwork = style.profileButtonArtwork
     Box {
         TopBarIconButton(onClick = { menuExpanded = true }) {
-            if (activeProfile != null) {
+            if (themedArtwork != null) {
+                Image(
+                    painter = painterResource(themedArtwork),
+                    contentDescription = activeProfile?.let {
+                        stringResourceWithNames(CommonR.string.profiles_avatar_description, it.name)
+                    } ?: stringResource(CommonR.string.topBar_accountMenu),
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(style.palette?.chrome ?: MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                        .padding(2.dp),
+                    contentScale = ContentScale.Fit,
+                )
+            } else if (activeProfile != null) {
                 ProfileAvatar(
                     avatar = activeProfile.avatarRef(),
                     name = activeProfile.name,

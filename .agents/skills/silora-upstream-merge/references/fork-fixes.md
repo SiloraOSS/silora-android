@@ -441,8 +441,14 @@ cool focus outline. Sigma uses graphite, forest-green fills and a sage focus
 outline, with the glossy SigmaStreams wordmark and sign-in backdrop. Silora
 Purple uses the Silora wordmark in the header and style settings. Its plum
 surfaces and lavender focus outline come from `branding/silora-mark.svg`.
+Batman · Comic uses ink-blue surfaces and gold highlights. Batman · Dark Knight
+uses charcoal and frosted steel. `BatmanBackdrop.kt` adds the Comic halftone
+and Dark Knight searchlight to Home and Settings. Comic uses the bat emblem for the top-right profile button. Keep the
+Silora wordmark in the header. Preserve the button's click and focus behavior
+and the saved avatar inside the menu and profile picker. See
+`TopBarActions.kt` and `TvTopMenuBar.kt`.
 `UiStyle.kt` supplies the palettes, and `UiStyleSettingsBackdrop.kt` draws the
-subtle curves behind Settings. Keep the Settings row colors and menu
+curved wash for the other tinted styles. Keep the Settings row colors and menu
 outlines readable. Preserve the tinted artwork wash in `TvRootHeroBackdrop.kt`
 and the crisp outline and soft halo in `FocusModifier.kt`. Keep the default
 card scale and reduced-motion behavior. The phone uses the tinted backdrop
@@ -457,8 +463,8 @@ playback actions and season and episode selection. See `DetailSharedComponents.k
 `EpisodeParts.kt`, `TvSquaredButtons.kt`, `TvSeasonPicker.kt`, and the
 custom TV episode and trailer cards.
 
-Switch through all five options and restart on Silora Purple to verify persistence.
-Check the original wordmarks, the Home artwork fade, the Settings wash and
+Switch through all seven options and restart on a tinted preset to verify persistence.
+Check the wordmarks, themed profile buttons and profile menu access, the Home artwork fade, the Settings wash and
 selected controls, and TV D-pad focus on bright and dark cards. Open a movie
 from Continue Watching and a series from Next Up. Check the detail backdrop,
 Play or Resume, and season and episode selection. Switch back to Default and

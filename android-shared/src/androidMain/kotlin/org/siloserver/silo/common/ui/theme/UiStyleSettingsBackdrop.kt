@@ -9,11 +9,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.LayoutDirection
+import org.siloserver.silo.common.settings.UiStyle
 
 /** A static wash behind settings content for tinted styles. */
 @Composable
 fun Modifier.uiStyleSettingsBackdrop(): Modifier {
-    val palette = LocalUiStyle.current.palette ?: return this
+    val style = LocalUiStyle.current
+    val palette = style.palette ?: return this
+    if (style == UiStyle.BatmanComic || style == UiStyle.BatmanDarkKnight) return batmanBackdrop()
     return drawWithCache {
         val width = size.width
         val height = size.height

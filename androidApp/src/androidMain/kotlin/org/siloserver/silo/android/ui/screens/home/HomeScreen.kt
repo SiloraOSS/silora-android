@@ -77,6 +77,7 @@ import org.siloserver.silo.android.ui.components.MediaRowSkeleton
 import org.siloserver.silo.android.ui.components.ProfileMenu
 import org.siloserver.silo.android.ui.components.rememberShimmerProgress
 import org.siloserver.silo.android.ui.screens.profiles.ProfileAvatar
+import org.siloserver.silo.common.ui.theme.batmanBackdrop
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.diagnostics.DiagnosticsHomeContentState
 import org.siloserver.silo.common.diagnostics.DiagnosticsHomeLogger
@@ -316,7 +317,8 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .siloPageBackdrop(),
+            .siloPageBackdrop()
+            .batmanBackdrop(),
     ) {
         when {
             state.isLoading && regularSections.isEmpty() -> HomeLoadingSkeleton()

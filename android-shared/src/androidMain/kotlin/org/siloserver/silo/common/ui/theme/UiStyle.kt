@@ -79,8 +79,45 @@ private val SiloraPurplePalette = UiStylePalette(
     link = Color(0xFFC6B0F6),
 )
 
+private val BatmanComicPalette = UiStylePalette(
+    background = Color(0xFF101823),
+    chrome = Color(0xFF152131),
+    surface = Color(0xFF1B293C),
+    raised = Color(0xFF253750),
+    border = Color(0xFF40546E),
+    text = Color(0xFFF5F2EB),
+    mutedText = Color(0xFFC2CAD5),
+    accent = Color(0xFFDAB06A),
+    onAccent = Color(0xFF211A0E),
+    focusedSurface = Color(0xFF344A66),
+    focusOutline = Color(0xFFE9BC60),
+    link = Color(0xFFF1CF8C),
+)
+
+private val BatmanDarkKnightPalette = UiStylePalette(
+    background = Color(0xFF0D1012),
+    chrome = Color(0xFF14191D),
+    surface = Color(0xFF1D2429),
+    raised = Color(0xFF283138),
+    border = Color(0xFF4B5961),
+    text = Color(0xFFF1F3F3),
+    mutedText = Color(0xFFBFC9CE),
+    accent = Color(0xFFA8BAC2),
+    onAccent = Color(0xFF10181C),
+    focusedSurface = Color(0xFF3D4850),
+    focusOutline = Color(0xFFBDCDD4),
+    link = Color(0xFFC6D4DA),
+)
+
 val UiStyle.usesSiloArtwork: Boolean
     get() = this == UiStyle.Silo || this == UiStyle.SiloBlue
+
+@get:DrawableRes
+val UiStyle.profileButtonArtwork: Int?
+    get() = when (this) {
+        UiStyle.BatmanComic -> R.drawable.ui_style_batman_emblem
+        else -> null
+    }
 
 val UiStyle.palette: UiStylePalette?
     get() = when (this) {
@@ -88,6 +125,8 @@ val UiStyle.palette: UiStylePalette?
         UiStyle.SiloBlue -> SiloBluePalette
         UiStyle.Sigma -> SigmaPalette
         UiStyle.SiloraPurple -> SiloraPurplePalette
+        UiStyle.BatmanComic -> BatmanComicPalette
+        UiStyle.BatmanDarkKnight -> BatmanDarkKnightPalette
     }
 
 @get:StringRes
@@ -98,6 +137,8 @@ val UiStyle.labelRes: Int
         UiStyle.SiloBlue -> R.string.silora_ui_style_silo_blue
         UiStyle.Sigma -> R.string.silora_ui_style_sigma
         UiStyle.SiloraPurple -> R.string.silora_ui_style_silora_purple
+        UiStyle.BatmanComic -> R.string.silora_ui_style_batman_comic
+        UiStyle.BatmanDarkKnight -> R.string.silora_ui_style_batman_dark_knight
     }
 
 @Composable
@@ -110,7 +151,8 @@ fun UiStyleArtwork(
         UiStyle.Default -> return
         UiStyle.Silo, UiStyle.SiloBlue -> R.drawable.ui_style_silo_reference to R.string.silora_ui_style_silo_artwork
         UiStyle.Sigma -> R.drawable.ui_style_sigma_wordmark to R.string.silora_ui_style_sigma_brand
-        UiStyle.SiloraPurple -> siloraWordmark to R.string.silora_app_name
+        UiStyle.SiloraPurple, UiStyle.BatmanDarkKnight -> siloraWordmark to R.string.silora_app_name
+        UiStyle.BatmanComic -> R.drawable.ui_style_batman_emblem to R.string.silora_ui_style_batman_emblem
     }
     Image(painterResource(artwork), stringResource(description), modifier, contentScale = ContentScale.Fit)
 }

@@ -42,8 +42,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import org.siloserver.silo.common.cards.LocalEpisodeSpoilerPrefs
+import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.ui.components.ThumbhashImage
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.batmanBackdrop
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.model.section.SectionItem
 import org.siloserver.silo.tv.ui.theme.TvSkyline
@@ -70,7 +72,8 @@ fun TvRootHeroBackdrop(
 ) {
     val spoilerPrefs = LocalEpisodeSpoilerPrefs.current
     val tintState = LocalAmbientBackdropTint.current
-    val palette = LocalUiStyle.current.palette
+    val style = LocalUiStyle.current
+    val palette = style.palette
     val ambientAccent = if (palette != null && content != null) {
         tintState.accent?.let { lerp(it, palette.raised, 0.8f) } ?: palette.raised
     } else {
@@ -201,6 +204,10 @@ fun TvRootHeroBackdrop(
         // (Calendar) skip it.
         if (content != null || hasDisplayedArtwork) {
             CornerFade(washStops = washStops)
+        }
+
+        if (style == UiStyle.BatmanComic || style == UiStyle.BatmanDarkKnight) {
+            Box(Modifier.matchParentSize().batmanBackdrop())
         }
 
         if (palette != null && (content?.heroBackdropUrl != null || hasDisplayedArtwork)) {

@@ -3,6 +3,7 @@ package org.siloserver.silo.tv.ui.shell
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -47,6 +49,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +66,7 @@ import androidx.tv.material3.Text
 import org.siloserver.silo.common.ui.theme.UiWordmark
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.common.ui.theme.profileButtonArtwork
 import org.siloserver.silo.common.ui.theme.usesSiloArtwork
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.UiText
@@ -919,10 +923,10 @@ private fun TvTopMenuAvatar(
     isFocused: Boolean,
 ) {
     val displayName = accountState.shownName()
-    val avatarText = remember(accountState.avatar, displayName) {
-        profileAvatarDisplayText(accountState.avatar, displayName)
-    }
-    val avatarImage = rememberProfileAvatarImage(accountState.avatar)
+    val style = LocalUiStyle.current
+    val themedArtwork = style.profileButtonArtwork
+    val themedPalette = style.palette.takeIf { themedArtwork != null }
+    val avatarImage = if (themedArtwork == null) rememberProfileAvatarImage(accountState.avatar) else null
     // The avatar circle plus a decorative unread badge anchored to its top-end
     // corner. The badge is purely informational — the profile Surface stays the
     // sole focus target, so the focus model is unchanged.
@@ -931,15 +935,26 @@ private fun TvTopMenuAvatar(
             modifier = Modifier
                 .size(TvSkyline.barIconSize)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.18f))
+                .background(themedPalette?.chrome ?: Color.White.copy(alpha = 0.18f))
                 .border(
                     width = if (isFocused) 2.dp else 1.dp,
-                    color = if (isFocused) SiloOnSurface else Color.White.copy(alpha = 0.18f),
+                    color = if (isFocused) {
+                        themedPalette?.focusOutline ?: SiloOnSurface
+                    } else {
+                        Color.White.copy(alpha = 0.18f)
+                    },
                     shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            if (avatarImage != null) {
+            if (themedArtwork != null) {
+                Image(
+                    painter = painterResource(themedArtwork),
+                    contentDescription = displayName,
+                    modifier = Modifier.fillMaxSize(0.9f),
+                    contentScale = ContentScale.Fit,
+                )
+            } else if (avatarImage != null) {
                 ThumbhashImage(
                     url = avatarImage.url,
                     thumbhash = null,
@@ -951,6 +966,9 @@ private fun TvTopMenuAvatar(
                     onError = avatarImage.onLoadFailed,
                 )
             } else {
+                val avatarText = remember(accountState.avatar, displayName) {
+                    profileAvatarDisplayText(accountState.avatar, displayName)
+                }
                 Text(
                     text = avatarText,
                     color = SiloOnSurface,
