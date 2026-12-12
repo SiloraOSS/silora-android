@@ -59,7 +59,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -85,7 +84,6 @@ import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.stringResourceWithNames
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import org.siloserver.silo.tv.ui.focus.requestFocusUntilObserved
 import org.siloserver.silo.tv.ui.focus.TvObservedFocusResult
@@ -118,6 +116,7 @@ import org.siloserver.silo.tv.ui.components.TvSpotlightArtwork
 import org.siloserver.silo.tv.ui.components.TvSpotlightCopy
 import org.siloserver.silo.tv.ui.components.TvMediaCard
 import org.siloserver.silo.tv.ui.components.TvSkylineSectionFeed
+import org.siloserver.silo.tv.ui.shell.ReportGridMenuScroll
 import org.siloserver.silo.tv.ui.shell.TvTopMenuLayout
 import org.siloserver.silo.tv.ui.theme.Spacing
 import org.siloserver.silo.tv.ui.theme.SubtleSurface
@@ -445,21 +444,7 @@ private fun LibraryTab(
         videoBrowse && style != UiStyle.Silo && state.browseError == null
     }
     if (reportMenuHide != null) {
-        val menuHeight = with(LocalDensity.current) {
-            (TvTopMenuLayout.barTopInset + TvTopMenuLayout.barHeight).toPx()
-        }
-        LaunchedEffect(gridState, menuHeight, reportMenuHide) {
-            snapshotFlow {
-                // Sort/Filter is the grid's first item. Its displacement from
-                // the start moves the bar by the same amount as the posters.
-                val headerOffset = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }?.offset?.y
-                when {
-                    headerOffset != null -> (-headerOffset / menuHeight).coerceIn(0f, 1f)
-                    gridState.firstVisibleItemIndex > 0 -> 1f
-                    else -> (gridState.firstVisibleItemScrollOffset / menuHeight).coerceIn(0f, 1f)
-                }
-            }.collect { reportMenuHide(it) }
-        }
+        ReportGridMenuScroll(gridState, reportMenuHide)
         DisposableEffect(reportMenuHide) {
             onDispose { reportMenuHide(0f) }
         }

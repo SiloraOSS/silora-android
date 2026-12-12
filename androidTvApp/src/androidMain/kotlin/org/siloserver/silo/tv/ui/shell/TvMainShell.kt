@@ -1079,18 +1079,20 @@ fun TvMainShell(
         )
     }
 
-    // Video Browse grids outside the stock Silo style report their scroll position. Keep the bar
-    // visible during a focus handoff or while a menu is open, even deep in the grid.
+    // Search and video Browse report their own grid displacement. A menu handoff
+    // or an open panel takes precedence even when its grid is scrolled.
+    var searchMenuHiddenFraction by rememberSaveable { mutableStateOf(0f) }
     var moviesMenuHiddenFraction by remember { mutableStateOf(0f) }
     var seriesMenuHiddenFraction by remember { mutableStateOf(0f) }
-    val browseMenuHiddenFraction = when (currentRoute) {
+    val gridMenuHiddenFraction = when (currentRoute) {
+        TvMainRoute.Search.route -> searchMenuHiddenFraction
         TvMainRoute.Movies.route -> moviesMenuHiddenFraction
         TvMainRoute.Series.route -> seriesMenuHiddenFraction
         else -> 0f
     }
-    val revealBrowseMenu = focusState.isMenuFocused || focusState.openPanel != null ||
+    val revealGridMenu = focusState.isMenuFocused || focusState.openPanel != null ||
         focusState.profileMenuOpen || focusState.barHandoffAttempted
-    val menuVisibility = if (revealBrowseMenu) 1f else 1f - browseMenuHiddenFraction
+    val menuVisibility = if (revealGridMenu) 1f else 1f - gridMenuHiddenFraction
 
     LaunchedEffect(currentRoute, visibleRoots, librariesLoaded, showAudiobooksTabResolved, requestsKnownUnavailable) {
         // The Requests page and request details close once the server answers
@@ -1406,6 +1408,7 @@ fun TvMainShell(
                         onOpenPersonDetail = onOpenPersonDetail,
                         searchFieldFocusRequester = searchInputFocusRequester,
                         searchEntryRequest = searchEntryRequest,
+                        onMenuHiddenFraction = remember { { fraction -> searchMenuHiddenFraction = fraction } },
                         onInputOverlayChanged = { searchInputOverlayOpen = it },
                         backToSearchFieldRequest = searchBackToInputRequest,
                         onSearchFieldFocusChanged = {
@@ -1675,7 +1678,7 @@ fun TvMainShell(
             }
         }
 
-        // Keep the menu and the Browse grid in step while scrolling.
+        // Keep the menu and the active grid in step while scrolling.
         TvTopMenuBar(
             selectedRoot = selectedRoot,
             destinations = visibleRoots,
@@ -1711,6 +1714,8 @@ fun TvMainShell(
             // rail simply holds instead of focusing an invisible menu. Back
             // still pops the route via DelegateToNav.
             isFocusSuppressed = focusState.isMenuFocusSuppressed ||
+                (currentRoute == TvMainRoute.Search.route && gridMenuHiddenFraction > 0f &&
+                    !searchInputHasFocus && !revealGridMenu) ||
                 calendarFocusHandoffPending ||
                 requestsFocusHandoffPending ||
                 currentRoute == TvMainRoute.Settings.route ||
@@ -1730,7 +1735,7 @@ fun TvMainShell(
             } else {
                 menuVisibility
             },
-            backgroundColor = if (revealBrowseMenu && browseMenuHiddenFraction > 0f) {
+            backgroundColor = if (revealGridMenu && gridMenuHiddenFraction > 0f) {
                 MaterialTheme.colorScheme.background
             } else Color.Transparent,
             openPanel = focusState.openPanel,

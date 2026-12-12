@@ -447,6 +447,10 @@ Across all styles except stock Silo, `TvLibraryDetailScreen.kt` reports the
 video Browse grid's scroll to `TvMainShell.kt` so `TvTopMenuBar.kt` scrolls
 away above the posters. Verify the menu returns on scrolling to the top or
 when Back moves focus to it from a deep row, with readable labels.
+TV Search shares `ReportGridMenuScroll` in `TvTopMenuBar.kt` across all styles,
+including stock Silo. Verify the search field and top menu move together on
+the first result row, Up traverses deeper rows, and Back returns to the query.
+Open a result and check that Back restores the same poster and viewport.
 `TvItemDetailScreen.kt` and `TvDetailHero.kt` use a portrait poster, editorial
 column and technical readout while retaining existing actions and episode
 navigation. `TvSpotlightPreview.kt` shares artwork and editorial styling.

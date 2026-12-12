@@ -114,6 +114,7 @@ import org.siloserver.silo.tv.ui.components.TvSectionHeader
 import org.siloserver.silo.tv.ui.components.tvOutlinedTextFieldColors
 import org.siloserver.silo.tv.ui.screens.requests.TvRequestCard
 import org.siloserver.silo.tv.ui.screens.requests.filterTvRequestResults
+import org.siloserver.silo.tv.ui.shell.ReportGridMenuScroll
 import org.siloserver.silo.tv.ui.shell.TvTopMenuLayout
 import org.siloserver.silo.tv.ui.theme.ElevatedSurface
 import org.siloserver.silo.tv.ui.theme.Spacing
@@ -147,6 +148,7 @@ fun TvSearchScreen(
     onOpenRequestDetail: (mediaType: String, tmdbId: Int) -> Unit,
     onOpenLibraryItem: (contentId: String) -> Unit,
     onOpenPersonDetail: (personId: Long) -> Unit,
+    onMenuHiddenFraction: (Float) -> Unit,
     searchFieldFocusRequester: FocusRequester? = null,
     searchEntryRequest: Int = 0,
     backToSearchFieldRequest: Int = 0,
@@ -234,6 +236,7 @@ fun TvSearchScreen(
     val firstFilterChipFocusRequester = remember { FocusRequester() }
     val internalSearchFieldFocusRequester = remember { FocusRequester() }
     val searchGridState = rememberLazyGridState()
+    ReportGridMenuScroll(searchGridState, onMenuHiddenFraction)
     val requestResultsRowState = rememberLazyListState()
     val activeSearchFieldFocusRequester = searchFieldFocusRequester ?: internalSearchFieldFocusRequester
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -574,6 +577,13 @@ fun TvSearchScreen(
             return@LaunchedEffect
         }
 
+        // The grid restores its viewport on Back. Only reposition it when the
+        // resolved target is outside that viewport (for example after a refresh).
+        suspend fun revealReturnItem(index: Int) {
+            val layout = snapshotFlow { searchGridState.layoutInfo }.first { it.totalItemsCount > 0 }
+            if (layout.visibleItemsInfo.none { it.index == index }) searchGridState.scrollToItem(index)
+        }
+
         // Observed on the CARD, not the region. A return is a claim on one
         // specific item, so "some result has focus" is the same too-coarse test
         // this file just removed everywhere else: any already-focused card in
@@ -582,7 +592,7 @@ fun TvSearchScreen(
         when (located.sectionId) {
             TvSearchCatalogSectionId -> {
                 restoreCatalogIndex = located.itemIndex
-                searchGridState.scrollToItem(located.itemIndex + 1 + if (requestSectionFirst) 1 else 0)
+                revealReturnItem(located.itemIndex + 1 + if (requestSectionFirst) 1 else 0)
                 requestFocusUntilObserved(
                     maxAttempts = TvFrameRelocationMaxAttempts,
                     awaitAttempt = { androidx.compose.runtime.withFrameNanos { } },
@@ -593,7 +603,7 @@ fun TvSearchScreen(
             TvSearchPeopleSectionId -> {
                 restorePeopleIndex = located.itemIndex
                 // Requests-first moves people below the header with the request row.
-                searchGridState.scrollToItem(if (requestSectionFirst) 1 else 0)
+                revealReturnItem(if (requestSectionFirst) 1 else 0)
                 requestFocusUntilObserved(
                     maxAttempts = TvFrameRelocationMaxAttempts,
                     awaitAttempt = { androidx.compose.runtime.withFrameNanos { } },
@@ -603,7 +613,7 @@ fun TvSearchScreen(
             }
             TvSearchRequestSectionId -> {
                 restoreRequestIndex = located.itemIndex
-                searchGridState.scrollToItem(requestSectionGridIndex)
+                revealReturnItem(requestSectionGridIndex)
                 requestFocusUntilObserved(
                     maxAttempts = TvFrameRelocationMaxAttempts,
                     awaitAttempt = { androidx.compose.runtime.withFrameNanos { } },
@@ -956,6 +966,7 @@ fun TvSearchScreen(
                     firstContentFocusRequester = firstContentFocusRequester,
                     onSearchFieldFocusChanged = { focused ->
                         setFocusedRegion(TvSearchFocusRegion.Field, focused)
+                        if (focused && !returnPending) scrollHeaderIntoView++
                         onSearchFieldFocusChanged(focused)
                     },
                     onChipsFocusChanged = { focused ->

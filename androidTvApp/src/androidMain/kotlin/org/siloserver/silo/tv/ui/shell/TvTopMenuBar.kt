@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -48,6 +50,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.delay
@@ -130,6 +133,24 @@ object TvTopMenuLayout {
      * the menu band (bar top inset + bar height + breathing room).
      */
     val contentTopInset: Dp = 94.dp
+}
+
+/** Moves the menu by the same distance as the grid's leading header. */
+@Composable
+internal fun ReportGridMenuScroll(gridState: LazyGridState, onHiddenFraction: (Float) -> Unit) {
+    val menuHeight = with(LocalDensity.current) {
+        (TvTopMenuLayout.barTopInset + TvTopMenuLayout.barHeight).toPx()
+    }
+    LaunchedEffect(gridState, menuHeight, onHiddenFraction) {
+        snapshotFlow {
+            val header = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }
+            when {
+                header != null -> (-header.offset.y / menuHeight).coerceIn(0f, 1f)
+                gridState.firstVisibleItemIndex > 0 -> 1f
+                else -> (gridState.firstVisibleItemScrollOffset / menuHeight).coerceIn(0f, 1f)
+            }
+        }.collect { onHiddenFraction(it) }
+    }
 }
 
 /**
