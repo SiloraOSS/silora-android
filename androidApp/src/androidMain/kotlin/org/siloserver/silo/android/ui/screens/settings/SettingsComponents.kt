@@ -72,6 +72,7 @@ import org.siloserver.silo.android.ui.theme.SiloSwitchOff
 import org.siloserver.silo.android.ui.theme.SiloSwitchOn
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.common.ui.theme.settingsPanelGrain
 import kotlin.math.ceil
 import org.siloserver.silo.common.R as CommonR
 
@@ -163,6 +164,7 @@ fun SettingsSectionCard(
             .fillMaxWidth()
             .clip(shape)
             .background(background)
+            .settingsPanelGrain()
             .then(border)
             .drawWithContent {
                 drawContent()

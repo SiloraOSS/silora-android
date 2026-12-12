@@ -25,9 +25,6 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
@@ -39,6 +36,7 @@ import kotlin.math.max
 import kotlin.math.sin
 import org.siloserver.silo.common.R
 import org.siloserver.silo.common.settings.UiStyle
+import org.siloserver.silo.common.ui.theme.GrainBrush
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 
 /** Silo's mark colors and the first-run ink, matching the Apple apps. */
@@ -118,7 +116,6 @@ fun MarqueeBackdrop(modifier: Modifier = Modifier, mirrored: Boolean = false) {
     }
 
     val light = remember { BrandLight() }
-    val grain = remember { ShaderBrush(ImageShader(grainTile(), TileMode.Repeated, TileMode.Repeated)) }
 
     Box(modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
@@ -142,7 +139,7 @@ fun MarqueeBackdrop(modifier: Modifier = Modifier, mirrored: Boolean = false) {
             }
             // Fine noise hides banding in near-black ramps and gives the light
             // a filmic texture.
-            drawRect(grain, alpha = 0.045f)
+            drawRect(GrainBrush, alpha = 0.045f)
         }
     }
 }
@@ -267,19 +264,6 @@ private class BrandLight {
             ),
         )
     }
-}
-
-/** 96x96 premultiplied white noise, tiled over the light. */
-private fun grainTile(): ImageBitmap {
-    val side = 96
-    val pixels = IntArray(side * side)
-    var state = 0x9E3779B9.toInt()
-    for (i in pixels.indices) {
-        state = state * 1_664_525 + 1_013_904_223
-        val value = (state ushr 24) and 0xFF
-        pixels[i] = (value shl 24) or 0x00FFFFFF
-    }
-    return android.graphics.Bitmap.createBitmap(pixels, side, side, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
 /** Darkening each screen lays over the backdrop so text always sits on at least 86% black. */

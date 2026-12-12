@@ -137,6 +137,7 @@ import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.UiStyleArtwork
 import org.siloserver.silo.common.ui.theme.labelRes
 import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.common.ui.theme.settingsPanelGrain
 import org.siloserver.silo.common.ui.theme.uiStyleSettingsBackdrop
 import org.siloserver.silo.common.settings.UseProfileSettingsCopy
 import org.siloserver.silo.common.settings.bufferingQualityModeLabel
@@ -856,6 +857,7 @@ private fun SettingsRailCategoryRow(
         Row(
             modifier = Modifier
                 .fillMaxSize()
+                .settingsPanelGrain(selected || isFocused)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -929,6 +931,7 @@ private fun SettingsRailActionRow(
         Row(
             modifier = Modifier
                 .fillMaxSize()
+                .settingsPanelGrain(isFocused)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -3172,6 +3175,7 @@ private fun SettingsAccountRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .settingsPanelGrain(isFocused)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -3263,6 +3267,7 @@ internal fun SettingsValueRow(
         Row(
             modifier = Modifier
                 .fillMaxSize()
+                .settingsPanelGrain()
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -3326,6 +3331,7 @@ internal fun SettingsActionRow(
         Row(
             modifier = Modifier
                 .fillMaxSize()
+                .settingsPanelGrain()
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -3386,6 +3392,7 @@ internal fun SettingsToggleRow(
         Row(
             modifier = Modifier
                 .fillMaxSize()
+                .settingsPanelGrain()
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -3418,6 +3425,7 @@ internal fun SettingsInfoRow(label: String, value: String, singleLine: Boolean =
             .let { if (singleLine) it.height(RowHeight) else it.heightIn(min = RowHeight) }
             .clip(RowShape)
             .background(palette?.surface ?: Color.White.copy(alpha = 0.07f))
+            .settingsPanelGrain()
             .border(1.dp, palette?.border ?: Color.White.copy(alpha = 0.09f), RowShape)
             .padding(horizontal = 12.dp, vertical = if (singleLine) 0.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,

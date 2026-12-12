@@ -450,7 +450,9 @@ warm charcoal control fills and an ivory focus outline. Preserve its upper-right
 oval projector glow
 and fade into near-black on phone and TV Home and Settings in
 `MidnightCinemaBackdrop.kt`. Keep the dark shadow under its TV poster outline
-so focus stays visible beside bright artwork. Aurora uses diffuse teal and blue
+so focus stays visible beside bright artwork. `SettingsPanelGrain.kt` layers
+fine, static grain over Midnight Cinema's phone Settings groups and TV Settings
+rows, below text and within the panel edges. Aurora uses diffuse teal and blue
 light above the poster rows, mint focus outlines, and deep blue-green controls.
 Blueprint uses a faint grid near the screen edges, flat slate controls, and a
 pale-blue focus outline. Keep Blueprint's TV focus halo off. These presets use
