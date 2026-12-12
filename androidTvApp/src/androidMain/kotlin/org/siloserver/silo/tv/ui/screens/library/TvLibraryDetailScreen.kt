@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -80,6 +81,16 @@ import org.siloserver.silo.tv.ui.components.TvCatalogEmptyState
 import org.siloserver.silo.tv.ui.components.TvCollectionCard
 import org.siloserver.silo.tv.ui.components.TvErrorScreen
 import org.siloserver.silo.tv.ui.components.TvFilterChip
+import org.siloserver.silo.common.cards.LocalEpisodeSpoilerPrefs
+import org.siloserver.silo.common.settings.UiStyle
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.model.catalog.BrowseItem
+import org.siloserver.silo.model.navigation.MediaMode
+import org.siloserver.silo.model.navigation.tvMediaModeForLibraryType
+import org.siloserver.silo.model.section.SectionItem
+import org.siloserver.silo.tv.ui.components.TvMarqueeContent
+import org.siloserver.silo.tv.ui.components.TvSpotlightArtwork
+import org.siloserver.silo.tv.ui.components.TvSpotlightCopy
 import org.siloserver.silo.tv.ui.components.TvMediaCard
 import org.siloserver.silo.tv.ui.components.TvSkylineSectionFeed
 import org.siloserver.silo.tv.ui.shell.TvTopMenuLayout
@@ -397,6 +408,12 @@ private fun LibraryTab(
     val restoredGridItemFocusRequester = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
     var openPanel by remember { mutableStateOf<TvBrowsePanel?>(null) }
+    val spotlight = LocalUiStyle.current == UiStyle.Spotlight && showBrowseControls &&
+        tvMediaModeForLibraryType(state.libraryType) == MediaMode.Video
+    var spotlightItemId by remember(state.browseFilter) { mutableStateOf<String?>(null) }
+    val spotlightItem = if (spotlight) {
+        state.browseItems.firstOrNull { it.contentId == spotlightItemId } ?: state.browseItems.firstOrNull()
+    } else null
     val gridHeaderCount = listOf(
         showBrowseControls,
         showGenreChips,
@@ -446,6 +463,7 @@ private fun LibraryTab(
     Row(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f)) {
             LibraryGrid(
+                spotlight = spotlight,
                 state = state,
                 onItemClick = { contentId ->
                     restoration.onItemClicked(
@@ -463,6 +481,7 @@ private fun LibraryTab(
                     state.browseItems.getOrNull(index)?.let { item ->
                         if (focused) {
                             restoration.onItemFocused(item.contentId, index)
+                            if (spotlight) spotlightItemId = item.contentId
                         } else {
                             restoration.onItemFocusLost(item.contentId)
                         }
@@ -476,6 +495,13 @@ private fun LibraryTab(
                 onOpenFilterPanel = { openPanel = TvBrowsePanel.Filter },
                 onClearFilters = { onFacetSelectionApplied(TvCatalogFacetSelection()) },
                 onShuffle = onShuffle,
+            )
+        }
+        if (spotlightItem != null) {
+            SpotlightLibraryPreview(
+                item = spotlightItem,
+                modifier = Modifier.weight(0.32f)
+                    .padding(top = LibraryBrowseContentTopInset, start = Spacing.sm, end = Spacing.md),
             )
         }
         // The A–Z jump rail only makes sense for title-sorted browsing (the
@@ -519,6 +545,54 @@ private fun LibraryTab(
     }
 }
 
+@Composable
+private fun SpotlightLibraryPreview(item: BrowseItem, modifier: Modifier = Modifier) {
+    val spoilers = LocalEpisodeSpoilerPrefs.current
+    val content = remember(item, spoilers) {
+        TvMarqueeContent.from(
+            item = SectionItem(
+                contentId = item.contentId,
+                type = item.type,
+                title = item.title,
+                seriesTitle = item.seriesTitle,
+                seasonNumber = item.seasonNumber,
+                episodeNumber = item.episodeNumber,
+                episodeLabels = item.episodeLabels,
+                airDate = item.airDate,
+                year = item.year,
+                runtime = item.runtime,
+                durationSeconds = item.durationSeconds,
+                positionSeconds = item.positionSeconds,
+                genres = item.genres,
+                ratingImdb = item.ratingImdb,
+                ratingTmdb = item.ratingTmdb,
+                contentRating = item.contentRating,
+                overview = item.overview,
+                posterUrl = item.posterUrl,
+                posterThumbhash = item.posterThumbhash,
+                posterIsEpisodeStill = item.posterIsEpisodeStill,
+                backdropUrl = item.backdropUrl,
+                backdropThumbhash = item.backdropThumbhash,
+                backdropIsEpisodeStill = item.backdropIsEpisodeStill,
+                seriesBackdropUrl = item.seriesBackdropUrl,
+                seriesBackdropThumbhash = item.seriesBackdropThumbhash,
+                userState = item.userState,
+            ),
+            rowTitle = "",
+            spoilers = spoilers,
+        )
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TvSpotlightArtwork(
+            url = content.backdropUrl ?: content.posterUrl,
+            thumbhash = content.backdropThumbhash ?: content.posterThumbhash,
+            mediaType = item.type,
+            modifier = Modifier.widthIn(max = 280.dp).fillMaxWidth().aspectRatio(16f / 9f),
+        )
+        TvSpotlightCopy(content, modifier = Modifier.fillMaxWidth(), compact = true)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun LibraryGrid(
@@ -542,14 +616,17 @@ private fun LibraryGrid(
     onOpenFilterPanel: () -> Unit = {},
     onClearFilters: () -> Unit = {},
     onShuffle: (() -> Unit)? = null,
+    spotlight: Boolean = false,
 ) {
     var attachedRestoreItemId by remember { mutableStateOf<String?>(null) }
+    val columnCount = tvPresetGridColumns(if (spotlight) 5 else LibraryBrowseGridColumns)
     val nearEnd by remember(
         gridState,
         state.browseHasMore,
         state.browseItems.size,
         state.browseLoading,
         state.browseLoadingMore,
+        columnCount,
     ) {
         derivedStateOf {
             if (!state.browseHasMore || state.browseLoading || state.browseLoadingMore) {
@@ -559,7 +636,7 @@ private fun LibraryGrid(
                 state.browseItems.isNotEmpty() &&
                     lastVisible != null &&
                     lastVisible.index >= state.browseItems.size -
-                        (LibraryGridLoadMoreRowsThreshold * LibraryBrowseGridColumns)
+                        (LibraryGridLoadMoreRowsThreshold * if (spotlight) columnCount else LibraryBrowseGridColumns)
             }
         }
     }
@@ -582,7 +659,7 @@ private fun LibraryGrid(
     ) {
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Fixed(tvPresetGridColumns(LibraryBrowseGridColumns)),
+            columns = GridCells.Fixed(columnCount),
             modifier = Modifier
                 .fillMaxSize()
                 // Entry lands on the return-target card while its requester is

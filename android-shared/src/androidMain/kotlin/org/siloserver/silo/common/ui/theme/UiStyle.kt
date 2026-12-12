@@ -226,6 +226,22 @@ private val BlueprintPalette = UiStylePalette(
     hasFocusGlow = false,
 )
 
+private val SpotlightPalette = UiStylePalette(
+    background = Color(0xFF091722),
+    chrome = Color(0xFF10232E),
+    surface = Color(0xFF142C38),
+    raised = Color(0xFF1C3947),
+    border = Color(0xFF3A5967),
+    text = Color(0xFFF2F8FA),
+    mutedText = Color(0xFFB9CDD6),
+    accent = Color(0xFF7CE1EC),
+    onAccent = Color(0xFF0A1E27),
+    focusedSurface = Color(0xFF214A5B),
+    focusOutline = Color(0xFF89ECFA),
+    link = Color(0xFF9AEAF5),
+    accentOutline = Color(0xFF89ECFA),
+)
+
 val UiStyle.usesSiloArtwork: Boolean
     get() = this == UiStyle.Silo || this == UiStyle.SiloBlue
 
@@ -266,6 +282,7 @@ val UiStyle.palette: UiStylePalette?
         UiStyle.MidnightCinema -> MidnightCinemaPalette
         UiStyle.Aurora -> AuroraPalette
         UiStyle.Blueprint -> BlueprintPalette
+        UiStyle.Spotlight -> SpotlightPalette
     }
 
 @get:StringRes
@@ -284,6 +301,7 @@ val UiStyle.labelRes: Int
         UiStyle.MidnightCinema -> R.string.silora_ui_style_midnight_cinema
         UiStyle.Aurora -> R.string.silora_ui_style_aurora
         UiStyle.Blueprint -> R.string.silora_ui_style_blueprint
+        UiStyle.Spotlight -> R.string.silora_ui_style_spotlight
     }
 
 @Composable

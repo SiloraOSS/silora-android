@@ -50,6 +50,8 @@ import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.UiText
 import org.siloserver.silo.common.i18n.text
+import org.siloserver.silo.common.settings.UiStyle
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
 
 internal fun shouldShowHomeEmptyState(
     isLoading: Boolean,
@@ -276,6 +278,7 @@ private fun TvHomeContent(
     val resumeText = stringResource(CommonR.string.cardMenu_resume)
     val playText = stringResource(CommonR.string.cardMenu_play)
     TvSkylineSectionFeed(
+        spotlightHome = LocalUiStyle.current == UiStyle.Spotlight,
         onMarqueeTranslated = onMarqueeTranslated,
         onCollectionClick = onCollectionClick,
         surfaceKey = "home",

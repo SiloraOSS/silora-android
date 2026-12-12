@@ -155,6 +155,7 @@ import org.siloserver.silo.tv.ui.components.TvOptionDialog
 import org.siloserver.silo.tv.ui.components.TvPillVariant
 import org.siloserver.silo.tv.ui.components.TvPrimaryPillButton
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.ui.components.TvRowStyle
 import org.siloserver.silo.tv.ui.components.TvSquareToggleButton
@@ -872,7 +873,10 @@ private fun TvDetailContent(
     LaunchedEffect(heroArtwork.url) {
         detailPageTint.set(item = null, url = heroArtwork.url)
     }
-    val palette = LocalUiStyle.current.palette
+    val uiStyle = LocalUiStyle.current
+    val palette = uiStyle.palette
+    val spotlight = uiStyle == UiStyle.Spotlight &&
+        detail.type in setOf("movie", "series", "season", "episode")
     val sampledSurface = tvDetailPageSurfaceColor(detailPageTint.accent)
     val pageSurfaceColor = palette?.let { lerp(sampledSurface, it.raised, 0.8f) } ?: sampledSurface
     val pageBackground = if (palette != null) {
@@ -1097,6 +1101,27 @@ private fun TvDetailContent(
                         )
                     } else {
                         TvDetailHero(
+                            spotlightArtwork = if (spotlight) {
+                                val hidePoster = detail.type == "episode" && spoilerPrefs.hidesImage(
+                                    EpisodeSpoilers.isUnwatched(detail.userData), detail.posterIsEpisodeStill,
+                                )
+                                val seriesPoster = detail.seriesPosterUrl?.takeIf { it.isNotBlank() }
+                                val playbackData = if (isSeriesDetail || detail.type == "season") {
+                                    state.nextUpPlaybackDetail?.userData.takeIf { state.nextUpTargetReady }
+                                } else {
+                                    detail.userData
+                                }
+                                val position = playbackData?.resumePositionSeconds()
+                                val duration = playbackData?.durationSeconds
+                                TvSpotlightDetailArtwork(
+                                    url = seriesPoster ?: detail.posterUrl.takeUnless { hidePoster },
+                                    thumbhash = if (seriesPoster != null) detail.seriesPosterThumbhash
+                                        else detail.posterThumbhash.takeUnless { hidePoster },
+                                    mediaType = detail.type,
+                                    progress = if (position != null && duration != null) (position / duration).toFloat() else null,
+                                    genres = detail.genres,
+                                )
+                            } else null,
                             title = shownHeroTitle,
                             seriesTitle = when {
                                 activeSeriesEpisode != null -> detail.title
@@ -1145,6 +1170,7 @@ private fun TvDetailContent(
                                 TvDetailPlaybackSelectionSummary(
                                     detail = detail,
                                     state = state,
+                                    vertical = spotlight,
                                 )
                             },
                             actions = {
@@ -1739,6 +1765,7 @@ private fun TvDetailContent(
 private fun TvDetailPlaybackSelectionSummary(
     detail: ItemDetail,
     state: TvItemDetailUiState,
+    vertical: Boolean = false,
 ) {
     val usesNextUp = detail.type == "series" || detail.type == "season"
     val playbackDetail = if (usesNextUp) {
@@ -1826,6 +1853,34 @@ private fun TvDetailPlaybackSelectionSummary(
     val displayedValues = if (transitioning) previousValues ?: resolvedValues else resolvedValues
     SideEffect {
         if (!transitioning) previousValues = resolvedValues
+    }
+
+    if (vertical) {
+        val values = listOf(
+            CommonR.string.detail_readout_version to displayedValues.first,
+            CommonR.string.detail_readout_audio to displayedValues.second,
+            CommonR.string.detail_readout_subtitles to displayedValues.third,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, value) in values) {
+                if (value.isNullOrBlank()) continue
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        stringResource(label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        return
     }
 
     Row(

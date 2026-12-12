@@ -431,6 +431,20 @@ available without selecting **Later**.
 
 ## Interface styles (`ui-style`)
 
+**Spotlight** is a TV-only choice. Preserve the `spotlight` preference ID and
+the phone selector's platform filter. On Home, `TvSkylineSectionFeed.kt` and
+`TvMediaRow.kt` render Continue Watching as a vertical queue beside the featured
+poster and actions. Reveal the whole panel when focus enters the queue. Keep
+server section order, progress and episode spoiler
+settings, Select/Resume behavior, and focus restoration. Check the empty-queue
+fallback and verify Up within the queue before the menu takes focus.
+`TvLibraryDetailScreen.kt` shows a non-focusable preview next to the existing
+video Browse grid. Verify the preview follows the focused card through
+filtering and Back, and that the A–Z rail remains reachable.
+`TvItemDetailScreen.kt` and `TvDetailHero.kt` use a portrait poster, editorial
+column and technical readout while retaining existing actions and episode
+navigation. `TvSpotlightPreview.kt` shares artwork and editorial styling.
+
 Preserve **UI Style** in phone Settings → Interface and TV Settings → General.
 `UiStyleStore.kt` saves stable preset IDs on the device, and each main activity
 applies the selection at its theme root. Default uses Silora branding and Silo

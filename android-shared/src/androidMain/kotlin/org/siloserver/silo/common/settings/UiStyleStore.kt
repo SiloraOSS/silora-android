@@ -4,7 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class UiStyle(val id: String) {
+enum class UiStyle(val id: String, val tvOnly: Boolean = false) {
     Default("default"),
     Silo("silo"),
     SiloBlue("silo_blue"),
@@ -18,7 +18,8 @@ enum class UiStyle(val id: String) {
     Pokemon("pokemon_yellow"),
     MidnightCinema("midnight_cinema"),
     Aurora("aurora"),
-    Blueprint("blueprint");
+    Blueprint("blueprint"),
+    Spotlight("spotlight", tvOnly = true);
 
     companion object {
         fun fromId(id: String?): UiStyle = entries.firstOrNull { it.id == id } ?: Default

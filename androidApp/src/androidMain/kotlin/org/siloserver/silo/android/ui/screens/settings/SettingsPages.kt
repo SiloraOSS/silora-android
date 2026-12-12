@@ -119,6 +119,7 @@ fun SettingsInterfaceScreen(viewModel: SettingsViewModel, onBackClick: () -> Uni
         item(key = "ui-style") {
             val store: UiStyleStore = koinInject()
             val style = LocalUiStyle.current
+            val styles = UiStyle.entries.filterNot { it.tvOnly }
             SettingsSection(
                 title = null,
                 footer = stringResource(CommonR.string.silora_ui_style_device),
@@ -126,9 +127,9 @@ fun SettingsInterfaceScreen(viewModel: SettingsViewModel, onBackClick: () -> Uni
                 SettingsIndexedDropdownRow(
                     label = stringResource(CommonR.string.silora_ui_style_title),
                     value = stringResource(style.labelRes),
-                    options = UiStyle.entries.map { stringResource(it.labelRes) },
-                    selectedIndex = style.ordinal,
-                    onIndexSelected = { store.select(UiStyle.entries[it]) },
+                    options = styles.map { stringResource(it.labelRes) },
+                    selectedIndex = styles.indexOf(style),
+                    onIndexSelected = { store.select(styles[it]) },
                 )
                 UiStyleArtwork(
                     style = style,

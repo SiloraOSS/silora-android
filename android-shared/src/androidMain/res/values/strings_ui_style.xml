@@ -17,6 +17,7 @@
     <string name="silora_ui_style_midnight_cinema">Midnight Cinema</string>
     <string name="silora_ui_style_aurora">Aurora</string>
     <string name="silora_ui_style_blueprint">Blueprint</string>
+    <string name="silora_ui_style_spotlight">Spotlight</string>
     <string name="silora_ui_style_silo_artwork">Silo artwork used as a style reference</string>
     <string name="silora_ui_style_sigma_brand" translatable="false">SigmaStreams</string>
 </resources>

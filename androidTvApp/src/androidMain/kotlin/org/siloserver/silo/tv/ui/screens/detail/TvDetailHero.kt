@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,10 +51,20 @@ import org.siloserver.silo.model.settings.CardPosterSize
 import org.siloserver.silo.common.settings.titleLogoUrl
 import org.siloserver.silo.common.ui.components.ThumbhashImage
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.tv.ui.components.TvFactsRow
+import org.siloserver.silo.tv.ui.components.TvSpotlightArtwork
 import org.siloserver.silo.tv.ui.components.TvHeroFactToken
 import org.siloserver.silo.tv.ui.components.bidiIsolated
 import org.siloserver.silo.tv.ui.components.hasRightToLeftScript
+
+internal data class TvSpotlightDetailArtwork(
+    val url: String?,
+    val thumbhash: String?,
+    val mediaType: String,
+    val progress: Float?,
+    val genres: List<String>,
+)
 
 /**
  * Approved tvOS detail hero, mapped onto Android TV's half-scale layout
@@ -99,6 +111,7 @@ internal fun TvDetailHero(
      * Series page they take the synopsis's third line, so the hero keeps its height.
      */
     episodeTabs: (@Composable () -> Unit)? = null,
+    spotlightArtwork: TvSpotlightDetailArtwork? = null,
 ) {
     // tvOS 690pt on a 1080pt canvas. Android TV's 1920×1080 emulator reports
     // a 960×540dp layout canvas, so the same fraction produces 345dp.
@@ -112,6 +125,83 @@ internal fun TvDetailHero(
         0.dp
     }
     val heroHeight = screenHeight * HERO_HEIGHT_FRACTION + extraHeight - seriesLift
+
+    if (spotlightArtwork != null) {
+        BoxWithConstraints(modifier.fillMaxWidth().heightIn(min = heroHeight)) {
+            val posterWidth = (maxWidth * 0.18f).coerceIn(105.dp, 158.dp)
+            val factsWidth = (maxWidth * 0.22f).coerceIn(124.dp, 210.dp)
+            Column(
+                Modifier.fillMaxWidth().padding(
+                    start = TvDetailHorizontalInset, end = TvDetailHorizontalInset, top = 40.dp, bottom = 12.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    TvSpotlightArtwork(
+                        url = spotlightArtwork.url,
+                        thumbhash = spotlightArtwork.thumbhash,
+                        mediaType = spotlightArtwork.mediaType,
+                        progress = spotlightArtwork.progress,
+                        modifier = Modifier.width(posterWidth).height(posterWidth * 1.5f),
+                    )
+                    Box(Modifier.weight(1f)) {
+                        EditorialColumn(
+                            title = title,
+                            seriesTitle = seriesTitle,
+                            logoUrl = logoUrl,
+                            sourceTokens = sourceTokens,
+                            ratingChip = ratingChip,
+                            overview = overview,
+                            tagline = tagline,
+                            factsLine = factsLine,
+                            directorText = directorText,
+                            contentMaxWidth = HERO_CONTENT_MAX_WIDTH,
+                            verticalSpacing = EDITORIAL_SPACING,
+                            collapsedSynopsisLines = 4,
+                            compactSeries = compactSeries,
+                            translation = translation.takeUnless { compactSeries },
+                            machineTranslated = machineTranslated && !compactSeries,
+                            partOfLink = partOfLink,
+                            episodeTabs = episodeTabs,
+                        )
+                    }
+                    Column(
+                        Modifier.width(factsWidth)
+                            .padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            stringResource(CommonR.string.detail_details),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (spotlightArtwork.genres.isNotEmpty()) {
+                            Text(
+                                spotlightArtwork.genres.joinToString(" · "),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        playbackSummary?.invoke()
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().focusGroup(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) { actions() }
+                    if (compactSeries && translation != null) {
+                        translation()
+                    } else if (compactSeries && machineTranslated) {
+                        TvMachineTranslatedLabel()
+                    }
+                }
+            }
+        }
+        return
+    }
 
     BoxWithConstraints(
         modifier = modifier

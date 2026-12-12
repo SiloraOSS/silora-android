@@ -1,7 +1,11 @@
 # Spotlight TV UI implementation plan
 
-Status: design plan, not implemented. Spotlight and Library Wall are separate
-styles; this plan can be completed without implementing Library Wall.
+Status: first TV implementation reviewed on the bedroom Shield. The signed
+build verified the movie detail actions and return focus, and the library
+preview followed the focused poster. Entering Continue Watching now reveals
+the full Home panel. Up from the second queue card can drop focus, and Right
+from Resume can jump back to Favorites. Library artwork can pass behind the
+top navigation while scrolling.
 
 ## Goal and scope
 

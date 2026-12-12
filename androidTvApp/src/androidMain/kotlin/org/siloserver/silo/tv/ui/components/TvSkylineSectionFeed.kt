@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -68,6 +69,7 @@ import org.siloserver.silo.tv.ui.focus.toTvReturnSections
 import org.siloserver.silo.tv.ui.focus.tvReturnItemId
 import org.siloserver.silo.tv.ui.focus.tvReturnItemIds
 import org.siloserver.silo.common.cards.LocalCardPresentation
+import org.siloserver.silo.common.cards.LocalEpisodeSpoilerPrefs
 import org.siloserver.silo.model.section.SectionCollectionCard
 import org.siloserver.silo.model.section.SectionItem
 import org.siloserver.silo.model.settings.CardPresentation
@@ -77,6 +79,7 @@ import org.siloserver.silo.tv.ui.theme.RowDimens
 import org.siloserver.silo.tv.ui.theme.Spacing
 import org.siloserver.silo.tv.ui.theme.TvArtworkDimens
 import org.siloserver.silo.tv.ui.theme.TvSkyline
+import org.siloserver.silo.tv.ui.shell.TvTopMenuLayout
 import org.siloserver.silo.tv.ui.theme.TvSmoothBringIntoViewSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -193,6 +196,7 @@ fun TvSkylineSectionFeed(
     onCollectionClick: ((SectionCollectionCard) -> Unit)? = null,
     /** Off on a Movies- or Series-scoped library page, where a collection's whole count is wrong. */
     showCollectionCounts: Boolean = true,
+    spotlightHome: Boolean = false,
 ) {
     val exploresRows = onExploreAllForSection != null
     val opensCollections = onCollectionClick != null
@@ -288,6 +292,9 @@ fun TvSkylineSectionFeed(
     // focusedContentId on progress rows, where it names the show, not the episode.
     var focusedReturnItemId by remember { mutableStateOf<String?>(null) }
     var removalFocusRequest by remember { mutableIntStateOf(0) }
+    val spotlightQueue = if (spotlightHome) rows.firstOrNull { it.isTvContinueWatchingRow() } else null
+    var spotlightQueueReturnId by rememberSaveable(spotlightQueue?.id) { mutableStateOf<String?>(null) }
+    var spotlightQueueHasFocus by remember { mutableStateOf(false) }
 
     val priorityPrefetchRequest = remember(
         rows,
@@ -476,6 +483,7 @@ fun TvSkylineSectionFeed(
         focusedItemIndex = itemIndex
         focusedContentId = item.contentId
         focusedReturnItemId = returnItemId
+        if (section.id == spotlightQueue?.id) spotlightQueueReturnId = returnItemId
         // Continuously mirror the browse position into the saveable return
         // slot and keep the restore armed. Any round trip that disposes this
         // feed — Settings, Search, an outer detail page — then recreates it on
@@ -614,14 +622,23 @@ fun TvSkylineSectionFeed(
         }
     }
 
-    LaunchedEffect(focusedRowIndex, rows.size) {
-        if (focusedRowIndex in rows.indices) {
+    val focusedSpotlightQueue = spotlightQueue != null && rows.getOrNull(focusedRowIndex)?.id == spotlightQueue.id
+    LaunchedEffect(focusedRowIndex, rows.size, focusedSpotlightQueue) {
+        if (focusedSpotlightQueue) {
+            // The card's automatic bring-into-view can interrupt a concurrent scroll animation.
+            // Let it start, then anchor the outer list to the whole Spotlight panel in layout.
+            delay(80)
+            rowBandState.requestScrollToItem(focusedRowIndex)
+        } else if (!spotlightHome && focusedRowIndex in rows.indices) {
             rowBandState.animateScrollToItem(focusedRowIndex)
         }
     }
 
     var rowRelocationInFlight by remember { mutableStateOf(false) }
     val currentContentUpFallback = rememberUpdatedState<(Boolean) -> Boolean> { isRepeat ->
+        if (spotlightQueueHasFocus && focusedItemIndex > 0 && focusManager.moveFocus(FocusDirection.Up)) {
+            return@rememberUpdatedState true
+        }
         val bandTopRow = rowBandState.firstVisibleItemIndex
         // See tvSkylineEffectiveRow: the reported focused row can lag or be
         // clamped; the band's top row is the ground truth it is checked against.
@@ -982,7 +999,7 @@ fun TvSkylineSectionFeed(
 
     CompositionLocalProvider(
         LocalAmbientBackdropTint provides tintState,
-        LocalBringIntoViewSpec provides TvSkylineBringIntoViewSpec,
+        LocalBringIntoViewSpec provides if (spotlightHome) TvSmoothBringIntoViewSpec else TvSkylineBringIntoViewSpec,
     ) {
         BoxWithConstraints(
             modifier = modifier
@@ -998,32 +1015,38 @@ fun TvSkylineSectionFeed(
             // crossfades. Detail enrichment stays independent, mirroring tvOS:
             // its line fades into reserved space and episode art may upgrade,
             // but neither event replays/reflows the whole marquee.
-            TvRootHeroBackdrop(
-                content = marquee.backdropContent,
-                modifier = Modifier.fillMaxSize(),
-            )
-            TvFocusMarquee(
-                content = marquee.content,
-                detailLine = marquee.enrichment?.detailLine,
-                airDate = marquee.enrichment?.airDate,
-                translation = rememberTvMarqueeTranslation(
-                    item = marquee.content?.source,
-                    autoTranslate = isFeaturedMarqueeContent(marquee.content, rows),
-                    onTranslated = onMarqueeTranslated,
-                ),
-                startPadding = TvSkyline.safeAreaX,
-                // Keep the marquee out of the top-menu-bar zone: the block is
-                // bottom-anchored and grows upward, and the raised typography
-                // floors made it tall enough to collide with the bar.
-                topPadding = TvSkyline.barTopInset + TvSkyline.barHeight,
-                bottomPadding = bandHeight + TvSkylineMarqueeBottomGap,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .offset(y = contentVerticalOffset),
-            )
+            if (!spotlightHome) {
+                TvRootHeroBackdrop(
+                    content = marquee.backdropContent,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                TvFocusMarquee(
+                    content = marquee.content,
+                    detailLine = marquee.enrichment?.detailLine,
+                    airDate = marquee.enrichment?.airDate,
+                    translation = rememberTvMarqueeTranslation(
+                        item = marquee.content?.source,
+                        autoTranslate = isFeaturedMarqueeContent(marquee.content, rows),
+                        onTranslated = onMarqueeTranslated,
+                    ),
+                    startPadding = TvSkyline.safeAreaX,
+                    // Keep the marquee out of the top-menu-bar zone: the block is
+                    // bottom-anchored and grows upward, and the raised typography
+                    // floors made it tall enough to collide with the bar.
+                    topPadding = TvSkyline.barTopInset + TvSkyline.barHeight,
+                    bottomPadding = bandHeight + TvSkylineMarqueeBottomGap,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .offset(y = contentVerticalOffset),
+                )
+            }
 
+            val spotlightHeight = ((maxHeight - TvTopMenuLayout.contentTopInset) * 0.69f)
+                .coerceIn(234.dp, 305.dp)
             Box(
-                modifier = Modifier
+                modifier = if (spotlightHome) {
+                    Modifier.fillMaxSize().padding(top = TvTopMenuLayout.contentTopInset)
+                } else Modifier
                     .fillMaxWidth()
                     .height(bandHeight)
                     .align(Alignment.BottomStart)
@@ -1036,7 +1059,7 @@ fun TvSkylineSectionFeed(
                     verticalArrangement = Arrangement.spacedBy(TvSkylineRowPreviewSpacing),
                     contentPadding = PaddingValues(
                         top = 0.dp,
-                        bottom = trailingPreviewPadding,
+                        bottom = if (spotlightHome) Spacing.xxxl else trailingPreviewPadding,
                     ),
                 ) {
                     itemsIndexed(
@@ -1048,6 +1071,38 @@ fun TvSkylineSectionFeed(
                     ) { rowIndex, section ->
                         val isFirstRow = section.id == firstRowId
                         val isReturnRow = locatedReturn?.sectionIndex == rowIndex
+                        val spoilers = LocalEpisodeSpoilerPrefs.current
+                        val isSpotlightQueue = section.id == spotlightQueue?.id
+                        val selectedSpotlightItem = if (isSpotlightQueue) {
+                            section.items.firstOrNull { section.tvReturnItemId(it) == spotlightQueueReturnId }
+                                ?: section.items.firstOrNull()
+                        } else if (spotlightHome && spotlightQueue == null && isFirstRow) {
+                            section.tvMarqueeItems().let { items ->
+                                items.firstOrNull { it.contentId == focusedContentId } ?: items.firstOrNull()
+                            }
+                        } else null
+                        val preview = selectedSpotlightItem?.let {
+                            TvMarqueeContent.from(it, section.title, section.id, spoilers)
+                        }
+                        val detailLine = preview?.let { selected ->
+                            marquee.enrichment?.detailLine.takeIf { marquee.content?.id == selected.id }
+                        }
+                        val showSpotlightHero: (@Composable (Modifier) -> Unit)? = preview?.let { content ->
+                            { heroModifier ->
+                                TvSpotlightHomeHero(
+                                    content = content,
+                                    playAction = if (isSpotlightQueue) cardActions(section, content.source) else null,
+                                    modifier = heroModifier,
+                                    detailLine = detailLine,
+                                )
+                            }
+                        }
+                        if (!isSpotlightQueue && showSpotlightHero != null) {
+                            showSpotlightHero(
+                                Modifier.fillMaxWidth(0.76f).height(spotlightHeight)
+                                    .padding(start = TvSkyline.safeAreaX, end = TvSkyline.safeAreaX, bottom = 16.dp),
+                            )
+                        }
                         if (section.isCollectionRow) {
                             TvCollectionRow(
                                 title = sectionTitle(section),
@@ -1175,6 +1230,11 @@ fun TvSkylineSectionFeed(
                                 },
                             onExploreAllFocused = { onExploreAllFocused(section, rowIndex) },
                             keyEpisodesBySeries = section.isTvProgressRow(),
+                            spotlightHero = showSpotlightHero.takeIf { isSpotlightQueue },
+                            spotlightHeight = spotlightHeight,
+                            onRowFocusChanged = if (isSpotlightQueue) {
+                                { spotlightQueueHasFocus = it }
+                            } else null,
                         )
                     }
                 }

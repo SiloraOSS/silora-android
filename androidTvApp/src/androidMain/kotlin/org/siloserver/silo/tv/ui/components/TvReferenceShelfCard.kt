@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,6 +65,7 @@ fun TvReferenceShelfCard(
      */
     contentKey: Any? = null,
     onLongClick: (() -> Unit)? = null,
+    compact: Boolean = false,
 ) {
     val shape = RoundedCornerShape(12.dp)
     val focus = siloCardDefaults(shape = shape, focusedScale = 1f)
@@ -71,9 +73,7 @@ fun TvReferenceShelfCard(
     var menuExpanded by remember(contentKey) { mutableStateOf(false) }
 
     Box(
-        modifier = modifier
-            .width(width)
-            .aspectRatio(16f / 9f),
+        modifier = if (compact) modifier.fillMaxWidth().height(68.dp) else modifier.width(width).aspectRatio(16f / 9f),
     ) {
         Card(
             onClick = onClick,
@@ -86,6 +86,44 @@ fun TvReferenceShelfCard(
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .fillMaxSize(),
         ) {
+            if (compact) {
+                Row(
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.fillMaxHeight().weight(0.43f)) {
+                        SpoilerImage(
+                            hidden = hideArtwork,
+                            url = imageUrl,
+                            thumbhash = imageThumbhash,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                            defaultArtwork = DefaultArtworkKind.forItemType(mediaType),
+                        )
+                        if (progress != null) WatchProgressBar(progress, height = WatchProgressBarDefaults.TvHeight)
+                    }
+                    Column(Modifier.weight(0.57f).padding(horizontal = 8.dp)) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        listOfNotNull(subtitle, detail).forEach { line ->
+                            Text(
+                                line,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                return@Card
+            }
             Box(modifier = Modifier.fillMaxSize()) {
                 SpoilerImage(
                     hidden = hideArtwork,
