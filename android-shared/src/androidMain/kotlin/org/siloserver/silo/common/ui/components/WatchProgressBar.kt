@@ -50,7 +50,8 @@ private val BelowCornerLabelInset = 4.dp
  * client's `WatchProgressBar`. The dark track carries a keyline (outline
  * plus a soft drop shadow) and the fill a hairline edge, so the bar stays
  * legible on bright artwork where a light fill on a translucent track would
- * vanish. Silora's tinted styles use their focus outline color for the fill.
+ * vanish. Tinted styles use their focus outline color for the fill by default.
+ * Pokémon supplies yellow, and Sigma draws a soft halo around the filled portion.
  *
  * It places itself at the artwork's bottom edge, inset 10dp from the sides
  * and 8dp from the bottom (4dp when [belowCornerLabel], to clear a box set's
@@ -67,7 +68,8 @@ fun BoxScope.WatchProgressBar(
     if (!(fraction > 0f)) return
     val clamped = fraction.coerceAtMost(1f)
     val bottomInset = if (belowCornerLabel) BelowCornerLabelInset else BottomInset
-    val fillColor = LocalUiStyle.current.palette?.focusOutline ?: DefaultFillColor
+    val palette = LocalUiStyle.current.palette
+    val fillColor = palette?.watchProgressFill ?: palette?.focusOutline ?: DefaultFillColor
     Spacer(
         modifier = modifier
             .align(Alignment.BottomCenter)
@@ -83,13 +85,27 @@ fun BoxScope.WatchProgressBar(
                 }
                 val keyline = Stroke(width = 1.dp.toPx())
                 val hairline = Stroke(width = 0.5.dp.toPx())
+                val fillWidth = size.width * clamped
+                val glowLayers = if (palette?.hasWatchProgressGlow == true) {
+                    ProgressGlowLayers.map { (spread, alpha) -> spread.toPx() to fillColor.copy(alpha = alpha) }
+                } else {
+                    emptyList()
+                }
                 onDrawBehind {
                     // The bar is symmetric apart from the fill, so mirroring the
                     // whole drawing starts the fill at the right edge in RTL.
                     scale(scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, scaleY = 1f) {
                         drawTrackKeyline(trackPath, keyline)
                         drawRoundRect(color = TrackColor, cornerRadius = CornerRadius(radius))
-                        drawFill(size.width * clamped, hairline, fillColor)
+                        for ((spread, color) in glowLayers) {
+                            drawRoundRect(
+                                color = color,
+                                topLeft = Offset(-spread, -spread),
+                                size = Size(fillWidth + spread * 2f, size.height + spread * 2f),
+                                cornerRadius = CornerRadius(radius + spread),
+                            )
+                        }
+                        drawFill(fillWidth, hairline, fillColor)
                     }
                 }
             },
@@ -150,3 +166,6 @@ private val FillHairlineColor = Color.Black.copy(alpha = 0.4f)
 // Spread and alpha of each shadow capsule. Stacked, they fall off from about
 // 0.23 at the track's edge to nothing 3dp out, close to a 3dp blur at 0.45.
 private val ShadowLayers = listOf(1.dp to 0.12f, 2.dp to 0.08f, 3.dp to 0.05f)
+
+// Fade the halo out over a few pixels without an offscreen blur on scrolling cards.
+private val ProgressGlowLayers = listOf(2.5.dp to 0.08f, 1.75.dp to 0.12f, 1.dp to 0.20f)

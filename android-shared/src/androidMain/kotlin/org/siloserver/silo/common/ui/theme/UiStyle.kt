@@ -32,6 +32,8 @@ data class UiStylePalette(
     val backdropHighlight: Color = focusOutline,
     val accentOutline: Color? = null,
     val hasFocusGlow: Boolean = true,
+    val hasWatchProgressGlow: Boolean = false,
+    val watchProgressFill: Color? = null,
 ) {
     val onFocusedSurface: Color get() = focusContentOverride ?: text
 }
@@ -66,6 +68,8 @@ private val SigmaPalette = UiStylePalette(
     focusedSurface = Color(0xFF355044),
     focusOutline = Color(0xFFA6C9AE),
     link = Color(0xFF7BBCE5),
+    hasWatchProgressGlow = true,
+    watchProgressFill = Color(0xFF86AD73),
 )
 
 // The Silora mark's indigo facets shade the plum surfaces. Its light facet
@@ -167,6 +171,7 @@ private val PokemonPalette = UiStylePalette(
     focusContentOverride = PokemonControlText,
     backdropHighlight = PikachuYellow,
     accentOutline = PokeBallRed,
+    watchProgressFill = PikachuYellow,
 )
 
 private val CinemaIvory = Color(0xFFFFE8BC)

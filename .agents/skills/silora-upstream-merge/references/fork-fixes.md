@@ -445,7 +445,7 @@ steel. Joker uses plum surfaces, crimson accents, and a muted green focus outlin
 `BatmanBackdrop.kt` adds the Comic halftone, Dark Knight searchlight, and Joker
 lighting to Home and Settings. Silora Red pairs warm charcoal with red focus
 fills and outlines. Pokémon uses warm gold gradients, yellow focus fills with
-dark labels, red focus outlines and matching thumbnail progress. Midnight Cinema uses
+dark labels and thumbnail progress, and red focus outlines. Midnight Cinema uses
 warm charcoal control fills and an ivory focus outline. Preserve its upper-right
 oval projector glow
 and fade into near-black on phone and TV Home and Settings in
@@ -477,7 +477,10 @@ outline and soft halo in `FocusModifier.kt`. Keep the default
 card scale and reduced-motion behavior. The phone uses the tinted backdrop
 and selected-control treatment in Home and Settings. `WatchProgressBar.kt`
 uses the focus outline color for watched progress on thumbnails in the tinted
-styles. Default and Silo use the stock neutral fill.
+styles by default. Pokémon overrides the progress fill with Pikachu yellow.
+Sigma uses a separate muted green `#86AD73` fill and a matching soft halo
+around the watched portion. Keep the dark track and the fill's hairline edge
+for contrast on bright artwork. Default and Silo use the stock neutral fill.
 
 Movie and series details blend their artwork into the chosen palette in
 `DetailPageSurface.kt` and `TvItemDetailScreen.kt`. Preserve the artwork
