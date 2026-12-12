@@ -11,7 +11,6 @@ import org.siloserver.silo.model.catalog.CatalogBoxSet
 import org.siloserver.silo.model.catalog.boxSetCard
 import org.siloserver.silo.common.admin.AdminMenuPreferences
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -87,9 +86,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -1079,40 +1075,18 @@ fun TvMainShell(
         )
     }
 
-    // Scroll-driven visibility for the top menu bar. Mirrors Apple's
-    // `TVTopMenuBar` hide-on-scroll behavior (spec A.1): scrolling content
-    // down fades/translates the menu out; scrolling up restores it. The
-    // animation lives entirely in `graphicsLayer` so layout doesn't reflow
-    // beneath the menu while it transitions.
-    // tvOS parity (QA 2026-07-08): the top bar NEVER hides — it floats over
-    // every page and dims to 70% while focus is down in content
-    // (TVTopMenuBar draws no band and has no scroll-hide). The old
-    // scroll-away fade let content slide under the wordmark and left users
-    // with an invisible bar to navigate back to.
-    val menuVisibility = remember { Animatable(1f) }
-    val nestedScrollConnection = remember {
-        object : NestedScrollConnection {}
+    // Video Browse grids outside the stock Silo style report their scroll position. Keep the bar
+    // visible during a focus handoff or while a menu is open, even deep in the grid.
+    var moviesMenuHiddenFraction by remember { mutableStateOf(0f) }
+    var seriesMenuHiddenFraction by remember { mutableStateOf(0f) }
+    val browseMenuHiddenFraction = when (currentRoute) {
+        TvMainRoute.Movies.route -> moviesMenuHiddenFraction
+        TvMainRoute.Series.route -> seriesMenuHiddenFraction
+        else -> 0f
     }
-
-    // When focus is handed back to the top menu (Up at the top content row, or
-    // closing the profile panel), the scroll-driven fade may have slid the menu
-    // off-screen (visibility 0). Snap it back to fully visible first so we don't
-    // focus an invisible bar. Guarded on >0 so it never runs on first compose.
-    LaunchedEffect(focusState.menuFocusRequest) {
-        if (focusState.menuFocusRequest > 0 && menuVisibility.value < 1f) {
-            menuVisibility.animateTo(1f)
-        }
-    }
-
-    // Belt-and-braces for the same bug via ANY focus path (geometric D-pad Up,
-    // Back-to-menu, panel close): a bar that owns focus must be visible —
-    // QA 2026-07-08 reported the calendar's scroll-fade leaving an invisible,
-    // focused menu until the user scrolled all the way back up.
-    LaunchedEffect(focusState.isMenuFocused) {
-        if (focusState.isMenuFocused && menuVisibility.value < 1f) {
-            menuVisibility.animateTo(1f)
-        }
-    }
+    val revealBrowseMenu = focusState.isMenuFocused || focusState.openPanel != null ||
+        focusState.profileMenuOpen || focusState.barHandoffAttempted
+    val menuVisibility = if (revealBrowseMenu) 1f else 1f - browseMenuHiddenFraction
 
     LaunchedEffect(currentRoute, visibleRoots, librariesLoaded, showAudiobooksTabResolved, requestsKnownUnavailable) {
         // The Requests page and request details close once the server answers
@@ -1295,7 +1269,6 @@ fun TvMainShell(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(nestedScrollConnection)
                 .onFocusChanged { contentHasFocus = it.hasFocus }
                 .focusRequester(contentFocusRequester)
                 // During a detail-return resume the restorer's saved child is
@@ -1493,6 +1466,7 @@ fun TvMainShell(
                 shellComposable(TvMainRoute.Movies.route) {
                     TvLibraryTypeContent(
                         type = TvLibraryTabType.Movies,
+                        onBrowseMenuHiddenFraction = remember { { fraction -> moviesMenuHiddenFraction = fraction } },
                         onScopedCollectionClick = openScopedCollection,
                         library = activeLibrary(TvLibraryTabType.Movies),
                         emptyConfirmed = librariesLoaded && libraries.none { TvLibraryTabType.Movies.matches(it) },
@@ -1512,6 +1486,7 @@ fun TvMainShell(
                 shellComposable(TvMainRoute.Series.route) {
                     TvLibraryTypeContent(
                         type = TvLibraryTabType.Series,
+                        onBrowseMenuHiddenFraction = remember { { fraction -> seriesMenuHiddenFraction = fraction } },
                         onScopedCollectionClick = openScopedCollection,
                         library = activeLibrary(TvLibraryTabType.Series),
                         emptyConfirmed = librariesLoaded && libraries.none { TvLibraryTabType.Series.matches(it) },
@@ -1723,7 +1698,7 @@ fun TvMainShell(
             }
         }
 
-        // Menu overlay — content remains visible behind the transparent bar.
+        // Keep the menu and the Browse grid in step while scrolling.
         TvTopMenuBar(
             selectedRoot = selectedRoot,
             destinations = visibleRoots,
@@ -1776,8 +1751,11 @@ fun TvMainShell(
             visibility = if (currentRoute == TvMainRoute.Settings.route || currentRoute == TvMainRoute.RequestDetail.ROUTE) {
                 0f
             } else {
-                menuVisibility.value
+                menuVisibility
             },
+            backgroundColor = if (revealBrowseMenu && browseMenuHiddenFraction > 0f) {
+                MaterialTheme.colorScheme.background
+            } else Color.Transparent,
             openPanel = focusState.openPanel,
             onDwell = focusState::previewPanel,
             onEnterPanel = focusState::enterPanel,
@@ -1976,6 +1954,7 @@ private fun TvLibraryTypeContent(
     onExploreSection: (org.siloserver.silo.model.section.ResolvedSection, Int, String?) -> Unit,
     onInitialContentFocus: () -> Unit,
     onContentUpFallbackChanged: ((((Boolean) -> Boolean)?) -> Unit)? = null,
+    onBrowseMenuHiddenFraction: ((Float) -> Unit)? = null,
     onPlayShuffle: (shuffle: org.siloserver.silo.model.shuffle.Shuffle, libraryId: Int?) -> Unit = { _, _ -> },
 ) {
     if (library == null) {
@@ -2025,6 +2004,7 @@ private fun TvLibraryTypeContent(
             initialSection = selectedPill.toLibraryTab(),
             sectionRequestNonce = sectionRequestNonce,
             onContentUpFallbackChanged = onContentUpFallbackChanged,
+            onBrowseMenuHiddenFraction = onBrowseMenuHiddenFraction,
             onShuffleStarted = { shuffle -> onPlayShuffle(shuffle, library.id) },
         )
     }

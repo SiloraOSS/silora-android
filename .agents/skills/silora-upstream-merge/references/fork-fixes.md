@@ -441,6 +441,10 @@ fallback and verify Up within the queue before the menu takes focus.
 `TvLibraryDetailScreen.kt` shows a non-focusable preview next to the existing
 video Browse grid. Verify the preview follows the focused card through
 filtering and Back, and that the A–Z rail remains reachable.
+Across all styles except stock Silo, `TvLibraryDetailScreen.kt` reports the
+video Browse grid's scroll to `TvMainShell.kt` so `TvTopMenuBar.kt` scrolls
+away above the posters. Verify the menu returns on scrolling to the top or
+when Back moves focus to it from a deep row, with readable labels.
 `TvItemDetailScreen.kt` and `TvDetailHero.kt` use a portrait poster, editorial
 column and technical readout while retaining existing actions and episode
 navigation. `TvSpotlightPreview.kt` shares artwork and editorial styling.

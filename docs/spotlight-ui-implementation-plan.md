@@ -4,8 +4,7 @@ Status: first TV implementation reviewed on the bedroom Shield. The signed
 build verified the movie detail actions and return focus, and the library
 preview followed the focused poster. Entering Continue Watching now reveals
 the full Home panel. Up from the second queue card can drop focus, and Right
-from Resume can jump back to Favorites. Library artwork can pass behind the
-top navigation while scrolling.
+from Resume can jump back to Favorites. The library menu scrolls away with the grid and returns when it takes focus.
 
 ## Goal and scope
 

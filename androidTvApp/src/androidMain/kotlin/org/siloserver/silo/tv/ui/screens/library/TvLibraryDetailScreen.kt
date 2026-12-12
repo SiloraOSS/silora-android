@@ -37,6 +37,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -62,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.stringResourceWithNames
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import org.siloserver.silo.tv.ui.focus.requestFocusUntilObserved
 import org.siloserver.silo.tv.ui.focus.TvObservedFocusResult
@@ -137,6 +139,7 @@ fun TvLibraryDetailScreen(
     // again rather than being keyed on the section value alone.
     sectionRequestNonce: Int = 0,
     onContentUpFallbackChanged: ((((Boolean) -> Boolean)?) -> Unit)? = null,
+    onBrowseMenuHiddenFraction: ((Float) -> Unit)? = null,
     // Plays the first pick of a shuffle started from the Library tab.
     onShuffleStarted: (org.siloserver.silo.model.shuffle.Shuffle) -> Unit = {},
     viewModel: TvLibraryDetailViewModel = koinViewModel(
@@ -208,6 +211,7 @@ fun TvLibraryDetailScreen(
                 onFacetSelectionApplied = viewModel::onFacetSelectionApplied,
                 onPreserveFiltersChanged = viewModel::onPreserveFiltersChanged,
                 onContentUpFallbackChanged = onContentUpFallbackChanged,
+                onMenuHiddenFraction = onBrowseMenuHiddenFraction,
                 onShuffle = onShuffleLibrary,
             )
             TvLibraryTab.Genres -> LibraryTab(
@@ -404,12 +408,37 @@ private fun LibraryTab(
     onContentUpFallbackChanged: ((((Boolean) -> Boolean)?) -> Unit)? = null,
     onClearAudiobookGroup: (() -> Unit)? = null,
     onShuffle: (() -> Unit)? = null,
+    onMenuHiddenFraction: ((Float) -> Unit)? = null,
 ) {
     val restoredGridItemFocusRequester = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
     var openPanel by remember { mutableStateOf<TvBrowsePanel?>(null) }
-    val spotlight = LocalUiStyle.current == UiStyle.Spotlight && showBrowseControls &&
-        tvMediaModeForLibraryType(state.libraryType) == MediaMode.Video
+    val style = LocalUiStyle.current
+    val videoBrowse = showBrowseControls && tvMediaModeForLibraryType(state.libraryType) == MediaMode.Video
+    val spotlight = style == UiStyle.Spotlight && videoBrowse
+    val reportMenuHide = onMenuHiddenFraction.takeIf {
+        videoBrowse && style != UiStyle.Silo && state.browseError == null
+    }
+    if (reportMenuHide != null) {
+        val menuHeight = with(LocalDensity.current) {
+            (TvTopMenuLayout.barTopInset + TvTopMenuLayout.barHeight).toPx()
+        }
+        LaunchedEffect(gridState, menuHeight, reportMenuHide) {
+            snapshotFlow {
+                // Sort/Filter is the grid's first item. Its displacement from
+                // the start moves the bar by the same amount as the posters.
+                val headerOffset = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }?.offset?.y
+                when {
+                    headerOffset != null -> (-headerOffset / menuHeight).coerceIn(0f, 1f)
+                    gridState.firstVisibleItemIndex > 0 -> 1f
+                    else -> (gridState.firstVisibleItemScrollOffset / menuHeight).coerceIn(0f, 1f)
+                }
+            }.collect { reportMenuHide(it) }
+        }
+        DisposableEffect(reportMenuHide) {
+            onDispose { reportMenuHide(0f) }
+        }
+    }
     var spotlightItemId by remember(state.browseFilter) { mutableStateOf<String?>(null) }
     val spotlightItem = if (spotlight) {
         state.browseItems.firstOrNull { it.contentId == spotlightItemId } ?: state.browseItems.firstOrNull()

@@ -207,6 +207,7 @@ fun TvTopMenuBar(
     profileFocusRequest: Int = 0,
     isSearchActive: Boolean = false,
     visibility: Float = 1f,
+    backgroundColor: Color = Color.Transparent,
     openPanel: TvTopMenuPanel? = null,
     onDwell: (TvTopMenuPanel?) -> Unit = {},
     onEnterPanel: (TvTopMenuPanel) -> Unit = {},
@@ -466,6 +467,7 @@ fun TvTopMenuBar(
                 translationY = -size.height * (1f - visibility)
                 alpha = visibility * dimAlpha
             }
+            .background(backgroundColor)
             // No background band of its own: the SHELL draws a fixed top
             // scrim behind the bar, so the focus dim below only affects the
             // labels — content stays legibly scrimmed even while the bar is
