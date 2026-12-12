@@ -452,12 +452,12 @@ Home's single vertical scroll container and check the empty-queue fallback.
 `TvLibraryDetailScreen.kt` shows a non-focusable preview next to the existing
 video Browse grid. Verify the preview follows the focused card through
 filtering and Back, and that the A–Z rail remains reachable.
-Across all styles except stock Silo, `TvLibraryDetailScreen.kt` reports the
-video Browse grid's scroll to `TvMainShell.kt` so `TvTopMenuBar.kt` scrolls
-away above the posters. Verify the menu returns on scrolling to the top or
-when Back moves focus to it from a deep row, with readable labels.
-TV Search shares `ReportGridMenuScroll` in `TvTopMenuBar.kt` across all styles,
-including stock Silo. Verify the search field and top menu move together on
+Across all styles, `TvLibraryDetailScreen.kt` reports the video Browse grid's
+scroll to `TvMainShell.kt` so `TvTopMenuBar.kt` scrolls away above the
+posters. In Default and Silo, check that the menu returns when scrolling to the
+top or when Back moves focus to it from a deep row, with readable labels.
+TV Search also uses `ReportGridMenuScroll` in `TvTopMenuBar.kt`. Verify the
+search field and top menu move together on
 the first result row, Up traverses deeper rows, and Back returns to the query.
 Open a result and check that Back restores the same poster and viewport.
 `TvItemDetailScreen.kt` and `TvDetailHero.kt` use a portrait poster, editorial

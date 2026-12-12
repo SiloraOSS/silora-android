@@ -441,7 +441,7 @@ private fun LibraryTab(
     val spotlight = style == UiStyle.Spotlight && videoBrowse
     val receiver = style == UiStyle.HiFi && videoBrowse
     val reportMenuHide = onMenuHiddenFraction.takeIf {
-        videoBrowse && style != UiStyle.Silo && state.browseError == null
+        videoBrowse && state.browseError == null
     }
     if (reportMenuHide != null) {
         ReportGridMenuScroll(gridState, reportMenuHide)
