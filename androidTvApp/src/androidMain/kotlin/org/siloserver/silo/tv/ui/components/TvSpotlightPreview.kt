@@ -59,6 +59,7 @@ internal fun TvSpotlightCopy(
     compact: Boolean = false,
     playAction: TvMediaCardActions? = null,
     detailLine: String? = null,
+    playActionModifier: Modifier = Modifier,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val body = MaterialTheme.typography.bodyMedium.copy(color = muted)
@@ -99,6 +100,7 @@ internal fun TvSpotlightCopy(
                 label = playAction.playLabel ?: stringResource(CommonR.string.cardMenu_play),
                 onClick = play,
                 icon = Icons.Default.PlayArrow,
+                modifier = playActionModifier,
             )
         }
     }
@@ -110,6 +112,7 @@ internal fun TvSpotlightHomeHero(
     playAction: TvMediaCardActions?,
     modifier: Modifier = Modifier,
     detailLine: String? = null,
+    playActionModifier: Modifier = Modifier,
 ) {
     val item = content.source
     // A series poster is portrait art and cannot reveal an unwatched still.
@@ -137,6 +140,7 @@ internal fun TvSpotlightHomeHero(
                 modifier = Modifier.weight(1f).padding(end = 6.dp),
                 playAction = playAction,
                 detailLine = detailLine,
+                playActionModifier = playActionModifier,
             )
         }
     }

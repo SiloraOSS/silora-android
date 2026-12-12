@@ -294,7 +294,6 @@ fun TvSkylineSectionFeed(
     var removalFocusRequest by remember { mutableIntStateOf(0) }
     val spotlightQueue = if (spotlightHome) rows.firstOrNull { it.isTvContinueWatchingRow() } else null
     var spotlightQueueReturnId by rememberSaveable(spotlightQueue?.id) { mutableStateOf<String?>(null) }
-    var spotlightQueueHasFocus by remember { mutableStateOf(false) }
 
     val priorityPrefetchRequest = remember(
         rows,
@@ -636,9 +635,6 @@ fun TvSkylineSectionFeed(
 
     var rowRelocationInFlight by remember { mutableStateOf(false) }
     val currentContentUpFallback = rememberUpdatedState<(Boolean) -> Boolean> { isRepeat ->
-        if (spotlightQueueHasFocus && focusedItemIndex > 0 && focusManager.moveFocus(FocusDirection.Up)) {
-            return@rememberUpdatedState true
-        }
         val bandTopRow = rowBandState.firstVisibleItemIndex
         // See tvSkylineEffectiveRow: the reported focused row can lag or be
         // clamped; the band's top row is the ground truth it is checked against.
@@ -1087,13 +1083,14 @@ fun TvSkylineSectionFeed(
                         val detailLine = preview?.let { selected ->
                             marquee.enrichment?.detailLine.takeIf { marquee.content?.id == selected.id }
                         }
-                        val showSpotlightHero: (@Composable (Modifier) -> Unit)? = preview?.let { content ->
-                            { heroModifier ->
+                        val showSpotlightHero: (@Composable (Modifier, Modifier) -> Unit)? = preview?.let { content ->
+                            { heroModifier, playActionModifier ->
                                 TvSpotlightHomeHero(
                                     content = content,
                                     playAction = if (isSpotlightQueue) cardActions(section, content.source) else null,
                                     modifier = heroModifier,
                                     detailLine = detailLine,
+                                    playActionModifier = playActionModifier,
                                 )
                             }
                         }
@@ -1101,6 +1098,7 @@ fun TvSkylineSectionFeed(
                             showSpotlightHero(
                                 Modifier.fillMaxWidth(0.76f).height(spotlightHeight)
                                     .padding(start = TvSkyline.safeAreaX, end = TvSkyline.safeAreaX, bottom = 16.dp),
+                                Modifier,
                             )
                         }
                         if (section.isCollectionRow) {
@@ -1232,9 +1230,6 @@ fun TvSkylineSectionFeed(
                             keyEpisodesBySeries = section.isTvProgressRow(),
                             spotlightHero = showSpotlightHero.takeIf { isSpotlightQueue },
                             spotlightHeight = spotlightHeight,
-                            onRowFocusChanged = if (isSpotlightQueue) {
-                                { spotlightQueueHasFocus = it }
-                            } else null,
                         )
                     }
                 }

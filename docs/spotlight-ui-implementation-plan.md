@@ -1,10 +1,10 @@
 # Spotlight TV UI implementation plan
 
-Status: first TV implementation reviewed on the bedroom Shield. The signed
-build verified the movie detail actions and return focus, and the library
-preview followed the focused poster. Entering Continue Watching now reveals
-the full Home panel. Up from the second queue card can drop focus, and Right
-from Resume can jump back to Favorites. The library menu scrolls away with the grid and returns when it takes focus.
+The bedroom Shield retest passed. Up and Down stayed in the Continue Watching
+queue across the visible window, Right from Resume returned to the same card,
+and opening a queued title and pressing Back restored its focus. Library
+Browse scrolled the top bar offscreen and restored it on Back in Spotlight,
+Sigma, and Default. The Spotlight preview followed the focused poster.
 
 ## Goal and scope
 

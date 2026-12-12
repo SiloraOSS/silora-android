@@ -435,9 +435,11 @@ available without selecting **Later**.
 the phone selector's platform filter. On Home, `TvSkylineSectionFeed.kt` and
 `TvMediaRow.kt` render Continue Watching as a vertical queue beside the featured
 poster and actions. Reveal the whole panel when focus enters the queue. Keep
-server section order, progress and episode spoiler
-settings, Select/Resume behavior, and focus restoration. Check the empty-queue
-fallback and verify Up within the queue before the menu takes focus.
+server section order, progress and episode spoiler settings, Select/Resume
+behavior, and focus restoration. Verify Up from a queue card targets the
+previous card, including after scrolling the queue. Right from Resume
+returns to the card that opened it. Keep the visible queue window inside
+Home's single vertical scroll container and check the empty-queue fallback.
 `TvLibraryDetailScreen.kt` shows a non-focusable preview next to the existing
 video Browse grid. Verify the preview follows the focused card through
 filtering and Back, and that the A–Z rail remains reachable.

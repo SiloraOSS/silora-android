@@ -10,6 +10,8 @@ import org.siloserver.silo.common.i18n.uppercaseForUi
 import org.siloserver.silo.model.catalog.CatalogBoxSet
 import org.siloserver.silo.model.catalog.boxSetCard
 import org.siloserver.silo.common.admin.AdminMenuPreferences
+import org.siloserver.silo.common.settings.UiStyle
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -82,6 +84,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -1240,6 +1244,26 @@ fun TvMainShell(
         }
     }
 
+    // Spotlight lets the focused queue card handle Up before shell routing.
+    val spotlightHome = LocalUiStyle.current == UiStyle.Spotlight &&
+        (currentRoute == TvMainRoute.Home.route || currentRoute == TvMainRoute.Video.route)
+    val handleContentUp: (KeyEvent) -> Boolean = contentUp@ { event ->
+        if (event.type != KeyEventType.KeyDown || event.key != Key.DirectionUp ||
+            (currentRoute == TvMainRoute.Search.route && searchInputOverlayOpen)
+        ) return@contentUp false
+        val isRepeat = event.nativeKeyEvent.repeatCount > 0
+        val handled = contentUpFallback?.invoke(isRepeat)
+            ?: (focusManager.moveFocus(FocusDirection.Up) && contentHasFocus)
+        if (shouldRequestMenuAfterContentUp(handled, isRepeat)) {
+            focusState.requestMenuFocusIfAvailable(
+                selectedMenuFocusTarget,
+                allowNullTarget = currentRoute == TvMainRoute.Search.route,
+            )
+        }
+        // Consume the event so default focus search cannot perform a second move.
+        true
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1264,7 +1288,7 @@ fun TvMainShell(
             },
     ) {
         // Content layer — full-bleed, no left rail reserve. Up-arrow inside the
-        // content's preview key handler routes focus to the menu when the user
+        // content's Up handler routes focus to the menu when the user
         // is at the top row.
         Box(
             modifier = Modifier
@@ -1293,55 +1317,8 @@ fun TvMainShell(
                     }
                 }
                 .focusGroup()
-                .onPreviewKeyEvent { ev ->
-                    when {
-                        ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp &&
-                            !(currentRoute == TvMainRoute.Search.route && searchInputOverlayOpen) -> {
-                            val isRepeat = ev.nativeKeyEvent.repeatCount > 0
-                            val contentHandledUp = contentUpFallback?.invoke(isRepeat)
-                            if (contentHandledUp != null) {
-                                if (shouldRequestMenuAfterContentUp(contentHandledUp, isRepeat)) {
-                                    focusState.requestMenuFocusIfAvailable(
-                                        selectedMenuFocusTarget,
-                                        allowNullTarget = currentRoute == TvMainRoute.Search.route,
-                                    )
-                                }
-                            } else {
-                                // Try to move focus up inside content; if that
-                                // fails (we're already on the top row), hand
-                                // focus to the menu bar.
-                                val moved = focusManager.moveFocus(FocusDirection.Up)
-                                // `exit = Cancel` above only guards the level of
-                                // the search that owns the focused row; from a
-                                // control that sits directly in the screen (e.g.
-                                // the Calendar day shelf) the 2D search still
-                                // escapes into the bar and lands on whatever is
-                                // geometrically nearest — the Search icon from
-                                // the left edge. A move that left content is
-                                // therefore treated exactly like a failed move:
-                                // route to the selected tab.
-                                val escapedContent = moved && !contentHasFocus
-                                if (shouldRequestMenuAfterContentUp(moved && !escapedContent, isRepeat)) {
-                                    focusState.requestMenuFocusIfAvailable(
-                                        selectedMenuFocusTarget,
-                                        allowNullTarget = currentRoute == TvMainRoute.Search.route,
-                                    )
-                                }
-                            }
-                            // Always consume: we performed the move (or routed
-                            // to the menu) ourselves in the preview phase.
-                            // Returning !moved let the default focus system run
-                            // a second moveFocus(Up), skipping a row.
-                            true
-                        }
-                        // Back/Escape is handled on the OUTER shell Box (below)
-                        // so it fires regardless of whether focus is on content
-                        // or on the top menu bar (a sibling of this content Box,
-                        // not a descendant — so a handler here never sees Back
-                        // while the menu is focused).
-                        else -> false
-                    }
-                },
+                .onPreviewKeyEvent { event -> !spotlightHome && handleContentUp(event) }
+                .onKeyEvent { event -> spotlightHome && handleContentUp(event) },
         ) {
             NavHost(
                 navController = nestedNav,
