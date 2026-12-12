@@ -41,6 +41,16 @@ to rewrite published history from a previous one-time force push.
   create tags/releases, upload APKs, bump versions for a release, or post to
   Discord. Preserve the existing release tooling when upstream touches it.
 
+For a requested merge rehearsal, record the fork SHA and make a disposable
+local clone. Check out that SHA detached in the clone, fetch official upstream
+there and run the comparison, merge and relevant checks there. For a
+hypothetical change, commit it in the clone on top of the common ancestor
+before merging it into a fresh copy of the fork tip. Building the hypothetical
+change on top of the fork skips the divergence the rehearsal is meant to test.
+Report observed conflicts, clean merges that changed behavior, and checks
+actually run. Keep rehearsal refs, commits and changelog entries out of the
+working repository.
+
 ## Inspect and pin the inputs
 
 1. Locate the Git root and record the current branch, `HEAD`, worktree status,
@@ -132,8 +142,16 @@ Work through each conflict using the base, fork, and upstream versions.
   simply to get past a build failure; investigate the exact artifact and its
   source first. Keep credentials and machine-specific workarounds out of Git.
 
-Review all affected fork behavior after the merge, including files Git merged
-without conflicts. Stage only files belonging to this merge and its fixes.
+Review clean merges as well as conflicts. Start with the incoming paths
+(`git diff --name-status -M "$base" "$upstream_tip"`), then trace affected
+entry points, callers and settings readers in the merged tree. An upstream
+control can move into a new file or take a different route while the old
+themed helper and all of its tests still exist. For affected UI paths, consult
+the [interface style checks](references/fork-fixes.md#interface-styles-ui-style).
+When upstream replaces only part of a fix, retain the remaining behavior and
+record which part upstream now supplies. Refresh both fork records under the
+same ID when behavior, status, or a referenced implementation moves.
+Stage only files belonging to this merge and its fixes.
 
 ## Record the merge in CHANGELOG.md
 
@@ -196,9 +214,10 @@ validation evidence rather than copying another fork's log.
    Prefer release-variant unit tests for affected modules, such as
    `:android-shared:testReleaseUnitTest`, and release lint for affected apps.
    Confirm tasks actually execute tests in the current Gradle configuration;
-   a disabled, NO-SOURCE or empty task is not passing coverage. TV currently
-   disables release host tests: use `:androidTvApp:testDebugUnitTest` for its
-   host suite and release lint/compilation for the app. This does not authorize
+   a disabled, NO-SOURCE or empty task is not passing coverage. Both apps currently
+   disable release host tests. Use
+   `:androidApp:testDebugUnitTest` or `:androidTvApp:testDebugUnitTest` for
+   the affected app, along with its release lint and compilation. This does not authorize
    a debug APK. Inspect the test reports and state which variants ran. Shared
    playback/settings changes can reach both phone and TV. For docs-only
    changes, source/diff checks are enough. Do not add tests for small or UI

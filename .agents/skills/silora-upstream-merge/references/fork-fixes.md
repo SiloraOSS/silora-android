@@ -23,7 +23,12 @@ marker stable so choosing **Silo Diagnostics** again survives later launches.
 `DiagnosticsCoordinator.kt` uses cached context for offline Settings only when
 it matches the selected destination. Verify the default, upgrade, restart, and
 original report binding with `DiagnosticsSettingsStoreTest` and
-`DiagnosticsCoordinatorTest`.
+`DiagnosticsCoordinatorTest`. If upstream changes destination storage or
+profile eligibility, exercise a real legacy preference and a later explicit
+choice under the new account key. A default destination or a migrated device
+preference must not grant a child permission to upload. Preserve upstream
+ownership, consent and offline identity checks along with the fork’s
+destination match.
 
 ## HEVC level limits (`hevc-levels`)
 
@@ -440,6 +445,17 @@ available without selecting **Later**.
 
 ## Interface styles (`ui-style`)
 
+Select checks by the incoming change. A palette-only change can be checked
+in a representative colored preset. When upstream changes layout, focus, or
+navigation, exercise each distinct layout that renders the affected surface.
+
+| Incoming change | What to trace in the merged result |
+| --- | --- |
+| Style selection or Settings | Keep the device-wide `silora_appearance` preferences file, `ui_style` key, and saved IDs. Reopen Settings after restart and check the phone excludes Spotlight. |
+| Home, library, details or shell | Follow the actual route into the stock layout and each affected custom layout. Try an upstream action in Spotlight, Hi-Fi or Video Club where applicable. For grid entry, capture the first focus transition as well as the settled position. |
+| Player controls or a new player route | Follow Play/Pause and any new control from the route through its palette provider to the rendered button. Check focused fill, label, outline and progress in Sigma or Pokémon, plus the monochrome Silo fallback. |
+| Profile avatars | Check a saved avatar in the ordinary header and profile menu. On a themed avatar button, open the menu and verify that it still shows the saved avatar. |
+
 **Spotlight** is a TV-only choice. Preserve the `spotlight` preference ID and
 the phone selector's platform filter. On Home, `TvSkylineSectionFeed.kt` and
 `TvMediaRow.kt` render Continue Watching as a vertical queue beside the featured
@@ -588,7 +604,9 @@ Play or Resume, and season and episode selection. Switch back to Default and
 Silo to check the stock appearance.
 
 
-Both video player routes provide their palette to the OSD. Keep the shared
+The phone and TV video routes in `AppNavigation.kt` and `TvAppNavigation.kt`
+provide their palette to the OSD. On TV, follow the Play/Pause call in
+`TvPlayerTransportCluster.kt` to its focus styling. Keep the shared
 roles in `PlayerOsdColors.kt` and the client-specific surfaces in
 `PlayerChrome.kt` and `TvPlayerChrome.kt`. Check Play/Pause over a bright
 frame, scrub the timeline, and open the playback settings. On TV, move focus
