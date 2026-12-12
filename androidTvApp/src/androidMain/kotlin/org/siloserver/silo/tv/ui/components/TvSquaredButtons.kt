@@ -259,7 +259,11 @@ internal fun SquaredPillSurface(
     // --- Body visuals (per kind) ---
     val foreground by animateColorAsState(
         targetValue = if (palette != null) {
-            if (primary && !stableHero && !isFocused) palette.onAccent else palette.text
+            when {
+                isFocused -> palette.onFocusedSurface
+                primary && !stableHero -> palette.onAccent
+                else -> palette.text
+            }
         } else if (stableHero) {
             if (isFocused) Color.Black else Color.White
         } else when (kind) {
@@ -439,7 +443,7 @@ fun TvSquareToggleButton(
         label = "toggleFill",
     )
     val foreground by animateColorAsState(
-        targetValue = palette?.text ?: if (isFocused) Color.Black else Color.White,
+        targetValue = if (isFocused) palette?.onFocusedSurface ?: Color.Black else palette?.text ?: Color.White,
         animationSpec = focusSpring(),
         label = "toggleForeground",
     )

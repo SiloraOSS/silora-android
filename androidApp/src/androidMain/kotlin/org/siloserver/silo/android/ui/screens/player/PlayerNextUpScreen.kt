@@ -1,6 +1,7 @@
 package org.siloserver.silo.android.ui.screens.player
 
 import android.graphics.Rect
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -216,9 +217,10 @@ fun PlayerNextUpScreen(
                     Text(stringResource(message), color = Color(0xFFFFB4AB), fontSize = 13.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val autoPlayOutline = palette?.accentOutline?.takeIf { autoPlayEnabled }
                     Text(
                         text = stringResource(if (autoPlayEnabled) CommonR.string.upNext_autoPlayOn else CommonR.string.upNext_autoPlayOff),
-                        color = secondaryText,
+                        color = palette?.focusContentOverride?.takeIf { autoPlayEnabled } ?: secondaryText,
                         fontSize = 12.sp,
                         modifier = Modifier.clip(CircleShape)
                             .background(
@@ -227,6 +229,10 @@ fun PlayerNextUpScreen(
                                     autoPlayEnabled -> palette.focusedSurface
                                     else -> palette.surface
                                 },
+                            )
+                            .then(
+                                if (autoPlayOutline != null) Modifier.border(1.dp, autoPlayOutline, CircleShape)
+                                else Modifier,
                             )
                             .clickable(onClick = onToggleAutoPlay)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -338,11 +344,12 @@ private fun NextUpActionButtons(
 ) {
     val palette = LocalUiStyle.current.palette
     val textColor = palette?.text ?: Color.White
-    val border = palette?.let { androidx.compose.foundation.BorderStroke(1.dp, it.border) }
+    val border = palette?.let { BorderStroke(1.dp, it.border) }
     if (hasNextEpisode) {
         Button(
             onClick = onPlayNow,
             modifier = modifier,
+            border = palette?.accentOutline?.let { BorderStroke(1.5.dp, it) },
             colors = ButtonDefaults.buttonColors(
                 containerColor = palette?.accent ?: Color.White,
                 contentColor = palette?.onAccent ?: Color.Black,

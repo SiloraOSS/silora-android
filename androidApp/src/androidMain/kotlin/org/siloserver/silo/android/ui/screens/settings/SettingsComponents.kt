@@ -651,7 +651,7 @@ private fun SettingsMenuItem(label: String, selected: Boolean, onClick: () -> Un
         Text(
             text = label,
             style = SettingsTextStyles.menuLabel,
-            color = palette?.text ?: SiloForeground,
+            color = if (selected) palette?.onFocusedSurface ?: SiloForeground else palette?.text ?: SiloForeground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

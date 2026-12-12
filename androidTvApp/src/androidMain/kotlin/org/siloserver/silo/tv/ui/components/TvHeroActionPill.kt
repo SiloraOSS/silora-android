@@ -36,6 +36,8 @@ import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.ui.theme.DarkBackground
 import org.siloserver.silo.tv.ui.theme.DarkOnPrimary
 import org.siloserver.silo.tv.ui.theme.FocusedContainer
@@ -87,6 +89,7 @@ fun TvHeroActionPill(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val accentOutline = LocalUiStyle.current.palette?.accentOutline
     val (baseRestBg, restFg, baseRestBorder) = when (variant) {
         TvPillVariant.Filled -> Triple(
             Color.White.copy(alpha = 0.92f),
@@ -154,7 +157,7 @@ fun TvHeroActionPill(
         ),
         glow = ClickableSurfaceDefaults.glow(
             focusedGlow = Glow(
-                elevationColor = Color.White.copy(alpha = 0.20f),
+                elevationColor = (accentOutline ?: Color.White).copy(alpha = 0.20f),
                 elevation = focusedGlowElevationOverride ?: 20.dp,
             ),
         ),
@@ -163,7 +166,7 @@ fun TvHeroActionPill(
                 if (isFocused) {
                     Modifier.border(
                         width = focusedBorderWidth,
-                        color = Color.White.copy(alpha = 0.98f),
+                        color = accentOutline ?: Color.White.copy(alpha = 0.98f),
                         shape = pillShape,
                     )
                 } else {

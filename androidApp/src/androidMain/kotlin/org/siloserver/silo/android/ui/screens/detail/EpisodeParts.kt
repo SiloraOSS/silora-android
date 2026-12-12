@@ -92,7 +92,7 @@ internal fun EpisodePartTabs(
                             text = EpisodeRange.partCode(part.episodeNumber).text(),
                             fontSize = 14.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = palette?.text ?: if (isSelected) Color.Black else Color.White,
+                            color = if (isSelected) palette?.onFocusedSurface ?: Color.Black else palette?.text ?: Color.White,
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }

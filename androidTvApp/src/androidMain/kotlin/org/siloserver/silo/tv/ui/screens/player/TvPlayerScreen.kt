@@ -4206,7 +4206,7 @@ private fun TvPlayerNextUpOverlay(
                             // Keep D-pad focus visible on the compact playback controls.
                             val toggleShape = RoundedCornerShape(percent = 50)
                             val toggleText = palette?.mutedText ?: Color.White.copy(alpha = 0.54f)
-                            val toggleFocusedText = palette?.text ?: Color.Black
+                            val toggleFocusedText = palette?.onFocusedSurface ?: Color.Black
                             val toggleFocusedFill = palette?.focusedSurface ?: Color.White
                             var autoPlayToggleFocused by remember { mutableStateOf(false) }
                             Row(verticalAlignment = Alignment.CenterVertically) {

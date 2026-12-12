@@ -17,6 +17,7 @@ import org.siloserver.silo.android.ui.components.SiloDialogActionStyle
 import org.siloserver.silo.android.ui.components.SiloDialogAction
 import org.siloserver.silo.android.ui.components.SiloDialog
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -1371,6 +1372,7 @@ fun PrimaryPillButton(
             onClick = onClick,
             enabled = ready,
             shape = PillShape,
+            border = palette?.accentOutline?.takeIf { ready }?.let { BorderStroke(1.5.dp, it) },
             colors = ButtonDefaults.buttonColors(
                 containerColor = fill,
                 contentColor = foreground,
@@ -1495,7 +1497,7 @@ fun CircleActionButton(
             Icon(
                 imageVector = if (isActive) activeIcon else icon,
                 contentDescription = contentDescription,
-                tint = if (isActive) activeTint else palette?.text ?: Color.White,
+                tint = if (isActive) palette?.focusContentOverride ?: activeTint else palette?.text ?: Color.White,
                 modifier = Modifier.size(19.dp),
             )
         }
@@ -1946,7 +1948,7 @@ fun SeasonChips(
                             text = label,
                             fontSize = 14.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = palette?.text ?: if (isSelected) Color.Black else Color.White,
+                            color = if (isSelected) palette?.onFocusedSurface ?: Color.Black else palette?.text ?: Color.White,
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }

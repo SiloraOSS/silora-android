@@ -278,7 +278,7 @@ internal fun TvModeTab(
         label = "seriesModeFill",
     )
     val labelColor by animateColorAsState(
-        targetValue = palette?.text ?: if (isFocused) Color.Black else Color.White,
+        targetValue = if (isFocused) palette?.onFocusedSurface ?: Color.Black else palette?.text ?: Color.White,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
         label = "seriesModeLabel",
     )
@@ -378,7 +378,12 @@ private fun TvSeasonChip(
         label = "chipFill",
     )
     val labelColor by animateColorAsState(
-        targetValue = palette?.text ?: if (isSelected) Color.Black else Color.White,
+        targetValue = when {
+            isFocused && palette != null -> palette.onFocusedSurface
+            palette != null -> palette.text
+            isSelected -> Color.Black
+            else -> Color.White
+        },
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
         label = "chipLabel",
     )

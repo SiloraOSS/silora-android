@@ -3482,7 +3482,7 @@ private fun supportingSettingsColor(isFocused: Boolean, alpha: Float): Color {
     val palette = LocalUiStyle.current.palette
     return when {
         palette == null -> (if (isFocused) FocusedContent else Color.White).copy(alpha = alpha)
-        isFocused -> palette.text.copy(alpha = alpha.coerceAtLeast(0.88f))
+        isFocused -> palette.onFocusedSurface.copy(alpha = alpha.coerceAtLeast(0.88f))
         else -> palette.mutedText
     }
 }

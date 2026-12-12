@@ -166,7 +166,7 @@ val SiloNavPillBorder: Color
 val SiloNavPillSelected: Color
     @Composable get() = LocalUiStyle.current.palette?.focusedSurface ?: Color(0xFFEDEDED)
 val SiloNavPillSelectedContent: Color
-    @Composable get() = LocalUiStyle.current.palette?.text ?: Color(0xFF0B0B0C)
+    @Composable get() = LocalUiStyle.current.palette?.onFocusedSurface ?: Color(0xFF0B0B0C)
 val SiloNavPillContent = Color.White.copy(alpha = 0.58f)
 
 /**

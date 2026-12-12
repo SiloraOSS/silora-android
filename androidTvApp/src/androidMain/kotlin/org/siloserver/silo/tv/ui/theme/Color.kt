@@ -35,7 +35,7 @@ val Scrim = Color(0xFF000000)
 val FocusedContainer: Color
     @Composable get() = LocalUiStyle.current.palette?.focusedSurface ?: SiloOnSurface
 val FocusedContent: Color
-    @Composable get() = LocalUiStyle.current.palette?.text ?: DarkBackground
+    @Composable get() = LocalUiStyle.current.palette?.onFocusedSurface ?: DarkBackground
 val SelectedContainer = Color.White.copy(alpha = 0.12f)
 val SubtleSurface = Color.White.copy(alpha = 0.08f)
 val ElevatedSurface = DarkSurfaceElevated.copy(alpha = 0.80f)

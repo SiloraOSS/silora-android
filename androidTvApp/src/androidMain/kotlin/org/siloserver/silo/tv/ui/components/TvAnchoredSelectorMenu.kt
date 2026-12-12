@@ -655,7 +655,7 @@ private fun SelectorMenuRow(
             if (option.detail.isNotBlank()) {
                 val detailColor = when {
                     palette == null || !option.enabled -> visual.content.copy(alpha = 0.6f)
-                    focused -> palette.text.copy(alpha = 0.88f)
+                    focused -> visual.content.copy(alpha = 0.88f)
                     else -> palette.mutedText
                 }
                 Text(

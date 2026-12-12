@@ -40,12 +40,12 @@ fun Modifier.uiStyleSettingsBackdrop(): Modifier {
             close()
         }
         val upperLight = Brush.linearGradient(
-            colors = listOf(palette.focusOutline.copy(alpha = 0.07f), Color.Transparent),
+            colors = listOf(palette.backdropHighlight.copy(alpha = 0.07f), Color.Transparent),
             start = Offset(width, height * 0.40f),
             end = Offset(width * 0.32f, height),
         )
         val lowerLight = Brush.linearGradient(
-            colors = listOf(palette.focusOutline.copy(alpha = 0.05f), Color.Transparent),
+            colors = listOf(palette.backdropHighlight.copy(alpha = 0.05f), Color.Transparent),
             start = Offset(width, height * 0.64f),
             end = Offset(width * 0.52f, height),
         )

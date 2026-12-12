@@ -11,7 +11,8 @@ enum class UiStyle(val id: String) {
     Sigma("sigma"),
     SiloraPurple("silora_purple"),
     BatmanComic("batman_comic"),
-    BatmanDarkKnight("batman_dark_knight");
+    BatmanDarkKnight("batman_dark_knight"),
+    Pokemon("pokemon_yellow");
 
     companion object {
         fun fromId(id: String?): UiStyle = entries.firstOrNull { it.id == id } ?: Default

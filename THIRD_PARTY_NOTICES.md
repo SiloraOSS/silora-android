@@ -30,6 +30,10 @@ The Dolby Vision bridge AAR is built from the `dolby_vision` crate in [`quietvoi
 
 `android-shared/src/androidMain/res/drawable/ui_style_batman_emblem.xml` uses the DC Comics emblem from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Batman_symbol.svg), converted to an Android vector with the gold of the Batman · Comic preset. Silora displays the emblem in the top-right profile control and settings preview for that optional style. Batman and the bat emblem are DC Comics branding.
 
+## Pokémon icon
+
+`android-shared/src/androidMain/res/drawable/ui_style_poke_ball.xml` is a vector drawn for Silora based on the red-and-white Poké Ball used in the [Pokémon series](https://in.portal-pokemon.com/tv-film/1/). The Pokémon style uses it in the profile control and settings preview.
+
 ## Lucide Icons
 
 The card-overlay glyphs in `android-shared/src/androidMain/kotlin/org/siloserver/silo/common/overlays/OverlayIconMapping.kt` and the watched check in `CardWatchStatusBadge.kt` are drawn from [Lucide](https://lucide.dev) icon data (lucide-react 0.576.0), distributed under the ISC license; portions derived from Feather are under the MIT license. Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2026 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2026.
