@@ -136,7 +136,8 @@ fun siloCardDefaults(
 ): SiloCardFocus {
     val scale = cardFocusedScale(focusedScale)
     val style = LocalUiStyle.current
-    val focusOutline = style.palette?.focusOutline
+    val palette = style.palette
+    val focusOutline = palette?.focusOutline
     val isMidnightCinema = style == UiStyle.MidnightCinema
     val outline = Border(
         border = BorderStroke(CardOutline.width, CardOutline.color),
@@ -154,12 +155,12 @@ fun siloCardDefaults(
             CardDefaults.border(focusedBorder = focusedOutline)
         },
         glow = CardDefaults.glow(
-            focusedGlow = Glow(
-                elevationColor = if (isMidnightCinema) Color.Black else {
-                    focusOutline?.copy(alpha = 0.16f) ?: CardOutline.shadowColor
-                },
-                elevation = if (isMidnightCinema || focusOutline == null) CardOutline.shadowElevation else 8.dp,
-            ),
+            focusedGlow = when {
+                palette?.hasFocusGlow == false -> Glow.None
+                isMidnightCinema -> Glow(Color.Black, CardOutline.shadowElevation)
+                focusOutline != null -> Glow(focusOutline.copy(alpha = 0.16f), 8.dp)
+                else -> Glow(CardOutline.shadowColor, CardOutline.shadowElevation)
+            },
         ),
     )
 }

@@ -52,7 +52,8 @@ internal fun TvHeroToggleIconButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val accentOutline = LocalUiStyle.current.palette?.accentOutline
+    val palette = LocalUiStyle.current.palette
+    val accentOutline = palette?.accentOutline
     val shape = RoundedCornerShape(100.dp)
     val restBackground = if (selected) {
         selectedContainerColor
@@ -94,7 +95,7 @@ internal fun TvHeroToggleIconButton(
             ),
         ),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(
+            focusedGlow = if (palette?.hasFocusGlow == false) Glow.None else Glow(
                 elevationColor = accentOutline?.copy(alpha = 0.2f) ?: SiloBlueGlow,
                 elevation = 24.dp,
             ),

@@ -772,7 +772,9 @@ private fun TvTopMenuTab(
             ),
         ),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = palette?.let { Glow(it.focusOutline.copy(alpha = 0.12f), 6.dp) } ?: Glow.None,
+            focusedGlow = palette?.takeIf { it.hasFocusGlow }?.let {
+                Glow(it.focusOutline.copy(alpha = 0.12f), 6.dp)
+            } ?: Glow.None,
         ),
         modifier = modifier
             .focusProperties { this.canFocus = canFocus }
@@ -847,7 +849,9 @@ private fun TvTopMenuIconButton(
             ),
         ),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = palette?.let { Glow(it.focusOutline.copy(alpha = 0.12f), 6.dp) } ?: Glow.None,
+            focusedGlow = palette?.takeIf { it.hasFocusGlow }?.let {
+                Glow(it.focusOutline.copy(alpha = 0.12f), 6.dp)
+            } ?: Glow.None,
         ),
         modifier = Modifier
             .focusProperties { this.canFocus = canFocus }

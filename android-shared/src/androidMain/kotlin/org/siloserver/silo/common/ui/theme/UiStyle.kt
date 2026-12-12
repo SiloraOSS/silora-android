@@ -31,6 +31,7 @@ data class UiStylePalette(
     val focusContentOverride: Color? = null,
     val backdropHighlight: Color = focusOutline,
     val accentOutline: Color? = null,
+    val hasFocusGlow: Boolean = true,
 ) {
     val onFocusedSurface: Color get() = focusContentOverride ?: text
 }
@@ -185,6 +186,23 @@ private val MidnightCinemaPalette = UiStylePalette(
     accentOutline = CinemaIvory,
 )
 
+private val AuroraMint = Color(0xFFACF5D6)
+private val AuroraPalette = UiStylePalette(
+    background = Color(0xFF091517),
+    chrome = Color(0xFF102126),
+    surface = Color(0xFF14282C),
+    raised = Color(0xFF1B3539),
+    border = Color(0xFF3F655F),
+    text = Color(0xFFF0F8F5),
+    mutedText = Color(0xFFB8D2CB),
+    accent = Color(0xFF8DDEC4),
+    onAccent = Color(0xFF102824),
+    focusedSurface = Color(0xFF24534F),
+    focusOutline = AuroraMint,
+    link = Color(0xFF9DE8D4),
+    accentOutline = AuroraMint,
+)
+
 val UiStyle.usesSiloArtwork: Boolean
     get() = this == UiStyle.Silo || this == UiStyle.SiloBlue
 
@@ -198,6 +216,7 @@ private val UiStyle.themedSiloraWordmark: Int?
         UiStyle.SiloraRed -> R.drawable.ui_style_silora_red_wordmark
         UiStyle.Pokemon -> R.drawable.ui_style_pokemon_wordmark
         UiStyle.MidnightCinema -> R.drawable.ui_style_midnight_cinema_wordmark
+        UiStyle.Aurora -> R.drawable.ui_style_aurora_wordmark
         else -> null
     }
 
@@ -221,6 +240,7 @@ val UiStyle.palette: UiStylePalette?
         UiStyle.SiloraRed -> SiloraRedPalette
         UiStyle.Pokemon -> PokemonPalette
         UiStyle.MidnightCinema -> MidnightCinemaPalette
+        UiStyle.Aurora -> AuroraPalette
     }
 
 @get:StringRes
@@ -237,6 +257,7 @@ val UiStyle.labelRes: Int
         UiStyle.SiloraRed -> R.string.silora_ui_style_silora_red
         UiStyle.Pokemon -> R.string.silora_ui_style_pokemon
         UiStyle.MidnightCinema -> R.string.silora_ui_style_midnight_cinema
+        UiStyle.Aurora -> R.string.silora_ui_style_aurora
     }
 
 @Composable

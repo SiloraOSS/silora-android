@@ -10,9 +10,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
-import org.siloserver.silo.common.ui.theme.midnightCinemaBackdrop
+import org.siloserver.silo.common.ui.theme.hasIndependentBackdrop
+import org.siloserver.silo.common.ui.theme.independentBackdrop
 import org.siloserver.silo.common.ui.theme.palette
 
 /**
@@ -31,7 +31,7 @@ private val PageBackdropHighlightRadius = 520.dp
 fun Modifier.siloPageBackdrop(): Modifier {
     val background = MaterialTheme.colorScheme.background
     val style = LocalUiStyle.current
-    if (style == UiStyle.MidnightCinema) return this.background(background).midnightCinemaBackdrop(background)
+    if (style.hasIndependentBackdrop) return this.background(background).independentBackdrop(style, background)
     val palette = style.palette
     val highlightRadiusPx = with(LocalDensity.current) { PageBackdropHighlightRadius.toPx() }
     return drawWithCache {

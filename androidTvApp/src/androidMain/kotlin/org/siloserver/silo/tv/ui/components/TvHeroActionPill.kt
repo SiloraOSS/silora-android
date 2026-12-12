@@ -36,8 +36,8 @@ import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
-import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.hasIndependentBackdrop
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.ui.theme.DarkBackground
 import org.siloserver.silo.tv.ui.theme.DarkOnPrimary
@@ -91,10 +91,11 @@ fun TvHeroActionPill(
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val style = LocalUiStyle.current
-    val cinemaPalette = style.palette.takeIf { style == UiStyle.MidnightCinema }
-    val accentOutline = style.palette?.accentOutline
+    val palette = style.palette
+    val backdropPalette = palette.takeIf { style.hasIndependentBackdrop }
+    val accentOutline = palette?.accentOutline
     val (baseRestBg, restFg, baseRestBorder) = when {
-        cinemaPalette != null -> Triple(cinemaPalette.raised, cinemaPalette.text, cinemaPalette.border)
+        backdropPalette != null -> Triple(backdropPalette.raised, backdropPalette.text, backdropPalette.border)
         variant == TvPillVariant.Filled -> Triple(
             Color.White.copy(alpha = 0.92f),
             DarkOnPrimary,
@@ -111,8 +112,8 @@ fun TvHeroActionPill(
             Color.Transparent,
         )
     }
-    val restBg = if (selected) cinemaPalette?.focusedSurface ?: Color.White.copy(alpha = 0.14f) else baseRestBg
-    val restBorder = if (selected) cinemaPalette?.focusOutline ?: Color.White.copy(alpha = 0.70f) else baseRestBorder
+    val restBg = if (selected) backdropPalette?.focusedSurface ?: Color.White.copy(alpha = 0.14f) else baseRestBg
+    val restBorder = if (selected) backdropPalette?.focusOutline ?: Color.White.copy(alpha = 0.70f) else baseRestBorder
 
     val pillShape = RoundedCornerShape(100.dp)
     val controlHeight = heightOverride ?: when (variant) {
@@ -160,7 +161,7 @@ fun TvHeroActionPill(
             ),
         ),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(
+            focusedGlow = if (palette?.hasFocusGlow == false) Glow.None else Glow(
                 elevationColor = (accentOutline ?: Color.White).copy(alpha = 0.20f),
                 elevation = focusedGlowElevationOverride ?: 20.dp,
             ),

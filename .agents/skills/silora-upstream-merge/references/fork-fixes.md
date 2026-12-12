@@ -450,11 +450,15 @@ warm charcoal control fills and an ivory focus outline. Preserve its upper-right
 oval projector glow
 and fade into near-black on phone and TV Home and Settings in
 `MidnightCinemaBackdrop.kt`. Keep the dark shadow under its TV poster outline
-so focus stays visible beside bright artwork. Midnight Cinema uses the saved profile avatar.
+so focus stays visible beside bright artwork. Aurora uses diffuse teal and blue
+light above the poster rows, mint focus outlines, and deep blue-green controls.
+These presets use
+the saved profile avatar. Keep the Aurora backdrop in
+`UiStyleBackdrop.kt`.
 
 The signed-in phone and TV headers use themed Silora prism and lettering colors
 for Silora Purple, both Batman presets, Joker, Silora Red, Pokémon, Midnight
-Cinema (ivory).
+Cinema (ivory), and Aurora (mint).
 `scripts/generate-silora-branding.py` generates the themed vectors from
 `branding/silora-mark.svg` and `branding/silora-wordmark.svg`. Comic uses the
 bat emblem for the top-right profile button, and Pokémon uses a Poké Ball.
