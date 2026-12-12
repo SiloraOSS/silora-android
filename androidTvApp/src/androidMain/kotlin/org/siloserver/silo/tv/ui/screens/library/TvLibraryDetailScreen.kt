@@ -31,6 +31,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.widthIn
@@ -78,12 +79,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.stringResourceWithNames
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.siloserver.silo.tv.ui.focus.requestFocusUntilObserved
 import org.siloserver.silo.tv.ui.focus.TvObservedFocusResult
@@ -161,7 +164,7 @@ fun TvLibraryDetailScreen(
     // again rather than being keyed on the section value alone.
     sectionRequestNonce: Int = 0,
     onContentUpFallbackChanged: ((((Boolean) -> Boolean)?) -> Unit)? = null,
-    onBrowseMenuHiddenFraction: ((Float) -> Unit)? = null,
+    onLibraryMenuHiddenFraction: ((Float) -> Unit)? = null,
     // Plays the first pick of a shuffle started from the Library tab.
     onShuffleStarted: (org.siloserver.silo.model.shuffle.Shuffle) -> Unit = {},
     viewModel: TvLibraryDetailViewModel = koinViewModel(
@@ -234,7 +237,7 @@ fun TvLibraryDetailScreen(
                 onFacetSelectionApplied = viewModel::onFacetSelectionApplied,
                 onPreserveFiltersChanged = viewModel::onPreserveFiltersChanged,
                 onContentUpFallbackChanged = onContentUpFallbackChanged,
-                onMenuHiddenFraction = onBrowseMenuHiddenFraction,
+                onMenuHiddenFraction = onLibraryMenuHiddenFraction,
                 onShuffle = onShuffleLibrary,
             )
             TvLibraryTab.Genres -> LibraryTab(
@@ -317,6 +320,7 @@ fun TvLibraryDetailScreen(
                 state = state,
                 onCollectionClick = onCollectionClick,
                 onRetry = viewModel::retryCollections,
+                onMenuHiddenFraction = if (LocalUiStyle.current == UiStyle.Silo) null else onLibraryMenuHiddenFraction,
                 onInitialContentFocus = onInitialContentFocus,
             )
         }
@@ -443,11 +447,10 @@ private fun LibraryTab(
     val reportMenuHide = onMenuHiddenFraction.takeIf {
         videoBrowse && state.browseError == null
     }
+    val columnCount = if (receiver) 1 else tvPresetGridColumns(if (spotlight) 5 else LibraryBrowseGridColumns)
+    val useRowMenuScroll = reportMenuHide != null && style != UiStyle.Silo
     if (reportMenuHide != null) {
-        ReportGridMenuScroll(gridState, reportMenuHide)
-        DisposableEffect(reportMenuHide) {
-            onDispose { reportMenuHide(0f) }
-        }
+        ReportLibraryMenuScroll(gridState, reportMenuHide)
     }
     var previewItemId by remember(state.browseFilter) { mutableStateOf<String?>(null) }
     val previewItem = if (spotlight || receiver) {
@@ -469,9 +472,14 @@ private fun LibraryTab(
         // Headers occupy full-span slots ahead of the cards, so the grid's own
         // index runs ahead of the item index by however many are showing.
         scrollToItem = { itemIndex ->
-            gridState.scrollToItem(
-                libraryLazyGridIndex(itemIndex = itemIndex, headerCount = gridHeaderCount),
-            )
+            // First-row focus keeps the controls visible. Aligning the poster here
+            // would scroll past the controls briefly before focus brings them back.
+            val anchor = if (useRowMenuScroll && itemIndex < columnCount) {
+                0
+            } else {
+                libraryLazyGridIndex(itemIndex = itemIndex, headerCount = gridHeaderCount)
+            }
+            gridState.scrollToItem(anchor)
         },
         requestFocus = restoredGridItemFocusRequester::requestFocus,
         onRestored = onInitialContentFocus,
@@ -512,6 +520,8 @@ private fun LibraryTab(
             LibraryGrid(
                 receiver = receiver,
                 spotlight = spotlight,
+                columnCount = columnCount,
+                useRowMenuScroll = useRowMenuScroll,
                 state = state,
                 onItemClick = { contentId ->
                     restoration.onItemClicked(
@@ -590,6 +600,45 @@ private fun LibraryTab(
             preserve = onPreserveFiltersChanged?.let { TvBrowsePreserveToggle(state.preserveFilters, it) },
         )
         null -> Unit
+    }
+}
+
+@Composable
+private fun ReportLibraryMenuScroll(gridState: LazyGridState, onHiddenFraction: (Float) -> Unit) {
+    ReportGridMenuScroll(gridState, onHiddenFraction)
+    DisposableEffect(onHiddenFraction) {
+        onDispose { onHiddenFraction(0f) }
+    }
+}
+
+/** Keep the header above row one, then let the grid carry the menu offscreen. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun rememberLibraryGridBringIntoViewSpec(
+    gridState: LazyGridState,
+    topInset: Dp,
+    useRowMenuScroll: Boolean,
+    pastFirstRow: () -> Boolean?,
+): BringIntoViewSpec {
+    val normal = rememberTvGridBringIntoViewSpec(topInset)
+    if (!useRowMenuScroll) return normal
+    val menuHeight = with(LocalDensity.current) {
+        (TvTopMenuLayout.barTopInset + TvTopMenuLayout.barHeight).toPx()
+    }
+    return remember(gridState, normal, menuHeight, pastFirstRow) {
+        object : BringIntoViewSpec by normal {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val normalDistance = normal.calculateScrollDistance(offset, size, containerSize)
+                val header = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }
+                return when (pastFirstRow()) {
+                    // The first card can be visible while its full-span header is offscreen.
+                    // Move toward the start until the header is laid out, then align it exactly.
+                    false -> header?.offset?.y?.toFloat() ?: -containerSize
+                    true -> if (header == null) normalDistance else maxOf(normalDistance, menuHeight + header.offset.y)
+                    null -> normalDistance
+                }
+            }
+        }
     }
 }
 
@@ -696,6 +745,7 @@ private fun HiFiLibraryTrack(
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun LibraryGrid(
+    columnCount: Int,
     state: TvLibraryDetailViewModel.UiState,
     onItemClick: (String) -> Unit,
     onLoadMore: () -> Unit,
@@ -718,9 +768,10 @@ private fun LibraryGrid(
     onShuffle: (() -> Unit)? = null,
     spotlight: Boolean = false,
     receiver: Boolean = false,
+    useRowMenuScroll: Boolean = false,
 ) {
+    var pastFirstRow by remember { mutableStateOf<Boolean?>(null) }
     var attachedRestoreItemId by remember { mutableStateOf<String?>(null) }
-    val columnCount = if (receiver) 1 else tvPresetGridColumns(if (spotlight) 5 else LibraryBrowseGridColumns)
     val nearEnd by remember(
         gridState,
         state.browseHasMore,
@@ -756,7 +807,9 @@ private fun LibraryGrid(
 
     val browseTopInset = if (showBrowseControls) LibraryBrowseContentTopInset else TvTopMenuLayout.contentTopInset
     CompositionLocalProvider(
-        LocalBringIntoViewSpec provides rememberTvGridBringIntoViewSpec(browseTopInset),
+        LocalBringIntoViewSpec provides rememberLibraryGridBringIntoViewSpec(
+            gridState, browseTopInset, useRowMenuScroll,
+        ) { pastFirstRow },
     ) {
         LazyVerticalGrid(
             state = gridState,
@@ -816,7 +869,10 @@ private fun LibraryGrid(
                         onSort = onOpenSortPanel,
                         onFilter = onOpenFilterPanel,
                         onClearFilters = onClearFilters,
-                        modifier = Modifier.onFocusChanged { controlsFocused = it.hasFocus },
+                        modifier = Modifier.onFocusChanged {
+                            controlsFocused = it.hasFocus
+                            if (it.hasFocus) pastFirstRow = null
+                        },
                         onShuffle = onShuffle,
                     )
                 }
@@ -893,7 +949,10 @@ private fun LibraryGrid(
                         onItemClick(item.contentId)
                     }
                     val target = restoredItemFocusRequester.takeIf { index == restoredItemIndex }
-                    val slot = Modifier.fillMaxWidth().onFocusChanged { onItemFocused(index, it.hasFocus) }
+                    val slot = Modifier.fillMaxWidth().onFocusChanged {
+                        if (it.hasFocus && useRowMenuScroll) pastFirstRow = index >= columnCount
+                        onItemFocused(index, it.hasFocus)
+                    }
                     if (receiver) {
                         HiFiLibraryTrack(item, index, actions, userState, open,
                             slot.then(if (target != null) Modifier.focusRequester(target) else Modifier))
@@ -1204,11 +1263,17 @@ private fun CollectionsTab(
     onCollectionClick: (String, String, Boolean) -> Unit,
     onRetry: () -> Unit,
     onInitialContentFocus: () -> Unit,
+    onMenuHiddenFraction: ((Float) -> Unit)?,
 ) {
     val entryFocusRequester = remember { FocusRequester() }
     var collectionGridHasFocus by remember { mutableStateOf(false) }
     var initialFocusRequested by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
+
+    val columnCount = tvPresetGridColumns(LibraryGridColumns)
+    val firstSection = state.collectionSections.firstOrNull { it.collections.isNotEmpty() }
+    val firstCardRow = if (firstSection?.name.isNullOrEmpty()) 0 else 1
+    if (onMenuHiddenFraction != null) ReportLibraryMenuScroll(gridState, onMenuHiddenFraction)
 
     // The card focus should come back to. Saveable: opening a collection is an
     // outer route that takes the shell (and this tab) out of composition, so a
@@ -1267,11 +1332,16 @@ private fun CollectionsTab(
     }
 
     CompositionLocalProvider(
-        LocalBringIntoViewSpec provides rememberTvGridBringIntoViewSpec(TvTopMenuLayout.contentTopInset),
+        LocalBringIntoViewSpec provides rememberLibraryGridBringIntoViewSpec(
+            gridState, TvTopMenuLayout.contentTopInset, onMenuHiddenFraction != null,
+        ) {
+            val index = gridIndexById[lastFocusedCollectionId]
+            gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.let { it.row > firstCardRow }
+        },
     ) {
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Fixed(tvPresetGridColumns(LibraryGridColumns)),
+            columns = GridCells.Fixed(columnCount),
             modifier = Modifier
                 .fillMaxSize()
                 .onFocusChanged { collectionGridHasFocus = it.hasFocus }

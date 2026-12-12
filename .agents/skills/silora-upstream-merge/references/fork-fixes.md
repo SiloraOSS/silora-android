@@ -452,10 +452,14 @@ Home's single vertical scroll container and check the empty-queue fallback.
 `TvLibraryDetailScreen.kt` shows a non-focusable preview next to the existing
 video Browse grid. Verify the preview follows the focused card through
 filtering and Back, and that the A–Z rail remains reachable.
-Across all styles, `TvLibraryDetailScreen.kt` reports the video Browse grid's
-scroll to `TvMainShell.kt` so `TvTopMenuBar.kt` scrolls away above the
-posters. In Default and Silo, check that the menu returns when scrolling to the
-top or when Back moves focus to it from a deep row, with readable labels.
+In Movies and Series, `TvLibraryDetailScreen.kt` reports Browse and Collections
+scroll to `TvMainShell.kt`. Check that the menu stays visible across row one,
+scrolls away on row two, and returns on Up to row one or Back to the menu.
+On Browse entry and return to row one, anchor the grid at its controls before
+requesting poster focus. Record entry to check for a transient menu dismissal.
+Use the displayed column count, including Hi-Fi’s single Browse column.
+Collection group headers do not count as poster rows. Silo keeps its existing
+scroll-driven Browse menu and fixed Collections menu.
 TV Search also uses `ReportGridMenuScroll` in `TvTopMenuBar.kt`. Verify the
 search field and top menu move together on
 the first result row, Up traverses deeper rows, and Back returns to the query.

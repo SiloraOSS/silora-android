@@ -1079,7 +1079,7 @@ fun TvMainShell(
         )
     }
 
-    // Search and video Browse report their own grid displacement. A menu handoff
+    // Search and video library grids report their own displacement. A menu handoff
     // or an open panel takes precedence even when its grid is scrolled.
     var searchMenuHiddenFraction by rememberSaveable { mutableStateOf(0f) }
     var moviesMenuHiddenFraction by remember { mutableStateOf(0f) }
@@ -1446,7 +1446,7 @@ fun TvMainShell(
                 shellComposable(TvMainRoute.Movies.route) {
                     TvLibraryTypeContent(
                         type = TvLibraryTabType.Movies,
-                        onBrowseMenuHiddenFraction = remember { { fraction -> moviesMenuHiddenFraction = fraction } },
+                        onLibraryMenuHiddenFraction = remember { { fraction -> moviesMenuHiddenFraction = fraction } },
                         onScopedCollectionClick = openScopedCollection,
                         library = activeLibrary(TvLibraryTabType.Movies),
                         emptyConfirmed = librariesLoaded && libraries.none { TvLibraryTabType.Movies.matches(it) },
@@ -1466,7 +1466,7 @@ fun TvMainShell(
                 shellComposable(TvMainRoute.Series.route) {
                     TvLibraryTypeContent(
                         type = TvLibraryTabType.Series,
-                        onBrowseMenuHiddenFraction = remember { { fraction -> seriesMenuHiddenFraction = fraction } },
+                        onLibraryMenuHiddenFraction = remember { { fraction -> seriesMenuHiddenFraction = fraction } },
                         onScopedCollectionClick = openScopedCollection,
                         library = activeLibrary(TvLibraryTabType.Series),
                         emptyConfirmed = librariesLoaded && libraries.none { TvLibraryTabType.Series.matches(it) },
@@ -1936,7 +1936,7 @@ private fun TvLibraryTypeContent(
     onExploreSection: (org.siloserver.silo.model.section.ResolvedSection, Int, String?) -> Unit,
     onInitialContentFocus: () -> Unit,
     onContentUpFallbackChanged: ((((Boolean) -> Boolean)?) -> Unit)? = null,
-    onBrowseMenuHiddenFraction: ((Float) -> Unit)? = null,
+    onLibraryMenuHiddenFraction: ((Float) -> Unit)? = null,
     onPlayShuffle: (shuffle: org.siloserver.silo.model.shuffle.Shuffle, libraryId: Int?) -> Unit = { _, _ -> },
 ) {
     if (library == null) {
@@ -1986,7 +1986,7 @@ private fun TvLibraryTypeContent(
             initialSection = selectedPill.toLibraryTab(),
             sectionRequestNonce = sectionRequestNonce,
             onContentUpFallbackChanged = onContentUpFallbackChanged,
-            onBrowseMenuHiddenFraction = onBrowseMenuHiddenFraction,
+            onLibraryMenuHiddenFraction = onLibraryMenuHiddenFraction,
             onShuffleStarted = { shuffle -> onPlayShuffle(shuffle, library.id) },
         )
     }
