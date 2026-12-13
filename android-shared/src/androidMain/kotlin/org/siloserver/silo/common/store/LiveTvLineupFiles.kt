@@ -20,6 +20,10 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
 
     private fun groupFile(groupId: String?) = groupId?.let { "channels-" + safePathSegment(it) } ?: "groups"
 
+    fun readAllChannels(lineup: String) = readFile(lineup, "all-channels")
+
+    fun writeAllChannels(lineup: String, rows: Map<String, String>) = writeFile(lineup, "all-channels", rows)
+
     fun readLogos(lineup: String) = readFile(lineup, "logos")
 
     fun writeLogos(lineup: String, logos: Map<String, String>) = writeFile(lineup, "logos", logos)

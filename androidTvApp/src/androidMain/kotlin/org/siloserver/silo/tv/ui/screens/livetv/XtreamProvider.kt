@@ -28,7 +28,11 @@ import kotlin.coroutines.resumeWithException
 internal data class LiveGroup(val id: String, val name: String)
 internal data class ChannelLogo(val url: String, val reusable: Boolean = true)
 internal data class LiveChannel(val id: Long, val name: String, val logo: ChannelLogo? = null)
-internal data class GuideLineup(val guideIds: Map<Long, String>, val logos: Map<Long, ChannelLogo>)
+internal data class GuideLineup(
+    val guideIds: Map<Long, String>,
+    val logos: Map<Long, ChannelLogo>,
+    val channels: List<LiveChannel>,
+)
 
 internal enum class ProviderProblem { ADDRESS, LOGIN, FORMAT, PROVIDER }
 
@@ -110,12 +114,14 @@ internal class XtreamProvider(
         val url = apiUrl().addQueryParameter("action", "get_live_streams").build()
         return readResponse(url) { source ->
             val reader = JsonReader(source.inputStream().reader(Charsets.UTF_8))
+            val channels = linkedMapOf<Long, LiveChannel>()
             val ids = mutableMapOf<Long, String>()
             val logos = mutableMapOf<Long, ChannelLogo>()
             reader.beginArray()
             while (reader.hasNext()) {
                 reader.beginObject()
                 var streamId: Long? = null
+                var channelName: String? = null
                 var guideId: String? = null
                 var icon: String? = null
                 while (reader.hasNext()) {
@@ -123,6 +129,7 @@ internal class XtreamProvider(
                     when (reader.peek()) {
                         JsonToken.STRING, JsonToken.NUMBER -> when (name) {
                             "stream_id" -> streamId = reader.nextString().toLongOrNull()
+                            "name" -> channelName = reader.nextString()
                             "stream_icon" -> icon = reader.nextString()
                             "epg_channel_id" -> guideId = reader.nextString().trim()
                             else -> reader.skipValue()
@@ -131,13 +138,16 @@ internal class XtreamProvider(
                     }
                 }
                 reader.endObject()
-                if (streamId != null) {
+                if (streamId != null && streamId > 0) {
+                    if (!channelName.isNullOrBlank()) {
+                        channels.putIfAbsent(streamId, LiveChannel(streamId, channelName))
+                    }
                     if (!guideId.isNullOrBlank()) ids[streamId] = guideId
                     logoUrl(icon)?.let { logos[streamId] = it }
                 }
             }
             reader.endArray()
-            GuideLineup(ids, logos)
+            GuideLineup(ids, logos, channels.values.toList())
         }
     }
 

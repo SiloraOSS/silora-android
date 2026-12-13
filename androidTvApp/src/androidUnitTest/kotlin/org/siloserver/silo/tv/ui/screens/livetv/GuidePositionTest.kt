@@ -16,6 +16,16 @@ class GuidePositionTest {
         assertEquals(cursor.window, moved.window)
     }
 
+    @Test fun leftFromAFutureListingFirstReturnsToAnUnlistedLiveSlot() {
+        val future = listOf(GuideProgram(7500, 8000, "Future", ""))
+        val start = GuidePosition(350, window = 0)
+        val listing = start.step(future, 1, start.time)
+        val live = listing.step(future, -1, start.time)
+        assertEquals(start.time, live.time)
+        assertEquals(true, live.followNow)
+        assertEquals(live, live.step(future, -1, start.time))
+    }
+
     @Test fun directionalStepsCrossGapsAndStopAtScheduleBounds() {
         val now = 350L
         val programs = listOf(GuideProgram(100, 250, "Past", ""), GuideProgram(270, 400, "Current", ""),

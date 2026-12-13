@@ -108,9 +108,19 @@ Render timestamps in the TV’s time zone. Keep the guide cursor and viewport in
 `TvLiveScreen` during playback. Changing the tuned channel must preserve the
 guide selection. Check `GuidePositionTest`, `XtreamProviderTest` and the
 real-lineup checks in `Silora-IPTV-Milestone-3.md`. Keep the tuned channel
-separate from the cursor. Auto-tune the opening guide row once per Live TV
+separate from the cursor. In `LiveGuide`, Left at the live edge opens
+`CategorySidebar`. Check Right and Back restore the same cell and OK selects
+Favorites, All Channels, or a single group. Keep All Channels in provider
+order, including channels without EPG IDs. Reuse the streamed guide lineup
+and its account-scoped cache. Check `LiveTvCacheReturnTest`, `GuidePositionTest`
+and `LiveTvStoreTest`. Auto-tune the opening guide row once per Live TV
 visit. `LiveChannelPlayer` keeps one player and video surface while the guide
-switches between preview and full screen. Verify both sizes, Back, and release
+switches between preview and full screen. For Milestone 4, verify a fresh
+OK tap tunes another channel in the preview and a second tap expands it.
+A release from the category sidebar must never tune the new first row.
+Hold OK for the profile favorite action and Jump to Now. Keep the library
+player shortcut handler out of Live TV. Check `LiveTvCacheReturnTest` and
+repeat the remote sequence with a signed TV build. Verify both sizes, Back, and release
 on route exit and Home on the SHIELD. On a fullscreen tune, check
 `NowPlayingBanner` against the tuned channel’s schedule and Media3 format.
 Verify automatic dismissal, OK to recall controls, pause/resume, channel

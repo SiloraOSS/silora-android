@@ -5,6 +5,10 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +29,28 @@ class LiveTvStoreTest {
     private val channel = LiveChannel(20L, "News")
     private fun store(server: String, account: String, profile: String) =
         LiveTvStore(prefs, ApplicationProvider.getApplicationContext<Context>().filesDir, server, account, profile, transitions, transitions.generation.value)
+
+    @Test fun allChannelsUsesProviderOrderAndKeepsUnlistedStreams() = runBlocking {
+        val rows = """[
+            {"stream_id":"20","name":"Sports","epg_channel_id":"sports"},
+            {"stream_id":2,"name":"News","stream_icon":"news.png"},
+            {"stream_id":20,"name":"Duplicate"},
+            {"stream_id":0,"name":"Invalid"}
+        ]"""
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(rows.toResponseBody()).build()
+        }.build()
+        val lineup = XtreamProvider(login.address, login.username, login.password, http).guideLineup()
+        assertEquals(listOf(LiveChannel(20, "Sports"), LiveChannel(2, "News")), lineup.channels)
+        assertEquals("sports", lineup.guideIds[20])
+        assertEquals("https://provider.example/news.png", lineup.logos[2]?.url)
+        val first = store("a", "1", "default")
+        first.cacheAllChannels(login, lineup.channels)
+        assertEquals(lineup.channels, store("a", "1", "second").cachedChannels(login))
+        assertNull(store("a", "2", "default").cachedChannels(login))
+        assertNull(first.cachedChannels(login, LiveGroup("all", "Provider group")))
+    }
 
     @Test fun accountSharesLoginAndIsolatesEachProfilesChannels() = runBlocking {
         val first = store("a", "1", "default")

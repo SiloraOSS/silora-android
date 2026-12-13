@@ -70,8 +70,10 @@ internal class LiveTvStore(
         cache.write(login.lineupKey(), null, groups.associate { it.id to it.name })
     }
 
-    suspend fun cachedChannels(login: ProviderLogin, group: LiveGroup) = cacheAccess {
-        cache.read(login.lineupKey(), group.id)?.mapNotNull { (id, name) ->
+    suspend fun cachedChannels(login: ProviderLogin, group: LiveGroup? = null) = cacheAccess {
+        val key = login.lineupKey()
+        val rows = if (group == null) cache.readAllChannels(key) else cache.read(key, group.id)
+        rows?.mapNotNull { (id, name) ->
             id.toLongOrNull()?.let { LiveChannel(it, name) }
         }
     }
@@ -97,6 +99,10 @@ internal class LiveTvStore(
             id.toLongOrNull()?.let { it to ChannelLogo(url) }
         }.toMap()
     }.orEmpty()
+
+    suspend fun cacheAllChannels(login: ProviderLogin, channels: List<LiveChannel>) = cacheAccess {
+        cache.writeAllChannels(login.lineupKey(), channels.associate { it.id.toString() to it.name })
+    }
 
     suspend fun cacheLogos(login: ProviderLogin, logos: Map<Long, ChannelLogo>) = cacheAccess {
         cache.writeLogos(login.lineupKey(), logos.entries.mapNotNull { (id, logo) ->

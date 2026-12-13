@@ -1,12 +1,19 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +22,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
@@ -22,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,12 +43,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
+import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -48,6 +65,19 @@ import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 
 internal val GuidePreviewWidth = 176.dp
+
+private sealed interface Category {
+    data object Favorites : Category
+    data object All : Category
+    data class Group(val group: LiveGroup) : Category
+}
+
+@Composable
+private fun Category.title() = when (this) {
+    Category.Favorites -> stringResource(R.string.live_tv_favorites)
+    Category.All -> stringResource(R.string.live_tv_all_channels)
+    is Category.Group -> group.name
+}
 
 private class ConnectedProvider(
     val login: ProviderLogin,
@@ -113,9 +143,16 @@ internal fun TvLiveScreen(
 
 @Composable
 private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdit: () -> Unit) {
-    var group by remember { mutableStateOf<LiveGroup?>(null) }
-    var showingFavorites by remember { mutableStateOf(false) }
-    var lastMenuItem by remember { mutableStateOf<Any>(0) }
+    var category by remember { mutableStateOf<Category?>(null) }
+    var lastCategory by remember { mutableStateOf<Category>(Category.Favorites) }
+    var categoriesOpen by remember { mutableStateOf(false) }
+    val selected = category
+    val selectedGroup = (selected as? Category.Group)?.group
+    fun select(item: Category) {
+        category = item
+        lastCategory = item
+        categoriesOpen = false
+    }
     var groups by remember { mutableStateOf(connection.initialGroups) }
     var groupsProblem by remember { mutableStateOf<ProviderProblem?>(null) }
     var groupsAttempt by remember { mutableIntStateOf(0) }
@@ -131,32 +168,44 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
             groupsProblem = failure.problem
         }
     }
-    var channels by remember(group) { mutableStateOf<List<LiveChannel>?>(null) }
+    var allChannels by remember { mutableStateOf<List<LiveChannel>?>(null) }
+    var allProblem by remember { mutableStateOf<ProviderProblem?>(null) }
+    var allAttempt by remember { mutableIntStateOf(0) }
+    var channels by remember(selected) { mutableStateOf<List<LiveChannel>?>(null) }
     var favorites by remember { mutableStateOf<Map<Long, String>?>(null) }
     var playingLineup by remember { mutableStateOf<List<LiveChannel>?>(null) }
     var tuned by remember { mutableIntStateOf(0) }
     var tunedChannel by remember(connection) { mutableStateOf<LiveChannel?>(null) }
     var logos by remember(connection) { mutableStateOf(emptyMap<Long, ChannelLogo>()) }
-    val cursor = remember(group, showingFavorites) { mutableStateOf(GuidePosition(System.currentTimeMillis() / 1000)) }
+    val cursor = remember(selected) { mutableStateOf(GuidePosition(System.currentTimeMillis() / 1000)) }
     val schedules = remember(connection) { GuideSchedules(connection.provider) }
     val directory = LocalContext.current.cacheDir
     LaunchedEffect(schedules) {
         logos = store.cachedLogos(connection.login) + logos
-        snapshotFlow { group != null || showingFavorites }.first { it }
-        schedules.maintainIndex(directory) { fresh ->
-            logos = fresh
-            store.cacheLogos(connection.login, fresh)
+    }
+    LaunchedEffect(schedules, allAttempt) {
+        snapshotFlow { category }.first { it != null }
+        allProblem = null
+        schedules.maintainIndex(directory, onLineupFailure = { allProblem = it }) { fresh ->
+            allProblem = null
+            allChannels = fresh.channels
+            logos = fresh.logos
+            store.cacheAllChannels(connection.login, fresh.channels)
+            store.cacheLogos(connection.login, fresh.logos)
         }
     }
-    var error by remember(group, showingFavorites) { mutableStateOf<Int?>(null) }
+    var error by remember(selected) { mutableStateOf<Int?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var updating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val selectedGroup = group
-    LaunchedEffect(connection, selectedGroup, showingFavorites, attempt) {
+    LaunchedEffect(connection, selected, attempt) {
         error = null
         try {
             favorites = store.favorites(connection.login)
+            if (selected == Category.All && allChannels == null) {
+                val saved = store.cachedChannels(connection.login)
+                if (allChannels == null) allChannels = saved
+            }
             if (selectedGroup != null) {
                 channels = store.cachedChannels(connection.login, selectedGroup)
                 val fresh = connection.provider.channels(selectedGroup)
@@ -175,14 +224,22 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
         }
     }
 
-    val lineup = if (showingFavorites) remember(favorites) {
-        favorites?.map { LiveChannel(it.key, it.value) }
-    } else channels
+    val lineup = when (selected) {
+        Category.Favorites -> remember(favorites) { favorites?.map { LiveChannel(it.key, it.value) } }
+        Category.All -> allChannels
+        is Category.Group -> channels
+        null -> null
+    }
+    val problem = error ?: if (selected == Category.All) allProblem?.messageId() else null
+    fun retry() {
+        if (selected == Category.All && error == null) allAttempt++ else attempt++
+    }
     val playing = playingLineup
-    BackHandler(enabled = selectedGroup != null || showingFavorites) {
-        if (playing != null) playingLineup = null else {
-            showingFavorites = false
-            group = null
+    BackHandler(enabled = selected != null) {
+        when {
+            playing != null -> playingLineup = null
+            categoriesOpen -> categoriesOpen = false
+            else -> category = null
         }
     }
     val accountProblem = groupsProblem?.takeUnless { it == ProviderProblem.PROVIDER }
@@ -200,77 +257,89 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
         return
     }
     val opening = lineup?.firstOrNull()
-    LaunchedEffect(opening?.id) {
-        if (tunedChannel == null && opening != null) tunedChannel = opening
+    if (tunedChannel == null && opening != null) {
+        LaunchedEffect(opening.id) { tunedChannel = opening }
     }
-    val favoritesTitle = stringResource(R.string.live_tv_favorites)
+    val categories = remember(groups) {
+        listOf(Category.Favorites, Category.All) + groups.orEmpty().map { Category.Group(it) }
+    }
+    val cached = problem == R.string.live_tv_provider_error && !lineup.isNullOrEmpty()
+    val blockingProblem = problem?.takeUnless { cached }
     Box(Modifier.fillMaxSize()) {
         if (playing == null) LiveColumn(
-            title = if (showingFavorites) favoritesTitle else selectedGroup?.name ?: stringResource(R.string.live_tv_groups),
+            title = selected?.title() ?: stringResource(R.string.live_tv_groups),
             preview = tunedChannel != null,
         ) {
-            if (channels != null && error == R.string.live_tv_provider_error) {
+            if (cached) {
                 Text(stringResource(R.string.live_tv_cached))
-                Button(onClick = { attempt++ }) { Text(stringResource(R.string.live_tv_retry)) }
+                Button(onClick = ::retry) { Text(stringResource(R.string.live_tv_retry)) }
             }
             when {
-                error != null && (channels == null || error != R.string.live_tv_provider_error) -> {
-                    Text(stringResource(error!!))
-                    RetryButton { attempt++ }
-                }
-                selectedGroup == null && !showingFavorites -> {
-                    val catalog = groups.orEmpty()
+                selected == null -> {
                     if (groupsProblem != null) {
                         Text(stringResource(if (groups == null) R.string.live_tv_provider_error else R.string.live_tv_cached))
                         Button(onClick = { groupsAttempt++ }) { Text(stringResource(R.string.live_tv_retry)) }
                     } else if (groups == null) {
                         Text(stringResource(R.string.live_tv_loading))
                     }
-                    val options = listOf(favoritesTitle, stringResource(R.string.live_tv_edit)) + catalog.map { it.name }
-                    val initial = when (val item = lastMenuItem) {
-                        is Int -> item
-                        else -> catalog.indexOfFirst { it.id == item }.let { if (it < 0) 0 else it + 2 }
-                    }
-                    LiveList(options, initial, { it }, itemKey = { i, _ ->
-                        if (i < 2) i else catalog[i - 2].id
-                    }) { i ->
-                        lastMenuItem = if (i < 2) i else catalog[i - 2].id
-                        when (i) {
-                            0 -> showingFavorites = true
-                            1 -> onEdit()
-                            else -> group = catalog[i - 2]
-                        }
-                    }
+                    CategoryList(categories, lastCategory, onSelect = ::select, onEdit = onEdit)
                 }
-                lineup == null || favorites == null -> Text(stringResource(R.string.live_tv_loading))
-                lineup.isEmpty() -> Text(stringResource(if (showingFavorites) R.string.live_tv_empty_favorites else R.string.live_tv_empty_channels))
-                else -> LiveGuide(
-                    channels = lineup,
-                    logos = logos,
-                    favorites = favorites.orEmpty(),
-                    schedules = schedules,
-                    cursor = cursor,
-                    tune = { index ->
-                        cursor.value = cursor.value.copy(followNow = false)
-                        tunedChannel = lineup[index]
-                        tuned = index
-                        playingLineup = lineup
-                    },
-                    toggle = { channel ->
-                        if (!updating) {
-                            updating = true
-                            scope.launch {
-                                try {
-                                    favorites = store.toggle(connection.login, channel)
-                                } catch (_: LiveTvStorageFailure) {
-                                    error = R.string.live_tv_storage_error
-                                } finally {
-                                    updating = false
+                blockingProblem != null || lineup.isNullOrEmpty() || favorites == null -> {
+                    val message = blockingProblem ?: when {
+                        lineup == null || favorites == null -> R.string.live_tv_loading
+                        selected == Category.Favorites -> R.string.live_tv_empty_favorites
+                        else -> R.string.live_tv_empty_channels
+                    }
+                    Text(stringResource(message))
+                    val focus = remember { FocusRequester() }
+                    Button(
+                        onClick = { if (blockingProblem != null) retry() else categoriesOpen = true },
+                        modifier = Modifier.focusRequester(focus).onPreviewKeyEvent {
+                            val event = it.nativeKeyEvent
+                            if (event.keyCode != KeyEvent.KEYCODE_DPAD_LEFT) return@onPreviewKeyEvent false
+                            if (event.action == KeyEvent.ACTION_DOWN) categoriesOpen = true
+                            true
+                        },
+                    ) {
+                        Text(stringResource(if (blockingProblem != null) R.string.live_tv_retry else R.string.live_tv_groups))
+                    }
+                    LaunchedEffect(categoriesOpen) { if (!categoriesOpen) focus.requestFocus() }
+                }
+                else -> key(selected) {
+                    LiveGuide(
+                        categoriesOpen = categoriesOpen,
+                        openCategories = { categoriesOpen = true },
+                        channels = lineup,
+                        logos = logos,
+                        favorites = favorites.orEmpty(),
+                        schedules = schedules,
+                        cursor = cursor,
+                        tune = { index, watchLive ->
+                            val channel = lineup[index]
+                            val inPreview = tunedChannel?.id == channel.id
+                            if (!inPreview) tunedChannel = channel
+                            if (inPreview || watchLive) {
+                                cursor.value = cursor.value.copy(followNow = false)
+                                tuned = index
+                                playingLineup = lineup
+                            }
+                        },
+                        toggle = { channel ->
+                            if (!updating) {
+                                updating = true
+                                scope.launch {
+                                    try {
+                                        favorites = store.toggle(connection.login, channel)
+                                    } catch (_: LiveTvStorageFailure) {
+                                        error = R.string.live_tv_storage_error
+                                    } finally {
+                                        updating = false
+                                    }
                                 }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             }
         }
         tunedChannel?.let { channel ->
@@ -283,6 +352,15 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
                     tunedChannel = playing[tuned]
                 }
             }
+        }
+        if (selected != null && playing == null) {
+            CategorySidebar(
+                open = categoriesOpen,
+                categories = categories,
+                active = selected,
+                onDismiss = { categoriesOpen = false },
+                onSelect = ::select,
+            )
         }
     }
 }
@@ -366,29 +444,106 @@ private fun ProviderForm(saved: ProviderLogin?, connect: suspend (ProviderLogin)
     }
 }
 
+private fun Category.key() = when (this) {
+    Category.Favorites -> "favorites"
+    Category.All -> "all"
+    is Category.Group -> "group-${group.id}"
+}
+
 @Composable
-private fun <T> LiveList(
-    items: List<T>,
-    initial: Int,
-    name: (T) -> String,
-    itemKey: ((Int, T) -> Any)? = null,
-    select: (Int) -> Unit,
+private fun CategorySidebar(
+    open: Boolean,
+    categories: List<Category>,
+    active: Category,
+    onDismiss: () -> Unit,
+    onSelect: (Category) -> Unit,
 ) {
+    AnimatedVisibility(visible = open, enter = fadeIn(tween(140)), exit = fadeOut(tween(140))) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .36f)))
+    }
+    AnimatedVisibility(
+        visible = open,
+        enter = slideInHorizontally(tween(180)) { -it },
+        exit = slideOutHorizontally(tween(150)) { -it },
+    ) {
+        Column(
+            Modifier.fillMaxHeight().width(286.dp).background(MaterialTheme.colorScheme.surface)
+                .padding(start = 28.dp, end = 18.dp, top = 28.dp, bottom = 22.dp)
+                .onPreviewKeyEvent {
+                    val event = it.nativeKeyEvent
+                    when (event.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> true
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            if (event.action == KeyEvent.ACTION_UP) onDismiss()
+                            true
+                        }
+                        else -> false
+                    }
+                },
+        ) {
+            Text(stringResource(R.string.live_tv_groups), style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
+            CategoryList(categories, active, onSelect, open = open)
+        }
+    }
+}
+
+@Composable
+private fun CategoryList(
+    categories: List<Category>,
+    active: Category,
+    onSelect: (Category) -> Unit,
+    onEdit: (() -> Unit)? = null,
+    open: Boolean = true,
+) {
+    val sidebar = onEdit == null
+    val activeKey = active.key()
+    val initial = categories.indexOfFirst { it.key() == activeKey }.coerceAtLeast(0)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (initial - 2).coerceAtLeast(0))
     val focus = remember { FocusRequester() }
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = initial)
-    var needsFocus by remember { mutableStateOf(true) }
-    LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        itemsIndexed(items, key = itemKey) { index, item ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = { select(index) },
-                    modifier = Modifier.fillMaxWidth(.8f)
-                        .then(if (index == initial) Modifier.focusRequester(focus) else Modifier),
-                ) { Text(name(item), maxLines = 1) }
+    var needsFocus by remember(open) { mutableStateOf(open) }
+    // The exit animation may still own a scrolled list when the user immediately reopens it.
+    LaunchedEffect(open, initial) {
+        if (needsFocus && state.layoutInfo.visibleItemsInfo.none { it.index == initial }) {
+            state.scrollToItem((initial - 2).coerceAtLeast(0))
+        }
+    }
+    LazyColumn(
+        state = state,
+        modifier = if (sidebar) Modifier.fillMaxWidth() else Modifier.fillMaxWidth(.8f),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        itemsIndexed(categories, key = { _, item -> item.key() }) { i, item ->
+            val boundary = if (sidebar) Modifier.semantics { selected = item.key() == activeKey }.onPreviewKeyEvent {
+                val code = it.nativeKeyEvent.keyCode
+                (i == 0 && code == KeyEvent.KEYCODE_DPAD_UP) ||
+                    (i == categories.lastIndex && code == KeyEvent.KEYCODE_DPAD_DOWN)
+            } else Modifier
+            Button(
+                onClick = { onSelect(item) },
+                modifier = Modifier.fillMaxWidth().then(boundary)
+                    .then(if (initial == i) Modifier.focusRequester(focus) else Modifier),
+            ) {
+                if (item == Category.Favorites || item == Category.All) {
+                    Icon(
+                        if (item == Category.Favorites) Icons.Filled.Favorite else Icons.Filled.List,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 8.dp).width(18.dp),
+                    )
+                }
+                Text(item.title(), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (sidebar && item.key() == activeKey) {
+                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.width(18.dp))
+                }
             }
-            if (needsFocus && index == initial) LaunchedEffect(Unit) {
+            if (i == initial && needsFocus) LaunchedEffect(Unit) {
                 focus.requestFocus()
                 needsFocus = false
+            }
+            if (item == Category.All && onEdit != null) {
+                Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Text(stringResource(R.string.live_tv_edit))
+                }
             }
         }
     }

@@ -3,6 +3,12 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import android.app.Application
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -24,7 +30,7 @@ import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [35])
+@Config(application = Application::class, sdk = [35], qualifiers = "w960dp-h540dp-land-television-mdpi")
 class LiveTvCacheReturnTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
@@ -38,8 +44,9 @@ class LiveTvCacheReturnTest {
         val channel = LiveChannel(42, "Match channel")
         runBlocking {
             store().save(login)
-            store().cacheGroups(login, listOf(group))
+            store().cacheGroups(login, listOf(group) + (1..20).map { LiveGroup("extra-$it", "Extra $it") })
             store().cacheChannels(login, group, listOf(channel))
+            store().cacheAllChannels(login, listOf(channel, LiveChannel(12, "News channel")))
             store().toggle(login, LiveChannel(11, "Favorite channel"))
         }
         val pending = CountDownLatch(1)
@@ -64,9 +71,78 @@ class LiveTvCacheReturnTest {
             release.countDown()
             awaitText("Showing the saved lineup. The provider could not refresh it.")
             ui.onNodeWithText("Match channel").assertIsDisplayed()
+            press(Key.DirectionLeft)
+            ui.onNodeWithText("All Channels").assertIsDisplayed()
+            press(Key.DirectionUp)
+            ui.onNodeWithText("All Channels").assertIsFocused()
+            press(Key.DirectionRight)
+            ui.onNodeWithText("All Channels").assertDoesNotExist()
+            ui.onNodeWithText("Match channel").assertIsDisplayed()
+            press(Key.DirectionLeft)
+            press(Key.DirectionUp)
+            press(Key.DirectionCenter)
+            awaitText("News channel")
+            press(Key.DirectionDown)
+            val news = ui.onNode(hasContentDescription("News channel,", substring = true))
+            news.assertIsFocused()
+            press(Key.DirectionLeft)
+            repeat(12) { press(Key.DirectionDown) }
+            ui.onNodeWithText("Extra 11").assertIsFocused()
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            ui.onNodeWithText("Channel groups").assertDoesNotExist()
+            news.assertIsFocused()
+            press(Key.DirectionLeft)
+            press(Key.DirectionUp)
+            press(Key.DirectionCenter)
+            awaitText("Favorite channel")
+            ui.onNodeWithText("News channel").assertDoesNotExist()
+            press(Key.DirectionLeft)
+            press(Key.DirectionDown)
+            press(Key.DirectionDown)
+            press(Key.DirectionCenter)
+            awaitText("Match channel")
+            ui.onNodeWithText("News channel").assertDoesNotExist()
+
+            // Switching categories leaves the original channel playing, even if it
+            // isn't in the new lineup. Only a deliberate OK can retune the preview.
+            val preview = ui.onNode(hasText("Favorite channel", substring = true))
+            preview.assertIsDisplayed()
+            ui.onNodeWithText("Add to Favorites").assertDoesNotExist()
+            holdOk()
+            ui.onNodeWithText("Add to Favorites").performSemanticsAction(SemanticsActions.OnClick)
+            ui.waitUntil(5_000) { runBlocking { channel.id in reopened.favorites(login) } }
+            holdOk()
+            ui.onNodeWithText("Remove from Favorites").assertIsDisplayed()
+            ui.onNodeWithText("Jump to Now").performSemanticsAction(SemanticsActions.OnClick)
+            preview.assertIsDisplayed()
+            press(Key.DirectionCenter)
+            preview.assertDoesNotExist()
+            ui.onNodeWithText("Match channel").assertIsDisplayed()
+            ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
+            press(Key.DirectionCenter)
+            ui.onNodeWithText("Sports").assertDoesNotExist()
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            awaitText("Sports")
+            ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
         } finally {
             release.countDown()
         }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun press(key: Key) {
+        ui.onRoot().performKeyInput { pressKey(key) }
+        ui.waitForIdle()
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun holdOk() {
+        ui.onRoot().performKeyInput {
+            keyDown(Key.DirectionCenter)
+            advanceEventTime(800)
+            keyUp(Key.DirectionCenter)
+        }
+        ui.waitForIdle()
     }
 
     private fun awaitText(text: String) {

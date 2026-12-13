@@ -22,13 +22,22 @@ internal class GuideSchedules(private val provider: XtreamProvider) {
     var index by mutableStateOf<XmlGuideIndex?>(null)
         private set
 
-    suspend fun maintainIndex(directory: File, onLogos: suspend (Map<Long, ChannelLogo>) -> Unit) {
+    suspend fun maintainIndex(
+        directory: File,
+        onLineupFailure: (ProviderProblem) -> Unit,
+        onLineup: suspend (GuideLineup) -> Unit,
+    ) {
         var building: XmlGuideIndex? = null
         try {
             while (true) {
                 try {
-                    val lineup = provider.guideLineup()
-                    onLogos(lineup.logos)
+                    val lineup = try {
+                        provider.guideLineup()
+                    } catch (failure: ProviderFailure) {
+                        onLineupFailure(failure.problem)
+                        throw failure
+                    }
+                    onLineup(lineup)
                     withContext(Dispatchers.IO) { building = XmlGuideIndex(directory, lineup.guideIds) }
                     val fresh = checkNotNull(building)
                     provider.loadXmlGuide(fresh, clockSeconds())

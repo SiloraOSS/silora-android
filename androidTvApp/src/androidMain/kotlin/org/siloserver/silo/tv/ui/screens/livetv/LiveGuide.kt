@@ -1,6 +1,7 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.view.KeyEvent
+import android.view.ViewConfiguration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -79,7 +81,9 @@ internal fun LiveGuide(
     favorites: Map<Long, String>,
     schedules: GuideSchedules,
     cursor: MutableState<GuidePosition>,
-    tune: (Int) -> Unit,
+    categoriesOpen: Boolean,
+    openCategories: () -> Unit,
+    tune: (index: Int, watchLive: Boolean) -> Unit,
     toggle: (LiveChannel) -> Unit,
 ) {
     var position by cursor
@@ -100,6 +104,17 @@ internal fun LiveGuide(
     val selectedPrograms = combinedPrograms(xmlRows[channel.id], schedule)
     val program = selectedPrograms.firstOrNull { position.time >= it.start && position.time < it.end }
     var details by remember { mutableStateOf<GuideProgram?>(null) }
+    var menuChannel by remember { mutableStateOf<LiveChannel?>(null) }
+    var selectDown by remember { mutableStateOf<Long?>(null) }
+    val holdMillis = ViewConfiguration.getLongPressTimeout().toLong()
+    LaunchedEffect(selectDown) {
+        val press = selectDown ?: return@LaunchedEffect
+        delay(holdMillis)
+        if (selectDown == press) {
+            menuChannel = channel
+            selectDown = null
+        }
+    }
     val context = LocalContext.current
     val timeFormat = remember(context, Locale.getDefault(), android.text.format.DateFormat.is24HourFormat(context)) {
         android.text.format.DateFormat.getTimeFormat(context)
@@ -123,10 +138,12 @@ internal fun LiveGuide(
             delay((60 - now % 60) * 1000)
         }
     }
-    LaunchedEffect(details) { if (details == null) grid.requestFocus() }
+    LaunchedEffect(details, menuChannel, categoriesOpen) {
+        if (details == null && menuChannel == null && !categoriesOpen) grid.requestFocus()
+    }
 
     fun enter() {
-        if (program != null && program.start > clockSeconds()) details = program else tune(index)
+        if (program != null && program.start > clockSeconds()) details = program else tune(index, false)
     }
     fun jumpNow() {
         val instant = clockSeconds()
@@ -151,9 +168,6 @@ internal fun LiveGuide(
             Button(onClick = { jumpNow() }, modifier = Modifier.focusRequester(nowButton)) {
                 Text(stringResource(R.string.live_tv_guide_now))
             }
-            Button(onClick = { toggle(channel) }) {
-                Text(stringResource(if (channel.id in favorites) R.string.live_tv_remove_favorite else R.string.live_tv_add_favorite))
-            }
         }
     }
     Text(program?.description.orEmpty(), modifier = Modifier.fillMaxWidth().padding(end = GuidePreviewWidth + 12.dp).height(36.dp),
@@ -161,7 +175,6 @@ internal fun LiveGuide(
     val rail = 174.dp
     val window = animatedGuideWindow(position.window)
     val height = 43.dp
-    var held by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val visible = ((maxHeight - 32.dp) / height).toInt().coerceAtLeast(1)
@@ -174,20 +187,30 @@ internal fun LiveGuide(
                     ?: current.topRow.coerceIn(channels.indices)
                 position = current.row(row, channels, visible)
             }
-            Column(Modifier.fillMaxSize().focusRequester(grid).onFocusChanged { gridFocused = it.isFocused }
+            Column(Modifier.fillMaxSize().focusRequester(grid).onFocusChanged {
+                gridFocused = it.isFocused
+                if (!it.isFocused) selectDown = null
+            }
                 .onPreviewKeyEvent { event ->
                     val key = event.nativeKeyEvent
                     when (key.keyCode) {
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                            if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) held = false
-                            if (key.action == KeyEvent.ACTION_DOWN && key.isLongPress) {
-                                held = true
-                            }
-                            if (key.action == KeyEvent.ACTION_UP) {
-                                if (held || key.eventTime - key.downTime >= 500) nowButton.requestFocus() else enter()
+                            // Only complete presses that started in this grid. A category button
+                            // can hand focus back before the remote sends its final key-up.
+                            if (key.action == KeyEvent.ACTION_DOWN && key.isLongPress && selectDown != null) {
+                                // Injected remote events can signal a hold without advancing the up timestamp.
+                                selectDown = null
+                                menuChannel = channel
+                            } else if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
+                                selectDown = key.downTime
+                            } else if (key.action == KeyEvent.ACTION_UP && selectDown == key.downTime) {
+                                selectDown = null
+                                if (!key.isCanceled) {
+                                    if (key.eventTime - key.downTime >= holdMillis) menuChannel = channel else enter()
+                                }
                             }
                         }
-                        KeyEvent.KEYCODE_MENU -> if (key.action == KeyEvent.ACTION_UP) nowButton.requestFocus()
+                        KeyEvent.KEYCODE_MENU -> if (key.action == KeyEvent.ACTION_UP) menuChannel = channel
                         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (key.action == KeyEvent.ACTION_DOWN) {
                             // A held arrow can deliver multiple events before Compose draws another frame.
                             val row = channels.indexOfFirst { it.id == position.channelId }.takeIf { it >= 0 } ?: index
@@ -198,7 +221,11 @@ internal fun LiveGuide(
                         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (key.action == KeyEvent.ACTION_DOWN) {
                             val right = key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
                             val next = position.step(selectedPrograms, if (right) 1 else -1, clockSeconds())
-                            if (next == position && !right) nowButton.requestFocus() else position = next
+                            if (!right && next == position) {
+                                if (key.repeatCount == 0) openCategories()
+                            } else {
+                                position = next
+                            }
                         }
                         else -> return@onPreviewKeyEvent false
                     }
@@ -207,6 +234,10 @@ internal fun LiveGuide(
                     contentDescription = "${channel.name}, $label, ${date(position.time)}, ${time(position.time)}"
                     onClick {
                         enter()
+                        true
+                    }
+                    onLongClick {
+                        menuChannel = channel
                         true
                     }
                 }.focusable()) {
@@ -259,22 +290,34 @@ internal fun LiveGuide(
         }
         Text(stringResource(R.string.live_tv_guide_controls), style = MaterialTheme.typography.labelSmall)
     }
+    menuChannel?.let { target ->
+        val favoriteAction = if (target.id in favorites) R.string.live_tv_remove_favorite else R.string.live_tv_add_favorite
+        TvDialog(
+            title = target.name,
+            modifier = Modifier.dismissGuideDialogOnBack { menuChannel = null },
+            onDismissRequest = { menuChannel = null },
+            actions = listOf(
+                TvDialogAction(stringResource(favoriteAction), onClick = {
+                    menuChannel = null
+                    toggle(target)
+                }),
+                TvDialogAction(stringResource(R.string.live_tv_jump_now), onClick = {
+                    menuChannel = null
+                    jumpNow()
+                }),
+            ),
+        )
+    }
     details?.let { listing ->
         TvDialog(
             title = listing.title.ifBlank { untitled },
-            modifier = Modifier.onPreviewKeyEvent {
-                if (it.nativeKeyEvent.keyCode != KeyEvent.KEYCODE_BACK) false
-                else {
-                    if (it.nativeKeyEvent.action == KeyEvent.ACTION_UP) details = null
-                    true
-                }
-            },
+            modifier = Modifier.dismissGuideDialogOnBack { details = null },
             onDismissRequest = { details = null },
             message = "${channel.name}   ·   ${date(listing.start)}   ·   ${time(listing.start)} – ${time(listing.end)}",
             actions = listOf(
                 TvDialogAction(stringResource(R.string.live_tv_guide_watch), onClick = {
                     details = null
-                    tune(index)
+                    tune(index, true)
                 }),
                 TvDialogAction(stringResource(R.string.live_tv_guide_close), onClick = { details = null }),
             ),
@@ -283,6 +326,14 @@ internal fun LiveGuide(
             },
         )
     }
+}
+
+// Handle Back inside the dialog window before the TV focus boundary can consume it.
+private fun Modifier.dismissGuideDialogOnBack(dismiss: () -> Unit) = onPreviewKeyEvent {
+    val key = it.nativeKeyEvent
+    if (key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
+    if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) dismiss()
+    true
 }
 
 @Composable

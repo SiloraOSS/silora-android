@@ -104,7 +104,7 @@ internal fun LiveChannelPlayer(
     val http = remember { OkHttpClient() }
     val focus = remember { FocusRequester() }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
-    var status by remember(channel) { mutableStateOf<Int?>(R.string.live_tv_tuning) }
+    var status by remember(channel.id) { mutableStateOf<Int?>(R.string.live_tv_tuning) }
     var visible by remember(fullscreen, channel.id) { mutableStateOf(true) }
     var controls by remember(fullscreen, channel.id) { mutableStateOf(false) }
     var interaction by remember { mutableIntStateOf(0) }
@@ -204,7 +204,7 @@ internal fun LiveChannelPlayer(
                     keepScreenOn = true
                 }
             },
-            update = { it.player = player },
+            update = { view -> if (view.player !== player) view.player = player },
             modifier = Modifier.fillMaxSize(),
         )
         if (!fullscreen) {

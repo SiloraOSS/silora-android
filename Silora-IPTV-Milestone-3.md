@@ -4,11 +4,13 @@ Members should be able to pick up the TV remote, see what’s on now or coming u
 
 # In scope
 
-- Opening Favorites or a provider channel group takes members straight into the guide for those channels.
+- Opening Favorites, All Channels or a provider channel group takes members straight into the guide for those channels.
 
 - Show what is on now and every upcoming listing the provider supplies for each channel. Members can browse across midnight and into later days wherever listings are available.
 
 - Left and Right browse programs by time. Up and Down change channels while keeping the time the member was browsing. For example, moving down through a 7:00–9:30 movie while browsing 8:00 keeps focus at 8:00 on the next channel.
+
+- Press Left on the current program to open the channel group sidebar. Up and Down move through Favorites, All Channels, and provider groups. Right or Back closes the sidebar and restores the highlighted listing. OK opens the selected category at the current time. Browsing categories keeps the tuned channel in the preview.
 
 - Left and Right continue across midnight, one program at a time. The Now action brings the guide back to the current time on the channel being browsed. Date selection is outside Milestone 3.
 
@@ -20,7 +22,7 @@ Members should be able to pick up the TV remote, see what’s on now or coming u
 
 # Implementation and acceptance checks
 
-Repeat these checks in the TV debug pilot with the dedicated Silo test profile when the guide or its provider changes.
+Repeat these checks in a signed TV release build with the dedicated Silo test profile when the guide or its provider changes. The December 12 results below describe the earlier controls. See [the updated controls and roadmap](Silora-Live-TV-Plan.md) for Milestones 4 and 5.
 
 ## 1. Match the real schedule to the lineup
 
@@ -42,7 +44,7 @@ Keep the browsing time separate from the start of the highlighted program. Left 
 
 ## 4. Tune and return to the same spot
 
-Use the existing live player. OK on a current listing tunes immediately. OK on a future listing shows its details and offers Watch channel live. Before leaving the grid, save the group or Favorites, channel ID and browsing time. Keep that position separate from channel changes in the player.
+Use the existing live player. On a current listing, OK tunes the preview. OK on the previewed channel expands it. Hold OK on the grid for the selected channel’s favorite action or Jump to Now. OK on a future listing shows its details and offers Watch channel live. Before leaving the grid, save the group or Favorites, channel ID and browsing time. Keep that position separate from channel changes in the player.
 
 **SHIELD check.** From a future listing, open details, choose Watch channel live, change channels in playback, then press Back. Verify that the original future slot is visible and focused. Repeat from a current listing and check that dismissing details returns to the same cell.
 
@@ -83,7 +85,7 @@ Milestone 3 passed on the dedicated test profile.
 
 # Guide refinements
 
-The preview opens on the first focused row. Moving focus to another channel or opening a different group leaves the tuned channel playing. Choosing a current program or **Watch channel live** tunes that channel in full screen. Back restores the guide position and shows the tuned channel in the corner. The same player renders both sizes. Leaving Live TV or sending the app to the background releases playback.
+The preview opens on the first focused row. Moving focus to another channel or opening a different group leaves the tuned channel playing. In Milestone 3, choosing a current program or **Watch channel live** opened full screen immediately. Back restores the guide position and shows the tuned channel in the corner. The same player renders both sizes. Leaving Live TV or sending the app to the background releases playback.
 
 The focus outline glides and changes width across programs. The time ruler scrolls with the grid. A lighter fill extends through past cells and through the elapsed portion of the current cell. Xtream `stream_icon` artwork sits beside the channel name in a fixed-width space. Groups and Favorites share the account’s lineup artwork by stream ID. Signed image URLs stay in memory.
 
@@ -101,6 +103,8 @@ Tuning in full screen shows the channel logo and name, current and upcoming list
 On the .173 SHIELD, ABC East showed the Knicks–Heat game with *Inside the NBA* up next, 1280×720 resolution, and approximately 60 fps. Pause stopped video frames and Play resumed them. After switching to ABC West, Back restored the same ABC East guide cell and browsing time while ABC West continued in the preview. CA-FR AFRICA had no listing. The banner showed “No program information,” 896×504 and approximately 25 fps, and omitted the airtime bar.
 
 # Deferred
+
+- With multiple IPTV providers, add a selectable playlist name above each provider’s groups to expand or collapse its list.
 
 - Add the production setting for disabling the preview. Its default is on.
 

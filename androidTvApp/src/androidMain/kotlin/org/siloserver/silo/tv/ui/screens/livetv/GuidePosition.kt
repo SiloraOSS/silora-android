@@ -41,7 +41,13 @@ internal data class GuidePosition(
         val current = programs.firstOrNull { time >= it.start && time < it.end }
         val next = if (direction > 0) programs.firstOrNull { it.start > time }
         else programs.lastOrNull { it.start < (current?.start ?: time) && it.end > now }
-        if (next == null) return this
+        if (next == null) {
+            // A future listing can follow a gap at Now. Return to that gap before opening categories.
+            if (direction < 0 && time > now && (current == null || current.start > now)) {
+                return at(now).copy(followNow = true)
+            }
+            return this
+        }
         return at(maxOf(next.start, now)).copy(followNow = next.start <= now)
     }
 

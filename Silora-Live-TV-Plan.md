@@ -10,7 +10,7 @@ Project brief for Matt and Kyle. The product decisions below are agreed. The fir
 - **Android TV comes first.** Revisit phone support after the TV experience is dependable.
 - **Save one IPTV login per Silo account on each TV.** Silora encrypts the provider credentials on the TV. All profiles under the same Silo account reuse that login. Signing out of the Silo account or removing its Silo server clears the saved Live TV data for the affected accounts on that TV.
 - **Each Silo profile has its own Live TV favorites.** Switching profiles switches the Favorites list. Changing the provider password keeps favorites for the same lineup.
-- **Opening a guide tunes its first focused channel.** A preview plays in the upper right while the member browses. The tuned channel stays the same across groups and Favorites until the member tunes another channel. Back from full-screen playback returns the same stream to the preview. Leaving Live TV releases the connection. The preview defaults on. The production preference to disable it is deferred.
+- **The first nonempty guide in a Live TV visit tunes its first focused channel.** A preview plays in the upper right while the member browses. The tuned channel stays the same across groups and Favorites until the member tunes another channel. Back from full-screen playback returns the same stream to the preview. Leaving Live TV releases the connection. The preview defaults on. Milestone 7 adds the option to disable it.
 - **Channel logos come from the provider lineup.** Show the Xtream `stream_icon` beside the channel name in both groups and Favorites. Keep the name readable when artwork is unavailable.
 
 ## Starting point
@@ -19,14 +19,56 @@ Matt tested OwnTV and confirmed that it works with the target provider. The Silo
 
 ## Proposed first release
 
-A signed-in member can connect a provider, browse channel groups, save favorites, see what is on now and next, browse the guide with a remote, and tune a channel. Defer decisions on provider VOD, catch-up, recording, and multiview until after the TV pilot.
+A signed-in member can connect a provider, browse the guide with a remote, save favorites, preview and tune live channels, and watch available catch-up programs. The pilot will establish which channels support reliable restart and seeking. Defer decisions on provider VOD, recording, and multiview until after the TV pilot.
 
 ## Milestones
 
 1. **Tune and switch channels inside Silora.** Verified in a debug build on a SHIELD. A signed-in Silo test profile connected to the provider, loaded a channel group, played three MPEG-TS channels, and switched channels five times on a one-connection subscription. A second client could stream after the SHIELD user pressed Back and again after pressing Home.
 2. **Make setup and browsing usable on a shared TV.** Complete in the Android TV debug build. Implemented encrypted account-level setup and profile-level favorites. Two profiles on the SHIELD reused the same provider login and saved different channels. After a cold restart, the first profile could still tune its saved favorite. Keep credentials and credential-bearing stream URLs out of diagnostics. Returning members can open Favorites and the saved group list while Silora refreshes the lineup. Each group caches its channels when opened. Profiles share the lineup cache for their Silo account and IPTV subscription. If the provider is temporarily unreachable, members can still browse saved listings and retry the refresh.
-3. **Build the guide around the remote.** Verified in the Android TV debug pilot on December 12. Groups and Favorites open a two-hour grid that scrolls through the provider’s full upcoming schedule. The focus outline and time grid move smoothly. Elapsed airtime is shaded up to the Now line. Up and Down retain the time being browsed. OK tunes a current program or opens details for an upcoming program. Back from playback restores the original guide position even after changing channels. Hold OK to reach Now and the selected channel’s favorite control. [Milestone 3 implementation and SHIELD checks](Silora-IPTV-Milestone-3.md)
-4. **Qualify a TV pilot.** On representative member hardware, check an unavailable channel, expired provider credentials, a network interruption, and repeated tuning. Verify that members can move between Live TV and their Silo library and that regular Silo playback still works. Use a small pilot to decide what needs fixing before wider release.
+3. **Build the guide around the remote.** Verified in the Android TV debug pilot on December 12. Groups and Favorites open a two-hour grid that scrolls through the provider’s full upcoming schedule. The focus outline and time grid move smoothly. Elapsed airtime is shaded up to the Now line. Up and Down retain the time being browsed. The category sidebar switches between Favorites, All Channels, and provider groups. The original guide opened live channels in full screen and showed details for upcoming programs. Milestones 4 and 5 refine those controls. [Milestone 3 implementation and SHIELD checks](Silora-IPTV-Milestone-3.md)
+
+### 4. Guide interaction and playback continuity
+
+- Press OK on a different live channel to tune it in the corner and keep the guide open. Press OK on the channel already playing to expand that stream to full screen. This also works on channels without listings. A future listing opens its details and offers **Watch channel live**.
+- Keep the preview playing across category changes, including when the new group has no channels, takes time to load, or excludes the tuned channel. A guide refresh must never start a new stream. Keep the one-connection limit throughout.
+- Hold OK on a guide row to open its channel menu. Offer **Add to Favorites** or **Remove from Favorites** for the active Silo profile and **Jump to Now**. Remove the favorite button from the guide header. Dismissing the menu restores guide focus.
+- Use dedicated remote controls throughout Live TV. Silora’s custom playback shortcuts apply outside IPTV.
+
+**SHIELD checks.** With ABC East playing, switch from Favorites to US Entertainment, All Channels, and back. Verify that frames keep arriving on the same video surface and the player stays open. Repeat with ABC West playing while the newly selected group highlights ABC East. On a future listing, choose **Watch channel live**, change channels in full screen and press Back. The original listing should regain focus while the newly tuned channel plays in the corner. Hold OK on both current and future listings to check channel actions without tuning.
+
+**December 12 result.** Passed these checks on the bedroom SHIELD with the dedicated test profile and an optimized, locally signed test release. ABC East kept playing through all three category changes. The longest gap across 1,789 measured frames was about 17 ms. Expanding ABC West and returning to the guide reused its player. Adding and removing CBS East left the original favorites intact. One Back press dismissed either dialog and restored the highlighted listing. Leaving Live TV released the player.
+
+### 5. Catch-up, timeshift, and guide history
+
+Import each channel’s archive availability and retention period. Keep historical programs within the available window and mark which ones can play. Test an ended program, restarting a program still on air, seeking near the live edge, and returning to live on the same channel. Verify actual playback against the provider before enabling each action. Keep a single connection and handle missing or expired archives.
+
+The trial lineup advertised catch-up on 1,005 of 25,034 channels. Of these, 1,004 advertised three days and one advertised seven. ABC East supplied past listings marked for replay, but the current listing lacked that flag. Verify in-progress replay separately.
+
+#### Pinned and free-scroll navigation
+
+| Remote action | Guide behavior |
+| --- | --- |
+| Open the guide | Start pinned at the current program. Right browses upcoming programs. Left from future listings moves back toward Now. |
+| Tap Left at the current program while pinned | Open the category sidebar. Right or Back dismisses it and restores the previous guide position. OK selects the highlighted category. |
+| Hold Left at the current program while pinned | Unpin once and scroll into earlier listings. Wait for the short or long press before opening the sidebar. |
+| Press Left or Right in free scroll | Move freely through past and future listings, even across Now. Stay unpinned until Back or full-screen playback. |
+| Press Up or Down in free scroll | Change channels while preserving the time being browsed, including gaps in listings. |
+| Tap Back in the free-scrolling grid | Jump to the current program on the highlighted channel and repin in one press. |
+| Enter full screen from free scroll | End free scroll. Returning to the guide opens it pinned at the current program. Ordinary pinned browsing keeps the existing return-to-cell behavior. |
+
+Show a subtle indication when free scroll is active. Browsing history leaves the current preview playing until the viewer chooses a program.
+
+### 6. Full-screen playback controls
+
+Replace the channel-skip buttons with 15-second rewind and forward. Up and Down still change channels. Keep Play/Pause in the center. Put **Start from beginning** (counterclockwise arrow) and **Live** on the right. Rewind and restart use available catch-up. Forward stops at the live edge and Live returns to the broadcast. Show unavailable controls dimmed and skip them during focus navigation, including the skip controls on live-only channels. The progress bar follows the actual playback position when behind live.
+
+### 7. Guide polish and customization
+
+Add the preview preference, refine the category sidebar and catch-up indicators, and review genre colors and guide appearance settings. When multiple providers are supported, put each playlist name above its groups. OK on the name expands or collapses that list.
+
+### 8. Qualify a TV pilot
+
+On representative member hardware, check an unavailable channel, expired provider credentials, a network interruption, repeated tuning, and recovery from failed catch-up. Exercise both guide modes, archive boundaries, and the single-connection limit. Verify that members can move between Live TV and their Silo library and that regular Silo playback still works. Use a small pilot to decide what needs fixing before wider release.
 
 ## First-release review
 
