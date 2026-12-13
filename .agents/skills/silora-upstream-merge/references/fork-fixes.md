@@ -121,8 +121,12 @@ Render timestamps in the TV’s time zone. Keep the guide cursor and viewport in
 guide selection. Check `GuidePositionTest`, `XtreamProviderTest` and the
 real-lineup checks in `Silora-IPTV-Milestone-3.md`. Keep the tuned channel
 separate from the cursor. In `LiveGuide`, Left at the live edge opens
-`CategorySidebar`. Check Right and Back restore the same cell and OK selects
-Favorites, All Channels, or a single group. Keep All Channels in provider
+`CategorySidebar`. In `TvLiveScreen`, keep the sidebar and guide on the
+same animated offset. Only the header narrows around the fixed preview.
+Check that channel names, the time ruler and the grid slide together,
+the current cell stays visible and the player keeps running. Check Right
+and Back restore the same cell and OK selects Favorites, All Channels,
+or a single group. Keep All Channels in provider
 order, including channels without EPG IDs. Reuse the streamed guide lineup
 and its account-scoped cache. Check `LiveTvCacheReturnTest`, `GuidePositionTest`
 and `LiveTvStoreTest`. Auto-tune the opening guide row once per Live TV
@@ -135,8 +139,15 @@ expand the preview exactly once, even while browsing a different group.
 Verify that `LiveTune` keeps the original channel list and the player
 preserves replay position. With the banner hidden, Back returns to the
 browsed group. Repeat from free scroll and check that the guide repins.
-Hold OK for the profile favorite action and Jump to Now. Keep the library
-player shortcut handler out of Live TV. Check `LiveTvCacheReturnTest` and
+Hold OK for the profile favorite action, Jump to Now and Show program
+details. In `LiveGuide`, use channel archive days for the clock and
+`GuideProgram.canReplay` for each past cell’s replay arrow. Verify a
+channel with a clock can still have unavailable programs. In
+`GuideProgramDetails`, check past, current and future entries with a
+different channel playing. Check the logo, timing, description, available
+actions, Back to the highlighted cell and no retune on open. No listing
+should still allow channel actions. Keep the library player shortcut
+handler out of Live TV. Check `LiveTvCacheReturnTest` and
 repeat the remote sequence with a signed TV build. Verify both sizes, Back, and release
 on route exit and Home on the SHIELD. On a fullscreen tune, check
 `NowPlayingBanner` against the tuned channel’s schedule and Media3 format.

@@ -91,7 +91,7 @@ On a supported live broadcast, rewind opens the current program’s archive 15 s
 
 ### 7. Guide and player experience
 
-**December 13 roadmap.** Milestones 7–9 are planned. Milestone 6 records the current full-screen controls. Section 7B covers the proposed changes to full-screen navigation.
+**December 13 roadmap.** The TV pilot build includes 7A. Work from 7B through Milestone 9 remains planned. Milestone 6 records the current full-screen controls.
 
 #### 7A. Guide enhancements
 
@@ -100,6 +100,10 @@ On a supported live broadcast, rewind opens the current program’s archive 15 s
 - **Sliding category sidebar.** Slide the channel column, time ruler and program grid to the right as the sidebar opens. Keep the grid at its original width so later listings move off the right edge and the current program stays visible. Right or Back slides the guide into place and restores focus. OK applies the selected group. Keep the preview playing throughout.
 
 When multiple providers are supported, place each playlist name above its groups. OK on the name expands or collapses that list.
+
+**December 13 SHIELD check.** In the optimized test release, FOX West kept playing while the viewer opened past, current and future ABC East listings. Back restored the highlighted listing. The details dialog played an earlier show, restarted the current show and tuned the live channel. ABC East showed a channel clock and replay arrows on eligible programs. Anchorage KYUR had no clock and its past listing explained that catch-up was unavailable.
+
+The sidebar recording showed the grid sliding out and back with the preview fixed in place. Right and Back restored the same cell. Switching to US Locals kept ABC East playing. Leaving Live TV released the player.
 
 #### 7B. Now Playing, catch-up seeking and channel history
 

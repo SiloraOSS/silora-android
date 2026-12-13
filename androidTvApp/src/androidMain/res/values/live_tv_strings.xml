@@ -39,6 +39,11 @@
     <string name="live_tv_guide_gap">No listing</string>
     <string name="live_tv_guide_failed">Guide unavailable</string>
     <string name="live_tv_guide_untitled">Untitled program</string>
+    <string name="live_tv_program_details">Show program details</string>
+    <string name="live_tv_duration_minutes">%1$d min</string>
+    <string name="live_tv_channel_catch_up">Channel supports catch-up</string>
+    <string name="live_tv_play_catch_up">Play catch-up</string>
+    <string name="live_tv_category_controls">OK to choose a group · Right or Back to return to the guide</string>
     <string name="live_tv_guide_watch">Watch channel live</string>
     <string name="live_tv_guide_close">Back to guide</string>
     <string name="live_tv_guide_controls">OK to preview or expand · Hold OK for options · Left for groups · Hold Left for history · Hold Back for full screen</string>

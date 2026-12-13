@@ -17,11 +17,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -62,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.text.SimpleDateFormat
@@ -74,6 +81,7 @@ import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.tv.ui.components.TvDialogDefaults
+import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 
 /** One action per physical press, even when focus changes before the key is released. */
 internal class GuidePress {
@@ -107,6 +115,7 @@ internal class GuidePress {
 
 @Composable
 internal fun LiveGuide(
+    header: Modifier,
     channels: List<LiveChannel>,
     logos: Map<Long, ChannelLogo>,
     archiveDays: Map<Long, Int>,
@@ -135,8 +144,9 @@ internal fun LiveGuide(
     val schedule = rows[channel.id] ?: schedules.cached(channel)
     val selectedPrograms = combinedPrograms(xmlRows[channel.id], schedule)
     val program = selectedPrograms.firstOrNull { position.time >= it.start && position.time < it.end }
-    var details by remember { mutableStateOf<GuideProgram?>(null) }
-    var menuChannel by remember { mutableStateOf<LiveChannel?>(null) }
+    // A lineup refresh can remove the highlighted channel while a dialog is open.
+    var details by remember(channel.id) { mutableStateOf<GuideProgram?>(null) }
+    var menuOpen by remember(channel.id) { mutableStateOf(false) }
     val history = archiveDays[channel.id] ?: 0
     val press = remember { GuidePress() }
     fun handlePress(key: KeyEvent, tap: () -> Unit) {
@@ -144,7 +154,7 @@ internal fun LiveGuide(
             if (key.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
                 position = position.unpin(selectedPrograms, clockSeconds())
             } else {
-                menuChannel = channel
+                menuOpen = true
             }
         }
     }
@@ -171,8 +181,8 @@ internal fun LiveGuide(
             delay((60 - now % 60) * 1000)
         }
     }
-    LaunchedEffect(details, menuChannel, categoriesOpen) {
-        if (details == null && menuChannel == null && !categoriesOpen) grid.requestFocus()
+    LaunchedEffect(details, menuOpen, categoriesOpen) {
+        if (details == null && !menuOpen && !categoriesOpen) grid.requestFocus()
     }
 
     fun enter() {
@@ -192,7 +202,7 @@ internal fun LiveGuide(
         grid.requestFocus()
     }
 
-    Row(Modifier.fillMaxWidth().padding(end = GuidePreviewWidth + 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(header.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             val heading = when {
                 program == null || program.end > now -> label
@@ -201,7 +211,8 @@ internal fun LiveGuide(
             }
             Text(heading, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val range = program?.let { "${time(it.start)} – ${time(it.end)}" } ?: time(position.time)
-            Text("${channel.name}   ·   ${date(position.time)}   ·   $range", style = MaterialTheme.typography.bodyMedium)
+            Text("${channel.name}   ·   ${date(position.time)}   ·   $range", style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Row(Modifier.onPreviewKeyEvent {
             if (it.nativeKeyEvent.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) false
@@ -215,7 +226,7 @@ internal fun LiveGuide(
             }
         }
     }
-    Text(program?.description.orEmpty(), modifier = Modifier.fillMaxWidth().padding(end = GuidePreviewWidth + 12.dp).height(36.dp),
+    Text(program?.description.orEmpty(), modifier = header.fillMaxWidth().height(36.dp),
         style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
     val rail = 174.dp
     val window = animatedGuideWindow(position.window)
@@ -275,7 +286,7 @@ internal fun LiveGuide(
                         true
                     }
                     onLongClick {
-                        menuChannel = channel
+                        menuOpen = true
                         true
                     }
                 }.focusable()) {
@@ -302,16 +313,25 @@ internal fun LiveGuide(
                                 schedules.observe(item) { rows[item.id] = it }
                             }
                             val data = rows[item.id] ?: schedules.cached(item)
+                            val days = archiveDays[item.id] ?: 0
                             Row(Modifier.offset(y = height * (row - first)).fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
                                 Row(Modifier.width(rail), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(36.dp, 28.dp), contentAlignment = Alignment.Center) {
                                         val logo = item.logo ?: logos[item.id]
                                         if (logo != null) LiveChannelLogo(logo, Modifier.fillMaxSize())
                                     }
-                                    Text(item.name, Modifier.padding(start = 6.dp, end = 8.dp), maxLines = 2,
+                                    Text(item.name, Modifier.weight(1f).padding(horizontal = 6.dp), maxLines = 2,
                                         overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                                    if (days > 0) {
+                                        Icon(
+                                            Icons.Filled.Schedule,
+                                            contentDescription = stringResource(R.string.live_tv_channel_catch_up),
+                                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = .82f),
+                                            modifier = Modifier.padding(end = 7.dp).size(16.dp),
+                                        )
+                                    }
                                 }
-                                GuideTrack(combinedPrograms(xmlRows[item.id], data), window, now, archiveDays[item.id] ?: 0,
+                                GuideTrack(combinedPrograms(xmlRows[item.id], data), window, now, days,
                                     when {
                                         data == null -> loading
                                         data.failed -> unavailable
@@ -320,58 +340,124 @@ internal fun LiveGuide(
                             }
                         }
                     }
-                    if (gridFocused) {
-                        GuideFocus(selectedPrograms, position, index - top, maxWidth - rail, rail, height)
+                    if (gridFocused || categoriesOpen) {
+                        GuideFocus(selectedPrograms, position, index - top, maxWidth - rail, rail, height, categoriesOpen)
                     }
                 }
             }
         }
-        Text(stringResource(if (position.freeScroll) R.string.live_tv_history_controls else R.string.live_tv_guide_controls), style = MaterialTheme.typography.labelSmall)
+        val hint = when {
+            categoriesOpen -> R.string.live_tv_category_controls
+            position.freeScroll -> R.string.live_tv_history_controls
+            else -> R.string.live_tv_guide_controls
+        }
+        Text(stringResource(hint), style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
-    menuChannel?.let { target ->
-        val favoriteAction = if (target.id in favorites) R.string.live_tv_remove_favorite else R.string.live_tv_add_favorite
+    if (menuOpen) {
+        // Keep the listing the viewer held OK on, even at a program boundary.
+        val listing = remember { program }
+        val favoriteAction = if (channel.id in favorites) R.string.live_tv_remove_favorite else R.string.live_tv_add_favorite
         val actions = buildList {
             add(TvDialogAction(stringResource(favoriteAction), onClick = {
-                menuChannel = null
-                toggle(target)
+                menuOpen = false
+                toggle(channel)
             }))
+            if (listing != null) {
+                add(TvDialogAction(stringResource(R.string.live_tv_program_details), onClick = {
+                    menuOpen = false
+                    details = listing
+                }))
+            }
             add(TvDialogAction(stringResource(R.string.live_tv_jump_now), onClick = {
-                menuChannel = null
+                menuOpen = false
                 jumpNow()
             }))
-            if (program != null && program.end > now && program.canReplay(history, now)) {
+            if (listing != null && listing.end > now && listing.canReplay(history, now)) {
                 add(TvDialogAction(stringResource(R.string.live_tv_restart), onClick = {
-                    menuChannel = null
-                    if (program.canReplay(history, clockSeconds())) tune(index, true, program)
+                    menuOpen = false
+                    if (listing.canReplay(history, clockSeconds())) tune(index, true, listing)
                 }))
             }
         }
         TvDialog(
-            title = target.name,
-            width = if (actions.size > 2) 720.dp else TvDialogDefaults.Width,
-            modifier = Modifier.dismissGuideDialogOnBack { menuChannel = null },
-            onDismissRequest = { menuChannel = null },
+            title = channel.name,
+            width = when (actions.size) {
+                4 -> 900.dp
+                3 -> 720.dp
+                else -> TvDialogDefaults.Width
+            },
+            modifier = Modifier.dismissGuideDialogOnBack { menuOpen = false },
+            onDismissRequest = { menuOpen = false },
             actions = actions,
         )
     }
     details?.let { listing ->
-        val past = listing.end <= clockSeconds()
-        TvDialog(
-            title = listing.title.ifBlank { untitled },
-            modifier = Modifier.dismissGuideDialogOnBack { details = null },
-            onDismissRequest = { details = null },
-            message = if (past) stringResource(R.string.live_tv_no_replay) else "${channel.name}   ·   ${date(listing.start)}   ·   ${time(listing.start)} – ${time(listing.end)}",
-            actions = listOfNotNull(
-                if (past) null else TvDialogAction(stringResource(R.string.live_tv_guide_watch), onClick = {
-                    details = null
-                    tune(index, true, null)
-                }),
-                TvDialogAction(stringResource(R.string.live_tv_guide_close), onClick = { details = null }),
-            ),
-            content = {
-                if (listing.description.isNotBlank()) Text(listing.description, maxLines = 7, overflow = TextOverflow.Ellipsis)
+        GuideProgramDetails(
+            channel = channel,
+            logo = channel.logo ?: logos[channel.id],
+            listing = listing,
+            airtime = "${date(listing.start)}   ·   ${time(listing.start)} – ${time(listing.end)}",
+            past = listing.end <= now,
+            replayable = listing.canReplay(history, now),
+            dismiss = { details = null },
+            watch = { replay ->
+                details = null
+                if (replay == null || replay.canReplay(history, clockSeconds())) tune(index, true, replay)
             },
         )
+    }
+}
+
+@Composable
+private fun GuideProgramDetails(
+    channel: LiveChannel,
+    logo: ChannelLogo?,
+    listing: GuideProgram,
+    airtime: String,
+    past: Boolean,
+    replayable: Boolean,
+    dismiss: () -> Unit,
+    watch: (GuideProgram?) -> Unit,
+) {
+    val duration = stringResource(R.string.live_tv_duration_minutes, ((listing.end - listing.start + 59) / 60).coerceAtLeast(1L))
+    val scroll = rememberScrollState()
+    TvDialog(
+        title = listing.title.ifBlank { stringResource(R.string.live_tv_guide_untitled) },
+        width = 680.dp,
+        modifier = Modifier.dismissGuideDialogOnBack(dismiss).onPreviewKeyEvent {
+            val event = it.nativeKeyEvent
+            val direction = when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> -1
+                KeyEvent.KEYCODE_DPAD_DOWN -> 1
+                else -> return@onPreviewKeyEvent false
+            }
+            if (event.action == KeyEvent.ACTION_DOWN) scroll.dispatchRawDelta(direction * scroll.viewportSize * .75f)
+            true
+        },
+        onDismissRequest = dismiss,
+        actions = buildList {
+            if (!past) {
+                add(TvDialogAction(stringResource(R.string.live_tv_guide_watch), onClick = { watch(null) }))
+            }
+            if (replayable) {
+                val action = if (past) R.string.live_tv_play_catch_up else R.string.live_tv_restart
+                add(TvDialogAction(stringResource(action), onClick = { watch(listing) }))
+            }
+            add(TvDialogAction(stringResource(R.string.live_tv_guide_close), onClick = dismiss))
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (logo != null) LiveChannelLogo(logo, Modifier.size(62.dp, 46.dp))
+            Column {
+                Text(channel.name, style = TvPlayerType.Row, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("$airtime   ·   $duration", style = TvPlayerType.RowDetail)
+            }
+        }
+        if (listing.description.isNotBlank()) {
+            Text(listing.description, style = TvPlayerType.Body,
+                modifier = Modifier.heightIn(max = 154.dp).verticalScroll(scroll))
+        }
+        if (past && !replayable) Text(stringResource(R.string.live_tv_no_replay), style = TvPlayerType.RowDetail)
     }
 }
 
@@ -429,7 +515,7 @@ private fun GuideRuler(rail: Dp, window: Long, date: (Long) -> String, time: (Lo
 
 /** One moving outline spans program cells of unequal widths and can reverse mid-flight. */
 @Composable
-private fun GuideFocus(programs: List<GuideProgram>, position: GuidePosition, row: Int, width: Dp, rail: Dp, height: Dp) {
+private fun GuideFocus(programs: List<GuideProgram>, position: GuidePosition, row: Int, width: Dp, rail: Dp, height: Dp, categoriesOpen: Boolean) {
     val selected = programs.firstOrNull { position.time in it.start until it.end }
     val start = selected?.start ?: programs.lastOrNull { it.end <= position.time }?.end ?: position.window
     val end = selected?.end ?: programs.firstOrNull { it.start > position.time }?.start ?: position.window + GUIDE_SPAN
@@ -441,6 +527,7 @@ private fun GuideFocus(programs: List<GuideProgram>, position: GuidePosition, ro
     val color = MaterialTheme.colorScheme.onBackground
     Box(Modifier.offset(x = rail + width * left, y = height * y)
         .size((width * (right - left) - 2.dp).coerceAtLeast(2.dp), height - 3.dp)
+        .alpha(if (categoriesOpen) .52f else 1f)
         .background(color.copy(alpha = .12f), shape).border(2.dp, color, shape))
 }
 

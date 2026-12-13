@@ -2,12 +2,8 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -16,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,6 +28,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,8 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -52,7 +50,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
@@ -64,7 +65,8 @@ import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 
-internal val GuidePreviewWidth = 176.dp
+private val GuidePreviewWidth = 176.dp
+private val CategorySidebarWidth = 286.dp
 
 private sealed interface Category {
     data object Favorites : Category
@@ -288,6 +290,13 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
     // Keep Back on the common parent so a hold that expands the preview also
     // consumes the release, even after focus has moved to the full-screen player.
     val backPress = remember(selected) { GuidePress() }
+    // The sidebar and grid share one displacement, including when a slide reverses.
+    // Only the header narrows to leave the preview fixed in the top right.
+    val slide = animateDpAsState(if (categoriesOpen) CategorySidebarWidth else 0.dp, tween(200), label = "guide sidebar")
+    val header = Modifier.layout { measurable, constraints ->
+        val child = measurable.measure(constraints.offset(horizontal = -slide.value.roundToPx()))
+        layout(child.width, child.height) { child.placeRelative(0, 0) }
+    }.padding(end = if (tunedChannel != null) GuidePreviewWidth + 12.dp else 0.dp)
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
         if (selected == null || key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
@@ -303,7 +312,8 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
     }) {
         if (!fullscreen) LiveColumn(
             title = selected?.title() ?: stringResource(R.string.live_tv_groups),
-            preview = tunedChannel != null,
+            modifier = Modifier.offset { IntOffset(slide.value.roundToPx(), 0) },
+            header = header,
         ) {
             if (cached) {
                 Text(stringResource(R.string.live_tv_cached))
@@ -342,6 +352,7 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
                 }
                 else -> key(selected) {
                     LiveGuide(
+                        header = header,
                         categoriesOpen = categoriesOpen,
                         openCategories = { categoriesOpen = true },
                         channels = lineup,
@@ -399,6 +410,7 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
         }
         if (selected != null && !fullscreen) {
             CategorySidebar(
+                slide = slide,
                 open = categoriesOpen,
                 categories = categories,
                 active = selected,
@@ -410,13 +422,18 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
 }
 
 @Composable
-private fun LiveColumn(title: String, preview: Boolean = false, content: @Composable () -> Unit) {
+private fun LiveColumn(
+    title: String,
+    modifier: Modifier = Modifier,
+    header: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 48.dp, vertical = 28.dp),
+        modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 48.dp, vertical = 28.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-            Text(title, modifier = Modifier.padding(end = if (preview) GuidePreviewWidth + 12.dp else 0.dp), style = MaterialTheme.typography.headlineMedium, maxLines = 1)
+            Text(title, modifier = header, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             content()
         }
     }
@@ -496,39 +513,34 @@ private fun Category.key() = when (this) {
 
 @Composable
 private fun CategorySidebar(
+    slide: State<Dp>,
     open: Boolean,
     categories: List<Category>,
     active: Category,
     onDismiss: () -> Unit,
     onSelect: (Category) -> Unit,
 ) {
-    AnimatedVisibility(visible = open, enter = fadeIn(tween(140)), exit = fadeOut(tween(140))) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .36f)))
-    }
-    AnimatedVisibility(
-        visible = open,
-        enter = slideInHorizontally(tween(180)) { -it },
-        exit = slideOutHorizontally(tween(150)) { -it },
-    ) {
-        Column(
-            Modifier.fillMaxHeight().width(286.dp).background(MaterialTheme.colorScheme.surface)
-                .padding(start = 28.dp, end = 18.dp, top = 28.dp, bottom = 22.dp)
-                .onPreviewKeyEvent {
-                    val event = it.nativeKeyEvent
-                    when (event.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_LEFT -> true
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                            if (event.action == KeyEvent.ACTION_UP) onDismiss()
-                            true
-                        }
-                        else -> false
+    if (!open && slide.value == 0.dp) return
+    Column(
+        Modifier.fillMaxHeight().width(CategorySidebarWidth)
+            .offset { IntOffset(slide.value.roundToPx() - CategorySidebarWidth.roundToPx(), 0) }
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(start = 28.dp, end = 18.dp, top = 28.dp, bottom = 22.dp)
+            .onPreviewKeyEvent {
+                val event = it.nativeKeyEvent
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> true
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (event.action == KeyEvent.ACTION_UP) onDismiss()
+                        true
                     }
-                },
-        ) {
-            Text(stringResource(R.string.live_tv_groups), style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
-            CategoryList(categories, active, onSelect, open = open)
-        }
+                    else -> false
+                }
+            },
+    ) {
+        Text(stringResource(R.string.live_tv_groups), style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
+        CategoryList(categories, active, onSelect, open = open)
     }
 }
 
