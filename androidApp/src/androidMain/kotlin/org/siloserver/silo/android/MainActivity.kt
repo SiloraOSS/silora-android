@@ -224,7 +224,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val uiStyleStore = remember { get<UiStyleStore>(UiStyleStore::class.java) }
-            val uiStyle by uiStyleStore.style.collectAsState()
+            val uiStyle by uiStyleStore.style.collectAsState(initial = uiStyleStore.currentStyle())
             SiloTheme(style = uiStyle.takeUnless { it.tvOnly } ?: UiStyle.Default) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val resolvedRoute = startRoute

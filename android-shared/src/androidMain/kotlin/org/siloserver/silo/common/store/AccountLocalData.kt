@@ -14,6 +14,7 @@ import org.siloserver.silo.common.requests.RequestSearchPreferences
 import org.siloserver.silo.common.admin.AdminMenuPreferences
 import org.siloserver.silo.common.search.RecentSearchesStore
 import org.siloserver.silo.common.profiles.ProfileLaunchPreferences
+import org.siloserver.silo.common.settings.UiStyleStore
 import org.siloserver.silo.model.server.ServerEntry
 import org.siloserver.silo.network.ServerRegistry
 import java.io.File
@@ -258,6 +259,7 @@ class AccountLocalData(
             AdminMenuPreferences.PREFS_NAME,
             RequestSearchPreferences.PREFS_NAME,
             RecentSearchesStore.PREFS_NAME,
+            UiStyleStore.PREFS_NAME,
         ) + HASHED_CACHE_PREFS
 
         /**

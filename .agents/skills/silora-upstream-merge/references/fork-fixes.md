@@ -451,7 +451,7 @@ navigation, exercise each distinct layout that renders the affected surface.
 
 | Incoming change | What to trace in the merged result |
 | --- | --- |
-| Style selection or Settings | Keep the device-wide `silora_appearance` preferences file, `ui_style` key, and saved IDs. Reopen Settings after restart and check the phone excludes Spotlight. |
+| Style selection or Settings | Keep legacy `ui_style` as the fallback and save overrides under the server, account, and profile. Switch profiles, servers, and accounts, then relaunch. Check the phone excludes Spotlight. |
 | Home, library, details or shell | Follow the actual route into the stock layout and each affected custom layout. Try an upstream action in Spotlight, Hi-Fi or Video Club where applicable. For grid entry, capture the first focus transition as well as the settled position. |
 | Player controls or a new player route | Follow Play/Pause and any new control from the route through its palette provider to the rendered button. Check focused fill, label, outline and progress in Sigma or Pokémon, plus the monochrome Silo fallback. |
 | Profile avatars | Check a saved avatar in the ordinary header and profile menu. On a themed avatar button, open the menu and verify that it still shows the saved avatar. |
@@ -520,8 +520,16 @@ and the Play button, then verify Back returns to the same poster. On phone,
 check light and dark button labels, circular detail actions and the library dock.
 
 Preserve **UI Style** in phone Settings → Interface and TV Settings → General.
-`UiStyleStore.kt` saves stable preset IDs on the device, and each main activity
-applies the selection at its theme root. Default uses Silora branding and Silo
+`UiStyleStore.kt` keeps stable preset IDs in `silora_appearance`. The unscoped
+`ui_style` key is the read-only fallback for upgrades. Profile choices use
+`AccountScopedKeys.identity` with the complete active entry from
+`ServerRegistry`. Both activities observe the effective style at the theme
+root. Keep the preferences registered with `AccountLocalData` so account
+removal purges that account's choices while preserving the fallback.
+`UiStyleStoreTest` covers inheritance, switching, relaunch, incomplete identity
+and account cleanup.
+
+Default uses Silora branding and Silo
 uses the stock palette with the original upstream wordmark. Both Silo presets
 show that wordmark in the signed-in header and style settings. Keep each
 mark's native aspect ratio. For the Silo preset, use upstream as the reference
