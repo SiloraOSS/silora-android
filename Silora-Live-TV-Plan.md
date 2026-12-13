@@ -6,6 +6,7 @@ Project brief for Matt and Kyle. The product decisions below are agreed. The fir
 
 - **Access requires a Silo account.** Members reach Live TV through Silora’s existing Silo sign-in. They connect their IPTV subscription with a separate Xtream Codes provider address, username, and password.
 - **The TV connects directly to the IPTV provider.** The provider authenticates the subscription and supplies the channel lineup, program guide, and streams. The design requires no Silo Server changes.
+- **Live TV is opt-in on each TV.** Settings → Experimental → Live TV defaults off. Turning it on adds Live TV to the signed-in profile menu. Turning it off keeps the provider login and each profile’s favorites for the next visit.
 - **Android TV comes first.** Revisit phone support after the TV experience is dependable.
 - **Save one IPTV login per Silo account on each TV.** Silora encrypts the provider credentials on the TV. All profiles under the same Silo account reuse that login. Signing out of the Silo account or removing its Silo server clears the saved Live TV data for the affected accounts on that TV.
 - **Each Silo profile has its own Live TV favorites.** Switching profiles switches the Favorites list. Changing the provider password keeps favorites for the same lineup.

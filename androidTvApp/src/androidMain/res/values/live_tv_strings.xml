@@ -1,5 +1,6 @@
 <resources>
     <string name="live_tv">Live TV</string>
+    <string name="live_tv_experimental_footer">Show Live TV in the profile menu on this TV. Connect an IPTV subscription to browse the guide and watch channels.</string>
     <string name="live_tv_setup">Connect your Xtream Codes subscription for this Silo account on this TV. Each profile has its own favorites.</string>
     <string name="live_tv_address">Provider address (http or https)</string>
     <string name="live_tv_username">IPTV username</string>

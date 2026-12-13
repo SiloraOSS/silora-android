@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.navigation
 
+import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.tv.ui.screens.boxset.TvBoxSetScreen
@@ -2042,31 +2043,34 @@ fun TvAppNavigation(
             )
         }
 
-        if (org.siloserver.silo.tv.BuildConfig.LIVE_TV_ENABLED) {
-            composable(TvRoute.LiveTv.route) {
-                val account by serverRegistry.activeAccount.collectAsState()
-                val transitions: org.siloserver.silo.network.IdentityTransitionBarrier = koinInject()
-                val prefs: android.content.SharedPreferences = koinInject()
-                val generation by transitions.generation.collectAsState()
-                val active = account
-                androidx.compose.runtime.key(active?.localAccountId, active?.serverId, active?.profileId, active?.needsSignIn, generation) {
-                    var store by remember { mutableStateOf<LiveTvStore?>(null) }
-                    LaunchedEffect(Unit) {
-                        val signedIn = transitions.withCurrentGeneration(generation) {
-                            val identity = tokenManager.snapshotCurrentScope()
-                            val profile = identity?.profileId
-                            if (active != null && !active.needsSignIn && !profile.isNullOrBlank() &&
-                                identity.serverId == active.serverId && identity.accountId == active.localAccountId &&
-                                identity.credentialGenerationId == null && !tokenManager.getAccessToken().isNullOrBlank()
-                            ) {
-                                store = LiveTvStore(prefs, context.filesDir, active.serverId, active.localAccountId, profile, transitions, generation)
-                                true
-                            } else false
-                        }
-                        if (signedIn == false) navController.popBackStack()
+        composable(TvRoute.LiveTv.route) {
+            val enabled by koinInject<LiveTvExperiment>().enabled.collectAsState()
+            if (!enabled) {
+                LaunchedEffect(Unit) { navController.popBackStack() }
+                return@composable
+            }
+            val account by serverRegistry.activeAccount.collectAsState()
+            val transitions: org.siloserver.silo.network.IdentityTransitionBarrier = koinInject()
+            val prefs: android.content.SharedPreferences = koinInject()
+            val generation by transitions.generation.collectAsState()
+            val active = account
+            androidx.compose.runtime.key(active?.localAccountId, active?.serverId, active?.profileId, active?.needsSignIn, generation) {
+                var store by remember { mutableStateOf<LiveTvStore?>(null) }
+                LaunchedEffect(Unit) {
+                    val signedIn = transitions.withCurrentGeneration(generation) {
+                        val identity = tokenManager.snapshotCurrentScope()
+                        val profile = identity?.profileId
+                        if (active != null && !active.needsSignIn && !profile.isNullOrBlank() &&
+                            identity.serverId == active.serverId && identity.accountId == active.localAccountId &&
+                            identity.credentialGenerationId == null && !tokenManager.getAccessToken().isNullOrBlank()
+                        ) {
+                            store = LiveTvStore(prefs, context.filesDir, active.serverId, active.localAccountId, profile, transitions, generation)
+                            true
+                        } else false
                     }
-                    store?.let { TvLiveScreen(it) }
+                    if (signedIn == false) navController.popBackStack()
                 }
+                store?.let { TvLiveScreen(it) }
             }
         }
 

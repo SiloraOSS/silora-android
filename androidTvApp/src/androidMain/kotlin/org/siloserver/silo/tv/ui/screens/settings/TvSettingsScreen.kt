@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.settings
 
+import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -3025,9 +3026,11 @@ internal fun TvSettingsConfirmDialog(
 
 /** The Experimental group: features that are not finished yet. */
 @Composable
-private fun TvExperimentalSettingsGroup(
+internal fun TvExperimentalSettingsGroup(
     watchPartyExperiment: WatchPartyExperiment = koinInject(),
+    liveTvExperiment: LiveTvExperiment = koinInject(),
 ) {
+    val liveTvEnabled by liveTvExperiment.enabled.collectAsState()
     val watchPartyEnabled by watchPartyExperiment.enabled.collectAsState()
     SettingsGroup(title = stringResource(CommonR.string.settings_experimental_title)) {
         SettingsToggleRow(
@@ -3038,6 +3041,12 @@ private fun TvExperimentalSettingsGroup(
         SettingsFooterText(
             text = stringResource(CommonR.string.settings_experimental_watchPartyFooter),
         )
+        SettingsToggleRow(
+            label = stringResource(R.string.live_tv),
+            checked = liveTvEnabled,
+            onCheckedChange = liveTvExperiment::setEnabled,
+        )
+        SettingsFooterText(text = stringResource(R.string.live_tv_experimental_footer))
     }
 }
 

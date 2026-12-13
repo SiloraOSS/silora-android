@@ -2,6 +2,7 @@
 
 package org.siloserver.silo.tv.di
 
+import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.network.ApiResult
 import org.siloserver.silo.repository.SettingsRepository
 import org.siloserver.silo.tv.BuildConfig
@@ -218,6 +219,12 @@ val androidTvModule = module {
     // androidModule for why every identity reporter resolves this instead of
     // deriving its own answer.
     single { SiloClientBuildIdentity(BuildConfig.BUILD_NUMBER, BuildConfig.RELEASE_CHANNEL) }
+    single {
+        LiveTvExperiment(androidContext().getSharedPreferences(
+            org.siloserver.silo.common.watchparty.WatchPartyExperiment.PREFS_NAME,
+            android.content.Context.MODE_PRIVATE,
+        ))
+    }
     // Settings → Experimental → Watch Party: on by default only in debug builds.
     single {
         org.siloserver.silo.common.watchparty.WatchPartyExperiment(

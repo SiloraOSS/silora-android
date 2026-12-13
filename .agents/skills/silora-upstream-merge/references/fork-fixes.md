@@ -77,10 +77,11 @@ controller tests and signed-device checks in the
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
-Gate the Live TV profile menu and route with `BuildConfig.LIVE_TV_ENABLED`.
-Debug builds enable it. To compile a signed TV pilot locally, run
-`ORG_GRADLE_PROJECT_siloraLiveTvPilot=true ./build.sh --release tv`.
-Ordinary release builds default to disabled. Preserve the
+Keep the device-local **Settings → Experimental → Live TV** toggle off by
+default in every build. `LiveTvExperiment` controls both the profile menu and
+the Live TV route independently of Watch Party. Disabling Live TV preserves
+provider credentials and favorites. `LiveTvExperimentTest` exercises the
+settings row and persistence. Use the normal signed TV build. Preserve the
 signed-in account/profile guard in `TvAppNavigation`. The `livetv` TV screen
 owns the provider session. Xtream calls go directly to the provider, and
 Media3 receives a credential-free URI. Check `XtreamProviderTest` for request

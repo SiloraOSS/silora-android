@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.shell
 
+import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.common.R as CommonR
@@ -269,6 +270,7 @@ fun TvMainShell(
     val homeViewModel: HomeViewModel = koinViewModel(key = "tv-main-home")
     val serverUrl = rememberProfileServerUrl()
     // Settings → Experimental → Watch Party decides whether the entry shows.
+    val liveTvEnabled by koinInject<LiveTvExperiment>().enabled.collectAsState()
     val watchPartyExposure: WatchPartyExposure = koinInject()
     val watchPartyEnabled by watchPartyExposure.enabled.collectAsState()
     // Fork: the admin console shows for administrator accounts.
@@ -1886,7 +1888,7 @@ fun TvMainShell(
                 onRequests = openRequests,
                 showWatchParty = watchPartyEnabled,
                 onWatchParty = closeMenuAnd(onOpenWatchParty),
-                onLiveTv = if (org.siloserver.silo.tv.BuildConfig.LIVE_TV_ENABLED && !isHandoffSession &&
+                onLiveTv = if (liveTvEnabled && !isHandoffSession &&
                     openAccount?.needsSignIn == false) closeMenuAnd(onOpenLiveTv) else null,
                 showAdmin = adminVisible,
                 onAdmin = closeMenuAnd(onOpenAdmin),

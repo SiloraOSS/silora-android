@@ -231,14 +231,11 @@ android {
     }
     buildTypes {
         debug {
-            buildConfigField("boolean", "LIVE_TV_ENABLED", "true")
             // en-XA (accented, longer) and ar-XB (mirrored) for layout checks.
             isPseudoLocalesEnabled = true
             buildConfigField("String", "RELEASE_CHANNEL", "\"dev\"")
         }
         release {
-            val liveTvPilot = providers.gradleProperty("siloraLiveTvPilot").orNull == "true"
-            buildConfigField("boolean", "LIVE_TV_ENABLED", liveTvPilot.toString())
             buildConfigField("String", "RELEASE_CHANNEL", "\"${siloReleaseChannel.get()}\"")
             // Launch-prep: full R8 + resource shrinking, sharing the root
             // proguard-rules.pro with :androidApp (same reflection/JNI-heavy

@@ -1,0 +1,45 @@
+package org.siloserver.silo.tv.ui.screens.settings
+
+import android.app.Application
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.siloserver.silo.common.watchparty.WatchPartyExperiment
+import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class LiveTvExperimentTest {
+    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun liveTvOptInPersistsIndependentlyOfWatchParty() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences(WatchPartyExperiment.PREFS_NAME, Context.MODE_PRIVATE)
+        val watchParty = WatchPartyExperiment(prefs, defaultEnabled = false, onDisabled = {})
+        watchParty.setEnabled(true)
+        val liveTv = LiveTvExperiment(prefs)
+        assertFalse(liveTv.enabled.value)
+
+        ui.setContent { TvExperimentalSettingsGroup(watchParty, liveTv) }
+        val toggle = ui.onNodeWithText("Live TV")
+        toggle.performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitForIdle()
+        assertTrue(liveTv.enabled.value)
+        assertTrue(LiveTvExperiment(prefs).enabled.value)
+        toggle.performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitForIdle()
+        assertFalse(LiveTvExperiment(prefs).enabled.value)
+        assertTrue(WatchPartyExperiment(prefs, defaultEnabled = false, onDisabled = {}).enabled.value)
+    }
+}
