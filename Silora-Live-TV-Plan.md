@@ -10,7 +10,7 @@ Project brief for Matt and Kyle. The product decisions below are agreed. The fir
 - **Android TV comes first.** Revisit phone support after the TV experience is dependable.
 - **Save one IPTV login per Silo account on each TV.** Silora encrypts the provider credentials on the TV. All profiles under the same Silo account reuse that login. Signing out of the Silo account or removing its Silo server clears the saved Live TV data for the affected accounts on that TV.
 - **Each Silo profile has its own Live TV favorites and channel history.** Switching profiles switches both lists. Changing the provider password keeps both lists for the same lineup.
-- **The first nonempty guide in a Live TV visit tunes its first focused channel.** A preview plays in the upper right while the member browses. The tuned channel stays the same across groups and Favorites until the member tunes another channel. With the banner hidden, Back from full-screen playback returns the same stream to the preview. Leaving Live TV releases the connection. The preview defaults on. Milestone 7 adds the option to disable it.
+- **With preview on, the first nonempty guide tunes its first focused channel.** A preview plays in the upper right while the member browses. The tuned channel stays the same across groups and Favorites until the member tunes another channel. With the banner hidden, Back from full-screen playback returns the same stream to the preview. Leaving Live TV releases the connection. Preview defaults on. With it off, browsing opens no stream. One press of OK on a live listing opens full screen and returning to the guide releases playback.
 - **Channel logos come from the provider lineup.** Show the Xtream `stream_icon` beside the channel name in both groups and Favorites. Keep the name readable when artwork is unavailable.
 
 ## Starting point
@@ -91,7 +91,7 @@ On a supported live broadcast, rewind opens the current program’s archive 15 s
 
 ### 7. Guide and player experience
 
-**December 13 roadmap.** The TV pilot includes 7A and the first implementation of 7B. Milestone 7C covers the next set of guide appearance options.
+**December 13 roadmap.** The TV pilot includes 7A and 7B. Milestone 7C adds guide appearance settings.
 
 #### 7A. Guide enhancements
 
@@ -165,17 +165,21 @@ After a release update and relaunch, the recent row showed NBC East, FOX East, C
 
 #### 7C. Guide appearance settings
 
-Put these options under **Settings → Live TV → Program Guide**.
+Enable Live TV in Experimental to see **Settings → Live TV → Program Guide**. These choices apply to all profiles on this TV and persist when Live TV is turned off.
 
 | Setting | Default | Behavior |
 | --- | --- | --- |
-| Show channel preview | On | Let viewers disable the corner preview. |
-| Show channel logos | On | Show provider logos beside channel names when available. |
+| Show channel preview | On | When off, open live channels directly in full screen. Browsing the guide uses no player connection. |
+| Show channel logos | On | Show provider logos in the channel column and program details. Turning logos off gives the name more room. Full-screen artwork stays visible. |
 | Show catch-up indicators | On | Show the channel clocks and program replay arrows. Hiding the icons keeps replay available. |
-| Two-line channel names | Off | Increase the height of every guide row so names can wrap to two lines and program cells stay aligned. |
+| Two-line channel names | Off | Widen the channel column slightly and increase row height so names can wrap to two lines and program cells stay aligned. |
 | Scroll long channel names | Off | After a short delay, scroll only the focused channel’s name if it still does not fit. Stop when focus leaves the row. |
 
-Keep the two name settings independent. With both enabled, wrap first and scroll only if the name still overflows. Review genre colors separately during the appearance pass.
+The name settings work independently. With both on, the first line stays still and only an overflowing second line scrolls. Opening a dialog or the category sidebar stops the motion.
+
+**Genre colors.** The current guide index reads titles and descriptions without storing program categories. Review provider category coverage and contrast across TV styles before assigning colors.
+
+**December 13 SHIELD check.** The bedroom SHIELD kept the settings after a restart and a signed release update. With preview off, browsing opened no stream. ABC East played live and on catch-up with indicators hidden, and returning to the guide released playback each time. With preview on, ABC East kept playing across group changes. All five Anchorage stations showed their full names in two-line mode. Screen recordings confirmed that scrolling followed focus at both row heights.
 
 ### 8. Live TV search
 

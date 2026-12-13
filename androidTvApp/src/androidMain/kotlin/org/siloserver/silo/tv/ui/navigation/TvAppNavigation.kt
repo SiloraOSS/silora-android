@@ -2044,7 +2044,8 @@ fun TvAppNavigation(
         }
 
         composable(TvRoute.LiveTv.route) {
-            val enabled by koinInject<LiveTvExperiment>().enabled.collectAsState()
+            val liveTv = koinInject<LiveTvExperiment>()
+            val enabled by liveTv.enabled.collectAsState()
             if (!enabled) {
                 LaunchedEffect(Unit) { navController.popBackStack() }
                 return@composable
@@ -2070,7 +2071,10 @@ fun TvAppNavigation(
                     }
                     if (signedIn == false) navController.popBackStack()
                 }
-                store?.let { TvLiveScreen(it) }
+                store?.let {
+                    val guide by liveTv.guide.collectAsState()
+                    TvLiveScreen(it, guide)
+                }
             }
         }
 

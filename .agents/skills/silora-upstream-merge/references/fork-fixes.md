@@ -93,7 +93,17 @@ Keep the device-local **Settings → Experimental → Live TV** toggle off by
 default in every build. `LiveTvExperiment` controls both the profile menu and
 the Live TV route independently of Watch Party. Disabling Live TV preserves
 provider credentials and favorites. `LiveTvExperimentTest` exercises the
-settings row and persistence. Use the normal signed TV build. Preserve the
+settings row and persistence. Keep the Live TV category in `TvSettingsScreen`
+behind that toggle, including the category fallback. Run `TvSettingsCategoryTest`.
+Check the five device-local `LiveGuideOptions` defaults and persistence after
+relaunch. With preview off, browsing groups must not start a player. OK on
+a current listing opens full screen, and Back from playback releases the
+stream. In `LiveGuide`, hiding logos should reclaim the name column space.
+Hiding clocks and arrows must leave replay eligibility intact. Check every
+combination of two-line names and scrolling. Keep the focus outline and
+program cells aligned at both row heights. Record a focused long name,
+then change rows and open the sidebar to verify scrolling stops.
+Use the normal signed TV build. Preserve the
 signed-in account/profile guard in `TvAppNavigation`. The `livetv` TV screen
 owns the provider session. Xtream calls go directly to the provider, and
 Media3 receives a credential-free URI. Check `XtreamProviderTest` for request
@@ -129,8 +139,8 @@ and Back restore the same cell and OK selects Favorites, All Channels,
 or a single group. Keep All Channels in provider
 order, including channels without EPG IDs. Reuse the streamed guide lineup
 and its account-scoped cache. Check `LiveTvCacheReturnTest`, `GuidePositionTest`
-and `LiveTvStoreTest`. Auto-tune the opening guide row once per Live TV
-visit. `LiveChannelPlayer` keeps one player and video surface while the guide
+and `LiveTvStoreTest`. With preview on, auto-tune the first guide row once
+per Live TV visit. `LiveChannelPlayer` keeps one player and video surface while the guide
 switches between preview and full screen. For Milestone 4, verify a fresh
 OK tap tunes another channel in the preview and a second tap expands it.
 A release from the category sidebar must never tune the new first row.

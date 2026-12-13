@@ -1,5 +1,14 @@
 <resources>
     <string name="live_tv">Live TV</string>
+    <string name="live_tv_guide_settings">Program Guide</string>
+    <string name="live_tv_guide_blurb">Choose how the guide looks and plays channels on this TV.</string>
+    <string name="live_tv_show_preview">Show channel preview</string>
+    <string name="live_tv_preview_footer">When off, OK opens a live channel full screen. Returning to the guide stops playback.</string>
+    <string name="live_tv_show_logos">Show channel logos</string>
+    <string name="live_tv_show_catch_up">Show catch-up indicators</string>
+    <string name="live_tv_two_line_names">Two-line channel names</string>
+    <string name="live_tv_scroll_names">Scroll long channel names</string>
+    <string name="live_tv_scroll_names_footer">Only the highlighted name scrolls, and only if it doesn’t fit.</string>
     <string name="live_tv_experimental_footer">Show Live TV in the profile menu on this TV. Connect an IPTV subscription to browse the guide and watch channels.</string>
     <string name="live_tv_setup">Connect your Xtream Codes subscription for this Silo account on this TV. Each profile has its own favorites.</string>
     <string name="live_tv_address">Provider address (http or https)</string>
@@ -47,10 +56,12 @@
     <string name="live_tv_guide_watch">Watch channel live</string>
     <string name="live_tv_guide_close">Back to guide</string>
     <string name="live_tv_guide_controls">OK to preview or expand · Hold OK for options · Left for groups · Hold Left for history · Hold Back for full screen</string>
+    <string name="live_tv_guide_controls_no_preview">OK to watch · Hold OK for options · Left for groups · Hold Left for history</string>
     <string name="live_tv_preview_unavailable">%1$s · Unavailable</string>
     <string name="live_tv_preview_tuning">%1$s · Tuning…</string>
     <string name="live_tv_preview_channel">Live · %1$s</string>
-    <string name="live_tv_history_controls">Free scroll · OK to play ↶ programs · Hold OK for options · Back to Now · Hold Back for full screen</string>
+    <string name="live_tv_history_controls">Free scroll · OK for catch-up · Hold OK for options · Back to Now · Hold Back for full screen</string>
+    <string name="live_tv_history_controls_no_preview">Free scroll · OK for catch-up · Hold OK for options · Back to Now</string>
     <string name="live_tv_replay_channel">Catch-up · %1$s</string>
     <string name="live_tv_not_recorded">Replay unavailable · %1$s</string>
     <string name="live_tv_no_replay">This program is unavailable for catch-up.</string>

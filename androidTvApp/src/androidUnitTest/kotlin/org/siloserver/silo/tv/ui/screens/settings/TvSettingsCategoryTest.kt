@@ -12,6 +12,7 @@ class TvSettingsCategoryTest {
                 TvSettingsCategory.Playback,
                 TvSettingsCategory.Subtitles,
                 TvSettingsCategory.RemoteShortcuts,
+                TvSettingsCategory.LiveTv,
                 TvSettingsCategory.Updates,
                 TvSettingsCategory.Diagnostics,
                 TvSettingsCategory.Server,

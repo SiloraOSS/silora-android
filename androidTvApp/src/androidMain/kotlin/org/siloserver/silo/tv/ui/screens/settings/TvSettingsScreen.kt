@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.SettingsRemote
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -217,6 +218,7 @@ fun TvSettingsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val diagnosticsState by diagnosticsViewModel.state.collectAsState()
+    val liveTvEnabled by koinInject<LiveTvExperiment>().enabled.collectAsState()
     val metadataAiStore: org.siloserver.silo.model.feature.MetadataAiFeatureStore =
         org.koin.compose.koinInject()
     val metadataAiStatus by metadataAiStore.status.collectAsState()
@@ -290,10 +292,11 @@ fun TvSettingsScreen(
     // tvOS parity: eligibility can flip while Settings is open (profile switch,
     // server capability refresh). Falling back keeps the pane and the rail in
     // agreement instead of stranding focus in a category that just vanished.
-    LaunchedEffect(diagnosticsState.profileEligible) {
+    LaunchedEffect(diagnosticsState.profileEligible, liveTvEnabled) {
         val fallback = tvSettingsCategoryForEligibility(
             selectedCategory,
             diagnosticsState.profileEligible,
+            liveTvEnabled,
         )
         if (fallback == selectedCategory) return@LaunchedEffect
         selectCategory(fallback)
@@ -348,6 +351,7 @@ fun TvSettingsScreen(
 
     SettingsSplitLayout(
         state = state,
+        liveTvEnabled = liveTvEnabled,
         diagnosticsState = diagnosticsState,
         diagnosticsViewModel = diagnosticsViewModel,
         homeSectionsViewModel = homeSectionsViewModel,
@@ -470,6 +474,12 @@ internal enum class TvSettingsCategory(
         blurb = CommonR.string.silora_remote_shortcuts_blurb,
         icon = Icons.Outlined.SettingsRemote,
     ),
+    LiveTv(
+        title = R.string.live_tv,
+        railDescription = R.string.live_tv_guide_settings,
+        blurb = R.string.live_tv_guide_blurb,
+        icon = Icons.Outlined.Tv,
+    ),
     Updates(
         title = R.string.updates_title,
         railDescription = R.string.updates_rail,
@@ -491,13 +501,18 @@ internal enum class TvSettingsCategory(
 }
 
 /**
- * tvOS `visibleCategories`: Diagnostics is hidden outright for a profile that
- * may not manage diagnostics (a kids profile, or a server that hides it).
+ * Diagnostics follows profile eligibility. Live TV follows the device's experimental toggle.
  */
-internal fun tvSettingsVisibleCategories(diagnosticsEligible: Boolean): List<TvSettingsCategory> =
-    TvSettingsCategory.entries.filter {
-        it != TvSettingsCategory.Diagnostics || diagnosticsEligible
+internal fun tvSettingsVisibleCategories(
+    diagnosticsEligible: Boolean,
+    liveTvEnabled: Boolean = false,
+): List<TvSettingsCategory> = TvSettingsCategory.entries.filter {
+    when (it) {
+        TvSettingsCategory.Diagnostics -> diagnosticsEligible
+        TvSettingsCategory.LiveTv -> liveTvEnabled
+        else -> true
     }
+}
 
 /**
  * tvOS `.onChange(of: shouldShowSettings)`: if the category being shown stops
@@ -507,8 +522,9 @@ internal fun tvSettingsVisibleCategories(diagnosticsEligible: Boolean): List<TvS
 internal fun tvSettingsCategoryForEligibility(
     current: TvSettingsCategory,
     diagnosticsEligible: Boolean,
+    liveTvEnabled: Boolean = false,
 ): TvSettingsCategory =
-    if (current in tvSettingsVisibleCategories(diagnosticsEligible)) {
+    if (current in tvSettingsVisibleCategories(diagnosticsEligible, liveTvEnabled)) {
         current
     } else {
         TvSettingsCategory.General
@@ -530,6 +546,7 @@ private val DiagnosticsBringIntoViewSpec = object : BringIntoViewSpec {}
 @Composable
 private fun SettingsSplitLayout(
     state: TvSettingsViewModel.UiState,
+    liveTvEnabled: Boolean,
     diagnosticsState: org.siloserver.silo.common.diagnostics.DiagnosticsUiState,
     diagnosticsViewModel: TvDiagnosticsViewModel,
     homeSectionsViewModel: HomeViewModel,
@@ -621,7 +638,7 @@ private fun SettingsSplitLayout(
     ) {
         SettingsRail(
             state = state,
-            visibleCategories = tvSettingsVisibleCategories(diagnosticsState.profileEligible),
+            visibleCategories = tvSettingsVisibleCategories(diagnosticsState.profileEligible, liveTvEnabled),
             selectedCategory = selectedCategory,
             categoryFocusRequesters = categoryFocusRequesters,
             detailFocusRequester = detailFocusRequester,
@@ -1100,6 +1117,9 @@ private fun SettingsDetailPane(
                 modifier = listModifier,
             )
             TvSettingsCategory.RemoteShortcuts -> TvRemoteShortcutsSettingsPane(
+                listState, detailFocusRequester, modifier = listModifier,
+            )
+            TvSettingsCategory.LiveTv -> LiveTvSettingsPane(
                 listState, detailFocusRequester, modifier = listModifier,
             )
             TvSettingsCategory.Updates -> TvUpdatesSettingsPane(
@@ -3022,6 +3042,50 @@ internal fun TvSettingsConfirmDialog(
             ),
         ),
     )
+}
+
+@Composable
+private fun LiveTvSettingsPane(
+    listState: LazyListState,
+    firstFocusRequester: FocusRequester,
+    modifier: Modifier,
+) {
+    val liveTv = koinInject<LiveTvExperiment>()
+    val guide by liveTv.guide.collectAsState()
+    LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = Spacing.xxxl)) {
+        item {
+            SettingsGroup(title = stringResource(R.string.live_tv_guide_settings)) {
+                SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_show_preview),
+                    checked = guide.showPreview,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(showPreview = it)) },
+                    focusRequester = firstFocusRequester,
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_preview_footer))
+                SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_show_logos),
+                    checked = guide.showLogos,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(showLogos = it)) },
+                )
+                SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_show_catch_up),
+                    checked = guide.showCatchUp,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(showCatchUp = it)) },
+                )
+                SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_two_line_names),
+                    checked = guide.twoLineNames,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(twoLineNames = it)) },
+                )
+                SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_scroll_names),
+                    checked = guide.scrollNames,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(scrollNames = it)) },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_scroll_names_footer))
+            }
+        }
+    }
 }
 
 /** The Experimental group: features that are not finished yet. */

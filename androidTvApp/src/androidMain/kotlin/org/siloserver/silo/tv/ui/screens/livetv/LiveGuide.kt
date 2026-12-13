@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,7 +65,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
@@ -78,6 +81,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.tv.ui.components.TvDialogDefaults
@@ -116,6 +120,7 @@ internal class GuidePress {
 @Composable
 internal fun LiveGuide(
     header: Modifier,
+    options: LiveGuideOptions,
     channels: List<LiveChannel>,
     logos: Map<Long, ChannelLogo>,
     archiveDays: Map<Long, Int>,
@@ -228,9 +233,9 @@ internal fun LiveGuide(
     }
     Text(program?.description.orEmpty(), modifier = header.fillMaxWidth().height(36.dp),
         style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    val rail = 174.dp
+    val rail = if (options.twoLineNames) 196.dp else 174.dp
     val window = animatedGuideWindow(position.window)
-    val height = 43.dp
+    val height = if (options.twoLineNames) 56.dp else 43.dp
     Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val visible = ((maxHeight - 32.dp) / height).toInt().coerceAtLeast(1)
@@ -316,13 +321,18 @@ internal fun LiveGuide(
                             val days = archiveDays[item.id] ?: 0
                             Row(Modifier.offset(y = height * (row - first)).fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
                                 Row(Modifier.width(rail), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(36.dp, 28.dp), contentAlignment = Alignment.Center) {
+                                    if (options.showLogos) Box(Modifier.size(36.dp, 28.dp), contentAlignment = Alignment.Center) {
                                         val logo = item.logo ?: logos[item.id]
                                         if (logo != null) LiveChannelLogo(logo, Modifier.fillMaxSize())
                                     }
-                                    Text(item.name, Modifier.weight(1f).padding(horizontal = 6.dp), maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-                                    if (days > 0) {
+                                    GuideChannelName(
+                                        name = item.name,
+                                        twoLines = options.twoLineNames,
+                                        scroll = options.scrollNames && gridFocused && row == index &&
+                                            !categoriesOpen && !menuOpen && details == null,
+                                        modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                                    )
+                                    if (options.showCatchUp && days > 0) {
                                         Icon(
                                             Icons.Filled.Schedule,
                                             contentDescription = stringResource(R.string.live_tv_channel_catch_up),
@@ -331,7 +341,7 @@ internal fun LiveGuide(
                                         )
                                     }
                                 }
-                                GuideTrack(combinedPrograms(xmlRows[item.id], data), window, now, days,
+                                GuideTrack(combinedPrograms(xmlRows[item.id], data), window, now, days, options.showCatchUp,
                                     when {
                                         data == null -> loading
                                         data.failed -> unavailable
@@ -348,7 +358,9 @@ internal fun LiveGuide(
         }
         val hint = when {
             categoriesOpen -> R.string.live_tv_category_controls
+            position.freeScroll && !options.showPreview -> R.string.live_tv_history_controls_no_preview
             position.freeScroll -> R.string.live_tv_history_controls
+            !options.showPreview -> R.string.live_tv_guide_controls_no_preview
             else -> R.string.live_tv_guide_controls
         }
         Text(stringResource(hint), style = MaterialTheme.typography.labelSmall, maxLines = 1)
@@ -394,7 +406,7 @@ internal fun LiveGuide(
     details?.let { listing ->
         GuideProgramDetails(
             channel = channel,
-            logo = channel.logo ?: logos[channel.id],
+            logo = if (options.showLogos) channel.logo ?: logos[channel.id] else null,
             listing = listing,
             airtime = "${date(listing.start)}   ·   ${time(listing.start)} – ${time(listing.end)}",
             past = listing.end <= now,
@@ -532,7 +544,46 @@ private fun GuideFocus(programs: List<GuideProgram>, position: GuidePosition, ro
 }
 
 @Composable
-private fun GuideTrack(programs: List<GuideProgram>, window: Long, now: Long, days: Int, fallback: String, untitled: String) {
+private fun GuideChannelName(name: String, twoLines: Boolean, scroll: Boolean, modifier: Modifier) {
+    val style = MaterialTheme.typography.labelLarge
+    if (!scroll) {
+        Text(name, modifier, maxLines = if (twoLines) 2 else 1, overflow = TextOverflow.Ellipsis, style = style)
+        return
+    }
+
+    // basicMarquee measures its child with unlimited width. Wrap first so the
+    // first line stays put and short names keep their normal layout.
+    val marquee = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 28.dp)
+    if (!twoLines) {
+        Text(name, modifier.then(marquee), maxLines = 1, style = style)
+        return
+    }
+    BoxWithConstraints(modifier) {
+        val layout = rememberTextMeasurer().measure(
+            name, style, maxLines = 2, constraints = Constraints(maxWidth = constraints.maxWidth),
+        )
+        if (layout.hasVisualOverflow && layout.lineCount == 2) {
+            val split = layout.getLineStart(1)
+            Column {
+                Text(name.substring(0, split).trimEnd(), maxLines = 1, style = style)
+                Text(name.substring(split), marquee, maxLines = 1, style = style)
+            }
+        } else {
+            Text(name, maxLines = 2, style = style)
+        }
+    }
+}
+
+@Composable
+private fun GuideTrack(
+    programs: List<GuideProgram>,
+    window: Long,
+    now: Long,
+    days: Int,
+    showCatchUp: Boolean,
+    fallback: String,
+    untitled: String,
+) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 3.dp).clip(RoundedCornerShape(5.dp))) {
         val width = maxWidth
         fun x(instant: Long): Dp = width * ((instant - window).toFloat() / GUIDE_SPAN)
@@ -546,7 +597,7 @@ private fun GuideTrack(programs: List<GuideProgram>, window: Long, now: Long, da
             val start = maxOf(cursor, p.start)
             cursor = minOf(end, p.end)
             val title = p.title.ifBlank { untitled }
-            val replayable = p.end <= now && p.canReplay(days, now)
+            val replayable = showCatchUp && p.end <= now && p.canReplay(days, now)
             GuideCell(x(start), x(cursor), nowX, if (replayable) "↶  $title" else title, false)
         }
         if (cursor < end) GuideCell(x(cursor), width, nowX, fallback, true)

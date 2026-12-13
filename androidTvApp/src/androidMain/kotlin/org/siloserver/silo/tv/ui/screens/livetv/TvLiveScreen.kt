@@ -63,6 +63,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 
@@ -91,6 +92,7 @@ private class ConnectedProvider(
 @Composable
 internal fun TvLiveScreen(
     store: LiveTvStore,
+    guide: LiveGuideOptions = LiveGuideOptions(),
     openProvider: (ProviderLogin) -> XtreamProvider = ProviderLogin::provider,
 ) {
     var saved by remember { mutableStateOf<ProviderLogin?>(null) }
@@ -120,7 +122,7 @@ internal fun TvLiveScreen(
     BackHandler(enabled = editing && saved != null) { editing = false }
     val current = connected
     if (!editing && current != null) {
-        LiveBrowser(store, current, onEdit = { editing = true })
+        LiveBrowser(store, current, guide, onEdit = { editing = true })
         return
     }
     LiveColumn(stringResource(R.string.live_tv)) {
@@ -151,7 +153,12 @@ private data class LiveTune(val lineup: List<LiveChannel>, val index: Int) {
 }
 
 @Composable
-private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdit: () -> Unit) {
+private fun LiveBrowser(
+    store: LiveTvStore,
+    connection: ConnectedProvider,
+    guide: LiveGuideOptions,
+    onEdit: () -> Unit,
+) {
     var category by remember { mutableStateOf<Category?>(null) }
     var lastCategory by remember { mutableStateOf<Category>(Category.Favorites) }
     var categoriesOpen by remember { mutableStateOf(false) }
@@ -276,6 +283,10 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
             fullscreen -> {
                 if (cursor.value.freeScroll) cursor.value = cursor.value.pinned(clockSeconds())
                 fullscreen = false
+                if (!guide.showPreview) {
+                    tuned = null
+                    replay = null
+                }
             }
             categoriesOpen -> categoriesOpen = false
             cursor.value.freeScroll -> cursor.value = cursor.value.pinned(clockSeconds())
@@ -298,7 +309,7 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
         }
         return
     }
-    if (tuned == null && !lineup.isNullOrEmpty()) {
+    if (guide.showPreview && tuned == null && !lineup.isNullOrEmpty()) {
         LaunchedEffect(lineup.first().id) { tuned = LiveTune(lineup, 0) }
     }
     val categories = remember(groups) {
@@ -372,6 +383,7 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
                 else -> key(selected) {
                     LiveGuide(
                         header = header,
+                        options = guide,
                         categoriesOpen = categoriesOpen,
                         openCategories = { categoriesOpen = true },
                         channels = lineup,
@@ -385,7 +397,7 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
                             val inPreview = tunedChannel?.id == channel.id && replay?.program == program
                             tuned = LiveTune(lineup, index)
                             if (!inPreview) replay = program?.let { ReplayRequest(it) }
-                            if (inPreview || expand) fullscreen = true
+                            if (!guide.showPreview || inPreview || expand) fullscreen = true
                         },
                         toggle = { channel ->
                             if (!updating) {

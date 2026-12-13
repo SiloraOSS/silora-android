@@ -102,10 +102,10 @@ Tuning in full screen shows the channel logo and name, current and upcoming list
 
 On the .173 SHIELD, ABC East showed the Knicks–Heat game with *Inside the NBA* up next, 1280×720 resolution, and approximately 60 fps. Pause stopped video frames and Play resumed them. After switching to ABC West, Back restored the same ABC East guide cell and browsing time while ABC West continued in the preview. CA-FR AFRICA had no listing. The banner showed “No program information,” 896×504 and approximately 25 fps, and omitted the airtime bar.
 
+Milestone 7C adds **Settings → Live TV → Program Guide → Show channel preview**. Preview defaults on. When it is off, selecting a live channel opens full screen directly. Returning to the guide releases the player.
+
 # Deferred
 
 - With multiple IPTV providers, add a selectable playlist name above each provider’s groups to expand or collapse its list.
-
-- Add the production setting for disabling the preview. Its default is on.
 
 - Revisit genre colors in a later design pass. That pass can check the provider’s genre data and choose how to display it.
