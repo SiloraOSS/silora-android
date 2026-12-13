@@ -2042,7 +2042,7 @@ fun TvAppNavigation(
             )
         }
 
-        if (org.siloserver.silo.tv.BuildConfig.DEBUG) {
+        if (org.siloserver.silo.tv.BuildConfig.LIVE_TV_ENABLED) {
             composable(TvRoute.LiveTv.route) {
                 val account by serverRegistry.activeAccount.collectAsState()
                 val transitions: org.siloserver.silo.network.IdentityTransitionBarrier = koinInject()

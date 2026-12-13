@@ -1886,7 +1886,7 @@ fun TvMainShell(
                 onRequests = openRequests,
                 showWatchParty = watchPartyEnabled,
                 onWatchParty = closeMenuAnd(onOpenWatchParty),
-                onLiveTv = if (org.siloserver.silo.tv.BuildConfig.DEBUG && !isHandoffSession &&
+                onLiveTv = if (org.siloserver.silo.tv.BuildConfig.LIVE_TV_ENABLED && !isHandoffSession &&
                     openAccount?.needsSignIn == false) closeMenuAnd(onOpenLiveTv) else null,
                 showAdmin = adminVisible,
                 onAdmin = closeMenuAnd(onOpenAdmin),

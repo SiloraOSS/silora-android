@@ -77,7 +77,10 @@ controller tests and signed-device checks in the
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
-Preserve the debug-only Live TV profile-menu entry in `TvMainShell` and the
+Gate the Live TV profile menu and route with `BuildConfig.LIVE_TV_ENABLED`.
+Debug builds enable it. To compile a signed TV pilot locally, run
+`ORG_GRADLE_PROJECT_siloraLiveTvPilot=true ./build.sh --release tv`.
+Ordinary release builds default to disabled. Preserve the
 signed-in account/profile guard in `TvAppNavigation`. The `livetv` TV screen
 owns the provider session. Xtream calls go directly to the provider, and
 Media3 receives a credential-free URI. Check `XtreamProviderTest` for request
