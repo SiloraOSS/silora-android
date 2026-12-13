@@ -115,6 +115,20 @@ class LiveTvStoreTest {
         assertEquals(emptyMap(), second.cachedLogos(login))
     }
 
+    @Test fun historyKeepsTwentyUniqueChannelsPerProfileAndLineup() = runBlocking {
+        val first = store("a", "1", "first")
+        for (id in 1L..22L) first.recordChannel(login, LiveChannel(id, "Channel $id"))
+        first.recordChannel(login, channel.copy(logo = ChannelLogo("https://images.example/private", false)))
+        val reopened = store("a", "1", "first")
+        val saved = reopened.recentChannels(ProviderLogin(login.address, login.username, "changed"))
+        assertEquals(channel, saved.first())
+        assertEquals(listOf(20L) + (22L downTo 3L).filterNot { it == 20L }, saved.map { it.id })
+        assertEquals(emptyList(), store("a", "1", "second").recentChannels(login))
+        assertEquals(emptyList(), store("a", "2", "first").recentChannels(login))
+        assertEquals(emptyList(), reopened.recentChannels(ProviderLogin(login.address, "other", "test")))
+        assertEquals(emptyMap(), reopened.favorites(login))
+    }
+
     @Test fun signingOutRemovesAllProfileDataAndRejectsLateWrites() = runBlocking {
         val registry = AndroidServerRegistry(prefs, transitions)
         val tokens = EncryptedTokenManagerImpl(prefs, registry, transitions)
@@ -123,6 +137,7 @@ class LiveTvStoreTest {
         val account = requireNotNull(registry.activeAccountId.value)
         val first = store(server, account, "first")
         first.save(login)
+        first.recordChannel(login, channel)
         first.toggle(login, channel)
         store(server, account, "second").toggle(login, channel)
         val group = LiveGroup("20", "Local")
@@ -137,6 +152,8 @@ class LiveTvStoreTest {
         assertFailsWith<CancellationException> { first.cacheGroups(login, listOf(group)) }
         assertFailsWith<CancellationException> { first.save(login) }
         assertFailsWith<CancellationException> { first.toggle(login, channel) }
+        assertFailsWith<CancellationException> { first.recordChannel(login, channel) }
+        assertEquals(emptyList(), store(server, account, "first").recentChannels(login))
         assertNull(store(server, account, "first").login())
         for (profile in listOf("first", "second")) {
             assertEquals(emptyMap(), store(server, account, profile).favorites(login))

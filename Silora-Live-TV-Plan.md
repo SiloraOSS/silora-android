@@ -9,7 +9,7 @@ Project brief for Matt and Kyle. The product decisions below are agreed. The fir
 - **Live TV is opt-in on each TV.** Settings → Experimental → Live TV defaults off. Turning it on adds Live TV to the signed-in profile menu. Turning it off keeps the provider login and each profile’s favorites for the next visit.
 - **Android TV comes first.** Revisit phone support after the TV experience is dependable.
 - **Save one IPTV login per Silo account on each TV.** Silora encrypts the provider credentials on the TV. All profiles under the same Silo account reuse that login. Signing out of the Silo account or removing its Silo server clears the saved Live TV data for the affected accounts on that TV.
-- **Each Silo profile has its own Live TV favorites.** Switching profiles switches the Favorites list. Changing the provider password keeps favorites for the same lineup.
+- **Each Silo profile has its own Live TV favorites and channel history.** Switching profiles switches both lists. Changing the provider password keeps both lists for the same lineup.
 - **The first nonempty guide in a Live TV visit tunes its first focused channel.** A preview plays in the upper right while the member browses. The tuned channel stays the same across groups and Favorites until the member tunes another channel. With the banner hidden, Back from full-screen playback returns the same stream to the preview. Leaving Live TV releases the connection. The preview defaults on. Milestone 7 adds the option to disable it.
 - **Channel logos come from the provider lineup.** Show the Xtream `stream_icon` beside the channel name in both groups and Favorites. Keep the name readable when artwork is unavailable.
 
@@ -69,7 +69,7 @@ Show a subtle indication when free scroll is active. Browsing history leaves the
 
 ### 6. Full-screen playback controls
 
-**Full-screen remote behavior, December 13.** The same controls apply to live TV and catch-up.
+**Original full-screen controls, December 13.** Milestone 7B extends these controls with new panels and a hold gesture for Right.
 
 | Remote action | Result |
 | --- | --- |
@@ -91,7 +91,7 @@ On a supported live broadcast, rewind opens the current program’s archive 15 s
 
 ### 7. Guide and player experience
 
-**December 13 roadmap.** The TV pilot build includes 7A. Work from 7B through Milestone 9 remains planned. Milestone 6 records the current full-screen controls.
+**December 13 roadmap.** The TV pilot includes 7A and the first implementation of 7B. Milestone 7C covers the next set of guide appearance options.
 
 #### 7A. Guide enhancements
 
@@ -107,13 +107,15 @@ The sidebar recording showed the grid sliding out and back with the preview fixe
 
 #### 7B. Now Playing, catch-up seeking and channel history
 
-Keep the standard playback controls at the center of the on-screen display (OSD). Put program details above them and recent channels below. During catch-up, let viewers move focus to the progress bar and seek within the show. In full-screen live TV, holding Right recalls the previous channel.
+Open the on-screen display (OSD) with the standard playback controls below the progress bar. Program details expand above the bar. Recent channels share the space used by the controls. During catch-up, let viewers move focus to the progress bar and seek within the show. In full-screen live TV, holding Right recalls the previous channel.
 
-**Planned remote layout**
+**Playback status.** Show tuning and availability messages in the upper left of full-screen video. During restart or seeking, buffering leaves the progress bar and controls in place. If the banner is hidden, buffering keeps it hidden. The guide preview keeps its own caption.
+
+**Full-screen remote layout**
 
 | Starting point | Remote action | Result |
 | --- | --- | --- |
-| OSD hidden | Tap any direction or OK | Show the standard controls. The opening press performs no other action. |
+| OSD hidden | Tap any direction or OK | Focus Pause while playing or Play while paused, including during catch-up. The opening press performs no other action. |
 | OSD hidden during live TV | Hold Right | Tune the previous channel live. Ignore repeats and the release of that press. |
 | Standard controls | Left, Right or OK | Move between enabled actions or activate the focused one. |
 | Standard controls | Up | Show program details for live TV. During a seekable replay, focus the progress bar first. |
@@ -129,9 +131,9 @@ Keep the standard playback controls at the center of the on-screen display (OSD)
 
 **Program details.** Expand the banner upward to show the full description and other available metadata for the program playing in the video, even if the guide highlights another listing. Allow more reading time before automatic dismissal. Down or Back collapses the details and restores focus where the viewer entered.
 
-**Catch-up seeking.** Keep the existing 15-second buttons for quick skips. On the focused progress bar, show a position marker and the target time. Left and Right move the marker. Hold either direction to accelerate and press OK to seek once. Down or Back cancels the pending seek and returns to the controls. Keep the marker inside the available recording, including when the broadcast is still in progress. Skip this focus stop when the replay cannot seek.
+**Catch-up seeking.** The quick-skip buttons still move 15 seconds. On the focused progress bar, Left and Right move a marker with the target time in 10-second steps. Holding either direction increases the step to 30 seconds and then one minute. OK seeks once. Down or Back cancels and returns to the controls. The marker stays inside the available recording, including when the broadcast is still in progress. Skip this focus stop when the replay cannot seek.
 
-**Recent channels.** Open a horizontal row of square channel tiles across the lower half of the OSD. Show logos and readable channel names. Order the tiles from newest on the left to oldest on the right. Moving focus keeps the current stream playing. Show only one secondary panel at a time.
+**Recent channels.** Down slides the elapsed time and playback controls up and fades them out. Square channel tiles slide up into the same space. Keep the logo, program information and progress bar fixed throughout. Up or Back reverses the transition and restores the previous control. Show logos and readable channel names, newest on the left. Browsing the row keeps the current stream playing. Down again opens player tools when available.
 
 **Previous channel.** Treat this like the Prev button on a cable remote. After watching ABC East and switching to FOX West, hold Right to return to ABC East. Hold it again to return to FOX West. Reserve this shortcut for live playback with the OSD hidden so holding Right can still browse tiles or seek through catch-up. A single hold switches at most once.
 
@@ -147,7 +149,17 @@ Keep the standard playback controls at the center of the on-screen display (OSD)
 - **Closed captions (CC).** Show whether captions are on. With one available caption track, OK toggles it on or off. With multiple tracks, offer **Off** and a choice of tracks.
 - **Audio.** When the stream offers multiple audio tracks, let viewers choose one. Mark the active track and show language or track names when available.
 
-**Proposed behavior.** Refresh available tracks when the stream changes. Dim unavailable actions and skip them during navigation. If no tool is available, keep focus on the current row. Keep the picker open while the viewer chooses. After a selection, return focus to the same tool and preserve the channel, playback position and play/pause state.
+**Track selection.** Refresh available tracks when the stream changes. Dim unavailable actions and skip them during navigation. If no tool is available, keep focus on the current row. Keep the picker open while the viewer chooses. After a selection, return focus to the same tool and preserve the channel, playback position and play/pause state.
+
+**December 13 SHIELD check.** A preview of ABC West stayed out of history. After full-screen viewing, two separate holds of Right switched from West to East and back. Choosing East from West’s replay tuned East live. On a paused replay, Back canceled a 10-second move. Two Right taps and OK moved from 00:00 to 00:20 without resuming playback. Up opened the description and Back restored the marker.
+
+ABC East offered two audio tracks. Switching tracks kept the player and video surface. On FOX East, Back from tools restored the second recent tile. CBS East had no available tools and kept focus in Recents. None of the sampled streams exposed a caption track. Simulated Media3 tracks verified caption toggling, multiple choices, Off and focus restoration. A captioned broadcast still needs a TV check.
+
+After a release update and relaunch, the recent row showed NBC East, FOX East, CBS East and ABC West in viewing order, newest first. The current channel, ABC East, stayed out of the row. Local tests covered the 20-channel limit, profile and provider isolation, password changes and sign-out.
+
+**December 13 dock check.** On the bedroom SHIELD the progress bar stayed fixed throughout the recorded swap. Up and Back restored the selected playback control. The paused picture and program information above the dock matched before and after opening Recents. Choosing NBC East from a paused ABC East replay tuned NBC East live.
+
+**December 13 catch-up focus check.** On the bedroom SHIELD, all four directions and OK reopened the controls on Pause during playback and on Play while paused. The paused replay stayed at 00:13 across all five checks. Hiding the controls with Live focused and reopening them restored Play. Returning from Recents restored the previous control. Selecting Live still returned to the broadcast.
 
 **Possible later additions.** Video track selection for streams with multiple options, a shortcut to Silora settings, Live TV search once Milestone 8 is available, and **Open in external player**. Before adding external playback, work out how to hand off the stream without exposing provider credentials or opening a second connection.
 

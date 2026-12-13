@@ -3,7 +3,18 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,15 +24,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,9 +64,12 @@ internal fun NowPlayingBanner(
     schedules: GuideSchedules,
     player: ExoPlayer?,
     estimatedFps: Float,
-    status: Int?,
+    available: Boolean,
     playing: Boolean,
-    controls: Boolean,
+    state: LiveBannerState,
+    detailScroll: ScrollState,
+    recent: List<LiveChannel>,
+    onRecall: (LiveChannel) -> Unit,
     archiveDays: Int,
     replay: GuideProgram?,
     rewindUnavailable: Boolean,
@@ -74,7 +91,10 @@ internal fun NowPlayingBanner(
     var positionMs by remember(player) { mutableLongStateOf(0L) }
     var durationMs by remember(player) { mutableLongStateOf(0L) }
     var seekable by remember(player) { mutableStateOf(false) }
-    var canPause by remember(player) { mutableStateOf(false) }
+    // The banner is recreated after it fades out. Focus is chosen before the first
+    // progress update, so start with the player's actual Play/Pause capability.
+    fun canPlayPause() = player?.isCommandAvailable(Player.COMMAND_PLAY_PAUSE) == true
+    var canPause by remember(player) { mutableStateOf(canPlayPause()) }
     var delayMs by remember(player) { mutableLongStateOf(0L) }
     LaunchedEffect(player, pausedAt, pauseDelay) {
         while (true) {
@@ -84,7 +104,7 @@ internal fun NowPlayingBanner(
             now = if (replay == null) (System.currentTimeMillis() - delayMs) / 1000
                 else (replay.start + positionMs / 1000).coerceIn(replay.start, replay.end)
             format = player?.videoFormat
-            canPause = player?.isCommandAvailable(Player.COMMAND_PLAY_PAUSE) == true
+            canPause = canPlayPause()
             seekable = player?.isCurrentMediaItemSeekable == true &&
                 player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
             delay(500)
@@ -107,8 +127,13 @@ internal fun NowPlayingBanner(
             else if (estimatedFps > 0f) add(stringResource(R.string.live_tv_estimated_fps, frameRate.format(estimatedFps)))
         }
     }
-    val primaryFocus = remember { FocusRequester() }
-    val available = status != R.string.live_tv_unavailable
+    val panel = state.panel
+    val expanded = panel == LiveBanner.Details
+    val focus = remember { LiveControl.entries.associateWith { FocusRequester() } }
+    fun control(id: LiveControl) = Modifier
+        .focusProperties { if (state.panel != LiveBanner.Controls) canFocus = false }
+        .focusRequester(focus.getValue(id))
+        .onFocusChanged { if (it.isFocused) state.control = id }
     val pauseAvailable = available && canPause
     val restartable = broadcast?.takeIf { replay == null && it.canReplay(archiveDays, now) }
     val replaySeek = available && replay != null && seekable
@@ -117,12 +142,16 @@ internal fun NowPlayingBanner(
     val canForward = if (replay != null) replaySeek && (durationMs <= 0 || positionMs < durationMs)
         else canRewind && delayMs > 0
     val canGoLive = replay != null || delayMs > 0
+    val canRestart = available && (restartable != null || replaySeek)
     val text = Color.White
     val secondary = Color.White.copy(alpha = .82f)
     val accent = MaterialTheme.colorScheme.primary
     Column(
-        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .84f), Color.Black.copy(alpha = .95f))))
-            .padding(start = 48.dp, end = 48.dp, top = 42.dp, bottom = 22.dp),
+        Modifier.fillMaxWidth().background(Brush.verticalGradient(
+            0f to Color.Transparent, .1f to Color.Black.copy(alpha = .70f),
+            .5f to Color.Black.copy(alpha = .84f), 1f to Color.Black.copy(alpha = .95f),
+        ))
+            .padding(start = 48.dp, end = 48.dp, top = 42.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -132,7 +161,7 @@ internal fun NowPlayingBanner(
                     color = secondary, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val title = current?.title?.ifBlank { stringResource(R.string.live_tv_guide_untitled) }
                     ?: stringResource(if (api == null) R.string.live_tv_loading else R.string.live_tv_no_information)
-                Text(title, color = text, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = text, style = MaterialTheme.typography.headlineMedium, maxLines = if (expanded) 2 else 1, overflow = TextOverflow.Ellipsis)
                 next?.let {
                     Text(stringResource(R.string.live_tv_up_next, time(it.start), it.title.ifBlank { stringResource(R.string.live_tv_guide_untitled) }),
                         color = secondary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -143,8 +172,23 @@ internal fun NowPlayingBanner(
                     color = text, style = MaterialTheme.typography.labelMedium)
             }
         }
+        AnimatedVisibility(visible = expanded) {
+            val description = current?.description?.takeIf { it.isNotBlank() }
+                ?: programs.firstOrNull { it.start == current?.start }?.description?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.live_tv_no_description)
+            Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(description, color = text, style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.heightIn(max = 165.dp).verticalScroll(detailScroll))
+                if (detailScroll.maxValue in 1 until Int.MAX_VALUE) {
+                    Text(stringResource(R.string.live_tv_read_more), color = secondary, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
         current?.let {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val pending = state.seekTarget
+            if (panel == LiveBanner.Seek && pending != null) {
+                SeekBar(pending, it.seekLimit(durationMs, clockSeconds()), accent)
+            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${time(it.start)} – ${time(it.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
                 val fraction = ((now - it.start).toFloat() / (it.end - it.start)).coerceIn(0f, 1f)
                 Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = .28f))) {
@@ -153,11 +197,7 @@ internal fun NowPlayingBanner(
                 Text(stringResource(R.string.live_tv_minutes_left, (it.end - now + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
             }
         }
-        if (status != null) {
-            val message = if (replay != null && !available) R.string.live_tv_no_replay else status
-            Text(stringResource(message), color = secondary, style = MaterialTheme.typography.labelMedium)
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        PlayerDock(state, recent, onRecall) {
             Box(Modifier.weight(1f)) {
                 current?.let {
                     val elapsed = DateUtils.formatElapsedTime((now - it.start).coerceAtLeast(0))
@@ -166,12 +206,12 @@ internal fun NowPlayingBanner(
                 }
             }
             val skipLabel = stringResource(R.string.live_tv_skip_duration)
-            BannerControl(Icons.Rounded.FastRewind, R.string.live_tv_rewind, canRewind, caption = skipLabel) {
+            BannerControl(Icons.Rounded.FastRewind, R.string.live_tv_rewind, canRewind, control(LiveControl.Rewind), skipLabel) {
                 if (restartable != null) {
                     onReplay(ReplayRequest(restartable, behindLiveMs = delayMs + LIVE_SKIP_MS))
                 } else if (player != null && replaySeek) {
                     val target = (player.currentPosition - LIVE_SKIP_MS).coerceAtLeast(0L)
-                    if (target == 0L) primaryFocus.requestFocus()
+                    if (target == 0L) focus.getValue(LiveControl.PlayPause).requestFocus()
                     player.seekTo(target)
                 }
             }
@@ -180,12 +220,12 @@ internal fun NowPlayingBanner(
                 if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 if (playing) R.string.live_tv_pause else R.string.live_tv_play,
                 pauseAvailable,
-                if (pauseAvailable) Modifier.focusRequester(primaryFocus) else Modifier,
+                control(LiveControl.PlayPause),
             ) {
                 if (player?.playWhenReady == true) player.pause() else player?.play()
             }
             Spacer(Modifier.width(10.dp))
-            BannerControl(Icons.Rounded.FastForward, R.string.live_tv_forward, canForward, caption = skipLabel) {
+            BannerControl(Icons.Rounded.FastForward, R.string.live_tv_forward, canForward, control(LiveControl.Forward), skipLabel) {
                 if (restartable != null) {
                     if (delayMs <= LIVE_SKIP_MS) onLive()
                     else onReplay(ReplayRequest(restartable, behindLiveMs = delayMs - LIVE_SKIP_MS))
@@ -197,7 +237,7 @@ internal fun NowPlayingBanner(
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 BannerControl(
                     Icons.Rounded.Replay, R.string.live_tv_restart,
-                    available && (restartable != null || replaySeek),
+                    canRestart, control(LiveControl.Restart),
                     caption = stringResource(R.string.live_tv_restart),
                 ) {
                     if (restartable != null) onReplay(ReplayRequest(restartable)) else player?.seekTo(0L)
@@ -205,12 +245,128 @@ internal fun NowPlayingBanner(
                 Spacer(Modifier.width(10.dp))
                 BannerControl(
                     Icons.Rounded.FiberManualRecord, R.string.live_tv_return_live, canGoLive,
-                    if (!pauseAvailable && canGoLive) Modifier.focusRequester(primaryFocus) else Modifier,
+                    control(LiveControl.Live),
                     caption = stringResource(R.string.live_tv_return_live), onClick = onLive,
                 )
             }
-            LaunchedEffect(controls, pauseAvailable) {
-                if (controls && (pauseAvailable || canGoLive)) primaryFocus.requestFocus()
+            val enabled = when (state.control) {
+                LiveControl.PlayPause -> pauseAvailable
+                LiveControl.Rewind -> canRewind
+                LiveControl.Forward -> canForward
+                LiveControl.Restart -> canRestart
+                LiveControl.Live -> canGoLive
+            }
+            LaunchedEffect(panel, enabled, pauseAvailable, canGoLive, available) {
+                if (panel == LiveBanner.Controls) {
+                    val target = when {
+                        enabled -> state.control
+                        pauseAvailable -> LiveControl.PlayPause
+                        !available && canGoLive -> LiveControl.Live
+                        else -> null
+                    }
+                    target?.let { focus.getValue(it).requestFocus() }
+                }
+            }
+        }
+    }
+}
+
+private val RecentTileSize = 84.dp
+private val DockPadding = 6.dp
+private const val DockSlideMillis = 240
+
+@Composable
+private fun PlayerDock(
+    state: LiveBannerState,
+    recent: List<LiveChannel>,
+    onRecall: (LiveChannel) -> Unit,
+    controls: @Composable RowScope.() -> Unit,
+) {
+    // Both rows travel the same distance inside the space below the timeline.
+    // When the banner itself fades out, don't bring the other row back in.
+    val panel = state.panel
+    val showing = panel != LiveBanner.Hidden && !panel.showingTools
+    val enter = fadeIn(tween(190, delayMillis = 50))
+    val exit = fadeOut(tween(170))
+    Box(Modifier.fillMaxWidth().height(RecentTileSize + DockPadding * 2).clipToBounds()) {
+        AnimatedVisibility(
+            visible = showing && panel != LiveBanner.Recent,
+            enter = enter + slideInVertically(tween(DockSlideMillis)) { -it },
+            exit = if (showing) exit + slideOutVertically(tween(DockSlideMillis)) { -it } else exit,
+        ) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, content = controls)
+        }
+        AnimatedVisibility(
+            visible = panel == LiveBanner.Recent,
+            enter = enter + slideInVertically(tween(DockSlideMillis)) { it },
+            exit = if (showing) exit + slideOutVertically(tween(DockSlideMillis)) { it } else exit,
+        ) {
+            RecentChannels(recent, state, onRecall)
+        }
+    }
+}
+
+@Composable
+private fun SeekBar(target: Long, limit: Long, accent: Color) {
+    val position = target.coerceAtMost(limit)
+    val fraction = position.toFloat() / limit.coerceAtLeast(1L)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(54.dp)) {
+        val x = (maxWidth - 16.dp) * fraction
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).fillMaxWidth()
+            .height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = .32f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
+        }
+        Box(Modifier.align(Alignment.BottomStart).offset(x = x).size(16.dp).background(Color.White, CircleShape))
+        Box(Modifier.offset(x = (x - 34.dp).coerceIn(0.dp, maxWidth - 84.dp)).width(84.dp)
+            .background(Color.White, RoundedCornerShape(8.dp)).padding(vertical = 4.dp),
+            contentAlignment = Alignment.Center) {
+            Text(DateUtils.formatElapsedTime(position / 1000), style = MaterialTheme.typography.labelLarge, color = Color.Black)
+        }
+    }
+    Text(stringResource(R.string.live_tv_seek_hint), style = MaterialTheme.typography.labelMedium, color = Color.White)
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun RecentChannels(channels: List<LiveChannel>, state: LiveBannerState, onRecall: (LiveChannel) -> Unit) {
+    val initial = remember(state.panel) { channels.indexOfFirst { it.id == state.recentId }.coerceAtLeast(0) }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (initial - 3).coerceAtLeast(0))
+    val focus = remember { FocusRequester() }
+    var needsFocus by remember(state.panel) { mutableStateOf(state.panel == LiveBanner.Recent) }
+    val title = stringResource(R.string.live_tv_recent)
+    LazyRow(
+        modifier = Modifier.fillMaxSize().semantics { paneTitle = title },
+        state = list,
+        contentPadding = PaddingValues(DockPadding),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        itemsIndexed(channels, key = { _, item -> item.id }) { index, item ->
+            Surface(
+                onClick = { onRecall(item) },
+                modifier = Modifier.size(RecentTileSize)
+                    .focusProperties { canFocus = state.panel == LiveBanner.Recent }
+                    .then(if (index == initial) Modifier.focusRequester(focus) else Modifier)
+                    .onFocusChanged { if (it.isFocused) state.recentId = item.id },
+                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = Color(0xFF23303C), contentColor = Color.White,
+                    focusedContainerColor = Color.White, focusedContentColor = Color.Black,
+                ),
+            ) {
+                Column(Modifier.fillMaxSize().padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceEvenly) {
+                    val logo = item.logo
+                    if (logo != null) LiveChannelLogo(logo, Modifier.size(62.dp, 32.dp))
+                    else Icon(Icons.Rounded.Tv, null, Modifier.size(28.dp))
+                    Text(item.name, style = MaterialTheme.typography.labelLarge,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (index == initial && needsFocus) LaunchedEffect(Unit) {
+                focus.requestFocus()
+                needsFocus = false
             }
         }
     }

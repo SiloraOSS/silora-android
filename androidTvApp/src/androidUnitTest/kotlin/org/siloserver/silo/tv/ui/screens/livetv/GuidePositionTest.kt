@@ -4,6 +4,15 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class GuidePositionTest {
+    @Test fun recordingSeekIsBoundedByMediaAndAvailableAirtime() {
+        val show = GuideProgram(100, 700, "Match", "")
+        assertEquals(0L, show.seekLimit(-1, 200))
+        assertEquals(0L, show.seekLimit(200_000, 100))
+        assertEquals(99_999L, show.seekLimit(200_000, 200))
+        assertEquals(199_999L, show.seekLimit(200_000, 700))
+        assertEquals(599_999L, show.seekLimit(800_000, 900))
+    }
+
     @Test fun verticalMovesPreserveTheInstantInsideALongProgram() {
         val channels = (1L..7).map { LiveChannel(it, "Channel $it") }
         val movie = GuideProgram(100, 500, "Movie", "")

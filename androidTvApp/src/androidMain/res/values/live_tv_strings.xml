@@ -56,4 +56,16 @@
     <string name="live_tv_no_replay">This program is unavailable for catch-up.</string>
     <string name="live_tv_restart">Start from beginning</string>
     <string name="live_tv_return_live">Live</string>
+    <string name="live_tv_no_description">No program description available</string>
+    <string name="live_tv_read_more">Left and Right to scroll · Down to return</string>
+    <string name="live_tv_seek_hint">Left or Right to move · Hold to speed up · OK to seek · Back to cancel</string>
+    <string name="live_tv_recent">Recently watched</string>
+    <string name="live_tv_tools">Player tools</string>
+    <string name="live_tv_captions">Closed captions</string>
+    <string name="live_tv_audio">Audio</string>
+    <string name="live_tv_track_on">On</string>
+    <string name="live_tv_track_off">Off</string>
+    <string name="live_tv_select_track">Select track</string>
+    <string name="live_tv_unavailable_track">Unavailable</string>
+    <string name="live_tv_track_number">Track %1$d</string>
 </resources>

@@ -28,6 +28,8 @@ internal class ProviderLogin(val address: String, val username: String, val pass
 
 internal class LiveTvStorageFailure : IOException("Live TV settings unavailable")
 
+internal const val LIVE_HISTORY_LIMIT = 20
+
 /** Uses the encrypted account slot that the Silo registry erases on sign-out or server removal. */
 internal class LiveTvStore(
     private val preferences: SharedPreferences,
@@ -111,6 +113,28 @@ internal class LiveTvStore(
     }
 
     private fun favoritesKey(login: ProviderLogin) = prefix + "favorites." + login.lineupKey() + "." + profileId
+
+    private fun historyKey(login: ProviderLogin) = prefix + "history." + login.lineupKey() + "." + profileId
+
+    // Persist only ordered IDs and display names. Resolve artwork from the lineup
+    // on each visit so signed image URLs and replay addresses never enter history.
+    private fun readHistory(key: String): List<Pair<Long, String>> =
+        preferences.getString(key, null)?.let { Json.decodeFromString<List<Pair<Long, String>>>(it) } ?: emptyList()
+
+    suspend fun recentChannels(login: ProviderLogin) = access {
+        readHistory(historyKey(login)).map { (id, name) -> LiveChannel(id, name) }
+    }
+
+    suspend fun recordChannel(login: ProviderLogin, channel: LiveChannel) = access {
+        val key = historyKey(login)
+        val previous = readHistory(key)
+        val entry = channel.id to channel.name
+        val updated = listOf(entry) + previous.filterNot { it.first == channel.id }.take(LIVE_HISTORY_LIMIT - 1)
+        if (updated != previous && !preferences.edit().putString(key, Json.encodeToString(updated)).commit()) {
+            throw LiveTvStorageFailure()
+        }
+        updated.map { (id, name) -> LiveChannel(id, name) }
+    }
 
     private fun readFavorites(key: String): Map<Long, String> =
         preferences.getString(key, null)?.let { Json.decodeFromString<Map<Long, String>>(it) } ?: emptyMap()

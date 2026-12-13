@@ -59,6 +59,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.siloserver.silo.tv.R
@@ -185,7 +186,25 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
     val tunedChannel = tuned?.channel
     var fullscreen by remember(connection) { mutableStateOf(false) }
     var replay by remember(connection) { mutableStateOf<ReplayRequest?>(null) }
-    val banner = remember(fullscreen, tunedChannel?.id, replay) { mutableStateOf(LiveBanner.Info) }
+    val banner = remember(fullscreen, tunedChannel?.id, replay) { LiveBannerState() }
+    var history by remember(connection) { mutableStateOf(emptyList<LiveChannel>()) }
+    val watched = remember(connection) { Channel<LiveChannel>(Channel.UNLIMITED) }
+    // Serialize the initial read and successful tunes, including rapid changes
+    // while an encrypted preference write is still in flight.
+    LaunchedEffect(connection) {
+        try {
+            history = store.recentChannels(connection.login)
+        } catch (_: LiveTvStorageFailure) {
+            // Playback remains usable if local history is unavailable.
+        }
+        for (channel in watched) {
+            try {
+                history = store.recordChannel(connection.login, channel)
+            } catch (_: LiveTvStorageFailure) {
+                history = (listOf(channel) + history).distinctBy { it.id }.take(LIVE_HISTORY_LIMIT)
+            }
+        }
+    }
     var archiveDays by remember(connection) { mutableStateOf(emptyMap<Long, Int>()) }
     var logos by remember(connection) { mutableStateOf(emptyMap<Long, ChannelLogo>()) }
     val cursor = remember(selected) { mutableStateOf(GuidePosition(System.currentTimeMillis() / 1000)) }
@@ -253,7 +272,7 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
     }
     fun back() {
         when {
-            fullscreen && banner.value != LiveBanner.Hidden -> banner.value = LiveBanner.Hidden
+            fullscreen && banner.panel != LiveBanner.Hidden -> banner.back()
             fullscreen -> {
                 if (cursor.value.freeScroll) cursor.value = cursor.value.pinned(clockSeconds())
                 fullscreen = false
@@ -389,7 +408,24 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
         tunedChannel?.let { channel ->
             val video = if (fullscreen) Modifier.fillMaxSize() else Modifier.align(Alignment.TopEnd)
                 .padding(top = 24.dp, end = 48.dp).width(GuidePreviewWidth).aspectRatio(16f / 9f)
+            val recent = remember(history, channel.id, logos) {
+                history.filterNot { it.id == channel.id }.map { it.copy(logo = logos[it.id]) }
+            }
             LiveChannelPlayer(
+                recent = recent,
+                onWatched = { watched.trySend(channel) },
+                onRecall = { target ->
+                    // History can span groups. Prefer the original lineup for channel keys.
+                    val source = sequenceOf(tuned?.lineup, lineup, allChannels, history)
+                        .filterNotNull().mapNotNull { list ->
+                            val index = list.indexOfFirst { it.id == target.id }
+                            if (index >= 0) LiveTune(list, index) else null
+                        }.firstOrNull()
+                    if (source != null) {
+                        replay = null
+                        tuned = source
+                    }
+                },
                 provider = connection.provider,
                 channel = channel,
                 logo = channel.logo ?: logos[channel.id],

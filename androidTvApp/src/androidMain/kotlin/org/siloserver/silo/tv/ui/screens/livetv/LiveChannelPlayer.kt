@@ -6,14 +6,17 @@ import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +35,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.media3.common.C
+import androidx.media3.common.Tracks
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -44,6 +49,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.video.FixedFrameRateEstimator
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.io.IOException
 import kotlinx.coroutines.delay
@@ -54,8 +60,6 @@ import org.siloserver.silo.tv.R
 
 // Media3 may log a failing MediaItem or DataSpec. Only the HTTP transport sees the real URL.
 private val channelUri: Uri = Uri.parse("https://live.invalid/channel.ts")
-
-internal enum class LiveBanner { Hidden, Info, Controls }
 
 @UnstableApi
 private class ChannelTransport(http: OkHttpClient, url: HttpUrl) : DataSource.Factory {
@@ -102,7 +106,10 @@ internal fun LiveChannelPlayer(
     logo: ChannelLogo?,
     schedules: GuideSchedules,
     fullscreen: Boolean,
-    bannerState: MutableState<LiveBanner>,
+    bannerState: LiveBannerState,
+    recent: List<LiveChannel>,
+    onWatched: () -> Unit,
+    onRecall: (LiveChannel) -> Unit,
     modifier: Modifier,
     archiveDays: Int,
     replay: ReplayRequest?,
@@ -115,7 +122,11 @@ internal fun LiveChannelPlayer(
     val focus = remember { FocusRequester() }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var status by remember(channel.id, replay) { mutableStateOf<Int?>(R.string.live_tv_tuning) }
-    var banner by bannerState
+    val banner = bannerState.panel
+    val detailScroll = rememberScrollState()
+    val previousPress = remember(bannerState) { GuidePress() }
+    var rendered by remember(channel.id, replay) { mutableStateOf(false) }
+    var tracks by remember(channel.id, replay) { mutableStateOf(LiveTracks(Tracks.EMPTY)) }
     var openingKey by remember(bannerState) { mutableIntStateOf(AndroidKeyEvent.KEYCODE_UNKNOWN) }
     var interaction by remember { mutableIntStateOf(0) }
     var playing by remember(channel.id, replay) { mutableStateOf(true) }
@@ -128,11 +139,21 @@ internal fun LiveChannelPlayer(
         pausedAt = 0L
         pauseDelay = 0L
         status = R.string.live_tv_tuning
+        rendered = false
+        tracks = LiveTracks(Tracks.EMPTY)
         val url = if (replay == null) provider.streamUrl(channel) else provider.replayUrl(channel, replay.program)
         val transport = ChannelTransport(http, url)
         val engine = ExoPlayer.Builder(context).build()
+        engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         var seekFromLive = replay?.behindLiveMs
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                rendered = true
+            }
+            override fun onTracksChanged(current: Tracks) {
+                tracks = LiveTracks(current)
+            }
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
                     Player.STATE_READY -> {
@@ -152,7 +173,10 @@ internal fun LiveChannelPlayer(
                         status = null
                     }
                     Player.STATE_BUFFERING -> status = R.string.live_tv_tuning
-                    Player.STATE_ENDED -> if (replay != null) onLive() else status = R.string.live_tv_unavailable
+                    Player.STATE_ENDED -> {
+                        rendered = false
+                        if (replay != null) onLive() else status = R.string.live_tv_unavailable
+                    }
                 }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -166,6 +190,7 @@ internal fun LiveChannelPlayer(
                 playing = playWhenReady
             }
             override fun onPlayerError(error: PlaybackException) {
+                rendered = false
                 status = R.string.live_tv_unavailable
             }
         }
@@ -187,26 +212,46 @@ internal fun LiveChannelPlayer(
             player = null
         }
     }
+    LaunchedEffect(fullscreen, channel.id, replay, rendered) {
+        if (fullscreen && rendered) onWatched()
+    }
     LaunchedEffect(fullscreen, channel.id, replay, banner) {
+        if (banner == LiveBanner.Details) detailScroll.scrollTo(0)
         if (!fullscreen) player?.play()
-        else if (banner != LiveBanner.Controls) focus.requestFocus()
+        else if (banner == LiveBanner.Hidden || banner == LiveBanner.Info ||
+            banner == LiveBanner.Seek || banner == LiveBanner.Details) focus.requestFocus()
     }
     LaunchedEffect(status) {
-        if (fullscreen && status != null && banner == LiveBanner.Hidden) banner = LiveBanner.Info
+        if (fullscreen && status == R.string.live_tv_unavailable && bannerState.panel == LiveBanner.Hidden) {
+            bannerState.panel = LiveBanner.Info
+        }
     }
     LaunchedEffect(bannerState, banner, status, playing, interaction) {
-        if (fullscreen && banner != LiveBanner.Hidden && status == null && playing) {
-            delay(5_000)
-            banner = LiveBanner.Hidden
+        if (fullscreen && status == null && playing) {
+            val timeout = when (banner) {
+                LiveBanner.Hidden, LiveBanner.Seek, LiveBanner.Picker -> return@LaunchedEffect
+                LiveBanner.Details -> 20_000L
+                LiveBanner.Recent, LiveBanner.Tools -> 12_000L
+                else -> 5_000L
+            }
+            delay(timeout)
+            bannerState.hide()
         }
+    }
+    fun seekLimit(): Long {
+        val engine = player ?: return 0L
+        if (!engine.isCurrentMediaItemSeekable || !engine.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) return 0L
+        return replay?.program?.seekLimit(engine.duration, clockSeconds()) ?: 0L
     }
     val remote = if (fullscreen) Modifier.onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
         val down = key.action == AndroidKeyEvent.ACTION_DOWN
-        when (key.keyCode) {
+        val first = down && key.repeatCount == 0
+        val code = key.keyCode
+        when (code) {
             AndroidKeyEvent.KEYCODE_CHANNEL_UP, AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> {
-                if (down && key.repeatCount == 0) {
-                    onStep(if (key.keyCode == AndroidKeyEvent.KEYCODE_CHANNEL_UP) 1 else -1)
+                if (first && bannerState.panel != LiveBanner.Picker) {
+                    onStep(if (code == AndroidKeyEvent.KEYCODE_CHANNEL_UP) 1 else -1)
                     interaction++
                 }
                 true
@@ -216,21 +261,57 @@ internal fun LiveChannelPlayer(
             AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER,
             AndroidKeyEvent.KEYCODE_NUMPAD_ENTER, AndroidKeyEvent.KEYCODE_BUTTON_A -> {
                 if (down) interaction++
-                // Consume the entire opening press, including repeats and the release
-                // that arrives after focus has moved onto Play/Pause.
-                if (down && key.repeatCount == 0) {
-                    if (banner != LiveBanner.Controls) {
-                        openingKey = key.keyCode
-                        banner = LiveBanner.Controls
-                    } else if (openingKey == key.keyCode) {
-                        openingKey = AndroidKeyEvent.KEYCODE_UNKNOWN
+                val panel = bannerState.panel
+                val right = code == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
+                if (first && !right) previousPress.cancel()
+                if (right && replay == null && (panel == LiveBanner.Hidden || previousPress.code == code)) {
+                    previousPress.handle(key, tap = { bannerState.panel = LiveBanner.Controls }, hold = {
+                        recent.firstOrNull()?.let(onRecall)
+                    })
+                    return@onPreviewKeyEvent true
+                }
+                // Consume the entire opening press, including repeats after focus moves.
+                if (first) {
+                    if (openingKey == code) openingKey = AndroidKeyEvent.KEYCODE_UNKNOWN
+                    if (panel == LiveBanner.Hidden || panel == LiveBanner.Info) {
+                        openingKey = code
+                        bannerState.panel = LiveBanner.Controls
                     }
                 }
-                val opening = key.keyCode == openingKey
-                if (opening && !down) openingKey = AndroidKeyEvent.KEYCODE_UNKNOWN
-                // The banner has one row. Keep vertical presses inside it.
-                opening || banner != LiveBanner.Controls ||
-                    key.keyCode == AndroidKeyEvent.KEYCODE_DPAD_UP || key.keyCode == AndroidKeyEvent.KEYCODE_DPAD_DOWN
+                if (openingKey == code) {
+                    if (!down) openingKey = AndroidKeyEvent.KEYCODE_UNKNOWN
+                    return@onPreviewKeyEvent true
+                }
+                when {
+                    panel == LiveBanner.Hidden || panel == LiveBanner.Info -> true
+                    panel == LiveBanner.Picker -> false
+                    code == AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                        if (first) bannerState.up(player?.currentPosition ?: 0L, seekLimit())
+                        true
+                    }
+                    code == AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (first) bannerState.down(recent.firstOrNull()?.id, tracks.hasTools)
+                        true
+                    }
+                    panel == LiveBanner.Seek -> {
+                        val limit = seekLimit()
+                        if (down && (right || code == AndroidKeyEvent.KEYCODE_DPAD_LEFT)) {
+                            bannerState.moveMarker(if (right) 1 else -1, key.repeatCount, limit)
+                        } else if (first) {
+                            openingKey = code
+                            if (limit > 0) bannerState.seekTarget?.let { player?.seekTo(it.coerceAtMost(limit)) }
+                            bannerState.back()
+                        }
+                        true
+                    }
+                    panel == LiveBanner.Details -> {
+                        if (down && (right || code == AndroidKeyEvent.KEYCODE_DPAD_LEFT)) {
+                            detailScroll.dispatchRawDelta(detailScroll.viewportSize * if (right) .85f else -.85f)
+                        }
+                        true
+                    }
+                    else -> false
+                }
             }
             else -> false
         }
@@ -254,25 +335,51 @@ internal fun LiveChannelPlayer(
                 R.string.live_tv_tuning -> stringResource(R.string.live_tv_preview_tuning, channel.name)
                 else -> stringResource(if (replay == null) R.string.live_tv_preview_channel else R.string.live_tv_replay_channel, channel.name)
             }
-            Text(caption, color = Color.White, maxLines = 1, style = androidx.tv.material3.MaterialTheme.typography.labelSmall,
+            Text(caption, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = .72f)).padding(horizontal = 5.dp))
         } else {
+            // Buffering can start and stop during a seek. Keep it independent of the banner's layout and focus.
+            val available = status != R.string.live_tv_unavailable
+            val message = when {
+                available -> status
+                banner == LiveBanner.Hidden || banner.showingTools -> null
+                replay != null -> R.string.live_tv_no_replay
+                else -> R.string.live_tv_unavailable
+            }
+            if (message != null) {
+                Text(
+                    text = stringResource(message),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.align(Alignment.TopStart).padding(horizontal = 48.dp, vertical = 28.dp)
+                        .background(Color.Black.copy(alpha = .78f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
             AnimatedVisibility(
-                visible = banner != LiveBanner.Hidden,
+                visible = banner != LiveBanner.Hidden && !banner.showingTools,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
                 NowPlayingBanner(
-                    channel, logo, schedules, player, estimatedFps, status, playing, banner == LiveBanner.Controls,
+                    channel, logo, schedules, player, estimatedFps, available, playing, bannerState, detailScroll, recent, onRecall,
                     archiveDays, replay?.program, rewindUnavailable, pausedAt, pauseDelay, onReplay,
                 ) {
                     if (replay != null) onLive() else {
                         // Dropping a paused live TS buffer requires a new live connection.
-                        banner = LiveBanner.Info
+                        bannerState.panel = LiveBanner.Info
                         liveSession++
                     }
                 }
+            }
+            AnimatedVisibility(
+                visible = banner.showingTools,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = fadeIn() + slideInVertically { it },
+                exit = fadeOut() + slideOutVertically { it },
+            ) {
+                player?.let { LivePlayerTools(bannerState, tracks, it) }
             }
         }
     }

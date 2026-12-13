@@ -151,16 +151,40 @@ handler out of Live TV. Check `LiveTvCacheReturnTest` and
 repeat the remote sequence with a signed TV build. Verify both sizes, Back, and release
 on route exit and Home on the SHIELD. On a fullscreen tune, check
 `NowPlayingBanner` against the tuned channel’s schedule and Media3 format.
-Verify automatic dismissal and pause/resume. Keep `LiveBanner` shared
-between `TvLiveScreen` and `LiveChannelPlayer`. Back hides a visible banner,
-including tune information, before it returns to the guide. Check remote
-Back and the system dispatcher in `LiveTvCacheReturnTest`. In `LiveGuide`, measure each press from its
-own first down event. `LiveTvCacheReturnTest` covers a quick OK sharing
-downTime with a held arrow, delayed release delivery and an intentional hold.
-In full screen, only Channel +/− may switch channels. For live and replay,
-test each D-pad direction and OK with controls hidden. Consume the entire
-opening press so Play/Pause gets focus without acting. Check that Left and
-Right move between controls and Up and Down keep focus in the row.
+In `LiveChannelPlayer`, keep full-screen playback status in a separate
+upper-left overlay. Record restart and a seek. Verify that buffering leaves
+the timeline in place and does not reopen a hidden banner. Keep the guide
+preview caption in the preview.
+Verify automatic dismissal and pause/resume. Share `LiveBannerState`
+between `TvLiveScreen` and `LiveChannelPlayer`. Back closes the innermost
+panel first, hides the banner, then returns to the guide. Check the remote
+and system dispatcher. In `LiveGuide`, measure each press from its own first
+down event. `LiveTvCacheReturnTest` covers a quick OK sharing downTime with
+a held arrow, delayed release delivery and an intentional hold.
+In full screen, tap each direction and OK with controls hidden on live TV
+and replay. Each opening press should focus Play/Pause without activating it.
+In `NowPlayingBanner`, read Play/Pause availability before the first focus
+request. Reserve automatic focus on Live for unavailable playback. Let the
+controls time out during replay, then open them and press OK to pause.
+Hide with Back, reopen, and press OK to resume. Check that the same replay
+continues and that moving to Live intentionally still returns to the broadcast.
+Hold Right with the live banner hidden to recall exactly one previous
+channel. Test no history, two successive switches, and normal Right presses
+in the controls, seek bar and recent row. Keep Channel +/− in the tuned lineup.
+Record a channel in `TvLiveScreen` only after a full-screen frame or promotion
+of a playing preview. Check the 20-channel limit, profile and provider
+boundaries, restart and sign-out in `LiveTvStoreTest`. Store IDs and names only.
+Both the row and recall must tune live, preserve the guide and skip the
+current channel. In `NowPlayingBanner`, keep `PlayerDock` at a fixed height.
+Record Down, Up and Back on a TV. Check that the elapsed time and controls
+slide up and fade as the tiles enter from below. The header and progress
+bar must stay fixed. Check the reverse animation restores the focused control.
+Verify focus survives the round trip from a recent tile to
+`LivePlayerTools` and back. Check single and multiple caption tracks, Off,
+audio choice, unavailable tools and picker cancellation on the same player.
+Up shows details for the tuned program. For seekable replay, Up first
+focuses the marker. Check `GuidePositionTest` for the seek bounds. Verify
+hold acceleration, cancellation, a single seek on OK and pause preservation.
 After a channel key press, check the new channel's archive days and listing. Test 15-second skips,
 Start from beginning and Live. A rewind from live opens the current archive
 and seeks back from its available end. Skip disabled controls during D-pad
