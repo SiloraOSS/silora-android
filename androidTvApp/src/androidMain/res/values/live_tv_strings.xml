@@ -28,12 +28,11 @@
     <string name="live_tv_minutes_left">%1$d min left</string>
     <string name="live_tv_fps">%1$s fps</string>
     <string name="live_tv_estimated_fps">≈%1$s fps</string>
-    <string name="live_tv_previous_channel">Previous channel</string>
-    <string name="live_tv_next_channel">Next channel</string>
     <string name="live_tv_play">Play</string>
     <string name="live_tv_pause">Pause</string>
-    <string name="live_tv_rewind">Back 10 seconds</string>
-    <string name="live_tv_forward">Forward 10 seconds</string>
+    <string name="live_tv_rewind">Back 15 seconds</string>
+    <string name="live_tv_forward">Forward 15 seconds</string>
+    <string name="live_tv_skip_duration">15s</string>
     <string name="live_tv_cached">Showing the saved lineup. The provider could not refresh it.</string>
     <string name="live_tv_jump_now">Jump to Now</string>
     <string name="live_tv_guide_now">Now</string>
@@ -42,8 +41,14 @@
     <string name="live_tv_guide_untitled">Untitled program</string>
     <string name="live_tv_guide_watch">Watch channel live</string>
     <string name="live_tv_guide_close">Back to guide</string>
-    <string name="live_tv_guide_controls">OK to preview or expand · Hold OK for channel options · Left at Now for groups</string>
+    <string name="live_tv_guide_controls">OK to preview or expand · Hold OK for options · Left for groups · Hold Left for history · Hold Back for full screen</string>
     <string name="live_tv_preview_unavailable">%1$s · Unavailable</string>
     <string name="live_tv_preview_tuning">%1$s · Tuning…</string>
     <string name="live_tv_preview_channel">Live · %1$s</string>
+    <string name="live_tv_history_controls">Free scroll · OK to play ↶ programs · Hold OK for options · Back to Now · Hold Back for full screen</string>
+    <string name="live_tv_replay_channel">Catch-up · %1$s</string>
+    <string name="live_tv_not_recorded">Replay unavailable · %1$s</string>
+    <string name="live_tv_no_replay">This program is unavailable for catch-up.</string>
+    <string name="live_tv_restart">Start from beginning</string>
+    <string name="live_tv_return_live">Live</string>
 </resources>

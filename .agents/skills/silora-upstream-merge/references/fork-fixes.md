@@ -77,6 +77,18 @@ controller tests and signed-device checks in the
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
+For guide history, preserve the distinction between following the clock and
+free scrolling in `GuidePosition`. In `LiveGuide`, tap Left at Now for groups
+or hold it once to enter history. Cross Now in both directions, change rows
+and verify Back repins. Returning from full screen repins only if the viewer
+was free scrolling. Run `GuidePositionTest` and check both gestures on a TV.
+Read archive days from both Xtream lineup paths. Match API replay flags to
+XMLTV by start time and use the panel's start string for `replayUrl`. Check
+`XtreamProviderTest` for retention, credentials and wall-clock handling.
+Keep the archive URL inside `ChannelTransport`. Check ended and in-progress
+programs, the Live action, failure recovery and player release on exit.
+Keep the progress bar tied to the replay position in `NowPlayingBanner`.
+
 Keep the device-local **Settings → Experimental → Live TV** toggle off by
 default in every build. `LiveTvExperiment` controls both the profile menu and
 the Live TV route independently of Watch Party. Disabling Live TV preserves
@@ -118,14 +130,27 @@ visit. `LiveChannelPlayer` keeps one player and video surface while the guide
 switches between preview and full screen. For Milestone 4, verify a fresh
 OK tap tunes another channel in the preview and a second tap expands it.
 A release from the category sidebar must never tune the new first row.
+Keep Back handling above both views in `TvLiveScreen`. Holding Back should
+expand the preview exactly once, even while browsing a different group.
+Verify that `LiveTune` keeps the original channel list, replay position and
+player survive expansion, and a tap returns to the browsed group. Repeat
+from free scroll and verify the guide repins on return.
 Hold OK for the profile favorite action and Jump to Now. Keep the library
 player shortcut handler out of Live TV. Check `LiveTvCacheReturnTest` and
 repeat the remote sequence with a signed TV build. Verify both sizes, Back, and release
 on route exit and Home on the SHIELD. On a fullscreen tune, check
 `NowPlayingBanner` against the tuned channel’s schedule and Media3 format.
-Verify automatic dismissal, OK to recall controls, pause/resume, channel
-changes, and Back to the original guide position. Seek controls require a
-seekable stream. Preserve the animated focus outline,
+Verify automatic dismissal, OK to recall controls, pause/resume, and Back
+to the original guide position. In `LiveGuide`, measure each press from its
+own first down event. `LiveTvCacheReturnTest` covers a quick OK sharing
+downTime with a held arrow, delayed release delivery and an intentional hold.
+In full screen, keep channel switching on Up and Down in `LiveChannelPlayer`.
+The banner has no channel-switch callback. After switching with the remote,
+check the new channel's archive days and listing. Test 15-second skips,
+Start from beginning and Live. A rewind from live opens the current archive
+and seeks back from its available end. Skip disabled controls during D-pad
+navigation. Verify both an archive channel and a live-only channel.
+Preserve the animated focus outline,
 aligned time ruler and shading on the elapsed side of the Now line. Read
 `stream_icon` from the Xtream lineup and reuse it for favorites by stream ID.
 `LiveTvStoreTest` covers account-scoped logo caching. Phone support is deferred.

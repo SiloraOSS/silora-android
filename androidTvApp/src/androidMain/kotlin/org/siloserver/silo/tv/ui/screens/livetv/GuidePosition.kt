@@ -2,7 +2,24 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import java.util.TimeZone
 
-internal data class GuideProgram(val start: Long, val end: Long, val title: String, val description: String)
+internal const val LIVE_SKIP_MS = 15_000L
+
+/** Null starts at the beginning. A positive offset counts back from the archive's available end. */
+internal data class ReplayRequest(val program: GuideProgram, val behindLiveMs: Long? = null)
+
+internal data class GuideProgram(
+    val start: Long,
+    val end: Long,
+    val title: String,
+    val description: String,
+    val archiveStart: String? = null,
+    val hasArchive: Boolean = false,
+) {
+    // Some Xtream panels set has_archive only after the broadcast ends.
+    fun canReplay(days: Int, now: Long): Boolean =
+        days > 0 && archiveStart != null && start < now && start >= now - days * 86_400L &&
+            (end > now || hasArchive)
+}
 
 internal fun normalizedPrograms(programs: List<GuideProgram>): List<GuideProgram> {
     val sorted = programs.distinctBy { it.start }.sortedBy { it.start }
@@ -27,6 +44,7 @@ internal data class GuidePosition(
     val channelId: Long? = null,
     val topRow: Int = 0,
     val followNow: Boolean = true,
+    val freeScroll: Boolean = false,
 ) {
     fun at(target: Long): GuidePosition {
         val first = when {
@@ -37,10 +55,27 @@ internal data class GuidePosition(
         return copy(time = target, window = first)
     }
 
+    fun pinned(now: Long) = copy(time = now, window = guideTick(now), followNow = true, freeScroll = false)
+
+    fun unpin(programs: List<GuideProgram>, now: Long): GuidePosition {
+        val unlocked = copy(freeScroll = true, followNow = false)
+        val previous = unlocked.step(programs, -1, now)
+        if (previous != unlocked) return previous
+        // An empty row can still be used to move to another channel in the past.
+        val start = programs.firstOrNull { now in it.start until it.end }?.start ?: now
+        return unlocked.at(start - GUIDE_TICK)
+    }
+
     fun step(programs: List<GuideProgram>, direction: Int, now: Long): GuidePosition {
         val current = programs.firstOrNull { time >= it.start && time < it.end }
         val next = if (direction > 0) programs.firstOrNull { it.start > time }
-        else programs.lastOrNull { it.start < (current?.start ?: time) && it.end > now }
+        else programs.lastOrNull { it.start < (current?.start ?: time) && (freeScroll || it.end > now) }
+        if (freeScroll) {
+            if (direction > 0 && time < now && current == null && (next == null || next.start > now)) {
+                return at(now)
+            }
+            return if (next == null) this else at(next.start)
+        }
         if (next == null) {
             // A future listing can follow a gap at Now. Return to that gap before opening categories.
             if (direction < 0 && time > now && (current == null || current.start > now)) {

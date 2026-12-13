@@ -141,6 +141,12 @@ internal fun TvLiveScreen(
     }
 }
 
+// Hold onto the tuned lineup while the guide browses other categories.
+private data class LiveTune(val lineup: List<LiveChannel>, val index: Int) {
+    val channel get() = lineup[index]
+    fun step(direction: Int) = copy(index = Math.floorMod(index + direction, lineup.size))
+}
+
 @Composable
 private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdit: () -> Unit) {
     var category by remember { mutableStateOf<Category?>(null) }
@@ -173,9 +179,11 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
     var allAttempt by remember { mutableIntStateOf(0) }
     var channels by remember(selected) { mutableStateOf<List<LiveChannel>?>(null) }
     var favorites by remember { mutableStateOf<Map<Long, String>?>(null) }
-    var playingLineup by remember { mutableStateOf<List<LiveChannel>?>(null) }
-    var tuned by remember { mutableIntStateOf(0) }
-    var tunedChannel by remember(connection) { mutableStateOf<LiveChannel?>(null) }
+    var tuned by remember(connection) { mutableStateOf<LiveTune?>(null) }
+    val tunedChannel = tuned?.channel
+    var fullscreen by remember(connection) { mutableStateOf(false) }
+    var replay by remember(connection) { mutableStateOf<ReplayRequest?>(null) }
+    var archiveDays by remember(connection) { mutableStateOf(emptyMap<Long, Int>()) }
     var logos by remember(connection) { mutableStateOf(emptyMap<Long, ChannelLogo>()) }
     val cursor = remember(selected) { mutableStateOf(GuidePosition(System.currentTimeMillis() / 1000)) }
     val schedules = remember(connection) { GuideSchedules(connection.provider) }
@@ -190,6 +198,7 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
             allProblem = null
             allChannels = fresh.channels
             logos = fresh.logos
+            archiveDays = fresh.channels.filter { it.archiveDays > 0 }.associate { it.id to it.archiveDays }
             store.cacheAllChannels(connection.login, fresh.channels)
             store.cacheLogos(connection.login, fresh.logos)
         }
@@ -210,6 +219,11 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
                 channels = store.cachedChannels(connection.login, selectedGroup)
                 val fresh = connection.provider.channels(selectedGroup)
                 channels = fresh
+                archiveDays = archiveDays.toMutableMap().apply {
+                    for (channel in fresh) {
+                        if (channel.archiveDays > 0) put(channel.id, channel.archiveDays) else remove(channel.id)
+                    }
+                }
                 logos = logos.toMutableMap().apply {
                     for (channel in fresh) {
                         if (channel.logo == null) remove(channel.id) else put(channel.id, channel.logo)
@@ -234,14 +248,18 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
     fun retry() {
         if (selected == Category.All && error == null) allAttempt++ else attempt++
     }
-    val playing = playingLineup
-    BackHandler(enabled = selected != null) {
+    fun back() {
         when {
-            playing != null -> playingLineup = null
+            fullscreen -> {
+                if (cursor.value.freeScroll) cursor.value = cursor.value.pinned(clockSeconds())
+                fullscreen = false
+            }
             categoriesOpen -> categoriesOpen = false
+            cursor.value.freeScroll -> cursor.value = cursor.value.pinned(clockSeconds())
             else -> category = null
         }
     }
+    BackHandler(enabled = selected != null, onBack = ::back)
     val accountProblem = groupsProblem?.takeUnless { it == ProviderProblem.PROVIDER }
     if (accountProblem != null) {
         LiveColumn(stringResource(R.string.live_tv)) {
@@ -251,22 +269,37 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
         }
         // Keep a rejected or expired subscription from resuming a previous tune on retry.
         LaunchedEffect(accountProblem) {
-            playingLineup = null
-            tunedChannel = null
+            fullscreen = false
+            tuned = null
+            replay = null
         }
         return
     }
-    val opening = lineup?.firstOrNull()
-    if (tunedChannel == null && opening != null) {
-        LaunchedEffect(opening.id) { tunedChannel = opening }
+    if (tuned == null && !lineup.isNullOrEmpty()) {
+        LaunchedEffect(lineup.first().id) { tuned = LiveTune(lineup, 0) }
     }
     val categories = remember(groups) {
         listOf(Category.Favorites, Category.All) + groups.orEmpty().map { Category.Group(it) }
     }
     val cached = problem == R.string.live_tv_provider_error && !lineup.isNullOrEmpty()
     val blockingProblem = problem?.takeUnless { cached }
-    Box(Modifier.fillMaxSize()) {
-        if (playing == null) LiveColumn(
+    // Keep Back on the common parent so a hold that expands the preview also
+    // consumes the release, even after focus has moved to the full-screen player.
+    val backPress = remember(selected) { GuidePress() }
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+        val key = event.nativeKeyEvent
+        if (selected == null || key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
+        backPress.handle(key, ::back) {
+            if (!fullscreen && tuned != null) {
+                categoriesOpen = false
+                fullscreen = true
+            } else {
+                back()
+            }
+        }
+        true
+    }) {
+        if (!fullscreen) LiveColumn(
             title = selected?.title() ?: stringResource(R.string.live_tv_groups),
             preview = tunedChannel != null,
         ) {
@@ -311,18 +344,16 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
                         openCategories = { categoriesOpen = true },
                         channels = lineup,
                         logos = logos,
+                        archiveDays = archiveDays,
                         favorites = favorites.orEmpty(),
                         schedules = schedules,
                         cursor = cursor,
-                        tune = { index, watchLive ->
+                        tune = { index, expand, program ->
                             val channel = lineup[index]
-                            val inPreview = tunedChannel?.id == channel.id
-                            if (!inPreview) tunedChannel = channel
-                            if (inPreview || watchLive) {
-                                cursor.value = cursor.value.copy(followNow = false)
-                                tuned = index
-                                playingLineup = lineup
-                            }
+                            val inPreview = tunedChannel?.id == channel.id && replay?.program == program
+                            tuned = LiveTune(lineup, index)
+                            if (!inPreview) replay = program?.let { ReplayRequest(it) }
+                            if (inPreview || expand) fullscreen = true
                         },
                         toggle = { channel ->
                             if (!updating) {
@@ -343,17 +374,27 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
             }
         }
         tunedChannel?.let { channel ->
-            val fullscreen = playing != null
             val video = if (fullscreen) Modifier.fillMaxSize() else Modifier.align(Alignment.TopEnd)
                 .padding(top = 24.dp, end = 48.dp).width(GuidePreviewWidth).aspectRatio(16f / 9f)
-            LiveChannelPlayer(connection.provider, channel, channel.logo ?: logos[channel.id], schedules, fullscreen, video) { direction ->
-                if (playing != null) {
-                    tuned = Math.floorMod(tuned + direction, playing.size)
-                    tunedChannel = playing[tuned]
+            LiveChannelPlayer(
+                provider = connection.provider,
+                channel = channel,
+                logo = channel.logo ?: logos[channel.id],
+                schedules = schedules,
+                fullscreen = fullscreen,
+                modifier = video,
+                archiveDays = archiveDays[channel.id] ?: 0,
+                replay = replay,
+                onReplay = { replay = it },
+                onLive = { replay = null },
+            ) { direction ->
+                if (fullscreen) {
+                    replay = null
+                    tuned = tuned?.step(direction)
                 }
             }
         }
-        if (selected != null && playing == null) {
+        if (selected != null && !fullscreen) {
             CategorySidebar(
                 open = categoriesOpen,
                 categories = categories,

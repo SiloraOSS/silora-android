@@ -1,6 +1,7 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.net.Uri
+import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -15,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -98,30 +100,65 @@ internal fun LiveChannelPlayer(
     schedules: GuideSchedules,
     fullscreen: Boolean,
     modifier: Modifier,
+    archiveDays: Int,
+    replay: ReplayRequest?,
+    onReplay: (ReplayRequest) -> Unit,
+    onLive: () -> Unit,
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
     val http = remember { OkHttpClient() }
     val focus = remember { FocusRequester() }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
-    var status by remember(channel.id) { mutableStateOf<Int?>(R.string.live_tv_tuning) }
+    var status by remember(channel.id, replay) { mutableStateOf<Int?>(R.string.live_tv_tuning) }
     var visible by remember(fullscreen, channel.id) { mutableStateOf(true) }
-    var controls by remember(fullscreen, channel.id) { mutableStateOf(false) }
+    var controls by remember(fullscreen, channel.id, replay) { mutableStateOf(false) }
     var interaction by remember { mutableIntStateOf(0) }
-    var playing by remember(channel.id) { mutableStateOf(true) }
-    var estimatedFps by remember(channel.id) { mutableFloatStateOf(-1f) }
-    LifecycleResumeEffect(provider, channel.id) {
-        val transport = ChannelTransport(http, provider.streamUrl(channel))
+    var playing by remember(channel.id, replay) { mutableStateOf(true) }
+    var estimatedFps by remember(channel.id, replay) { mutableFloatStateOf(-1f) }
+    var rewindUnavailable by remember(channel.id) { mutableStateOf(false) }
+    var liveSession by remember { mutableIntStateOf(0) }
+    var pausedAt by remember { mutableLongStateOf(0L) }
+    var pauseDelay by remember { mutableLongStateOf(0L) }
+    LifecycleResumeEffect(provider, channel.id, replay, liveSession) {
+        pausedAt = 0L
+        pauseDelay = 0L
+        status = R.string.live_tv_tuning
+        val url = if (replay == null) provider.streamUrl(channel) else provider.replayUrl(channel, replay.program)
+        val transport = ChannelTransport(http, url)
         val engine = ExoPlayer.Builder(context).build()
+        var seekFromLive = replay?.behindLiveMs
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
-                    Player.STATE_READY -> status = null
+                    Player.STATE_READY -> {
+                        val offset = seekFromLive
+                        if (offset != null) {
+                            // The live TS is not seekable. Wait for the archive's real
+                            // timeline before starting playback, using its available edge.
+                            seekFromLive = null
+                            if (!engine.isCurrentMediaItemSeekable || engine.duration <= 0) {
+                                rewindUnavailable = true
+                                onLive()
+                                return
+                            }
+                            engine.seekTo((engine.duration - offset).coerceAtLeast(0L))
+                            engine.play()
+                        }
+                        status = null
+                    }
                     Player.STATE_BUFFERING -> status = R.string.live_tv_tuning
-                    Player.STATE_ENDED -> status = R.string.live_tv_unavailable
+                    Player.STATE_ENDED -> if (replay != null) onLive() else status = R.string.live_tv_unavailable
                 }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (replay == null) {
+                    if (!playWhenReady) pausedAt = SystemClock.elapsedRealtime()
+                    else if (pausedAt != 0L) {
+                        pauseDelay += SystemClock.elapsedRealtime() - pausedAt
+                        pausedAt = 0L
+                    }
+                }
                 playing = playWhenReady
             }
             override fun onPlayerError(error: PlaybackException) {
@@ -137,7 +174,7 @@ internal fun LiveChannelPlayer(
         engine.setAudioAttributes(AudioAttributes.DEFAULT, true)
         engine.setMediaSource(ProgressiveMediaSource.Factory(transport).createMediaSource(MediaItem.fromUri(channelUri)))
         engine.prepare()
-        engine.play()
+        if (seekFromLive == null) engine.play()
         player = engine
         onPauseOrDispose {
             engine.removeListener(listener)
@@ -146,10 +183,10 @@ internal fun LiveChannelPlayer(
             player = null
         }
     }
-    LaunchedEffect(fullscreen, channel.id) {
+    LaunchedEffect(fullscreen, channel.id, replay) {
         if (fullscreen) focus.requestFocus() else player?.play()
     }
-    LaunchedEffect(fullscreen, channel.id, status, playing, interaction) {
+    LaunchedEffect(fullscreen, channel.id, replay, status, playing, interaction) {
         if (fullscreen) {
             visible = true
             if (status == null && playing) {
@@ -211,7 +248,7 @@ internal fun LiveChannelPlayer(
             val caption = when (status) {
                 R.string.live_tv_unavailable -> stringResource(R.string.live_tv_preview_unavailable, channel.name)
                 R.string.live_tv_tuning -> stringResource(R.string.live_tv_preview_tuning, channel.name)
-                else -> stringResource(R.string.live_tv_preview_channel, channel.name)
+                else -> stringResource(if (replay == null) R.string.live_tv_preview_channel else R.string.live_tv_replay_channel, channel.name)
             }
             Text(caption, color = Color.White, maxLines = 1, style = androidx.tv.material3.MaterialTheme.typography.labelSmall,
                 modifier = Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = .72f)).padding(horizontal = 5.dp))
@@ -222,7 +259,17 @@ internal fun LiveChannelPlayer(
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
-                NowPlayingBanner(channel, logo, schedules, player, estimatedFps, status, playing, controls, onStep)
+                NowPlayingBanner(
+                    channel, logo, schedules, player, estimatedFps, status, playing, controls,
+                    archiveDays, replay?.program, rewindUnavailable, pausedAt, pauseDelay, onReplay,
+                ) {
+                    if (replay != null) onLive() else {
+                        // Dropping a paused live TS buffer requires a new live connection.
+                        controls = false
+                        focus.requestFocus()
+                        liveSession++
+                    }
+                }
             }
         }
     }

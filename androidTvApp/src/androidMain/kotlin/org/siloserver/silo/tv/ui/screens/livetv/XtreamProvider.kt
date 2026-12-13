@@ -27,7 +27,7 @@ import kotlin.coroutines.resumeWithException
 
 internal data class LiveGroup(val id: String, val name: String)
 internal data class ChannelLogo(val url: String, val reusable: Boolean = true)
-internal data class LiveChannel(val id: Long, val name: String, val logo: ChannelLogo? = null)
+internal data class LiveChannel(val id: Long, val name: String, val logo: ChannelLogo? = null, val archiveDays: Int = 0)
 internal data class GuideLineup(
     val guideIds: Map<Long, String>,
     val logos: Map<Long, ChannelLogo>,
@@ -37,6 +37,12 @@ internal data class GuideLineup(
 internal enum class ProviderProblem { ADDRESS, LOGIN, FORMAT, PROVIDER }
 
 internal class ProviderFailure(val problem: ProviderProblem) : IOException(problem.name)
+
+private fun archiveDays(enabled: String?, days: String?): Int =
+    if (enabled == "1") days?.toIntOrNull()?.coerceAtLeast(0) ?: 0 else 0
+
+// The timeshift endpoint expects the panel's local wall clock, not the TV's time zone.
+private val panelTime = Regex("""[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(:[0-9]{2})?""")
 
 private fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
 
@@ -82,7 +88,10 @@ internal class XtreamProvider(
     suspend fun channels(group: LiveGroup): List<LiveChannel> =
         rows("get_live_streams", group.id).mapNotNull { row ->
             val id = row.field("stream_id")?.toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
-            row.field("name")?.let { LiveChannel(id, it, logoUrl(row.field("stream_icon"))) }
+            row.field("name")?.let {
+                LiveChannel(id, it, logoUrl(row.field("stream_icon")),
+                    archiveDays(row.field("tv_archive"), row.field("tv_archive_duration")))
+            }
         }.distinctBy { it.id }
 
     suspend fun schedule(channel: LiveChannel): List<GuideProgram> = withContext(Dispatchers.Default) {
@@ -94,7 +103,9 @@ internal class XtreamProvider(
             val start = row.field("start_timestamp")?.toLongOrNull() ?: return@mapNotNull null
             val end = row.field("stop_timestamp")?.toLongOrNull() ?: return@mapNotNull null
             if (start <= 0 || end <= start) return@mapNotNull null
-            GuideProgram(start, end, guideText(row.field("title")), guideText(row.field("description")))
+            val panelStart = row.field("start")?.takeIf(panelTime::matches)?.take(16)?.replace(' ', ':')
+            GuideProgram(start, end, guideText(row.field("title")), guideText(row.field("description")),
+                panelStart, row.field("has_archive") == "1")
         }
         normalizedPrograms(programs)
     }
@@ -124,6 +135,8 @@ internal class XtreamProvider(
                 var channelName: String? = null
                 var guideId: String? = null
                 var icon: String? = null
+                var archive: String? = null
+                var days: String? = null
                 while (reader.hasNext()) {
                     val name = reader.nextName()
                     when (reader.peek()) {
@@ -131,6 +144,8 @@ internal class XtreamProvider(
                             "stream_id" -> streamId = reader.nextString().toLongOrNull()
                             "name" -> channelName = reader.nextString()
                             "stream_icon" -> icon = reader.nextString()
+                            "tv_archive" -> archive = reader.nextString()
+                            "tv_archive_duration" -> days = reader.nextString()
                             "epg_channel_id" -> guideId = reader.nextString().trim()
                             else -> reader.skipValue()
                         }
@@ -140,7 +155,7 @@ internal class XtreamProvider(
                 reader.endObject()
                 if (streamId != null && streamId > 0) {
                     if (!channelName.isNullOrBlank()) {
-                        channels.putIfAbsent(streamId, LiveChannel(streamId, channelName))
+                        channels.putIfAbsent(streamId, LiveChannel(streamId, channelName, archiveDays = archiveDays(archive, days)))
                     }
                     if (!guideId.isNullOrBlank()) ids[streamId] = guideId
                     logoUrl(icon)?.let { logos[streamId] = it }
@@ -165,6 +180,13 @@ internal class XtreamProvider(
     fun streamUrl(channel: LiveChannel): HttpUrl = endpoint()
         .addPathSegment("live").addPathSegment(username).addPathSegment(password)
         .addPathSegment("${channel.id}.ts").build()
+
+    fun replayUrl(channel: LiveChannel, program: GuideProgram): HttpUrl {
+        val minutes = (program.end - program.start + 59) / 60
+        return endpoint().addPathSegment("timeshift").addPathSegment(username).addPathSegment(password)
+            .addPathSegment(minutes.toString()).addPathSegment(requireNotNull(program.archiveStart))
+            .addPathSegment("${channel.id}.ts").build()
+    }
 
     private suspend fun rows(action: String, group: String? = null): List<JsonObject> =
         (request(action, group) as? JsonArray)?.filterIsInstance<JsonObject>()

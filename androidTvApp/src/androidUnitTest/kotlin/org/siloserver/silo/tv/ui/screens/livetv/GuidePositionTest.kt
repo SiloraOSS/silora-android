@@ -39,4 +39,31 @@ class GuidePositionTest {
         assertEquals(start, start.step(programs, -1, now))
         assertEquals(7500L, start.at(700).step(programs, 1, now).time)
     }
+
+    @Test fun unpinStaysUnlockedAcrossNowAndRowsUntilBack() {
+        val now = 10_500L
+        val programs = (1..4).map { GuideProgram(it * 3600L, (it + 1) * 3600L, "Program $it", "") }
+        val initial = GuidePosition(now, channelId = 1)
+        val past = initial.unpin(programs, now)
+        assertEquals(3600L, past.time)
+        assertEquals(false, past.followNow)
+        assertEquals(past, past.step(programs, -1, now))
+        val moved = past.row(1, listOf(LiveChannel(1, "One"), LiveChannel(2, "Two")), 2)
+        assertEquals(past.time, moved.time)
+        val current = moved.step(programs, 1, now)
+        val future = current.step(programs, 1, now)
+        assertEquals(true, future.freeScroll)
+        assertEquals(moved, future.step(programs, -1, now).step(programs, -1, now))
+        val pinned = future.pinned(now + 60)
+        assertEquals(GuidePosition(now + 60, channelId = 2), pinned)
+        assertEquals(pinned, pinned.step(programs, -1, now + 60))
+    }
+
+    @Test fun emptyRowCanUnpinAndReturnToTheLiveGap() {
+        val now = 10_500L
+        val history = GuidePosition(now).unpin(emptyList(), now)
+        assertEquals(now - GUIDE_TICK, history.time)
+        assertEquals(now, history.step(emptyList(), 1, now).time)
+        assertEquals(true, history.step(emptyList(), 1, now).freeScroll)
+    }
 }

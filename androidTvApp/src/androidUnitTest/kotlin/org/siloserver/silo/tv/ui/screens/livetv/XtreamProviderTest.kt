@@ -90,4 +90,31 @@ class XtreamProviderTest {
         assertFalse(error.stackTraceToString().contains("p/a ss&?"))
         assertEquals(null, error.cause)
     }
+
+    @Test fun archiveUsesPanelTimeAndRespectsChannelAndProgramLimits() = runBlocking {
+        val provider = provider(
+            """[
+                {"stream_id":"42","name":"East","tv_archive":1,"tv_archive_duration":"3"},
+                {"stream_id":"43","name":"West","tv_archive":"0","tv_archive_duration":3}
+            ]""",
+            """{"epg_listings":[
+                {"start_timestamp":1797138000,"stop_timestamp":1797141600,"start":"2026-12-13 05:00:00","has_archive":"1"},
+                {"start_timestamp":1797141600,"stop_timestamp":1797145200,"start":"2026-12-13 06:00:00","has_archive":0}
+            ]}""",
+        )
+        val (east, west) = provider.channels(LiveGroup("1", "Local"))
+        assertEquals(3, east.archiveDays)
+        assertEquals(0, west.archiveDays)
+        val (past, current) = provider.schedule(east)
+        val now = current.start + 600
+        assertEquals(true, past.canReplay(east.archiveDays, now))
+        assertFalse(past.canReplay(west.archiveDays, now))
+        assertFalse(past.canReplay(3, past.start + 3 * 86400 + 1))
+        assertFalse(current.canReplay(3, current.start - 1))
+        assertEquals(true, current.canReplay(3, now))
+        assertFalse(current.canReplay(3, current.end))
+        assertFalse(past.copy(archiveStart = null).canReplay(3, now))
+        val url = provider.replayUrl(east, past)
+        assertEquals(listOf("panel", "timeshift", "u+ser", "p/a ss&?", "60", "2026-12-13:05:00", "42.ts"), url.pathSegments)
+    }
 }

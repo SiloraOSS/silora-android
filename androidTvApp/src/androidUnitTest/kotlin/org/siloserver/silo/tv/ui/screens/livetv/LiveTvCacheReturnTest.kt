@@ -2,6 +2,8 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.hasContentDescription
@@ -107,15 +109,35 @@ class LiveTvCacheReturnTest {
             // isn't in the new lineup. Only a deliberate OK can retune the preview.
             val preview = ui.onNode(hasText("Favorite channel", substring = true))
             preview.assertIsDisplayed()
+            hold(Key.Back)
+            ui.onNodeWithText("Sports").assertDoesNotExist()
+            preview.assertIsDisplayed()
+            press(Key.Back)
+            awaitText("Sports")
+            ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
+            preview.assertIsDisplayed()
             ui.onNodeWithText("Add to Favorites").assertDoesNotExist()
-            holdOk()
+            hold(Key.DirectionCenter)
             ui.onNodeWithText("Add to Favorites").performSemanticsAction(SemanticsActions.OnClick)
             ui.waitUntil(5_000) { runBlocking { channel.id in reopened.favorites(login) } }
-            holdOk()
+            hold(Key.DirectionCenter)
             ui.onNodeWithText("Remove from Favorites").assertIsDisplayed()
             ui.onNodeWithText("Jump to Now").performSemanticsAction(SemanticsActions.OnClick)
             preview.assertIsDisplayed()
-            press(Key.DirectionCenter)
+            // OK shares an earlier downTime with the still-held arrow. Its own
+            // down and up timestamps describe a quick tap, even with a late release.
+            val start = SystemClock.uptimeMillis()
+            ui.runOnUiThread {
+                ui.activity.dispatchKeyEvent(KeyEvent(start, start, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, 0))
+                ui.activity.dispatchKeyEvent(KeyEvent(start, start + 900, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+            }
+            ui.mainClock.advanceTimeBy(900)
+            ui.onNodeWithText("Jump to Now").assertDoesNotExist()
+            ui.runOnUiThread {
+                ui.activity.dispatchKeyEvent(KeyEvent(start, start + 960, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+                ui.activity.dispatchKeyEvent(KeyEvent(start, start + 980, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN, 0))
+            }
+            ui.onNodeWithText("Jump to Now").assertDoesNotExist()
             preview.assertDoesNotExist()
             ui.onNodeWithText("Match channel").assertIsDisplayed()
             ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
@@ -136,11 +158,11 @@ class LiveTvCacheReturnTest {
     }
 
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
-    private fun holdOk() {
+    private fun hold(key: Key) {
         ui.onRoot().performKeyInput {
-            keyDown(Key.DirectionCenter)
+            keyDown(key)
             advanceEventTime(800)
-            keyUp(Key.DirectionCenter)
+            keyUp(key)
         }
         ui.waitForIdle()
     }

@@ -42,7 +42,13 @@ A signed-in member can connect a provider, browse the guide with a remote, save 
 
 Import each channel’s archive availability and retention period. Keep historical programs within the available window and mark which ones can play. Test an ended program, restarting a program still on air, seeking near the live edge, and returning to live on the same channel. Verify actual playback against the provider before enabling each action. Keep a single connection and handle missing or expired archives.
 
-The trial lineup advertised catch-up on 1,005 of 25,034 channels. Of these, 1,004 advertised three days and one advertised seven. ABC East supplied past listings marked for replay, but the current listing lacked that flag. Verify in-progress replay separately.
+The trial lineup advertised catch-up on 1,005 of 25,034 channels. Of these, 1,004 advertised three days and one advertised seven. ABC East supplied past listings marked for replay, but the current listing lacked that flag. On December 12, the provider returned decodable audio and video both for a completed program and for the start of an in-progress one. The provider honored an HTTP byte-range request for the completed program.
+
+**First implementation.** Hold Left at Now to enter history. A ↶ marks an ended listing with a positive archive flag, a provider start time and a start inside the channel’s retention window. Press OK to play it full screen. Unavailable past listings keep the preview playing. For a channel with catch-up, hold OK on the current listing and choose **Start from beginning**. The player uses the provider’s local program time for requests and the TV’s time zone for display. The banner shows the replay title and elapsed playback. Choose **Live** to return to that channel’s broadcast. Milestone 6 brings these controls into the full-screen banner.
+
+**SHIELD results, December 12.** On the dedicated test profile, browsing history kept ABC East playing and preserved the selected time across ABC East and West. Back repinned the guide. The 9 PM ABC East replay played, seeking worked, and returning to the guide kept the replay in the preview. Restarting the current ABC East program and choosing Live both worked. The player released the old stream before opening its replacement and released the last stream on exit.
+
+**Still to verify.** ABC West accepted a restart and roughly seven minutes of forward seeks. Its guide said *Eyewitness News* while the replay showed *Wheel of Fortune*. The panel start time matched the guide's UTC timestamp. Check program alignment on more channels before assuming a time offset. The replay continued past the expected end of the initial recording window. Verify the automatic transition at the actual end of the stream and exercise provider-side failures for expired archives.
 
 #### Pinned and free-scroll navigation
 
@@ -53,14 +59,23 @@ The trial lineup advertised catch-up on 1,005 of 25,034 channels. Of these, 1,00
 | Hold Left at the current program while pinned | Unpin once and scroll into earlier listings. Wait for the short or long press before opening the sidebar. |
 | Press Left or Right in free scroll | Move freely through past and future listings, even across Now. Stay unpinned until Back or full-screen playback. |
 | Press Up or Down in free scroll | Change channels while preserving the time being browsed, including gaps in listings. |
+| Hold Back with a preview playing | Expand the live stream or replay in the corner without retuning. Keep its original channel list for full-screen channel changes, even when browsing another group. |
 | Tap Back in the free-scrolling grid | Jump to the current program on the highlighted channel and repin in one press. |
 | Enter full screen from free scroll | End free scroll. Returning to the guide opens it pinned at the current program. Ordinary pinned browsing keeps the existing return-to-cell behavior. |
 
 Show a subtle indication when free scroll is active. Browsing history leaves the current preview playing until the viewer chooses a program.
 
+**December 12 SHIELD check.** With FOX West playing from Favorites, holding Back on a future ABC East listing in US Entertainment expanded FOX West. A tap restored the same ABC East listing. With an ABC East replay playing, holding Back in ABC West history expanded the replay at its current position. A tap repinned ABC West at Now. Both round trips kept the same player and video surface.
+
 ### 6. Full-screen playback controls
 
-Replace the channel-skip buttons with 15-second rewind and forward. Up and Down still change channels. Keep Play/Pause in the center. Put **Start from beginning** (counterclockwise arrow) and **Live** on the right. Rewind and restart use available catch-up. Forward stops at the live edge and Live returns to the broadcast. Show unavailable controls dimmed and skip them during focus navigation, including the skip controls on live-only channels. The progress bar follows the actual playback position when behind live.
+In full screen, Up and Down or the remote’s channel keys switch channels. The banner always shows 15-second rewind and forward around Play/Pause, with **Start from beginning** and **Live** on the right. A skip never changes channels. Dim unavailable controls and leave them out of the focus order. Check availability again for each new channel, including channels reached with the remote while the guide is closed.
+
+On a supported live broadcast, rewind opens the current program’s archive 15 seconds before its available end. **Start from beginning** opens the same program at the start. During replay the progress bar follows the playback position. Forward at the archive boundary and **Live** both return to the same channel’s live feed.
+
+**December 12 SHIELD check.** Remote events sent through ADB distinguished an OK tap from a hold. Up and Down switched between ABC East and West, and the banner followed the tuned channel. With ABC East replay paused, forward moved the counter from 00:08 to 00:23 and rewind returned it to 00:08. **Live** resumed ABC East from replay. Pausing the live broadcast also enabled **Live**, which dropped the paused buffer and resumed the same channel at the live edge. On Anchorage KYUR, both skips and restart were dim and Left and Right kept focus on Pause.
+
+**December 13 checkpoint.** Matt confirmed that the physical remote worked as expected and the delay when rewinding from live was normal. On ABC East, moving video took more than 15 seconds to resume during the SHIELD test. The player later returned to live. Milestones 5 and 6 are implemented. The remaining archive checks in Milestone 5 carry forward to the TV pilot.
 
 ### 7. Guide polish and customization
 
