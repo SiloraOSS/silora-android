@@ -10,7 +10,7 @@ Project brief for Matt and Kyle. The product decisions below are agreed. The fir
 - **Android TV comes first.** Revisit phone support after the TV experience is dependable.
 - **Save one IPTV login per Silo account on each TV.** Silora encrypts the provider credentials on the TV. All profiles under the same Silo account reuse that login. Signing out of the Silo account or removing its Silo server clears the saved Live TV data for the affected accounts on that TV.
 - **Each Silo profile has its own Live TV favorites.** Switching profiles switches the Favorites list. Changing the provider password keeps favorites for the same lineup.
-- **The first nonempty guide in a Live TV visit tunes its first focused channel.** A preview plays in the upper right while the member browses. The tuned channel stays the same across groups and Favorites until the member tunes another channel. Back from full-screen playback returns the same stream to the preview. Leaving Live TV releases the connection. The preview defaults on. Milestone 7 adds the option to disable it.
+- **The first nonempty guide in a Live TV visit tunes its first focused channel.** A preview plays in the upper right while the member browses. The tuned channel stays the same across groups and Favorites until the member tunes another channel. With the banner hidden, Back from full-screen playback returns the same stream to the preview. Leaving Live TV releases the connection. The preview defaults on. Milestone 7 adds the option to disable it.
 - **Channel logos come from the provider lineup.** Show the Xtream `stream_icon` beside the channel name in both groups and Favorites. Keep the name readable when artwork is unavailable.
 
 ## Starting point
@@ -34,7 +34,7 @@ A signed-in member can connect a provider, browse the guide with a remote, save 
 - Hold OK on a guide row to open its channel menu. Offer **Add to Favorites** or **Remove from Favorites** for the active Silo profile and **Jump to Now**. Remove the favorite button from the guide header. Dismissing the menu restores guide focus.
 - Use dedicated remote controls throughout Live TV. Silora’s custom playback shortcuts apply outside IPTV.
 
-**SHIELD checks.** With ABC East playing, switch from Favorites to US Entertainment, All Channels, and back. Verify that frames keep arriving on the same video surface and the player stays open. Repeat with ABC West playing while the newly selected group highlights ABC East. On a future listing, choose **Watch channel live**, change channels in full screen and press Back. The original listing should regain focus while the newly tuned channel plays in the corner. Hold OK on both current and future listings to check channel actions without tuning.
+**SHIELD checks.** With ABC East playing, switch from Favorites to US Entertainment, All Channels, and back. Verify that frames keep arriving on the same video surface and the player stays open. Repeat with ABC West playing while the newly selected group highlights ABC East. On a future listing, choose **Watch channel live**, use a channel key in full screen, dismiss the banner and press Back. The original listing should regain focus while the newly tuned channel plays in the corner. Hold OK on both current and future listings to check channel actions without tuning.
 
 **December 12 result.** Passed these checks on the bedroom SHIELD with the dedicated test profile and an optimized, locally signed test release. ABC East kept playing through all three category changes. The longest gap across 1,789 measured frames was about 17 ms. Expanding ABC West and returning to the guide reused its player. Adding and removing CBS East left the original favorites intact. One Back press dismissed either dialog and restored the highlighted listing. Leaving Live TV released the player.
 
@@ -69,13 +69,25 @@ Show a subtle indication when free scroll is active. Browsing history leaves the
 
 ### 6. Full-screen playback controls
 
-In full screen, Up and Down or the remote’s channel keys switch channels. The banner always shows 15-second rewind and forward around Play/Pause, with **Start from beginning** and **Live** on the right. A skip never changes channels. Dim unavailable controls and leave them out of the focus order. Check availability again for each new channel, including channels reached with the remote while the guide is closed.
+**Full-screen remote behavior, December 13.** The same controls apply to live TV and catch-up.
+
+| Remote action | Result |
+| --- | --- |
+| Press any direction or OK with the banner hidden or showing tune information | Show the controls and focus Play/Pause. The opening press leaves playback and the channel unchanged. |
+| Press Left or Right with controls focused | Move between available actions. Up and Down keep focus on the single row. |
+| Press OK with controls focused | Activate the focused action. |
+| Press Back | Hide a visible banner, including the one shown automatically on tune. If the banner is already hidden, return directly to the guide. |
+| Press Channel + or Channel − | Switch channels in the tuned lineup. On remotes without channel keys, choose a channel in the guide. |
+
+The banner always shows 15-second rewind and forward around Play/Pause, with **Start from beginning** and **Live** on the right. A skip never changes channels. Dim unavailable controls and leave them out of the focus order. Check availability again for each new channel, including channels reached with the remote while the guide is closed.
 
 On a supported live broadcast, rewind opens the current program’s archive 15 seconds before its available end. **Start from beginning** opens the same program at the start. During replay the progress bar follows the playback position. Forward at the archive boundary and **Live** both return to the same channel’s live feed.
 
 **December 12 SHIELD check.** Remote events sent through ADB distinguished an OK tap from a hold. Up and Down switched between ABC East and West, and the banner followed the tuned channel. With ABC East replay paused, forward moved the counter from 00:08 to 00:23 and rewind returned it to 00:08. **Live** resumed ABC East from replay. Pausing the live broadcast also enabled **Live**, which dropped the paused buffer and resumed the same channel at the live edge. On Anchorage KYUR, both skips and restart were dim and Left and Right kept focus on Pause.
 
 **December 13 checkpoint.** Matt confirmed that the physical remote worked as expected and the delay when rewinding from live was normal. On ABC East, moving video took more than 15 seconds to resume during the SHIELD test. The player later returned to live. Milestones 5 and 6 are implemented. The remaining archive checks in Milestone 5 carry forward to the TV pilot.
+
+**December 13 remote revision.** On the bedroom SHIELD, all four directions and OK sent through ADB opened the controls with Pause focused during both live ABC East and catch-up. The player and video surface stayed the same throughout each sequence. Holding Right opened the controls without moving focus past Pause. Back dismissed the tuning banner and the interactive controls, including while paused. With the banner hidden, Back restored the guide. Channel +/− switched between ABC East and West. Leaving Live TV released the player.
 
 ### 7. Guide polish and customization
 

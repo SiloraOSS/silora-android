@@ -46,7 +46,7 @@ Keep the browsing time separate from the start of the highlighted program. Left 
 
 Use the existing live player. On a current listing, OK tunes the preview. OK on the previewed channel expands it. Hold OK on the grid for the selected channel’s favorite action or Jump to Now. OK on a future listing shows its details and offers Watch channel live. Before leaving the grid, save the group or Favorites, channel ID and browsing time. Keep that position separate from channel changes in the player.
 
-**SHIELD check.** From a future listing, open details, choose Watch channel live, change channels in playback, then press Back. Verify that the original future slot is visible and focused. Repeat from a current listing and check that dismissing details returns to the same cell.
+**SHIELD check.** From a future listing, open details, choose Watch channel live, use a channel key in playback, dismiss the banner and press Back. Verify that the original future slot is visible and focused. Repeat from a current listing and check that dismissing details returns to the same cell.
 
 ## 5. Verify the milestone on the real lineup
 
@@ -98,7 +98,7 @@ The focus outline glides and changes width across programs. The time ruler scrol
 
 ## Fullscreen Now Playing banner
 
-Tuning in full screen shows the channel logo and name, current and upcoming listings, scheduled airtime, and minutes remaining. The progress bar tracks the live broadcast schedule. The banner fades after five seconds of uninterrupted playback. OK brings focus to the playback controls. Left and Right move between them, Up and Down switch channels, and Back returns to the guide. Milestone 6 keeps unavailable controls visible and dimmed. See the [current playback controls](Silora-Live-TV-Plan.md#6-full-screen-playback-controls). The video format supplies the resolution and frame rate. When the stream omits the frame rate, a stable estimate from frame timestamps appears with an ≈ prefix.
+Tuning in full screen shows the channel logo and name, current and upcoming listings, scheduled airtime, and minutes remaining. The progress bar tracks the live broadcast schedule. The banner fades after five seconds of uninterrupted playback. Any direction or OK brings focus to Play/Pause. Left and Right move between controls and OK activates the focused one. Only dedicated channel keys switch channels. Back hides the banner first. With the banner hidden, Back returns to the guide. Milestone 6 keeps unavailable controls visible and dimmed. See the [current playback controls](Silora-Live-TV-Plan.md#6-full-screen-playback-controls). The video format supplies the resolution and frame rate. When the stream omits the frame rate, a stable estimate from frame timestamps appears with an ≈ prefix.
 
 On the .173 SHIELD, ABC East showed the Knicks–Heat game with *Inside the NBA* up next, 1280×720 resolution, and approximately 60 fps. Pause stopped video frames and Play resumed them. After switching to ABC West, Back restored the same ABC East guide cell and browsing time while ABC West continued in the preview. CA-FR AFRICA had no listing. The banner showed “No program information,” 896×504 and approximately 25 fps, and omitted the airtime bar.
 

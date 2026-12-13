@@ -22,7 +22,7 @@
     <string name="live_tv_empty_channels">This group has no channels.</string>
     <string name="live_tv_retry">Try again</string>
     <string name="live_tv_tuning">Tuning…</string>
-    <string name="live_tv_unavailable">Channel unavailable. Press Up or Down to switch, or Back for the guide.</string>
+    <string name="live_tv_unavailable">Channel unavailable. Press Back twice to return to the guide.</string>
     <string name="live_tv_no_information">No program information</string>
     <string name="live_tv_up_next">Up next · %1$s · %2$s</string>
     <string name="live_tv_minutes_left">%1$d min left</string>

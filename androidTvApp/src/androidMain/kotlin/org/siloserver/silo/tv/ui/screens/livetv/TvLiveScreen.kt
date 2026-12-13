@@ -183,6 +183,7 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
     val tunedChannel = tuned?.channel
     var fullscreen by remember(connection) { mutableStateOf(false) }
     var replay by remember(connection) { mutableStateOf<ReplayRequest?>(null) }
+    val banner = remember(fullscreen, tunedChannel?.id, replay) { mutableStateOf(LiveBanner.Info) }
     var archiveDays by remember(connection) { mutableStateOf(emptyMap<Long, Int>()) }
     var logos by remember(connection) { mutableStateOf(emptyMap<Long, ChannelLogo>()) }
     val cursor = remember(selected) { mutableStateOf(GuidePosition(System.currentTimeMillis() / 1000)) }
@@ -250,6 +251,7 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
     }
     fun back() {
         when {
+            fullscreen && banner.value != LiveBanner.Hidden -> banner.value = LiveBanner.Hidden
             fullscreen -> {
                 if (cursor.value.freeScroll) cursor.value = cursor.value.pinned(clockSeconds())
                 fullscreen = false
@@ -382,6 +384,7 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
                 logo = channel.logo ?: logos[channel.id],
                 schedules = schedules,
                 fullscreen = fullscreen,
+                bannerState = banner,
                 modifier = video,
                 archiveDays = archiveDays[channel.id] ?: 0,
                 replay = replay,

@@ -132,21 +132,25 @@ OK tap tunes another channel in the preview and a second tap expands it.
 A release from the category sidebar must never tune the new first row.
 Keep Back handling above both views in `TvLiveScreen`. Holding Back should
 expand the preview exactly once, even while browsing a different group.
-Verify that `LiveTune` keeps the original channel list, replay position and
-player survive expansion, and a tap returns to the browsed group. Repeat
-from free scroll and verify the guide repins on return.
+Verify that `LiveTune` keeps the original channel list and the player
+preserves replay position. With the banner hidden, Back returns to the
+browsed group. Repeat from free scroll and check that the guide repins.
 Hold OK for the profile favorite action and Jump to Now. Keep the library
 player shortcut handler out of Live TV. Check `LiveTvCacheReturnTest` and
 repeat the remote sequence with a signed TV build. Verify both sizes, Back, and release
 on route exit and Home on the SHIELD. On a fullscreen tune, check
 `NowPlayingBanner` against the tuned channel’s schedule and Media3 format.
-Verify automatic dismissal, OK to recall controls, pause/resume, and Back
-to the original guide position. In `LiveGuide`, measure each press from its
+Verify automatic dismissal and pause/resume. Keep `LiveBanner` shared
+between `TvLiveScreen` and `LiveChannelPlayer`. Back hides a visible banner,
+including tune information, before it returns to the guide. Check remote
+Back and the system dispatcher in `LiveTvCacheReturnTest`. In `LiveGuide`, measure each press from its
 own first down event. `LiveTvCacheReturnTest` covers a quick OK sharing
 downTime with a held arrow, delayed release delivery and an intentional hold.
-In full screen, keep channel switching on Up and Down in `LiveChannelPlayer`.
-The banner has no channel-switch callback. After switching with the remote,
-check the new channel's archive days and listing. Test 15-second skips,
+In full screen, only Channel +/− may switch channels. For live and replay,
+test each D-pad direction and OK with controls hidden. Consume the entire
+opening press so Play/Pause gets focus without acting. Check that Left and
+Right move between controls and Up and Down keep focus in the row.
+After a channel key press, check the new channel's archive days and listing. Test 15-second skips,
 Start from beginning and Live. A rewind from live opens the current archive
 and seeks back from its available end. Skip disabled controls during D-pad
 navigation. Verify both an archive channel and a live-only channel.

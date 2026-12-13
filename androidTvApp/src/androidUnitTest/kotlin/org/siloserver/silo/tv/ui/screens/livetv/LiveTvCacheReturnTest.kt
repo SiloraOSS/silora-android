@@ -112,6 +112,16 @@ class LiveTvCacheReturnTest {
             hold(Key.Back)
             ui.onNodeWithText("Sports").assertDoesNotExist()
             preview.assertIsDisplayed()
+            // The tuning banner and recalled controls both take Back before the guide.
+            press(Key.Back)
+            preview.assertDoesNotExist()
+            for (key in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter)) {
+                press(key)
+                preview.assertIsDisplayed()
+                press(Key.Back)
+                preview.assertDoesNotExist()
+                ui.onNodeWithText("Sports").assertDoesNotExist()
+            }
             press(Key.Back)
             awaitText("Sports")
             ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
@@ -142,6 +152,8 @@ class LiveTvCacheReturnTest {
             ui.onNodeWithText("Match channel").assertIsDisplayed()
             ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
             press(Key.DirectionCenter)
+            ui.onNodeWithText("Sports").assertDoesNotExist()
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
             ui.onNodeWithText("Sports").assertDoesNotExist()
             ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
             awaitText("Sports")
