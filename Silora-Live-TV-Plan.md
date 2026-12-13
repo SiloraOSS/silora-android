@@ -89,13 +89,91 @@ On a supported live broadcast, rewind opens the current program’s archive 15 s
 
 **December 13 remote revision.** On the bedroom SHIELD, all four directions and OK sent through ADB opened the controls with Pause focused during both live ABC East and catch-up. The player and video surface stayed the same throughout each sequence. Holding Right opened the controls without moving focus past Pause. Back dismissed the tuning banner and the interactive controls, including while paused. With the banner hidden, Back restored the guide. Channel +/− switched between ABC East and West. Leaving Live TV released the player.
 
-### 7. Guide polish and customization
+### 7. Guide and player experience
 
-Add the preview preference, refine the category sidebar and catch-up indicators, and review genre colors and guide appearance settings. When multiple providers are supported, put each playlist name above its groups. OK on the name expands or collapses that list.
+**December 13 roadmap.** Milestones 7–9 are planned. Milestone 6 records the current full-screen controls. Section 7B covers the proposed changes to full-screen navigation.
 
-### 8. Qualify a TV pilot
+#### 7A. Guide enhancements
+
+- **Program details.** Hold OK on a past, current or future listing and choose **Show program details**. Reuse the upcoming program dialog. Show the highlighted program’s title, description, channel name and logo, date, airtime and duration. Offer **Watch channel live**, **Start from beginning** or **Play catch-up** when available. Opening details keeps the preview playing. Back restores the highlighted listing.
+- **Catch-up indicators.** Place a small clock beside each channel that supports catch-up. Keep the ↶ on individual past programs that can still play. A channel can show the clock even when a particular program has expired.
+- **Sliding category sidebar.** Slide the channel column, time ruler and program grid to the right as the sidebar opens. Keep the grid at its original width so later listings move off the right edge and the current program stays visible. Right or Back slides the guide into place and restores focus. OK applies the selected group. Keep the preview playing throughout.
+
+When multiple providers are supported, place each playlist name above its groups. OK on the name expands or collapses that list.
+
+#### 7B. Now Playing, catch-up seeking and channel history
+
+Keep the standard playback controls at the center of the on-screen display (OSD). Put program details above them and recent channels below. During catch-up, let viewers move focus to the progress bar and seek within the show. In full-screen live TV, holding Right recalls the previous channel.
+
+**Planned remote layout**
+
+| Starting point | Remote action | Result |
+| --- | --- | --- |
+| OSD hidden | Tap any direction or OK | Show the standard controls. The opening press performs no other action. |
+| OSD hidden during live TV | Hold Right | Tune the previous channel live. Ignore repeats and the release of that press. |
+| Standard controls | Left, Right or OK | Move between enabled actions or activate the focused one. |
+| Standard controls | Up | Show program details for live TV. During a seekable replay, focus the progress bar first. |
+| Replay progress bar | Up | Show program details. Down from details returns to the bar. |
+| Standard controls | Down | Open recent channels and focus the most recently watched alternative. If the list is empty, go directly to player tools. |
+| Recent channels | Left, Right or OK | Left and Right browse the row. OK tunes the selected channel live. |
+| Recent channels | Down | Fade out the main Now Playing banner as a row of player tools slides up from the bottom. Keep the current stream playing. |
+| Recent channels | Up or Back | Close the row and restore the previous control without tuning. |
+| Player tools | Left, Right or OK | Move between available tools and press OK to use the focused one. |
+| Player tools | Up or Back | Restore the banner and the previously focused recent channel. Return to the standard controls if the recent row was skipped. |
+| Track picker | Back | Cancel without changing tracks and return focus to the originating tool. |
+| Standard controls or automatic tuning banner | Back | Hide the OSD. Back with the OSD hidden returns to the guide. |
+
+**Program details.** Expand the banner upward to show the full description and other available metadata for the program playing in the video, even if the guide highlights another listing. Allow more reading time before automatic dismissal. Down or Back collapses the details and restores focus where the viewer entered.
+
+**Catch-up seeking.** Keep the existing 15-second buttons for quick skips. On the focused progress bar, show a position marker and the target time. Left and Right move the marker. Hold either direction to accelerate and press OK to seek once. Down or Back cancels the pending seek and returns to the controls. Keep the marker inside the available recording, including when the broadcast is still in progress. Skip this focus stop when the replay cannot seek.
+
+**Recent channels.** Open a horizontal row of square channel tiles across the lower half of the OSD. Show logos and readable channel names. Order the tiles from newest on the left to oldest on the right. Moving focus keeps the current stream playing. Show only one secondary panel at a time.
+
+**Previous channel.** Treat this like the Prev button on a cable remote. After watching ABC East and switching to FOX West, hold Right to return to ABC East. Hold it again to return to FOX West. Reserve this shortcut for live playback with the OSD hidden so holding Right can still browse tiles or seek through catch-up. A single hold switches at most once.
+
+**Agreed channel history rules**
+
+- Keep the **20 most recently watched unique channels** for each Silo profile. Keep each provider’s history separate and save it across Live TV visits and app launches.
+- Count successful full-screen playback, including a preview the viewer expands. Ignore guide highlights, automatic previews and failed tunes.
+- Move a revisited channel to the front. When a new channel takes the list over 20, drop the oldest entry. Hide the current channel from the row.
+- Use the same history for the row and the previous-channel shortcut. Both **always tune the live broadcast**, even if the viewer last watched that channel in catch-up. If there is no previous channel, leave playback unchanged.
+
+**Player tools.** Start with two actions for live TV and catch-up.
+
+- **Closed captions (CC).** Show whether captions are on. With one available caption track, OK toggles it on or off. With multiple tracks, offer **Off** and a choice of tracks.
+- **Audio.** When the stream offers multiple audio tracks, let viewers choose one. Mark the active track and show language or track names when available.
+
+**Proposed behavior.** Refresh available tracks when the stream changes. Dim unavailable actions and skip them during navigation. If no tool is available, keep focus on the current row. Keep the picker open while the viewer chooses. After a selection, return focus to the same tool and preserve the channel, playback position and play/pause state.
+
+**Possible later additions.** Video track selection for streams with multiple options, a shortcut to Silora settings, Live TV search once Milestone 8 is available, and **Open in external player**. Before adding external playback, work out how to hand off the stream without exposing provider credentials or opening a second connection.
+
+#### 7C. Guide appearance settings
+
+Put these options under **Settings → Live TV → Program Guide**.
+
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| Show channel preview | On | Let viewers disable the corner preview. |
+| Show channel logos | On | Show provider logos beside channel names when available. |
+| Show catch-up indicators | On | Show the channel clocks and program replay arrows. Hiding the icons keeps replay available. |
+| Two-line channel names | Off | Increase the height of every guide row so names can wrap to two lines and program cells stay aligned. |
+| Scroll long channel names | Off | After a short delay, scroll only the focused channel’s name if it still does not fit. Stop when focus leaves the row. |
+
+Keep the two name settings independent. With both enabled, wrap first and scroll only if the name still overflows. Review genre colors separately during the appearance pass.
+
+### 8. Live TV search
+
+Search the provider lineup by channel name and program title from a dedicated Live TV search screen. A single query should find both. Group matches into **Channels**, **On now**, **Upcoming programs** and **Available on catch-up**. Show the channel and airtime for program matches. Use the same replay eligibility rules as the guide.
+
+A search for “NBA” could find NBA TV, a game in progress, upcoming games and recent games still available for replay.
+
+The guide indexes current and upcoming listings by channel. Plan for title lookup and replay history across the full lineup, including channels the viewer has never opened. Check responsiveness on the SHIELD with the 25,000-channel trial lineup while the guide refreshes and the preview plays.
+
+### 9. Qualify a TV pilot
 
 On representative member hardware, check an unavailable channel, expired provider credentials, a network interruption, repeated tuning, and recovery from failed catch-up. Exercise both guide modes, archive boundaries, and the single-connection limit. Verify that members can move between Live TV and their Silo library and that regular Silo playback still works. Use a small pilot to decide what needs fixing before wider release.
+
+Include the remaining Milestone 5 checks for program alignment, the transition at the actual end of a replay and expired archives. Try the guide with preview on and off, check long names at both row heights, and verify that search results and program details agree with the guide.
 
 ## First-release review
 
