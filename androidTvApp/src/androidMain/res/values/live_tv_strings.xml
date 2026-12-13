@@ -22,4 +22,5 @@
     <string name="live_tv_tuning">Tuning…</string>
     <string name="live_tv_unavailable">Channel unavailable. Press Up or Down to switch, or Back for the list.</string>
     <string name="live_tv_switch_hint">Up or Down switches channels. Back opens the channel list.</string>
+    <string name="live_tv_cached">Showing the saved lineup. The provider could not refresh it.</string>
 </resources>

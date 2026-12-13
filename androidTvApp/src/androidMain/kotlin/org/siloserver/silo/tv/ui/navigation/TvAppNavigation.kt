@@ -1048,17 +1048,17 @@ fun TvAppNavigation(
 
     // A sign-out runs in TvSignOut, past this screen's lifetime; its outcome
     // is handled here once, including after the Activity is recreated.
-    val signOutContext = androidx.compose.ui.platform.LocalContext.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(tvSignOut) {
         tvSignOut.result.filterNotNull().collect { result ->
             tvSignOut.consume(result)
             when (result) {
                 is TvSignOutResult.SignedOut -> {
-                    result.notice?.let { Toast.makeText(signOutContext, it, Toast.LENGTH_LONG).show() }
+                    result.notice?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
                     navigateToServerDestination(result.destination)
                 }
                 is TvSignOutResult.Refused ->
-                    Toast.makeText(signOutContext, result.message, Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -2059,7 +2059,7 @@ fun TvAppNavigation(
                                 identity.serverId == active.serverId && identity.accountId == active.localAccountId &&
                                 identity.credentialGenerationId == null && !tokenManager.getAccessToken().isNullOrBlank()
                             ) {
-                                store = LiveTvStore(prefs, active.serverId, active.localAccountId, profile, transitions, generation)
+                                store = LiveTvStore(prefs, context.filesDir, active.serverId, active.localAccountId, profile, transitions, generation)
                                 true
                             } else false
                         }

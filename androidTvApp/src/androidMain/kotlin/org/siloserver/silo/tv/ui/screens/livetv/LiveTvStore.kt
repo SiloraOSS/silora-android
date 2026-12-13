@@ -1,6 +1,8 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.content.SharedPreferences
+import java.io.File
+import org.siloserver.silo.common.store.LiveTvLineupFiles
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +31,7 @@ internal class LiveTvStorageFailure : IOException("Live TV settings unavailable"
 /** Uses the encrypted account slot that the Silo registry erases on sign-out or server removal. */
 internal class LiveTvStore(
     private val preferences: SharedPreferences,
+    filesDir: File,
     serverId: String,
     accountId: String,
     private val profileId: String,
@@ -36,6 +39,7 @@ internal class LiveTvStore(
     private val generation: Long,
 ) {
     private val prefix = accountScopedKey(serverId, accountId, "live_tv.v1.")
+    private val cache = LiveTvLineupFiles(filesDir, serverId, accountId)
     private val loginKey = prefix + "login"
 
     suspend fun login(): ProviderLogin? = access {
@@ -49,6 +53,31 @@ internal class LiveTvStore(
     suspend fun save(login: ProviderLogin) = access {
         val value = Json.encodeToString(listOf(login.address, login.username, login.password))
         if (!preferences.edit().putString(loginKey, value).commit()) throw LiveTvStorageFailure()
+    }
+
+    // Lineup files are disposable. A local cache failure must never prevent a provider refresh.
+    private suspend fun <T> cacheAccess(block: () -> T): T? = try {
+        access(block)
+    } catch (_: LiveTvStorageFailure) {
+        null
+    }
+
+    suspend fun cachedGroups(login: ProviderLogin) = cacheAccess {
+        cache.read(login.lineupKey(), null)?.map { LiveGroup(it.key, it.value) }
+    }
+
+    suspend fun cacheGroups(login: ProviderLogin, groups: List<LiveGroup>) = cacheAccess {
+        cache.write(login.lineupKey(), null, groups.associate { it.id to it.name })
+    }
+
+    suspend fun cachedChannels(login: ProviderLogin, group: LiveGroup) = cacheAccess {
+        cache.read(login.lineupKey(), group.id)?.mapNotNull { (id, name) ->
+            id.toLongOrNull()?.let { LiveChannel(it, name) }
+        }
+    }
+
+    suspend fun cacheChannels(login: ProviderLogin, group: LiveGroup, channels: List<LiveChannel>) = cacheAccess {
+        cache.write(login.lineupKey(), group.id, channels.associate { it.id.toString() to it.name })
     }
 
     private fun favoritesKey(login: ProviderLogin) = prefix + "favorites." + login.lineupKey() + "." + profileId

@@ -24,7 +24,7 @@ class LiveTvStoreTest {
     private val login = ProviderLogin("https://provider.example", "member", "test-secret")
     private val channel = LiveChannel(20L, "News")
     private fun store(server: String, account: String, profile: String) =
-        LiveTvStore(prefs, server, account, profile, transitions, transitions.generation.value)
+        LiveTvStore(prefs, ApplicationProvider.getApplicationContext<Context>().filesDir, server, account, profile, transitions, transitions.generation.value)
 
     @Test fun accountSharesLoginAndIsolatesEachProfilesChannels() = runBlocking {
         val first = store("a", "1", "default")
@@ -56,6 +56,23 @@ class LiveTvStoreTest {
         assertEquals(emptyMap(), store.favorites(ProviderLogin("https://other.example", "member", "test")))
     }
 
+    @Test fun lineupIsSharedByProfilesAndScopedToTheAccountAndProvider() = runBlocking {
+        val first = store("a", "1", "first")
+        val second = store("a", "1", "second")
+        val group = LiveGroup("20", "Local")
+        first.cacheGroups(login, listOf(group))
+        first.cacheChannels(login, group, listOf(channel))
+        assertEquals(listOf(group), second.cachedGroups(login))
+        assertEquals(listOf(channel), second.cachedChannels(login, group))
+        assertNull(store("a", "2", "first").cachedGroups(login))
+        assertNull(store("b", "1", "first").cachedGroups(login))
+        assertNull(first.cachedChannels(ProviderLogin(login.address, "other", "pw"), group))
+        first.cacheGroups(login, emptyList())
+        first.cacheChannels(login, group, emptyList())
+        assertEquals(emptyList(), second.cachedGroups(login))
+        assertEquals(emptyList(), second.cachedChannels(login, group))
+    }
+
     @Test fun signingOutRemovesAllProfileDataAndRejectsLateWrites() = runBlocking {
         val registry = AndroidServerRegistry(prefs, transitions)
         val tokens = EncryptedTokenManagerImpl(prefs, registry, transitions)
@@ -66,7 +83,16 @@ class LiveTvStoreTest {
         first.save(login)
         first.toggle(login, channel)
         store(server, account, "second").toggle(login, channel)
+        val group = LiveGroup("20", "Local")
+        first.cacheGroups(login, listOf(group))
+        first.cacheChannels(login, group, listOf(channel))
         tokens.signOutCurrentServer()
+        org.siloserver.silo.common.store.ServerScopedJsonStatePurger(
+            ApplicationProvider.getApplicationContext<Context>().filesDir,
+        ).deleteAccountsExcept(registry.accounts.value.map { it.localAccountId }.toSet())
+        assertNull(store(server, account, "first").cachedGroups(login))
+        assertNull(store(server, account, "first").cachedChannels(login, group))
+        assertFailsWith<CancellationException> { first.cacheGroups(login, listOf(group)) }
         assertFailsWith<CancellationException> { first.save(login) }
         assertFailsWith<CancellationException> { first.toggle(login, channel) }
         assertNull(store(server, account, "first").login())

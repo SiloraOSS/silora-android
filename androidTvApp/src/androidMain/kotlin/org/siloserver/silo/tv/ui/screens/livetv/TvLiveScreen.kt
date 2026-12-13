@@ -42,11 +42,14 @@ import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 private class ConnectedProvider(
     val login: ProviderLogin,
     val provider: XtreamProvider,
-    val groups: List<LiveGroup>,
+    val initialGroups: List<LiveGroup>? = null,
 )
 
 @Composable
-internal fun TvLiveScreen(store: LiveTvStore) {
+internal fun TvLiveScreen(
+    store: LiveTvStore,
+    openProvider: (ProviderLogin) -> XtreamProvider = ProviderLogin::provider,
+) {
     var saved by remember { mutableStateOf<ProviderLogin?>(null) }
     var connected by remember { mutableStateOf<ConnectedProvider?>(null) }
     var editing by remember { mutableStateOf(false) }
@@ -61,8 +64,8 @@ internal fun TvLiveScreen(store: LiveTvStore) {
             if (login == null) {
                 editing = true
             } else {
-                val provider = login.provider()
-                connected = ConnectedProvider(login, provider, provider.groups())
+                val provider = openProvider(login)
+                connected = ConnectedProvider(login, provider)
             }
         } catch (failure: ProviderFailure) {
             error = failure.problem.messageId()
@@ -80,9 +83,10 @@ internal fun TvLiveScreen(store: LiveTvStore) {
     LiveColumn(stringResource(R.string.live_tv)) {
         if (editing) {
             ProviderForm(saved) { login ->
-                val provider = login.provider()
+                val provider = openProvider(login)
                 val groups = provider.groups()
                 store.save(login)
+                store.cacheGroups(login, groups)
                 saved = login
                 connected = ConnectedProvider(login, provider, groups)
                 editing = false
@@ -101,11 +105,27 @@ internal fun TvLiveScreen(store: LiveTvStore) {
 private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdit: () -> Unit) {
     var group by remember { mutableStateOf<LiveGroup?>(null) }
     var showingFavorites by remember { mutableStateOf(false) }
-    var lastGroup by remember { mutableIntStateOf(0) }
+    var lastMenuItem by remember { mutableStateOf<Any>(0) }
+    var groups by remember { mutableStateOf(connection.initialGroups) }
+    var groupsProblem by remember { mutableStateOf<ProviderProblem?>(null) }
+    var groupsAttempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(connection, groupsAttempt) {
+        if (connection.initialGroups != null && groupsAttempt == 0) return@LaunchedEffect
+        groupsProblem = null
+        groups = store.cachedGroups(connection.login)
+        try {
+            val fresh = connection.provider.groups()
+            groups = fresh
+            store.cacheGroups(connection.login, fresh)
+        } catch (failure: ProviderFailure) {
+            groupsProblem = failure.problem
+        }
+    }
     var channels by remember(group) { mutableStateOf<List<LiveChannel>?>(null) }
     var favorites by remember { mutableStateOf<Map<Long, String>?>(null) }
-    var tuned by remember { mutableStateOf<Int?>(null) }
-    var lastChannel by remember(group, showingFavorites) { mutableIntStateOf(0) }
+    var playingLineup by remember { mutableStateOf<List<LiveChannel>?>(null) }
+    var tuned by remember { mutableIntStateOf(0) }
+    var lastChannelId by remember(group, showingFavorites) { mutableStateOf<Long?>(null) }
     var error by remember(group, showingFavorites) { mutableStateOf<Int?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var updating by remember { mutableStateOf(false) }
@@ -115,7 +135,12 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
         error = null
         try {
             favorites = store.favorites(connection.login)
-            if (selectedGroup != null) channels = connection.provider.channels(selectedGroup)
+            if (selectedGroup != null) {
+                channels = store.cachedChannels(connection.login, selectedGroup)
+                val fresh = connection.provider.channels(selectedGroup)
+                channels = fresh
+                store.cacheChannels(connection.login, selectedGroup, fresh)
+            }
         } catch (failure: ProviderFailure) {
             error = failure.problem.messageId()
         } catch (_: LiveTvStorageFailure) {
@@ -126,43 +151,70 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
     val lineup = if (showingFavorites) remember(favorites) {
         favorites?.map { LiveChannel(it.key, it.value) }
     } else channels
-    val index = tuned
+    val playing = playingLineup
     BackHandler(enabled = selectedGroup != null || showingFavorites) {
-        if (tuned != null) tuned = null else {
+        if (playing != null) playingLineup = null else {
             showingFavorites = false
             group = null
         }
     }
-    if (lineup != null && index != null && index in lineup.indices) {
-        LiveChannelPlayer(connection.provider, lineup[index]) { direction ->
-            val next = Math.floorMod((tuned ?: index) + direction, lineup.size)
-            lastChannel = next
-            tuned = next
+    val accountProblem = groupsProblem?.takeUnless { it == ProviderProblem.PROVIDER }
+    if (accountProblem != null) {
+        LiveColumn(stringResource(R.string.live_tv)) {
+            Text(stringResource(accountProblem.messageId()))
+            RetryButton { groupsAttempt++ }
+            Button(onClick = onEdit) { Text(stringResource(R.string.live_tv_edit)) }
+        }
+        // Keep a rejected or expired subscription from resuming a previous tune on retry.
+        LaunchedEffect(accountProblem) { playingLineup = null }
+        return
+    }
+    if (playing != null) {
+        LiveChannelPlayer(connection.provider, playing[tuned]) { direction ->
+            tuned = Math.floorMod(tuned + direction, playing.size)
+            lastChannelId = playing[tuned].id
         }
         return
     }
     val favoritesTitle = stringResource(R.string.live_tv_favorites)
     LiveColumn(if (showingFavorites) favoritesTitle else selectedGroup?.name ?: stringResource(R.string.live_tv_groups)) {
+        if (channels != null && error == R.string.live_tv_provider_error) {
+            Text(stringResource(R.string.live_tv_cached))
+            Button(onClick = { attempt++ }) { Text(stringResource(R.string.live_tv_retry)) }
+        }
         when {
-            error != null -> {
+            error != null && (channels == null || error != R.string.live_tv_provider_error) -> {
                 Text(stringResource(error!!))
                 RetryButton { attempt++ }
             }
             selectedGroup == null && !showingFavorites -> {
-                val options = listOf(favoritesTitle, stringResource(R.string.live_tv_edit)) + connection.groups.map { it.name }
-                LiveList(options, lastGroup, { it }) { i ->
-                    lastGroup = i
+                val catalog = groups.orEmpty()
+                if (groupsProblem != null) {
+                    Text(stringResource(if (groups == null) R.string.live_tv_provider_error else R.string.live_tv_cached))
+                    Button(onClick = { groupsAttempt++ }) { Text(stringResource(R.string.live_tv_retry)) }
+                } else if (groups == null) {
+                    Text(stringResource(R.string.live_tv_loading))
+                }
+                val options = listOf(favoritesTitle, stringResource(R.string.live_tv_edit)) + catalog.map { it.name }
+                val initial = when (val item = lastMenuItem) {
+                    is Int -> item
+                    else -> catalog.indexOfFirst { it.id == item }.let { if (it < 0) 0 else it + 2 }
+                }
+                LiveList(options, initial, { it }, itemKey = { i, _ ->
+                    if (i < 2) i else catalog[i - 2].id
+                }) { i ->
+                    lastMenuItem = if (i < 2) i else catalog[i - 2].id
                     when (i) {
                         0 -> showingFavorites = true
                         1 -> onEdit()
-                        else -> group = connection.groups[i - 2]
+                        else -> group = catalog[i - 2]
                     }
                 }
             }
             lineup == null || favorites == null -> Text(stringResource(R.string.live_tv_loading))
             lineup.isEmpty() -> Text(stringResource(if (showingFavorites) R.string.live_tv_empty_favorites else R.string.live_tv_empty_channels))
             else -> LiveList(
-                lineup, lastChannel.coerceIn(lineup.indices), { it.name }, itemKey = { _, channel -> channel.id },
+                lineup, lineup.indexOfFirst { it.id == lastChannelId }.coerceAtLeast(0), { it.name }, itemKey = { _, channel -> channel.id },
                 action = { channel ->
                     val selected = favorites?.containsKey(channel.id) == true
                     Button(onClick = {
@@ -181,8 +233,9 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
                     }) { Text(stringResource(if (selected) R.string.live_tv_remove_favorite else R.string.live_tv_add_favorite)) }
                 },
             ) { i ->
-                lastChannel = i
+                lastChannelId = lineup[i].id
                 tuned = i
+                playingLineup = lineup
             }
         }
     }

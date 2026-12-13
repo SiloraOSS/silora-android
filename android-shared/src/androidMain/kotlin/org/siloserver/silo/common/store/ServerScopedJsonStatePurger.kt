@@ -20,6 +20,7 @@ class ServerScopedJsonStatePurger(baseDir: File) {
     private val canonicalBase = baseDir.canonicalFile
     private val roots = listOf(
         File(canonicalBase, "ebook_state"),
+        File(canonicalBase, LiveTvLineupFiles.ROOT),
         File(canonicalBase, "audiobook_bookmarks"),
     )
 
