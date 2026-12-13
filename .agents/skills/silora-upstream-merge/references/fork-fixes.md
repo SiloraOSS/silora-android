@@ -87,12 +87,14 @@ Keep `LiveTvStore` in the existing encrypted `AndroidServerRegistry.accountScope
 namespace. Explicit sign-out and server removal sweep those slots. A provider
 login belongs to the Silo account on this TV. Favorites belong to its individual
 profiles and provider lineup. Verify profile switching, process restart, password
-rotation, and sign-out with `LiveTvStoreTest` and the TV profile menu. Keep group and visited-channel snapshots in `tv_live_lineups` under the local
+rotation, and sign-out with `LiveTvStoreTest` and the TV profile menu.
+Keep group and visited-channel snapshots in `tv_live_lineups` under the local
 server/account and provider lineup. Include that root in
 `ServerScopedJsonStatePurger`. Verify that `LiveTvCacheReturnTest` can open
 groups and favorites during a stalled refresh and browse after a network failure.
-The guide
-and phone support are outside this prototype.
+Check the Channel groups heading and status text against the active TV style’s
+background. `LiveColumn` supplies its matching content color.
+The guide and phone support are outside this prototype.
 
 ## TV display and subtitle sizing (`tv-display`, `tv-subtitle-size`)
 
