@@ -230,26 +230,14 @@ internal fun LiveGuide(
                                 }
                             }
                             LaunchedEffect(schedules, item.id) {
-                                while (true) {
-                                    val entry = schedules.refresh(item)
-                                    rows[item.id] = entry
-                                    val lifetime = if (entry.failed) 60L else REFRESH_SECONDS
-                                    delay((entry.refreshed + lifetime - clockSeconds()).coerceAtLeast(1L) * 1000)
-                                }
+                                schedules.observe(item) { rows[item.id] = it }
                             }
                             val data = rows[item.id] ?: schedules.cached(item)
                             Row(Modifier.offset(y = height * (row - first)).fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
                                 Row(Modifier.width(rail), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(36.dp, 28.dp), contentAlignment = Alignment.Center) {
                                         val logo = item.logo ?: logos[item.id]
-                                        if (logo != null) AsyncImage(
-                                            model = remember(logo) {
-                                                ImageRequest.Builder(context).data(logo.url)
-                                                    .diskCachePolicy(if (logo.reusable) CachePolicy.ENABLED else CachePolicy.DISABLED)
-                                                    .build()
-                                            }, contentDescription = null, contentScale = ContentScale.Fit,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
+                                        if (logo != null) LiveChannelLogo(logo, Modifier.fillMaxSize())
                                     }
                                     Text(item.name, Modifier.padding(start = 6.dp, end = 8.dp), maxLines = 2,
                                         overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
@@ -298,7 +286,7 @@ internal fun LiveGuide(
 }
 
 @Composable
-private fun combinedPrograms(xml: List<GuideProgram>?, api: GuideSchedules.Entry?): List<GuideProgram> =
+internal fun combinedPrograms(xml: List<GuideProgram>?, api: GuideSchedules.Entry?): List<GuideProgram> =
     remember(xml, api) {
         if (xml.isNullOrEmpty()) api?.programs.orEmpty()
         else normalizedPrograms(xml + api?.programs.orEmpty())
@@ -387,4 +375,17 @@ private fun GuideCell(left: Dp, right: Dp, nowX: Dp, title: String, gap: Boolean
         Text(title, color = colors.onBackground, style = MaterialTheme.typography.bodyMedium,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+@Composable
+internal fun LiveChannelLogo(logo: ChannelLogo, modifier: Modifier) {
+    val context = LocalContext.current
+    AsyncImage(
+        model = remember(logo) {
+            ImageRequest.Builder(context).data(logo.url)
+                .diskCachePolicy(if (logo.reusable) CachePolicy.ENABLED else CachePolicy.DISABLED)
+                .build()
+        }, contentDescription = null, contentScale = ContentScale.Fit,
+        modifier = modifier,
+    )
 }

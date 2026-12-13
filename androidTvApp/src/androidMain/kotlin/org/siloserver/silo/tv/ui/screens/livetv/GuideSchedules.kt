@@ -49,7 +49,16 @@ internal class GuideSchedules(private val provider: XtreamProvider) {
         }
     }
 
-    suspend fun refresh(channel: LiveChannel): Entry {
+    suspend fun observe(channel: LiveChannel, update: (Entry) -> Unit) {
+        while (true) {
+            val entry = refresh(channel)
+            update(entry)
+            val lifetime = if (entry.failed) 60L else REFRESH_SECONDS
+            delay((entry.refreshed + lifetime - clockSeconds()).coerceAtLeast(1L) * 1000)
+        }
+    }
+
+    private suspend fun refresh(channel: LiveChannel): Entry {
         val previous = cached(channel)
         val now = clockSeconds()
         if (previous != null && now - previous.refreshed in 0 until REFRESH_SECONDS) return previous

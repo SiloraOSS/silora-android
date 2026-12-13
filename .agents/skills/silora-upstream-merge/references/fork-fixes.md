@@ -107,7 +107,11 @@ real-lineup checks in `Silora-IPTV-Milestone-3.md`. Keep the tuned channel
 separate from the cursor. Auto-tune the opening guide row once per Live TV
 visit. `LiveChannelPlayer` keeps one player and video surface while the guide
 switches between preview and full screen. Verify both sizes, Back, and release
-on route exit and Home on the SHIELD. Preserve the animated focus outline,
+on route exit and Home on the SHIELD. On a fullscreen tune, check
+`NowPlayingBanner` against the tuned channel’s schedule and Media3 format.
+Verify automatic dismissal, OK to recall controls, pause/resume, channel
+changes, and Back to the original guide position. Seek controls require a
+seekable stream. Preserve the animated focus outline,
 aligned time ruler and shading on the elapsed side of the Now line. Read
 `stream_icon` from the Xtream lineup and reuse it for favorites by stream ID.
 `LiveTvStoreTest` covers account-scoped logo caching. Phone support is deferred.

@@ -94,6 +94,12 @@ The focus outline glides and changes width across programs. The time ruler scrol
 - A 60 fps remote-navigation recording showed the outline moving through intermediate positions on Right and Left. On ALLBLK Gems, the guide shaded the entire listing before 6:10 PM and just the elapsed portion of the 6:10–6:45 PM listing. The channel logos appeared beside the names. All 232 cached logo URLs in US Entertainment matched the provider lineup.
 - Both TV debug build variants passed all 15 targeted IPTV tests.
 
+## Fullscreen Now Playing banner
+
+Tuning in full screen shows the channel logo and name, current and upcoming listings, scheduled airtime, and minutes remaining. The progress bar tracks the live broadcast schedule. The banner fades after five seconds of uninterrupted playback. OK brings focus to the playback controls. Left and Right move between them, Up and Down switch channels, and Back returns to the guide. Seek controls appear on seekable streams. The video format supplies the resolution and frame rate. When the stream omits the frame rate, a stable estimate from frame timestamps appears with an ≈ prefix.
+
+On the .173 SHIELD, ABC East showed the Knicks–Heat game with *Inside the NBA* up next, 1280×720 resolution, and approximately 60 fps. Pause stopped video frames and Play resumed them. After switching to ABC West, Back restored the same ABC East guide cell and browsing time while ABC West continued in the preview. CA-FR AFRICA had no listing. The banner showed “No program information,” 896×504 and approximately 25 fps, and omitted the airtime bar.
+
 # Deferred
 
 - Add the production setting for disabling the preview. Its default is on.

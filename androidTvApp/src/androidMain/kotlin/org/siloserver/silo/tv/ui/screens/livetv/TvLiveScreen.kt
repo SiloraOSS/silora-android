@@ -277,7 +277,7 @@ private fun LiveBrowser(store: LiveTvStore, connection: ConnectedProvider, onEdi
             val fullscreen = playing != null
             val video = if (fullscreen) Modifier.fillMaxSize() else Modifier.align(Alignment.TopEnd)
                 .padding(top = 24.dp, end = 48.dp).width(GuidePreviewWidth).aspectRatio(16f / 9f)
-            LiveChannelPlayer(connection.provider, channel, fullscreen, video) { direction ->
+            LiveChannelPlayer(connection.provider, channel, channel.logo ?: logos[channel.id], schedules, fullscreen, video) { direction ->
                 if (playing != null) {
                     tuned = Math.floorMod(tuned + direction, playing.size)
                     tunedChannel = playing[tuned]
