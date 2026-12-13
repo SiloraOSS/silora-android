@@ -1,8 +1,15 @@
 package org.siloserver.silo.common.settings
 
 import android.content.Context
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import android.content.SharedPreferences
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import org.siloserver.silo.common.store.AccountScopedKeys
+import org.siloserver.silo.network.ServerRegistry
 
 enum class UiStyle(val id: String, val tvOnly: Boolean = false) {
     Default("default"),
@@ -30,18 +37,43 @@ enum class UiStyle(val id: String, val tvOnly: Boolean = false) {
     }
 }
 
-/** The app's appearance is local to this installation, across accounts and profiles. */
-class UiStyleStore(context: Context) {
-    private val preferences = context.getSharedPreferences("silora_appearance", Context.MODE_PRIVATE)
-    private val selected = MutableStateFlow(UiStyle.fromId(preferences.getString(KEY, null)))
-    val style = selected.asStateFlow()
+/** Profile styles on this installation, with the former device-wide choice as the fallback. */
+class UiStyleStore(context: Context, private val registry: ServerRegistry) {
+    private val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun select(style: UiStyle) {
-        preferences.edit().putString(KEY, style.id).apply()
-        selected.value = style
+    val style: Flow<UiStyle> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            trySend(currentStyle())
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        val profileChanges = launch {
+            registry.activeEntry.collect { trySend(currentStyle()) }
+        }
+        awaitClose {
+            profileChanges.cancel()
+            preferences.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }.conflate().distinctUntilChanged()
+
+    fun currentStyle(): UiStyle {
+        val profileStyleId = profileKey()?.let { preferences.getString(it, null) }
+        return UiStyle.fromId(profileStyleId ?: preferences.getString(LEGACY_STYLE_KEY, null))
     }
 
-    private companion object {
-        const val KEY = "ui_style"
+    fun select(style: UiStyle) {
+        val key = profileKey() ?: return
+        preferences.edit().putString(key, style.id).apply()
+    }
+
+    private fun profileKey(): String? {
+        val server = registry.activeEntry.value ?: return null
+        val accountId = server.accountId?.takeIf(String::isNotBlank) ?: return null
+        val profileId = server.profileId?.takeIf(String::isNotBlank) ?: return null
+        return AccountScopedKeys.identity(server.id, accountId, profileId) + ".ui_style"
+    }
+
+    companion object {
+        internal const val PREFS_NAME = "silora_appearance"
+        private const val LEGACY_STYLE_KEY = "ui_style"
     }
 }

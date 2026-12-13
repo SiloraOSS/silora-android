@@ -118,7 +118,7 @@ import org.koin.dsl.module
  * the viewModel DSL for proper lifecycle integration.
  */
 val androidModule = module {
-    single { UiStyleStore(androidContext()) }
+    single { UiStyleStore(androidContext(), get()) }
     single {
         RecentSearchesStore(
             androidContext().getSharedPreferences(

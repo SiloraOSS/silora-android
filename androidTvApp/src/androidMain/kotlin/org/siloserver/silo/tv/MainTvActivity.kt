@@ -205,7 +205,7 @@ class MainTvActivity : ComponentActivity() {
             val profileCoverVisible by profileAwayTracker.selectionRequired.collectAsState()
 
             val uiStyleStore = remember { get<UiStyleStore>(UiStyleStore::class.java) }
-            val uiStyle by uiStyleStore.style.collectAsState()
+            val uiStyle by uiStyleStore.style.collectAsState(initial = uiStyleStore.currentStyle())
             SiloTvTheme(style = uiStyle) {
                 val resolvedRoute = startRoute
                 val splashVisible = resolvedRoute == null || !splashPlaybackComplete

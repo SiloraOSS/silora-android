@@ -93,7 +93,7 @@ import org.koin.dsl.module
  * [org.siloserver.silo.tv.SiloTvApplication].
  */
 val androidTvModule = module {
-    single { UiStyleStore(androidContext()) }
+    single { UiStyleStore(androidContext(), get()) }
     single {
         RecentSearchesStore(
             androidContext().getSharedPreferences(

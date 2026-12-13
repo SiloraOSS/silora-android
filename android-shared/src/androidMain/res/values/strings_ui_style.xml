@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="silora_ui_style_title">UI Style</string>
-    <string name="silora_ui_style_device">Applies to all profiles on this device.</string>
+    <string name="silora_ui_style_device">Applies to this profile on this device.</string>
     <string name="silora_ui_style_default">Default</string>
     <string name="silora_ui_style_silo" translatable="false">Silo</string>
     <string name="silora_ui_style_silo_blue">Silo Blue</string>
