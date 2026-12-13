@@ -73,6 +73,22 @@ class LiveTvStoreTest {
         assertEquals(emptyList(), second.cachedChannels(login, group))
     }
 
+    @Test fun favoritesReuseGroupLogosAcrossProfilesAndDropReplacedArtwork() = runBlocking {
+        val first = store("a", "1", "first")
+        val second = store("a", "1", "second")
+        val group = LiveGroup("g", "Locals")
+        val icon = ChannelLogo("https://images.example/news.png")
+        val news = channel.copy(logo = icon)
+        val signed = LiveChannel(31, "Sports", ChannelLogo("https://images.example/sport?token=private", false))
+        first.cacheChannels(login, group, listOf(news, signed))
+        assertEquals(mapOf(channel.id to icon), second.cachedLogos(login))
+        assertEquals(emptyMap(), store("a", "2", "second").cachedLogos(login))
+        second.cacheLogos(login, mapOf(news.id to icon, signed.id to signed.logo!!))
+        assertEquals(mapOf(channel.id to icon), first.cachedLogos(login))
+        first.cacheChannels(login, group, listOf(channel))
+        assertEquals(emptyMap(), second.cachedLogos(login))
+    }
+
     @Test fun signingOutRemovesAllProfileDataAndRejectsLateWrites() = runBlocking {
         val registry = AndroidServerRegistry(prefs, transitions)
         val tokens = EncryptedTokenManagerImpl(prefs, registry, transitions)

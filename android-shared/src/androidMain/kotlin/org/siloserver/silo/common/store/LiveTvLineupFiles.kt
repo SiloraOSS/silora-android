@@ -7,22 +7,29 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-/** One small index and one file per visited group. Only provider IDs and display names are stored. */
+/** Provider-scoped group, channel and artwork snapshots. */
 class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
     private val root = File(filesDir, ROOT)
     private val server = safePathSegment(serverId)
     private val account = File(File(root, server), AccountScopedKeys.token(safePathSegment(accountId)))
 
-    private fun file(lineup: String, groupId: String?): AtomicFile {
+    private fun file(lineup: String, name: String): AtomicFile {
         val directory = File(account, safePathSegment(lineup))
-        val name = groupId?.let { "channels-" + safePathSegment(it) } ?: "groups"
         return AtomicFile(File(directory, "$name.json"))
     }
 
-    fun read(lineup: String, groupId: String?): Map<String, String>? =
+    private fun groupFile(groupId: String?) = groupId?.let { "channels-" + safePathSegment(it) } ?: "groups"
+
+    fun readLogos(lineup: String) = readFile(lineup, "logos")
+
+    fun writeLogos(lineup: String, logos: Map<String, String>) = writeFile(lineup, "logos", logos)
+
+    fun read(lineup: String, groupId: String?) = readFile(lineup, groupFile(groupId))
+
+    private fun readFile(lineup: String, name: String): Map<String, String>? =
         ServerScopedJsonAccess.withWriter(root, server) {
             try {
-                val bytes = file(lineup, groupId).readFully()
+                val bytes = file(lineup, name).readFully()
                 Json.decodeFromString<Map<String, String>>(bytes.toString(Charsets.UTF_8))
             } catch (_: IOException) {
                 null
@@ -31,9 +38,11 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
             }
         }
 
-    fun write(lineup: String, groupId: String?, rows: Map<String, String>) {
+    fun write(lineup: String, groupId: String?, rows: Map<String, String>) = writeFile(lineup, groupFile(groupId), rows)
+
+    private fun writeFile(lineup: String, name: String, rows: Map<String, String>) {
         ServerScopedJsonAccess.withWriter(root, server) {
-            val target = file(lineup, groupId)
+            val target = file(lineup, name)
             val bytes = Json.encodeToString(rows).toByteArray(Charsets.UTF_8)
             try {
                 val output = target.startWrite()

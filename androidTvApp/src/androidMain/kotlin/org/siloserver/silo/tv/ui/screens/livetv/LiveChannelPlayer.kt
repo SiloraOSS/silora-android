@@ -85,14 +85,20 @@ private class ChannelTransport(http: OkHttpClient, url: HttpUrl) : DataSource.Fa
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-internal fun LiveChannelPlayer(provider: XtreamProvider, channel: LiveChannel, onStep: (Int) -> Unit) {
+internal fun LiveChannelPlayer(
+    provider: XtreamProvider,
+    channel: LiveChannel,
+    fullscreen: Boolean,
+    modifier: Modifier,
+    onStep: (Int) -> Unit,
+) {
     val context = LocalContext.current
     val http = remember { OkHttpClient() }
     val focus = remember { FocusRequester() }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var status by remember(channel) { mutableStateOf<Int?>(R.string.live_tv_tuning) }
     var showName by remember(channel) { mutableStateOf(true) }
-    LifecycleResumeEffect(provider, channel) {
+    LifecycleResumeEffect(provider, channel.id) {
         val transport = ChannelTransport(http, provider.streamUrl(channel))
         val engine = ExoPlayer.Builder(context).build()
         val listener = object : Player.Listener {
@@ -120,15 +126,14 @@ internal fun LiveChannelPlayer(provider: XtreamProvider, channel: LiveChannel, o
             player = null
         }
     }
-    LaunchedEffect(channel, status) {
+    LaunchedEffect(channel.id, status, fullscreen) {
         showName = true
         if (status == null) {
             delay(3500)
             showName = false
         }
     }
-    Box(
-        Modifier.fillMaxSize().background(Color.Black).focusRequester(focus)
+    val remote = if (fullscreen) Modifier.focusRequester(focus)
             .onPreviewKeyEvent { event ->
                 val key = event.nativeKeyEvent
                 val step = when (key.keyCode) {
@@ -138,8 +143,8 @@ internal fun LiveChannelPlayer(provider: XtreamProvider, channel: LiveChannel, o
                 }
                 if (key.action == AndroidKeyEvent.ACTION_DOWN && key.repeatCount == 0) onStep(step)
                 true
-            }.focusable(),
-    ) {
+            }.focusable() else Modifier
+    Box(modifier.background(Color.Black).then(remote)) {
         AndroidView(
             factory = {
                 PlayerView(it).apply {
@@ -152,7 +157,15 @@ internal fun LiveChannelPlayer(provider: XtreamProvider, channel: LiveChannel, o
             update = { it.player = player },
             modifier = Modifier.fillMaxSize(),
         )
-        if (showName || status != null) {
+        if (!fullscreen) {
+            val caption = when (status) {
+                R.string.live_tv_unavailable -> stringResource(R.string.live_tv_preview_unavailable, channel.name)
+                R.string.live_tv_tuning -> stringResource(R.string.live_tv_preview_tuning, channel.name)
+                else -> stringResource(R.string.live_tv_preview_channel, channel.name)
+            }
+            Text(caption, color = Color.White, maxLines = 1, style = androidx.tv.material3.MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = .72f)).padding(horizontal = 5.dp))
+        } else if (showName || status != null) {
             val message = status?.let { stringResource(it) } ?: stringResource(R.string.live_tv_switch_hint)
             Text(
                 "${channel.name}   $message", color = Color.White,
@@ -160,5 +173,5 @@ internal fun LiveChannelPlayer(provider: XtreamProvider, channel: LiveChannel, o
             )
         }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(fullscreen) { if (fullscreen) focus.requestFocus() }
 }

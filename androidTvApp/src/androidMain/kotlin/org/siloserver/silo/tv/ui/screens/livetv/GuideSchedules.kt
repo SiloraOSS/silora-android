@@ -1,0 +1,62 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import android.util.LruCache
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+internal const val REFRESH_SECONDS = 15 * 60L
+internal fun clockSeconds() = System.currentTimeMillis() / 1000
+
+internal class GuideSchedules(private val provider: XtreamProvider) {
+    data class Entry(val programs: List<GuideProgram>, val refreshed: Long, val failed: Boolean = false)
+
+    private val cache = LruCache<Long, Entry>(64)
+    fun cached(channel: LiveChannel): Entry? = cache.get(channel.id)
+
+    var index by mutableStateOf<XmlGuideIndex?>(null)
+        private set
+
+    suspend fun maintainIndex(directory: File, onLogos: suspend (Map<Long, ChannelLogo>) -> Unit) {
+        var building: XmlGuideIndex? = null
+        try {
+            while (true) {
+                try {
+                    val lineup = provider.guideLineup()
+                    onLogos(lineup.logos)
+                    withContext(Dispatchers.IO) { building = XmlGuideIndex(directory, lineup.guideIds) }
+                    val fresh = checkNotNull(building)
+                    provider.loadXmlGuide(fresh, clockSeconds())
+                    val previous = index
+                    index = fresh
+                    building = null
+                    previous?.close()
+                } catch (_: IOException) {
+                    building?.close()
+                    building = null
+                }
+                delay(if (index == null) 60_000L else 60 * 60_000L)
+            }
+        } finally {
+            building?.close()
+            index?.close()
+            index = null
+        }
+    }
+
+    suspend fun refresh(channel: LiveChannel): Entry {
+        val previous = cached(channel)
+        val now = clockSeconds()
+        if (previous != null && now - previous.refreshed in 0 until REFRESH_SECONDS) return previous
+        return try {
+            Entry(provider.schedule(channel), now).also { cache.put(channel.id, it) }
+        } catch (_: ProviderFailure) {
+            Entry(previous?.programs.orEmpty(), now, failed = true)
+        }
+    }
+}

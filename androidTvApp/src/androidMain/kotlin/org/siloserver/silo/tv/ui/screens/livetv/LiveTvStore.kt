@@ -77,7 +77,31 @@ internal class LiveTvStore(
     }
 
     suspend fun cacheChannels(login: ProviderLogin, group: LiveGroup, channels: List<LiveChannel>) = cacheAccess {
-        cache.write(login.lineupKey(), group.id, channels.associate { it.id.toString() to it.name })
+        val key = login.lineupKey()
+        cache.write(key, group.id, channels.associate { it.id.toString() to it.name })
+        // A group refresh may succeed even when the full catalog is unavailable.
+        val saved = cache.readLogos(key).orEmpty()
+        val changes = channels.filter { saved[it.id.toString()] != it.logo?.takeIf(ChannelLogo::reusable)?.url }
+        if (changes.isNotEmpty()) {
+            val updated = saved.toMutableMap()
+            for (channel in changes) {
+                val url = channel.logo?.takeIf(ChannelLogo::reusable)?.url
+                if (url == null) updated.remove(channel.id.toString()) else updated[channel.id.toString()] = url
+            }
+            cache.writeLogos(key, updated)
+        }
+    }
+
+    suspend fun cachedLogos(login: ProviderLogin) = cacheAccess {
+        cache.readLogos(login.lineupKey()).orEmpty().mapNotNull { (id, url) ->
+            id.toLongOrNull()?.let { it to ChannelLogo(url) }
+        }.toMap()
+    }.orEmpty()
+
+    suspend fun cacheLogos(login: ProviderLogin, logos: Map<Long, ChannelLogo>) = cacheAccess {
+        cache.writeLogos(login.lineupKey(), logos.entries.mapNotNull { (id, logo) ->
+            if (logo.reusable) id.toString() to logo.url else null
+        }.toMap())
     }
 
     private fun favoritesKey(login: ProviderLogin) = prefix + "favorites." + login.lineupKey() + "." + profileId

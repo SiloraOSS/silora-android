@@ -1,6 +1,14 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import android.util.JsonReader
+import android.util.JsonToken
 import java.io.IOException
+import java.util.zip.GZIPInputStream
+import okio.BufferedSource
+import okio.ByteString.Companion.toByteString
+import java.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -18,7 +26,9 @@ import okhttp3.Response
 import kotlin.coroutines.resumeWithException
 
 internal data class LiveGroup(val id: String, val name: String)
-internal data class LiveChannel(val id: Long, val name: String)
+internal data class ChannelLogo(val url: String, val reusable: Boolean = true)
+internal data class LiveChannel(val id: Long, val name: String, val logo: ChannelLogo? = null)
+internal data class GuideLineup(val guideIds: Map<Long, String>, val logos: Map<Long, ChannelLogo>)
 
 internal enum class ProviderProblem { ADDRESS, LOGIN, FORMAT, PROVIDER }
 
@@ -68,8 +78,79 @@ internal class XtreamProvider(
     suspend fun channels(group: LiveGroup): List<LiveChannel> =
         rows("get_live_streams", group.id).mapNotNull { row ->
             val id = row.field("stream_id")?.toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
-            row.field("name")?.let { LiveChannel(id, it) }
+            row.field("name")?.let { LiveChannel(id, it, logoUrl(row.field("stream_icon"))) }
         }.distinctBy { it.id }
+
+    suspend fun schedule(channel: LiveChannel): List<GuideProgram> = withContext(Dispatchers.Default) {
+        val response = request("get_simple_data_table", streamId = channel.id)
+        val rows = (response as? JsonObject)?.get("epg_listings") as? JsonArray
+            ?: if (response is JsonArray && response.isEmpty()) return@withContext emptyList()
+            else throw ProviderFailure(ProviderProblem.PROVIDER)
+        val programs = rows.filterIsInstance<JsonObject>().mapNotNull { row ->
+            val start = row.field("start_timestamp")?.toLongOrNull() ?: return@mapNotNull null
+            val end = row.field("stop_timestamp")?.toLongOrNull() ?: return@mapNotNull null
+            if (start <= 0 || end <= start) return@mapNotNull null
+            GuideProgram(start, end, guideText(row.field("title")), guideText(row.field("description")))
+        }
+        normalizedPrograms(programs)
+    }
+
+    // Only reusable artwork addresses belong in the unencrypted lineup cache.
+    private fun logoUrl(raw: String?): ChannelLogo? {
+        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val url = base.resolve(value) ?: return null
+        if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.fragment != null) return null
+        // Signed artwork can be displayed for this session. Keep its query and provider
+        // credentials out of the lineup and Coil disk caches.
+        val reusable = url.query == null && url.pathSegments.none { it == password || it == username }
+        return ChannelLogo(url.toString(), reusable)
+    }
+
+    suspend fun guideLineup(): GuideLineup {
+        val url = apiUrl().addQueryParameter("action", "get_live_streams").build()
+        return readResponse(url) { source ->
+            val reader = JsonReader(source.inputStream().reader(Charsets.UTF_8))
+            val ids = mutableMapOf<Long, String>()
+            val logos = mutableMapOf<Long, ChannelLogo>()
+            reader.beginArray()
+            while (reader.hasNext()) {
+                reader.beginObject()
+                var streamId: Long? = null
+                var guideId: String? = null
+                var icon: String? = null
+                while (reader.hasNext()) {
+                    val name = reader.nextName()
+                    when (reader.peek()) {
+                        JsonToken.STRING, JsonToken.NUMBER -> when (name) {
+                            "stream_id" -> streamId = reader.nextString().toLongOrNull()
+                            "stream_icon" -> icon = reader.nextString()
+                            "epg_channel_id" -> guideId = reader.nextString().trim()
+                            else -> reader.skipValue()
+                        }
+                        else -> reader.skipValue()
+                    }
+                }
+                reader.endObject()
+                if (streamId != null) {
+                    if (!guideId.isNullOrBlank()) ids[streamId] = guideId
+                    logoUrl(icon)?.let { logos[streamId] = it }
+                }
+            }
+            reader.endArray()
+            GuideLineup(ids, logos)
+        }
+    }
+
+    suspend fun loadXmlGuide(index: XmlGuideIndex, now: Long) {
+        readResponse(apiUrl("xmltv.php").build()) { source ->
+            val stream = if (source.rangeEquals(0, gzipSignature)) GZIPInputStream(source.inputStream())
+                else source.inputStream()
+            index.build(stream, now)
+        }
+    }
+
+    private fun apiUrl(script: String = "player_api.php") = endpoint().addPathSegment(script)
+        .addQueryParameter("username", username).addQueryParameter("password", password)
 
     fun streamUrl(channel: LiveChannel): HttpUrl = endpoint()
         .addPathSegment("live").addPathSegment(username).addPathSegment(password)
@@ -79,12 +160,19 @@ internal class XtreamProvider(
         (request(action, group) as? JsonArray)?.filterIsInstance<JsonObject>()
             ?: throw ProviderFailure(ProviderProblem.PROVIDER)
 
-    private suspend fun request(action: String? = null, group: String? = null): JsonElement {
-        val url = endpoint().addPathSegment("player_api.php")
-            .addQueryParameter("username", username).addQueryParameter("password", password)
+    private suspend fun request(action: String? = null, group: String? = null, streamId: Long? = null): JsonElement {
+        val url = apiUrl()
         if (action != null) url.addQueryParameter("action", action)
         if (group != null) url.addQueryParameter("category_id", group)
-        val call = http.newCall(Request.Builder().url(url.build()).build())
+        if (streamId != null) url.addQueryParameter("stream_id", streamId.toString())
+        return readResponse(url.build()) { source ->
+            if (source.request(12L * 1024 * 1024 + 1)) throw ProviderFailure(ProviderProblem.PROVIDER)
+            Json.parseToJsonElement(source.readUtf8())
+        }
+    }
+
+    private suspend fun <T> readResponse(url: HttpUrl, parse: (BufferedSource) -> T): T {
+        val call = http.newCall(Request.Builder().url(url).build())
         return suspendCancellableCoroutine { continuation ->
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -99,8 +187,7 @@ internal class XtreamProvider(
                             if (it.code == 401 || it.code == 403) throw ProviderFailure(ProviderProblem.LOGIN)
                             if (!it.isSuccessful) throw ProviderFailure(ProviderProblem.PROVIDER)
                             val source = it.body?.source() ?: throw ProviderFailure(ProviderProblem.PROVIDER)
-                            if (source.request(12L * 1024 * 1024 + 1)) throw ProviderFailure(ProviderProblem.PROVIDER)
-                            Result.success(Json.parseToJsonElement(source.readUtf8()))
+                            Result.success(parse(source))
                         } catch (failure: ProviderFailure) {
                             Result.failure(failure)
                         } catch (_: Exception) {
@@ -113,3 +200,15 @@ internal class XtreamProvider(
         }
     }
 }
+
+private fun guideText(value: String?): String {
+    val raw = value?.trim().orEmpty()
+    return try {
+        val decoded = Base64.getDecoder().decode(raw).toString(Charsets.UTF_8)
+        if (decoded.any { it == '\uFFFD' || (it.isISOControl() && !it.isWhitespace()) }) raw else decoded.trim()
+    } catch (_: IllegalArgumentException) {
+        raw
+    }
+}
+
+private val gzipSignature = byteArrayOf(0x1f, 0x8b.toByte()).toByteString()

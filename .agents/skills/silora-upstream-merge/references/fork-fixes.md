@@ -82,7 +82,8 @@ signed-in account/profile guard in `TvAppNavigation`. The `livetv` TV screen
 owns the provider session. Xtream calls go directly to the provider, and
 Media3 receives a credential-free URI. Check `XtreamProviderTest` for request
 encoding and safe errors. On a one-connection subscription, switch repeatedly,
-press Back, background the app and verify that another player can tune.
+verify Back restores the same stream in the preview, then leave Live TV or
+background the app and verify that another player can tune.
 Keep `LiveTvStore` in the existing encrypted `AndroidServerRegistry.accountScopedKey`
 namespace. Explicit sign-out and server removal sweep those slots. A provider
 login belongs to the Silo account on this TV. Favorites belong to its individual
@@ -94,7 +95,22 @@ server/account and provider lineup. Include that root in
 groups and favorites during a stalled refresh and browse after a network failure.
 Check the Channel groups heading and status text against the active TV style’s
 background. `LiveColumn` supplies its matching content color.
-The guide and phone support are outside this prototype.
+Preserve the group and Favorites entry points to `LiveGuide`. Request
+the visible rows with `get_simple_data_table` using the saved provider stream
+ID. Match the full XMLTV feed by `epg_channel_id` for groups and favorites.
+Preserve the session-scoped `XmlGuideIndex` and its background reads. Run
+`XmlGuideIndexTest` for channel mapping and local-midnight boundaries.
+Render timestamps in the TV’s time zone. Keep the guide cursor and viewport in
+`TvLiveScreen` during playback. Changing the tuned channel must preserve the
+guide selection. Check `GuidePositionTest`, `XtreamProviderTest` and the
+real-lineup checks in `Silora-IPTV-Milestone-3.md`. Keep the tuned channel
+separate from the cursor. Auto-tune the opening guide row once per Live TV
+visit. `LiveChannelPlayer` keeps one player and video surface while the guide
+switches between preview and full screen. Verify both sizes, Back, and release
+on route exit and Home on the SHIELD. Preserve the animated focus outline,
+aligned time ruler and shading on the elapsed side of the Now line. Read
+`stream_icon` from the Xtream lineup and reuse it for favorites by stream ID.
+`LiveTvStoreTest` covers account-scoped logo caching. Phone support is deferred.
 
 ## TV display and subtitle sizing (`tv-display`, `tv-subtitle-size`)
 

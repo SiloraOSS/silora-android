@@ -46,6 +46,33 @@ class XtreamProviderTest {
         assertEquals(listOf("panel", "live", "u+ser", "p/a ss&?", "102.ts"), url.pathSegments)
     }
 
+    @Test fun readsFullScheduleBySavedStreamIdAndUsesAbsoluteTimes() = runBlocking {
+        val provider = provider("""{"epg_listings":[
+            {"start_timestamp":200,"stop_timestamp":250,"title":"News at ten"},
+            {"start_timestamp":"100","stop_timestamp":"215","title":"TW92aWU=","description":"RGV0YWlscw=="},
+            {"start_timestamp":200,"stop_timestamp":250,"title":"duplicate"},
+            {"start_timestamp":250,"stop_timestamp":200,"title":"invalid"}
+        ]}""")
+        assertEquals(listOf(GuideProgram(100, 200, "Movie", "Details"), GuideProgram(200, 250, "News at ten", "")),
+            provider.schedule(LiveChannel(42, "Saved favorite")))
+        assertEquals("get_simple_data_table", requests.single().queryParameter("action"))
+        assertEquals("42", requests.single().queryParameter("stream_id"))
+    }
+
+    @Test fun readsChannelIconsFromTheLineupWithoutDependingOnGuideIds() = runBlocking {
+        val rows = provider("""[
+            {"stream_id":1,"name":"Local","stream_icon":"logos/local.png"},
+            {"stream_id":2,"name":"Signed","stream_icon":"https://images.example/two.png?token=temporary"},
+            {"stream_id":3,"name":"Missing"},
+            {"stream_id":4,"name":"Invalid","stream_icon":"file:///bad.png"}
+        ]""").channels(LiveGroup("7", "Local"))
+        assertEquals(listOf(
+            ChannelLogo("https://test.invalid:8443/panel/logos/local.png"),
+            ChannelLogo("https://images.example/two.png?token=temporary", reusable = false),
+            null, null,
+        ), rows.map { it.logo })
+    }
+
     @Test fun expiredAccountNeverRequestsLineup() = runBlocking {
         val provider = provider("""{"user_info":{"auth":1,"status":"Expired"}}""")
         assertEquals(ProviderProblem.LOGIN, assertFailsWith<ProviderFailure> { provider.groups() }.problem)
