@@ -124,6 +124,8 @@ internal fun LiveGuide(
     header: Modifier,
     options: LiveGuideOptions,
     category: String,
+    helpOpen: Boolean,
+    openHelp: () -> Unit,
     editor: GuideEditor?,
     updating: Boolean,
     startEdit: (GuideEditor) -> Unit,
@@ -194,8 +196,8 @@ internal fun LiveGuide(
             delay((60 - now % 60) * 1000)
         }
     }
-    LaunchedEffect(details, menuOpen, categoriesOpen) {
-        if (details == null && !menuOpen && !categoriesOpen) grid.requestFocus()
+    LaunchedEffect(details, menuOpen, categoriesOpen, helpOpen) {
+        if (details == null && !menuOpen && !categoriesOpen && !helpOpen) grid.requestFocus()
     }
 
     fun enter() {
@@ -215,32 +217,65 @@ internal fun LiveGuide(
         grid.requestFocus()
     }
 
-    Row(header.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            val heading = when {
-                program == null || program.end > now -> label
-                program.canReplay(history, now) -> stringResource(R.string.live_tv_replay_channel, label)
-                else -> stringResource(R.string.live_tv_not_recorded, label)
-            }
-            Text(heading, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val range = program?.let { "${time(it.start)} – ${time(it.end)}" } ?: time(position.time)
-            Text("${channel.name}   ·   ${date(position.time)}   ·   $range", style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Row(Modifier.onPreviewKeyEvent {
-            if (it.nativeKeyEvent.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) false
-            else {
-                if (it.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) grid.requestFocus()
-                true
-            }
-        }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = { jumpNow() }, modifier = Modifier.focusRequester(nowButton)) {
-                Text(stringResource(R.string.live_tv_guide_now))
-            }
-        }
+    // Reserve the preview's height even before its first frame, so tuning never shifts the grid.
+    val headerHeight = when {
+        !options.showPreview -> 96.dp
+        options.twoLineNames -> 162.dp
+        else -> 184.dp
     }
-    Text(program?.description.orEmpty(), modifier = header.fillMaxWidth().height(36.dp),
-        style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val editorHint = when {
+        editor is GuideEditor.Favorites -> R.string.live_tv_favorites_controls
+        moving -> R.string.live_tv_moving_controls
+        editor is GuideEditor.Reorder -> R.string.live_tv_reorder_controls
+        else -> null
+    }
+    val hintHeight = if (editorHint != null && options.showPreview) 20.dp else 0.dp
+    val heading = when {
+        program == null || program.end > now -> label
+        program.canReplay(history, now) -> stringResource(R.string.live_tv_replay_channel, label)
+        else -> stringResource(R.string.live_tv_not_recorded, label)
+    }
+    val range = program?.let { "${time(it.start)} – ${time(it.end)}" } ?: time(position.time)
+    Column(header.fillMaxWidth().height(headerHeight - hintHeight)) {
+        if (categoriesOpen && options.showPreview) {
+            // With both sidebars open, the preview leaves only a narrow strip for the listing.
+            Text(channel.name, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(heading, Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.titleMedium,
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(range, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            return@Column
+        }
+        LiveTitle(when (editor) {
+            is GuideEditor.Favorites -> "${stringResource(R.string.live_tv_manage_favorites)} · $category"
+            is GuideEditor.Reorder -> "${stringResource(R.string.live_tv_reorder)} · $category"
+            null -> category
+        })
+        Row(
+            Modifier.fillMaxWidth().padding(top = if (options.showPreview) 10.dp else 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(heading, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${channel.name}   ·   ${date(position.time)}   ·   $range", style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(Modifier.onPreviewKeyEvent {
+                if (it.nativeKeyEvent.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) false
+                else {
+                    if (it.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) grid.requestFocus()
+                    true
+                }
+            }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = { jumpNow() }, modifier = Modifier.focusRequester(nowButton)) {
+                    Text(stringResource(R.string.live_tv_guide_now))
+                }
+            }
+        }
+        Text(program?.description.orEmpty(),
+            modifier = Modifier.fillMaxWidth().padding(top = if (options.showPreview) 8.dp else 0.dp),
+            style = MaterialTheme.typography.bodyMedium, overflow = TextOverflow.Ellipsis)
+    }
     val rail = (if (options.twoLineNames) 196.dp else 174.dp) + (if (editor != null) 33.dp else 0.dp)
     val window = animatedGuideWindow(position.window)
     val height = if (options.twoLineNames) 56.dp else 43.dp
@@ -412,18 +447,9 @@ internal fun LiveGuide(
                 }
             }
         }
-        val hint = when {
-            editor is GuideEditor.Favorites -> R.string.live_tv_favorites_controls
-            moving -> R.string.live_tv_moving_controls
-            editor is GuideEditor.Reorder -> R.string.live_tv_reorder_controls
-            panel == GuidePanel.Navigation -> R.string.live_tv_navigation_controls
-            panel == GuidePanel.Categories -> R.string.live_tv_category_controls
-            position.freeScroll && !options.showPreview -> R.string.live_tv_history_controls_no_preview
-            position.freeScroll -> R.string.live_tv_history_controls
-            !options.showPreview -> R.string.live_tv_guide_controls_no_preview
-            else -> R.string.live_tv_guide_controls
+        if (editorHint != null) {
+            Text(stringResource(editorHint), style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
-        Text(stringResource(hint), style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
     if (menuOpen) {
         // Keep the listing the viewer held OK on, even at a program boundary.
@@ -433,6 +459,10 @@ internal fun LiveGuide(
             channel = channel.name,
             category = category,
             favorite = channel.id in favorites,
+            help = {
+                menuOpen = false
+                openHelp()
+            },
             dismiss = { menuOpen = false },
             toggle = {
                 menuOpen = false

@@ -72,7 +72,9 @@ import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 
-private val GuidePreviewWidth = 176.dp
+private val LiveGuideOptions.previewWidth: Dp
+    get() = if (twoLineNames) 288.dp else 304.dp
+
 private val CategorySidebarWidth = 262.dp
 
 internal enum class GuidePanel { Grid, Categories, Navigation }
@@ -215,6 +217,8 @@ private fun LiveBrowser(
     var favorites by remember { mutableStateOf<Map<Long, String>?>(null) }
     var order by remember(selected) { mutableStateOf<List<Long>?>(null) }
     var editor by remember(selected) { mutableStateOf<GuideEditor?>(null) }
+    var helpDismissed by remember(store) { mutableStateOf<Boolean?>(null) }
+    var helpRequested by remember(selected) { mutableStateOf(false) }
     var confirmFavorites by remember(selected) { mutableStateOf(false) }
     var tuned by visit.tuned
     var replay by visit.replay
@@ -273,6 +277,7 @@ private fun LiveBrowser(
         error = null
         try {
             if (selected == null) return@LaunchedEffect
+            if (helpDismissed == null) helpDismissed = store.guideHelpDismissed()
             favorites = store.favorites(connection.login)
             order = store.channelOrder(connection.login, selected.key())
             if (selected == Category.All && allChannels == null) {
@@ -350,7 +355,25 @@ private fun LiveBrowser(
             }
         }
     }
+    val cached = problem == R.string.live_tv_provider_error && !lineup.isNullOrEmpty()
+    val blockingProblem = problem?.takeUnless { cached }
+    val hasGrid = selected != null && blockingProblem == null && !lineup.isNullOrEmpty() && favorites != null
+    val helpOpen = hasGrid && !fullscreen && !categoriesOpen && (helpRequested || helpDismissed == false)
+    fun dismissHelp() {
+        helpRequested = false
+        if (helpDismissed == false) {
+            helpDismissed = true
+            scope.launch {
+                try {
+                    store.dismissGuideHelp()
+                } catch (_: LiveTvStorageFailure) {
+                    saveFailed = true
+                }
+            }
+        }
+    }
     fun back() {
+        if (helpOpen) return dismissHelp()
         if (updating) return
         editor?.let { return finishEdit(it) }
         when {
@@ -391,8 +414,6 @@ private fun LiveBrowser(
     val categories = remember(groups) {
         listOf(Category.Favorites, Category.All) + groups.orEmpty().map { Category.Group(it) }
     }
-    val cached = problem == R.string.live_tv_provider_error && !lineup.isNullOrEmpty()
-    val blockingProblem = problem?.takeUnless { cached }
     // Keep Back on the common parent so a hold that expands the preview also
     // consumes the release, even after focus has moved to the full-screen player.
     val backPress = remember(selected) { GuidePress() }
@@ -404,15 +425,16 @@ private fun LiveBrowser(
         GuidePanel.Navigation -> CategorySidebarWidth + LiveNavigationWidth
     }
     val slide = animateDpAsState(sidebarWidth, tween(200), label = "guide sidebar")
+    val previewSpace = if (guide.showPreview && (hasGrid || tunedChannel != null)) guide.previewWidth + 16.dp else 0.dp
     val header = Modifier.layout { measurable, constraints ->
         val child = measurable.measure(constraints.offset(horizontal = -slide.value.roundToPx()))
         layout(child.width, child.height) { child.placeRelative(0, 0) }
-    }.padding(end = if (tunedChannel != null) GuidePreviewWidth + 12.dp else 0.dp)
+    }.padding(end = previewSpace)
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
         if (selected == null || key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
         backPress.handle(key, ::back) {
-            if (!fullscreen && tuned != null && editor == null && !updating) {
+            if (!helpOpen && !fullscreen && tuned != null && editor == null && !updating) {
                 panel = GuidePanel.Grid
                 fullscreen = true
             } else {
@@ -422,16 +444,12 @@ private fun LiveBrowser(
         true
     }) {
         if (!fullscreen) LiveColumn(
-            title = when (editor) {
-                is GuideEditor.Favorites -> "${stringResource(R.string.live_tv_manage_favorites)} · ${selected?.title()}"
-                is GuideEditor.Reorder -> "${stringResource(R.string.live_tv_reorder)} · ${selected?.title()}"
-                null -> selected?.title() ?: stringResource(R.string.live_tv_groups)
-            },
-            modifier = Modifier.offset { IntOffset(slide.value.roundToPx(), 0) },
-            header = header,
+            title = if (hasGrid) null else selected?.title() ?: stringResource(R.string.live_tv_groups),
+            modifier = Modifier.offset { IntOffset(slide.value.roundToPx(), 0) }
+                .padding(end = if (hasGrid) 0.dp else previewSpace),
         ) {
             if (cached) {
-                Text(stringResource(R.string.live_tv_cached))
+                Text(stringResource(R.string.live_tv_cached), modifier = header)
                 Button(onClick = ::retry) { Text(stringResource(R.string.live_tv_retry)) }
             }
             when {
@@ -470,6 +488,8 @@ private fun LiveBrowser(
                         header = header,
                         options = guide,
                         category = selected.title(),
+                        helpOpen = helpOpen,
+                        openHelp = { helpRequested = true },
                         editor = editor,
                         updating = updating,
                         startEdit = { editor = it },
@@ -526,7 +546,7 @@ private fun LiveBrowser(
         }
         tunedChannel?.let { channel ->
             val video = if (fullscreen) Modifier.fillMaxSize() else Modifier.align(Alignment.TopEnd)
-                .padding(top = 24.dp, end = 48.dp).width(GuidePreviewWidth).aspectRatio(16f / 9f)
+                .padding(top = 24.dp, end = 48.dp).width(guide.previewWidth).aspectRatio(16f / 9f)
             val recent = remember(history, channel.id, logos) {
                 history.filterNot { it.id == channel.id }.map { it.copy(logo = logos[it.id]) }
             }
@@ -568,6 +588,9 @@ private fun LiveBrowser(
                 }
             }
         }
+        if (helpOpen) {
+            GuideNavigationHelp(guide.showPreview, ::dismissHelp, Modifier.align(Alignment.BottomCenter))
+        }
         if (selected != null && !fullscreen) {
             CategorySidebar(
                 slide = slide,
@@ -584,9 +607,8 @@ private fun LiveBrowser(
 
 @Composable
 private fun LiveColumn(
-    title: String,
+    title: String?,
     modifier: Modifier = Modifier,
-    header: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     Column(
@@ -594,10 +616,15 @@ private fun LiveColumn(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-            Text(title, modifier = header, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (title != null) LiveTitle(title)
             content()
         }
     }
+}
+
+@Composable
+internal fun LiveTitle(title: String) {
+    Text(title, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

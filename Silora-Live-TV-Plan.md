@@ -226,6 +226,16 @@ Both editors use the existing guide. Start on the highlighted channel, keep the 
 
 **December 13 SHIELD check.** The optimized test release passed on the bedroom SHIELD. Focus skipped restart on a future listing. Select all, clear all, Save and Discard worked. Moving ABC East down twice placed it after ABC West and CBS East in Favorites. That order survived a cold launch while All Channels and US Entertainment kept their original order. Jumping to both ends of US Entertainment kept the selected 8 PM listing and the same NBC East preview. Restored the test profile’s original favorites. All 24 Live TV tests passed, including profile isolation and lineup refresh checks.
 
+#### 7F. Guide layout and navigation help
+
+Enlarge the 16:9 preview in the upper right. On the SHIELD, target 304 × 171 dp with six standard rows, or 288 × 162 dp with five taller rows for two-line channel names. Use the extra header height for the highlighted program description. With preview off, give that space back to the grid. Keep the preview fixed while the sidebars slide and the same player running when help opens.
+
+Replace the permanent guide instructions with a translucent **Navigation Help** panel over the bottom of the guide. Show it on each profile’s first visit to a populated guide on this TV. OK or Back dismisses it and returns to the highlighted listing. Remember dismissal across launches. Hold OK and choose **Navigation Help** at the bottom of the channel menu to see it again.
+
+Explain browsing, tuning, channel options, categories, history and returning to Now. With preview on, explain the second OK press and holding Back to expand the preview. With preview off, explain direct full-screen tuning. Keep the contextual instructions in Manage Favorites and Reorder Channels.
+
+**December 13 SHIELD check.** The bedroom SHIELD showed six standard rows with a 304 × 171 dp preview and five tall rows with a 288 × 162 dp preview. With preview off, the guide fit eight standard or six tall rows and opened no video surface. OK dismissed first-visit help. A cold launch kept it dismissed. Opening Navigation Help on ABC West and pressing Back restored the same listing while NBC East kept playing. Manage Favorites kept its controls and five tall rows. All 65 selected Live TV, Settings and focus tests passed.
+
 ### 8. Live TV search
 
 Open **Live TV Search** from the top of the 7D sidebar. Search the IPTV provider’s lineup by channel name and program title from a dedicated screen. A single query should find both. Group matches into **Channels**, **On now**, **Upcoming programs** and **Available on catch-up**. Show the channel and airtime for program matches. Use the same replay eligibility rules as the guide.
@@ -246,4 +256,4 @@ Matt and Kyle still need to review the proposed first-release scope. The tuning 
 
 ## Polish & Follow-ups
 
-- [ ] **Guide preview size** — Check from the couch whether the upper-right video preview is large enough to follow the action. If it feels too small, try a larger preview while keeping program details readable and the guide grid easy to browse.
+- [x] **Guide preview size** — The couch check confirmed the original preview was too small. See Milestone 7F for the revised layout.

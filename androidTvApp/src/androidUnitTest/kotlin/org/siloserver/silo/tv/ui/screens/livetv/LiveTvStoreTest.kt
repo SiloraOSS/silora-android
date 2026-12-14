@@ -55,8 +55,11 @@ class LiveTvStoreTest {
     @Test fun accountSharesLoginAndIsolatesEachProfilesChannels() = runBlocking {
         val first = store("a", "1", "default")
         first.save(login)
+        first.dismissGuideHelp()
         first.toggle(login, channel)
         val second = store("a", "1", "second")
+        assertEquals(false, second.guideHelpDismissed())
+        assertEquals(true, store("a", "1", "default").guideHelpDismissed())
         assertEquals(login.password, second.login()?.password)
         assertEquals(emptyMap(), second.favorites(login))
         second.toggle(login, LiveChannel(30L, "Sports"))

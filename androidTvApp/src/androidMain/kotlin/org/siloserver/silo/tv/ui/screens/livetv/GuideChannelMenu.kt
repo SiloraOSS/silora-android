@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Replay
@@ -59,6 +60,7 @@ internal fun GuideChannelMenu(
     details: (() -> Unit)?,
     jump: () -> Unit,
     restart: (() -> Unit)?,
+    help: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
     val colors = MaterialTheme.colorScheme
@@ -85,6 +87,7 @@ internal fun GuideChannelMenu(
                 MenuAction(R.string.live_tv_program_details, Icons.Filled.Info, details)
                 MenuAction(R.string.live_tv_jump_now, Icons.Filled.Schedule, jump)
                 MenuAction(R.string.live_tv_restart, Icons.Filled.Replay, restart)
+                MenuAction(R.string.live_tv_navigation_help, Icons.AutoMirrored.Filled.HelpOutline, help)
             }
         }
         LaunchedEffect(Unit) { first.requestFocus() }

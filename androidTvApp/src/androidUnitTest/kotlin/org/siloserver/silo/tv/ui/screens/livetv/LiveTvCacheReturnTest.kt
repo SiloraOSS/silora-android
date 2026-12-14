@@ -29,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
+import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.shell.TvAccountState
 import kotlin.test.assertTrue
 
@@ -69,12 +70,23 @@ class LiveTvCacheReturnTest {
             assertTrue(pending.await(3, TimeUnit.SECONDS))
             ui.onNodeWithText("Favorites").performSemanticsAction(SemanticsActions.OnClick)
             awaitText("Favorite channel")
+            awaitText("Navigation Help")
+            press(Key.DirectionCenter)
+            ui.onNodeWithText("Navigation Help").assertDoesNotExist()
+            ui.waitUntil(5_000) { runBlocking { store().guideHelpDismissed() } }
             ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
             ui.onNodeWithText("Sports").performSemanticsAction(SemanticsActions.OnClick)
             awaitText("Match channel")
             release.countDown()
             awaitText("Showing the saved lineup. The provider could not refresh it.")
             ui.onNodeWithText("Match channel").assertIsDisplayed()
+            ui.onNodeWithText("Navigation Help").assertDoesNotExist()
+            hold(Key.DirectionCenter)
+            ui.onNodeWithText("Navigation Help").performSemanticsAction(SemanticsActions.OnClick)
+            awaitText("OK · Got it")
+            press(Key.Back)
+            ui.onNodeWithText("Navigation Help").assertDoesNotExist()
+            ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
             press(Key.DirectionLeft)
             ui.onNodeWithText("All Channels").assertIsDisplayed()
             press(Key.DirectionUp)
@@ -114,7 +126,9 @@ class LiveTvCacheReturnTest {
             hold(Key.Back)
             ui.onNodeWithText("Sports").assertDoesNotExist()
             preview.assertIsDisplayed()
-            // The tuning banner and recalled controls both take Back before the guide.
+            // This stream is intentionally offline. Its error opens the banner, so let
+            // that happen before checking that each Back press hides the controls.
+            awaitText(context.getString(R.string.live_tv_unavailable))
             press(Key.Back)
             preview.assertDoesNotExist()
             for (key in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter)) {

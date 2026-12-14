@@ -44,6 +44,15 @@ internal class LiveTvStore(
     private val cache = LiveTvLineupFiles(filesDir, serverId, accountId)
     private val loginKey = prefix + "login"
 
+    // Guide controls are shared across subscriptions for this profile on this TV.
+    private val helpKey = prefix + "guide_help." + profileId
+
+    suspend fun guideHelpDismissed() = access { preferences.getBoolean(helpKey, false) }
+
+    suspend fun dismissGuideHelp() = access {
+        if (!preferences.edit().putBoolean(helpKey, true).commit()) throw LiveTvStorageFailure()
+    }
+
     fun visitKey(login: ProviderLogin) = "${prefix}visit.${login.lineupKey()}.$profileId.$generation"
 
     suspend fun login(): ProviderLogin? = access {

@@ -159,6 +159,15 @@ expand the preview exactly once, even while browsing a different group.
 Verify that `LiveTune` keeps the original channel list and the player
 preserves replay position. With the banner hidden, Back returns to the
 browsed group. Repeat from free scroll and check that the guide repins.
+In `TvLiveScreen` and `LiveGuide`, reserve the 16:9 preview before playback
+starts. Check six standard rows at 304 × 171 dp and five tall rows at
+288 × 162 dp on the SHIELD. With preview off, the grid reclaims the space.
+Keep footer instructions only while editing. Check `GuideNavigationHelp`
+on the first populated grid and via the last action in `GuideChannelMenu`.
+Verify both preview modes, OK and Back, focus restoration and playback.
+Keep dismissal in `LiveTvStore` per account and profile on each TV. Run
+`LiveTvCacheReturnTest` and `LiveTvStoreTest` and check a cold relaunch.
+
 Hold OK to open `GuideChannelMenu`. Check vertical focus skips unavailable
 listing actions. Keep `GuideEditor` in the grid, ahead of the guide and
 preview shortcuts. Verify temporary checks, category-wide select and clear,
