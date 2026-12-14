@@ -259,7 +259,10 @@ including the playlist and provider group ID. Test global and playlist
 Favorites and All Channels, a cached group, disabled or removed playlists
 and first use with no history. Sidebar focus alone must leave the selection
 intact. Check a single live tune on the last full-screen channel, even if
-the saved group excludes it. Preview off restores focus only. Verify Back
+the saved group excludes it. When present, that channel should occupy the
+top row as the ordered lineup loads. Test the last favorite with looping
+on and off. Only looped lists wrap below it, with no duplicate rows.
+Preview off restores focus only. Verify Back
 at Now calls the route’s exit handler directly and Left opens the sidebar.
 `LiveChannelPlayer` keeps one player and video surface while the guide
 switches between preview and full screen. For Milestone 4, verify a fresh
@@ -269,7 +272,7 @@ Keep Back handling above both views in `TvLiveScreen`. Holding Back should
 expand the preview exactly once, even while browsing a different group.
 Verify that `LiveTune` keeps the original channel list and the player
 preserves replay position. With the banner hidden, Back from live playback
-focuses the tuned channel at Now. Check future listings and duplicate stream IDs across
+focuses the tuned channel at Now in the top row. Check future listings and duplicate stream IDs across
 playlists in `LiveTvCacheReturnTest`. Repeat with history and preview off.
 If the browsed group excludes the tune, use the original group or the
 playlist’s All Channels view. In `PlaylistGuide`, keep a recalled channel

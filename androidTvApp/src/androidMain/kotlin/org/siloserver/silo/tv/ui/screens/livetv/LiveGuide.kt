@@ -268,19 +268,20 @@ internal fun LiveGuide(
     Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val visible = ((maxHeight - 32.dp) / height).toInt().coerceAtLeast(1)
-            val top = position.topRow.coerceIn((index - visible + 1).coerceAtLeast(0), index)
-                .coerceAtMost((channels.size - visible).coerceAtLeast(0))
+            val firstRow = position.firstRow(index, visible)
+            val top = if (editor == null) firstRow else firstRow.coerceAtMost((channels.size - visible).coerceAtLeast(0))
+            val loop = editor == null && options.loopChannels
             // Keep each job keyed as the row moves on screen. The visible
             // observer can then share an in-flight request or bypass the queue.
-            val page = visible.coerceAtMost(channels.size)
-            val nearbyRows = remember(top, page, channels.size, options.loopChannels) {
+            val page = visible.coerceAtMost(if (loop) channels.size else channels.size - top)
+            val nearbyRows = remember(top, page, channels.size, loop) {
                 buildSet {
-                    addAll(top until top + page)
+                    for (slot in top until top + page) add(slot % channels.size)
                     for (distance in 1..page) {
                         val below = top + page - 1 + distance
                         val above = top - distance
-                        if (below < channels.size || options.loopChannels) add(below % channels.size)
-                        if (above >= 0 || options.loopChannels) add(Math.floorMod(above, channels.size))
+                        if (below < channels.size || loop) add(below % channels.size)
+                        if (above >= 0 || loop) add(Math.floorMod(above, channels.size))
                     }
                 }
             }
@@ -288,7 +289,7 @@ internal fun LiveGuide(
                 val nearby = channels[row]
                 key(nearby.key) {
                     LaunchedEffect(sources) {
-                        if (row !in top until top + page) {
+                        if (Math.floorMod(row - top, channels.size) >= page) {
                             sources.getValue(nearby.playlist).schedules.prefetch(nearby, prefetchSlots)
                         }
                     }
@@ -299,7 +300,9 @@ internal fun LiveGuide(
                 val current = position
                 val row = channels.indexOfFirst { it.key == current.channelKey }.takeIf { it >= 0 }
                     ?: current.topRow.coerceIn(channels.indices)
-                position = current.row(row, channels, visible)
+                position = if (current.alignAtTop && channels[row].key == current.channelKey) {
+                    current.copy(topRow = row)
+                } else current.row(row, channels, visible)
             }
             Column(Modifier.fillMaxSize().focusRequester(grid).onFocusChanged {
                 gridFocused = it.isFocused
@@ -379,14 +382,17 @@ internal fun LiveGuide(
                 }.focusable()) {
                 GuideRuler(rail, window, date, time)
                 // Skip the intervening rows for a jump to either end of a large lineup.
-                val first = if (editor is GuideEditor.Reorder) top.toFloat()
+                val first = if (editor is GuideEditor.Reorder || position.alignAtTop) top.toFloat()
                     else key(wrapCount) {
                         animateFloatAsState(top.toFloat(), tween(150), label = "guide rows").value
                     }
                 BoxWithConstraints(Modifier.fillMaxWidth().height(height * visible).clipToBounds()) {
                     val start = floor(first).toInt().coerceIn(channels.indices)
-                    val end = (ceil(first).toInt() + visible).coerceAtMost(channels.size)
-                    for (row in start until end) {
+                    // Fill below a restored channel near the end, without repeating short lists.
+                    val limit = if (loop) start + channels.size else channels.size
+                    val end = (ceil(first).toInt() + visible).coerceAtMost(limit)
+                    for (slot in start until end) {
+                        val row = slot % channels.size
                         val item = channels[row]
                         key(item.key) {
                             val owner = sources.getValue(item.playlist)
@@ -395,7 +401,7 @@ internal fun LiveGuide(
                             val data = rowListings.api
                             val rowOffset = if (editor is GuideEditor.Reorder) {
                                 animateFloatAsState((row - top).toFloat(), tween(130), label = "channel swap").value
-                            } else row - first
+                            } else slot - first
                             val highlighted = editor != null && row == index
                             val colors = MaterialTheme.colorScheme
                             val shape = RoundedCornerShape(6.dp)

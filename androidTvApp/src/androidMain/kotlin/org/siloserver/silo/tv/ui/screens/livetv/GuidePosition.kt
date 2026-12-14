@@ -108,6 +108,7 @@ internal data class GuidePosition(
     val topRow: Int = 0,
     val followNow: Boolean = true,
     val freeScroll: Boolean = false,
+    val alignAtTop: Boolean = false,
 ) {
     fun at(target: Long): GuidePosition {
         val first = when {
@@ -149,8 +150,15 @@ internal data class GuidePosition(
         return at(maxOf(next.start, now)).copy(followNow = next.start <= now)
     }
 
+    // The restored channel can be available before its full, ordered lineup.
+    fun restoreLiveChannel(key: ChannelKey) = copy(channelKey = key, topRow = 0, alignAtTop = true)
+
+    fun firstRow(index: Int, visible: Int): Int =
+        if (alignAtTop) index else topRow.coerceIn((index - visible + 1).coerceAtLeast(0), index)
+
     fun row(index: Int, channels: List<LiveChannel>, visible: Int): GuidePosition = copy(
         channelKey = channels[index].key,
-        topRow = topRow.coerceIn(index - visible + 1, index).coerceAtLeast(0),
+        topRow = topRow.coerceIn((index - visible + 1).coerceAtLeast(0), index),
+        alignAtTop = false,
     )
 }

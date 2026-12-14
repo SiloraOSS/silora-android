@@ -350,13 +350,22 @@ class LiveTvCacheReturnTest {
         }
         val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        val options = mutableStateOf(LiveGuideOptions())
         ui.setContent {
-            TvLiveScreen(store, navigation, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
+            TvLiveScreen(store, navigation, options.value, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
         }
         awaitText("First")
         awaitText("All Channels · West")
         ui.onNode(hasContentDescription("West news,", substring = true)).assertIsFocused()
         ui.onNode(hasText("West news · West", substring = true)).assertIsDisplayed()
+        // The restored channel is last in the catalog. Wrap below it only when looping.
+        val restoredTop = ui.onNodeWithText("West news").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(restoredTop < ui.onNodeWithText("First").fetchSemanticsNode().boundsInRoot.top)
+        ui.runOnIdle { options.value = options.value.copy(loopChannels = false) }
+        ui.onNodeWithText("First").assertDoesNotExist()
+        assertEquals(restoredTop, ui.onNodeWithText("West news").fetchSemanticsNode().boundsInRoot.top)
+        press(Key.DirectionUp)
+        ui.onNode(hasContentDescription("First,", substring = true)).assertIsFocused()
         ui.onNodeWithText("Channel groups").assertDoesNotExist()
         assertEquals(listOf(last), runBlocking { store.recentChannels(setOf(east.key, west.key)) })
     }
@@ -452,9 +461,20 @@ class LiveTvCacheReturnTest {
         }
         awaitText("Show 13")
         ui.onNode(hasContentDescription("Station 13, Show 13,", substring = true)).assertIsFocused()
-        repeat(12) { press(Key.DirectionDown) }
+        ui.onNodeWithText("Station 12").assertDoesNotExist()
+        val top = ui.onNodeWithText("Station 13").fetchSemanticsNode().boundsInRoot.top
+        press(Key.DirectionDown)
+        assertEquals(top, ui.onNodeWithText("Station 13").fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(top < ui.onNodeWithText("Station 14").fetchSemanticsNode().boundsInRoot.top)
+        repeat(11) { press(Key.DirectionDown) }
         awaitText("Show 25")
         ui.onNode(hasContentDescription("Station 25, Show 25,", substring = true)).assertIsFocused()
+        press(Key.DirectionCenter)
+        awaitText(context.getString(R.string.live_tv_unavailable))
+        press(Key.Back)
+        press(Key.Back)
+        awaitText("Station 25")
+        assertEquals(top, ui.onNodeWithText("Station 25").fetchSemanticsNode().boundsInRoot.top)
         assertEquals(0, requests.get())
     }
 

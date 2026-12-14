@@ -314,7 +314,7 @@ private fun LiveBrowser(
             category = destination
             destination.playlist?.let { expanded = expanded + it }
             if (last != null) {
-                cursor.value = GuidePosition(clockSeconds(), channelKey = last.key)
+                cursor.value = GuidePosition(clockSeconds()).restoreLiveChannel(last.key)
                 if (destination is Category.All && (destination.playlist == null || destination.playlist == last.playlist)) {
                     recalledChannel = last
                 }
@@ -384,7 +384,8 @@ private fun LiveBrowser(
     val lineup = editor?.channels ?: ordered
     fun reopenGuide() {
         val current = tuned
-        val position = replayReturn ?: cursor.value.pinned(clockSeconds())
+        val history = replayReturn
+        val position = history ?: cursor.value.pinned(clockSeconds())
         replayReturn = null
         if (current == null) {
             cursor.value = position
@@ -403,7 +404,8 @@ private fun LiveBrowser(
             if (destination is Category.All) recalledChannel = channel
             destination.playlist?.let { expanded = expanded + it }
         }
-        cursor.value = position.copy(channelKey = channel.key)
+        cursor.value = if (history != null) history.copy(channelKey = channel.key)
+            else position.restoreLiveChannel(channel.key)
     }
     // The navigation entry survives a trip to Settings. Re-anchor once on return,
     // never on a schedule refresh or while the viewer browses another row.
