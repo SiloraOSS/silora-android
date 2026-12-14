@@ -385,6 +385,7 @@ fun TvSettingsScreen(
         onIgnoreHevcLevelLimitsChanged = viewModel::onIgnoreHevcLevelLimitsChanged,
         onAudioNormalizationEnabledChanged = viewModel::onAudioNormalizationEnabledChanged,
         onTrueBlackBarsChanged = viewModel::onTrueBlackBarsChanged,
+        onAppPackedAudioPassthroughChanged = viewModel::onAppPackedAudioPassthroughChanged,
         onResumeRewindSecondsChanged = viewModel::onResumeRewindSecondsChanged,
         onPassOutThresholdChanged = viewModel::onPassOutThresholdChanged,
         onNextUpPromptModeChanged = viewModel::onNextUpPromptModeChanged,
@@ -489,10 +490,7 @@ internal enum class TvSettingsCategory(
     ),
 }
 
-/**
- * tvOS `visibleCategories`: Diagnostics is hidden outright for a profile that
- * may not manage diagnostics (a kids profile, or a server that hides it).
- */
+/** Children see the reduced pane only when reporting to their server is enabled. */
 internal fun tvSettingsVisibleCategories(diagnosticsEligible: Boolean): List<TvSettingsCategory> =
     TvSettingsCategory.entries.filter {
         it != TvSettingsCategory.Diagnostics || diagnosticsEligible
@@ -570,6 +568,7 @@ private fun SettingsSplitLayout(
     onIgnoreHevcLevelLimitsChanged: (Boolean) -> Unit,
     onAudioNormalizationEnabledChanged: (Boolean) -> Unit,
     onTrueBlackBarsChanged: (Boolean) -> Unit,
+    onAppPackedAudioPassthroughChanged: (Boolean) -> Unit,
     onResumeRewindSecondsChanged: (Int) -> Unit,
     onPassOutThresholdChanged: (Int) -> Unit,
     onNextUpPromptModeChanged: (NextUpPromptMode) -> Unit,
@@ -667,6 +666,7 @@ private fun SettingsSplitLayout(
             onIgnoreHevcLevelLimitsChanged = onIgnoreHevcLevelLimitsChanged,
             onAudioNormalizationEnabledChanged = onAudioNormalizationEnabledChanged,
             onTrueBlackBarsChanged = onTrueBlackBarsChanged,
+            onAppPackedAudioPassthroughChanged = onAppPackedAudioPassthroughChanged,
             onResumeRewindSecondsChanged = onResumeRewindSecondsChanged,
             onPassOutThresholdChanged = onPassOutThresholdChanged,
             onNextUpPromptModeChanged = onNextUpPromptModeChanged,
@@ -990,6 +990,7 @@ private fun SettingsDetailPane(
     onIgnoreHevcLevelLimitsChanged: (Boolean) -> Unit,
     onAudioNormalizationEnabledChanged: (Boolean) -> Unit,
     onTrueBlackBarsChanged: (Boolean) -> Unit,
+    onAppPackedAudioPassthroughChanged: (Boolean) -> Unit,
     onResumeRewindSecondsChanged: (Int) -> Unit,
     onPassOutThresholdChanged: (Int) -> Unit,
     onNextUpPromptModeChanged: (NextUpPromptMode) -> Unit,
@@ -1063,6 +1064,7 @@ private fun SettingsDetailPane(
             onIgnoreHevcLevelLimitsChanged = onIgnoreHevcLevelLimitsChanged,
             onAudioNormalizationEnabledChanged = onAudioNormalizationEnabledChanged,
             onTrueBlackBarsChanged = onTrueBlackBarsChanged,
+            onAppPackedAudioPassthroughChanged = onAppPackedAudioPassthroughChanged,
                 onResumeRewindSecondsChanged = onResumeRewindSecondsChanged,
                 onPassOutThresholdChanged = onPassOutThresholdChanged,
                 onNextUpPromptModeChanged = onNextUpPromptModeChanged,
@@ -1443,6 +1445,7 @@ private fun TvPlaybackSettingsPane(
     onIgnoreHevcLevelLimitsChanged: (Boolean) -> Unit,
     onAudioNormalizationEnabledChanged: (Boolean) -> Unit,
     onTrueBlackBarsChanged: (Boolean) -> Unit,
+    onAppPackedAudioPassthroughChanged: (Boolean) -> Unit,
     onResumeRewindSecondsChanged: (Int) -> Unit,
     onPassOutThresholdChanged: (Int) -> Unit,
     onNextUpPromptModeChanged: (NextUpPromptMode) -> Unit,
@@ -1600,6 +1603,15 @@ private fun TvPlaybackSettingsPane(
                         QualityChoices.description(state.qualityResolution, state.maxBitrateKbps).text(),
                     ) + " " + stringResource(CommonR.string.silora_hevc_level_limits_footer),
                 )
+                // Android TV only (silo-android#823): Silo packs TrueHD, DTS
+                // and DTS-HD for the receiver itself, for platforms that
+                // convert them in the audio HAL. Off by default.
+                SettingsToggleRow(
+                    label = stringResource(CommonR.string.settings_audio_directHdAudio),
+                    checked = state.appPackedAudioPassthrough,
+                    onCheckedChange = onAppPackedAudioPassthroughChanged,
+                )
+                SettingsFooterText(text = stringResource(CommonR.string.settings_audio_directHdAudioFooter))
             }
         }
         // Under Streaming, whose buffering and learned-limit rows it explains.

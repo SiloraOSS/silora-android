@@ -4,6 +4,29 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-13 22:36 PST — upstream c415d61d2
+
+**Merge inputs** — Silora `main` at `3fcba17f3a08c4d6c1bbb1e7d9aef5a875ed5a5d` and Silo Android
+`main` at `c415d61d2e9e4c2ef673b1478bca387f9af2acf1`. This brings HDMI audio changes, farm avatars,
+child profile diagnostics, TV names in the phone picker and revised contribution guidance.
+
+**Upstream commits added**
+
+- 000ae7fc8 fix(diagnostics): let child profiles report to their own Silo server (#1202)
+- 86ea00922 feat(profiles): offer Silo farm avatars on Android and Android TV (#1204)
+- ea88fac2f docs(agents): separate Android development and submission rules (#1209)
+- ba99870ef feat(tv): add Direct HD Audio Passthrough for TrueHD and DTS-HD on HDMI (#1183)
+- 0d28ea222 fix(player): decode Dolby audio to PCM on HDMI without bitstream support (#1212)
+- c415d61d2 fix(remote): show TV names in the Android phone picker (#1216)
+
+**Silora merge decisions**
+
+- Keep My Silo Server and the one-time migration (`diagnostics-server-default`). An adult must explicitly select the server for that account before a child can report. Offline access checks both the verified adult and selected destination.
+- Keep the PCM requirement for `night-mode` alongside upstream HDMI fallback. Add the opt-in Direct HD Audio control alongside Silora’s `credits-auto-skip` choices.
+- Keep themed profile buttons and saved avatars in menus (`ui-style`). Preserve `admin-console`, `identity` and `fork-maintenance` in the revised project guidance.
+
+**Validation** — The staged whitespace and conflict checks passed. Generated translations matched the pinned catalog. The execution review and build metadata will record tests, release lint and signed builds for the final commit. No device tests ran.
+
 ## 2026-12-11 13:20 PST — upstream 83e28c8e4
 
 **Merge inputs** — Silora `main` at `6190d8ad3e48998f9fe7f366c5fbd872757a507c` and Silo Android

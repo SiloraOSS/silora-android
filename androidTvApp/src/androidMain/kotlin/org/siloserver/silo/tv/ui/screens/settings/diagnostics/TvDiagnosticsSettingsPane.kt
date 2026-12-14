@@ -212,6 +212,19 @@ internal fun TvDiagnosticsSettingsPane(
                 }
             }
         }
+        if (state.isChild) {
+            item {
+                SettingsGroup(title = stringResource(CommonR.string.diagnostics_section_manualReport)) {
+                    SettingsActionRow(
+                        label = stringResource(CommonR.string.settings_diagnostics_send),
+                        onClick = onCaptureNow,
+                        enabled = model.canCapture,
+                        focusRequester = if (pendingOwnsFirstFocus) null else firstFocusRequester,
+                    )
+                }
+            }
+            return@LazyColumn
+        }
         item {
             SettingsGroup(title = stringResource(CommonR.string.diagnostics_section_capture)) {
                 SettingsValueRow(
@@ -366,6 +379,7 @@ internal fun TvDiagnosticsSettingsPane(
         }
     }
 
+    if (state.isChild) return
     when (activePicker) {
         TvDiagnosticsPicker.Destination -> TvSettingsPickerSheet(
             title = stringResource(CommonR.string.diagnostics_row_sendReportsTo),

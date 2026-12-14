@@ -20,6 +20,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.siloserver.silo.model.diagnostics.DiagnosticsAvailabilityStatus
+import org.siloserver.silo.model.server.AccountEntry
 import org.siloserver.silo.network.api.HostedDiagnosticsAvailability
 import org.siloserver.silo.network.api.HostedDiagnosticsCapabilities
 
@@ -137,21 +138,25 @@ class DiagnosticsSettingsStoreTest {
         val oldScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         val oldData = PreferenceDataStoreFactory.create(scope = oldScope) { file }
         val oldStore = DiagnosticsSettingsStore(oldData, RecordingBindingPurger())
-        oldStore.setDestinationKind(DiagnosticsDestinationKind.HOSTED)
+        oldData.edit {
+            it[stringPreferencesKey("diagnostics.device.destination_kind")] = DiagnosticsDestinationKind.HOSTED.name
+        }
+        val account = AccountEntry("account-a", "local-a")
         oldStore.setConsent(bindingA, DiagnosticsConsentMode.NEVER, noticeVersion = 1)
         oldScope.coroutineContext.job.cancelAndJoin()
 
         val migrations = listOf(DiagnosticsSettingsStore.ServerDestinationMigration)
         val upgradeScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         val upgradedData = PreferenceDataStoreFactory.create(migrations = migrations, scope = upgradeScope) { file }
-        val upgradedStore = DiagnosticsSettingsStore(upgradedData, RecordingBindingPurger())
+        val upgradedStore = DiagnosticsSettingsStore(upgradedData, RecordingBindingPurger(), activeAccount = { account })
         assertEquals(DiagnosticsDestinationKind.SELF_HOSTED, upgradedStore.destinationKind())
+        assertNull(upgradedStore.explicitDestinationKind())
         assertEquals(DiagnosticsConsentMode.NEVER, upgradedStore.consent(bindingA, 1).mode)
         upgradedStore.setDestinationKind(DiagnosticsDestinationKind.HOSTED)
         upgradeScope.coroutineContext.job.cancelAndJoin()
 
         val reopenedData = PreferenceDataStoreFactory.create(migrations = migrations, scope = backgroundScope) { file }
-        val reopenedStore = DiagnosticsSettingsStore(reopenedData, RecordingBindingPurger())
+        val reopenedStore = DiagnosticsSettingsStore(reopenedData, RecordingBindingPurger(), activeAccount = { account })
         assertEquals(DiagnosticsDestinationKind.HOSTED, reopenedStore.destinationKind())
     }
 
@@ -376,7 +381,10 @@ class DiagnosticsSettingsStoreTest {
         ) {
             temporaryFolder.newFile("diagnostics-${System.nanoTime()}.preferences_pb")
         }
-        return DiagnosticsSettingsStore(dataStore, purger, historyLimit)
+        return DiagnosticsSettingsStore(
+            dataStore, purger, historyLimit,
+            activeAccount = { AccountEntry("account-a", "local-a") },
+        )
     }
 
     private class RecordingBindingPurger : DiagnosticsBindingPurger {
