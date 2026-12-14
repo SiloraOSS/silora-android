@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -30,6 +32,108 @@ class LiveTvStoreTest {
     private fun store(server: String, account: String, profile: String) =
         LiveTvStore(prefs, ApplicationProvider.getApplicationContext<Context>().filesDir, server, account, profile, transitions, transitions.generation.value)
 
+    @Test fun migratesExistingLoginOnceWithoutChangingLineupOrProfileKeys() = runBlocking {
+        val legacy = AndroidServerRegistry.accountScopedKey("a", "1", "live_tv.v1.login")
+        val fields = listOf(login.address, login.username, login.password)
+        prefs.edit().putString(legacy, Json.encodeToString(fields)).commit()
+        val first = store("a", "1", "first")
+        val second = store("a", "1", "second")
+        first.toggle(login, channel)
+        first.cacheAllChannels(login, listOf(channel))
+        second.recordChannel(login, channel)
+        second.saveChannelOrder(login, "all", listOf(channel))
+
+        val migrated = first.playlists()
+        assertEquals(listOf(LivePlaylist(login, "provider.example")), migrated)
+        assertEquals(false, prefs.contains(legacy))
+        assertEquals(migrated, second.playlists())
+        assertEquals(emptyList(), store("a", "2", "first").playlists())
+        val changed = login.copy(password = "new-password")
+        val renamed = LivePlaylist(changed, "My TV")
+        first.savePlaylists(migrated, listOf(renamed))
+        assertEquals(renamed, second.playlists().single())
+        assertEquals(mapOf(20L to "News"), first.favorites(changed))
+        assertEquals(emptyMap(), second.favorites(changed))
+        assertEquals(listOf(channel), second.recentChannels(changed))
+        assertEquals(listOf(20L), second.channelOrder(changed, "all"))
+        assertEquals(listOf(channel), second.cachedChannels(changed))
+        assertEquals(false, changed.toString().contains(changed.password))
+        assertEquals(false, renamed.toString().contains(changed.password))
+    }
+
+    @Test fun playlistEditsAreAccountScopedAndRemovalOnlyClearsTheChosenLineup() = runBlocking {
+        val first = store("a", "1", "first")
+        val second = store("a", "1", "second")
+        val a = LivePlaylist(login)
+        val b = LivePlaylist(login.copy(username = "other"), "Backup")
+        val both = listOf(a, b)
+        first.savePlaylists(emptyList(), both)
+        for (playlist in both) {
+            first.toggle(playlist.login, channel)
+            second.toggle(playlist.login, channel)
+            second.recordChannel(playlist.login, channel)
+            second.saveChannelOrder(playlist.login, "favorites", listOf(channel))
+            second.cacheAllChannels(playlist.login, listOf(channel))
+        }
+        val reordered = listOf(b.copy(enabled = false), a)
+        second.savePlaylists(both, reordered)
+        assertEquals(reordered, store("a", "1", "third").playlists())
+        assertEquals(listOf(channel), second.recentChannels(b.login))
+        assertFailsWith<LiveTvStorageFailure> { first.savePlaylists(both, both.reversed()) }
+        assertFailsWith<LiveTvStorageFailure> {
+            first.savePlaylists(reordered, reordered + a.copy(login = login.copy(password = "new")))
+        }
+        first.removePlaylist(reordered, a)
+        assertEquals(listOf(b.copy(enabled = false)), second.playlists())
+        assertEquals(emptyMap(), first.favorites(login))
+        assertEquals(emptyMap(), second.favorites(login))
+        assertEquals(emptyList(), second.recentChannels(login))
+        assertEquals(emptyList(), second.channelOrder(login, "favorites"))
+        assertNull(first.cachedChannels(login))
+        assertEquals(mapOf(20L to "News"), first.favorites(b.login))
+        assertEquals(listOf(20L), second.channelOrder(b.login, "favorites"))
+        assertEquals(listOf(channel), second.cachedChannels(b.login))
+    }
+
+    @Test fun manualRefreshSuppliesOnlyTheChosenPlaylistAndKeepsItsLastGoodGuideOnFailure() = runBlocking {
+        val store = store("a", "1", "first")
+        val item = LivePlaylist(login)
+        val other = LivePlaylist(login.copy(username = "other"))
+        store.savePlaylists(emptyList(), listOf(item, other))
+        var reject = false
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            val body = when {
+                reject -> """{"user_info":{"auth":0}}"""
+                url.encodedPath == "/xmltv.php" -> """
+                    <tv><programme channel="news" start="20991213000000 +0000" stop="20991213010000 +0000">
+                    <title>Evening News</title></programme></tv>
+                """.trimIndent()
+                url.queryParameter("action") == "get_live_categories" ->
+                    """[{"category_id":"1","category_name":"Local"}]"""
+                url.queryParameter("action") == "get_live_streams" ->
+                    """[{"stream_id":20,"name":"News","epg_channel_id":"news"}]"""
+                else -> """{"user_info":{"auth":1}}"""
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val provider = XtreamProvider(login.address, login.username, login.password, client)
+        val refreshes = PlaylistRefreshes()
+        val directory = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        refreshes.refresh(store, item, directory, provider)
+        assertEquals(listOf(LiveGroup("1", "Local")), store.cachedGroups(login))
+        assertEquals(listOf(channel), store.cachedChannels(login))
+        assertNull(store.cachedChannels(other.login))
+        assertNull(refreshes.take(store.visitKey(other.login)))
+        reject = true
+        assertFailsWith<ProviderFailure> { refreshes.refresh(store, item, directory, provider) }
+        checkNotNull(refreshes.take(store.visitKey(login))).use { index ->
+            assertEquals("Evening News", index.programs(channel.id).single().title)
+        }
+        assertNull(refreshes.take(store.visitKey(login)))
+    }
+
     @Test fun allChannelsUsesProviderOrderAndKeepsUnlistedStreams() = runBlocking {
         val rows = """[
             {"stream_id":"20","name":"Sports","epg_channel_id":"sports"},
@@ -54,20 +158,20 @@ class LiveTvStoreTest {
 
     @Test fun accountSharesLoginAndIsolatesEachProfilesChannels() = runBlocking {
         val first = store("a", "1", "default")
-        first.save(login)
+        first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
         first.dismissGuideHelp()
         first.toggle(login, channel)
         val second = store("a", "1", "second")
         assertEquals(false, second.guideHelpDismissed())
         assertEquals(true, store("a", "1", "default").guideHelpDismissed())
-        assertEquals(login.password, second.login()?.password)
+        assertEquals(login.password, second.playlists().firstOrNull()?.login?.password)
         assertEquals(emptyMap(), second.favorites(login))
         second.toggle(login, LiveChannel(30L, "Sports"))
 
         assertEquals(mapOf(20L to "News"), store("a", "1", "default").favorites(login))
         assertEquals(mapOf(30L to "Sports"), second.favorites(login))
         for (other in listOf(store("a", "2", "default"), store("b", "1", "default"))) {
-            assertNull(other.login())
+            assertNull(other.playlists().firstOrNull()?.login)
             assertEquals(emptyMap(), other.favorites(login))
         }
         assertEquals(emptyMap(), first.toggle(login, channel))
@@ -117,8 +221,8 @@ class LiveTvStoreTest {
         val store = store("a", "1", "default")
         store.toggle(login, channel)
         val updated = ProviderLogin("https://provider.example/player_api.php", "member", "updated")
-        store.save(updated)
-        assertEquals(updated.password, store.login()?.password)
+        store.savePlaylists(emptyList(), listOf(LivePlaylist(updated)))
+        assertEquals(updated.password, store.playlists().firstOrNull()?.login?.password)
         assertEquals(mapOf(20L to "News"), store.favorites(updated))
         assertEquals(emptyMap(), store.favorites(ProviderLogin(login.address, "other", "test")))
         assertEquals(emptyMap(), store.favorites(ProviderLogin("https://other.example", "member", "test")))
@@ -178,7 +282,7 @@ class LiveTvStoreTest {
         tokens.replaceAccountSession(serverId = server, accessToken = "test", refreshToken = "refresh", expiresIn = 3600)
         val account = requireNotNull(registry.activeAccountId.value)
         val first = store(server, account, "first")
-        first.save(login)
+        first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
         first.recordChannel(login, channel)
         first.toggle(login, channel)
         store(server, account, "second").toggle(login, channel)
@@ -192,11 +296,11 @@ class LiveTvStoreTest {
         assertNull(store(server, account, "first").cachedGroups(login))
         assertNull(store(server, account, "first").cachedChannels(login, group))
         assertFailsWith<CancellationException> { first.cacheGroups(login, listOf(group)) }
-        assertFailsWith<CancellationException> { first.save(login) }
+        assertFailsWith<CancellationException> { first.savePlaylists(emptyList(), listOf(LivePlaylist(login))) }
         assertFailsWith<CancellationException> { first.toggle(login, channel) }
         assertFailsWith<CancellationException> { first.recordChannel(login, channel) }
         assertEquals(emptyList(), store(server, account, "first").recentChannels(login))
-        assertNull(store(server, account, "first").login())
+        assertNull(store(server, account, "first").playlists().firstOrNull()?.login)
         for (profile in listOf("first", "second")) {
             assertEquals(emptyMap(), store(server, account, profile).favorites(login))
         }

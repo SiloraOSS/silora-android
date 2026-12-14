@@ -35,11 +35,91 @@ import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.ui.shell.TvAccountState
 import kotlin.test.assertTrue
+import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], qualifiers = "w960dp-h540dp-land-television-mdpi")
 class LiveTvCacheReturnTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun playlistManagerSwitchesTheGuideAndCanRecoverWhenAllAreDisabled() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("playlist-test", 0)
+        val store = LiveTvStore(prefs, context.filesDir, "server", "account", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val first = LivePlaylist(ProviderLogin("https://first.invalid", "viewer", "example"), "First")
+        val second = LivePlaylist(ProviderLogin("https://second.invalid", "viewer", "example"), "Second")
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(first, second))
+            store.cacheGroups(first.login, listOf(LiveGroup("1", "First group")))
+            store.cacheGroups(second.login, listOf(LiveGroup("1", "Second group")))
+        }
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation) { XtreamProvider(it.address, it.username, it.password, http) }
+        }
+        fun click(label: String) {
+            awaitText(label)
+            ui.onNodeWithText(label).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        fun closeManager() {
+            ui.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+            ui.waitForIdle()
+        }
+        awaitText("First group")
+        click("Playlists")
+        click("Second")
+        click("Edit playlist")
+        click("Save")
+        awaitText("Active")
+        click("Second")
+        click("Move up")
+        awaitText("Active")
+        ui.onNodeWithText("Second").assertIsFocused()
+        closeManager()
+        awaitText("Second group")
+        click("Playlists")
+        click("First")
+        click("Disable playlist")
+        click("Second")
+        click("Disable playlist")
+        awaitText("Add playlist")
+        closeManager()
+        awaitText("Enable a playlist to open the guide.")
+        click("Playlists")
+        click("First")
+        click("Enable playlist")
+        awaitText("Active")
+        closeManager()
+        awaitText("First group")
+        assertEquals(listOf(second.copy(enabled = false), first), runBlocking { store.playlists() })
+    }
+
+    @Test fun allChannelsWrapsAtTenThousandWithoutTruncatingTheProviderCache() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("limit-test", 0)
+        val store = LiveTvStore(prefs, context.filesDir, "server", "large", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val login = ProviderLogin("https://test.invalid", "viewer", "example")
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
+            store.cacheAllChannels(login, (1L..10_001L).map { LiveChannel(it, "Station $it") })
+            store.dismissGuideHelp()
+        }
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false)) {
+                XtreamProvider(it.address, it.username, it.password, http)
+            }
+        }
+        awaitText("All Channels")
+        ui.onNodeWithText("All Channels").performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Station 1")
+        press(Key.DirectionUp)
+        awaitText("Station 10000")
+        ui.onNode(hasContentDescription("Station 10000,", substring = true)).assertIsFocused()
+        assertEquals(10_001, runBlocking { store.cachedChannels(login)?.size })
+    }
 
     @Test fun returnOpensGroupsAndFavoritesWhileProviderIsBlocked() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -50,7 +130,7 @@ class LiveTvCacheReturnTest {
         val group = LiveGroup("7", "Sports")
         val channel = LiveChannel(42, "Match channel")
         runBlocking {
-            store().save(login)
+            store().savePlaylists(emptyList(), listOf(LivePlaylist(login)))
             store().cacheGroups(login, listOf(group) + (1..20).map { LiveGroup("extra-$it", "Extra $it") })
             store().cacheChannels(login, group, listOf(channel))
             store().cacheAllChannels(login, listOf(channel, LiveChannel(12, "News channel")))

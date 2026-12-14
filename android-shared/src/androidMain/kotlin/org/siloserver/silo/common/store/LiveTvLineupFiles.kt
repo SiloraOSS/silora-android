@@ -20,6 +20,14 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
 
     private fun groupFile(groupId: String?) = groupId?.let { "channels-" + safePathSegment(it) } ?: "groups"
 
+    fun removeLineup(lineup: String) {
+        ServerScopedJsonAccess.withWriter(root, server) {
+            val directory = File(account, safePathSegment(lineup))
+            directory.listFiles()?.forEach { it.delete() }
+            directory.delete()
+        }
+    }
+
     fun readAllChannels(lineup: String) = readFile(lineup, "all-channels")
 
     fun writeAllChannels(lineup: String, rows: Map<String, String>) = writeFile(lineup, "all-channels", rows)

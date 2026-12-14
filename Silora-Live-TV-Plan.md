@@ -8,7 +8,7 @@ Project brief for Matt and Kyle. The product decisions below are agreed. The fir
 - **The TV connects directly to the IPTV provider.** The provider authenticates the subscription and supplies the channel lineup, program guide, and streams. The design requires no Silo Server changes.
 - **Live TV is opt-in on each TV.** Settings → Experimental → Live TV defaults off. Turning it on adds Live TV to the signed-in profile menu. Turning it off keeps the provider login and each profile’s favorites for the next visit.
 - **Android TV comes first.** Revisit phone support after the TV experience is dependable.
-- **Save one IPTV login per Silo account on each TV.** Silora encrypts the provider credentials on the TV. All profiles under the same Silo account reuse that login. Signing out of the Silo account or removing its Silo server clears the saved Live TV data for the affected accounts on that TV.
+- **Share IPTV playlists across profiles on each TV.** Each Silo account can save multiple named Xtream Codes subscriptions. Silora encrypts the credentials on the TV. All profiles under that account share playlist names, order and enabled state. Signing out of the Silo account or removing its Silo server clears the saved Live TV data for the affected accounts on that TV.
 - **Each Silo profile has its own Live TV favorites and channel history.** Switching profiles switches both lists. Changing the provider password keeps both lists for the same lineup.
 - **With preview on, the first nonempty guide tunes its first focused channel.** A preview plays in the upper right while the member browses. The tuned channel stays the same across groups and Favorites until the member tunes another channel. With the banner hidden, Back from full-screen playback returns the same stream to the preview. Leaving Live TV releases the connection. Preview defaults on. With it off, browsing opens no stream. One press of OK on a live listing opens full screen and returning to the guide releases playback.
 - **Channel logos come from the provider lineup.** Show the Xtream `stream_icon` beside the channel name in both groups and Favorites. Keep the name readable when artwork is unavailable.
@@ -92,7 +92,7 @@ On a supported live broadcast, rewind opens the current program’s archive 15 s
 
 ### 7. Guide and player experience
 
-**December 13 roadmap.** The TV pilot includes 7A through 7D. Milestone 8 adds Live TV Search at the top of the navigation sidebar.
+**December 13 roadmap.** The TV pilot includes 7A through 7H. Milestone 8 adds Live TV Search at the top of the navigation sidebar.
 
 #### 7A. Guide enhancements
 
@@ -239,9 +239,28 @@ Explain browsing, tuning, channel options, categories, history and returning to 
 
 The larger preview passed the couch test. Remove the **Now** button beside it so Up and Down stay in the grid. Keep **Jump to Now** in the long-press menu. Looping preserves the time being browsed and leaves the preview playing.
 
+#### 7G. Playlist management
+
+Open **Settings → Live TV → Playlists** to add, edit, name, enable, disable, reorder or remove a playlist. Confirm removal and explain its effect on all profiles. Keep disabled playlists and their profile data so members can enable them again. Allow a manual lineup and EPG refresh for each enabled playlist. A provider outage must leave other playlists usable.
+
+Migrate the existing login into the first enabled playlist automatically. Keep the existing lineup cache, favorites, recent channels and category order for every profile. A rename or password change preserves these associations. Different providers can reuse stream IDs. Validate new credentials before replacing working ones and keep them out of logs.
+
+During 7G, open the first enabled playlist in the guide. When all are disabled, offer playlist management. Check the migration, cold restart, switching providers, duplicate logins, rejected credentials, refresh failures, account isolation and sign-out.
+
+**First implementation.** Playlists is also available from Channel groups. Use the provider hostname as the initial name when a member leaves it blank. Move a playlist up or down to change its priority. Disabled playlists retain their settings. Confirming removal clears that subscription’s login, cached lineup, favorites, history and saved channel order for all profiles on the current account and TV. A manual refresh updates the saved categories, channel catalog and logos, then prepares the XMLTV guide for the next visit. Back cancels a refresh. The current playlist’s All Channels view already applies the 10,000-channel cap.
+
+**December 13 bedroom SHIELD check.** The signed release upgraded the existing installation and played ABC East without a new login. Recents retained NBC East and ABC West. The test profile’s custom Favorites order (ABC East, CBS East, ABC West) survived migration and a cold restart. The remote opened Playlists from Settings, saved an edit with the password blank, and refreshed the lineup and guide. Disabling the only playlist persisted after a cold launch and opened no video surface. Canceling Add playlist returned to the list. Re-enabling the subscription restored playback, including after another cold launch. Restored the test profile’s original Favorites and exited Live TV. All 70 selected automated tests passed. The SHIELD used one subscription. Test two real providers together in 7H.
+
+#### 7H. Multiple playlists in the guide
+
+- Put **Favorites** and **All Channels** across all enabled playlists at the top of the category sidebar. Below them, show playlist names in saved order. OK on a name expands or collapses its own **Favorites**, **All Channels** and provider categories.
+- Each profile has one set of favorites. Adding or removing a channel updates both its playlist and global views. Keep independent channel ordering per profile and category. Combine recent channels across enabled playlists into one 20-channel history per profile. Selecting a recent channel always tunes live.
+- Limit each **All Channels** view to **10,000 channels**. The global view gets 10,000 total in playlist order and each playlist gets its own 10,000. Apply the limit when assembling the view. Keep the full catalog available for categories, Favorites, history and search. Check the boundary with a large lineup.
+- Identify channels by playlist and provider stream ID. Browsing another playlist keeps the current preview playing. Switch streams only when the viewer tunes. Verify identical stream IDs, distinct schedules and catch-up windows, and one provider going offline.
+
 ### 8. Live TV search
 
-Open **Live TV Search** from the top of the 7D sidebar. Search the IPTV provider’s lineup by channel name and program title from a dedicated screen. A single query should find both. Group matches into **Channels**, **On now**, **Upcoming programs** and **Available on catch-up**. Show the channel and airtime for program matches. Use the same replay eligibility rules as the guide.
+Open **Live TV Search** from the top of the 7D sidebar. Search the complete lineups of all enabled playlists by channel name and program title from a dedicated screen. Show the playlist on results and offer a playlist filter. A single query should find both. Group matches into **Channels**, **On now**, **Upcoming programs** and **Available on catch-up**. Show the channel and airtime for program matches. Use the same replay eligibility rules as the guide.
 
 A search for “NBA” could find NBA TV, a game in progress, upcoming games and recent games still available for replay.
 

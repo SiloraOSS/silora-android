@@ -6,6 +6,7 @@ import org.siloserver.silo.common.store.LiveTvLineupFiles
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -14,8 +15,9 @@ import okio.ByteString.Companion.encodeUtf8
 import org.siloserver.silo.network.AndroidServerRegistry.Companion.accountScopedKey
 import org.siloserver.silo.network.IdentityTransitionBarrier
 
-// An ordinary class keeps the password out of generated toString output.
-internal class ProviderLogin(val address: String, val username: String, val password: String) {
+internal data class ProviderLogin(val address: String, val username: String, val password: String) {
+    override fun toString() = "ProviderLogin(redacted)"
+
     fun provider() = XtreamProvider(address, username, password)
 
     // Stream ids belong to a lineup. A password rotation keeps favorites, while a
@@ -24,6 +26,15 @@ internal class ProviderLogin(val address: String, val username: String, val pass
         val endpoint = address.trim().toHttpUrl().toString().trimEnd('/').removeSuffix("/player_api.php")
         return Json.encodeToString(listOf(endpoint, username)).encodeUtf8().sha256().hex()
     }
+}
+
+internal data class LivePlaylist(
+    val login: ProviderLogin,
+    val name: String = login.address.toHttpUrl().host,
+    val enabled: Boolean = true,
+) {
+    val key = login.lineupKey()
+    override fun toString() = "LivePlaylist(redacted)"
 }
 
 internal class LiveTvStorageFailure : IOException("Live TV settings unavailable")
@@ -43,6 +54,7 @@ internal class LiveTvStore(
     private val prefix = accountScopedKey(serverId, accountId, "live_tv.v1.")
     private val cache = LiveTvLineupFiles(filesDir, serverId, accountId)
     private val loginKey = prefix + "login"
+    private val playlistsKey = prefix + "playlists"
 
     // Guide controls are shared across subscriptions for this profile on this TV.
     private val helpKey = prefix + "guide_help." + profileId
@@ -55,17 +67,63 @@ internal class LiveTvStore(
 
     fun visitKey(login: ProviderLogin) = "${prefix}visit.${login.lineupKey()}.$profileId.$generation"
 
-    suspend fun login(): ProviderLogin? = access {
-        preferences.getString(loginKey, null)?.let {
-            val fields = Json.decodeFromString<List<String>>(it)
-            require(fields.size == 3)
-            ProviderLogin(fields[0], fields[1], fields[2])
-        }
+    suspend fun awaitIdentityChange() {
+        transitions.generation.first { it != generation }
     }
 
-    suspend fun save(login: ProviderLogin) = access {
-        val value = Json.encodeToString(listOf(login.address, login.username, login.password))
-        if (!preferences.edit().putString(loginKey, value).commit()) throw LiveTvStorageFailure()
+    suspend fun playlists(): List<LivePlaylist> = access { readPlaylists() }
+
+    private fun readPlaylists(): List<LivePlaylist> {
+        preferences.getString(playlistsKey, null)?.let { json ->
+            return Json.decodeFromString<List<Map<String, String>>>(json).map { item ->
+                LivePlaylist(
+                    ProviderLogin(item.getValue("address"), item.getValue("username"), item.getValue("password")),
+                    item.getValue("name"),
+                    item.getValue("enabled").toBooleanStrict(),
+                )
+            }
+        }
+        val legacy = preferences.getString(loginKey, null) ?: return emptyList()
+        val fields = Json.decodeFromString<List<String>>(legacy)
+        require(fields.size == 3)
+        val migrated = listOf(LivePlaylist(ProviderLogin(fields[0], fields[1], fields[2])))
+        // Replace the legacy slot in the same encrypted edit. All lineup keys stay valid.
+        writePlaylists(migrated)
+        return migrated
+    }
+
+    suspend fun savePlaylists(previous: List<LivePlaylist>, updated: List<LivePlaylist>) = access {
+        // A delayed credential check must never overwrite a newer edit.
+        if (readPlaylists() != previous) throw LiveTvStorageFailure()
+        require(updated.size >= previous.size)
+        require(updated.distinctBy { it.key }.size == updated.size)
+        require(updated.none { it.name.isBlank() })
+        writePlaylists(updated)
+    }
+
+    suspend fun removePlaylist(previous: List<LivePlaylist>, playlist: LivePlaylist) = access {
+        if (readPlaylists() != previous || playlist !in previous) throw LiveTvStorageFailure()
+        val updated = previous - playlist
+        writePlaylists(updated, removed = playlist.key)
+        cache.removeLineup(playlist.key)
+        updated
+    }
+
+    private fun writePlaylists(playlists: List<LivePlaylist>, removed: String? = null) {
+        val rows = playlists.map {
+            mapOf(
+                "address" to it.login.address, "username" to it.login.username, "password" to it.login.password,
+                "name" to it.name, "enabled" to it.enabled.toString(),
+            )
+        }
+        val edit = preferences.edit().putString(playlistsKey, Json.encodeToString(rows)).remove(loginKey)
+        if (removed != null) {
+            val scopes = listOf("favorites", "history", "order").map { "$prefix$it.$removed." }
+            for (key in preferences.all.keys) {
+                if (scopes.any { key.startsWith(it) }) edit.remove(key)
+            }
+        }
+        if (!edit.commit()) throw LiveTvStorageFailure()
     }
 
     // Lineup files are disposable. A local cache failure must never prevent a provider refresh.

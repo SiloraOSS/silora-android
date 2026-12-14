@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
@@ -76,6 +76,7 @@ private val LiveGuideOptions.previewWidth: Dp
     get() = if (twoLineNames) 288.dp else 304.dp
 
 private val CategorySidebarWidth = 262.dp
+internal const val ALL_CHANNELS_LIMIT = 10_000
 
 internal enum class GuidePanel { Grid, Categories, Navigation }
 
@@ -105,53 +106,62 @@ internal fun TvLiveScreen(
     guide: LiveGuideOptions = LiveGuideOptions(),
     openProvider: (ProviderLogin) -> XtreamProvider = ProviderLogin::provider,
 ) {
-    var saved by remember { mutableStateOf<ProviderLogin?>(null) }
+    var playlists by remember { mutableStateOf<List<LivePlaylist>?>(null) }
     var connected by remember { mutableStateOf<ConnectedProvider?>(null) }
-    var editing by remember { mutableStateOf(false) }
+    var managing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-
     LaunchedEffect(attempt) {
         error = null
         try {
-            val login = store.login()
-            saved = login
-            if (login == null) {
-                editing = true
-            } else {
-                val provider = openProvider(login)
-                connected = ConnectedProvider(login, provider)
-            }
+            val saved = store.playlists()
+            playlists = saved
+            val active = saved.firstOrNull { it.enabled }
+            if (active != null) connected = ConnectedProvider(active.login, openProvider(active.login))
         } catch (failure: ProviderFailure) {
             error = failure.problem.messageId()
         } catch (_: LiveTvStorageFailure) {
             error = R.string.live_tv_storage_error
         }
     }
-
-    BackHandler(enabled = editing && saved != null) { editing = false }
+    if (managing) {
+        PlaylistManager(store) {
+            playlists = null
+            connected = null
+            managing = false
+            attempt++
+        }
+        return
+    }
+    val saved = playlists
     val current = connected
-    if (!editing && current != null) {
-        LiveBrowser(store, current, guide, navigation, onEdit = { editing = true })
+    if (current != null) {
+        LiveBrowser(store, current, guide, navigation, onEdit = { managing = true })
         return
     }
     LiveColumn(stringResource(R.string.live_tv)) {
-        if (editing) {
-            ProviderForm(saved) { login ->
-                val provider = openProvider(login)
-                val groups = provider.groups()
-                store.save(login)
-                store.cacheGroups(login, groups)
-                saved = login
-                connected = ConnectedProvider(login, provider, groups)
-                editing = false
+        when {
+            error != null && saved == null -> {
+                Text(stringResource(error!!))
+                RetryButton { attempt++ }
             }
-        } else if (error != null) {
-            Text(stringResource(error!!))
-            RetryButton { attempt++ }
-            if (saved != null) Button(onClick = { editing = true }) { Text(stringResource(R.string.live_tv_edit)) }
-        } else {
-            Text(stringResource(R.string.live_tv_loading))
+            saved == null -> Text(stringResource(R.string.live_tv_loading))
+            saved.isEmpty() -> ProviderForm(null) { playlist ->
+                val provider = openProvider(playlist.login)
+                val groups = provider.groups()
+                store.savePlaylists(saved, listOf(playlist))
+                store.cacheGroups(playlist.login, groups)
+                playlists = listOf(playlist)
+                connected = ConnectedProvider(playlist.login, provider, groups)
+            }
+            else -> {
+                val focus = remember { FocusRequester() }
+                Text(stringResource(error ?: R.string.live_tv_no_enabled))
+                Button(onClick = { managing = true }, modifier = Modifier.focusRequester(focus)) {
+                    Text(stringResource(R.string.live_tv_playlists))
+                }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+            }
         }
     }
 }
@@ -251,6 +261,7 @@ private fun LiveBrowser(
     }
     var archiveDays by remember(connection) { mutableStateOf(emptyMap<Long, Int>()) }
     var logos by remember(connection) { mutableStateOf(emptyMap<Long, ChannelLogo>()) }
+    val refreshes = playlistRefreshes()
     val schedules = remember(connection) { GuideSchedules(connection.provider) }
     val directory = LocalContext.current.cacheDir
     LaunchedEffect(schedules) {
@@ -259,7 +270,7 @@ private fun LiveBrowser(
     LaunchedEffect(schedules, allAttempt) {
         snapshotFlow { category }.first { it != null }
         allProblem = null
-        schedules.maintainIndex(directory, onLineupFailure = { allProblem = it }) { fresh ->
+        schedules.maintainIndex(directory, refreshes.take(visitKey), onLineupFailure = { allProblem = it }) { fresh ->
             allProblem = null
             allChannels = fresh.channels
             logos = fresh.logos
@@ -309,7 +320,8 @@ private fun LiveBrowser(
 
     val sourceChannels = when (selected) {
         Category.Favorites -> remember(favorites) { favorites?.map { LiveChannel(it.key, it.value) } }
-        Category.All -> allChannels
+        // The catalog also supplies search, replay metadata and logos outside this view.
+        Category.All -> remember(allChannels) { allChannels?.take(ALL_CHANNELS_LIMIT) }
         is Category.Group -> channels
         null -> null
     }
@@ -398,7 +410,7 @@ private fun LiveBrowser(
         LiveColumn(stringResource(R.string.live_tv)) {
             Text(stringResource(accountProblem.messageId()))
             RetryButton { groupsAttempt++ }
-            Button(onClick = onEdit) { Text(stringResource(R.string.live_tv_edit)) }
+            Button(onClick = onEdit) { Text(stringResource(R.string.live_tv_playlists)) }
         }
         // Keep a rejected or expired subscription from resuming a previous tune on retry.
         LaunchedEffect(accountProblem) {
@@ -634,7 +646,7 @@ private fun RetryButton(onRetry: () -> Unit) {
     LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
-private fun ProviderProblem.messageId() = when (this) {
+internal fun ProviderProblem.messageId() = when (this) {
     ProviderProblem.ADDRESS -> R.string.live_tv_bad_address
     ProviderProblem.LOGIN -> R.string.live_tv_bad_login
     ProviderProblem.FORMAT -> R.string.live_tv_bad_format
@@ -642,7 +654,10 @@ private fun ProviderProblem.messageId() = when (this) {
 }
 
 @Composable
-private fun ProviderForm(saved: ProviderLogin?, connect: suspend (ProviderLogin) -> Unit) {
+internal fun ProviderForm(playlist: LivePlaylist?, connect: suspend (LivePlaylist) -> Unit) {
+    val saved = playlist?.login
+    var name by remember { mutableStateOf(playlist?.name.orEmpty()) }
+    val nameFocus = remember { FocusRequester() }
     var address by remember { mutableStateOf(saved?.address.orEmpty()) }
     var username by remember { mutableStateOf(saved?.username.orEmpty()) }
     var password by remember { mutableStateOf("") }
@@ -653,19 +668,23 @@ private fun ProviderForm(saved: ProviderLogin?, connect: suspend (ProviderLogin)
     val usernameFocus = remember { FocusRequester() }
     val passwordFocus = remember { FocusRequester() }
     val connectFocus = remember { FocusRequester() }
+    val canReusePassword = saved != null && address.trim() == saved.address && username == saved.username
     TvSelectToShowImeHost {
         Column(Modifier.width(420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.live_tv_setup))
+            TvMarqueeField(name, { name = it }, Icons.AutoMirrored.Filled.List, stringResource(R.string.live_tv_playlist_name),
+                focusRequester = nameFocus, enabled = !loading, onImeAction = { addressFocus.requestFocus() })
             TvMarqueeField(address, { address = it }, Icons.Filled.Link, stringResource(R.string.live_tv_address),
                 keyboardType = KeyboardType.Uri, focusRequester = addressFocus, enabled = !loading,
                 onImeAction = { usernameFocus.requestFocus() })
             TvMarqueeField(username, { username = it }, Icons.Filled.Person, stringResource(R.string.live_tv_username),
                 focusRequester = usernameFocus, enabled = !loading, onImeAction = { passwordFocus.requestFocus() })
-            TvMarqueeField(password, { password = it }, Icons.Filled.Lock, stringResource(R.string.live_tv_password),
+            TvMarqueeField(password, { password = it }, Icons.Filled.Lock,
+                stringResource(if (canReusePassword) R.string.live_tv_keep_password else R.string.live_tv_password),
                 isSecure = true, focusRequester = passwordFocus, enabled = !loading, imeAction = ImeAction.Done,
                 onImeAction = { connectFocus.requestFocus() })
             Button(
-                enabled = !loading && address.isNotBlank() && username.isNotBlank() && password.isNotEmpty(),
+                enabled = !loading && address.isNotBlank() && username.isNotBlank() && (password.isNotEmpty() || canReusePassword),
                 modifier = Modifier.focusRequester(connectFocus),
                 onClick = {
                     if (!loading) {
@@ -673,7 +692,12 @@ private fun ProviderForm(saved: ProviderLogin?, connect: suspend (ProviderLogin)
                         problem = null
                         scope.launch {
                             try {
-                                connect(ProviderLogin(address.trim(), username, password))
+                                val login = ProviderLogin(address.trim(), username, password.ifEmpty { checkNotNull(saved).password })
+                                login.provider() // Validate the address before deriving the lineup key.
+                                val updated = LivePlaylist(login, enabled = playlist?.enabled ?: true)
+                                connect(updated.copy(name = name.trim().ifBlank { updated.name }))
+                            } catch (_: DuplicatePlaylist) {
+                                problem = R.string.live_tv_duplicate
                             } catch (failure: ProviderFailure) {
                                 problem = failure.problem.messageId()
                             } catch (_: LiveTvStorageFailure) {
@@ -684,12 +708,12 @@ private fun ProviderForm(saved: ProviderLogin?, connect: suspend (ProviderLogin)
                         }
                     }
                 },
-            ) { Text(stringResource(if (loading) R.string.live_tv_loading else R.string.live_tv_connect)) }
+            ) { Text(stringResource(if (loading) R.string.live_tv_loading else if (saved == null) R.string.live_tv_connect else R.string.live_tv_save)) }
             problem?.let { Text(stringResource(it)) }
         }
     }
     LaunchedEffect(problem) {
-        if (problem == null) addressFocus.requestFocus() else connectFocus.requestFocus()
+        if (problem == null) nameFocus.requestFocus() else connectFocus.requestFocus()
     }
 }
 
@@ -791,7 +815,7 @@ private fun CategoryList(
             ) {
                 if (item == Category.Favorites || item == Category.All) {
                     Icon(
-                        if (item == Category.Favorites) Icons.Filled.Favorite else Icons.Filled.List,
+                        if (item == Category.Favorites) Icons.Filled.Favorite else Icons.AutoMirrored.Filled.List,
                         contentDescription = null,
                         modifier = Modifier.padding(end = 8.dp).width(18.dp),
                     )
@@ -807,7 +831,7 @@ private fun CategoryList(
             }
             if (item == Category.All && onEdit != null) {
                 Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Text(stringResource(R.string.live_tv_edit))
+                    Text(stringResource(R.string.live_tv_playlists))
                 }
             }
         }

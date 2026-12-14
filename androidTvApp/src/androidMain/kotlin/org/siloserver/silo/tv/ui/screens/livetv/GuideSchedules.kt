@@ -24,9 +24,12 @@ internal class GuideSchedules(private val provider: XtreamProvider) {
 
     suspend fun maintainIndex(
         directory: File,
+        prepared: XmlGuideIndex?,
         onLineupFailure: (ProviderProblem) -> Unit,
         onLineup: suspend (GuideLineup) -> Unit,
     ) {
+        index = prepared
+        var needsXml = prepared == null
         var building: XmlGuideIndex? = null
         try {
             while (true) {
@@ -38,17 +41,20 @@ internal class GuideSchedules(private val provider: XtreamProvider) {
                         throw failure
                     }
                     onLineup(lineup)
-                    withContext(Dispatchers.IO) { building = XmlGuideIndex(directory, lineup.guideIds) }
-                    val fresh = checkNotNull(building)
-                    provider.loadXmlGuide(fresh, clockSeconds())
-                    val previous = index
-                    index = fresh
-                    building = null
-                    previous?.close()
+                    if (needsXml) {
+                        withContext(Dispatchers.IO) { building = XmlGuideIndex(directory, lineup.guideIds) }
+                        val fresh = checkNotNull(building)
+                        provider.loadXmlGuide(fresh, clockSeconds())
+                        val previous = index
+                        index = fresh
+                        building = null
+                        previous?.close()
+                    }
                 } catch (_: IOException) {
                     building?.close()
                     building = null
                 }
+                needsXml = true
                 delay(if (index == null) 60_000L else 60 * 60_000L)
             }
         } finally {

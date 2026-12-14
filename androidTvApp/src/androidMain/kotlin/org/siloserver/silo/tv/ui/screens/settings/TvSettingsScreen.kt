@@ -1,6 +1,8 @@
 package org.siloserver.silo.tv.ui.screens.settings
 
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
+import org.siloserver.silo.tv.ui.screens.livetv.PlaylistManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -3057,14 +3059,26 @@ private fun LiveTvSettingsPane(
 ) {
     val liveTv = koinInject<LiveTvExperiment>()
     val guide by liveTv.guide.collectAsState()
+    var managing by remember { mutableStateOf(false) }
+    if (managing) {
+        LiveTvAccount(onExit = { managing = false }) { store ->
+            PlaylistManager(store, onDismiss = { managing = false })
+        }
+    }
     LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = Spacing.xxxl)) {
+        item {
+            SettingsActionRow(
+                label = stringResource(R.string.live_tv_playlists),
+                onClick = { managing = true },
+                focusRequester = firstFocusRequester,
+            )
+        }
         item {
             SettingsGroup(title = stringResource(R.string.live_tv_guide_settings)) {
                 SettingsToggleRow(
                     label = stringResource(R.string.live_tv_show_preview),
                     checked = guide.showPreview,
                     onCheckedChange = { liveTv.setGuide(guide.copy(showPreview = it)) },
-                    focusRequester = firstFocusRequester,
                 )
                 SettingsFooterText(stringResource(R.string.live_tv_preview_footer))
                 SettingsToggleRow(

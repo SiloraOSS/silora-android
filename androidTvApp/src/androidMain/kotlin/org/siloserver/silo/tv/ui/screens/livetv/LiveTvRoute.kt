@@ -35,6 +35,14 @@ internal fun LiveTvRoute(navigation: LiveNavigation, onExit: () -> Unit) {
         LaunchedEffect(Unit) { onExit() }
         return
     }
+    LiveTvAccount(onExit) { store ->
+        val guide by liveTv.guide.collectAsState()
+        TvLiveScreen(store, navigation, guide)
+    }
+}
+
+@Composable
+internal fun LiveTvAccount(onExit: () -> Unit, content: @Composable (LiveTvStore) -> Unit) {
     val serverRegistry: ServerRegistry = koinInject()
     val tokenManager: TokenManager = koinInject()
     val transitions: IdentityTransitionBarrier = koinInject()
@@ -59,9 +67,6 @@ internal fun LiveTvRoute(navigation: LiveNavigation, onExit: () -> Unit) {
             }
             if (signedIn == false) onExit()
         }
-        store?.let {
-            val guide by liveTv.guide.collectAsState()
-            TvLiveScreen(it, navigation, guide)
-        }
+        store?.let { content(it) }
     }
 }

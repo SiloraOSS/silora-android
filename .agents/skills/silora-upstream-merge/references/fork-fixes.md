@@ -124,10 +124,16 @@ encoding and safe errors. On a one-connection subscription, switch repeatedly,
 verify Back restores the same stream in the preview, then leave Live TV or
 background the app and verify that another player can tune.
 Keep `LiveTvStore` in the existing encrypted `AndroidServerRegistry.accountScopedKey`
-namespace. Explicit sign-out and server removal sweep those slots. A provider
-login belongs to the Silo account on this TV. Favorites belong to its individual
-profiles and provider lineup. Verify profile switching, process restart, password
-rotation, and sign-out with `LiveTvStoreTest` and the TV profile menu.
+namespace. Explicit sign-out and server removal sweep those slots. Migrate the
+old login into the ordered encrypted playlist list in one edit. Share playlist
+order, names and enablement by Silo account on this TV. Preserve favorites,
+history and channel order per profile and provider lineup on password rotation.
+Exercise `PlaylistManager` from Settings and Channel groups. Check the first
+enabled playlist, all disabled, duplicate logins, removal across profiles and
+sign-out in `LiveTvStoreTest` and `LiveTvCacheReturnTest`. A manual refresh
+in `PlaylistRefreshes` hands the XMLTV index to the matching guide visit.
+Verify the 10,000-channel limit in the All Channels view only. Preserve the
+complete provider catalog for groups, logos, history and search.
 Keep group and visited-channel snapshots in `tv_live_lineups` under the local
 server/account and provider lineup. Include that root in
 `ServerScopedJsonStatePurger`. Verify that `LiveTvCacheReturnTest` can open
