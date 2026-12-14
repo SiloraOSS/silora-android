@@ -50,7 +50,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.video.FixedFrameRateEstimator
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -70,15 +69,18 @@ import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 private val channelUri: Uri = Uri.parse("https://live.invalid/channel.ts")
 
 @UnstableApi
-private class ChannelTransport(
+internal class ChannelTransport(
     private val http: OkHttpClient,
     private val url: HttpUrl,
     private val trace: ChannelTrace?,
     private val growingUntil: Long?,
+    private val live: Boolean = false,
     private val refreshUrl: ((Long) -> HttpUrl)? = null,
 ) : DataSource.Factory {
     private var active: Call? = null
     private var closed = false
+    @Volatile var retryableFailure: Boolean? = null
+        private set
 
     @Synchronized fun cancel() {
         closed = true
@@ -107,21 +109,28 @@ private class ChannelTransport(
                 var length = -1L
                 try {
                     length = source.open(dataSpec)
-                    length
+                    // Some live servers send Content-Length. A finite length makes
+                    // the TS extractor open a second request to probe the end.
+                    if (live) C.LENGTH_UNSET.toLong() else length
                 } finally {
                     trace?.request(dataSpec.position, length, SystemClock.elapsedRealtime() - start)
                 }
             }
             override fun read(buffer: ByteArray, offset: Int, length: Int) =
                 protectAddress {
-                    if (trace == null) return@protectAddress source.read(buffer, offset, length)
-                    val start = SystemClock.elapsedRealtime()
+                    val start = if (trace != null) SystemClock.elapsedRealtime() else 0L
                     try {
                         source.read(buffer, offset, length).also {
-                            trace.readWait(SystemClock.elapsedRealtime() - start)
+                            if (live && it == C.RESULT_END_OF_INPUT) retryableFailure = true
+                            trace?.readWait(SystemClock.elapsedRealtime() - start)
                         }
                     } catch (error: IOException) {
-                        trace.readFailure(SystemClock.elapsedRealtime() - start, error)
+                        trace?.readFailure(SystemClock.elapsedRealtime() - start, error)
+                        // Let the decoder drain queued video before reopening the live edge.
+                        if (live && error.canRetryLive()) {
+                            retryableFailure = true
+                            return@protectAddress C.RESULT_END_OF_INPUT
+                        }
                         throw error
                     }
                 }
@@ -131,7 +140,8 @@ private class ChannelTransport(
 
     private inline fun <T> protectAddress(block: () -> T): T = try {
         block()
-    } catch (_: IOException) {
+    } catch (error: IOException) {
+        if (live && retryableFailure == null) retryableFailure = error.canRetryLive()
         throw IOException("Live channel connection failed")
     }
 }
@@ -232,7 +242,7 @@ internal fun LiveChannelPlayer(
                 else provider.replayUrl(channel, window.recording(replay.program, openedAt))
             val client = if (replay == null) liveHttp else http
             val growing = replay?.program?.takeIf { it.end > openedAt }
-            val connection = if (growing == null) ChannelTransport(client, url, trace, null)
+            val connection = if (growing == null) ChannelTransport(client, url, trace, null, live = replay == null)
             else ChannelTransport(client, url, trace, growing.end) { previous ->
                 val now = clockSeconds()
                 // Allow for the recorder lagging the clock when the last response opened.
@@ -249,11 +259,10 @@ internal fun LiveChannelPlayer(
                     val source = LiveTimeshift(connection.createDataSource(), scope, capacity)
                     timeshift = source.buffer
                     ProgressiveMediaSource.Factory(DataSource.Factory { source }, source.extractors())
-                        // This reader cannot reacquire bytes lost from its single live socket.
-                        .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
                 }
                 else -> ProgressiveMediaSource.Factory(connection)
             }
+            if (replay == null) factory.setLoadErrorHandlingPolicy(LiveLoadErrors)
             engine.setMediaSource(factory.createMediaSource(item), window.local(target))
             trace?.sample("window startMs=${window.startMs}", engine)
             engine.prepare()
@@ -313,12 +322,54 @@ internal fun LiveChannelPlayer(
         var liveReady = false
         var startJob: Job? = null
         var localSeek = false
+        val liveRecovery = LiveRecovery(scope)
+        var tunedAtMs = 0L
+        var waitingForStart = replay == null && playbackBuffer != LivePlaybackBuffer.None
+
+        fun startAfterDelay() {
+            startJob = scope.launch {
+                playbackBuffer.awaitStart(tunedAtMs)
+                if (player !== engine || engine.playerError != null) return@launch
+                waitingForStart = false
+                if (engine.playbackState == Player.STATE_READY) status = null
+                engine.play()
+            }
+        }
+
+        fun recoverLive(temporary: Boolean) {
+            val failed = transport ?: return
+            transport = null
+            failed.cancel()
+            timeshift?.release()
+            timeshift = null
+            trace?.endStall()
+            val waitMs = if (!temporary) null else liveRecovery.schedule(SystemClock.elapsedRealtime()) {
+                if (player !== engine) return@schedule
+                liveReady = false
+                localSeek = false
+                pauseDelay = 0L
+                pausedAt = if (engine.playWhenReady || waitingForStart) 0L else SystemClock.elapsedRealtime()
+                trace?.begin("live-retry", 0L)
+                openRecording(0L)
+                // A retry belongs to this tune. Only wait out the original deadline.
+                if (waitingForStart) startAfterDelay()
+            }
+            status = if (waitMs == null) {
+                trace?.sample(if (temporary) "exhausted" else "permanent", engine)
+                R.string.live_tv_unavailable
+            } else {
+                trace?.sample("reconnect waitMs=$waitMs", engine)
+                R.string.live_tv_reconnecting_live
+            }
+        }
+
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 trace?.sample("frame", engine)
                 rendered = true
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (replay == null) liveRecovery.playingChanged(isPlaying, SystemClock.elapsedRealtime())
                 if (isPlaying) trace?.sample("playing", engine)
             }
             override fun onTracksChanged(current: Tracks) {
@@ -374,15 +425,16 @@ internal fun LiveChannelPlayer(
                             resumeAtMs = null
                             seekTargetMs = resume
                         }
-                        if (startJob?.isActive != true) status = null
+                        if (!waitingForStart) status = null
                         checkSeekAfterBuffering()
                     }
                     Player.STATE_BUFFERING -> {
                         trace?.sample("buffering", engine)
                         status = when {
+                            status == R.string.live_tv_reconnecting_live -> status
                             recovery.attempts > 0 && resumeAtMs != null -> R.string.live_tv_reconnecting
                             localSeek -> R.string.live_tv_seeking
-                            liveReady && startJob?.isActive != true -> {
+                            liveReady && !waitingForStart -> {
                                 trace?.startStall()
                                 R.string.live_tv_buffering
                             }
@@ -396,7 +448,7 @@ internal fun LiveChannelPlayer(
                         rendered = false
                         val resume = resumeAtMs
                         when {
-                            replay == null -> status = R.string.live_tv_unavailable
+                            replay == null -> recoverLive(temporary = true)
                             nextPositionMs != null -> Unit
                             resume != null -> if (!fallback(resume)) reopenRecording(resume)
                             played && replay.ranIntoLive(System.currentTimeMillis(), position(), engine.playWhenReady) -> {
@@ -429,7 +481,12 @@ internal fun LiveChannelPlayer(
                 val target = resumeAtMs ?: seekTargetMs ?: position()
                 when {
                     replay == null && timeshift?.expired == true -> liveSession++
-                    replay == null -> status = R.string.live_tv_unavailable
+                    replay == null -> recoverLive(transport?.retryableFailure ?: when (error.errorCode) {
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                        PlaybackException.ERROR_CODE_TIMEOUT -> true
+                        else -> false
+                    })
                     nextPositionMs != null -> Unit
                     (resumeAtMs != null || !rendered) && fallback(target) -> Unit
                     rendered && replay.reachedEnd(clockSeconds(), target) -> nextPositionMs = 0L
@@ -448,7 +505,7 @@ internal fun LiveChannelPlayer(
         engine.addListener(listener)
         engine.setAudioAttributes(AudioAttributes.DEFAULT, true)
         val initialTarget = replay?.positionMs ?: 0L
-        val tunedAtMs = SystemClock.elapsedRealtime()
+        tunedAtMs = SystemClock.elapsedRealtime()
         trace?.begin("initial", initialTarget)
         openRecording(initialTarget)
         bufferedSeek = { target ->
@@ -474,14 +531,8 @@ internal fun LiveChannelPlayer(
             }
         }
         player = engine
-        if (replay == null && playbackBuffer != LivePlaybackBuffer.None) {
-            startJob = scope.launch {
-                playbackBuffer.awaitStart(tunedAtMs)
-                if (player !== engine || engine.playerError != null) return@launch
-                if (engine.playbackState == Player.STATE_READY) status = null
-                engine.play()
-            }
-        } else if (replay?.paused != true) engine.play()
+        if (waitingForStart) startAfterDelay()
+        else if (replay?.paused != true) engine.play()
         val sampling = if (trace == null) null else scope.launch {
             while (true) {
                 delay(5_000L)
@@ -489,6 +540,7 @@ internal fun LiveChannelPlayer(
             }
         }
         onPauseOrDispose {
+            liveRecovery.cancel()
             startJob?.cancel()
             sampling?.cancel()
             trace?.finish()
@@ -536,7 +588,7 @@ internal fun LiveChannelPlayer(
             onReplay(next.continueAt(offset, clockSeconds(), paused = !engine.playWhenReady))
         }
     }
-    val tuningLive = replay == null && status == R.string.live_tv_tuning
+    val tuningLive = replay == null && (status == R.string.live_tv_tuning || status == R.string.live_tv_reconnecting_live)
     val showingVideo = rendered && !tuningLive
     LaunchedEffect(fullscreen, channel.key, replay, showingVideo) {
         if (fullscreen && showingVideo) onWatched()
@@ -668,6 +720,7 @@ internal fun LiveChannelPlayer(
                 R.string.live_tv_tuning, R.string.live_tv_reconnecting ->
                     stringResource(R.string.live_tv_preview_tuning, channel.name)
                 R.string.live_tv_buffering -> stringResource(R.string.live_tv_preview_buffering, channel.name)
+                R.string.live_tv_reconnecting_live -> stringResource(R.string.live_tv_preview_reconnecting, channel.name)
                 else -> stringResource(if (replay == null) R.string.live_tv_preview_channel else R.string.live_tv_replay_channel, channel.name)
             }
             Text(caption, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelSmall,

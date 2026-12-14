@@ -678,7 +678,12 @@ class LiveTvCacheReturnTest {
     }
 
     private fun awaitText(text: String) {
-        ui.waitUntil(10_000) { ui.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+        // Offline playback now exhausts a 15.5-second retry schedule before showing this message.
+        val waitingForFailure = text == ui.activity.getString(R.string.live_tv_unavailable)
+        ui.waitUntil(10_000) {
+            if (waitingForFailure) ui.mainClock.advanceTimeBy(250)
+            ui.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        }
         ui.onAllNodes(hasText(text))[0].assertIsDisplayed()
     }
 }

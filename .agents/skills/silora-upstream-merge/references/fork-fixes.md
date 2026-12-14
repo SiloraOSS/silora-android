@@ -181,6 +181,18 @@ Compare 5 and 10 seconds with `SiloraLive` diagnostics. Check playing time,
 reserve, stalls and HTTP opens. Switching between preview and full screen
 must reuse the player. Check Tuning, Buffering and Seeking labels and verify
 that `SiloraReplay` uses the maximum independently of the live startup choice.
+Keep live reconnects in `LiveChannelPlayer` and `LiveRecovery`. Disable
+Media3 loader retries on both live paths. Let queued video drain on a
+dropped read, then close the connection and reopen at the live edge.
+Keep retry classification inside `ChannelTransport` so the player never
+receives a provider address. Run `LiveRecoveryTest` for the five delays,
+30-second budget reset, cancellation, read failures and permanent errors.
+`LiveRecoveryPlayerTest` counts HTTP requests on both live paths. Keep
+live length unknown to Media3 even if the server sends Content-Length.
+A TS duration probe can otherwise request a second stream at a byte offset.
+Check preview and full screen with a controlled feed. Verify one active
+request, the original startup deadline, fresh RAM timeshift data and no
+retries after switching channels or exiting. Leave archive recovery alone.
 Check the nine device-local `LiveGuideOptions` defaults and persistence after
 relaunch. Verify Up from the first row wraps to the last and Down returns
 to the first in `LiveTvCacheReturnTest`. Disable looping and verify focus

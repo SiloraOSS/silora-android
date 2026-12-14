@@ -94,6 +94,8 @@
     <string name="live_tv_buffering">Buffering…</string>
     <string name="live_tv_seeking">Seeking…</string>
     <string name="live_tv_reconnecting">Reconnecting to catch-up…</string>
+    <string name="live_tv_reconnecting_live">Reconnecting…</string>
+    <string name="live_tv_preview_reconnecting">Reconnecting… · %1$s</string>
     <string name="live_tv_unavailable">Channel unavailable. Press Back twice to return to the guide.</string>
     <string name="live_tv_no_information">No program information</string>
     <string name="live_tv_up_next">Up next · %1$s · %2$s</string>
@@ -139,7 +141,7 @@
     <string name="live_tv_help_expand">Watch the preview full screen</string>
     <string name="live_tv_guide_watch">Watch channel live</string>
     <string name="live_tv_guide_close">Back to guide</string>
-    <string name="live_tv_preview_unavailable">%1$s · Unavailable</string>
+    <string name="live_tv_preview_unavailable">Unavailable · %1$s</string>
     <string name="live_tv_preview_tuning">%1$s · Tuning…</string>
     <string name="live_tv_preview_buffering">%1$s · Buffering…</string>
     <string name="live_tv_preview_channel">Live · %1$s</string>

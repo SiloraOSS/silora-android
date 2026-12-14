@@ -398,11 +398,18 @@ With Extra Large, timeshift and adaptive delay on, ABC West and CBS East started
 
 All ten tunes used one connection each. Neither longer run stalled in roughly 95 seconds on the channel. During the 5-second run the buffer covered an 11.9-second read. Opening full screen during the wait preserved the timer. Switching channels before a 10-second wait ended cancelled the old tune and the new one started after 10.001 seconds. These checks establish the timing. Delivery varied between tunes, so the longer wait cannot guarantee a larger reserve throughout playback.
 
-**7J.6. Automatic live stream recovery (planned).** A live channel can currently stop at *Channel unavailable* when the stream ends unexpectedly or the player reports a terminal error. A larger reserve can cover a gap while the connection stays open. A dropped connection needs a new request.
+**7J.6. Automatic live stream recovery.** When a live stream drops, play the video already buffered before reopening the channel at the live edge. Leave ordinary buffering and catch-up recovery independent.
 
-- After a temporary network failure or an unexpected end of a live feed, show **Reconnecting…** and retry the same channel up to five times with increasing delays. Show **Channel unavailable** after those attempts fail or immediately for a permanent error.
-- Preserve preview or full screen and the selected channel. Close the previous request before opening another so the provider sees at most one active stream. Cancel pending retries when changing channels, starting catch-up, leaving Live TV or releasing the player. Keep catch-up recovery independent.
-- Test a brief interruption, an unexpected end, a permanent rejection and a prolonged outage. Check that a successful reconnect restores playback, a failing stream cannot retry forever, and a cancelled retry never interrupts another channel. Keep credentials and provider URLs out of diagnostics.
+- Show **Reconnecting…** in the preview or full screen. Retry the same channel after 0.5, 1, 2, 4 and 8 seconds. Restore the retry budget after 30 seconds of continuous playback so short clips cannot trigger an endless loop.
+- Show **Channel unavailable** when retries run out or the provider permanently rejects a request. Keep credentials and provider URLs out of diagnostics.
+- Close the old request before opening another and start a fresh RAM timeshift buffer when enabled. Keep the original startup deadline if the connection fails during tuning. A reconnect during playback skips the startup delay.
+- Cancel pending retries when changing channels, starting catch-up, leaving Live TV or releasing the player. Moving between preview and full screen keeps the current tune.
+
+**December 14 bedroom SHIELD, controlled video feed.** A server that advertised Content-Length triggered a second request near the end of the stream. Report an unknown length for live playback so Media3 skips that duration check. Preserve lengths for archive seeking.
+
+On retest, the initial HTTP 503, a truncated MPEG-TS stream, an unexpected clean end, a second 503 and successful playback produced five sequential requests with no overlap. After the dropped read, buffered video played for another 5.4 seconds before reconnecting. Playback resumed in full screen. A sustained outage stopped after the initial request and five retries. HTTP 403 stopped after one request. Leaving the guide during the four-second wait cancelled the next request.
+
+**Normal signed test build.** ABC East started playing after 3.001 seconds with 14.9 seconds buffered. Moving from the guide to full screen and back used one request. Across 32 seconds of playback, there were no stalls and the longest completed read took 5.9 seconds. This was a short playback check. The disconnects above came from the controlled feed.
 
 ### 8. Live TV search
 
