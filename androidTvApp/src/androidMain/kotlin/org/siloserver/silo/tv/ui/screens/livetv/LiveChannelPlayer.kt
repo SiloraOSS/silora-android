@@ -46,10 +46,12 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.video.FixedFrameRateEstimator
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -147,6 +149,7 @@ internal fun LiveChannelPlayer(
     onRecall: (LiveChannel) -> Unit,
     modifier: Modifier,
     archiveDays: Int,
+    localTimeshift: Boolean,
     replay: ReplayRequest?,
     onReplay: (ReplayRequest) -> Unit,
     onLive: () -> Unit,
@@ -175,10 +178,11 @@ internal fun LiveChannelPlayer(
     var nextPositionMs by remember(channel.key, replay) { mutableStateOf<Long?>(null) }
     var estimatedFps by remember(channel.key, replay) { mutableFloatStateOf(-1f) }
     var liveSession by remember { mutableIntStateOf(0) }
+    var timeshift by remember { mutableStateOf<TimeshiftBuffer?>(null) }
     var pausedAt by remember { mutableLongStateOf(0L) }
     var pauseDelay by remember { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
-    LifecycleResumeEffect(provider, channel.key, replay, liveSession) {
+    LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift) {
         var openedAt = clockSeconds()
         nextPositionMs = null
         pausedAt = 0L
@@ -189,7 +193,13 @@ internal fun LiveChannelPlayer(
         val trace = ChannelTrace.create(live = replay == null)
         var transport: ChannelTransport? = null
         val item = MediaItem.fromUri(channelUri)
-        val loadControl = if (replay == null) null else replayLoadControl(context)
+        val budget = if (localTimeshift && replay == null) tvPlaybackBudget(context) else 0
+        val capacity = timeshiftBytes(budget)
+        val loadControl = when {
+            replay != null -> replayLoadControl(context)
+            capacity > 0 -> DefaultLoadControl.Builder().setTargetBufferBytes(budget - capacity).build()
+            else -> null
+        }
         val historyMs = (loadControl?.getBackBufferDurationUs(PlayerId.UNSET) ?: 0L) / 1000L
         val engine = ExoPlayer.Builder(context).apply {
             if (loadControl != null) setLoadControl(loadControl)
@@ -234,8 +244,17 @@ internal fun LiveChannelPlayer(
             transport = connection
             // Targets in the show's first minute also start at byte zero.
             // Avoid the same costly TS timestamp search there as in later minutes.
-            val factory = if (replay == null) ProgressiveMediaSource.Factory(connection)
-                else ProgressiveMediaSource.Factory(connection, replayExtractors(window.takeIf { growing != null }))
+            val factory = when {
+                replay != null -> ProgressiveMediaSource.Factory(connection, replayExtractors(window.takeIf { growing != null }))
+                capacity > 0 -> {
+                    val source = LiveTimeshift(connection.createDataSource(), scope, capacity)
+                    timeshift = source.buffer
+                    ProgressiveMediaSource.Factory(DataSource.Factory { source }, source.extractors())
+                        // This reader cannot reacquire bytes lost from its single live socket.
+                        .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
+                }
+                else -> ProgressiveMediaSource.Factory(connection)
+            }
             engine.setMediaSource(factory.createMediaSource(item), window.local(target))
             trace?.sample("window startMs=${window.startMs}", engine)
             engine.prepare()
@@ -306,7 +325,11 @@ internal fun LiveChannelPlayer(
                 reason: Int,
             ) {
                 // A new seek takes priority over a scheduled retry at the old position.
-                if (reason != Player.DISCONTINUITY_REASON_SEEK || replay == null) return
+                if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+                if (replay == null) {
+                    if (timeshift != null) trace?.begin("local-seek", newPosition.positionMs)
+                    return
+                }
                 val target = window.position(newPosition.positionMs)
                 trace?.begin("seek", target)
                 recovery = ReplayRecovery()
@@ -385,6 +408,7 @@ internal fun LiveChannelPlayer(
                 trace?.sample("error code=${error.errorCode}", engine)
                 val target = resumeAtMs ?: seekTargetMs ?: position()
                 when {
+                    replay == null && timeshift?.expired == true -> liveSession++
                     replay == null -> status = R.string.live_tv_unavailable
                     nextPositionMs != null -> Unit
                     (resumeAtMs != null || !rendered) && fallback(target) -> Unit
@@ -444,6 +468,8 @@ internal fun LiveChannelPlayer(
             seekReplay = {}
             bufferedSeek = { false }
             transport?.cancel()
+            timeshift?.release()
+            timeshift = null
             engine.release()
             player = null
         }
@@ -637,6 +663,12 @@ internal fun LiveChannelPlayer(
                 NowPlayingBanner(
                     channel, logo, schedules, player, estimatedFps, !unavailable, playing, bannerState, detailScroll, recent, onRecall,
                     archiveDays, replay?.program, pausedAt, pauseDelay, onReplay,
+                    timeshift = timeshift,
+                    onLocalSeek = { target, behind ->
+                        pauseDelay = behind
+                        if (pausedAt != 0L) pausedAt = if (behind == 0L) 0L else SystemClock.elapsedRealtime()
+                        player?.seekTo(target)
+                    },
                     window = window, onSeek = seekReplay, bufferedSeek = bufferedSeek,
                     onNextProgram = { nextPositionMs = it },
                 ) {

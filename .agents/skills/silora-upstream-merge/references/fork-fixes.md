@@ -159,7 +159,16 @@ the Live TV route independently of Watch Party. Disabling Live TV preserves
 provider credentials and favorites. `LiveTvExperimentTest` exercises the
 settings row and persistence. Keep the Live TV category in `TvSettingsScreen`
 behind that toggle, including the category fallback. Run `TvSettingsCategoryTest`.
-Check the six device-local `LiveGuideOptions` defaults and persistence after
+Keep **Playback → Local timeshift** opt-in. `LiveTimeshift.kt` gives Media3
+a seekable TS reader over one live connection. Preserve the absolute byte
+positions, video timestamp index, decoder preroll and RAM cap shared with
+`tvPlaybackBudget`. Use `LiveTimeshiftTest` for wraparound, eviction, one
+open across seeks and fallback. On a TV check 15-second skips while playing
+and paused, a non-archive channel, Live, preview continuity and an older
+archive seek. Count HTTP opens with `SiloraLive` and `SiloraReplay`. Release
+the ring on exit and never persist media. Verify the original 75-second
+rewind after switching it off.
+Check the seven device-local `LiveGuideOptions` defaults and persistence after
 relaunch. Verify Up from the first row wraps to the last and Down returns
 to the first in `LiveTvCacheReturnTest`. Disable looping and verify focus
 stays at each boundary. Repeat in Reorder Channels while browsing and while

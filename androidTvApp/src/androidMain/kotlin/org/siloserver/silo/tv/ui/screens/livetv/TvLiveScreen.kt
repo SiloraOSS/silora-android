@@ -699,6 +699,7 @@ private fun LiveBrowser(
                 bannerState = banner,
                 modifier = video,
                 archiveDays = playing.days(channel),
+                localTimeshift = guide.localTimeshift,
                 replay = activeReplay,
                 onReplay = { request ->
                     // A schedule lookup may finish after a channel change or an explicit Live press.

@@ -31,7 +31,9 @@ class LiveTvExperimentTest {
         val liveTv = LiveTvExperiment(prefs)
         assertFalse(liveTv.enabled.value)
         assertTrue(liveTv.guide.value.loopChannels)
-        liveTv.setGuide(liveTv.guide.value.copy(loopChannels = false))
+        assertFalse(liveTv.guide.value.localTimeshift)
+        liveTv.setGuide(liveTv.guide.value.copy(loopChannels = false, localTimeshift = true))
+        assertTrue(LiveTvExperiment(prefs).guide.value.localTimeshift)
         assertFalse(LiveTvExperiment(prefs).guide.value.loopChannels)
 
         ui.setContent { TvExperimentalSettingsGroup(watchParty, liveTv) }

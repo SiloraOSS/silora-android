@@ -7,6 +7,14 @@ internal const val LIVE_THRESHOLD_MS = 60_000L
 internal const val LIVE_REWIND_MS = LIVE_THRESHOLD_MS + LIVE_SKIP_MS
 internal const val SKIP_DELAY_MS = 350L
 
+// Crossing from a short local delay into catch-up must clear the archive guard
+// without adding another full 75 seconds to the viewer's existing delay.
+internal fun archiveRewindStep(delayMs: Long, fromTimeshift: Boolean): Long = when {
+    delayMs >= LIVE_THRESHOLD_MS -> LIVE_SKIP_MS
+    fromTimeshift -> LIVE_REWIND_MS - delayMs
+    else -> LIVE_REWIND_MS
+}
+
 /** Every position is relative to the scheduled start, including rewinds from live. */
 internal data class ReplayRequest(
     val program: GuideProgram,
@@ -60,10 +68,11 @@ internal data class GuideProgram(
         nowMs: Long,
         delayMs: Long,
         paused: Boolean,
+        fromTimeshift: Boolean = false,
     ): ReplayRequest? {
         val now = nowMs / 1000
         if (!canReplay(days, now)) return null
-        val step = if (delayMs < LIVE_THRESHOLD_MS) LIVE_REWIND_MS else LIVE_SKIP_MS
+        val step = archiveRewindStep(delayMs, fromTimeshift)
         val target = nowMs - delayMs - step
         val previous = if (target >= start * 1000) null else programs.lastOrNull { it.start < start }
         val show = previous?.takeIf {

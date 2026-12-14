@@ -70,14 +70,19 @@ internal fun replayHistoryMs(targetBytes: Int): Int =
     (targetBytes / (1024 * 1024) - 50).coerceIn(0, 120) * 1_000
 
 @UnstableApi
-internal fun replayLoadControl(context: Context): DefaultLoadControl {
+internal fun tvPlaybackBudget(context: Context): Int {
     val manager = context.getSystemService(ActivityManager::class.java)
     val device = PlaybackBufferDeviceProfile(
         heapLimitMb = (Runtime.getRuntime().maxMemory() / (1024 * 1024)).toInt(),
         isLowRamDevice = manager?.isLowRamDevice == true,
         totalRamBytes = manager?.let { ActivityManager.MemoryInfo().apply { it.getMemoryInfo(this) }.totalMem } ?: 0L,
     )
-    val bytes = PlaybackBufferPolicy.forConditions(device).targetBufferBytes
+    return PlaybackBufferPolicy.forConditions(device).targetBufferBytes
+}
+
+@UnstableApi
+internal fun replayLoadControl(context: Context): DefaultLoadControl {
+    val bytes = tvPlaybackBudget(context)
     val history = replayHistoryMs(bytes)
     return DefaultLoadControl.Builder()
         .setTargetBufferBytes(bytes)

@@ -484,7 +484,7 @@ internal enum class TvSettingsCategory(
     ),
     LiveTv(
         title = R.string.live_tv,
-        railDescription = R.string.live_tv_guide_settings,
+        railDescription = R.string.live_tv_playback_and_guide,
         blurb = R.string.live_tv_guide_blurb,
         icon = Icons.Outlined.Tv,
     ),
@@ -3087,6 +3087,16 @@ private fun LiveTvSettingsPane(
                 onClick = { managing = true },
                 focusRequester = firstFocusRequester,
             )
+        }
+        item {
+            SettingsGroup(title = stringResource(R.string.live_tv_playback)) {
+                SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_timeshift),
+                    checked = guide.localTimeshift,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(localTimeshift = it)) },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_timeshift_footer))
+            }
         }
         item {
             SettingsGroup(title = stringResource(R.string.live_tv_guide_settings)) {

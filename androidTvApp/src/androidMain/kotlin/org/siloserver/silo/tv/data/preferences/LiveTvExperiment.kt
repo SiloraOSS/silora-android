@@ -11,6 +11,7 @@ internal data class LiveGuideOptions(
     val twoLineNames: Boolean = false,
     val scrollNames: Boolean = false,
     val loopChannels: Boolean = true,
+    val localTimeshift: Boolean = false,
 )
 
 internal class LiveTvExperiment(private val prefs: SharedPreferences) {
@@ -29,6 +30,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             twoLineNames = prefs.getBoolean(TWO_LINES, defaults.twoLineNames),
             scrollNames = prefs.getBoolean(SCROLL, defaults.scrollNames),
             loopChannels = prefs.getBoolean(LOOP, defaults.loopChannels),
+            localTimeshift = prefs.getBoolean(TIMESHIFT, defaults.localTimeshift),
         )
     }
 
@@ -40,6 +42,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(TWO_LINES, options.twoLineNames)
             .putBoolean(SCROLL, options.scrollNames)
             .putBoolean(LOOP, options.loopChannels)
+            .putBoolean(TIMESHIFT, options.localTimeshift)
             .apply()
         guideState.value = options
     }
@@ -57,5 +60,6 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val TWO_LINES = "live_tv_guide_two_lines"
         const val SCROLL = "live_tv_guide_scroll"
         const val LOOP = "live_tv_guide_loop"
+        const val TIMESHIFT = "live_tv_local_timeshift"
     }
 }
