@@ -51,9 +51,7 @@ import androidx.tv.material3.Text
 import java.text.NumberFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import org.siloserver.silo.tv.R
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -81,14 +79,7 @@ internal fun NowPlayingBanner(
     onNextProgram: (Long) -> Unit,
     onLive: () -> Unit,
 ) = key(channel.key, replay) {
-    val api by produceState(schedules.cached(channel), schedules, channel.id) {
-        schedules.observe(channel) { value = it }
-    }
-    val index = schedules.index
-    val xml by produceState(emptyList<GuideProgram>(), index) {
-        value = withContext(Dispatchers.IO) { index?.programs(channel.id).orEmpty() }
-    }
-    val programs = combinedPrograms(xml, api)
+    val (programs, api) = schedules.listings(channel, archiveDays)
     var now by remember { mutableLongStateOf(replay?.start ?: clockSeconds()) }
     var format by remember(player) { mutableStateOf(player?.videoFormat) }
     var positionMs by remember(player) { mutableLongStateOf(0L) }
@@ -118,7 +109,8 @@ internal fun NowPlayingBanner(
 
     // Only the tuned channel's API listing has the provider-local restart time.
     // XMLTV may use slightly different boundaries, especially after a channel change.
-    val broadcast = api?.programs?.firstOrNull { now in it.start until it.end }
+    val broadcasts = if (schedules.assignment(channel) == null) api?.programs else programs
+    val broadcast = broadcasts?.firstOrNull { now in it.start until it.end }
     val current = replay ?: broadcast ?: programs.firstOrNull { now in it.start until it.end }
     val next = if (replay == null) programs.firstOrNull { it.start > now } else null
     val context = LocalContext.current

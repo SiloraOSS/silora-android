@@ -142,7 +142,9 @@ internal fun TvLiveScreen(
             sources = buildMap {
                 for (item in saved.filter { it.enabled }) {
                     try {
-                        put(item.key, PlaylistGuide(item, openProvider(item.login), store))
+                        val guide = PlaylistGuide(item, openProvider(item.login), store)
+                        guide.schedules.loadAssignments(item.key)
+                        put(item.key, guide)
                     } catch (failure: ProviderFailure) {
                         error = failure.problem.messageId()
                     }

@@ -32,13 +32,11 @@ import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,8 +78,6 @@ import androidx.tv.material3.Text
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import org.siloserver.silo.tv.R
@@ -148,8 +144,6 @@ internal fun LiveGuide(
     var now by remember { mutableLongStateOf(clockSeconds()) }
     // Only visible rows keep a refresh timer. Nearby rows share two background requests.
     val prefetchSlots = remember { Semaphore(2) }
-    val rows = remember(sources) { mutableStateMapOf<ChannelKey, GuideSchedules.Entry>() }
-    val xmlRows = remember(sources) { mutableStateMapOf<ChannelKey, List<GuideProgram>>() }
     val index = editor?.index ?: remember(channels, position.channelKey, position.topRow) {
         channels.indexOfFirst { it.key == position.channelKey }.takeIf { it >= 0 }
             ?: position.topRow.coerceIn(channels.indices)
@@ -163,13 +157,15 @@ internal fun LiveGuide(
         else -> "$category · ${source.playlist.name}"
     }
     val channelLabel = if (global && sources.size > 1) "${channel.name} · ${source.playlist.name}" else channel.name
-    val schedule = rows[channel.key] ?: source.schedules.cached(channel)
-    val selectedPrograms = combinedPrograms(xmlRows[channel.key], schedule)
+    val history = source.days(channel)
+    val listings = source.schedules.listings(channel, history)
+    val schedule = listings.api
+    val selectedPrograms = listings.programs
     val program = selectedPrograms.firstOrNull { position.time >= it.start && position.time < it.end }
     // A lineup refresh can remove the highlighted channel while a dialog is open.
     var details by remember(channel.key) { mutableStateOf<GuideProgram?>(null) }
     var menuOpen by remember(channel.key) { mutableStateOf(false) }
-    val history = source.days(channel)
+    var assigning by remember(channel.key) { mutableStateOf(false) }
     val press = remember { GuidePress() }
     fun handlePress(key: KeyEvent, tap: () -> Unit) {
         press.handle(key, tap) {
@@ -203,8 +199,8 @@ internal fun LiveGuide(
             delay((60 - now % 60) * 1000)
         }
     }
-    LaunchedEffect(details, menuOpen, categoriesOpen, helpOpen) {
-        if (details == null && !menuOpen && !categoriesOpen && !helpOpen) grid.requestFocus()
+    LaunchedEffect(details, menuOpen, assigning, categoriesOpen, helpOpen) {
+        if (details == null && !menuOpen && !assigning && !categoriesOpen && !helpOpen) grid.requestFocus()
     }
 
     fun enter() {
@@ -394,24 +390,9 @@ internal fun LiveGuide(
                         val item = channels[row]
                         key(item.key) {
                             val owner = sources.getValue(item.playlist)
-                            val schedules = owner.schedules
-                            val guideIndex = schedules.index
-                            DisposableEffect(item.key) {
-                                onDispose {
-                                    rows.remove(item.key)
-                                    xmlRows.remove(item.key)
-                                }
-                            }
-                            LaunchedEffect(guideIndex, item.key) {
-                                if (guideIndex != null) xmlRows[item.key] = withContext(Dispatchers.IO) {
-                                    guideIndex.programs(item.id)
-                                }
-                            }
-                            LaunchedEffect(schedules, item.key) {
-                                schedules.observe(item) { rows[item.key] = it }
-                            }
-                            val data = rows[item.key] ?: schedules.cached(item)
                             val days = owner.days(item)
+                            val rowListings = if (row == index) listings else owner.schedules.listings(item, days)
+                            val data = rowListings.api
                             val rowOffset = if (editor is GuideEditor.Reorder) {
                                 animateFloatAsState((row - top).toFloat(), tween(130), label = "channel swap").value
                             } else row - first
@@ -462,7 +443,7 @@ internal fun LiveGuide(
                                         )
                                     }
                                 }
-                                GuideTrack(combinedPrograms(xmlRows[item.key], data), window, now, days, options.showCatchUp,
+                                GuideTrack(rowListings.programs, window, now, days, options.showCatchUp,
                                     when {
                                         data == null -> loading
                                         data.failed -> unavailable
@@ -508,6 +489,10 @@ internal fun LiveGuide(
                 menuOpen = false
                 startEdit(GuideEditor.Reorder(channels, index))
             },
+            assign = {
+                menuOpen = false
+                assigning = true
+            },
             details = if (listing == null) null else ({
                 menuOpen = false
                 details = listing
@@ -522,6 +507,9 @@ internal fun LiveGuide(
                 if (listing.end > instant && listing.canReplay(history, instant)) tune(index, true, listing)
             }),
         )
+    }
+    if (assigning) {
+        AssignEpgDialog(channel, source, dismiss = { assigning = false })
     }
     details?.let { listing ->
         GuideProgramDetails(
@@ -600,20 +588,6 @@ internal fun Modifier.dismissGuideDialogOnBack(dismiss: () -> Unit) = onPreviewK
     if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) dismiss()
     true
 }
-
-@Composable
-internal fun combinedPrograms(xml: List<GuideProgram>?, api: GuideSchedules.Entry?): List<GuideProgram> =
-    remember(xml, api) {
-        if (xml.isNullOrEmpty()) api?.programs.orEmpty()
-        else {
-            // XMLTV supplies richer text. Only Xtream can authorize replay for that start.
-            val listings = api?.programs.orEmpty().associateBy { it.start }
-            normalizedPrograms(xml.map { program ->
-                val row = listings[program.start]
-                if (row == null) program else program.copy(archiveStart = row.archiveStart, hasArchive = row.hasArchive)
-            } + listings.values)
-        }
-    }
 
 /** Offset from a session origin keeps sub-minute motion precise on the Unix time axis. */
 @Composable

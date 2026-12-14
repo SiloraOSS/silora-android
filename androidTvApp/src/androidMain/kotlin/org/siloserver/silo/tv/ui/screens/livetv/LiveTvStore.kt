@@ -41,6 +41,8 @@ internal class LiveTvStorageFailure : IOException("Live TV settings unavailable"
 
 internal const val LIVE_HISTORY_LIMIT = 20
 
+internal data class EpgAssignment(val streamId: Long, val guideId: String?, val name: String)
+
 /** Uses the encrypted account slot that the Silo registry erases on sign-out or server removal. */
 internal class LiveTvStore(
     private val preferences: SharedPreferences,
@@ -57,6 +59,7 @@ internal class LiveTvStore(
     private val playlistsKey = prefix + "playlists"
     private val historyKey = prefix + "recents." + profileId
     private val categoryPrefix = prefix + "guide_category."
+    private val epgPrefix = prefix + "epg."
 
     // Guide controls are shared across subscriptions for this profile on this TV.
     private val helpKey = prefix + "guide_help." + profileId
@@ -71,6 +74,29 @@ internal class LiveTvStore(
 
     suspend fun saveGuideCategory(key: String) = access {
         if (!preferences.edit().putString(categoryPrefix + profileId, key).commit()) throw LiveTvStorageFailure()
+    }
+
+    // The provider's guide is shared by every profile using this subscription.
+    private fun readAssignments(playlist: String): Map<Long, EpgAssignment> {
+        val json = preferences.getString(epgPrefix + playlist, null) ?: return emptyMap()
+        return Json.decodeFromString<Map<Long, Triple<Long, String?, String>>>(json)
+            .mapValues { (_, row) -> EpgAssignment(row.first, row.second, row.third) }
+    }
+
+    suspend fun epgAssignments(playlist: String) = access { readAssignments(playlist) }
+
+    suspend fun assignEpg(target: ChannelKey, source: EpgAssignment?) = access {
+        if (readPlaylists().none { it.key == target.playlist }) throw LiveTvStorageFailure()
+        val updated = readAssignments(target.playlist).toMutableMap()
+        if (source == null) updated.remove(target.id) else updated[target.id] = source
+        val key = epgPrefix + target.playlist
+        val edit = preferences.edit()
+        if (updated.isEmpty()) edit.remove(key) else {
+            val rows = updated.mapValues { (_, row) -> Triple(row.streamId, row.guideId, row.name) }
+            edit.putString(key, Json.encodeToString(rows))
+        }
+        if (!edit.commit()) throw LiveTvStorageFailure()
+        updated
     }
 
     fun visitKey(login: ProviderLogin) = "${prefix}visit.${login.lineupKey()}.$profileId.$generation"
@@ -141,6 +167,7 @@ internal class LiveTvStore(
         }
         val edit = preferences.edit().putString(playlistsKey, Json.encodeToString(rows)).remove(loginKey)
         if (removed != null) {
+            edit.remove(epgPrefix + removed)
             val scopes = listOf("favorites", "history", "order").map { "$prefix$it.$removed." }
             for (key in preferences.all.keys) {
                 if (scopes.any { key.startsWith(it) }) edit.remove(key)

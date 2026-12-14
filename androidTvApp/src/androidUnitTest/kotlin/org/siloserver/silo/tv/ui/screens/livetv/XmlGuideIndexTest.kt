@@ -33,6 +33,8 @@ class XmlGuideIndexTest {
                 assertEquals(Instant.parse("2026-12-13T08:05:00Z").epochSecond, local.first().end)
                 assertEquals(local, index.programs(13L))
                 assertEquals("East feed", index.programs(12L).single().title)
+                assertEquals("East feed", index.programs(11L, "east").single().title)
+                assertEquals(local, index.programs(11L))
                 assertTrue(index.programs(14L).isEmpty())
                 assertTrue(dir.listFiles().orEmpty().isEmpty())
             }

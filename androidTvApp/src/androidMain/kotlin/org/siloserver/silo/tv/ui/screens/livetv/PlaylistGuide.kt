@@ -40,6 +40,7 @@ internal class PlaylistGuide(
     fun catalogLoaded(lineup: GuideLineup) {
         catalogProblem = null
         catalog = lineup.channels
+        schedules.guideIds = lineup.guideIds
         logos = lineup.logos
         days = lineup.channels.filter { it.archiveDays > 0 }.associate { it.id to it.archiveDays }
     }

@@ -51,6 +51,63 @@ import kotlin.test.assertEquals
 class LiveTvCacheReturnTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun assigningSportsListingsToAFavoriteChangesOnlyItsGuideAndCanBeReset() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("epg-test", 0), context.filesDir,
+            "server", "epg", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val provider = LivePlaylist(ProviderLogin("https://sports.invalid", "viewer", "example"))
+        val target = LiveChannel(21, "US ESPN (4K/UHD)", playlist = provider.key)
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(provider))
+            store.dismissGuideHelp()
+            store.toggle(target)
+        }
+        val now = clockSeconds()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            val title = if (url.queryParameter("stream_id") == "30") "SportsCenter" else "Wrong listing"
+            val body = when (url.queryParameter("action")) {
+                "get_live_categories" -> """[{"category_id":"1","category_name":"US Sports"}]"""
+                "get_live_streams" -> """[
+                    {"stream_id":21,"name":"US ESPN (4K/UHD)","epg_channel_id":"wrong"},
+                    {"stream_id":30,"name":"US ESPN","category_id":1,"epg_channel_id":"ESPN.us"}]"""
+                "get_simple_data_table" -> """{"epg_listings":[{
+                    "start_timestamp":${now - 600},"stop_timestamp":${now + 600},"title":"$title"}]}"""
+                else -> if (url.encodedPath == "/xmltv.php") "<tv/>" else """{"user_info":{"auth":1}}"""
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
+                XtreamProvider(it.address, it.username, it.password, http)
+            }
+        }
+        fun choose(label: String) {
+            awaitText(label)
+            ui.onNodeWithText(label).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        awaitText("Wrong listing")
+        hold(Key.DirectionCenter)
+        choose("Assign EPG")
+        awaitText("US Sports  ·  ESPN.us")
+        choose("US ESPN")
+        awaitText("SportsCenter")
+        ui.onNode(hasContentDescription("${target.name}, SportsCenter", substring = true)).assertIsFocused()
+        assertEquals(EpgAssignment(30, "ESPN.us", "US ESPN"), runBlocking { store.epgAssignments(provider.key)[target.id] })
+        hold(Key.DirectionCenter)
+        choose("Assign EPG")
+        awaitText("Use default")
+        ui.onNodeWithText("ESPN").assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        ui.onNode(hasContentDescription("Clear search")).assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        ui.onNodeWithText("Use default").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        awaitText("Wrong listing")
+        ui.onNode(hasContentDescription("${target.name}, Wrong listing", substring = true)).assertIsFocused()
+        assertTrue(runBlocking { store.epgAssignments(provider.key).isEmpty() })
+    }
+
     @Test fun playlistManagerSwitchesTheGuideAndCanRecoverWhenAllAreDisabled() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("playlist-test", 0)

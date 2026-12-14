@@ -247,15 +247,19 @@ Settings opened on Live TV. Before the guide return behavior changed, switching 
 
 #### 7E. Channel management
 
-Hold OK on a listing to open a compact vertical menu headed by the channel and category. Show **Add to Favorites** or **Remove from Favorites**, **Manage Favorites**, **Reorder Channels**, **Show program details**, **Jump to Now** and **Start from beginning** in that order. Dim unavailable actions and skip them when moving focus.
+Hold OK on a listing to open a compact vertical menu headed by the channel and category. Show **Add to Favorites** or **Remove from Favorites**, **Manage Favorites**, **Reorder Channels**, **Assign EPG**, **Show program details**, **Jump to Now** and **Start from beginning** in that order. Dim unavailable actions and skip them when moving focus.
 
 Both editors use the existing guide. Start on the highlighted channel, keep the browsing time and preview, and show remote instructions along the bottom. Editing takes priority over tuning, opening the sidebars, browsing history and expanding the preview.
 
 - **Manage Favorites** shows a checkbox on every row. Up and Down move focus. OK toggles one channel, Right checks the whole current category and Left clears it. Keep unchecked rows visible until exit, even in Favorites. Back offers Save or Discard if anything changed. Saving updates only the channels in this category for the current profile.
+- **Assign EPG** corrects listings for a single stream across all profiles using the same playlist on this TV. Prefill the search with the channel name, dropping common region and quality tags. Search the entire playlist by channel name or EPG ID, including channels beyond the All Channels limit. Show the group and guide ID when available. For example, assign ESPN from US Sports to ESPN 4K in the UHD group. **Use default** restores the provider’s mapping.
+- Show the assigned schedule in the grid, details and full-screen banner. Keep the original channel’s video, logo, favorites and history. Only its own archive data can enable replay for a matching start time. Back cancels the dialog and returns to the highlighted listing.
 - **Reorder Channels** outlines the focused row. OK picks it up and switches to a solid highlight with a move icon. Up and Down swap it with adjacent rows. Hold to repeat. With **Loop channels in the guide** on, Up from the first row goes to the last and Down from the last goes to the first. A picked-up channel moves with the highlight and stays picked up. With looping off, both browsing and moving stop at the ends. Left moves it to the top and Right to the bottom. OK or Back places it. Back while browsing saves the order and closes the editor.
 - Keep independent orders for Favorites, All Channels and each provider group per profile and provider lineup. Match channels by stream ID across refreshes, skip missing channels and append new ones in provider order. Keep the shared lineup cache in provider order.
 
 **December 13 SHIELD check.** The optimized test release passed on the bedroom SHIELD. Focus skipped restart on a future listing. Select all, clear all, Save and Discard worked. Moving ABC East down twice placed it after ABC West and CBS East in Favorites. That order survived a cold launch while All Channels and US Entertainment kept their original order. Jumping to both ends of US Entertainment kept the selected 8 PM listing and the same NBC East preview. Restored the test profile’s original favorites. All 24 Live TV tests passed, including profile isolation and lineup refresh checks.
+
+**Assign EPG on the bedroom SHIELD.** The search for US ESPN (UHD/4K) opened with “ESPN” and listed US ESPN in US Sports first. Assigning `ESPN.us` replaced “SIGN OFF” with *Get Up* in the grid and full-screen banner. The player stayed at 3840 × 2160. The correction survived a cold launch. Searching for the exact ID returned one result. Right twice from the search field reached **Use default**, which restored `ESPN4K.us` without restarting the preview.
 
 #### 7F. Guide layout and navigation help
 

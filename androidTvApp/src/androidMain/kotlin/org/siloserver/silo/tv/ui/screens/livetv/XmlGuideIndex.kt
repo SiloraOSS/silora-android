@@ -108,8 +108,8 @@ internal class XmlGuideIndex(directory: File, private val ids: Map<Long, String>
         output.flush()
     }
 
-    @Synchronized fun programs(streamId: Long): List<GuideProgram> {
-        val locations = blocks[ids[streamId]] ?: return emptyList()
+    @Synchronized fun programs(streamId: Long, guideId: String? = null): List<GuideProgram> {
+        val locations = blocks[guideId ?: ids[streamId]] ?: return emptyList()
         if (!file.channel.isOpen) return emptyList()
         return buildList {
             for (block in locations) {

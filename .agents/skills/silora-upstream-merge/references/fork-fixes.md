@@ -215,6 +215,16 @@ starts, stale listings, failed refreshes, playlist removal and repeated
 stream IDs in `LiveTvCacheReturnTest` and `LiveTvStoreTest`. To count disk
 hits and network requests, enable `log.tag.SiloraGuide` at DEBUG for the
 test and restore the original value afterward.
+From `GuideChannelMenu`, open `AssignEpgDialog` on a 4K channel. Check the
+prefilled search, source group, EPG ID, Back and Use default. Search the
+uncapped playlist from `XtreamProvider.guideLineup`. Preserve the original
+stream ID for playback, logos and history. In `GuideSchedules`, switch the
+XMLTV and Xtream listings together in the guide and `NowPlayingBanner`.
+Only matching starts from the original channel may supply replay data.
+Keep assignments in `LiveTvStore` per account and playlist across profiles
+on the TV. Test reset, cold restart, duplicate stream IDs and playlist
+removal with `LiveTvCacheReturnTest`, `GuidePositionTest`, `XmlGuideIndexTest`
+and `LiveTvStoreTest`.
 Match the full XMLTV feed by `epg_channel_id` for groups and favorites.
 Preserve the session-scoped `XmlGuideIndex` and its background reads. Run
 `XmlGuideIndexTest` for channel mapping and local-midnight boundaries.

@@ -7,6 +7,28 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class GuidePositionTest {
+    @Test fun assignedListingsOnlyUseArchiveFlagsAndLocalTimesFromTheTunedChannel() {
+        val source = GuideProgram(100, 200, "Game", "", "donor", true)
+        val next = source.copy(start = 200, end = 300, title = "Highlights")
+        val target = source.copy(title = "Wrong title", archiveStart = "target", hasArchive = false)
+        val result = withChannelArchive(listOf(source, next), listOf(target))
+        assertEquals(source.copy(archiveStart = "target", hasArchive = false), result.first())
+        assertEquals(next.copy(archiveStart = null, hasArchive = false), result.last())
+        assertEquals(false, result.last().canReplay(7, 250))
+    }
+
+    @Test fun assignmentFindsFeedVariantsAcrossTheFullLineupByNameOrEpgId() {
+        val target = LiveChannel(1, "US | ESPN (4K/UHD)")
+        val source = LiveChannel(2, "US ESPN 1080p")
+        val alternate = LiveChannel(3, "ESPN2")
+        val channels = listOf(target, alternate) + (4L..10_005L).map { LiveChannel(it, "Other") } + source
+        val query = epgSearchName(target.name)
+        assertEquals("ESPN", query)
+        val ids = mapOf(source.id to "Sports.One")
+        assertEquals(listOf(source, alternate), epgMatches(target.id, query, channels, ids))
+        assertEquals(listOf(source), epgMatches(target.id, "sports.one", channels, ids))
+    }
+
     @Test fun catchUpContinuesInOrderThroughTheCurrentlyAiringProgram() {
         val first = GuideProgram(100, 200, "News", "", "2026-12-12:20-00", true)
         val second = GuideProgram(200, 300, "Interview", "", "2026-12-12:20-30", true)

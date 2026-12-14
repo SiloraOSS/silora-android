@@ -36,6 +36,7 @@ internal data class LiveChannel(
     val logo: ChannelLogo? = null,
     val archiveDays: Int = 0,
     val playlist: String = "",
+    val groupId: String? = null,
 ) {
     val key = ChannelKey(playlist, id)
 }
@@ -148,6 +149,7 @@ internal class XtreamProvider(
                 reader.beginObject()
                 var streamId: Long? = null
                 var channelName: String? = null
+                var groupId: String? = null
                 var guideId: String? = null
                 var icon: String? = null
                 var archive: String? = null
@@ -158,6 +160,7 @@ internal class XtreamProvider(
                         JsonToken.STRING, JsonToken.NUMBER -> when (name) {
                             "stream_id" -> streamId = reader.nextString().toLongOrNull()
                             "name" -> channelName = reader.nextString()
+                            "category_id" -> groupId = reader.nextString()
                             "stream_icon" -> icon = reader.nextString()
                             "tv_archive" -> archive = reader.nextString()
                             "tv_archive_duration" -> days = reader.nextString()
@@ -170,7 +173,8 @@ internal class XtreamProvider(
                 reader.endObject()
                 if (streamId != null && streamId > 0) {
                     if (!channelName.isNullOrBlank()) {
-                        channels.putIfAbsent(streamId, LiveChannel(streamId, channelName, archiveDays = archiveDays(archive, days)))
+                        channels.putIfAbsent(streamId, LiveChannel(streamId, channelName,
+                            archiveDays = archiveDays(archive, days), groupId = groupId))
                     }
                     if (!guideId.isNullOrBlank()) ids[streamId] = guideId
                     logoUrl(icon)?.let { logos[streamId] = it }

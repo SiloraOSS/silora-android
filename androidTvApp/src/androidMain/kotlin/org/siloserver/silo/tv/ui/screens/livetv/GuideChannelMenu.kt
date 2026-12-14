@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +61,7 @@ internal fun GuideChannelMenu(
     toggle: () -> Unit,
     manage: () -> Unit,
     reorder: () -> Unit,
+    assign: () -> Unit,
     details: (() -> Unit)?,
     jump: () -> Unit,
     restart: (() -> Unit)?,
@@ -107,6 +109,7 @@ internal fun GuideChannelMenu(
                 )
                 MenuAction(R.string.live_tv_manage_favorites, Icons.AutoMirrored.Filled.PlaylistAddCheck, manage)
                 MenuAction(R.string.live_tv_reorder, Icons.Filled.SwapVert, reorder)
+                MenuAction(R.string.live_tv_assign_epg, Icons.Filled.Search, assign)
                 MenuAction(R.string.live_tv_program_details, Icons.Filled.Info, details)
                 MenuAction(R.string.live_tv_jump_now, Icons.Filled.Schedule, jump)
                 MenuAction(R.string.live_tv_restart, Icons.Filled.Replay, restart)

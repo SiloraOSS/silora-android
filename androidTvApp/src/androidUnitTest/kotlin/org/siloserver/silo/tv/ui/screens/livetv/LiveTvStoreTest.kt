@@ -107,6 +107,29 @@ class LiveTvStoreTest {
         assertEquals(listOf(channel), second.cachedChannels(b.login))
     }
 
+    @Test fun correctionsFollowThePlaylistAcrossProfilesUntilResetOrRemoval() = runBlocking {
+        val first = store("a", "1", "first")
+        val second = store("a", "1", "second")
+        val playlist = LivePlaylist(login)
+        val other = LivePlaylist(login.copy(username = "second"))
+        val playlists = listOf(playlist, other)
+        first.savePlaylists(emptyList(), playlists)
+        val assignment = EpgAssignment(44, "sports.us", "ESPN")
+        first.assignEpg(news.key, assignment)
+        assertEquals(mapOf(news.id to assignment), second.epgAssignments(playlist.key))
+        assertEquals(emptyMap(), second.epgAssignments(other.key))
+        assertEquals(emptyMap(), store("a", "2", "first").epgAssignments(playlist.key))
+        second.assignEpg(news.key, null)
+        assertEquals(emptyMap(), first.epgAssignments(playlist.key))
+        first.assignEpg(news.key, assignment)
+        first.assignEpg(ChannelKey(other.key, news.id), assignment.copy(guideId = null))
+        first.removePlaylist(playlists, playlist)
+        assertEquals(emptyMap(), second.epgAssignments(playlist.key))
+        assertEquals(assignment.copy(guideId = null), second.epgAssignments(other.key)[news.id])
+        assertFailsWith<LiveTvStorageFailure> { second.assignEpg(news.key, assignment) }
+        assertEquals(emptyMap(), first.epgAssignments(playlist.key))
+    }
+
     @Test fun globalFavoritesAndOrderKeepOverlappingStreamIdsIndependent() = runBlocking {
         val first = LivePlaylist(login)
         val second = LivePlaylist(login.copy(username = "other"))
