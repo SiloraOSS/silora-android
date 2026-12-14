@@ -18,17 +18,32 @@ import org.siloserver.silo.common.player.PlaybackBufferPolicy
 internal class ReplayWindow private constructor(val startMs: Long, private val panelStart: String?) {
     constructor() : this(0L, null)
 
+    // The extractor runs on the loader thread. It can estimate the first
+    // snapshot's length, but only the end of input establishes a final duration.
+    @Volatile private var snapshotMs = 0L
+
+    fun snapshotDuration(durationUs: Long) {
+        snapshotMs = durationUs / 1000
+    }
+
     fun position(localMs: Long) = startMs + localMs
-    fun duration(localMs: Long) = if (localMs > 0) position(localMs) else localMs
+    fun duration(localMs: Long, bufferedMs: Long = 0L): Long = when {
+        localMs > 0 -> position(localMs)
+        snapshotMs > 0 -> position(maxOf(snapshotMs, bufferedMs))
+        else -> localMs
+    }
     fun local(positionMs: Long) = (positionMs - startMs).coerceAtLeast(0L)
 
     fun contains(target: Long, current: Long, buffered: Long, history: Long): Boolean =
         target >= startMs && target >= current - history && target <= maxOf(current, buffered)
 
-    fun recording(program: GuideProgram): GuideProgram {
-        if (panelStart == null) return program
-        return program.copy(start = program.start + startMs / 1000, archiveStart = panelStart)
-    }
+    // Only the HTTP request is shortened. Keep the original show for the OSD
+    // and schedule lookup. A fresh request can include newly published minutes.
+    fun recording(program: GuideProgram, now: Long): GuideProgram = program.copy(
+        start = program.start + startMs / 1000,
+        end = minOf(program.end, now + 5 * 60),
+        archiveStart = panelStart ?: program.archiveStart,
+    )
 
     companion object {
         private val panelClock = DateTimeFormatter.ofPattern("uuuu-MM-dd:HH-mm", Locale.ROOT)
@@ -36,7 +51,7 @@ internal class ReplayWindow private constructor(val startMs: Long, private val p
         fun forTarget(program: GuideProgram, target: Long, now: Long): ReplayWindow {
             val aired = (minOf(now, program.end) - program.start).coerceAtLeast(0L) * 1000
             // A request inside the minute being recorded may have no data yet.
-            val latest = if (program.end > now) aired - 60_000 else aired - 1
+            val latest = minOf(aired - 1, (now - program.start) * 1000 - LIVE_THRESHOLD_MS)
             val minute = minOf(target, latest).coerceAtLeast(0L) / 60_000
             if (minute == 0L || program.archiveStart == null) return ReplayWindow()
             return try {
@@ -105,6 +120,10 @@ internal class ChannelTrace private constructor(private val tag: String) {
         Log.d(tag, "extended bytes=$bytes")
     }
 
+    fun stopped(reason: String) {
+        Log.d(tag, "extension stopped reason=$reason")
+    }
+
     fun begin(event: String, target: Long) {
         started = SystemClock.elapsedRealtime()
         action = event
@@ -113,7 +132,7 @@ internal class ChannelTrace private constructor(private val tag: String) {
 
     fun sample(event: String, player: ExoPlayer) {
         Log.d(tag, "$event positionMs=${window.position(player.currentPosition)} aheadMs=${player.totalBufferedDuration}" +
-            " durationMs=${window.duration(player.duration)} since=$action elapsedMs=${SystemClock.elapsedRealtime() - started}")
+            " durationMs=${window.duration(player.duration, player.bufferedPosition)} since=$action elapsedMs=${SystemClock.elapsedRealtime() - started}")
     }
 
     fun readWait(elapsed: Long) {

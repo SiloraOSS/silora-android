@@ -3,14 +3,24 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import java.util.TimeZone
 
 internal const val LIVE_SKIP_MS = 15_000L
+internal const val LIVE_THRESHOLD_MS = 60_000L
+internal const val LIVE_REWIND_MS = LIVE_THRESHOLD_MS + LIVE_SKIP_MS
+internal const val SKIP_DELAY_MS = 350L
 
-/** Rewinding live counts from the available edge. Continuations count from the program start. */
+/** Every position is relative to the scheduled start, including rewinds from live. */
 internal data class ReplayRequest(
     val program: GuideProgram,
-    val behindLiveMs: Long? = null,
     val positionMs: Long = 0L,
     val paused: Boolean = false,
 ) {
+    fun step(forward: Boolean) = copy(
+        positionMs = if (forward) positionMs + LIVE_SKIP_MS else (positionMs - LIVE_SKIP_MS).coerceAtLeast(0L),
+    )
+
+    // Only a playing, growing archive that ran out of video can automatically go live.
+    fun ranIntoLive(nowMs: Long, playedMs: Long, playing: Boolean): Boolean =
+        playing && playedMs > 0L && nowMs < program.end * 1000 && program.nearLive(nowMs, playedMs)
+
     // A provider may close an in-progress archive at the point where it was
     // opened. Allow for partial minutes at the end of a completed TS recording.
     fun endedEarly(openedAt: Long, now: Long, playedMs: Long): Boolean =
@@ -35,6 +45,32 @@ internal data class GuideProgram(
     fun canReplay(days: Int, now: Long): Boolean =
         days > 0 && archiveStart != null && start < now && start >= now - days * 86_400L &&
             (end > now || hasArchive)
+
+    fun nearLive(nowMs: Long, positionMs: Long): Boolean =
+        nowMs - start * 1000 - positionMs <= LIVE_THRESHOLD_MS
+
+    fun canOpenArchive(days: Int, now: Long): Boolean =
+        (now - start) * 1000 >= LIVE_THRESHOLD_MS && canReplay(days, now)
+
+    // A new show may have started since the requested instant. Only cross
+    // into an adjacent, authorized recording on the same tuned channel.
+    fun rewindLive(
+        programs: List<GuideProgram>,
+        days: Int,
+        nowMs: Long,
+        delayMs: Long,
+        paused: Boolean,
+    ): ReplayRequest? {
+        val now = nowMs / 1000
+        if (!canReplay(days, now)) return null
+        val step = if (delayMs < LIVE_THRESHOLD_MS) LIVE_REWIND_MS else LIVE_SKIP_MS
+        val target = nowMs - delayMs - step
+        val previous = if (target >= start * 1000) null else programs.lastOrNull { it.start < start }
+        val show = previous?.takeIf {
+            start - it.end in 0L..1L && it.canOpenArchive(days, now) && target >= it.start * 1000
+        } ?: takeIf { canOpenArchive(days, now) } ?: return null
+        return show.continueAt(target - show.start * 1000, now, paused)
+    }
 
     fun nextReplay(programs: List<GuideProgram>, days: Int, now: Long): GuideProgram? {
         // The guide can supply XMLTV end times. Use the provider's boundary when available.

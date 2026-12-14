@@ -706,7 +706,9 @@ private fun LiveBrowser(
                         replay = request
                     }
                 },
-                onLive = ::clearReplay,
+                onLive = {
+                    if (tuned?.channel?.key == channel.key && replay === activeReplay) clearReplay()
+                },
             ) { direction ->
                 if (fullscreen) {
                     clearReplay()

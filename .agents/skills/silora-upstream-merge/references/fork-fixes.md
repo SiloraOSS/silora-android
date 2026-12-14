@@ -89,8 +89,8 @@ Another tap repins at Now. Choosing Live or changing channels clears the saved
 time. Run `GuidePositionTest` and check both gestures on a TV.
 Read archive days from both Xtream lineup paths. Match API replay flags to
 XMLTV by start time. In `XtreamProvider`, convert the panel's local start
-to `YYYY-MM-DD:HH-MM` for `replayUrl`. Preserve the minutes and request the
-program duration. Check `XtreamProviderTest` for retention, credentials and
+to `YYYY-MM-DD:HH-MM` for `replayUrl`. Preserve the minutes and the
+scheduled stop for completed programs. Check `XtreamProviderTest` for retention, credentials and
 starts at :00, :30 and :35. Compare the opening video of consecutive programs
 within the same hour on a TV, including Start from beginning.
 Keep the archive URL inside `ChannelTransport`. Check ended and in-progress
@@ -100,8 +100,11 @@ and focused bars. At 13:59 of a one-hour show the marker belongs about 23%
 across, even with only 15 minutes recorded. Use `seekLimit` for the last
 selectable instant. A growing stream may play past the duration reported
 when it opened. Check that focusing the marker still starts at the playhead.
-When a growing recording ends early or a read fails during playback, verify
-`LiveChannelPlayer` reopens the same archive at the saved program offset.
+In `LiveChannelPlayer`, a playing, growing recording that runs out within
+60 seconds of the broadcast returns to live. A forward skip or confirmed
+forward seek into the same interval also goes live. Verify an earlier end
+or read failure reopens at the saved program minute and remaining offset.
+Never use a network error alone to go live. Check the threshold while paused.
 Check `ReplayRecovery` for bounded retries and large seek errors after
 buffering. Verify pause preservation and cancellation on a new seek, Live,
 a channel change or leaving Live TV. Use one stream on the TV.
@@ -119,16 +122,25 @@ the test. Restore the previous level afterward. Confirm a buffered rewind
 renders without another request. Keep credentials, names, URLs, headers
 and raw exceptions out of the trace. `GrowingReplaySource` can extend a
 growing MPEG-TS recording on the loader thread. Close each request before
-the next and check the returned byte range and 4 KiB overlap. Preserve
-the exclusions for short timestamp probes, bounded reads and completed
-shows. Run `GrowingReplaySourceTest` with matching, unchanged and changed
+the next and check the returned byte range and 4 KiB overlap. A growing
+range with a changed overlap gets one bounded search in a fresh snapshot
+from a nearby minute. Keep the full match mandatory, carry over unread
+bytes and reset the underlying URL on extractor opens. Preserve the
+exclusions for timestamp probes, bounded reads and completed shows. Run
+`GrowingReplaySourceTest` with matching, unchanged, shifted and changed
 recordings and check the fallback on a TV.
 For a network seek, `ReplayWindow` moves the provider-local start minute
-and keeps the original stop. Keep the guide, banner, skip buttons and
+and caps a growing request at five minutes beyond now or the scheduled
+stop, whichever comes first. A bad partial response can fall back to the
+program start once per open. Verify the next retry or distant seek tries
+the short URL again. Keep the guide, banner, skip buttons and
 recovery on the original program clock. Check the year rollover in
 `XtreamProviderTest` and the local seek bounds in `GuidePositionTest`.
 Run `ReplayExtractorsTest` and verify `ReplayExtractors.kt` with the bundled
-Media3 version. Check a buffered rewind, a distant forward seek, seeking
+Media3 version. A growing TS keeps its seek map, with the first snapshot's
+duration available to the banner and the final duration left open until EOF.
+Play more than a minute past that first estimate with no stuck playback
+error. Check a buffered rewind, a distant forward seek, seeking
 before the new start, restart, a paused seek, replay continuation and
 a growing archive.
 Use `SiloraReplay` to count requests between the seek and the first frame.
@@ -332,10 +344,14 @@ tile. With no history, go directly between controls and tools.
 Up shows details for the tuned program. For seekable replay, Up first
 focuses the marker. Check `GuidePositionTest` for the seek bounds. Verify
 hold acceleration, cancellation, a single seek on OK and pause preservation.
-After a channel key press, check the new channel's archive days and listing. Test 15-second skips,
-Start from beginning and Live. A rewind from live opens the current archive
-and seeks back from its available end. Skip disabled controls during D-pad
-navigation. Verify both an archive channel and a live-only channel.
+After a channel key press, check the new channel's archive days and listing.
+Test Start from beginning and Live. `GuideProgram.rewindLive` targets 75
+seconds behind the broadcast on the first press, then skips move 15 seconds.
+Check an eligible previous program at a boundary and the one-minute minimum
+age for restart. In `NowPlayingBanner`, `ReplaySkips` should combine four
+rapid taps into one two-minute rewind after 350 ms. Check immediate local
+seeks and cancellation on Pause, Live or leaving the controls. Skip disabled
+controls during D-pad navigation. Verify an archive and a live-only channel.
 Preserve the animated focus outline,
 aligned time ruler and shading on the elapsed side of the Now line. Read
 `stream_icon` from the Xtream lineup and reuse it for favorites by stream ID.

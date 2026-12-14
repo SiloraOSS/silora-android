@@ -208,7 +208,7 @@ internal fun LiveGuide(
         when {
             program != null && program.start > instant -> details = program
             program != null && program.end <= instant -> {
-                if (program.canReplay(history, instant)) tune(index, true, program) else details = program
+                if (program.canOpenArchive(history, instant)) tune(index, true, program) else details = program
             }
             program == null && position.freeScroll && position.time < instant -> Unit
             else -> tune(index, false, null)
@@ -235,7 +235,7 @@ internal fun LiveGuide(
     val hintHeight = if (editorHint != null && options.showPreview) 20.dp else 0.dp
     val heading = when {
         program == null || program.end > now -> label
-        program.canReplay(history, now) -> stringResource(R.string.live_tv_replay_channel, label)
+        program.canOpenArchive(history, now) -> stringResource(R.string.live_tv_replay_channel, label)
         else -> stringResource(R.string.live_tv_not_recorded, label)
     }
     val range = program?.let { "${time(it.start)} – ${time(it.end)}" } ?: time(position.time)
@@ -467,7 +467,7 @@ internal fun LiveGuide(
     if (menuOpen) {
         // Keep the listing the viewer held OK on, even at a program boundary.
         val listing = remember { program }
-        val restartable = listing != null && listing.end > now && listing.canReplay(history, now)
+        val restartable = listing != null && listing.end > now && listing.canOpenArchive(history, now)
         GuideChannelMenu(
             channel = channelLabel,
             category = categoryTitle,
@@ -504,7 +504,7 @@ internal fun LiveGuide(
             restart = if (!restartable) null else ({
                 menuOpen = false
                 val instant = clockSeconds()
-                if (listing.end > instant && listing.canReplay(history, instant)) tune(index, true, listing)
+                if (listing.end > instant && listing.canOpenArchive(history, instant)) tune(index, true, listing)
             }),
         )
     }
@@ -518,11 +518,11 @@ internal fun LiveGuide(
             listing = listing,
             airtime = "${date(listing.start)}   ·   ${time(listing.start)} – ${time(listing.end)}",
             past = listing.end <= now,
-            replayable = listing.canReplay(history, now),
+            replayable = listing.canOpenArchive(history, now),
             dismiss = { details = null },
             watch = { replay ->
                 details = null
-                if (replay == null || replay.canReplay(history, clockSeconds())) tune(index, true, replay)
+                if (replay == null || replay.canOpenArchive(history, clockSeconds())) tune(index, true, replay)
             },
         )
     }
@@ -691,7 +691,7 @@ private fun GuideTrack(
             val start = maxOf(cursor, p.start)
             cursor = minOf(end, p.end)
             val title = p.title.ifBlank { untitled }
-            val replayable = showCatchUp && p.end <= now && p.canReplay(days, now)
+            val replayable = showCatchUp && p.end <= now && p.canOpenArchive(days, now)
             GuideCell(x(start), x(cursor), nowX, if (replayable) "↶  $title" else title, false)
         }
         if (cursor < end) GuideCell(x(cursor), width, nowX, fallback, true)

@@ -70,12 +70,12 @@ internal fun NowPlayingBanner(
     onRecall: (LiveChannel) -> Unit,
     archiveDays: Int,
     replay: GuideProgram?,
-    rewindUnavailable: Boolean,
     pausedAt: Long,
     pauseDelay: Long,
     onReplay: (ReplayRequest) -> Unit,
     window: ReplayWindow,
     onSeek: (Long) -> Unit,
+    bufferedSeek: (Long) -> Boolean,
     onNextProgram: (Long) -> Unit,
     onLive: () -> Unit,
 ) = key(channel.key, replay) {
@@ -96,7 +96,8 @@ internal fun NowPlayingBanner(
             positionMs = window.position(player?.currentPosition ?: 0L)
             // Reopening a growing recording briefly clears Media3's duration.
             // Keep the last recorded extent on screen until the new timeline arrives.
-            player?.duration?.takeIf { it > 0 }?.let { durationMs = window.duration(it) }
+            player?.let { window.duration(it.duration, it.bufferedPosition) }
+                ?.takeIf { it > 0 }?.let { durationMs = it }
             now = if (replay == null) (System.currentTimeMillis() - delayMs) / 1000
                 else (replay.start + positionMs / 1000).coerceIn(replay.start, replay.end)
             format = player?.videoFormat
@@ -132,14 +133,58 @@ internal fun NowPlayingBanner(
         .focusRequester(focus.getValue(id))
         .onFocusChanged { if (it.isFocused) state.control = id }
     val pauseAvailable = available && canPause
-    val restartable = broadcast?.takeIf { replay == null && it.canReplay(archiveDays, now) }
+    val scope = rememberCoroutineScope()
+    val skips = remember(player, window) { ReplaySkips(scope) }
+    DisposableEffect(skips, panel, available, playing) {
+        onDispose { skips.cancel() }
+    }
+    val pending = skips.pending
+    val liveRewind = replay == null && pending == null && delayMs < LIVE_THRESHOLD_MS
+    val restartable = broadcast?.takeIf { replay == null && it.canOpenArchive(archiveDays, clockSeconds()) }
+    fun rewindLive() = broadcast?.rewindLive(broadcasts.orEmpty(), archiveDays, System.currentTimeMillis(), delayMs, !playing)
     val replaySeek = available && replay != null && seekable
-    val canRewind = if (replay != null) replaySeek && positionMs > 0
-        else available && restartable != null && !rewindUnavailable
-    val canForward = if (replay != null) replaySeek && (durationMs <= 0 || positionMs < durationMs)
-        else canRewind && delayMs > 0
-    val canGoLive = replay != null || delayMs > 0
+    val canRewind = when {
+        pending != null -> pending.positionMs > 0
+        replay != null -> replaySeek && positionMs > 0
+        else -> available && rewindLive() != null
+    }
+    val canForward = pending != null || replaySeek || (available && restartable != null && delayMs > 0)
+    val canGoLive = replay != null || delayMs > 0 || pending != null
     val canRestart = available && (restartable != null || replaySeek)
+    fun goLive() {
+        skips.cancel()
+        // A pending rewind hasn't left the live feed yet.
+        if (replay != null || delayMs > 0) onLive()
+    }
+    fun skip(forward: Boolean) {
+        val engine = player ?: return
+        val queued = skips.pending
+        val nowMs = System.currentTimeMillis()
+        val target = when {
+            queued != null -> queued.step(forward)
+            replay != null -> ReplayRequest(replay, window.position(engine.currentPosition), !playing).step(forward)
+            !forward -> rewindLive() ?: return
+            restartable != null -> ReplayRequest(restartable, nowMs - restartable.start * 1000 - delayMs, !playing).step(true)
+            else -> return
+        }
+        if (forward && target.program.nearLive(nowMs, target.positionMs)) {
+            goLive()
+            return
+        }
+        if (replay != null && forward && nowMs >= replay.end * 1000) {
+            val end = window.duration(engine.duration, engine.bufferedPosition).takeIf { it > 0 }
+                ?: (replay.end - replay.start) * 1000
+            if (target.positionMs >= end) {
+                skips.cancel()
+                onNextProgram(target.positionMs - end)
+                return
+            }
+        }
+        if (target.positionMs == 0L) focus.getValue(LiveControl.PlayPause).requestFocus()
+        skips.submit(target, buffered = replay != null && bufferedSeek(target.positionMs)) {
+            if (replay == null) onReplay(it) else onSeek(it.positionMs)
+        }
+    }
     val text = Color.White
     val secondary = Color.White.copy(alpha = .82f)
     val accent = MaterialTheme.colorScheme.primary
@@ -182,12 +227,13 @@ internal fun NowPlayingBanner(
             }
         }
         current?.let {
-            val pending = state.seekTarget
-            if (panel == LiveBanner.Seek && pending != null) {
-                SeekBar(it, pending, it.seekLimit(durationMs, clockSeconds(), positionMs), accent)
+            val marker = state.seekTarget
+            if (panel == LiveBanner.Seek && marker != null) {
+                SeekBar(it, marker, it.seekLimit(durationMs, clockSeconds(), positionMs), accent)
             } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${time(it.start)} – ${time(it.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
-                val fraction = it.progressAt(if (replay == null) (now - it.start) * 1000L else positionMs)
+                val aimed = pending?.takeIf { skip -> skip.program == it }?.positionMs
+                val fraction = it.progressAt(aimed ?: if (replay == null) (now - it.start) * 1000L else positionMs)
                 Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = .28f))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
                 }
@@ -196,22 +242,25 @@ internal fun NowPlayingBanner(
         }
         PlayerDock(state, recent, onRecall) {
             Box(Modifier.weight(1f)) {
-                current?.let {
+                if (pending != null) {
+                    val target = if (replay == null) {
+                        val behind = System.currentTimeMillis() - pending.program.start * 1000 - pending.positionMs
+                        "−" + DateUtils.formatElapsedTime(behind.coerceAtLeast(0L) / 1000)
+                    } else DateUtils.formatElapsedTime(pending.positionMs / 1000)
+                    Text(target, color = text, style = MaterialTheme.typography.labelLarge)
+                } else current?.let {
                     val elapsed = DateUtils.formatElapsedTime((now - it.start).coerceAtLeast(0))
                     val length = DateUtils.formatElapsedTime(it.end - it.start)
                     Text("$elapsed / $length", color = secondary, style = MaterialTheme.typography.labelLarge)
                 }
             }
             val skipLabel = stringResource(R.string.live_tv_skip_duration)
-            BannerControl(Icons.Rounded.FastRewind, R.string.live_tv_rewind, canRewind, control(LiveControl.Rewind), skipLabel) {
-                if (restartable != null) {
-                    onReplay(ReplayRequest(restartable, behindLiveMs = delayMs + LIVE_SKIP_MS))
-                } else if (player != null && replaySeek) {
-                    val target = (window.position(player.currentPosition) - LIVE_SKIP_MS).coerceAtLeast(0L)
-                    if (target == 0L) focus.getValue(LiveControl.PlayPause).requestFocus()
-                    onSeek(target)
-                }
-            }
+            BannerControl(
+                Icons.Rounded.FastRewind,
+                if (liveRewind) R.string.live_tv_rewind_live else R.string.live_tv_rewind,
+                canRewind, control(LiveControl.Rewind),
+                if (liveRewind) stringResource(R.string.live_tv_rewind_live_duration) else skipLabel,
+            ) { skip(forward = false) }
             Spacer(Modifier.width(10.dp))
             BannerControl(
                 if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -219,27 +268,12 @@ internal fun NowPlayingBanner(
                 pauseAvailable,
                 control(LiveControl.PlayPause),
             ) {
+                skips.cancel()
                 if (player?.playWhenReady == true) player.pause() else player?.play()
             }
             Spacer(Modifier.width(10.dp))
             BannerControl(Icons.Rounded.FastForward, R.string.live_tv_forward, canForward, control(LiveControl.Forward), skipLabel) {
-                if (restartable != null) {
-                    if (delayMs <= LIVE_SKIP_MS) onLive()
-                    else onReplay(ReplayRequest(restartable, behindLiveMs = delayMs - LIVE_SKIP_MS))
-                } else if (player != null && replaySeek) {
-                    val position = window.position(player.currentPosition)
-                    val target = position + LIVE_SKIP_MS
-                    val duration = window.duration(player.duration)
-                    val now = clockSeconds()
-                    when {
-                        replay.end > now -> {
-                            val limit = replay.seekLimit(if (duration > 0) duration else Long.MAX_VALUE, now)
-                            if (limit > position) onSeek(minOf(target, limit))
-                        }
-                        duration > 0 && target >= duration -> onNextProgram(target - duration)
-                        else -> onSeek(target)
-                    }
-                }
+                skip(forward = true)
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 BannerControl(
@@ -247,13 +281,14 @@ internal fun NowPlayingBanner(
                     canRestart, control(LiveControl.Restart),
                     caption = stringResource(R.string.live_tv_restart),
                 ) {
+                    skips.cancel()
                     if (restartable != null) onReplay(ReplayRequest(restartable)) else onSeek(0L)
                 }
                 Spacer(Modifier.width(10.dp))
                 BannerControl(
                     Icons.Rounded.FiberManualRecord, R.string.live_tv_return_live, canGoLive,
                     control(LiveControl.Live),
-                    caption = stringResource(R.string.live_tv_return_live), onClick = onLive,
+                    caption = stringResource(R.string.live_tv_return_live), onClick = ::goLive,
                 )
             }
             val enabled = when (state.control) {

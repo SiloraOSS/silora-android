@@ -100,13 +100,13 @@ Show a subtle indication when free scroll is active. Browsing history leaves the
 | Press Back | Hide a visible banner, including the one shown automatically on tune. If the banner is already hidden, return directly to the guide. |
 | Press Channel + or Channel − | Switch channels in the tuned lineup. On remotes without channel keys, choose a channel in the guide. |
 
-The banner always shows 15-second rewind and forward around Play/Pause, with **Start from beginning** and **Live** on the right. A skip never changes channels. Dim unavailable controls and leave them out of the focus order. Check availability again for each new channel, including channels reached with the remote while the guide is closed.
+The banner shows rewind and forward around Play/Pause, with **Start from beginning** and **Live** on the right. A skip never changes channels. Dim unavailable controls and leave them out of the focus order. Check availability again for each new channel, including channels reached with the remote while the guide is closed.
 
-On a supported live broadcast, rewind opens the current program’s archive 15 seconds before its available end. **Start from beginning** opens the same program at the start. During replay the progress bar follows the playback position. **Live** returns to the channel’s current broadcast. Changing channels tunes live.
+On a supported live broadcast, the first rewind targets 75 seconds behind live. Subsequent skips move 15 seconds. See 7J for the live threshold and rapid taps. **Start from beginning** opens the program at the start. During replay the progress bar follows the playback position. **Live** returns to the channel’s current broadcast. Changing channels tunes live.
 
 **Continuous catch-up.** When a replay ends, play the next recorded program on the same channel and playlist. Update the title, times and progress for each program. Keep the banner hidden if it was hidden. This works in full screen and in the guide preview, even while browsing a different group. If a 15-second skip crosses the boundary, carry the remaining seconds into the next program and preserve pause.
 
-Use the tuned channel’s Xtream schedule and archive permissions. If playback of a growing recording ends early or a read fails, reopen the same archive at the saved position. Give the provider time to publish more video. Stop retrying if playback cannot progress. Cancel a pending retry when the viewer chooses Live, changes channels or leaves Live TV. If the next program is missing, expired or unavailable, stay in catch-up and offer **Live** or a return to the guide.
+Use the tuned channel’s Xtream schedule and archive permissions. If playback of a growing recording ends early or a read fails, reopen the same archive at the saved position, subject to the 7J live threshold. Give the provider time to publish more video. Stop retrying if playback cannot progress. Cancel a pending retry when the viewer chooses Live, changes channels or leaves Live TV. If the next program is missing, expired or unavailable, stay in catch-up and offer **Live** or a return to the guide.
 
 **December 12 SHIELD check.** Remote events sent through ADB distinguished an OK tap from a hold. Up and Down switched between ABC East and West, and the banner followed the tuned channel. With ABC East replay paused, forward moved the counter from 00:08 to 00:23 and rewind returned it to 00:08. **Live** resumed ABC East from replay. Pausing the live broadcast also enabled **Live**, which dropped the paused buffer and resumed the same channel at the live edge. On Anchorage KYUR, both skips and restart were dim and Left and Right kept focus on Pause.
 
@@ -122,7 +122,7 @@ The first preview test stopped at 30:00 of 30:00 with a playback error. The play
 
 ### 7. Guide and player experience
 
-**Roadmap.** The TV pilot includes 7A through 7I. Milestone 8 adds Live TV Search at the top of the navigation sidebar.
+**Roadmap.** The TV pilot includes 7A through 7J. Milestone 8 adds Live TV Search at the top of the navigation sidebar.
 
 #### 7A. Guide enhancements
 
@@ -305,7 +305,7 @@ On upgrade, the profile’s previous Favorites and All Channels order seeds the 
 Make repeated rewinds responsive and keep an in-progress replay playing a few minutes behind live. In the first bedroom SHIELD tests a single seek took about 40 seconds to recover. Measure where that time goes before changing the forward buffer.
 
 - **Short rewinds.** Keep up to two minutes of recently played catch-up video in memory. Respect the TV's memory budget and let the player release older video first. Reuse buffered video for the 15-second buttons and the seek bar. Fetch missing material from the archive. Keep the existing 50-second forward target and normal live playback settings.
-- **Growing recordings.** Shorten the waits between retries. Keep retries bounded when an archive stalls. Resume at the saved program time, honor pause, and keep the seek marker on the full program timeline. Never jump to live as a recovery action.
+- **Growing recordings.** Shorten the waits between retries. Keep retries bounded when an archive stalls. Resume at the saved program time, honor pause, and keep the seek marker on the full program timeline. See 7J for the exception near live.
 - **Refresh while playing.** Investigate requesting the next range of a growing recording while the current buffered video plays. Close the previous request first. Verify continuity before joining ranges and fall back to reopening at the saved position if the provider cannot continue safely.
 - **Temporary diagnostics.** Measure connection time, recording length, buffered time, seek latency, retries and time to resume. Keep this off by default. Exclude addresses, credentials, account details, channel names and program titles.
 - **Local live timeshifting.** Investigate a bounded rolling buffer for the last few minutes of the live feed, including channels without an archive. Keep one provider connection. Define the transition to provider catch-up for older material and clear local history on channel change or exit. Keep this separate from the first catch-up changes.
@@ -335,6 +335,30 @@ Make repeated rewinds responsive and keep an in-progress replay playing a few mi
 **Local rewind investigation.** A live MPEG-TS feed has no seekable timeline in the current player. Retaining decoded positions alone cannot make the first rewind local. Prototype a rolling store of the incoming stream with timestamps and keyframes. Start the rewind within retained video, use the provider archive for earlier material only when available and stop at the local limit otherwise. Test paused playback, a full store, memory pressure and deleting the buffer on exit before enabling this for viewers.
 
 **Verification.** Compare a completed recording with one playing 15 seconds to three minutes behind live on the bedroom SHIELD. Check repeated short rewinds, a seek outside the buffer, pause, a growing recording boundary, the next program, the Live button and exit. Count network requests during short rewinds. Check memory use on a smaller TV device and repeat on another provider when available.
+
+#### 7J. Seamless catch-up and local timeshift
+
+On December 14, two growing MS NOW recordings ran out about 56 and 93 seconds behind live. After the first short request reported an implausible duration, the player kept opening the whole show for recovery. Resuming took 37 seconds with 29 requests and 21 seconds with 12 requests.
+
+**7J.1. Recover near live.** When a growing recording actually runs out during playback within 60 seconds of live, switch to the same channel live. Farther back, reopen at the saved provider-local minute and seek the remaining seconds. Allow one whole-program fallback for a bad short request. Try the shorter route again on the next recovery or distant seek. Keep bounded retries, pause, and chronological continuation into adjacent shows. A network error alone should never force live playback.
+
+**7J.2. Rewind from live.** Show **75s** for the first rewind from live and **15s** for subsequent skips. Measure from broadcast time, accounting for pauses and the scheduled start. Four rapid taps should target two minutes behind live with one archive load. Show the target immediately and wait 350 ms after the last tap before a network skip. Keep buffered skips immediate. A forward skip or confirmed forward seek into the last 60 seconds returns to live. For growing archives keep the requested start at least one minute behind live and ask for the elapsed recording plus five minutes, capped at the program boundary. Preserve the full scheduled timeline in the banner.
+
+**7J.3. Refresh during buffered playback.** The first MS NOW test found a response with a valid byte range and a different overlap. If the range has grown but the overlap differs, close it before requesting a new snapshot from a nearby minute. Look for the exact previous 4 KiB before continuing in the same player. Limit the search to 64 MiB and check the 15-second time budget between reads. Never join by time alone. If the match fails, resume from the saved time after the remaining buffered video plays. Keep diagnostics opt-in and free of stream addresses, identifiers and media.
+
+**December 14 bedroom SHIELD, first pass.** On MS NOW the first press targeted 75 seconds behind live. The first frame arrived after 9.5 seconds. Four rapid presses targeted two minutes behind live with one archive load. A paused, buffered rewind took 166 ms without opening another request. Forward skips reached live and the Live button also worked. Before the 7J.3 change, a failed range check led to a 14-second reconnect about 85 seconds behind live. Four HTTP requests restored the saved position within 4 ms.
+
+**Growing timeline.** After two successful joins, Media3 reported error 1003 at 1:53.557. The first snapshot had reported 0:53.553 and 51 seconds of video were still buffered just before the error. Keep the seek map on a growing MPEG-TS response, leave its final duration open until end of input and use the initial estimate and buffered video for the banner. Use the same short forward scan for targets in the first minute as for later minutes.
+
+**December 14 bedroom SHIELD, retest.** On MS NOW a single rewind targeted 6:35 at 7:50 into *State of Play with Peter Alexander*. Playback started in 9.7 seconds and ran through five verified extensions over four minutes without an automatic reconnect. A paused rewind from 9:29 to 9:14 and a seek to 9:24 each took about 0.33 seconds with no new request. Forward skips returned to the broadcast. Four rapid rewinds then targeted 10:19 at 12:19 into the show. The single archive load used four HTTP requests and displayed a frame in 7.2 seconds. Recheck on a higher-bitrate channel and a slower connection because the overlap search costs extra bandwidth.
+
+**Program boundary.** A paused seek to 1:58:46 of the previous two-hour show took 11.8 seconds. On resuming, the completed recording reported error 1003 within 0.1 seconds of its scheduled end. The existing end-of-program check continued into *State of Play with Peter Alexander* at 0:00 in catch-up. The first frame appeared 3.5 seconds later. Live TV released the video surface on exit.
+
+**7J.4. Local live timeshift.** After testing the archive changes, choose a storage budget and retention period for a rolling copy on the TV. Investigate a 15-second first rewind when enough video is available locally, including on channels without provider catch-up. Stay on one provider stream, switch to the archive for older material only when supported and clear the local buffer on channel change or exit.
+
+**Design references.** [House Tuner recovery](https://github.com/kyle95wm/house-tuner/blob/f0f81b921dc73ff06acfc49461ceccb4901095d6/android/app/src/main/java/io/github/kyle95wm/housetuner/ui/AppViewModel.kt#L906-L926), [OwnTV archive jumps](https://github.com/ahXN00/OwnTV_Core/blob/core-1.0.72/core/src/main/java/tv/own/owntv/core/live/LiveTimeshift.kt#L159-L210) and [OwnTV archive lengths](https://github.com/ahXN00/OwnTV_Core/blob/core-1.0.72/core/src/main/java/tv/own/owntv/core/live/LiveArchiveUrls.kt#L60-L97). Keep the existing Silora Xtream and Media3 implementation.
+
+**Verification.** Use one stream on the bedroom SHIELD. Check one and four taps from live, paused and buffered skips, forward to live, a growing MS NOW recording, completed shows, Live and exit. Count archive loads separately from HTTP range requests and compare reconnect times with the December 14 baseline.
 
 ### 8. Live TV search
 

@@ -3,6 +3,38 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+// A pending network skip is the starting point for the next tap. Local
+// skips can go straight to Media3, including a reversal back into its buffer.
+internal class ReplaySkips(private val scope: CoroutineScope) {
+    var pending by mutableStateOf<ReplayRequest?>(null)
+        private set
+    private var job: Job? = null
+
+    fun submit(target: ReplayRequest, buffered: Boolean, apply: (ReplayRequest) -> Unit) {
+        cancel()
+        if (buffered) {
+            apply(target)
+            return
+        }
+        pending = target
+        job = scope.launch {
+            delay(SKIP_DELAY_MS)
+            pending = null
+            apply(target)
+        }
+    }
+
+    fun cancel() {
+        job?.cancel()
+        job = null
+        pending = null
+    }
+}
 
 internal enum class LiveBanner {
     Hidden, Info, Controls, Seek, Details, Recent, Tools, Picker;

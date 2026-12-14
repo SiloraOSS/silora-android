@@ -68,20 +68,14 @@ private val channelUri: Uri = Uri.parse("https://live.invalid/channel.ts")
 
 @UnstableApi
 private class ChannelTransport(
-    http: OkHttpClient,
-    url: HttpUrl,
+    private val http: OkHttpClient,
+    private val url: HttpUrl,
     private val trace: ChannelTrace?,
     private val growingUntil: Long?,
+    private val refreshUrl: ((Long) -> HttpUrl)? = null,
 ) : DataSource.Factory {
     private var active: Call? = null
     private var closed = false
-    private val upstream = OkHttpDataSource.Factory { request ->
-        synchronized(this) {
-            http.newCall(request.newBuilder().url(url).build()).also {
-                if (closed) it.cancel() else active = it
-            }
-        }
-    }
 
     @Synchronized fun cancel() {
         closed = true
@@ -90,12 +84,22 @@ private class ChannelTransport(
     }
 
     override fun createDataSource(): DataSource {
-        val data = upstream.createDataSource()
-        val source = if (growingUntil == null) data else GrowingReplaySource(data, growingUntil, trace)
+        var address = url
+        val data = OkHttpDataSource.Factory { request ->
+            synchronized(this) {
+                http.newCall(request.newBuilder().url(address).build()).also {
+                    if (closed) it.cancel() else active = it
+                }
+            }
+        }.createDataSource()
+        val source = if (growingUntil == null || refreshUrl == null) data else {
+            GrowingReplaySource(data, growingUntil, trace) { previous -> address = refreshUrl(previous) }
+        }
         return object : DataSource by source {
             override fun getUri() = channelUri
             override fun getResponseHeaders(): Map<String, List<String>> = emptyMap()
             override fun open(dataSpec: DataSpec) = protectAddress {
+                address = url
                 val start = SystemClock.elapsedRealtime()
                 var length = -1L
                 try {
@@ -158,6 +162,7 @@ internal fun LiveChannelPlayer(
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var window by remember(channel.key, replay) { mutableStateOf(ReplayWindow()) }
     var seekReplay by remember { mutableStateOf<(Long) -> Unit>({}) }
+    var bufferedSeek by remember { mutableStateOf<(Long) -> Boolean>({ false }) }
     var status by remember(channel.key, replay) { mutableStateOf<Int?>(R.string.live_tv_tuning) }
     val banner = bannerState.panel
     val detailScroll = rememberScrollState()
@@ -169,7 +174,6 @@ internal fun LiveChannelPlayer(
     var playing by remember(channel.key, replay) { mutableStateOf(replay?.paused != true) }
     var nextPositionMs by remember(channel.key, replay) { mutableStateOf<Long?>(null) }
     var estimatedFps by remember(channel.key, replay) { mutableFloatStateOf(-1f) }
-    var rewindUnavailable by remember(channel.key) { mutableStateOf(false) }
     var liveSession by remember { mutableIntStateOf(0) }
     var pausedAt by remember { mutableLongStateOf(0L) }
     var pauseDelay by remember { mutableLongStateOf(0L) }
@@ -184,7 +188,6 @@ internal fun LiveChannelPlayer(
         tracks = LiveTracks(Tracks.EMPTY)
         val trace = ChannelTrace.create(live = replay == null)
         var transport: ChannelTransport? = null
-        var wholeRecording = false
         val item = MediaItem.fromUri(channelUri)
         val loadControl = if (replay == null) null else replayLoadControl(context)
         val historyMs = (loadControl?.getBackBufferDurationUs(PlayerId.UNSET) ?: 0L) / 1000L
@@ -193,48 +196,59 @@ internal fun LiveChannelPlayer(
         }.build()
         engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-        var seekFromLive = replay?.behindLiveMs
         var recovery = ReplayRecovery()
         var retry: Job? = null
         var seekCheck: Job? = null
         var seekTargetMs: Long? = null
         var resumeAtMs: Long? = null
+        var bufferedSinceMs = 0L
 
         fun position() = window.position(engine.currentPosition)
-        fun duration() = window.duration(engine.duration)
-        fun openRecording(target: Long) {
+        fun duration() = window.duration(engine.duration, engine.bufferedPosition)
+        fun openRecording(target: Long, wholeRecording: Boolean = false) {
             transport?.cancel()
             openedAt = clockSeconds()
+            bufferedSinceMs = target
+            rendered = false
             window = if (replay == null || wholeRecording) ReplayWindow()
                 else ReplayWindow.forTarget(replay.program, target, openedAt)
             // Completed, whole recordings have no new bytes to wait for. Let
             // Media3 use its normal seek tolerance after a partial URL fails.
             resumeAtMs = target.takeIf {
-                it > 0 && replay != null && seekFromLive == null &&
+                it > 0 && replay != null &&
                     (window.startMs > 0L || replay.program.end > openedAt)
             }
             trace?.window = window
             val url = if (replay == null) provider.streamUrl(channel)
-                else provider.replayUrl(channel, window.recording(replay.program))
+                else provider.replayUrl(channel, window.recording(replay.program, openedAt))
             val client = if (replay == null) liveHttp else http
-            val connection = ChannelTransport(client, url, trace, replay?.program?.end?.takeIf { it > openedAt })
+            val growing = replay?.program?.takeIf { it.end > openedAt }
+            val connection = if (growing == null) ChannelTransport(client, url, trace, null)
+            else ChannelTransport(client, url, trace, growing.end) { previous ->
+                val now = clockSeconds()
+                // Allow for the recorder lagging the clock when the last response opened.
+                val from = (previous - growing.start - 30L) * 1000
+                val fresh = ReplayWindow.forTarget(growing, from, now)
+                provider.replayUrl(channel, fresh.recording(growing, now))
+            }
             transport = connection
-            val factory = if (window.startMs > 0L) ProgressiveMediaSource.Factory(connection, replayExtractors())
-                else ProgressiveMediaSource.Factory(connection)
-            engine.setMediaSource(factory.createMediaSource(item), if (seekFromLive != null) 0L else window.local(target))
+            // Targets in the show's first minute also start at byte zero.
+            // Avoid the same costly TS timestamp search there as in later minutes.
+            val factory = if (replay == null) ProgressiveMediaSource.Factory(connection)
+                else ProgressiveMediaSource.Factory(connection, replayExtractors(window.takeIf { growing != null }))
+            engine.setMediaSource(factory.createMediaSource(item), window.local(target))
             trace?.sample("window startMs=${window.startMs}", engine)
             engine.prepare()
         }
 
         // Some panels reject a partial archive or ignore its requested start.
-        // Fall back once and keep this playback on the original program URL.
+        // Fall back once for this open. A later seek or retry gets its own minute.
         fun fallback(target: Long): Boolean {
             if (window.startMs == 0L) return false
-            wholeRecording = true
             seekCheck?.cancel()
             seekTargetMs = null
             trace?.begin("fallback", target)
-            openRecording(target)
+            openRecording(target, wholeRecording = true)
             return true
         }
 
@@ -309,7 +323,7 @@ internal fun LiveChannelPlayer(
                         trace?.sample("ready", engine)
                         val resume = resumeAtMs
                         if (replay != null && window.startMs > 0L &&
-                            (!engine.isCurrentMediaItemSeekable || engine.duration <= 0 ||
+                            (!engine.isCurrentMediaItemSeekable || duration() <= 0 ||
                                 duration() > (minOf(replay.program.end, clockSeconds()) - replay.program.start) * 1000 + 60_000)) {
                             if (fallback(resume ?: position())) return
                         }
@@ -326,23 +340,6 @@ internal fun LiveChannelPlayer(
                             resumeAtMs = null
                             seekTargetMs = resume
                         }
-                        val offset = seekFromLive
-                        if (offset != null && replay != null) {
-                            // The live TS is not seekable. Wait for the archive's real
-                            // timeline before starting playback, using its available edge.
-                            if (!engine.isCurrentMediaItemSeekable || engine.duration <= 0) {
-                                rewindUnavailable = true
-                                status = R.string.live_tv_unavailable
-                                return
-                            }
-                            val recorded = replay.program.recordedMs(duration(), openedAt)
-                            val target = (recorded - offset).coerceAtLeast(0L)
-                            if (target < window.startMs && fallback(target)) return
-                            seekFromLive = null
-                            engine.seekTo(window.local(target))
-                            engine.play()
-                            if (engine.playbackState != Player.STATE_READY) return
-                        }
                         status = null
                         checkSeekAfterBuffering()
                     }
@@ -353,12 +350,17 @@ internal fun LiveChannelPlayer(
                     }
                     Player.STATE_ENDED -> {
                         trace?.sample("end", engine)
+                        val played = rendered
                         rendered = false
                         val resume = resumeAtMs
                         when {
                             replay == null -> status = R.string.live_tv_unavailable
                             nextPositionMs != null -> Unit
                             resume != null -> if (!fallback(resume)) reopenRecording(resume)
+                            played && replay.ranIntoLive(System.currentTimeMillis(), position(), engine.playWhenReady) -> {
+                                trace?.sample("caught-up", engine)
+                                onLive()
+                            }
                             replay.endedEarly(openedAt, clockSeconds(), position()) -> {
                                 if (engine.isCurrentMediaItemSeekable && engine.currentPosition > 0) {
                                     reopenRecording(position())
@@ -385,10 +387,9 @@ internal fun LiveChannelPlayer(
                 when {
                     replay == null -> status = R.string.live_tv_unavailable
                     nextPositionMs != null -> Unit
-                    (resumeAtMs != null || seekFromLive != null || !rendered) && fallback(target) -> Unit
+                    (resumeAtMs != null || !rendered) && fallback(target) -> Unit
                     rendered && replay.reachedEnd(clockSeconds(), target) -> nextPositionMs = 0L
-                    resumeAtMs != null || (replay.program.end > openedAt && target > 0L &&
-                        (rendered || replay.behindLiveMs != null)) ->
+                    resumeAtMs != null || (replay.program.end > openedAt && target > 0L && rendered) ->
                         reopenRecording(target)
                     else -> status = R.string.live_tv_unavailable
                 }
@@ -402,26 +403,32 @@ internal fun LiveChannelPlayer(
         }
         engine.addListener(listener)
         engine.setAudioAttributes(AudioAttributes.DEFAULT, true)
-        val initialTarget = if (replay?.behindLiveMs != null)
-            ((openedAt - replay.program.start) * 1000 - replay.behindLiveMs).coerceAtLeast(0L)
-        else replay?.positionMs ?: 0L
+        val initialTarget = replay?.positionMs ?: 0L
+        trace?.begin("initial", initialTarget)
         openRecording(initialTarget)
+        bufferedSeek = { target ->
+            // Media3 discards samples before a requested start during preparation.
+            // The history budget alone cannot prove those samples were retained.
+            bufferedSinceMs = maxOf(bufferedSinceMs, position() - historyMs)
+            target >= bufferedSinceMs && engine.playbackState == Player.STATE_READY && duration() > target &&
+                window.contains(target, position(), window.position(engine.bufferedPosition), historyMs)
+        }
         seekReplay = seek@{ target ->
             if (replay == null || target == position()) return@seek
-            val buffered = window.position(engine.bufferedPosition)
-            if (duration() > target && (wholeRecording || window.contains(target, position(), buffered, historyMs))) {
+            if (target > position() && replay.program.nearLive(System.currentTimeMillis(), target)) {
+                onLive()
+            } else if (bufferedSeek(target)) {
                 engine.seekTo(window.local(target))
             } else {
                 retry?.cancel()
                 seekCheck?.cancel()
                 recovery = ReplayRecovery()
                 seekTargetMs = null
-                seekFromLive = null
                 trace?.begin("network-seek", target)
                 openRecording(target)
             }
         }
-        if (seekFromLive == null && replay?.paused != true) engine.play()
+        if (replay?.paused != true) engine.play()
         player = engine
         val sampling = if (trace == null) null else scope.launch {
             while (true) {
@@ -435,6 +442,7 @@ internal fun LiveChannelPlayer(
             seekCheck?.cancel()
             engine.removeListener(listener)
             seekReplay = {}
+            bufferedSeek = { false }
             transport?.cancel()
             engine.release()
             player = null
@@ -458,6 +466,17 @@ internal fun LiveChannelPlayer(
             }
             nextPositionMs = null
         } else {
+            // The next show may have only just started. Don't ask the provider
+            // for its first minute while it is still being written.
+            val untilReady = next.start * 1000 + LIVE_THRESHOLD_MS - System.currentTimeMillis()
+            if (untilReady > 0) {
+                if (engine.playWhenReady) {
+                    onLive()
+                    return@LaunchedEffect
+                }
+                delay(untilReady)
+                if (player !== engine || nextPositionMs != offset) return@LaunchedEffect
+            }
             onReplay(next.continueAt(offset, clockSeconds(), paused = !engine.playWhenReady))
         }
     }
@@ -491,7 +510,8 @@ internal fun LiveChannelPlayer(
     fun seekLimit(): Long {
         val engine = player ?: return 0L
         if (!engine.isCurrentMediaItemSeekable || !engine.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) return 0L
-        return replay?.program?.seekLimit(window.duration(engine.duration), clockSeconds(), window.position(engine.currentPosition)) ?: 0L
+        val recorded = window.duration(engine.duration, engine.bufferedPosition)
+        return replay?.program?.seekLimit(recorded, clockSeconds(), window.position(engine.currentPosition)) ?: 0L
     }
     val remote = if (fullscreen) Modifier.onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
@@ -616,8 +636,8 @@ internal fun LiveChannelPlayer(
             ) {
                 NowPlayingBanner(
                     channel, logo, schedules, player, estimatedFps, !unavailable, playing, bannerState, detailScroll, recent, onRecall,
-                    archiveDays, replay?.program, rewindUnavailable, pausedAt, pauseDelay, onReplay,
-                    window = window, onSeek = seekReplay,
+                    archiveDays, replay?.program, pausedAt, pauseDelay, onReplay,
+                    window = window, onSeek = seekReplay, bufferedSeek = bufferedSeek,
                     onNextProgram = { nextPositionMs = it },
                 ) {
                     if (replay != null) onLive() else {

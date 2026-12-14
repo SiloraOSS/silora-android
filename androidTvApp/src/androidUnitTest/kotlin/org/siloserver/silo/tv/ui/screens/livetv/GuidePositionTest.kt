@@ -1,5 +1,7 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -7,6 +9,57 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class GuidePositionTest {
+    @Test fun rapidRewindAnchorsToBroadcastTimeAndOpensOnlyTheFinalRequest() = runTest {
+        val show = GuideProgram(100, 3700, "News", "", "2026-12-14:06-00")
+        val now = 1_000_000L
+        val skips = ReplaySkips(this)
+        val opens = mutableListOf<ReplayRequest>()
+        val first = checkNotNull(show.rewindLive(listOf(show), 3, now, 0, paused = false))
+        assertEquals(825_000L, first.positionMs)
+        skips.submit(first, false) { opens += it }
+        repeat(3) {
+            delay(180)
+            skips.submit(checkNotNull(skips.pending).step(false), false) { opens += it }
+        }
+        delay(349)
+        assertTrue(opens.isEmpty())
+        delay(2)
+        assertEquals(listOf(first.copy(positionMs = 780_000)), opens)
+        assertNull(skips.pending)
+        skips.submit(first, false) { opens += it }
+        skips.submit(first.step(false), true) { opens += it }
+        assertEquals(810_000L, opens.last().positionMs)
+        skips.submit(first, false) { opens += it }
+        skips.cancel()
+        delay(400)
+        assertEquals(2, opens.size)
+    }
+
+    @Test fun liveRewindRespectsPauseAndOnlyUsesEligibleAdjacentArchives() {
+        val show = GuideProgram(100, 3700, "News", "", "2026-12-14:06-00")
+        val previous = GuideProgram(0, 100, "Weather", "", "2026-12-14:05-58", true)
+        val shows = listOf(previous, show)
+        assertNull(show.rewindLive(shows, 0, 150_000, 0, paused = false))
+        assertNull(show.rewindLive(listOf(show), 3, 150_000, 0, paused = false))
+        assertNull(show.rewindLive(listOf(previous.copy(hasArchive = false), show), 3, 150_000, 0, false))
+        assertEquals(ReplayRequest(previous, 75_000), show.rewindLive(shows, 3, 150_000, 0, false))
+        assertEquals(ReplayRequest(show, 365_000, paused = true), show.rewindLive(shows, 3, 600_000, 120_000, true))
+        assertFalse(show.canOpenArchive(3, 159))
+        assertTrue(show.canOpenArchive(3, 160))
+    }
+
+    @Test fun onlyPlayingGrowingReplayCanRunIntoLiveAtSixtySeconds() {
+        val show = GuideProgram(100, 3700, "News", "")
+        val replay = ReplayRequest(show, 825_000)
+        assertFalse(show.nearLive(1_000_000, replay.positionMs))
+        assertTrue(show.nearLive(1_000_000, replay.step(true).positionMs))
+        assertTrue(replay.ranIntoLive(1_000_000, 840_000, playing = true))
+        assertFalse(replay.ranIntoLive(1_000_001, 840_000, playing = true))
+        assertFalse(replay.ranIntoLive(1_000_000, 845_000, playing = false))
+        assertFalse(replay.ranIntoLive(3_700_000, 3_600_000, playing = true))
+        assertFalse(replay.ranIntoLive(130_000, 0, playing = true))
+    }
+
     @Test fun assignedListingsOnlyUseArchiveFlagsAndLocalTimesFromTheTunedChannel() {
         val source = GuideProgram(100, 200, "Game", "", "donor", true)
         val next = source.copy(start = 200, end = 300, title = "Highlights")

@@ -41,6 +41,17 @@ class GrowingReplaySourceTest {
         assertContentEquals(first, play(first, extended, expectedOpens = 1, programEnd = 0))
     }
 
+    @Test fun shiftedTailContinuesOnlyOnAnExactMatchAndPreservesBytesAfterTheJoin() {
+        val shifted = ByteArray(4_777) + extended
+        // The synthetic first recording repeats every 256 bytes. Give its
+        // tail a unique marker across multiple loader reads.
+        val original = first.clone().apply { this[lastIndex - 7]++ }
+        val fresh = shifted.clone().apply { this[4_777 + first.lastIndex - 7]++ }
+        assertContentEquals(original + extended.copyOfRange(first.size, extended.size),
+            play(original, fresh, expectedOpens = 6, refresh = true))
+        assertContentEquals(original, play(original, shifted, expectedOpens = 3, refresh = true))
+    }
+
     private fun play(
         original: ByteArray,
         next: ByteArray,
@@ -48,6 +59,7 @@ class GrowingReplaySourceTest {
         expectedOpens: Int = 2,
         staleOnce: Boolean = false,
         programEnd: Long = Long.MAX_VALUE,
+        refresh: Boolean = false,
     ): ByteArray {
         var opens = 0
         var active = false
@@ -68,16 +80,18 @@ class GrowingReplaySourceTest {
             ))
 
             override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-                ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
+                ShadowSystemClock.advanceBy(if (refresh) Duration.ofMillis(50) else Duration.ofSeconds(2))
                 return bytes.read(buffer, offset, minOf(length, 1_987))
             }
 
             override fun close() {
                 active = false
                 bytes.close()
+                // Keep the real loader's pacing sleep out of the test.
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
             }
         }
-        val stream = GrowingReplaySource(http, programEnd, null)
+        val stream = GrowingReplaySource(http, programEnd, null, if (refresh) ({ check(!active) }) else null)
         stream.open(DataSpec(Uri.parse("https://test.invalid/archive.ts")))
         val video = ByteArrayOutputStream()
         val buffer = ByteArray(4_096)
