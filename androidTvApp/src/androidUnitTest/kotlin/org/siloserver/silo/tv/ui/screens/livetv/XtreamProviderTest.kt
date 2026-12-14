@@ -1,0 +1,157 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+
+class XtreamProviderTest {
+    private val requests = mutableListOf<HttpUrl>()
+    private fun provider(vararg bodies: String): XtreamProvider {
+        val responses = bodies.iterator()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            requests += request.url
+            Response.Builder().protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .request(request).body(responses.next().toResponseBody()).build()
+        }.build()
+        return XtreamProvider("https://test.invalid:8443/panel/player_api.php", "u+ser", "p/a ss&?", http)
+    }
+
+    @Test fun browsesOneGroupAndEncodesCredentials() = runBlocking {
+        val provider = provider(
+            """{"user_info":{"auth":1,"status":"Active","allowed_output_formats":["ts","m3u8"]}}""",
+            """[{"category_id":"9","category_name":"Sports"}]""",
+            """[{"stream_id":101,"name":"One"},{"stream_id":"102","name":"Two"},{"stream_id":101,"name":"Duplicate"}]""",
+        )
+        val group = provider.groups().single()
+        assertEquals(LiveGroup("9", "Sports"), group)
+        val channels = provider.channels(group)
+        assertEquals(listOf(LiveChannel(101, "One"), LiveChannel(102, "Two")), channels)
+        assertEquals(listOf(null, "get_live_categories", "get_live_streams"), requests.map { it.queryParameter("action") })
+        assertEquals("9", requests.last().queryParameter("category_id"))
+        requests.forEach {
+            assertEquals("/panel/player_api.php", it.encodedPath)
+            assertEquals("p/a ss&?", it.queryParameter("password"))
+            assertEquals("u+ser", it.queryParameter("username"))
+        }
+        val url = provider.streamUrl(channels.last())
+        assertEquals(8443, url.port)
+        assertEquals(listOf("panel", "live", "u+ser", "p/a ss&?", "102.ts"), url.pathSegments)
+    }
+
+    @Test fun readsFullScheduleBySavedStreamIdAndUsesAbsoluteTimes() = runBlocking {
+        val provider = provider("""{"epg_listings":[
+            {"start_timestamp":200,"stop_timestamp":250,"title":"News at ten"},
+            {"start_timestamp":"100","stop_timestamp":"215","title":"TW92aWU=","description":"RGV0YWlscw=="},
+            {"start_timestamp":200,"stop_timestamp":250,"title":"duplicate"},
+            {"start_timestamp":250,"stop_timestamp":200,"title":"invalid"}
+        ]}""")
+        assertEquals(listOf(GuideProgram(100, 200, "Movie", "Details"), GuideProgram(200, 250, "News at ten", "")),
+            provider.schedule(LiveChannel(42, "Saved favorite")))
+        assertEquals("get_simple_data_table", requests.single().queryParameter("action"))
+        assertEquals("42", requests.single().queryParameter("stream_id"))
+    }
+
+    @Test fun readsChannelIconsFromTheLineupWithoutDependingOnGuideIds() = runBlocking {
+        val rows = provider("""[
+            {"stream_id":1,"name":"Local","stream_icon":"logos/local.png"},
+            {"stream_id":2,"name":"Signed","stream_icon":"https://images.example/two.png?token=temporary"},
+            {"stream_id":3,"name":"Missing"},
+            {"stream_id":4,"name":"Invalid","stream_icon":"file:///bad.png"}
+        ]""").channels(LiveGroup("7", "Local"))
+        assertEquals(listOf(
+            ChannelLogo("https://test.invalid:8443/panel/logos/local.png"),
+            ChannelLogo("https://images.example/two.png?token=temporary", reusable = false),
+            null, null,
+        ), rows.map { it.logo })
+    }
+
+    @Test fun expiredAccountNeverRequestsLineup() = runBlocking {
+        val provider = provider("""{"user_info":{"auth":1,"status":"Expired"}}""")
+        assertEquals(ProviderProblem.LOGIN, assertFailsWith<ProviderFailure> { provider.groups() }.problem)
+        assertEquals(1, requests.size)
+    }
+
+    @Test fun hlsOnlyAccountGetsAnExplicitFormatError() = runBlocking {
+        val provider = provider("""{"user_info":{"auth":"1","allowed_output_formats":["m3u8"]}}""")
+        assertEquals(ProviderProblem.FORMAT, assertFailsWith<ProviderFailure> { provider.groups() }.problem)
+    }
+
+    @Test fun malformedReplyDoesNotEscapeThroughException() = runBlocking {
+        val error = assertFailsWith<ProviderFailure> { provider("p/a ss&? invalid").groups() }
+        assertEquals(ProviderProblem.PROVIDER, error.problem)
+        assertFalse(error.stackTraceToString().contains("p/a ss&?"))
+        assertEquals(null, error.cause)
+    }
+
+    @Test fun archiveUsesPanelTimeAndRespectsChannelAndProgramLimits() = runBlocking {
+        val provider = provider(
+            """[
+                {"stream_id":"42","name":"East","tv_archive":1,"tv_archive_duration":"3"},
+                {"stream_id":"43","name":"West","tv_archive":"0","tv_archive_duration":3}
+            ]""",
+            """{"epg_listings":[
+                {"start_timestamp":1797138000,"stop_timestamp":1797141600,"start":"2026-12-13 05:00:00","has_archive":"1"},
+                {"start_timestamp":1797141600,"stop_timestamp":1797145200,"start":"2026-12-13 06:00:00","has_archive":0}
+            ]}""",
+        )
+        val (east, west) = provider.channels(LiveGroup("1", "Local"))
+        assertEquals(3, east.archiveDays)
+        assertEquals(0, west.archiveDays)
+        val (past, current) = provider.schedule(east)
+        val now = current.start + 600
+        assertEquals(true, past.canReplay(east.archiveDays, now))
+        assertFalse(past.canReplay(west.archiveDays, now))
+        assertFalse(past.canReplay(3, past.start + 3 * 86400 + 1))
+        assertFalse(current.canReplay(3, current.start - 1))
+        assertEquals(true, current.canReplay(3, now))
+        assertFalse(current.canReplay(3, current.end))
+        assertFalse(past.copy(archiveStart = null).canReplay(3, now))
+        val url = provider.replayUrl(east, past)
+        assertEquals(listOf("panel", "timeshift", "u+ser", "p/a ss&?", "60", "2026-12-13:05-00", "42.ts"), url.pathSegments)
+    }
+
+    @Test fun distantSeekUsesPanelTimeAcrossMidnightAndEndsAtTheOriginalStop() {
+        val provider = provider()
+        val channel = LiveChannel(42, "News")
+        val program = GuideProgram(100, 3700, "News", "", "2026-12-31:23-30")
+        val target = 3_523_000L // 58:43
+        val window = ReplayWindow.forTarget(program, target, program.end)
+        val clip = window.recording(program)
+        assertEquals(listOf("2", "2027-01-01:00-28", "42.ts"), provider.replayUrl(channel, clip).pathSegments.takeLast(3))
+        assertEquals(43_000L, window.local(target))
+        assertEquals(target, window.position(43_000L))
+        assertEquals(3_600_000L, window.duration(120_000L))
+        assertEquals(-1L, window.duration(-1L))
+        assertEquals(program.end, clip.end)
+        assertEquals(program, ReplayWindow.forTarget(program, 0, program.end).recording(program))
+    }
+
+    @Test fun replayPreservesThePanelMinuteForPastAndInProgressPrograms() = runBlocking {
+        val provider = provider("""{"epg_listings":[
+            {"start_timestamp":1797134400,"stop_timestamp":1797136200,"start":"2026-12-12 20:00:00","has_archive":1},
+            {"start_timestamp":1797136200,"stop_timestamp":1797141600,"start":"2026-12-12 20:30:00","has_archive":1},
+            {"start_timestamp":1797141600,"stop_timestamp":1797143700,"start":"2026-12-12 22:00:00","has_archive":1},
+            {"start_timestamp":1797143700,"stop_timestamp":1797145500,"start":"2026-12-12 22:35","has_archive":0}
+        ]}""")
+        val channel = LiveChannel(42, "NBC East", archiveDays = 3)
+        val programs = provider.schedule(channel)
+        val now = programs.last().start + 60
+        val requests = programs.filter { it.canReplay(channel.archiveDays, now) }.map {
+            provider.replayUrl(channel, it).pathSegments.takeLast(3)
+        }
+        assertEquals(listOf(
+            listOf("30", "2026-12-12:20-00", "42.ts"),
+            listOf("90", "2026-12-12:20-30", "42.ts"),
+            listOf("35", "2026-12-12:22-00", "42.ts"),
+            listOf("30", "2026-12-12:22-35", "42.ts"),
+        ), requests)
+    }
+}

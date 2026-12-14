@@ -49,7 +49,7 @@ internal fun TvRemoteShortcutsSettingsPane(
                 SettingsFooterText(
                     "Hold a button to use its shortcut while the playback controls are hidden. " +
                         "Short presses keep their usual action. Menus and dialogs keep their normal navigation. " +
-                        "These shortcuts are saved for this profile on this TV.",
+                        "These shortcuts are saved for this profile on this TV. Live TV uses its own controls.",
                 )
             }
         }

@@ -1,0 +1,664 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import android.app.Application
+import android.content.Context
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.test.core.app.ApplicationProvider
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
+import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
+import org.siloserver.silo.tv.ui.shell.TvAccountState
+import kotlin.test.assertTrue
+import kotlin.test.assertEquals
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35], qualifiers = "w960dp-h540dp-land-television-mdpi")
+class LiveTvCacheReturnTest {
+    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun assigningSportsListingsToAFavoriteChangesOnlyItsGuideAndCanBeReset() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("epg-test", 0), context.filesDir,
+            "server", "epg", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val provider = LivePlaylist(ProviderLogin("https://sports.invalid", "viewer", "example"))
+        val target = LiveChannel(21, "US ESPN (4K/UHD)", playlist = provider.key)
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(provider))
+            store.dismissGuideHelp()
+            store.toggle(target)
+        }
+        val now = clockSeconds()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            val title = if (url.queryParameter("stream_id") == "30") "SportsCenter" else "Wrong listing"
+            val body = when (url.queryParameter("action")) {
+                "get_live_categories" -> """[{"category_id":"1","category_name":"US Sports"}]"""
+                "get_live_streams" -> """[
+                    {"stream_id":21,"name":"US ESPN (4K/UHD)","epg_channel_id":"wrong"},
+                    {"stream_id":30,"name":"US ESPN","category_id":1,"epg_channel_id":"ESPN.us"}]"""
+                "get_simple_data_table" -> """{"epg_listings":[{
+                    "start_timestamp":${now - 600},"stop_timestamp":${now + 600},"title":"$title"}]}"""
+                else -> if (url.encodedPath == "/xmltv.php") "<tv/>" else """{"user_info":{"auth":1}}"""
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
+                XtreamProvider(it.address, it.username, it.password, http)
+            }
+        }
+        fun choose(label: String) {
+            awaitText(label)
+            ui.onNodeWithText(label).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        awaitText("Wrong listing")
+        hold(Key.DirectionCenter)
+        choose("Assign EPG")
+        awaitText("US Sports  ·  ESPN.us")
+        choose("US ESPN")
+        awaitText("SportsCenter")
+        ui.onNode(hasContentDescription("${target.name}, SportsCenter", substring = true)).assertIsFocused()
+        assertEquals(EpgAssignment(30, "ESPN.us", "US ESPN"), runBlocking { store.epgAssignments(provider.key)[target.id] })
+        hold(Key.DirectionCenter)
+        choose("Assign EPG")
+        awaitText("Use default")
+        ui.onNodeWithText("ESPN").assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        ui.onNode(hasContentDescription("Clear search")).assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        ui.onNodeWithText("Use default").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        awaitText("Wrong listing")
+        ui.onNode(hasContentDescription("${target.name}, Wrong listing", substring = true)).assertIsFocused()
+        assertTrue(runBlocking { store.epgAssignments(provider.key).isEmpty() })
+    }
+
+    @Test fun playlistManagerSwitchesTheGuideAndCanRecoverWhenAllAreDisabled() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("playlist-test", 0)
+        val store = LiveTvStore(prefs, context.filesDir, "server", "account", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val first = LivePlaylist(ProviderLogin("https://first.invalid", "viewer", "example"), "First")
+        val second = LivePlaylist(ProviderLogin("https://second.invalid", "viewer", "example"), "Second")
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(first, second))
+            store.cacheGroups(first.login, listOf(LiveGroup("1", "First group")))
+            store.cacheGroups(second.login, listOf(LiveGroup("1", "Second group")))
+        }
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
+        }
+        fun click(label: String) {
+            awaitText(label)
+            ui.onNodeWithText(label).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        fun closeManager() {
+            ui.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+            ui.waitForIdle()
+        }
+        awaitText("All Channels")
+        press(Key.DirectionLeft)
+        awaitText("First group")
+        click("Playlists")
+        click("Second")
+        click("Edit playlist")
+        click("Save")
+        awaitText("Add playlist")
+        click("Second")
+        click("Move up")
+        awaitText("Add playlist")
+        ui.onNodeWithText("Second").assertIsFocused()
+        closeManager()
+        awaitText("All Channels")
+        press(Key.DirectionLeft)
+        awaitText("Second group")
+        click("Playlists")
+        click("First")
+        click("Disable playlist")
+        click("Second")
+        click("Disable playlist")
+        awaitText("Add playlist")
+        closeManager()
+        awaitText("Enable a playlist to open the guide.")
+        click("Playlists")
+        click("First")
+        click("Enable playlist")
+        awaitText("Add playlist")
+        closeManager()
+        awaitText("All Channels")
+        press(Key.DirectionLeft)
+        awaitText("First group")
+        assertEquals(listOf(second.copy(enabled = false), first), runBlocking { store.playlists() })
+    }
+
+    @Test fun sameStreamNumberUsesTheSelectedPlaylistWhileBrowsingKeepsThePreview() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("two-playlists", 0), context.filesDir,
+            "server", "two", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val a = LivePlaylist(ProviderLogin("https://east.invalid", "viewer", "example"), "East")
+        val b = LivePlaylist(ProviderLogin("https://west.invalid", "viewer", "example"), "West")
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(a, b))
+            store.dismissGuideHelp()
+            for (item in listOf(a, b)) store.toggle(LiveChannel(7, "News", playlist = item.key))
+        }
+        val now = clockSeconds()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            val east = url.host == "east.invalid"
+            val region = if (east) "Eastern" else "Western"
+            val body = when {
+                url.encodedPath == "/xmltv.php" -> "<tv/>"
+                url.queryParameter("action") == "get_live_categories" ->
+                    """[{"category_id":"1","category_name":"$region stations"}]"""
+                url.queryParameter("action") == "get_live_streams" ->
+                    """[{"stream_id":7,"name":"News","tv_archive":1,"tv_archive_duration":${if (east) 3 else 0}}]"""
+                url.queryParameter("action") == "get_simple_data_table" ->
+                    """{"epg_listings":[
+                        {"start_timestamp":${now - 5400},"stop_timestamp":${now - 1800},"title":"$region earlier",
+                         "start":"2026-12-12 08:30:00","has_archive":1},
+                        {"start_timestamp":${now - 1800},"stop_timestamp":${now + 1800},"title":"$region news"},
+                        {"start_timestamp":${now + 10800},"stop_timestamp":${now + 14400},"title":"$region later"}
+                    ]}"""
+                else -> """{"user_info":{"auth":1}}"""
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
+        }
+        fun click(label: String) {
+            awaitText(label)
+            ui.onAllNodes(hasText(label))[0].performSemanticsAction(SemanticsActions.OnClick)
+        }
+        awaitText("Eastern news")
+        press(Key.DirectionLeft)
+        awaitText("Eastern stations")
+        click("East")
+        ui.onNodeWithText("Eastern stations").assertDoesNotExist()
+        click("West")
+        awaitText("Western stations")
+        ui.onNode(hasContentDescription("Favorites · All playlists")).performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Favorites · All playlists")
+        awaitText("Eastern news")
+        awaitText("Western news")
+        val clock = hasContentDescription("Channel supports catch-up")
+        ui.waitUntil(5_000) { ui.onAllNodes(clock).fetchSemanticsNodes().size == 1 }
+        press(Key.DirectionDown)
+        awaitText("Favorites · All playlists")
+        ui.onNode(hasContentDescription("News, Western news", substring = true)).assertIsFocused()
+        ui.onNode(hasText("News · East", substring = true)).assertIsDisplayed()
+        // A tap stays on the browsed row. Expanding the preview and returning follows the tune.
+        press(Key.DirectionRight)
+        ui.onNode(hasContentDescription("News, Western later", substring = true)).assertIsFocused()
+        press(Key.Back)
+        ui.onNode(hasContentDescription("News, Western news", substring = true)).assertIsFocused()
+        press(Key.DirectionRight)
+        hold(Key.Back)
+        awaitText(context.getString(R.string.live_tv_unavailable))
+        press(Key.Back)
+        press(Key.Back)
+        awaitText("Eastern news")
+        ui.onNode(hasContentDescription("News, Eastern news", substring = true)).assertIsFocused()
+        // Reopening after a past selection restores that time until the next tap of Back.
+        hold(Key.DirectionLeft)
+        val earlier = ui.onNode(hasContentDescription("News, Eastern earlier", substring = true))
+        earlier.assertIsFocused()
+        press(Key.DirectionCenter)
+        awaitText(context.getString(R.string.live_tv_no_replay))
+        press(Key.Back)
+        press(Key.Back)
+        awaitText("Favorites · All playlists")
+        earlier.assertIsFocused()
+        press(Key.Back)
+        ui.onNode(hasContentDescription("News, Eastern news", substring = true)).assertIsFocused()
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        awaitText("Favorites · All playlists")
+        ui.onNode(hasText("News · East", substring = true)).assertDoesNotExist()
+        press(Key.DirectionLeft)
+        click("Western stations")
+        awaitText("Western stations · West")
+        ui.onNode(clock).assertDoesNotExist()
+        ui.onNode(hasText("News · West", substring = true)).assertIsDisplayed()
+        press(Key.DirectionLeft)
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        press(Key.DirectionCenter)
+        awaitText("Favorites · West")
+        ui.onNodeWithText("Eastern news").assertDoesNotExist()
+        ui.onNodeWithText("News").assertIsDisplayed()
+    }
+
+    @Test fun unavailablePlaylistDoesNotBlockOtherChannelsAndDisabledPlaylistIsSkipped() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("outage", 0), context.filesDir,
+            "server", "outage", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val offline = LivePlaylist(ProviderLogin("https://offline.invalid", "viewer", "example"), "Offline")
+        val ready = LivePlaylist(ProviderLogin("https://ready.invalid", "viewer", "example"), "Healthy")
+        val disabled = LivePlaylist(ProviderLogin("https://off.invalid", "viewer", "example"), "Hidden", false)
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(offline, ready, disabled))
+            store.dismissGuideHelp()
+        }
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            if (url.host == "offline.invalid") throw IOException("Offline")
+            val body = when {
+                url.encodedPath == "/xmltv.php" -> "<tv/>"
+                url.queryParameter("action") == "get_live_streams" -> """[{"stream_id":2,"name":"Weather"}]"""
+                url.queryParameter("action") == null -> """{"user_info":{"auth":1}}"""
+                else -> "[]"
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
+                check(it != disabled.login)
+                XtreamProvider(it.address, it.username, it.password, http)
+            }
+        }
+        awaitText("Weather")
+        awaitText(context.getString(R.string.live_tv_partial_lineup))
+        ui.onNode(hasContentDescription("Weather,", substring = true)).assertIsFocused()
+        press(Key.DirectionLeft)
+        awaitText("Offline")
+        ui.onNodeWithText("Hidden").assertDoesNotExist()
+        press(Key.DirectionRight)
+        ui.onNode(hasContentDescription("Weather,", substring = true)).assertIsFocused()
+    }
+
+    @Test fun allChannelsWrapsAtTenThousandWithoutTruncatingTheProviderCache() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("limit-test", 0)
+        val store = LiveTvStore(prefs, context.filesDir, "server", "large", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val login = ProviderLogin("https://test.invalid", "viewer", "example")
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
+            store.cacheAllChannels(login, (1L..10_001L).map { LiveChannel(it, "Station $it") })
+            store.dismissGuideHelp()
+        }
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
+                XtreamProvider(it.address, it.username, it.password, http)
+            }
+        }
+        awaitText("Station 1")
+        press(Key.DirectionUp)
+        awaitText("Station 10000")
+        ui.onNode(hasContentDescription("Station 10000,", substring = true)).assertIsFocused()
+        assertEquals(10_001, runBlocking { store.cachedChannels(login)?.size })
+    }
+
+    @Test fun guideOpensOnLastWatchedChannelFromTheRightPlaylistEvenWhenAnotherFeedHasTheSameId() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("resume-guide", 0), context.filesDir,
+            "server", "account", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val east = LivePlaylist(ProviderLogin("https://east.invalid", "viewer", "example"), "East")
+        val west = LivePlaylist(ProviderLogin("https://west.invalid", "viewer", "example"), "West")
+        val disabled = LivePlaylist(ProviderLogin("https://off.invalid", "viewer", "example"), "Off", false)
+        val last = LiveChannel(42, "West news", playlist = west.key)
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(east, west, disabled))
+            store.dismissGuideHelp()
+            store.toggle(LiveChannel(42, "East news", playlist = east.key))
+            store.cacheAllChannels(west.login, listOf(LiveChannel(1, "First"), last))
+            store.recordChannel(last)
+            store.recordChannel(LiveChannel(42, "Disabled news", playlist = disabled.key))
+        }
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
+        }
+        awaitText("First")
+        awaitText("All Channels · West")
+        ui.onNode(hasContentDescription("West news,", substring = true)).assertIsFocused()
+        ui.onNode(hasText("West news · West", substring = true)).assertIsDisplayed()
+        ui.onNodeWithText("Channel groups").assertDoesNotExist()
+        assertEquals(listOf(last), runBlocking { store.recentChannels(setOf(east.key, west.key)) })
+    }
+
+    @Test fun backExitsAndNewVisitsRestoreTheChosenGroupIndependentlyOfThePreview() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("saved-category", 0), context.filesDir,
+            "server", "viewer", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val east = LivePlaylist(ProviderLogin("https://east.invalid", "viewer", "example"), "East")
+        val west = LivePlaylist(ProviderLogin("https://west.invalid", "viewer", "example"), "West")
+        val news = LiveChannel(7, "News", playlist = east.key)
+        val group = LiveGroup("10", "Sports")
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(east, west))
+            store.dismissGuideHelp()
+            store.toggle(news)
+            store.recordChannel(news)
+            store.cacheGroups(east.login, listOf(group))
+            store.cacheChannels(east.login, group, listOf(LiveChannel(9, "Match")))
+        }
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        fun visit() = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
+        val entry = mutableStateOf<ViewModelStoreOwner?>(visit())
+        ui.setContent {
+            entry.value?.let { owner ->
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                    TvLiveScreen(store, navigation, onExit = { entry.value = null }) {
+                        XtreamProvider(it.address, it.username, it.password, http)
+                    }
+                }
+            }
+        }
+        fun reopen() {
+            press(Key.Back)
+            ui.runOnIdle {
+                assertEquals(null, entry.value)
+                entry.value = visit()
+            }
+        }
+        awaitText("Favorites · All playlists")
+        press(Key.DirectionLeft)
+        ui.onNode(hasContentDescription("Favorites · East")).performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Favorites · East")
+        press(Key.DirectionLeft)
+        press(Key.DirectionDown)
+        press(Key.Back)
+        reopen()
+        awaitText("Favorites · East")
+        ui.onNode(hasContentDescription("News,", substring = true)).assertIsFocused()
+        press(Key.DirectionLeft)
+        awaitText("Sports")
+        ui.onNodeWithText("Sports").performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Sports · East")
+        reopen()
+        awaitText("Sports · East")
+        ui.onNode(hasContentDescription("Match,", substring = true)).assertIsFocused()
+        ui.onNode(hasText("News · East", substring = true)).assertIsDisplayed()
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.runOnIdle { assertEquals(null, entry.value) }
+    }
+
+    @Test fun coldStartScrollsThroughSavedFavoritesWithoutRequestingFreshRowsAgain() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("guide-restart", 0)
+        fun store() = LiveTvStore(prefs, context.filesDir, "server", "viewer", "profile",
+            DefaultIdentityTransitionBarrier(), 0)
+        val playlist = LivePlaylist(ProviderLogin("https://test.invalid", "viewer", "example"))
+        val channels = (1L..30L).map { LiveChannel(it, "Station $it", playlist = playlist.key) }
+        val now = clockSeconds()
+        runBlocking {
+            val first = store()
+            first.savePlaylists(emptyList(), listOf(playlist))
+            first.dismissGuideHelp()
+            first.saveFavorites(GuideEditor.Favorites(channels, 0, emptySet()).apply { horizontal(true) })
+            first.recordChannel(channels[12])
+            for (channel in channels) {
+                val show = GuideProgram(now - 1200, now + 3600, "Show ${channel.id}", "")
+                first.cacheSchedule(channel.key, GuideSchedules.Entry(listOf(show), now))
+            }
+        }
+        val requests = AtomicInteger()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            if (chain.request().url.queryParameter("action") == "get_simple_data_table") requests.incrementAndGet()
+            throw IOException("Offline")
+        }.build()
+        val reopened = store()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(reopened, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
+                XtreamProvider(it.address, it.username, it.password, http)
+            }
+        }
+        awaitText("Show 13")
+        ui.onNode(hasContentDescription("Station 13, Show 13,", substring = true)).assertIsFocused()
+        repeat(12) { press(Key.DirectionDown) }
+        awaitText("Show 25")
+        ui.onNode(hasContentDescription("Station 25, Show 25,", substring = true)).assertIsFocused()
+        assertEquals(0, requests.get())
+    }
+
+    @Test fun returnOpensGroupsAndFavoritesWhileProviderIsBlocked() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("lineup-test", 0)
+        val transitions = DefaultIdentityTransitionBarrier()
+        fun store() = LiveTvStore(prefs, context.filesDir, "server", "account", "profile", transitions, 0)
+        val login = ProviderLogin("https://test.invalid", "viewer", "example")
+        val group = LiveGroup("7", "Sports")
+        val channel = LiveChannel(42, "Match channel")
+        runBlocking {
+            store().savePlaylists(emptyList(), listOf(LivePlaylist(login)))
+            store().cacheGroups(login, listOf(group) + (1..20).map { LiveGroup("extra-$it", "Extra $it") })
+            store().cacheChannels(login, group, listOf(channel))
+            store().cacheAllChannels(login, listOf(channel, LiveChannel(12, "News channel")))
+            store().toggle(LiveChannel(11, "Favorite channel", playlist = login.lineupKey()))
+            // Expired for refresh, but still covers the grid during a slow cold start.
+            val now = clockSeconds()
+            store().cacheSchedule(ChannelKey(login.lineupKey(), 11), GuideSchedules.Entry(
+                listOf(GuideProgram(now - 1800, now + 3600, "Saved broadcast", "")),
+                now - REFRESH_SECONDS - 1,
+            ))
+        }
+        val pending = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val http = OkHttpClient.Builder().addInterceptor {
+            pending.countDown()
+            release.await(45, TimeUnit.SECONDS)
+            throw IOException("Test provider offline")
+        }.build()
+        val reopened = store()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        val guide = mutableStateOf(LiveGuideOptions())
+        ui.setContent {
+            TvLiveScreen(reopened, navigation, guide.value, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
+        }
+        try {
+            awaitText("Favorite channel")
+            assertTrue(pending.await(3, TimeUnit.SECONDS))
+            awaitText("Navigation Help")
+            press(Key.DirectionCenter)
+            ui.onNodeWithText("Navigation Help").assertDoesNotExist()
+            awaitText("Saved broadcast")
+            ui.waitUntil(5_000) { runBlocking { store().guideHelpDismissed() } }
+            press(Key.DirectionLeft)
+            ui.onNodeWithText("Sports").performSemanticsAction(SemanticsActions.OnClick)
+            awaitText("Match channel")
+            release.countDown()
+            awaitText("Showing the saved lineup. The provider could not refresh it.")
+            ui.onNodeWithText("Match channel").assertIsDisplayed()
+            ui.onNodeWithText("Navigation Help").assertDoesNotExist()
+            hold(Key.DirectionCenter)
+            ui.onNodeWithText("Navigation Help").performSemanticsAction(SemanticsActions.OnClick)
+            awaitText("OK · Got it")
+            press(Key.Back)
+            ui.onNodeWithText("Navigation Help").assertDoesNotExist()
+            ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
+            press(Key.DirectionLeft)
+            ui.onAllNodes(hasText("All Channels"))[0].assertIsDisplayed()
+            press(Key.DirectionUp)
+            ui.onNode(hasText("All Channels") and isFocused()).assertIsFocused()
+            press(Key.DirectionRight)
+            ui.onNodeWithText("All Channels").assertDoesNotExist()
+            ui.onNodeWithText("Match channel").assertIsDisplayed()
+            press(Key.DirectionLeft)
+            press(Key.DirectionUp)
+            press(Key.DirectionCenter)
+            awaitText("News channel")
+            val news = ui.onNode(hasContentDescription("News channel,", substring = true))
+            press(Key.DirectionUp)
+            news.assertIsFocused()
+            press(Key.DirectionDown)
+            val match = ui.onNode(hasContentDescription("Match channel,", substring = true))
+            match.assertIsFocused()
+            ui.runOnIdle { guide.value = guide.value.copy(loopChannels = false) }
+            press(Key.DirectionUp)
+            match.assertIsFocused()
+            press(Key.DirectionDown)
+            news.assertIsFocused()
+            press(Key.DirectionDown)
+            news.assertIsFocused()
+            press(Key.DirectionLeft)
+            repeat(12) { press(Key.DirectionDown) }
+            ui.onNodeWithText("Extra 11").assertIsFocused()
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            ui.onNodeWithText("Channel groups").assertDoesNotExist()
+            news.assertIsFocused()
+            press(Key.DirectionLeft)
+            press(Key.DirectionUp)
+            press(Key.DirectionCenter)
+            awaitText("Favorite channel")
+            ui.onNodeWithText("News channel").assertDoesNotExist()
+            press(Key.DirectionLeft)
+            press(Key.DirectionDown)
+            press(Key.DirectionDown)
+            press(Key.DirectionCenter)
+            awaitText("Match channel")
+            ui.onNodeWithText("News channel").assertDoesNotExist()
+
+            // Switching categories leaves the original channel playing, even if it
+            // isn't in the new lineup. Only a deliberate OK can retune the preview.
+            val preview = ui.onNode(hasText("Favorite channel", substring = true))
+            preview.assertIsDisplayed()
+            hold(Key.Back)
+            ui.onNodeWithText("Sports").assertDoesNotExist()
+            preview.assertIsDisplayed()
+            // This stream is intentionally offline. Its error opens the banner, so let
+            // that happen before checking that each Back press hides the controls.
+            awaitText(context.getString(R.string.live_tv_unavailable))
+            press(Key.Back)
+            preview.assertDoesNotExist()
+            for (key in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter)) {
+                press(key)
+                preview.assertIsDisplayed()
+                press(Key.Back)
+                preview.assertDoesNotExist()
+                ui.onNodeWithText("Sports").assertDoesNotExist()
+            }
+            press(Key.Back)
+            awaitText("Favorites")
+            awaitText("Favorite channel")
+            ui.onNode(hasContentDescription("Favorite channel,", substring = true)).assertIsFocused()
+            // Explicitly return to Sports for the channel-menu checks.
+            press(Key.DirectionLeft)
+            ui.onNodeWithText("Sports").performSemanticsAction(SemanticsActions.OnClick)
+            awaitText("Sports")
+            awaitText("Match channel")
+            ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
+            preview.assertIsDisplayed()
+            ui.onNodeWithText("Add to Favorites").assertDoesNotExist()
+            // The first repeat opens a new window. The remote is still held while
+            // focus moves to its first action, which must wait for another press.
+            val down = SystemClock.uptimeMillis()
+            val ok = KeyEvent.KEYCODE_DPAD_CENTER
+            ui.runOnUiThread {
+                ui.activity.dispatchKeyEvent(KeyEvent(down, down, KeyEvent.ACTION_DOWN, ok, 0))
+                ui.activity.dispatchKeyEvent(KeyEvent(down, down + 800, KeyEvent.ACTION_DOWN, ok, 1))
+            }
+            awaitText("Add to Favorites")
+            val menu = ui.runOnIdle { ShadowDialog.getLatestDialog() }
+            ui.runOnUiThread {
+                for (repeat in 2..12) {
+                    menu.dispatchKeyEvent(KeyEvent(down, down + 800 + repeat * 80, KeyEvent.ACTION_DOWN, ok, repeat))
+                }
+                menu.dispatchKeyEvent(KeyEvent(down, down + 1800, KeyEvent.ACTION_UP, ok, 0))
+            }
+            ui.onNodeWithText("Add to Favorites").assertIsFocused()
+            ui.runOnUiThread {
+                menu.dispatchKeyEvent(KeyEvent(down + 1900, down + 1900, KeyEvent.ACTION_DOWN, ok, 0))
+                menu.dispatchKeyEvent(KeyEvent(down + 1900, down + 1960, KeyEvent.ACTION_UP, ok, 0))
+            }
+            ui.waitUntil(5_000) { runBlocking { ChannelKey(login.lineupKey(), channel.id) in reopened.favorites(setOf(login.lineupKey())) } }
+            hold(Key.DirectionCenter)
+            ui.onNodeWithText("Remove from Favorites").assertIsDisplayed()
+            ui.onNodeWithText("Jump to Now").performSemanticsAction(SemanticsActions.OnClick)
+            preview.assertIsDisplayed()
+            // OK shares an earlier downTime with the still-held arrow. Its own
+            // down and up timestamps describe a quick tap, even with a late release.
+            val start = SystemClock.uptimeMillis()
+            ui.runOnUiThread {
+                ui.activity.dispatchKeyEvent(KeyEvent(start, start, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, 0))
+                ui.activity.dispatchKeyEvent(KeyEvent(start, start + 900, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+            }
+            ui.mainClock.advanceTimeBy(900)
+            ui.onNodeWithText("Jump to Now").assertDoesNotExist()
+            ui.runOnUiThread {
+                ui.activity.dispatchKeyEvent(KeyEvent(start, start + 960, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+                ui.activity.dispatchKeyEvent(KeyEvent(start, start + 980, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN, 0))
+            }
+            ui.onNodeWithText("Jump to Now").assertDoesNotExist()
+            preview.assertDoesNotExist()
+            ui.onNodeWithText("Match channel").assertIsDisplayed()
+            ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
+            press(Key.DirectionCenter)
+            ui.onNodeWithText("Sports").assertDoesNotExist()
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            ui.onNodeWithText("Sports").assertDoesNotExist()
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            awaitText("Sports")
+            ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun press(key: Key) {
+        ui.onRoot().performKeyInput { pressKey(key) }
+        ui.waitForIdle()
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun hold(key: Key) {
+        ui.onRoot().performKeyInput {
+            keyDown(key)
+            advanceEventTime(800)
+            keyUp(key)
+        }
+        ui.waitForIdle()
+    }
+
+    private fun awaitText(text: String) {
+        ui.waitUntil(10_000) { ui.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+        ui.onAllNodes(hasText(text))[0].assertIsDisplayed()
+    }
+}

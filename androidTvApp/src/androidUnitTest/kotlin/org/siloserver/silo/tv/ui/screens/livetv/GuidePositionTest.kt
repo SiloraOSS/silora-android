@@ -1,0 +1,207 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class GuidePositionTest {
+    @Test fun assignedListingsOnlyUseArchiveFlagsAndLocalTimesFromTheTunedChannel() {
+        val source = GuideProgram(100, 200, "Game", "", "donor", true)
+        val next = source.copy(start = 200, end = 300, title = "Highlights")
+        val target = source.copy(title = "Wrong title", archiveStart = "target", hasArchive = false)
+        val result = withChannelArchive(listOf(source, next), listOf(target))
+        assertEquals(source.copy(archiveStart = "target", hasArchive = false), result.first())
+        assertEquals(next.copy(archiveStart = null, hasArchive = false), result.last())
+        assertEquals(false, result.last().canReplay(7, 250))
+    }
+
+    @Test fun assignmentFindsFeedVariantsAcrossTheFullLineupByNameOrEpgId() {
+        val target = LiveChannel(1, "US | ESPN (4K/UHD)")
+        val source = LiveChannel(2, "US ESPN 1080p")
+        val alternate = LiveChannel(3, "ESPN2")
+        val channels = listOf(target, alternate) + (4L..10_005L).map { LiveChannel(it, "Other") } + source
+        val query = epgSearchName(target.name)
+        assertEquals("ESPN", query)
+        val ids = mapOf(source.id to "Sports.One")
+        assertEquals(listOf(source, alternate), epgMatches(target.id, query, channels, ids))
+        assertEquals(listOf(source), epgMatches(target.id, "sports.one", channels, ids))
+    }
+
+    @Test fun catchUpContinuesInOrderThroughTheCurrentlyAiringProgram() {
+        val first = GuideProgram(100, 200, "News", "", "2026-12-12:20-00", true)
+        val second = GuideProgram(200, 300, "Interview", "", "2026-12-12:20-30", true)
+        val current = GuideProgram(300, 400, "Match", "", "2026-12-12:21-00")
+        val programs = listOf(first, second, current)
+        // The selected XMLTV cell can end slightly before the provider's listing.
+        assertEquals(second, first.copy(end = 195).nextReplay(programs, 3, 350))
+        assertEquals(current, second.nextReplay(programs, 3, 350))
+        assertNull(current.nextReplay(programs, 3, 350))
+        assertNull(second.nextReplay(programs, 3, 300))
+        assertEquals(ReplayRequest(second), second.continueAt(0, 350, paused = false))
+        assertEquals(ReplayRequest(second, positionMs = 8_000, paused = true),
+            second.continueAt(8_000, 350, paused = true))
+        assertEquals(4_999, current.continueAt(12_000, 305, paused = false).positionMs)
+    }
+
+    @Test fun catchUpNeverSkipsMissingUnavailableOrExpiredPrograms() {
+        val current = GuideProgram(100, 200, "News", "")
+        val next = GuideProgram(200, 300, "Interview", "", "2026-12-12:20-30", true)
+        val later = GuideProgram(300, 400, "Match", "", "2026-12-12:21-00", true)
+        assertNull(current.nextReplay(listOf(later), 3, 450))
+        assertNull(current.nextReplay(listOf(next.copy(hasArchive = false), later), 3, 450))
+        assertNull(current.nextReplay(listOf(next.copy(archiveStart = null)), 3, 450))
+        assertNull(current.nextReplay(listOf(next), 1, 90_000))
+        assertNull(current.nextReplay(listOf(next), 0, 450))
+        assertEquals(next, current.copy(end = 199).nextReplay(listOf(next), 3, 450))
+    }
+
+    @Test fun partialRecordingCanEndBeforeTheProgramEvenAfterTheBroadcastFinishes() {
+        val replay = ReplayRequest(GuideProgram(100, 700, "Match", ""))
+        assertTrue(replay.endedEarly(openedAt = 200, now = 300, playedMs = 100_000))
+        assertTrue(replay.endedEarly(openedAt = 450, now = 800, playedMs = 350_000))
+        assertFalse(replay.endedEarly(openedAt = 450, now = 900, playedMs = 598_000))
+        assertFalse(replay.endedEarly(openedAt = 800, now = 1400, playedMs = 600_000))
+    }
+
+    @Test fun aFailedReadOnlyCountsAsCompletionAtTheEndOfAnAiredProgram() {
+        val replay = ReplayRequest(GuideProgram(100, 1900, "Interview", ""))
+        assertFalse(replay.reachedEnd(now = 1800, playedMs = 1_800_000))
+        assertFalse(replay.reachedEnd(now = 2000, playedMs = 0))
+        assertFalse(replay.reachedEnd(now = 2000, playedMs = 900_000))
+        assertTrue(replay.reachedEnd(now = 2000, playedMs = 1_799_950))
+        assertTrue(replay.reachedEnd(now = 2000, playedMs = 1_800_000))
+    }
+
+    @Test fun recordingSeekIsBoundedByMediaAndAvailableAirtime() {
+        val show = GuideProgram(100, 700, "Match", "")
+        assertEquals(0L, show.seekLimit(-1, 200))
+        assertEquals(0L, show.seekLimit(200_000, 100))
+        assertEquals(99_999L, show.seekLimit(200_000, 200))
+        assertEquals(199_999L, show.seekLimit(200_000, 700))
+        assertEquals(599_999L, show.seekLimit(800_000, 900))
+    }
+
+    @Test fun inProgressSeekMarkerUsesTheWholeHourAndStopsAtRecordedTime() {
+        val hour = GuideProgram(100, 3700, "News", "")
+        val now = hour.start + 900
+        val target = 839_000L
+        val limit = hour.seekLimit(900_000, now)
+        assertEquals(839f / 3600, hour.progressAt(target))
+        assertEquals(899_999L, limit)
+        // An open stream can grow past the duration reported when it was first opened.
+        assertEquals(925_000L, hour.seekLimit(900_000, now + 90, positionMs = 925_000))
+        assertEquals(limit, hour.seekLimit(900_000, now, positionMs = 925_000))
+        assertEquals(900_000L, hour.recordedMs(3_600_000, now))
+        assertEquals(870_000L, hour.recordedMs(870_000, now))
+        val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
+        banner.up(target, limit)
+        assertEquals(target, banner.seekTarget)
+        banner.moveMarker(-1, 0, limit = 0L)
+        assertEquals(target, banner.seekTarget)
+        repeat(8) { banner.moveMarker(1, 0, limit) }
+        assertEquals(limit, banner.seekTarget)
+        assertTrue(hour.progressAt(limit) <= .25f)
+    }
+
+    @Test fun growingReplayKeepsAPreviousMinuteAndMapsBufferedSeeksToTheProgram() {
+        val program = GuideProgram(100, 3700, "News", "", "2026-12-13:05-30")
+        val window = ReplayWindow.forTarget(program, 915_000, program.start + 930)
+        assertEquals(840_000L, window.startMs)
+        assertEquals(75_000L, window.local(915_000L))
+        assertEquals(930_000L, window.duration(90_000L))
+        assertTrue(window.contains(900_000, 915_000, 930_000, 120_000))
+        assertFalse(window.contains(839_000, 915_000, 930_000, 120_000))
+        assertFalse(window.contains(931_000, 915_000, 930_000, 120_000))
+        assertFalse(window.contains(850_000, 915_000, 930_000, 30_000))
+        assertEquals(0L, ReplayWindow.forTarget(program, 32_000, program.start + 47).startMs)
+    }
+
+    @Test fun replayHistoryReservesSpaceForForwardPlaybackAndCapsAtTwoMinutes() {
+        val mib = 1024 * 1024
+        assertEquals(0, replayHistoryMs(24 * mib))
+        assertEquals(46_000, replayHistoryMs(96 * mib))
+        assertEquals(120_000, replayHistoryMs(192 * mib))
+    }
+
+    @Test fun retryBackoffStopsOnAStaleRecordingAndResetsAfterProgress() {
+        val recovery = ReplayRecovery()
+        val waits = List(5) { recovery.retryDelayMs(839_000) }
+        assertEquals(listOf(250L, 500L, 1000L, 2000L, 4000L), waits)
+        assertNull(recovery.retryDelayMs(839_100))
+        assertEquals(250L, recovery.retryDelayMs(855_000))
+    }
+
+    @Test fun growingArchiveSeekDetectsAnUnexpectedJumpAfterBuffering() {
+        val recovery = ReplayRecovery()
+        val target = 3_085_000L // 51:25
+        assertTrue(recovery.missedTarget(target, 3_138_000L, 1_000L))
+        assertTrue(recovery.missedTarget(target, 0L, 1_000L))
+        assertFalse(recovery.missedTarget(target, target + 1_100L, 1_000L))
+        assertFalse(recovery.missedTarget(target, target, 1_000L))
+    }
+
+    @Test fun verticalMovesPreserveTheInstantInsideALongProgram() {
+        val channels = (1L..7).map { LiveChannel(it, "Channel $it") }
+        val movie = GuideProgram(100, 500, "Movie", "")
+        val nextChannel = listOf(GuideProgram(100, 300, "First", ""), GuideProgram(300, 500, "Second", ""))
+        val cursor = GuidePosition(time = 320, channelKey = channels.first().key)
+        val moved = cursor.row(6, channels, visible = 3)
+        assertEquals(4, moved.topRow)
+        assertEquals(movie.title, movie.takeIf { cursor.time in it.start until it.end }?.title)
+        assertEquals("Second", nextChannel.single { moved.time in it.start until it.end }.title)
+        assertEquals(cursor.window, moved.window)
+    }
+
+    @Test fun leftFromAFutureListingFirstReturnsToAnUnlistedLiveSlot() {
+        val future = listOf(GuideProgram(7500, 8000, "Future", ""))
+        val start = GuidePosition(350, window = 0)
+        val listing = start.step(future, 1, start.time)
+        val live = listing.step(future, -1, start.time)
+        assertEquals(start.time, live.time)
+        assertEquals(true, live.followNow)
+        assertEquals(live, live.step(future, -1, start.time))
+    }
+
+    @Test fun directionalStepsCrossGapsAndStopAtScheduleBounds() {
+        val now = 350L
+        val programs = listOf(GuideProgram(100, 250, "Past", ""), GuideProgram(270, 400, "Current", ""),
+            GuideProgram(7500, 8000, "Future", ""))
+        val start = GuidePosition(now, window = 0)
+        val end = start.step(programs, 1, now)
+        assertEquals(7500L, end.time)
+        assertEquals(true, end.time in end.window until end.window + GUIDE_SPAN)
+        assertEquals(end, end.step(programs, 1, now))
+        assertEquals(start.time, end.step(programs, -1, now).time)
+        assertEquals(start, start.step(programs, -1, now))
+        assertEquals(7500L, start.at(700).step(programs, 1, now).time)
+    }
+
+    @Test fun unpinStaysUnlockedAcrossNowAndRowsUntilBack() {
+        val now = 10_500L
+        val programs = (1..4).map { GuideProgram(it * 3600L, (it + 1) * 3600L, "Program $it", "") }
+        val initial = GuidePosition(now, channelKey = ChannelKey("", 1))
+        val past = initial.unpin(programs, now)
+        assertEquals(3600L, past.time)
+        assertEquals(false, past.followNow)
+        assertEquals(past, past.step(programs, -1, now))
+        val moved = past.row(1, listOf(LiveChannel(1, "One"), LiveChannel(2, "Two")), 2)
+        assertEquals(past.time, moved.time)
+        val current = moved.step(programs, 1, now)
+        val future = current.step(programs, 1, now)
+        assertEquals(true, future.freeScroll)
+        assertEquals(moved, future.step(programs, -1, now).step(programs, -1, now))
+        val pinned = future.pinned(now + 60)
+        assertEquals(GuidePosition(now + 60, channelKey = ChannelKey("", 2)), pinned)
+        assertEquals(pinned, pinned.step(programs, -1, now + 60))
+    }
+
+    @Test fun emptyRowCanUnpinAndReturnToTheLiveGap() {
+        val now = 10_500L
+        val history = GuidePosition(now).unpin(emptyList(), now)
+        assertEquals(now - GUIDE_TICK, history.time)
+        assertEquals(now, history.step(emptyList(), 1, now).time)
+        assertEquals(true, history.step(emptyList(), 1, now).freeScroll)
+    }
+}

@@ -1,0 +1,130 @@
+package org.siloserver.silo.common.store
+
+import android.util.AtomicFile
+import java.io.File
+import java.io.IOException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/** Provider-scoped group, channel, schedule and artwork snapshots. */
+class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
+    private val root = File(filesDir, ROOT)
+    private val server = safePathSegment(serverId)
+    private val account = File(File(root, server), AccountScopedKeys.token(safePathSegment(accountId)))
+
+    private fun directory(lineup: String) = File(account, safePathSegment(lineup))
+
+    private fun file(lineup: String, name: String) = AtomicFile(File(directory(lineup), "$name.json"))
+
+    private fun groupFile(groupId: String?) = groupId?.let { "channels-" + safePathSegment(it) } ?: "groups"
+
+    fun removeLineup(lineup: String) {
+        ServerScopedJsonAccess.withWriter(root, server) {
+            val directory = directory(lineup)
+            directory.listFiles()?.forEach { it.delete() }
+            directory.delete()
+        }
+    }
+
+    @Serializable
+    data class Schedule(val refreshed: Long, val programs: List<Program>, val partial: Boolean = false)
+
+    @Serializable
+    data class Program(
+        val start: Long,
+        val end: Long,
+        val title: String,
+        val description: String,
+        val archiveStart: String?,
+        val hasArchive: Boolean,
+    )
+
+    fun readSchedule(lineup: String, streamId: Long): Schedule? = readFile(lineup, "schedule-$streamId")
+
+    fun writeSchedule(lineup: String, streamId: Long, schedule: Schedule) {
+        // Large archives still get a small preview while the full row reloads.
+        val full = Json.encodeToString(schedule).toByteArray(Charsets.UTF_8)
+        val bytes = if (full.size <= MAX_SCHEDULE_BYTES) full else {
+            val upcoming = schedule.programs.asSequence().filter { it.end > schedule.refreshed }
+                .take(48).map { it.copy(description = "", title = it.title.take(240)) }.toList()
+            Json.encodeToString(Schedule(schedule.refreshed, upcoming, partial = true)).toByteArray(Charsets.UTF_8)
+        }
+        ServerScopedJsonAccess.withWriter(root, server) {
+            val target = file(lineup, "schedule-$streamId")
+            if (bytes.size > MAX_SCHEDULE_BYTES || schedule.programs.isEmpty()) {
+                target.delete()
+                return@withWriter
+            }
+            save(target, bytes)
+            val rows = directory(lineup).listFiles { _, name ->
+                name.startsWith("schedule-") && name.endsWith(".json")
+            } ?: return@withWriter
+            if (rows.size > MAX_SCHEDULES) {
+                rows.associateWith { it.lastModified() }.entries.sortedBy { it.value }
+                    .take(rows.size - MAX_SCHEDULES).forEach { it.key.delete() }
+            }
+        }
+    }
+
+    fun clearSchedules(lineup: String) {
+        ServerScopedJsonAccess.withWriter(root, server) {
+            directory(lineup).listFiles()?.forEach {
+                if (it.name.startsWith("schedule-")) it.delete()
+            }
+        }
+    }
+
+    fun readAllChannels(lineup: String): Map<String, String>? = readFile(lineup, "all-channels")
+
+    fun writeAllChannels(lineup: String, rows: Map<String, String>) = writeFile(lineup, "all-channels", rows)
+
+    fun readLogos(lineup: String): Map<String, String>? = readFile(lineup, "logos")
+
+    fun writeLogos(lineup: String, logos: Map<String, String>) = writeFile(lineup, "logos", logos)
+
+    fun read(lineup: String, groupId: String?): Map<String, String>? = readFile(lineup, groupFile(groupId))
+
+    private inline fun <reified T> readFile(lineup: String, name: String): T? =
+        ServerScopedJsonAccess.withWriter(root, server) {
+            try {
+                val bytes = file(lineup, name).readFully()
+                Json.decodeFromString<T>(bytes.toString(Charsets.UTF_8))
+            } catch (_: IOException) {
+                null
+            } catch (_: SerializationException) {
+                null
+            }
+        }
+
+    fun write(lineup: String, groupId: String?, rows: Map<String, String>) = writeFile(lineup, groupFile(groupId), rows)
+
+    private fun writeFile(lineup: String, name: String, rows: Map<String, String>) {
+        ServerScopedJsonAccess.withWriter(root, server) {
+            val target = file(lineup, name)
+            val bytes = Json.encodeToString(rows).toByteArray(Charsets.UTF_8)
+            save(target, bytes)
+        }
+    }
+
+    private fun save(target: AtomicFile, bytes: ByteArray) {
+        try {
+            val output = target.startWrite()
+            try {
+                output.write(bytes)
+                target.finishWrite(output)
+            } catch (e: IOException) {
+                target.failWrite(output)
+            }
+        } catch (_: IOException) {
+            // The new rows can still be displayed when the TV cannot cache them.
+        }
+    }
+
+    companion object {
+        private const val MAX_SCHEDULES = 256
+        private const val MAX_SCHEDULE_BYTES = 128 * 1024
+        internal const val ROOT = "tv_live_lineups"
+    }
+}

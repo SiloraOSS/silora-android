@@ -75,6 +75,272 @@ existing Night Mode PCM fallback before that path is available. Follow the
 controller tests and signed-device checks in the
 [Night Mode guide](../../../../docs/playback/night-mode.md#automated-validation).
 
+## Android TV IPTV prototype (`tv-iptv`)
+
+For guide history, preserve the distinction between following the clock and
+free scrolling in `GuidePosition`. In `LiveGuide`, tap Left at Now for groups
+or hold it once to enter history. Cross Now in both directions, change rows
+and verify Back repins. In `TvLiveScreen`, tap Back after browsing several
+hours ahead with Right alone. Verify the grid returns to Now on the same row
+without retuning, then Back exits Live TV and releases the player. For catch-up entered
+from history, keep the original time and viewport in `replayReturn` across
+seeks and changing programs. Back restores free scroll on the tuned channel.
+Another tap repins at Now. Choosing Live or changing channels clears the saved
+time. Run `GuidePositionTest` and check both gestures on a TV.
+Read archive days from both Xtream lineup paths. Match API replay flags to
+XMLTV by start time. In `XtreamProvider`, convert the panel's local start
+to `YYYY-MM-DD:HH-MM` for `replayUrl`. Preserve the minutes and request the
+program duration. Check `XtreamProviderTest` for retention, credentials and
+starts at :00, :30 and :35. Compare the opening video of consecutive programs
+within the same hour on a TV, including Start from beginning.
+Keep the archive URL inside `ChannelTransport`. Check ended and in-progress
+programs, the Live action, failure recovery and player release on exit.
+In `NowPlayingBanner`, use `GuideProgram.progressAt` for both the normal
+and focused bars. At 13:59 of a one-hour show the marker belongs about 23%
+across, even with only 15 minutes recorded. Use `seekLimit` for the last
+selectable instant. A growing stream may play past the duration reported
+when it opened. Check that focusing the marker still starts at the playhead.
+When a growing recording ends early or a read fails during playback, verify
+`LiveChannelPlayer` reopens the same archive at the saved program offset.
+Check `ReplayRecovery` for bounded retries and large seek errors after
+buffering. Verify pause preservation and cancellation on a new seek, Live,
+a channel change or leaving Live TV. Use one stream on the TV.
+In `LiveChannelPlayer`, keep the 20-second read timeout on the live
+MPEG-TS client only. Test a 12-second pause between bursts while video
+is buffered and cancel a blocked read on exit. For a device check, enable
+`log.tag.SiloraLive` at DEBUG before tuning. Compare `ChannelTrace` read
+waits, opens, buffered time and playback state, then restore the tag.
+In `ReplayPlayback.kt`, keep `replayLoadControl` exclusive to catch-up.
+Reuse `PlaybackBufferPolicy` for the memory budget and reserve forward
+playback before retaining up to two minutes for short rewinds. Check
+`GuidePositionTest` for the budget, the five retry delays and the seek
+guard. During a TV check enable `log.tag.SiloraReplay` at DEBUG only for
+the test. Restore the previous level afterward. Confirm a buffered rewind
+renders without another request. Keep credentials, names, URLs, headers
+and raw exceptions out of the trace. `GrowingReplaySource` can extend a
+growing MPEG-TS recording on the loader thread. Close each request before
+the next and check the returned byte range and 4 KiB overlap. Preserve
+the exclusions for short timestamp probes, bounded reads and completed
+shows. Run `GrowingReplaySourceTest` with matching, unchanged and changed
+recordings and check the fallback on a TV.
+For a network seek, `ReplayWindow` moves the provider-local start minute
+and keeps the original stop. Keep the guide, banner, skip buttons and
+recovery on the original program clock. Check the year rollover in
+`XtreamProviderTest` and the local seek bounds in `GuidePositionTest`.
+Run `ReplayExtractorsTest` and verify `ReplayExtractors.kt` with the bundled
+Media3 version. Check a buffered rewind, a distant forward seek, seeking
+before the new start, restart, a paused seek, replay continuation and
+a growing archive.
+Use `SiloraReplay` to count requests between the seek and the first frame.
+In `LiveChannelPlayer`, both natural completion and skipping past the end
+must continue catch-up on the tuned channel. Use `GuideSchedules` for that
+playlist even when the banner is hidden or the preview is playing above a
+different group. Check adjacent programs, a growing recording, a missing
+archive and an explicit Live press during a refresh. Check pause and the
+remaining skip time across the boundary. A playback error can count as
+completion only after video rendered and playback reached the end of an
+aired program. See `GuidePositionTest`.
+
+Keep the device-local **Settings → Experimental → Live TV** toggle off by
+default in every build. `LiveTvExperiment` controls both the profile menu and
+the Live TV route independently of Watch Party. Disabling Live TV preserves
+provider credentials and favorites. `LiveTvExperimentTest` exercises the
+settings row and persistence. Keep the Live TV category in `TvSettingsScreen`
+behind that toggle, including the category fallback. Run `TvSettingsCategoryTest`.
+Check the six device-local `LiveGuideOptions` defaults and persistence after
+relaunch. Verify Up from the first row wraps to the last and Down returns
+to the first in `LiveTvCacheReturnTest`. Disable looping and verify focus
+stays at each boundary. Repeat in Reorder Channels while browsing and while
+carrying a channel. Verify that a move across the boundary keeps the channel
+picked up and preserves the relative order of the other rows.
+Keep Jump to Now in the menu and the header free
+of focus targets. With preview off, browsing groups must not start a player. OK on
+a current listing opens full screen, and Back from playback releases the
+stream. In `LiveGuide`, hiding logos should reclaim the name column space.
+Hiding clocks and arrows must leave replay eligibility intact. Check every
+combination of two-line names and scrolling. Keep the focus outline and
+program cells aligned at both row heights. Record a focused long name,
+then change rows and open the sidebar to verify scrolling stops.
+Use the normal signed TV build. Preserve the signed-in account and profile
+guard in `LiveTvRoute` inside `TvMainShell`. Keep the old outer route in
+`TvAppNavigation` for saved stacks. The shell must let the guide handle
+Up, Back and long presses. Check `LiveNavigationSidebar` with a second tap
+of Left from groups. Check the active profile's avatar and visible Movies
+and Series libraries. Right and Back should restore the highlighted group
+and then the original guide cell without retuning. Dismiss the profile
+menu back to its shortcut. Open Settings with Live TV selected and check
+`LiveGuideVisit` reopens at Now on the tuned channel with the new layout.
+Check preview off, disabling Live TV, and player release on tab changes.
+Run `LiveTvCacheReturnTest`, `TvMediaDestinationsTest` and `TvShellFocusStateTest`.
+The `livetv` TV screen
+owns the provider session. Xtream calls go directly to the provider, and
+Media3 receives a credential-free URI. Check `XtreamProviderTest` for request
+encoding and safe errors. On a one-connection subscription, switch repeatedly,
+verify Back restores the same stream in the preview, then leave Live TV or
+background the app and verify that another player can tune.
+Keep `LiveTvStore` in the existing encrypted `AndroidServerRegistry.accountScopedKey`
+namespace. Explicit sign-out and server removal sweep those slots. Migrate the
+old login into the ordered encrypted playlist list in one edit. Share playlist
+order, names and enablement by Silo account on this TV. Preserve favorites,
+history and channel order per profile and provider lineup on password rotation.
+Exercise `PlaylistManager` from Settings and the guide’s category sidebar. Check enabled
+playlists in saved order, all disabled, duplicate logins, removal across profiles and
+sign-out in `LiveTvStoreTest` and `LiveTvCacheReturnTest`. A manual refresh
+in `PlaylistRefreshes` hands the XMLTV index to the matching guide visit.
+Check global and per-playlist Favorites and All Channels in the sidebar.
+With favorites in only one playlist, verify the other playlist’s empty
+message refers only to that playlist. Global Favorites should still show the
+saved channels. Each All Channels view has a 10,000-channel cap. Keep the full catalog
+for groups, logos and search. In `TvLiveScreen`, use `PlaylistGuide` per
+enabled subscription and `ChannelKey` for cursor, editor, recent tiles and
+player identity. Collapse a playlist without losing the tuned preview.
+Test two providers with the same numeric stream and group IDs, different
+schedule and archive data, and one unavailable provider. Check toggling a
+favorite updates both views while channel order stays independent. Migrate
+legacy orders and histories in `LiveTvStore`. Keep one 20-channel history
+per profile. Verify switching and replay on real subscriptions as well as
+the simulated cases in `LiveTvCacheReturnTest` and `LiveTvStoreTest`.
+Keep group and visited-channel snapshots in `tv_live_lineups` under the local
+server/account and provider lineup. Include that root in
+`ServerScopedJsonStatePurger`. Verify that `LiveTvCacheReturnTest` can open
+groups and favorites during a stalled refresh and browse after a network failure.
+Check the sidebar heading and guide status text against the active TV style’s
+background. `LiveColumn` supplies its matching content color.
+Preserve the group and Favorites entry points to `LiveGuide`. Load visible
+rows first, then prefetch one screen in each direction with two background
+requests. In `GuideSchedules`, share `get_simple_data_table` requests for
+each stream. Restore saved listings through `LiveTvStore` and
+`LiveTvLineupFiles` by server, account, playlist and stream. Check cold
+starts, stale listings, failed refreshes, playlist removal and repeated
+stream IDs in `LiveTvCacheReturnTest` and `LiveTvStoreTest`. To count disk
+hits and network requests, enable `log.tag.SiloraGuide` at DEBUG for the
+test and restore the original value afterward.
+From `GuideChannelMenu`, open `AssignEpgDialog` on a 4K channel. Check the
+prefilled search, source group, EPG ID, Back and Use default. Search the
+uncapped playlist from `XtreamProvider.guideLineup`. Preserve the original
+stream ID for playback, logos and history. In `GuideSchedules`, switch the
+XMLTV and Xtream listings together in the guide and `NowPlayingBanner`.
+Only matching starts from the original channel may supply replay data.
+Keep assignments in `LiveTvStore` per account and playlist across profiles
+on the TV. Test reset, cold restart, duplicate stream IDs and playlist
+removal with `LiveTvCacheReturnTest`, `GuidePositionTest`, `XmlGuideIndexTest`
+and `LiveTvStoreTest`.
+Match the full XMLTV feed by `epg_channel_id` for groups and favorites.
+Preserve the session-scoped `XmlGuideIndex` and its background reads. Run
+`XmlGuideIndexTest` for channel mapping and local-midnight boundaries.
+Render timestamps in the TV’s time zone. In `TvLiveScreen`, check that changing
+channels in full screen moves guide focus to the new channel at Now on return.
+Check `GuidePositionTest`, `XtreamProviderTest` and the
+real-lineup checks in `Silora-IPTV-Milestone-3.md`. Keep the tuned channel
+separate from the cursor. In `LiveGuide`, Left at the live edge opens
+`CategorySidebar`. In `TvLiveScreen`, keep the sidebar and guide on the
+same animated offset. Only the header narrows around the fixed preview.
+Check that channel names, the time ruler and the grid slide together,
+the current cell stays visible and the player keeps running. Check Right
+and Back restore the same cell and OK selects Favorites, All Channels,
+or a single group. Default All Channels to provider
+order, including channels without EPG IDs. Reuse the streamed guide lineup
+and its account-scoped cache. Check `LiveTvCacheReturnTest`, `GuidePositionTest`
+and `LiveTvStoreTest`. On a fresh `LiveGuideVisit`, enter the EPG directly
+at Now. Restore the profile’s selected category key from `LiveTvStore`,
+including the playlist and provider group ID. Test global and playlist
+Favorites and All Channels, a cached group, disabled or removed playlists
+and first use with no history. Sidebar focus alone must leave the selection
+intact. Check a single live tune on the last full-screen channel, even if
+the saved group excludes it. Preview off restores focus only. Verify Back
+at Now calls the route’s exit handler directly and Left opens the sidebar.
+`LiveChannelPlayer` keeps one player and video surface while the guide
+switches between preview and full screen. For Milestone 4, verify a fresh
+OK tap tunes another channel in the preview and a second tap expands it.
+A release from the category sidebar must never tune the new first row.
+Keep Back handling above both views in `TvLiveScreen`. Holding Back should
+expand the preview exactly once, even while browsing a different group.
+Verify that `LiveTune` keeps the original channel list and the player
+preserves replay position. With the banner hidden, Back from live playback
+focuses the tuned channel at Now. Check future listings and duplicate stream IDs across
+playlists in `LiveTvCacheReturnTest`. Repeat with history and preview off.
+If the browsed group excludes the tune, use the original group or the
+playlist’s All Channels view. In `PlaylistGuide`, keep a recalled channel
+visible without exceeding the 10,000-row limit or changing the cached catalog.
+In `TvLiveScreen` and `LiveGuide`, reserve the 16:9 preview before playback
+starts. Check six standard rows at 304 × 171 dp and five tall rows at
+288 × 162 dp on the SHIELD. With preview off, the grid reclaims the space.
+Keep footer instructions only while editing. Check `GuideNavigationHelp`
+on the first populated grid and via the last action in `GuideChannelMenu`.
+Verify both preview modes, OK and Back, focus restoration and playback.
+Keep dismissal in `LiveTvStore` per account and profile on each TV. Run
+`LiveTvCacheReturnTest` and `LiveTvStoreTest` and check a cold relaunch.
+
+Hold OK to open `GuideChannelMenu`. Keep the dialog’s key filter ahead of
+its clickable rows. Continue holding OK after the menu opens, then release.
+The first action must stay focused and favorites must stay intact until a
+fresh press. `LiveTvCacheReturnTest` sends repeats to the dialog window
+after the grid detects a hold. Check vertical focus skips unavailable
+listing actions. Keep `GuideEditor` in the grid, ahead of the guide and
+preview shortcuts. Verify temporary checks, category-wide select and clear,
+Save and Discard, adjacent swaps and jumps to either end. Keep the preview
+running and the browsing time fixed. In `LiveTvStore`, save ordered stream IDs
+per profile, lineup and category. Apply them after reading the shared cache
+or refreshing the provider. Check new and missing IDs and profile isolation
+with `LiveTvStoreTest`. Reopen Favorites, All Channels and a provider group
+on the SHIELD after saving.
+In `LiveGuide`, use channel archive days for the clock and
+`GuideProgram.canReplay` for each past cell’s replay arrow. Verify a
+channel with a clock can still have unavailable programs. In
+`GuideProgramDetails`, check past, current and future entries with a
+different channel playing. Check the logo, timing, description, available
+actions, Back to the highlighted cell and no retune on open. No listing
+should still allow channel actions. Keep the library player shortcut
+handler out of Live TV. Check `LiveTvCacheReturnTest` and
+repeat the remote sequence with a signed TV build. Verify both sizes, Back, and release
+on route exit and Home on the SHIELD. On a fullscreen tune, check
+`NowPlayingBanner` against the tuned channel’s schedule and Media3 format.
+In `LiveChannelPlayer`, keep full-screen playback status in a separate
+upper-left overlay. Record restart and a seek. Verify that buffering leaves
+the timeline in place and does not reopen a hidden banner. Keep the guide
+preview caption in the preview.
+Verify automatic dismissal and pause/resume. Share `LiveBannerState`
+between `TvLiveScreen` and `LiveChannelPlayer`. Back closes the innermost
+panel first, hides the banner, then returns to the guide. Check the remote
+and system dispatcher. In `LiveGuide`, measure each press from its own first
+down event. `LiveTvCacheReturnTest` covers a quick OK sharing downTime with
+a held arrow, delayed release delivery and an intentional hold.
+In full screen, tap each direction and OK with controls hidden on live TV
+and replay. Each opening press should focus Play/Pause without activating it.
+In `NowPlayingBanner`, read Play/Pause availability before the first focus
+request. Reserve automatic focus on Live for unavailable playback. Let the
+controls time out during replay, then open them and press OK to pause.
+Hide with Back, reopen, and press OK to resume. Check that the same replay
+continues and that moving to Live intentionally still returns to the broadcast.
+Hold Right with the live banner hidden to recall exactly one previous
+channel. Test no history, two successive switches, and normal Right presses
+in the controls, seek bar and recent row. Keep Channel +/− in the tuned lineup.
+Record a channel in `TvLiveScreen` only after a full-screen frame or promotion
+of a playing preview. Check the 20-channel limit, profile and provider
+boundaries, restart and sign-out in `LiveTvStoreTest`. Store IDs and names only.
+Both the row and recall must tune live, preserve the guide and skip the
+current channel. In `NowPlayingBanner`, keep `PlayerDock` at a fixed height.
+Record Down, Up and Back on a TV. Check that the elapsed time and controls
+slide up and fade as the tiles enter from below. The header and progress
+bar must stay fixed. Check the reverse animation restores the focused control.
+Verify focus survives the round trip from a recent tile to
+`LivePlayerTools` and back. Check single and multiple caption tracks, Off,
+audio choice, unavailable tools and picker cancellation on the same player.
+With one audio track and no captions, Down from Recents must focus the Player
+tools heading with both actions dimmed. Check Up and Back restore the same
+tile. With no history, go directly between controls and tools.
+Up shows details for the tuned program. For seekable replay, Up first
+focuses the marker. Check `GuidePositionTest` for the seek bounds. Verify
+hold acceleration, cancellation, a single seek on OK and pause preservation.
+After a channel key press, check the new channel's archive days and listing. Test 15-second skips,
+Start from beginning and Live. A rewind from live opens the current archive
+and seeks back from its available end. Skip disabled controls during D-pad
+navigation. Verify both an archive channel and a live-only channel.
+Preserve the animated focus outline,
+aligned time ruler and shading on the elapsed side of the Now line. Read
+`stream_icon` from the Xtream lineup and reuse it for favorites by stream ID.
+`LiveTvStoreTest` covers account-scoped logo caching. Phone support is deferred.
+
 ## TV display and subtitle sizing (`tv-display`, `tv-subtitle-size`)
 
 - Keep separate **Match resolution** and **Match frame rate** settings and

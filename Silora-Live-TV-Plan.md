@@ -1,0 +1,359 @@
+# Silora Live TV on Android TV
+
+Project brief for Matt and Kyle. The product decisions below are agreed. The first-release scope remains proposed.
+
+## Agreed product decisions
+
+- **Access requires a Silo account.** Members reach Live TV through Silora’s existing Silo sign-in. They connect their IPTV subscription with a separate Xtream Codes provider address, username, and password.
+- **The TV connects directly to the IPTV provider.** The provider authenticates the subscription and supplies the channel lineup, program guide, and streams. The design requires no Silo Server changes.
+- **Live TV is opt-in on each TV.** Settings → Experimental → Live TV defaults off. Turning it on adds Live TV to the signed-in profile menu. Turning it off keeps the provider login and each profile’s favorites for the next visit.
+- **Android TV comes first.** Revisit phone support after the TV experience is dependable.
+- **Share IPTV playlists across profiles on each TV.** Each Silo account can save multiple named Xtream Codes subscriptions. Silora encrypts the credentials on the TV. All profiles under that account share playlist names, order and enabled state. Signing out of the Silo account or removing its Silo server clears the saved Live TV data for the affected accounts on that TV.
+- **Each Silo profile has its own Live TV favorites and channel history.** Switching profiles switches both lists. Changing the provider password keeps both lists for the same lineup.
+- **Live TV opens directly in the guide at Now.** Remember each profile’s selected group on this TV, including the distinction between global and playlist Favorites or All Channels. Highlighting a sidebar item leaves the selection alone. If the saved group is unavailable, open global Favorites for a favorite or the last watched channel’s own All Channels view. With neither a group nor watch history, prefer Favorites, then global All Channels.
+- **Preview starts live on the last channel watched full screen.** Use the most recent channel from an enabled playlist, even after catch-up. Focus it in the saved group if present. Otherwise highlight the first row while keeping the last channel in the preview. Without history, tune the first row. The upper-right preview keeps playing across groups and Favorites until the member tunes another channel. With the banner hidden, Back from full-screen playback returns the same stream to the preview. Leaving Live TV releases the connection. Preview defaults on. With it off, focus the same row and wait for OK to play full screen. Returning to the guide releases playback.
+- **Channel logos come from the provider lineup.** Show the Xtream `stream_icon` beside the channel name in both groups and Favorites. Keep the name readable when artwork is unavailable.
+
+## Starting point
+
+Matt tested OwnTV and confirmed that it works with the target provider. The Silora pilot uses a small Xtream client and Silora’s existing Media3 player. OwnTV Core’s database and sync stack are broader than the pilot needs, and it requires Android API 26. Silora TV supports API 24. Upstream Silo lists IPTV as out of scope, so ongoing maintenance of this feature belongs to Silora. [OwnTV](https://github.com/ahXN00/OwnTV) · [OwnTV Core](https://github.com/ahXN00/OwnTV_Core)
+
+## Proposed first release
+
+A signed-in member can connect a provider, browse the guide with a remote, save favorites, preview and tune live channels, and watch available catch-up programs. The pilot will establish which channels support reliable restart and seeking. Defer decisions on provider VOD, recording, and multiview until after the TV pilot.
+
+## Milestones
+
+1. **Tune and switch channels inside Silora.** Verified in a debug build on a SHIELD. A signed-in Silo test profile connected to the provider, loaded a channel group, played three MPEG-TS channels, and switched channels five times on a one-connection subscription. A second client could stream after the SHIELD user pressed Back and again after pressing Home.
+2. **Make setup and browsing usable on a shared TV.** Complete in the Android TV debug build. Implemented encrypted account-level setup and profile-level favorites. Two profiles on the SHIELD reused the same provider login and saved different channels. After a cold restart, the first profile could still tune its saved favorite. Keep credentials and credential-bearing stream URLs out of diagnostics. Returning members can open Favorites and the saved group list while Silora refreshes the lineup. Each group caches its channels when opened. Profiles share the lineup cache for their Silo account and IPTV subscription. If the provider is temporarily unreachable, members can still browse saved listings and retry the refresh.
+3. **Build the guide around the remote.** Verified in the Android TV debug pilot on December 12. Groups and Favorites open a two-hour grid that scrolls through the provider’s full upcoming schedule. The focus outline and time grid move smoothly. Elapsed airtime is shaded up to the Now line. Up and Down retain the time being browsed. The category sidebar switches between Favorites, All Channels, and provider groups. The original guide opened live channels in full screen and showed details for upcoming programs. Milestones 4 and 5 refine those controls. [Milestone 3 implementation and SHIELD checks](Silora-IPTV-Milestone-3.md)
+
+**Guide loading after restart.** Keep up to 256 recent Xtream channel schedules per Silo account and playlist on the TV. Each row has a 128 KiB limit. For larger archives, save a shorter preview and request the full schedule when the row is needed. Reuse complete listings for 15 minutes. Show older listings for up to 24 hours while refreshing them. A manual playlist refresh clears that playlist’s saved schedules after the new guide loads.
+
+Load the visible channels first and prepare one screen above and below the grid. Limit background schedule requests to two at a time. Share each channel’s request with the preview and player. The full XMLTV guide still loads in the background for each Live TV session.
+
+**Bedroom SHIELD check.** After a cold restart, the test profile’s one favorite, ABC East, restored its listing from disk. Opening Favorites and scrolling 24 rows through All Channels took 30 per-channel requests on the first visit and five on the second, with 26 disk restores. In a separate offline test with 30 saved favorites, scrolling to row 25 displayed the expected program with zero per-channel requests.
+
+### 4. Guide interaction and playback continuity
+
+- Press OK on a different live channel to tune it in the corner and keep the guide open. Press OK on the channel already playing to expand that stream to full screen. This also works on channels without listings. A future listing opens its details and offers **Watch channel live**.
+- Keep the preview playing across category changes, including when the new group has no channels, takes time to load, or excludes the tuned channel. A guide refresh must never start a new stream. Keep the one-connection limit throughout.
+- Hold OK on a guide row to open its channel menu. Offer **Add to Favorites** or **Remove from Favorites** for the active Silo profile and **Jump to Now**. Remove the favorite button from the guide header. Dismissing the menu restores guide focus.
+- Use dedicated remote controls throughout Live TV. Silora’s custom playback shortcuts apply outside IPTV.
+
+**SHIELD checks.** With ABC East playing, switch from Favorites to US Entertainment, All Channels, and back. Verify that frames keep arriving on the same video surface and the player stays open. Repeat with ABC West playing while the newly selected group highlights ABC East. On a future listing, choose **Watch channel live**, use a channel key in full screen, dismiss the banner and press Back. Focus should land on Now for the newly tuned channel while it plays in the corner. Hold OK on both current and future listings to check channel actions without tuning.
+
+**December 12 result.** The original checks passed on the bedroom SHIELD with the dedicated test profile and an optimized, locally signed test release. The guide return behavior has since changed. ABC East kept playing through all three category changes. The longest gap across 1,789 measured frames was about 17 ms. Expanding ABC West and returning to the guide reused its player. Adding and removing CBS East left the original favorites intact. One Back press dismissed either dialog and restored the highlighted listing. Leaving Live TV released the player.
+
+### 5. Catch-up, timeshift, and guide history
+
+Import each channel’s archive availability and retention period. Keep historical programs within the available window and mark which ones can play. Test an ended program, restarting a program still on air, seeking near the live edge, and returning to live on the same channel. Verify actual playback against the provider before enabling each action. Keep a single connection and handle missing or expired archives.
+
+The trial lineup advertised catch-up on 1,005 of 25,034 channels. Of these, 1,004 advertised three days and one advertised seven. ABC East supplied past listings marked for replay, but the current listing lacked that flag. On December 12, the provider returned decodable audio and video both for a completed program and for the start of an in-progress one. The provider honored an HTTP byte-range request for the completed program.
+
+**First implementation.** Hold Left at Now to enter history. A ↶ marks an ended listing with a positive archive flag, a provider start time and a start inside the channel’s retention window. Press OK to play it full screen. Unavailable past listings keep the preview playing. For a channel with catch-up, hold OK on the current listing and choose **Start from beginning**. The player uses the provider’s local program time for requests and the TV’s time zone for display. The banner shows the replay title and elapsed playback. Choose **Live** to return to that channel’s broadcast. Milestone 6 brings these controls into the full-screen banner.
+
+**SHIELD results, December 12.** On the dedicated test profile, browsing history kept ABC East playing and preserved the selected time across ABC East and West. Back repinned the guide. The 9 PM ABC East replay played, seeking worked, and returning to the guide kept the replay in the preview. Restarting the current ABC East program and choosing Live both worked. The player released the old stream before opening its replacement and released the last stream on exit.
+
+**Catch-up start times.** On ABC West, the guide said *Eyewitness News* while the replay showed *Wheel of Fortune*. On NBC East, selecting *Saturday Night Live* started the 8 PM local news. The app now sends the provider’s local time in the Xtream timeshift format `YYYY-MM-DD:HH-MM`. Both guide replay and **Start from beginning** use the scheduled minute. Automated checks cover starts at :00, :30 and :35.
+
+**December 13 bedroom SHIELD check.** Saturday’s 8 PM NBC East replay showed the News 4 New York opening. The 8:29 PM listing played commercials followed by the *Saturday Night Live* opening sketch about 80 seconds in. Sunday’s 8:30 PM FOX East replay matched the Louisiana episode of *Raw Travel*. **Start from beginning** on CBS East’s 11:35 PM listing played *Face the Nation*.
+
+**Still to verify.** Check schedule alignment separately when the live broadcast also differs from the guide. On Sunday evening NBC East listed *Meet the Press* while the live feed showed *In Touch*. The earlier ABC West test accepted a restart and roughly seven minutes of forward seeks, then played past the expected end of the recording window. Check provider-side failures for expired archives.
+
+#### Pinned and free-scroll navigation
+
+| Remote action | Guide behavior |
+| --- | --- |
+| Open the guide | Start pinned at the current program. Right browses upcoming programs. Left from future listings moves back toward Now. |
+| Tap Left at the current program while pinned | Open the category sidebar. Right or Back dismisses it and restores the previous guide position. OK selects the highlighted category. |
+| Tap Left again from a channel category | Open the Silora navigation sidebar (Milestone 7D). Right or Back returns to the highlighted category. |
+| Hold Left at the current program while pinned | Unpin once and scroll into earlier listings. Wait for the short or long press before opening the sidebar. |
+| Press Left or Right in free scroll | Move freely through past and future listings, even across Now. A tap of Back repins the grid. |
+| Press Up or Down in free scroll | Change channels while preserving the time being browsed, including gaps in listings. |
+| Hold Back with a preview playing | Expand the live stream or replay in the corner without retuning. Keep its original channel list for full-screen channel changes, even when browsing another group. |
+| Tap Back while browsing future listings or in free scroll | Jump to Now on the highlighted channel and follow the clock again. Keep the preview playing. |
+| Tap Back in the grid while following Now | Leave Live TV and release the stream. |
+| Return from full-screen live playback | Focus Now on the tuned channel, even after browsing ahead or changing channels. |
+| Return from catch-up opened in guide history | Restore the guide time and window from entry on the tuned channel. Keep free scroll active. Tap Back again to jump to Now without interrupting the replay in the preview. |
+| Select a different group in the sidebar | Save the group, start at Now on its first row and keep the current preview playing. |
+
+Seeking or continuing into the next recorded show leaves the saved guide time unchanged. Choosing **Live** or changing channels clears it. Rewinding live playback or restarting a current show from Now returns to Now.
+
+Keep the open group if it contains the tuned channel. Otherwise return to the group the channel came from. For a recent channel without a group or a removed favorite, use its playlist’s All Channels view. Reserve a row for the tuned channel if it falls outside the 10,000-channel limit. Match both the playlist and stream ID. Dismissing a dialog or sidebar keeps the highlighted guide cell.
+
+**Bedroom SHIELD check.** After a cold restart, the guide restored the selected playlist’s Favorites with ABC East focused and playing. After switching to US CA UK NEWS and restarting again, the guide focused ABC News Live in that group and played ABC East in the preview. Back from a future listing returned to Now. One more press left Live TV and released the stream.
+
+Show a subtle indication when free scroll is active. Browsing history leaves the current preview playing until the viewer chooses a program.
+
+**December 12 SHIELD check of the earlier return behavior.** With FOX West playing from Favorites, holding Back on a future ABC East listing in US Entertainment expanded FOX West. A tap restored the same ABC East listing. With an ABC East replay playing, holding Back in ABC West history expanded the replay at its current position. A tap repinned ABC West at Now. Both round trips kept the same player and video surface.
+
+### 6. Full-screen playback controls
+
+**Original full-screen controls, December 13.** Milestone 7B extends these controls with new panels and a hold gesture for Right.
+
+| Remote action | Result |
+| --- | --- |
+| Press any direction or OK with the banner hidden or showing tune information | Show the controls and focus Play/Pause. The opening press leaves playback and the channel unchanged. |
+| Press Left or Right with controls focused | Move between available actions. Up and Down keep focus on the single row. |
+| Press OK with controls focused | Activate the focused action. |
+| Press Back | Hide a visible banner, including the one shown automatically on tune. If the banner is already hidden, return directly to the guide. |
+| Press Channel + or Channel − | Switch channels in the tuned lineup. On remotes without channel keys, choose a channel in the guide. |
+
+The banner always shows 15-second rewind and forward around Play/Pause, with **Start from beginning** and **Live** on the right. A skip never changes channels. Dim unavailable controls and leave them out of the focus order. Check availability again for each new channel, including channels reached with the remote while the guide is closed.
+
+On a supported live broadcast, rewind opens the current program’s archive 15 seconds before its available end. **Start from beginning** opens the same program at the start. During replay the progress bar follows the playback position. **Live** returns to the channel’s current broadcast. Changing channels tunes live.
+
+**Continuous catch-up.** When a replay ends, play the next recorded program on the same channel and playlist. Update the title, times and progress for each program. Keep the banner hidden if it was hidden. This works in full screen and in the guide preview, even while browsing a different group. If a 15-second skip crosses the boundary, carry the remaining seconds into the next program and preserve pause.
+
+Use the tuned channel’s Xtream schedule and archive permissions. If playback of a growing recording ends early or a read fails, reopen the same archive at the saved position. Give the provider time to publish more video. Stop retrying if playback cannot progress. Cancel a pending retry when the viewer chooses Live, changes channels or leaves Live TV. If the next program is missing, expired or unavailable, stay in catch-up and offer **Live** or a return to the guide.
+
+**December 12 SHIELD check.** Remote events sent through ADB distinguished an OK tap from a hold. Up and Down switched between ABC East and West, and the banner followed the tuned channel. With ABC East replay paused, forward moved the counter from 00:08 to 00:23 and rewind returned it to 00:08. **Live** resumed ABC East from replay. Pausing the live broadcast also enabled **Live**, which dropped the paused buffer and resumed the same channel at the live edge. On Anchorage KYUR, both skips and restart were dim and Left and Right kept focus on Pause.
+
+**December 13 checkpoint.** Matt confirmed that the physical remote worked as expected and the delay when rewinding from live was normal. On ABC East, moving video took more than 15 seconds to resume during the SHIELD test. The player later returned to live. Milestones 5 and 6 are implemented. The remaining archive checks in Milestone 5 carry forward to the TV pilot.
+
+**Continuous catch-up on the bedroom SHIELD.** After a seek near the end of Sunday’s 8 PM FOX East recording, *In Depth With Graham Bensinger* finished and *Raw Travel* started in catch-up at 8:30 PM. A paused 15-second skip with about ten seconds left in the recording landed in *TMZ* at 00:04 and stayed paused. Playback resumed after buffering. Choosing **Live** returned to the current FOX East broadcast. Leaving Live TV released the player.
+
+The first preview test stopped at 30:00 of 30:00 with a playback error. The player now treats an error as completion only when video has played to the end of an aired program. On retest, the guide stayed focused on FOX West while FOX East continued into *Raw Travel* in the preview. Holding Back expanded the replay at 00:13 with video playing.
+
+**Growing recording on the bedroom SHIELD.** During *The Briefing with Jen Psaki: Weekend* on MS NOW, the 14:02 marker sat about 23% across the one-hour bar. Playback reconnected at 43:14 with the marker still at 41:59. OK sought to 41:59 and playback resumed. A second reconnect at 45:14 also stayed in catch-up. During *Way Too Early With Ali Vitali*, a seek to 00:58 triggered a reconnect that paused video for about 40 seconds. Playback resumed near the target and continued in catch-up until the viewer chose **Live**.
+
+**December 13 remote revision.** On the bedroom SHIELD, all four directions and OK sent through ADB opened the controls with Pause focused during both live ABC East and catch-up. The player and video surface stayed the same throughout each sequence. Holding Right opened the controls without moving focus past Pause. Back dismissed the tuning banner and the interactive controls, including while paused. With the banner hidden, Back restored the guide. Channel +/− switched between ABC East and West. Leaving Live TV released the player.
+
+### 7. Guide and player experience
+
+**Roadmap.** The TV pilot includes 7A through 7I. Milestone 8 adds Live TV Search at the top of the navigation sidebar.
+
+#### 7A. Guide enhancements
+
+- **Program details.** Hold OK on a past, current or future listing and choose **Show program details**. Reuse the upcoming program dialog. Show the highlighted program’s title, description, channel name and logo, date, airtime and duration. Offer **Watch channel live**, **Start from beginning** or **Play catch-up** when available. Opening details keeps the preview playing. Back restores the highlighted listing.
+- **Catch-up indicators.** Place a small clock beside each channel that supports catch-up. Keep the ↶ on individual past programs that can still play. A channel can show the clock even when a particular program has expired.
+- **Sliding category sidebar.** Slide the channel column, time ruler and program grid to the right as the sidebar opens. Keep the grid at its original width so later listings move off the right edge and the current program stays visible. Right or Back slides the guide into place and restores focus. OK applies the selected group. Keep the preview playing throughout.
+
+When multiple providers are supported, place each playlist name above its groups. OK on the name expands or collapses that list.
+
+**December 13 SHIELD check.** In the optimized test release, FOX West kept playing while the viewer opened past, current and future ABC East listings. Back restored the highlighted listing. The details dialog played an earlier show, restarted the current show and tuned the live channel. ABC East showed a channel clock and replay arrows on eligible programs. Anchorage KYUR had no clock and its past listing explained that catch-up was unavailable.
+
+The sidebar recording showed the grid sliding out and back with the preview fixed in place. Right and Back restored the same cell. Switching to US Locals kept ABC East playing. Leaving Live TV released the player.
+
+#### 7B. Now Playing, catch-up seeking and channel history
+
+Open the on-screen display (OSD) with the standard playback controls below the progress bar. Program details expand above the bar. Recent channels share the space used by the controls. During catch-up, let viewers move focus to the progress bar and seek within the show. In full-screen live TV, holding Right recalls the previous channel.
+
+**Playback status.** Show tuning and availability messages in the upper left of full-screen video. During restart or seeking, buffering leaves the progress bar and controls in place. If the banner is hidden, buffering keeps it hidden. The guide preview keeps its own caption.
+
+**Full-screen remote layout**
+
+| Starting point | Remote action | Result |
+| --- | --- | --- |
+| OSD hidden | Tap any direction or OK | Focus Pause while playing or Play while paused, including during catch-up. The opening press performs no other action. |
+| OSD hidden during live TV | Hold Right | Tune the previous channel live. Ignore repeats and the release of that press. |
+| Standard controls | Left, Right or OK | Move between enabled actions or activate the focused one. |
+| Standard controls | Up | Show program details for live TV. During a seekable replay, focus the progress bar first. |
+| Replay progress bar | Up | Show program details. Down from details returns to the bar. |
+| Standard controls | Down | Open recent channels and focus the most recently watched alternative. If the list is empty, go directly to player tools. |
+| Recent channels | Left, Right or OK | Left and Right browse the row. OK tunes the selected channel live. |
+| Recent channels | Down | Fade out the main Now Playing banner as a row of player tools slides up from the bottom. Keep the current stream playing. |
+| Recent channels | Up or Back | Close the row and restore the previous control without tuning. |
+| Player tools | Left, Right or OK | Move between available tools and press OK to use the focused one. |
+| Player tools | Up or Back | Restore the banner and the previously focused recent channel. Return to the standard controls if the recent row was skipped. |
+| Track picker | Back | Cancel without changing tracks and return focus to the originating tool. |
+| Standard controls or automatic tuning banner | Back | Hide the OSD. Back with the OSD hidden returns to the guide. |
+
+**Program details.** Expand the banner upward to show the full description and other available metadata for the program playing in the video, even if the guide highlights another listing. Allow more reading time before automatic dismissal. Down or Back collapses the details and restores focus where the viewer entered.
+
+**Catch-up seeking.** The quick-skip buttons still move 15 seconds. On the focused progress bar, Left and Right move a marker with the target time in 10-second steps. Holding either direction increases the step to 30 seconds and then one minute. OK seeks once. Down or Back cancels and returns to the controls. The normal and focused bars both span the full scheduled program. At 13:59 of a one-hour program the marker sits about 23% across, even if the provider has recorded only 15 minutes. Dim the portion beyond the available recording and stop the marker at the last recorded instant. Skip this focus stop when the replay cannot seek.
+
+**Recent channels.** Down slides the elapsed time and playback controls up and fades them out. Square channel tiles slide up into the same space. Keep the logo, program information and progress bar fixed throughout. Up or Back reverses the transition and restores the previous control. Show logos and readable channel names, newest on the left. Browsing the row keeps the current stream playing. Down again always opens player tools.
+
+**Previous channel.** Treat this like the Prev button on a cable remote. After watching ABC East and switching to FOX West, hold Right to return to ABC East. Hold it again to return to FOX West. Reserve this shortcut for live playback with the OSD hidden so holding Right can still browse tiles or seek through catch-up. A single hold switches at most once.
+
+**Agreed channel history rules**
+
+- Keep the **20 most recently watched unique channels** for each Silo profile. Starting with 7H, combine playlists into one history across Live TV visits and app launches. Hide entries from disabled playlists.
+- Count successful full-screen playback, including a preview the viewer expands. Ignore guide highlights, automatic previews and failed tunes.
+- Move a revisited channel to the front. When a new channel takes the list over 20, drop the oldest entry. Hide the current channel from the row.
+- Use the same history for the row and the previous-channel shortcut. Both **always tune the live broadcast**, even if the viewer last watched that channel in catch-up. If there is no previous channel, leave playback unchanged.
+
+**Player tools.** Start with two actions for live TV and catch-up.
+
+- **Closed captions (CC).** Show whether captions are on. With one available caption track, OK toggles it on or off. With multiple tracks, offer **Off** and a choice of tracks.
+- **Audio.** When the stream offers multiple audio tracks, let viewers choose one. Mark the active track and show language or track names when available.
+
+**Track selection.** Refresh available tracks when the stream changes. Dim unavailable actions and skip them during navigation. If neither tool is available, focus the Player tools heading and show both actions as unavailable. Up or Back returns to the same recent channel, or to the controls when history is empty. Keep the picker open while the viewer chooses. After a selection, return focus to the same tool and preserve the channel, playback position and play/pause state.
+
+**December 13 SHIELD check.** A preview of ABC West stayed out of history. After full-screen viewing, two separate holds of Right switched from West to East and back. Choosing East from West’s replay tuned East live. On a paused replay, Back canceled a 10-second move. Two Right taps and OK moved from 00:00 to 00:20 without resuming playback. Up opened the description and Back restored the marker.
+
+ABC East offered two audio tracks. Switching tracks kept the player and video surface. On FOX East, Back from tools restored the second recent tile. At the time of this check, CBS East had no available tools and kept focus in Recents. The revised behavior above opens the row on these channels too. None of the sampled streams exposed a caption track. Simulated Media3 tracks verified caption toggling, multiple choices, Off and focus restoration. A captioned broadcast still needs a TV check.
+
+After a release update and relaunch, the recent row showed NBC East, FOX East, CBS East and ABC West in viewing order, newest first. The current channel, ABC East, stayed out of the row. Local tests covered the 20-channel limit, profile and provider isolation, password changes and sign-out.
+
+**December 13 dock check.** On the bedroom SHIELD the progress bar stayed fixed throughout the recorded swap. Up and Back restored the selected playback control. The paused picture and program information above the dock matched before and after opening Recents. Choosing NBC East from a paused ABC East replay tuned NBC East live.
+
+**December 13 catch-up focus check.** On the bedroom SHIELD, all four directions and OK reopened the controls on Pause during playback and on Play while paused. The paused replay stayed at 00:13 across all five checks. Hiding the controls with Live focused and reopening them restored Play. Returning from Recents restored the previous control. Selecting Live still returned to the broadcast.
+
+**Planned follow-up.** Add a **Settings** gear beside CC and Audio in the bottom row of full-screen player tools. Reuse the Settings shortcut from 7D. Back should return to full-screen playback.
+
+**Possible later additions.** Video track selection for streams with multiple options, Live TV search once Milestone 8 is available, and **Open in external player**. Before adding external playback, work out how to hand off the stream without exposing provider credentials or opening a second connection.
+
+#### 7C. Guide appearance settings
+
+Enable Live TV in Experimental to see **Settings → Live TV → Program Guide**. These choices apply to all profiles on this TV and persist when Live TV is turned off.
+
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| Show channel preview | On | When off, open live channels directly in full screen. Browsing the guide uses no player connection. |
+| Show channel logos | On | Show provider logos in the channel column and program details. Turning logos off gives the name more room. Full-screen artwork stays visible. |
+| Show catch-up indicators | On | Show the channel clocks and program replay arrows. Hiding the icons keeps replay available. |
+| Two-line channel names | Off | Widen the channel column slightly and increase row height so names can wrap to two lines and program cells stay aligned. |
+| Scroll long channel names | Off | After a short delay, scroll only the focused channel’s name if it still does not fit. Stop when focus leaves the row. |
+| Loop channels in the guide | On | Up from the first channel goes to the last in the current group. Down from the last goes to the first. When off, focus stops at either end. |
+
+The name settings work independently. With both on, the first line stays still and only an overflowing second line scrolls. Opening a dialog or the category sidebar stops the motion.
+
+**Genre colors.** The current guide index reads titles and descriptions without storing program categories. Review provider category coverage and contrast across TV styles before assigning colors.
+
+**December 13 SHIELD check.** The bedroom SHIELD kept the settings after a restart and a signed release update. With preview off, browsing opened no stream. ABC East played live and on catch-up with indicators hidden, and returning to the guide released playback each time. With preview on, ABC East kept playing across group changes. All five Anchorage stations showed their full names in two-line mode. Screen recordings confirmed that scrolling followed focus at both row heights.
+
+#### 7D. Live TV navigation sidebar
+
+Give viewers a way to open Settings or return to the rest of Silora from the guide. Keep the long-press OK menu focused on the highlighted channel and program.
+
+| Starting point | Remote action | Result |
+| --- | --- | --- |
+| Pinned guide at Now | Tap Left | Open channel categories. Show a narrow strip of icons along the left edge. |
+| Channel categories | Tap Left again | Move focus to the icon strip and expand it to show labels. Remember the highlighted category and scroll position. |
+| Silora navigation | Up or Down, then OK | Browse shortcuts and open the selected destination. |
+| Silora navigation | Right or Back | Collapse the labels and restore focus to the highlighted category without applying it. |
+| Channel categories | Right or Back | Close both sidebars and restore the same guide cell. |
+
+Slide the guide to the right as the sidebars open. Keep the preview fixed in its corner and the same live stream or replay playing. With preview off, browsing opens no stream. Holding Left at Now still enters free scroll. Require two separate taps to reach Silora navigation.
+
+Use Silora’s Material icons and the active profile’s theme.
+
+| Shortcut (top to bottom) | Action |
+| --- | --- |
+| Live TV Search (Milestone 8) | Add this first entry when search is ready. Search the IPTV lineup and guide. |
+| Live TV | Close both sidebars and return to the highlighted guide cell. |
+| Home, Movies, Series, For You, Calendar | Open the corresponding Silora destination and release the IPTV stream. Show Movies and Series only when the active profile has matching libraries. |
+| Settings | Open Silora Settings with **Live TV** preselected. On return, apply changes and reopen the guide at Now on the tuned channel. Keep the highlighted row if nothing is tuned. |
+| Profile | Show the active profile’s avatar and open the existing profile menu. |
+
+Anchor Settings and Profile near the bottom. If the viewer disables Live TV in Settings or switches profiles, respect the new access and profile state before restoring the guide.
+
+**December 13 bedroom SHIELD check.** With ABC East playing and ABC West highlighted, both Right and Back returned to US Locals in the category list, then to the same ABC West listing in US Entertainment. Opening and dismissing the profile menu restored focus to the avatar. The live preview kept its player and video surface. An ABC West replay also kept its player and surface through both sidebars.
+
+Settings opened on Live TV. Before the guide return behavior changed, switching to two-line names and returning restored the ABC West listing and resumed ABC East in the corner. With preview off, the sidebar restored UK Entertainment ten groups down without starting playback. Home released the stream. Movies, Series, For You and Calendar opened from an empty Favorites guide. Disabling Live TV in Settings returned the viewer to Calendar, where that visit began.
+
+#### 7E. Channel management
+
+Hold OK on a listing to open a compact vertical menu headed by the channel and category. Show **Add to Favorites** or **Remove from Favorites**, **Manage Favorites**, **Reorder Channels**, **Assign EPG**, **Show program details**, **Jump to Now** and **Start from beginning** in that order. Dim unavailable actions and skip them when moving focus.
+
+Both editors use the existing guide. Start on the highlighted channel, keep the browsing time and preview, and show remote instructions along the bottom. Editing takes priority over tuning, opening the sidebars, browsing history and expanding the preview.
+
+- **Manage Favorites** shows a checkbox on every row. Up and Down move focus. OK toggles one channel, Right checks the whole current category and Left clears it. Keep unchecked rows visible until exit, even in Favorites. Back offers Save or Discard if anything changed. Saving updates only the channels in this category for the current profile.
+- **Assign EPG** corrects listings for a single stream across all profiles using the same playlist on this TV. Prefill the search with the channel name, dropping common region and quality tags. Search the entire playlist by channel name or EPG ID, including channels beyond the All Channels limit. Show the group and guide ID when available. For example, assign ESPN from US Sports to ESPN 4K in the UHD group. **Use default** restores the provider’s mapping.
+- Show the assigned schedule in the grid, details and full-screen banner. Keep the original channel’s video, logo, favorites and history. Only its own archive data can enable replay for a matching start time. Back cancels the dialog and returns to the highlighted listing.
+- **Reorder Channels** outlines the focused row. OK picks it up and switches to a solid highlight with a move icon. Up and Down swap it with adjacent rows. Hold to repeat. With **Loop channels in the guide** on, Up from the first row goes to the last and Down from the last goes to the first. A picked-up channel moves with the highlight and stays picked up. With looping off, both browsing and moving stop at the ends. Left moves it to the top and Right to the bottom. OK or Back places it. Back while browsing saves the order and closes the editor.
+- Keep independent orders for Favorites, All Channels and each provider group per profile and provider lineup. Match channels by stream ID across refreshes, skip missing channels and append new ones in provider order. Keep the shared lineup cache in provider order.
+
+**December 13 SHIELD check.** The optimized test release passed on the bedroom SHIELD. Focus skipped restart on a future listing. Select all, clear all, Save and Discard worked. Moving ABC East down twice placed it after ABC West and CBS East in Favorites. That order survived a cold launch while All Channels and US Entertainment kept their original order. Jumping to both ends of US Entertainment kept the selected 8 PM listing and the same NBC East preview. Restored the test profile’s original favorites. All 24 Live TV tests passed, including profile isolation and lineup refresh checks.
+
+**Assign EPG on the bedroom SHIELD.** The search for US ESPN (UHD/4K) opened with “ESPN” and listed US ESPN in US Sports first. Assigning `ESPN.us` replaced “SIGN OFF” with *Get Up* in the grid and full-screen banner. The player stayed at 3840 × 2160. The correction survived a cold launch. Searching for the exact ID returned one result. Right twice from the search field reached **Use default**, which restored `ESPN4K.us` without restarting the preview.
+
+#### 7F. Guide layout and navigation help
+
+Enlarge the 16:9 preview in the upper right. On the SHIELD, target 304 × 171 dp with six standard rows, or 288 × 162 dp with five taller rows for two-line channel names. Use the extra header height for the highlighted program description. With preview off, give that space back to the grid. Keep the preview fixed while the sidebars slide and the same player running when help opens.
+
+Replace the permanent guide instructions with a translucent **Navigation Help** panel over the bottom of the guide. Show it on each profile’s first visit to a populated guide on this TV. OK or Back dismisses it and returns to the highlighted listing. Remember dismissal across launches. Hold OK and choose **Navigation Help** at the bottom of the channel menu to see it again.
+
+Explain browsing, tuning, channel options, categories, history and returning to Now. With preview on, explain the second OK press and holding Back to expand the preview. With preview off, explain direct full-screen tuning. Keep the contextual instructions in Manage Favorites and Reorder Channels.
+
+**December 13 SHIELD check.** The bedroom SHIELD showed six standard rows with a 304 × 171 dp preview and five tall rows with a 288 × 162 dp preview. With preview off, the guide fit eight standard or six tall rows and opened no video surface. OK dismissed first-visit help. A cold launch kept it dismissed. Opening Navigation Help on ABC West and pressing Back restored the same listing while NBC East kept playing. Manage Favorites kept its controls and five tall rows. All 65 selected Live TV, Settings and focus tests passed.
+
+The larger preview passed the couch test. Remove the **Now** button beside it so Up and Down stay in the grid. Keep **Jump to Now** in the long-press menu. Looping preserves the time being browsed and leaves the preview playing.
+
+#### 7G. Playlist management
+
+Open **Settings → Live TV → Playlists** to add, edit, name, enable, disable, reorder or remove a playlist. Confirm removal and explain its effect on all profiles. Keep disabled playlists and their profile data so members can enable them again. Allow a manual lineup and EPG refresh for each enabled playlist. A provider outage must leave other playlists usable.
+
+Migrate the existing login into the first enabled playlist automatically. Keep the existing lineup cache, favorites, recent channels and category order for every profile. A rename or password change preserves these associations. Different providers can reuse stream IDs. Validate new credentials before replacing working ones and keep them out of logs.
+
+7G initially opened the first enabled playlist in the guide. Milestone 7H combines enabled playlists. When all are disabled, offer playlist management. Check the migration, cold restart, switching providers, duplicate logins, rejected credentials, refresh failures, account isolation and sign-out.
+
+**First implementation.** Open Playlists from the guide’s category sidebar or Settings → Live TV. Use the provider hostname as the initial name when a member leaves it blank. Move a playlist up or down to change its priority. Disabled playlists retain their settings. Confirming removal clears that subscription’s login, cached lineup, favorites, history and saved channel order for all profiles on the current account and TV. A manual refresh updates the saved categories, channel catalog and logos, then prepares the XMLTV guide for the next visit. Back cancels a refresh. The current playlist’s All Channels view already applies the 10,000-channel cap.
+
+**December 13 bedroom SHIELD check.** The signed release upgraded the existing installation and played ABC East without a new login. Recents retained NBC East and ABC West. The test profile’s custom Favorites order (ABC East, CBS East, ABC West) survived migration and a cold restart. The remote opened Playlists from Settings, saved an edit with the password blank, and refreshed the lineup and guide. Disabling the only playlist persisted after a cold launch and opened no video surface. Canceling Add playlist returned to the list. Re-enabling the subscription restored playback, including after another cold launch. Restored the test profile’s original Favorites and exited Live TV. All 70 selected automated tests passed. The SHIELD used one subscription. Test two real providers together in 7H.
+
+#### 7H. Multiple playlists in the guide
+
+- Put **Favorites** and **All Channels** across all enabled playlists at the top of the category sidebar. Below them, show playlist names in saved order. OK on a name expands or collapses its own **Favorites**, **All Channels** and provider categories.
+- Each profile has one set of favorites. Adding or removing a channel updates both its playlist and global views. Keep independent channel ordering per profile and category. Combine recent channels across enabled playlists into one 20-channel history per profile. Selecting a recent channel always tunes live.
+- Limit each **All Channels** view to **10,000 channels**. The global view gets 10,000 total in playlist order and each playlist gets its own 10,000. Apply the limit when assembling the view. Keep the full catalog available for categories, Favorites, history and search. Check the boundary with a large lineup.
+- Identify channels by playlist and provider stream ID. Browsing another playlist keeps the current preview playing. Switch streams only when the viewer tunes. Verify identical stream IDs, distinct schedules and catch-up windows, and one provider going offline.
+
+**First implementation.** The category sidebar expands the first enabled playlist and the playlist that owns the restored group. OK on a playlist toggles its own list and keeps the guide selection. In a combined view the highlighted channel shows its playlist, and the preview and player identify the tuned playlist. Each playlist has its own schedule and catch-up data. If a refresh fails, the other playlists stay available.
+
+On upgrade, the profile’s previous Favorites and All Channels order seeds the two global views. Subsequent changes to either global order are independent of the playlist views. Older histories have no timestamps across providers, so import entries in playlist order, starting with enabled playlists. Keep the original order within each list and stop at 20. New full-screen tunes determine the order after that.
+
+**December 13 automated checks.** Two simulated playlists both used stream 7 for News and category 1 for their stations. Moving between them changed the highlighted schedule while the preview stayed on its original playlist. OK switched the preview. Only the eligible channel showed a catch-up clock. An unavailable provider left the other lineup usable. Tests also covered independent ordering, combined history, disabled playlists and the 10,000-channel limits.
+
+**December 13 bedroom SHIELD checks.** Both subscriptions tuned live. Browsing the second playlist kept the first preview running. Favorites showed the expected channels in each scope, and the global order persisted after reopening the guide. Recents and the previous-channel shortcut tuned across playlists. Catch-up played on the first subscription. The second subscription's catch-up service was down during its server migration, so replay there still needs a check once service returns. Empty Favorites messages now identify the selected playlist or the enabled playlists in the global view.
+
+#### 7I. Faster catch-up playback and recovery
+
+Make repeated rewinds responsive and keep an in-progress replay playing a few minutes behind live. In the first bedroom SHIELD tests a single seek took about 40 seconds to recover. Measure where that time goes before changing the forward buffer.
+
+- **Short rewinds.** Keep up to two minutes of recently played catch-up video in memory. Respect the TV's memory budget and let the player release older video first. Reuse buffered video for the 15-second buttons and the seek bar. Fetch missing material from the archive. Keep the existing 50-second forward target and normal live playback settings.
+- **Growing recordings.** Shorten the waits between retries. Keep retries bounded when an archive stalls. Resume at the saved program time, honor pause, and keep the seek marker on the full program timeline. Never jump to live as a recovery action.
+- **Refresh while playing.** Investigate requesting the next range of a growing recording while the current buffered video plays. Close the previous request first. Verify continuity before joining ranges and fall back to reopening at the saved position if the provider cannot continue safely.
+- **Temporary diagnostics.** Measure connection time, recording length, buffered time, seek latency, retries and time to resume. Keep this off by default. Exclude addresses, credentials, account details, channel names and program titles.
+- **Local live timeshifting.** Investigate a bounded rolling buffer for the last few minutes of the live feed, including channels without an archive. Keep one provider connection. Define the transition to provider catch-up for older material and clear local history on channel change or exit. Keep this separate from the first catch-up changes.
+
+**First pass.** Use the TV's playback memory budget to scale the catch-up history. A 192 MiB budget allows the full two minutes, a 96 MiB budget targets 46 seconds and a 24 MiB budget prioritizes playback ahead. Actual history depends on bitrate and time played. After an interrupted recording, wait 250 ms, 500 ms, 1 s, 2 s and 4 s between attempts. These delays total 7.75 seconds. Network and decoder time are additional.
+
+**Range refresh.** At the end of a growing response, close it and check for new bytes while the viewer watches buffered video. Check up to three times, spacing opens at least five seconds apart. Accept only a matching range with the exact previous 4 KiB at the start. Discard that overlap and continue reading. If continuity cannot be established, let playback reach the end of the buffered video and retry from the saved time.
+
+**Bedroom SHIELD findings on MS NOW.** Two buffered 15-second rewinds displayed a frame in 236 ms and 345 ms. A paused rewind took 280 ms and stayed paused. After two minutes of playback, moving the seek marker back 1 minute 50 seconds displayed a frame in 183 ms. None opened another request. The Live button returned to the broadcast and leaving Live TV released the player.
+
+**First network tests.** The initial rewind from live required a new archive and nine range requests during an 18.6-second seek. A growing recording resumed at 52:08 after about 19 seconds. Local tests joined matching ranges and rejected changed ranges. The provider checks used the fallback, so seamless continuation is still unverified.
+
+**Network seek baseline.** On the completed episode of *The Briefing with Jen Psaki: Weekend*, the player settled at 59:11 after a seek to 58:43. It reported a duration of 59:11 and continued past that time. At 60:11 the player reported an error and the existing end-of-program handling started *Way Too Early With Ali Vitali* in catch-up.
+
+**Seeking outside the buffer.** Ask Xtream to start at the target minute on the provider's clock and keep the original stop time. For a growing recording, start no later than the previous complete minute. Keep the viewer's position relative to the full program. Rewinding before the requested section opens an earlier one. Start from beginning still opens the original recording. Fall back to that recording if the provider rejects a shorter request.
+
+**Bedroom SHIELD comparison.** Shortening the request alone still left Media3 searching back and forth through MPEG-TS timestamps. Reading forward from the requested minute reduced the 58:43 seek from 23.1 seconds to 11.4 seconds, including the archive open. Both repeat tests landed at 58:43. A backward seek to 56:05 took 5.2 seconds while paused. Start from beginning returned to 00:00 and stayed paused.
+
+**Rewinding from live.** On *Morning Joe*, the seek after opening the archive took 7.7–8.7 seconds with one additional request, down from 16.5 seconds with seven. Opening the archive took another 3–4.7 seconds. In the last run, the recording reported an end about 43 seconds behind the broadcast. Rewinding 15 seconds from that point landed at 20:45 into the program. A subsequent rewind into buffered video took 392 ms with no new request.
+
+**Program boundary.** After the 58:43 seek, Media3 reported an end at 59:00 but played through 60:00. When it returned error 1003 on the final read, the player opened *Way Too Early With Ali Vitali* in catch-up. Its first frame appeared 3.3 seconds later.
+
+**Live stream interruptions.** Allow 20 seconds for a live MPEG-TS read. Keep the live playback buffer, connection timeout and archive settings unchanged. On MS NOW the upstairs SHIELD lost a connection about 10 seconds after the last burst of video. Playback paused for 1.5 seconds once the buffer drained. In the same interval the bedroom SHIELD with the longer timeout kept playing through two reads lasting 10.9 seconds each on one connection. A local test with a 12-second gap reproduced the old timeout and confirmed that cancelling a blocked read still works.
+
+**Still to check.** Measure the tradeoff between downloading up to two minutes of video and making repeated requests on slower connections. Check forward skipping when the reported duration is short, the fallback on other providers, clock changes and automatic recovery close to live.
+
+**Local rewind investigation.** A live MPEG-TS feed has no seekable timeline in the current player. Retaining decoded positions alone cannot make the first rewind local. Prototype a rolling store of the incoming stream with timestamps and keyframes. Start the rewind within retained video, use the provider archive for earlier material only when available and stop at the local limit otherwise. Test paused playback, a full store, memory pressure and deleting the buffer on exit before enabling this for viewers.
+
+**Verification.** Compare a completed recording with one playing 15 seconds to three minutes behind live on the bedroom SHIELD. Check repeated short rewinds, a seek outside the buffer, pause, a growing recording boundary, the next program, the Live button and exit. Count network requests during short rewinds. Check memory use on a smaller TV device and repeat on another provider when available.
+
+### 8. Live TV search
+
+Open **Live TV Search** from the top of the 7D sidebar. Search the complete lineups of all enabled playlists by channel name and program title from a dedicated screen. Show the playlist on results and offer a playlist filter. A single query should find both. Group matches into **Channels**, **On now**, **Upcoming programs** and **Available on catch-up**. Show the channel and airtime for program matches. Use the same replay eligibility rules as the guide.
+
+A search for “NBA” could find NBA TV, a game in progress, upcoming games and recent games still available for replay.
+
+The guide indexes current and upcoming listings by channel. Plan for title lookup and replay history across the full lineup, including channels the viewer has never opened. Check responsiveness on the SHIELD with the 25,000-channel trial lineup while the guide refreshes and the preview plays.
+
+### 9. Qualify a TV pilot
+
+On representative member hardware, check an unavailable channel, expired provider credentials, a network interruption, repeated tuning, and recovery from failed catch-up. Exercise both guide modes, archive boundaries, and the single-connection limit. Verify that members can move between Live TV and their Silo library and that regular Silo playback still works. Use a small pilot to decide what needs fixing before wider release.
+
+Include the remaining Milestone 5 checks for program alignment and expired archives. Repeat the growing recording check on other providers. Try the guide with preview on and off, check long names at both row heights, and verify that search results and program details agree with the guide.
+
+## First-release review
+
+Matt and Kyle still need to review the proposed first-release scope. The tuning and shared-TV results can inform the estimate for the remaining work.
+
+## Polish & Follow-ups
+
+- [x] **Guide preview size** — The larger Milestone 7F preview passed the couch test.

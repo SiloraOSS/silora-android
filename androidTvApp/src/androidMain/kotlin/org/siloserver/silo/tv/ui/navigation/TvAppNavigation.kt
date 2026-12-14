@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1047,17 +1048,17 @@ fun TvAppNavigation(
 
     // A sign-out runs in TvSignOut, past this screen's lifetime; its outcome
     // is handled here once, including after the Activity is recreated.
-    val signOutContext = androidx.compose.ui.platform.LocalContext.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(tvSignOut) {
         tvSignOut.result.filterNotNull().collect { result ->
             tvSignOut.consume(result)
             when (result) {
                 is TvSignOutResult.SignedOut -> {
-                    result.notice?.let { Toast.makeText(signOutContext, it, Toast.LENGTH_LONG).show() }
+                    result.notice?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
                     navigateToServerDestination(result.destination)
                 }
                 is TvSignOutResult.Refused ->
-                    Toast.makeText(signOutContext, result.message, Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -2036,6 +2037,12 @@ fun TvAppNavigation(
             TvAudiobookPlayerScreen(
                 onExit = { navController.popBackStack() },
             )
+        }
+
+        // A saved stack from before Live TV moved into the main TV shell still
+        // needs this destination ID. Resume the signed-in shell underneath it.
+        composable(TvRoute.LiveTv.route) {
+            LaunchedEffect(Unit) { navController.popBackStack() }
         }
 
         composable(TvRoute.AdminConsole.route) {

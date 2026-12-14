@@ -1,0 +1,265 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import android.util.JsonReader
+import android.util.JsonToken
+import java.io.IOException
+import java.util.zip.GZIPInputStream
+import okio.BufferedSource
+import okio.ByteString.Companion.toByteString
+import java.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import kotlin.coroutines.resumeWithException
+
+internal data class LiveGroup(val id: String, val name: String)
+internal data class ChannelLogo(val url: String, val reusable: Boolean = true)
+// Provider stream IDs are unique only within one subscription.
+internal data class ChannelKey(val playlist: String, val id: Long) : java.io.Serializable
+
+internal data class LiveChannel(
+    val id: Long,
+    val name: String,
+    val logo: ChannelLogo? = null,
+    val archiveDays: Int = 0,
+    val playlist: String = "",
+    val groupId: String? = null,
+) {
+    val key = ChannelKey(playlist, id)
+}
+internal data class GuideLineup(
+    val guideIds: Map<Long, String>,
+    val logos: Map<Long, ChannelLogo>,
+    val channels: List<LiveChannel>,
+)
+
+internal enum class ProviderProblem { ADDRESS, LOGIN, FORMAT, PROVIDER }
+
+internal class ProviderFailure(val problem: ProviderProblem) : IOException(problem.name)
+
+private fun archiveDays(enabled: String?, days: String?): Int =
+    if (enabled == "1") days?.toIntOrNull()?.coerceAtLeast(0) ?: 0 else 0
+
+private val panelTime = Regex("""([0-9]{4}-[0-9]{2}-[0-9]{2}) ([01][0-9]|2[0-3]):([0-5][0-9])(?::[0-5][0-9])?""")
+
+// Xtream timeshift uses the panel's local YYYY-MM-DD:HH-MM. A second colon can lose the minutes.
+private fun archiveStart(panelStart: String): String? {
+    val (date, hour, minute) = panelTime.matchEntire(panelStart)?.destructured ?: return null
+    return "$date:$hour-$minute"
+}
+
+private fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
+
+/** A route-local provider session. Never pass provider credentials to the Silo HTTP client. */
+internal class XtreamProvider(
+    address: String,
+    private val username: String,
+    private val password: String,
+    private val http: OkHttpClient = OkHttpClient(),
+) {
+    private val base = address.trim().toHttpUrlOrNull()?.takeIf {
+        it.username.isEmpty() && it.password.isEmpty() && it.query == null && it.fragment == null
+    } ?: throw ProviderFailure(ProviderProblem.ADDRESS)
+
+    init {
+        // Dot segments normalize away when a credential is inserted into a stream path.
+        if (listOf(username, password).any { it.isEmpty() || it == "." || it == ".." }) {
+            throw ProviderFailure(ProviderProblem.LOGIN)
+        }
+    }
+
+    private fun endpoint(): HttpUrl.Builder = base.newBuilder().apply {
+        if (base.pathSegments.last() == "player_api.php") removePathSegment(base.pathSegments.lastIndex)
+    }
+
+    suspend fun groups(): List<LiveGroup> {
+        val account = (request() as? JsonObject)?.get("user_info") as? JsonObject
+            ?: throw ProviderFailure(ProviderProblem.LOGIN)
+        val status = account.field("status")
+        if (account.field("auth") != "1" || (status != null && !status.equals("active", true))) {
+            throw ProviderFailure(ProviderProblem.LOGIN)
+        }
+        val formats = account["allowed_output_formats"] as? JsonArray
+        if (!formats.isNullOrEmpty() && formats.none { (it as? JsonPrimitive)?.content == "ts" }) {
+            throw ProviderFailure(ProviderProblem.FORMAT)
+        }
+        return rows("get_live_categories").mapNotNull { row ->
+            val id = row.field("category_id") ?: return@mapNotNull null
+            row.field("category_name")?.let { LiveGroup(id, it) }
+        }.distinctBy { it.id }
+    }
+
+    suspend fun channels(group: LiveGroup): List<LiveChannel> =
+        rows("get_live_streams", group.id).mapNotNull { row ->
+            val id = row.field("stream_id")?.toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+            row.field("name")?.let {
+                LiveChannel(id, it, logoUrl(row.field("stream_icon")),
+                    archiveDays(row.field("tv_archive"), row.field("tv_archive_duration")))
+            }
+        }.distinctBy { it.id }
+
+    suspend fun schedule(channel: LiveChannel): List<GuideProgram> = withContext(Dispatchers.Default) {
+        val response = request("get_simple_data_table", streamId = channel.id)
+        val rows = (response as? JsonObject)?.get("epg_listings") as? JsonArray
+            ?: if (response is JsonArray && response.isEmpty()) return@withContext emptyList()
+            else throw ProviderFailure(ProviderProblem.PROVIDER)
+        val programs = rows.filterIsInstance<JsonObject>().mapNotNull { row ->
+            val start = row.field("start_timestamp")?.toLongOrNull() ?: return@mapNotNull null
+            val end = row.field("stop_timestamp")?.toLongOrNull() ?: return@mapNotNull null
+            if (start <= 0 || end <= start) return@mapNotNull null
+            GuideProgram(start, end, guideText(row.field("title")), guideText(row.field("description")),
+                row.field("start")?.let(::archiveStart), row.field("has_archive") == "1")
+        }
+        normalizedPrograms(programs)
+    }
+
+    // Only reusable artwork addresses belong in the unencrypted lineup cache.
+    private fun logoUrl(raw: String?): ChannelLogo? {
+        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val url = base.resolve(value) ?: return null
+        if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.fragment != null) return null
+        // Signed artwork can be displayed for this session. Keep its query and provider
+        // credentials out of the lineup and Coil disk caches.
+        val reusable = url.query == null && url.pathSegments.none { it == password || it == username }
+        return ChannelLogo(url.toString(), reusable)
+    }
+
+    suspend fun guideLineup(): GuideLineup {
+        val url = apiUrl().addQueryParameter("action", "get_live_streams").build()
+        return readResponse(url) { source ->
+            val reader = JsonReader(source.inputStream().reader(Charsets.UTF_8))
+            val channels = linkedMapOf<Long, LiveChannel>()
+            val ids = mutableMapOf<Long, String>()
+            val logos = mutableMapOf<Long, ChannelLogo>()
+            reader.beginArray()
+            while (reader.hasNext()) {
+                reader.beginObject()
+                var streamId: Long? = null
+                var channelName: String? = null
+                var groupId: String? = null
+                var guideId: String? = null
+                var icon: String? = null
+                var archive: String? = null
+                var days: String? = null
+                while (reader.hasNext()) {
+                    val name = reader.nextName()
+                    when (reader.peek()) {
+                        JsonToken.STRING, JsonToken.NUMBER -> when (name) {
+                            "stream_id" -> streamId = reader.nextString().toLongOrNull()
+                            "name" -> channelName = reader.nextString()
+                            "category_id" -> groupId = reader.nextString()
+                            "stream_icon" -> icon = reader.nextString()
+                            "tv_archive" -> archive = reader.nextString()
+                            "tv_archive_duration" -> days = reader.nextString()
+                            "epg_channel_id" -> guideId = reader.nextString().trim()
+                            else -> reader.skipValue()
+                        }
+                        else -> reader.skipValue()
+                    }
+                }
+                reader.endObject()
+                if (streamId != null && streamId > 0) {
+                    if (!channelName.isNullOrBlank()) {
+                        channels.putIfAbsent(streamId, LiveChannel(streamId, channelName,
+                            archiveDays = archiveDays(archive, days), groupId = groupId))
+                    }
+                    if (!guideId.isNullOrBlank()) ids[streamId] = guideId
+                    logoUrl(icon)?.let { logos[streamId] = it }
+                }
+            }
+            reader.endArray()
+            GuideLineup(ids, logos, channels.values.toList())
+        }
+    }
+
+    suspend fun loadXmlGuide(index: XmlGuideIndex, now: Long) {
+        readResponse(apiUrl("xmltv.php").build()) { source ->
+            val stream = if (source.rangeEquals(0, gzipSignature)) GZIPInputStream(source.inputStream())
+                else source.inputStream()
+            index.build(stream, now)
+        }
+    }
+
+    private fun apiUrl(script: String = "player_api.php") = endpoint().addPathSegment(script)
+        .addQueryParameter("username", username).addQueryParameter("password", password)
+
+    fun streamUrl(channel: LiveChannel): HttpUrl = endpoint()
+        .addPathSegment("live").addPathSegment(username).addPathSegment(password)
+        .addPathSegment("${channel.id}.ts").build()
+
+    fun replayUrl(channel: LiveChannel, program: GuideProgram): HttpUrl {
+        val minutes = (program.end - program.start + 59) / 60
+        return endpoint().addPathSegment("timeshift").addPathSegment(username).addPathSegment(password)
+            .addPathSegment(minutes.toString()).addPathSegment(requireNotNull(program.archiveStart))
+            .addPathSegment("${channel.id}.ts").build()
+    }
+
+    private suspend fun rows(action: String, group: String? = null): List<JsonObject> =
+        (request(action, group) as? JsonArray)?.filterIsInstance<JsonObject>()
+            ?: throw ProviderFailure(ProviderProblem.PROVIDER)
+
+    private suspend fun request(action: String? = null, group: String? = null, streamId: Long? = null): JsonElement {
+        val url = apiUrl()
+        if (action != null) url.addQueryParameter("action", action)
+        if (group != null) url.addQueryParameter("category_id", group)
+        if (streamId != null) url.addQueryParameter("stream_id", streamId.toString())
+        return readResponse(url.build()) { source ->
+            if (source.request(12L * 1024 * 1024 + 1)) throw ProviderFailure(ProviderProblem.PROVIDER)
+            Json.parseToJsonElement(source.readUtf8())
+        }
+    }
+
+    private suspend fun <T> readResponse(url: HttpUrl, parse: (BufferedSource) -> T): T {
+        val call = http.newCall(Request.Builder().url(url).build())
+        return suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(ProviderFailure(ProviderProblem.PROVIDER))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    // Do not propagate HTTP exceptions, provider bodies or request URLs to diagnostics.
+                    val result = response.use {
+                        try {
+                            if (it.code == 401 || it.code == 403) throw ProviderFailure(ProviderProblem.LOGIN)
+                            if (!it.isSuccessful) throw ProviderFailure(ProviderProblem.PROVIDER)
+                            val source = it.body?.source() ?: throw ProviderFailure(ProviderProblem.PROVIDER)
+                            Result.success(parse(source))
+                        } catch (failure: ProviderFailure) {
+                            Result.failure(failure)
+                        } catch (_: Exception) {
+                            Result.failure(ProviderFailure(ProviderProblem.PROVIDER))
+                        }
+                    }
+                    continuation.resumeWith(result)
+                }
+            })
+        }
+    }
+}
+
+private fun guideText(value: String?): String {
+    val raw = value?.trim().orEmpty()
+    return try {
+        val decoded = Base64.getDecoder().decode(raw).toString(Charsets.UTF_8)
+        if (decoded.any { it == '\uFFFD' || (it.isISOControl() && !it.isWhitespace()) }) raw else decoded.trim()
+    } catch (_: IllegalArgumentException) {
+        raw
+    }
+}
+
+private val gzipSignature = byteArrayOf(0x1f, 0x8b.toByte()).toByteString()

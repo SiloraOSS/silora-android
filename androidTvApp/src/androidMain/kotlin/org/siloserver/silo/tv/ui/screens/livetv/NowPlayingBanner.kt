@@ -1,0 +1,422 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import android.os.SystemClock
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Surface
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import java.text.NumberFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.delay
+import org.siloserver.silo.tv.R
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+internal fun NowPlayingBanner(
+    channel: LiveChannel,
+    logo: ChannelLogo?,
+    schedules: GuideSchedules,
+    player: ExoPlayer?,
+    estimatedFps: Float,
+    available: Boolean,
+    playing: Boolean,
+    state: LiveBannerState,
+    detailScroll: ScrollState,
+    recent: List<LiveChannel>,
+    onRecall: (LiveChannel) -> Unit,
+    archiveDays: Int,
+    replay: GuideProgram?,
+    rewindUnavailable: Boolean,
+    pausedAt: Long,
+    pauseDelay: Long,
+    onReplay: (ReplayRequest) -> Unit,
+    window: ReplayWindow,
+    onSeek: (Long) -> Unit,
+    onNextProgram: (Long) -> Unit,
+    onLive: () -> Unit,
+) = key(channel.key, replay) {
+    val (programs, api) = schedules.listings(channel, archiveDays)
+    var now by remember { mutableLongStateOf(replay?.start ?: clockSeconds()) }
+    var format by remember(player) { mutableStateOf(player?.videoFormat) }
+    var positionMs by remember(player) { mutableLongStateOf(0L) }
+    var durationMs by remember(player) { mutableLongStateOf(0L) }
+    var seekable by remember(player) { mutableStateOf(false) }
+    // The banner is recreated after it fades out. Focus is chosen before the first
+    // progress update, so start with the player's actual Play/Pause capability.
+    fun canPlayPause() = player?.isCommandAvailable(Player.COMMAND_PLAY_PAUSE) == true
+    var canPause by remember(player) { mutableStateOf(canPlayPause()) }
+    var delayMs by remember(player) { mutableLongStateOf(0L) }
+    LaunchedEffect(player, window, pausedAt, pauseDelay) {
+        while (true) {
+            delayMs = pauseDelay + if (pausedAt == 0L) 0L else SystemClock.elapsedRealtime() - pausedAt
+            positionMs = window.position(player?.currentPosition ?: 0L)
+            // Reopening a growing recording briefly clears Media3's duration.
+            // Keep the last recorded extent on screen until the new timeline arrives.
+            player?.duration?.takeIf { it > 0 }?.let { durationMs = window.duration(it) }
+            now = if (replay == null) (System.currentTimeMillis() - delayMs) / 1000
+                else (replay.start + positionMs / 1000).coerceIn(replay.start, replay.end)
+            format = player?.videoFormat
+            canPause = canPlayPause()
+            seekable = player?.isCurrentMediaItemSeekable == true &&
+                player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            delay(500)
+        }
+    }
+
+    // Only the tuned channel's API listing has the provider-local restart time.
+    // XMLTV may use slightly different boundaries, especially after a channel change.
+    val broadcasts = if (schedules.assignment(channel) == null) api?.programs else programs
+    val broadcast = broadcasts?.firstOrNull { now in it.start until it.end }
+    val current = replay ?: broadcast ?: programs.firstOrNull { now in it.start until it.end }
+    val next = if (replay == null) programs.firstOrNull { it.start > now } else null
+    val context = LocalContext.current
+    val times = remember(context, Locale.getDefault(), DateFormat.is24HourFormat(context)) { DateFormat.getTimeFormat(context) }
+    fun time(seconds: Long) = times.format(Date(seconds * 1000))
+    val frameRate = remember(Locale.getDefault()) { NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 } }
+    val metadata = buildList {
+        format?.let {
+            if (it.width > 0 && it.height > 0) add("${it.width}×${it.height}")
+            if (it.frameRate > 0f) add(stringResource(R.string.live_tv_fps, frameRate.format(it.frameRate)))
+            else if (estimatedFps > 0f) add(stringResource(R.string.live_tv_estimated_fps, frameRate.format(estimatedFps)))
+        }
+    }
+    val panel = state.panel
+    val expanded = panel == LiveBanner.Details
+    val focus = remember { LiveControl.entries.associateWith { FocusRequester() } }
+    fun control(id: LiveControl) = Modifier
+        .focusProperties { if (state.panel != LiveBanner.Controls) canFocus = false }
+        .focusRequester(focus.getValue(id))
+        .onFocusChanged { if (it.isFocused) state.control = id }
+    val pauseAvailable = available && canPause
+    val restartable = broadcast?.takeIf { replay == null && it.canReplay(archiveDays, now) }
+    val replaySeek = available && replay != null && seekable
+    val canRewind = if (replay != null) replaySeek && positionMs > 0
+        else available && restartable != null && !rewindUnavailable
+    val canForward = if (replay != null) replaySeek && (durationMs <= 0 || positionMs < durationMs)
+        else canRewind && delayMs > 0
+    val canGoLive = replay != null || delayMs > 0
+    val canRestart = available && (restartable != null || replaySeek)
+    val text = Color.White
+    val secondary = Color.White.copy(alpha = .82f)
+    val accent = MaterialTheme.colorScheme.primary
+    Column(
+        Modifier.fillMaxWidth().background(Brush.verticalGradient(
+            0f to Color.Transparent, .1f to Color.Black.copy(alpha = .70f),
+            .5f to Color.Black.copy(alpha = .84f), 1f to Color.Black.copy(alpha = .95f),
+        ))
+            .padding(start = 48.dp, end = 48.dp, top = 42.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (logo != null) LiveChannelLogo(logo, Modifier.size(76.dp, 56.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (replay != null) stringResource(R.string.live_tv_replay_channel, channel.name) else channel.name,
+                    color = secondary, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val title = current?.title?.ifBlank { stringResource(R.string.live_tv_guide_untitled) }
+                    ?: stringResource(if (api == null) R.string.live_tv_loading else R.string.live_tv_no_information)
+                Text(title, color = text, style = MaterialTheme.typography.headlineMedium, maxLines = if (expanded) 2 else 1, overflow = TextOverflow.Ellipsis)
+                next?.let {
+                    Text(stringResource(R.string.live_tv_up_next, time(it.start), it.title.ifBlank { stringResource(R.string.live_tv_guide_untitled) }),
+                        color = secondary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            metadata.forEach { label ->
+                Text(label, Modifier.background(Color.White.copy(alpha = .16f), RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 3.dp),
+                    color = text, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        AnimatedVisibility(visible = expanded) {
+            val description = current?.description?.takeIf { it.isNotBlank() }
+                ?: programs.firstOrNull { it.start == current?.start }?.description?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.live_tv_no_description)
+            Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(description, color = text, style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.heightIn(max = 165.dp).verticalScroll(detailScroll))
+                if (detailScroll.maxValue in 1 until Int.MAX_VALUE) {
+                    Text(stringResource(R.string.live_tv_read_more), color = secondary, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        current?.let {
+            val pending = state.seekTarget
+            if (panel == LiveBanner.Seek && pending != null) {
+                SeekBar(it, pending, it.seekLimit(durationMs, clockSeconds(), positionMs), accent)
+            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("${time(it.start)} – ${time(it.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
+                val fraction = it.progressAt(if (replay == null) (now - it.start) * 1000L else positionMs)
+                Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = .28f))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
+                }
+                Text(stringResource(R.string.live_tv_minutes_left, (it.end - now + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        PlayerDock(state, recent, onRecall) {
+            Box(Modifier.weight(1f)) {
+                current?.let {
+                    val elapsed = DateUtils.formatElapsedTime((now - it.start).coerceAtLeast(0))
+                    val length = DateUtils.formatElapsedTime(it.end - it.start)
+                    Text("$elapsed / $length", color = secondary, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            val skipLabel = stringResource(R.string.live_tv_skip_duration)
+            BannerControl(Icons.Rounded.FastRewind, R.string.live_tv_rewind, canRewind, control(LiveControl.Rewind), skipLabel) {
+                if (restartable != null) {
+                    onReplay(ReplayRequest(restartable, behindLiveMs = delayMs + LIVE_SKIP_MS))
+                } else if (player != null && replaySeek) {
+                    val target = (window.position(player.currentPosition) - LIVE_SKIP_MS).coerceAtLeast(0L)
+                    if (target == 0L) focus.getValue(LiveControl.PlayPause).requestFocus()
+                    onSeek(target)
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            BannerControl(
+                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                if (playing) R.string.live_tv_pause else R.string.live_tv_play,
+                pauseAvailable,
+                control(LiveControl.PlayPause),
+            ) {
+                if (player?.playWhenReady == true) player.pause() else player?.play()
+            }
+            Spacer(Modifier.width(10.dp))
+            BannerControl(Icons.Rounded.FastForward, R.string.live_tv_forward, canForward, control(LiveControl.Forward), skipLabel) {
+                if (restartable != null) {
+                    if (delayMs <= LIVE_SKIP_MS) onLive()
+                    else onReplay(ReplayRequest(restartable, behindLiveMs = delayMs - LIVE_SKIP_MS))
+                } else if (player != null && replaySeek) {
+                    val position = window.position(player.currentPosition)
+                    val target = position + LIVE_SKIP_MS
+                    val duration = window.duration(player.duration)
+                    val now = clockSeconds()
+                    when {
+                        replay.end > now -> {
+                            val limit = replay.seekLimit(if (duration > 0) duration else Long.MAX_VALUE, now)
+                            if (limit > position) onSeek(minOf(target, limit))
+                        }
+                        duration > 0 && target >= duration -> onNextProgram(target - duration)
+                        else -> onSeek(target)
+                    }
+                }
+            }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                BannerControl(
+                    Icons.Rounded.Replay, R.string.live_tv_restart,
+                    canRestart, control(LiveControl.Restart),
+                    caption = stringResource(R.string.live_tv_restart),
+                ) {
+                    if (restartable != null) onReplay(ReplayRequest(restartable)) else onSeek(0L)
+                }
+                Spacer(Modifier.width(10.dp))
+                BannerControl(
+                    Icons.Rounded.FiberManualRecord, R.string.live_tv_return_live, canGoLive,
+                    control(LiveControl.Live),
+                    caption = stringResource(R.string.live_tv_return_live), onClick = onLive,
+                )
+            }
+            val enabled = when (state.control) {
+                LiveControl.PlayPause -> pauseAvailable
+                LiveControl.Rewind -> canRewind
+                LiveControl.Forward -> canForward
+                LiveControl.Restart -> canRestart
+                LiveControl.Live -> canGoLive
+            }
+            LaunchedEffect(panel, enabled, pauseAvailable, canGoLive, available) {
+                if (panel == LiveBanner.Controls) {
+                    val target = when {
+                        enabled -> state.control
+                        pauseAvailable -> LiveControl.PlayPause
+                        !available && canGoLive -> LiveControl.Live
+                        else -> null
+                    }
+                    target?.let { focus.getValue(it).requestFocus() }
+                }
+            }
+        }
+    }
+}
+
+private val RecentTileSize = 84.dp
+private val DockPadding = 6.dp
+private const val DockSlideMillis = 240
+
+@Composable
+private fun PlayerDock(
+    state: LiveBannerState,
+    recent: List<LiveChannel>,
+    onRecall: (LiveChannel) -> Unit,
+    controls: @Composable RowScope.() -> Unit,
+) {
+    // Both rows travel the same distance inside the space below the timeline.
+    // When the banner itself fades out, don't bring the other row back in.
+    val panel = state.panel
+    val showing = panel != LiveBanner.Hidden && !panel.showingTools
+    val enter = fadeIn(tween(190, delayMillis = 50))
+    val exit = fadeOut(tween(170))
+    Box(Modifier.fillMaxWidth().height(RecentTileSize + DockPadding * 2).clipToBounds()) {
+        AnimatedVisibility(
+            visible = showing && panel != LiveBanner.Recent,
+            enter = enter + slideInVertically(tween(DockSlideMillis)) { -it },
+            exit = if (showing) exit + slideOutVertically(tween(DockSlideMillis)) { -it } else exit,
+        ) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, content = controls)
+        }
+        AnimatedVisibility(
+            visible = panel == LiveBanner.Recent,
+            enter = enter + slideInVertically(tween(DockSlideMillis)) { it },
+            exit = if (showing) exit + slideOutVertically(tween(DockSlideMillis)) { it } else exit,
+        ) {
+            RecentChannels(recent, state, onRecall)
+        }
+    }
+}
+
+@Composable
+private fun SeekBar(program: GuideProgram, position: Long, limit: Long, accent: Color) {
+    val fraction = program.progressAt(position)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(54.dp)) {
+        val x = (maxWidth - 16.dp) * fraction
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).fillMaxWidth()
+            .height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = .14f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(program.progressAt(limit)).background(Color.White.copy(alpha = .28f)))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
+        }
+        Box(Modifier.align(Alignment.BottomStart).offset(x = x).size(16.dp).background(Color.White, CircleShape))
+        Box(Modifier.offset(x = (x - 34.dp).coerceIn(0.dp, maxWidth - 84.dp)).width(84.dp)
+            .background(Color.White, RoundedCornerShape(8.dp)).padding(vertical = 4.dp),
+            contentAlignment = Alignment.Center) {
+            Text(DateUtils.formatElapsedTime(position / 1000), style = MaterialTheme.typography.labelLarge, color = Color.Black)
+        }
+    }
+    Text(stringResource(R.string.live_tv_seek_hint), style = MaterialTheme.typography.labelMedium, color = Color.White)
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun RecentChannels(channels: List<LiveChannel>, state: LiveBannerState, onRecall: (LiveChannel) -> Unit) {
+    val initial = remember(state.panel) { channels.indexOfFirst { it.key == state.recentId }.coerceAtLeast(0) }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (initial - 3).coerceAtLeast(0))
+    val focus = remember { FocusRequester() }
+    var needsFocus by remember(state.panel) { mutableStateOf(state.panel == LiveBanner.Recent) }
+    val title = stringResource(R.string.live_tv_recent)
+    LazyRow(
+        modifier = Modifier.fillMaxSize().semantics { paneTitle = title },
+        state = list,
+        contentPadding = PaddingValues(DockPadding),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        itemsIndexed(channels, key = { _, item -> item.key }) { index, item ->
+            Surface(
+                onClick = { onRecall(item) },
+                modifier = Modifier.size(RecentTileSize)
+                    .focusProperties { canFocus = state.panel == LiveBanner.Recent }
+                    .then(if (index == initial) Modifier.focusRequester(focus) else Modifier)
+                    .onFocusChanged { if (it.isFocused) state.recentId = item.key },
+                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = Color(0xFF23303C), contentColor = Color.White,
+                    focusedContainerColor = Color.White, focusedContentColor = Color.Black,
+                ),
+            ) {
+                Column(Modifier.fillMaxSize().padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceEvenly) {
+                    val logo = item.logo
+                    if (logo != null) LiveChannelLogo(logo, Modifier.size(62.dp, 32.dp))
+                    else Icon(Icons.Rounded.Tv, null, Modifier.size(28.dp))
+                    Text(item.name, style = MaterialTheme.typography.labelLarge,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (index == initial && needsFocus) LaunchedEffect(Unit) {
+                focus.requestFocus()
+                needsFocus = false
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun BannerControl(
+    icon: ImageVector,
+    label: Int,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    caption: String? = null,
+    onClick: () -> Unit,
+) {
+    val description = stringResource(label)
+    val live = label == R.string.live_tv_return_live
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.focusProperties { canFocus = enabled }
+            .semantics { contentDescription = description },
+        shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = .17f),
+            contentColor = Color.White,
+            focusedContainerColor = Color.White,
+            focusedContentColor = Color.Black,
+            disabledContainerColor = Color.White.copy(alpha = .065f),
+            disabledContentColor = Color.White.copy(alpha = .38f),
+        ),
+    ) {
+        Row(
+            Modifier.height(if (caption == null) 44.dp else 36.dp).padding(horizontal = if (live) 12.dp else 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (live) {
+                Icon(icon, contentDescription = null, tint = Color(0xfffa5656), modifier = Modifier.size(10.dp))
+            } else {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(if (caption == null) 24.dp else 20.dp))
+            }
+            if (caption != null) Text(caption, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
