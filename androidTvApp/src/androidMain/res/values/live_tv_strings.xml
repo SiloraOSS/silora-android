@@ -27,6 +27,16 @@
     <string name="live_tv_empty_favorites">This profile has no favorite channels. Open a channel group, hold OK on a channel, and choose Add to Favorites.</string>
     <string name="live_tv_add_favorite">Add to Favorites</string>
     <string name="live_tv_remove_favorite">Remove from Favorites</string>
+    <string name="live_tv_manage_favorites">Manage Favorites</string>
+    <string name="live_tv_reorder">Reorder Channels</string>
+    <string name="live_tv_favorites_controls">↑ ↓ Browse · OK Toggle favorite · ← Clear all · → Select all · Back Finish</string>
+    <string name="live_tv_reorder_controls">↑ ↓ Browse · OK Pick up channel · Back Save and exit</string>
+    <string name="live_tv_moving_controls">↑ ↓ Move channel · ← Move to top · → Move to bottom · OK or Back Place channel</string>
+    <string name="live_tv_checked">Favorite</string>
+    <string name="live_tv_unchecked">Not a favorite</string>
+    <string name="live_tv_save_favorites">Save changes to Favorites?</string>
+    <string name="live_tv_save">Save</string>
+    <string name="live_tv_discard">Discard</string>
     <string name="live_tv_storage_error">Live TV could not access its saved settings on this TV. Try again.</string>
     <string name="live_tv_empty_channels">This group has no channels.</string>
     <string name="live_tv_retry">Try again</string>

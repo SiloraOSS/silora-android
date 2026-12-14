@@ -214,6 +214,18 @@ Anchor Settings and Profile near the bottom. If the viewer disables Live TV in S
 
 Settings opened on Live TV. Switching to two-line names and returning restored the ABC West listing and resumed ABC East in the corner. With preview off, the sidebar restored UK Entertainment ten groups down without starting playback. Home released the stream. Movies, Series, For You and Calendar opened from an empty Favorites guide. Disabling Live TV in Settings returned the viewer to Calendar, where that visit began.
 
+#### 7E. Channel management
+
+Hold OK on a listing to open a compact vertical menu headed by the channel and category. Show **Add to Favorites** or **Remove from Favorites**, **Manage Favorites**, **Reorder Channels**, **Show program details**, **Jump to Now** and **Start from beginning** in that order. Dim unavailable actions and skip them when moving focus.
+
+Both editors use the existing guide. Start on the highlighted channel, keep the browsing time and preview, and show remote instructions along the bottom. Editing takes priority over tuning, opening the sidebars, browsing history and expanding the preview.
+
+- **Manage Favorites** shows a checkbox on every row. Up and Down move focus. OK toggles one channel, Right checks the whole current category and Left clears it. Keep unchecked rows visible until exit, even in Favorites. Back offers Save or Discard if anything changed. Saving updates only the channels in this category for the current profile.
+- **Reorder Channels** outlines the focused row. OK picks it up and switches to a solid highlight with a move icon. Up and Down swap it with adjacent rows. Hold to repeat. Left moves it to the top and Right to the bottom. OK or Back places it. Back while browsing saves the order and closes the editor.
+- Keep independent orders for Favorites, All Channels and each provider group per profile and provider lineup. Match channels by stream ID across refreshes, skip missing channels and append new ones in provider order. Keep the shared lineup cache in provider order.
+
+**December 13 SHIELD check.** The optimized test release passed on the bedroom SHIELD. Focus skipped restart on a future listing. Select all, clear all, Save and Discard worked. Moving ABC East down twice placed it after ABC West and CBS East in Favorites. That order survived a cold launch while All Channels and US Entertainment kept their original order. Jumping to both ends of US Entertainment kept the selected 8 PM listing and the same NBC East preview. Restored the test profile’s original favorites. All 24 Live TV tests passed, including profile isolation and lineup refresh checks.
+
 ### 8. Live TV search
 
 Open **Live TV Search** from the top of the 7D sidebar. Search the IPTV provider’s lineup by channel name and program title from a dedicated screen. A single query should find both. Group matches into **Channels**, **On now**, **Upcoming programs** and **Available on catch-up**. Show the channel and airtime for program matches. Use the same replay eligibility rules as the guide.

@@ -67,6 +67,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
+import org.siloserver.silo.tv.ui.components.TvDialog
+import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 
@@ -153,7 +155,7 @@ internal fun TvLiveScreen(
 }
 
 // Hold onto the tuned lineup while the guide browses other categories.
-private data class LiveTune(val lineup: List<LiveChannel>, val index: Int) {
+private data class LiveTune(val lineup: List<LiveChannel>, val index: Int, val category: Category?) {
     val channel get() = lineup[index]
     fun step(direction: Int) = copy(index = Math.floorMod(index + direction, lineup.size))
 }
@@ -211,6 +213,9 @@ private fun LiveBrowser(
     var allAttempt by remember { mutableIntStateOf(0) }
     var channels by remember(selected) { mutableStateOf<List<LiveChannel>?>(null) }
     var favorites by remember { mutableStateOf<Map<Long, String>?>(null) }
+    var order by remember(selected) { mutableStateOf<List<Long>?>(null) }
+    var editor by remember(selected) { mutableStateOf<GuideEditor?>(null) }
+    var confirmFavorites by remember(selected) { mutableStateOf(false) }
     var tuned by visit.tuned
     var replay by visit.replay
     var fullscreen by remember(connection) { mutableStateOf(false) }
@@ -262,11 +267,14 @@ private fun LiveBrowser(
     var error by remember(selected) { mutableStateOf<Int?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var updating by remember { mutableStateOf(false) }
+    var saveFailed by remember(selected) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(connection, selected, attempt) {
         error = null
         try {
+            if (selected == null) return@LaunchedEffect
             favorites = store.favorites(connection.login)
+            order = store.channelOrder(connection.login, selected.key())
             if (selected == Category.All && allChannels == null) {
                 val saved = store.cachedChannels(connection.login)
                 if (allChannels == null) allChannels = saved
@@ -294,17 +302,57 @@ private fun LiveBrowser(
         }
     }
 
-    val lineup = when (selected) {
+    val sourceChannels = when (selected) {
         Category.Favorites -> remember(favorites) { favorites?.map { LiveChannel(it.key, it.value) } }
         Category.All -> allChannels
         is Category.Group -> channels
         null -> null
     }
+    val ordered = remember(sourceChannels, order) {
+        order?.let { sourceChannels?.inGuideOrder(it) }
+    }
+    val lineup = editor?.channels ?: ordered
     val problem = error ?: if (selected == Category.All) allProblem?.messageId() else null
     fun retry() {
         if (selected == Category.All && error == null) allAttempt++ else attempt++
     }
+    fun saveChanges(change: suspend () -> Unit) {
+        if (updating) return
+        updating = true
+        scope.launch {
+            try {
+                change()
+                editor = null
+            } catch (_: LiveTvStorageFailure) {
+                saveFailed = true
+            } finally {
+                updating = false
+            }
+        }
+    }
+    fun finishEdit(draft: GuideEditor) {
+        when (draft) {
+            is GuideEditor.Favorites -> {
+                if (draft.changes.isEmpty()) editor = null else confirmFavorites = true
+            }
+            is GuideEditor.Reorder -> when {
+                draft.moving -> draft.select()
+                !draft.changed -> editor = null
+                else -> saveChanges {
+                    order = store.saveChannelOrder(connection.login, requireNotNull(selected).key(), draft.channels)
+                    // Channel keys should follow this order if the preview came from this group.
+                    val current = tuned
+                    if (current != null && current.category == selected) {
+                        val moved = draft.channels.indexOfFirst { it.id == current.channel.id }
+                        if (moved >= 0) tuned = LiveTune(draft.channels.toList(), moved, selected)
+                    }
+                }
+            }
+        }
+    }
     fun back() {
+        if (updating) return
+        editor?.let { return finishEdit(it) }
         when {
             fullscreen && banner.panel != LiveBanner.Hidden -> banner.back()
             fullscreen -> {
@@ -338,7 +386,7 @@ private fun LiveBrowser(
         return
     }
     if (guide.showPreview && tuned == null && !lineup.isNullOrEmpty()) {
-        LaunchedEffect(lineup.first().id) { tuned = LiveTune(lineup, 0) }
+        LaunchedEffect(lineup.first().id) { tuned = LiveTune(lineup, 0, selected) }
     }
     val categories = remember(groups) {
         listOf(Category.Favorites, Category.All) + groups.orEmpty().map { Category.Group(it) }
@@ -364,7 +412,7 @@ private fun LiveBrowser(
         val key = event.nativeKeyEvent
         if (selected == null || key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
         backPress.handle(key, ::back) {
-            if (!fullscreen && tuned != null) {
+            if (!fullscreen && tuned != null && editor == null && !updating) {
                 panel = GuidePanel.Grid
                 fullscreen = true
             } else {
@@ -374,7 +422,11 @@ private fun LiveBrowser(
         true
     }) {
         if (!fullscreen) LiveColumn(
-            title = selected?.title() ?: stringResource(R.string.live_tv_groups),
+            title = when (editor) {
+                is GuideEditor.Favorites -> "${stringResource(R.string.live_tv_manage_favorites)} · ${selected?.title()}"
+                is GuideEditor.Reorder -> "${stringResource(R.string.live_tv_reorder)} · ${selected?.title()}"
+                null -> selected?.title() ?: stringResource(R.string.live_tv_groups)
+            },
             modifier = Modifier.offset { IntOffset(slide.value.roundToPx(), 0) },
             header = header,
         ) {
@@ -417,6 +469,10 @@ private fun LiveBrowser(
                     LiveGuide(
                         header = header,
                         options = guide,
+                        category = selected.title(),
+                        editor = editor,
+                        updating = updating,
+                        startEdit = { editor = it },
                         panel = panel,
                         openCategories = { panel = GuidePanel.Categories },
                         channels = lineup,
@@ -428,27 +484,45 @@ private fun LiveBrowser(
                         tune = { index, expand, program ->
                             val channel = lineup[index]
                             val inPreview = tunedChannel?.id == channel.id && replay?.program == program
-                            tuned = LiveTune(lineup, index)
+                            tuned = LiveTune(lineup, index, selected)
                             if (!inPreview) replay = program?.let { ReplayRequest(it) }
                             if (!guide.showPreview || inPreview || expand) fullscreen = true
                         },
                         toggle = { channel ->
-                            if (!updating) {
-                                updating = true
-                                scope.launch {
-                                    try {
-                                        favorites = store.toggle(connection.login, channel)
-                                    } catch (_: LiveTvStorageFailure) {
-                                        error = R.string.live_tv_storage_error
-                                    } finally {
-                                        updating = false
-                                    }
-                                }
-                            }
+                            saveChanges { favorites = store.toggle(connection.login, channel) }
                         },
                     )
                 }
             }
+        }
+        if (saveFailed) {
+            val dismiss = { saveFailed = false }
+            TvDialog(
+                title = stringResource(R.string.live_tv),
+                message = stringResource(R.string.live_tv_storage_error),
+                onDismissRequest = dismiss,
+                modifier = Modifier.dismissGuideDialogOnBack(dismiss),
+                actions = listOf(TvDialogAction(stringResource(R.string.live_tv_guide_close), onClick = dismiss)),
+            )
+        }
+        val draft = editor
+        if (confirmFavorites && draft is GuideEditor.Favorites) {
+            val dismiss = { confirmFavorites = false }
+            TvDialog(
+                title = stringResource(R.string.live_tv_save_favorites),
+                onDismissRequest = dismiss,
+                modifier = Modifier.dismissGuideDialogOnBack(dismiss),
+                actions = listOf(
+                    TvDialogAction(stringResource(R.string.live_tv_save), onClick = {
+                        dismiss()
+                        saveChanges { favorites = store.saveFavorites(connection.login, draft) }
+                    }),
+                    TvDialogAction(stringResource(R.string.live_tv_discard), onClick = {
+                        dismiss()
+                        editor = null
+                    }),
+                ),
+            )
         }
         tunedChannel?.let { channel ->
             val video = if (fullscreen) Modifier.fillMaxSize() else Modifier.align(Alignment.TopEnd)
@@ -464,7 +538,12 @@ private fun LiveBrowser(
                     val source = sequenceOf(tuned?.lineup, lineup, allChannels, history)
                         .filterNotNull().mapNotNull { list ->
                             val index = list.indexOfFirst { it.id == target.id }
-                            if (index >= 0) LiveTune(list, index) else null
+                            if (index >= 0) LiveTune(list, index, when {
+                                list === tuned?.lineup -> tuned?.category
+                                list === lineup -> selected
+                                list === allChannels -> Category.All
+                                else -> null
+                            }) else null
                         }.firstOrNull()
                     if (source != null) {
                         replay = null

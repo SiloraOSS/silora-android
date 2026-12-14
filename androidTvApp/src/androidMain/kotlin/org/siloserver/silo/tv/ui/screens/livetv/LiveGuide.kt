@@ -27,7 +27,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -84,7 +87,6 @@ import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
-import org.siloserver.silo.tv.ui.components.TvDialogDefaults
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 
 /** One action per physical press, even when focus changes before the key is released. */
@@ -121,6 +123,10 @@ internal class GuidePress {
 internal fun LiveGuide(
     header: Modifier,
     options: LiveGuideOptions,
+    category: String,
+    editor: GuideEditor?,
+    updating: Boolean,
+    startEdit: (GuideEditor) -> Unit,
     channels: List<LiveChannel>,
     logos: Map<Long, ChannelLogo>,
     archiveDays: Map<Long, Int>,
@@ -142,11 +148,12 @@ internal fun LiveGuide(
     val rows = remember(schedules) { mutableStateMapOf<Long, GuideSchedules.Entry>() }
     val xmlRows = remember(schedules) { mutableStateMapOf<Long, List<GuideProgram>>() }
     val guideIndex = schedules.index
-    val index = remember(channels, position.channelId, position.topRow) {
+    val index = editor?.index ?: remember(channels, position.channelId, position.topRow) {
         channels.indexOfFirst { it.id == position.channelId }.takeIf { it >= 0 }
             ?: position.topRow.coerceIn(channels.indices)
     }
     val channel = channels[index]
+    val moving = editor is GuideEditor.Reorder && editor.moving
     val schedule = rows[channel.id] ?: schedules.cached(channel)
     val selectedPrograms = combinedPrograms(xmlRows[channel.id], schedule)
     val program = selectedPrograms.firstOrNull { position.time >= it.start && position.time < it.end }
@@ -234,7 +241,7 @@ internal fun LiveGuide(
     }
     Text(program?.description.orEmpty(), modifier = header.fillMaxWidth().height(36.dp),
         style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    val rail = if (options.twoLineNames) 196.dp else 174.dp
+    val rail = (if (options.twoLineNames) 196.dp else 174.dp) + (if (editor != null) 33.dp else 0.dp)
     val window = animatedGuideWindow(position.window)
     val height = if (options.twoLineNames) 56.dp else 43.dp
     Column(Modifier.fillMaxSize()) {
@@ -255,6 +262,22 @@ internal fun LiveGuide(
             }
                 .onPreviewKeyEvent { event ->
                     val key = event.nativeKeyEvent
+                    if (updating) return@onPreviewKeyEvent true
+                    if (editor != null) {
+                        if (key.action == KeyEvent.ACTION_DOWN) {
+                            when (key.keyCode) {
+                                KeyEvent.KEYCODE_DPAD_UP -> editor.moveTo(editor.index - 1)
+                                KeyEvent.KEYCODE_DPAD_DOWN -> editor.moveTo(editor.index + 1)
+                                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT ->
+                                    if (key.repeatCount == 0) editor.horizontal(key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+                                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                                KeyEvent.KEYCODE_BUTTON_A -> if (key.repeatCount == 0) editor.select()
+                                else -> return@onPreviewKeyEvent false
+                            }
+                            position = position.row(editor.index, channels, visible)
+                        }
+                        return@onPreviewKeyEvent true
+                    }
                     when (key.keyCode) {
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                         KeyEvent.KEYCODE_BUTTON_A -> handlePress(key, ::enter)
@@ -288,16 +311,20 @@ internal fun LiveGuide(
                 }.semantics {
                     contentDescription = "${channel.name}, $label, ${date(position.time)}, ${time(position.time)}"
                     onClick {
-                        enter()
+                        if (!updating) {
+                            if (editor == null) enter() else editor.select()
+                        }
                         true
                     }
-                    onLongClick {
+                    if (editor == null && !updating) onLongClick {
                         menuOpen = true
                         true
                     }
                 }.focusable()) {
                 GuideRuler(rail, window, date, time)
-                val first by animateFloatAsState(top.toFloat(), tween(150), label = "guide rows")
+                // Skip the intervening rows for a jump to either end of a large lineup.
+                val first = if (editor is GuideEditor.Reorder) top.toFloat()
+                    else animateFloatAsState(top.toFloat(), tween(150), label = "guide rows").value
                 BoxWithConstraints(Modifier.fillMaxWidth().height(height * visible).clipToBounds()) {
                     val start = floor(first).toInt().coerceIn(channels.indices)
                     val end = (ceil(first).toInt() + visible).coerceAtMost(channels.size)
@@ -320,14 +347,42 @@ internal fun LiveGuide(
                             }
                             val data = rows[item.id] ?: schedules.cached(item)
                             val days = archiveDays[item.id] ?: 0
-                            Row(Modifier.offset(y = height * (row - first)).fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
-                                Row(Modifier.width(rail), verticalAlignment = Alignment.CenterVertically) {
+                            val rowOffset = if (editor is GuideEditor.Reorder) {
+                                animateFloatAsState((row - top).toFloat(), tween(130), label = "channel swap").value
+                            } else row - first
+                            val highlighted = editor != null && row == index
+                            val colors = MaterialTheme.colorScheme
+                            val shape = RoundedCornerShape(6.dp)
+                            val outline = if (highlighted) {
+                                Modifier.background(colors.secondary.copy(alpha = if (moving) .26f else .12f), shape)
+                                    .border(5.dp, colors.secondary.copy(alpha = .32f), shape)
+                                    .border(2.dp, colors.secondary, shape)
+                            } else Modifier
+                            Row(Modifier.offset(y = height * rowOffset).fillMaxWidth().height(height)
+                                .then(outline), verticalAlignment = Alignment.CenterVertically) {
+                                val picked = highlighted && moving
+                                val railStyle = if (picked) Modifier.background(colors.secondary, shape) else Modifier
+                                Row(Modifier.width(rail).fillMaxHeight().then(railStyle), verticalAlignment = Alignment.CenterVertically) {
+                                    if (editor is GuideEditor.Favorites) {
+                                        val checked = editor.checked(item.id)
+                                        Icon(
+                                            if (checked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                                            stringResource(if (checked) R.string.live_tv_checked else R.string.live_tv_unchecked),
+                                            tint = if (checked) colors.secondary else colors.onBackground,
+                                            modifier = Modifier.padding(start = 7.dp, end = 5.dp).size(21.dp),
+                                        )
+                                    } else if (editor is GuideEditor.Reorder) {
+                                        Box(Modifier.width(33.dp), contentAlignment = Alignment.Center) {
+                                            if (picked) Icon(Icons.Filled.SwapVert, null, tint = colors.onSecondary)
+                                        }
+                                    }
                                     if (options.showLogos) Box(Modifier.size(36.dp, 28.dp), contentAlignment = Alignment.Center) {
                                         val logo = item.logo ?: logos[item.id]
                                         if (logo != null) LiveChannelLogo(logo, Modifier.fillMaxSize())
                                     }
                                     GuideChannelName(
                                         name = item.name,
+                                        color = if (picked) colors.onSecondary else colors.onBackground,
                                         twoLines = options.twoLineNames,
                                         scroll = options.scrollNames && gridFocused && row == index &&
                                             !categoriesOpen && !menuOpen && details == null,
@@ -337,7 +392,7 @@ internal fun LiveGuide(
                                         Icon(
                                             Icons.Filled.Schedule,
                                             contentDescription = stringResource(R.string.live_tv_channel_catch_up),
-                                            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = .82f),
+                                            tint = (if (picked) colors.onSecondary else colors.onBackground).copy(alpha = .82f),
                                             modifier = Modifier.padding(end = 7.dp).size(16.dp),
                                         )
                                     }
@@ -351,13 +406,16 @@ internal fun LiveGuide(
                             }
                         }
                     }
-                    if (gridFocused || categoriesOpen) {
+                    if (editor == null && (gridFocused || categoriesOpen)) {
                         GuideFocus(selectedPrograms, position, index - top, maxWidth - rail, rail, height, categoriesOpen)
                     }
                 }
             }
         }
         val hint = when {
+            editor is GuideEditor.Favorites -> R.string.live_tv_favorites_controls
+            moving -> R.string.live_tv_moving_controls
+            editor is GuideEditor.Reorder -> R.string.live_tv_reorder_controls
             panel == GuidePanel.Navigation -> R.string.live_tv_navigation_controls
             panel == GuidePanel.Categories -> R.string.live_tv_category_controls
             position.freeScroll && !options.showPreview -> R.string.live_tv_history_controls_no_preview
@@ -370,39 +428,37 @@ internal fun LiveGuide(
     if (menuOpen) {
         // Keep the listing the viewer held OK on, even at a program boundary.
         val listing = remember { program }
-        val favoriteAction = if (channel.id in favorites) R.string.live_tv_remove_favorite else R.string.live_tv_add_favorite
-        val actions = buildList {
-            add(TvDialogAction(stringResource(favoriteAction), onClick = {
+        val restartable = listing != null && listing.end > now && listing.canReplay(history, now)
+        GuideChannelMenu(
+            channel = channel.name,
+            category = category,
+            favorite = channel.id in favorites,
+            dismiss = { menuOpen = false },
+            toggle = {
                 menuOpen = false
                 toggle(channel)
-            }))
-            if (listing != null) {
-                add(TvDialogAction(stringResource(R.string.live_tv_program_details), onClick = {
-                    menuOpen = false
-                    details = listing
-                }))
-            }
-            add(TvDialogAction(stringResource(R.string.live_tv_jump_now), onClick = {
+            },
+            manage = {
+                menuOpen = false
+                startEdit(GuideEditor.Favorites(channels, index, favorites.keys))
+            },
+            reorder = {
+                menuOpen = false
+                startEdit(GuideEditor.Reorder(channels, index))
+            },
+            details = if (listing == null) null else ({
+                menuOpen = false
+                details = listing
+            }),
+            jump = {
                 menuOpen = false
                 jumpNow()
-            }))
-            if (listing != null && listing.end > now && listing.canReplay(history, now)) {
-                add(TvDialogAction(stringResource(R.string.live_tv_restart), onClick = {
-                    menuOpen = false
-                    if (listing.canReplay(history, clockSeconds())) tune(index, true, listing)
-                }))
-            }
-        }
-        TvDialog(
-            title = channel.name,
-            width = when (actions.size) {
-                4 -> 900.dp
-                3 -> 720.dp
-                else -> TvDialogDefaults.Width
             },
-            modifier = Modifier.dismissGuideDialogOnBack { menuOpen = false },
-            onDismissRequest = { menuOpen = false },
-            actions = actions,
+            restart = if (!restartable) null else ({
+                menuOpen = false
+                val instant = clockSeconds()
+                if (listing.end > instant && listing.canReplay(history, instant)) tune(index, true, listing)
+            }),
         )
     }
     details?.let { listing ->
@@ -476,7 +532,7 @@ private fun GuideProgramDetails(
 }
 
 // Handle Back inside the dialog window before the TV focus boundary can consume it.
-private fun Modifier.dismissGuideDialogOnBack(dismiss: () -> Unit) = onPreviewKeyEvent {
+internal fun Modifier.dismissGuideDialogOnBack(dismiss: () -> Unit) = onPreviewKeyEvent {
     val key = it.nativeKeyEvent
     if (key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
     if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) dismiss()
@@ -546,8 +602,8 @@ private fun GuideFocus(programs: List<GuideProgram>, position: GuidePosition, ro
 }
 
 @Composable
-private fun GuideChannelName(name: String, twoLines: Boolean, scroll: Boolean, modifier: Modifier) {
-    val style = MaterialTheme.typography.labelLarge
+private fun GuideChannelName(name: String, color: Color, twoLines: Boolean, scroll: Boolean, modifier: Modifier) {
+    val style = MaterialTheme.typography.labelLarge.copy(color = color)
     if (!scroll) {
         Text(name, modifier, maxLines = if (twoLines) 2 else 1, overflow = TextOverflow.Ellipsis, style = style)
         return

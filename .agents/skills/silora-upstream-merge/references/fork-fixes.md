@@ -146,7 +146,7 @@ same animated offset. Only the header narrows around the fixed preview.
 Check that channel names, the time ruler and the grid slide together,
 the current cell stays visible and the player keeps running. Check Right
 and Back restore the same cell and OK selects Favorites, All Channels,
-or a single group. Keep All Channels in provider
+or a single group. Default All Channels to provider
 order, including channels without EPG IDs. Reuse the streamed guide lineup
 and its account-scoped cache. Check `LiveTvCacheReturnTest`, `GuidePositionTest`
 and `LiveTvStoreTest`. With preview on, auto-tune the first guide row once
@@ -159,8 +159,16 @@ expand the preview exactly once, even while browsing a different group.
 Verify that `LiveTune` keeps the original channel list and the player
 preserves replay position. With the banner hidden, Back returns to the
 browsed group. Repeat from free scroll and check that the guide repins.
-Hold OK for the profile favorite action, Jump to Now and Show program
-details. In `LiveGuide`, use channel archive days for the clock and
+Hold OK to open `GuideChannelMenu`. Check vertical focus skips unavailable
+listing actions. Keep `GuideEditor` in the grid, ahead of the guide and
+preview shortcuts. Verify temporary checks, category-wide select and clear,
+Save and Discard, adjacent swaps and jumps to either end. Keep the preview
+running and the browsing time fixed. In `LiveTvStore`, save ordered stream IDs
+per profile, lineup and category. Apply them after reading the shared cache
+or refreshing the provider. Check new and missing IDs and profile isolation
+with `LiveTvStoreTest`. Reopen Favorites, All Channels and a provider group
+on the SHIELD after saving.
+In `LiveGuide`, use channel archive days for the clock and
 `GuideProgram.canReplay` for each past cell’s replay arrow. Verify a
 channel with a clock can still have unavailable programs. In
 `GuideProgramDetails`, check past, current and future entries with a

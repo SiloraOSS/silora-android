@@ -71,6 +71,45 @@ class LiveTvStoreTest {
         assertEquals(mapOf(30L to "Sports"), second.favorites(login))
     }
 
+    @Test fun bulkFavoritesOnlyChangeRowsInTheEditedGroup() = runBlocking {
+        val first = store("a", "1", "default")
+        val outside = LiveChannel(10, "Outside")
+        val sports = LiveChannel(30, "Sports")
+        first.toggle(login, outside)
+        val initial = first.toggle(login, channel)
+        val edit = GuideEditor.Favorites(listOf(channel, sports), 0, initial.keys)
+        edit.horizontal(right = false)
+        assertEquals(initial, first.favorites(login))
+        edit.horizontal(right = true)
+        edit.select()
+        assertEquals(mapOf(10L to "Outside", 30L to "Sports"), first.saveFavorites(login, edit))
+        assertEquals(emptyMap(), store("a", "1", "other").favorites(login))
+    }
+
+    @Test fun savedMovesFollowStreamIdsInOnlyOneCategoryAndProfile() = runBlocking {
+        val channels = listOf(channel, LiveChannel(21, "West"), LiveChannel(22, "East"))
+        val edit = GuideEditor.Reorder(channels, 0)
+        edit.select()
+        edit.horizontal(right = true)
+        assertEquals(listOf(21L, 22L, 20L), edit.channels.map { it.id })
+        edit.horizontal(right = false)
+        assertEquals(false, edit.changed)
+        edit.moveTo(1)
+        edit.moveTo(2)
+        edit.select()
+        val first = store("a", "1", "default")
+        first.saveChannelOrder(login, "group-7", edit.channels)
+        val reopened = store("a", "1", "default")
+        val order = reopened.channelOrder(login, "group-7")
+        assertEquals(listOf(21L, 22L, 20L), order)
+        val fresh = listOf(LiveChannel(32, "New"), channel, LiveChannel(22, "Renamed"))
+        assertEquals(listOf(fresh[2], channel, fresh[0]), fresh.inGuideOrder(order))
+        assertEquals(emptyList(), reopened.channelOrder(login, "all"))
+        assertEquals(emptyList(), reopened.channelOrder(login, "favorites"))
+        assertEquals(emptyList(), store("a", "1", "other").channelOrder(login, "group-7"))
+        assertEquals(emptyList(), reopened.channelOrder(ProviderLogin(login.address, "other", "test"), "group-7"))
+    }
+
     @Test fun updatingAPasswordKeepsFavoritesAndDifferentLineupsDoNotReuseStreamIds() = runBlocking {
         val store = store("a", "1", "default")
         store.toggle(login, channel)
