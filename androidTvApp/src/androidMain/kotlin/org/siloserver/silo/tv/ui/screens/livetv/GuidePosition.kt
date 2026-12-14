@@ -4,8 +4,24 @@ import java.util.TimeZone
 
 internal const val LIVE_SKIP_MS = 15_000L
 
-/** Null starts at the beginning. A positive offset counts back from the archive's available end. */
-internal data class ReplayRequest(val program: GuideProgram, val behindLiveMs: Long? = null)
+/** Rewinding live counts from the available edge. Continuations count from the program start. */
+internal data class ReplayRequest(
+    val program: GuideProgram,
+    val behindLiveMs: Long? = null,
+    val positionMs: Long = 0L,
+    val paused: Boolean = false,
+) {
+    // A provider may close an in-progress archive at the point where it was
+    // opened. Allow for partial minutes at the end of a completed TS recording.
+    fun endedEarly(openedAt: Long, now: Long, playedMs: Long): Boolean =
+        program.end > now ||
+            (program.end > openedAt && playedMs + 60_000 < (program.end - program.start) * 1000)
+
+    // Some TS streams fail on the last read instead of signaling end of input.
+    // Require the scheduled end, allowing for the final fraction of a second.
+    fun reachedEnd(now: Long, playedMs: Long): Boolean =
+        now >= program.end && playedMs > 0 && playedMs + 999 >= (program.end - program.start) * 1000
+}
 
 internal data class GuideProgram(
     val start: Long,
@@ -19,6 +35,17 @@ internal data class GuideProgram(
     fun canReplay(days: Int, now: Long): Boolean =
         days > 0 && archiveStart != null && start < now && start >= now - days * 86_400L &&
             (end > now || hasArchive)
+
+    fun nextReplay(programs: List<GuideProgram>, days: Int, now: Long): GuideProgram? {
+        // The guide can supply XMLTV end times. Use the provider's boundary when available.
+        val boundary = programs.firstOrNull { it.start == start }?.end ?: end
+        val next = programs.firstOrNull { it.start > start } ?: return null
+        // Some panels use an inclusive stop time. Never jump over a gap or an unavailable show.
+        return next.takeIf { it.start - boundary in 0L..1L && it.canReplay(days, now) }
+    }
+
+    fun continueAt(offsetMs: Long, now: Long, paused: Boolean) =
+        ReplayRequest(this, positionMs = offsetMs.coerceIn(0L, seekLimit(Long.MAX_VALUE, now)), paused = paused)
 }
 
 internal fun normalizedPrograms(programs: List<GuideProgram>): List<GuideProgram> {

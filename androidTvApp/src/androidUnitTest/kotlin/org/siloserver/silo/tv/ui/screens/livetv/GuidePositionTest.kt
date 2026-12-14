@@ -2,8 +2,56 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class GuidePositionTest {
+    @Test fun catchUpContinuesInOrderThroughTheCurrentlyAiringProgram() {
+        val first = GuideProgram(100, 200, "News", "", "2026-12-12:20-00", true)
+        val second = GuideProgram(200, 300, "Interview", "", "2026-12-12:20-30", true)
+        val current = GuideProgram(300, 400, "Match", "", "2026-12-12:21-00")
+        val programs = listOf(first, second, current)
+        // The selected XMLTV cell can end slightly before the provider's listing.
+        assertEquals(second, first.copy(end = 195).nextReplay(programs, 3, 350))
+        assertEquals(current, second.nextReplay(programs, 3, 350))
+        assertNull(current.nextReplay(programs, 3, 350))
+        assertNull(second.nextReplay(programs, 3, 300))
+        assertEquals(ReplayRequest(second), second.continueAt(0, 350, paused = false))
+        assertEquals(ReplayRequest(second, positionMs = 8_000, paused = true),
+            second.continueAt(8_000, 350, paused = true))
+        assertEquals(4_999, current.continueAt(12_000, 305, paused = false).positionMs)
+    }
+
+    @Test fun catchUpNeverSkipsMissingUnavailableOrExpiredPrograms() {
+        val current = GuideProgram(100, 200, "News", "")
+        val next = GuideProgram(200, 300, "Interview", "", "2026-12-12:20-30", true)
+        val later = GuideProgram(300, 400, "Match", "", "2026-12-12:21-00", true)
+        assertNull(current.nextReplay(listOf(later), 3, 450))
+        assertNull(current.nextReplay(listOf(next.copy(hasArchive = false), later), 3, 450))
+        assertNull(current.nextReplay(listOf(next.copy(archiveStart = null)), 3, 450))
+        assertNull(current.nextReplay(listOf(next), 1, 90_000))
+        assertNull(current.nextReplay(listOf(next), 0, 450))
+        assertEquals(next, current.copy(end = 199).nextReplay(listOf(next), 3, 450))
+    }
+
+    @Test fun partialRecordingCanEndBeforeTheProgramEvenAfterTheBroadcastFinishes() {
+        val replay = ReplayRequest(GuideProgram(100, 700, "Match", ""))
+        assertTrue(replay.endedEarly(openedAt = 200, now = 300, playedMs = 100_000))
+        assertTrue(replay.endedEarly(openedAt = 450, now = 800, playedMs = 350_000))
+        assertFalse(replay.endedEarly(openedAt = 450, now = 900, playedMs = 598_000))
+        assertFalse(replay.endedEarly(openedAt = 800, now = 1400, playedMs = 600_000))
+    }
+
+    @Test fun aFailedReadOnlyCountsAsCompletionAtTheEndOfAnAiredProgram() {
+        val replay = ReplayRequest(GuideProgram(100, 1900, "Interview", ""))
+        assertFalse(replay.reachedEnd(now = 1800, playedMs = 1_800_000))
+        assertFalse(replay.reachedEnd(now = 2000, playedMs = 0))
+        assertFalse(replay.reachedEnd(now = 2000, playedMs = 900_000))
+        assertTrue(replay.reachedEnd(now = 2000, playedMs = 1_799_950))
+        assertTrue(replay.reachedEnd(now = 2000, playedMs = 1_800_000))
+    }
+
     @Test fun recordingSeekIsBoundedByMediaAndAvailableAirtime() {
         val show = GuideProgram(100, 700, "Match", "")
         assertEquals(0L, show.seekLimit(-1, 200))

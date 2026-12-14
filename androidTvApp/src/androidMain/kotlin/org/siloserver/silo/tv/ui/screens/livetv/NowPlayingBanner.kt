@@ -76,6 +76,7 @@ internal fun NowPlayingBanner(
     pausedAt: Long,
     pauseDelay: Long,
     onReplay: (ReplayRequest) -> Unit,
+    onNextProgram: (Long) -> Unit,
     onLive: () -> Unit,
 ) = key(channel.key, replay) {
     val api by produceState(schedules.cached(channel), schedules, channel.id) {
@@ -231,7 +232,16 @@ internal fun NowPlayingBanner(
                     else onReplay(ReplayRequest(restartable, behindLiveMs = delayMs - LIVE_SKIP_MS))
                 } else if (player != null && replaySeek) {
                     val target = player.currentPosition + LIVE_SKIP_MS
-                    if (player.duration > 0 && target >= player.duration) onLive() else player.seekTo(target)
+                    val duration = player.duration
+                    val now = clockSeconds()
+                    when {
+                        replay.end > now -> {
+                            val limit = replay.seekLimit(if (duration > 0) duration else Long.MAX_VALUE, now)
+                            if (limit > player.currentPosition) player.seekTo(minOf(target, limit))
+                        }
+                        duration > 0 && target >= duration -> onNextProgram(target - duration)
+                        else -> player.seekTo(target)
+                    }
                 }
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {

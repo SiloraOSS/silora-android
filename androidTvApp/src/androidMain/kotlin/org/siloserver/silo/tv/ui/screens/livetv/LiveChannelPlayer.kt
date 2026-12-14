@@ -129,13 +129,16 @@ internal fun LiveChannelPlayer(
     var tracks by remember(channel.key, replay) { mutableStateOf(LiveTracks(Tracks.EMPTY)) }
     var openingKey by remember(bannerState) { mutableIntStateOf(AndroidKeyEvent.KEYCODE_UNKNOWN) }
     var interaction by remember { mutableIntStateOf(0) }
-    var playing by remember(channel.key, replay) { mutableStateOf(true) }
+    var playing by remember(channel.key, replay) { mutableStateOf(replay?.paused != true) }
+    var nextPositionMs by remember(channel.key, replay) { mutableStateOf<Long?>(null) }
     var estimatedFps by remember(channel.key, replay) { mutableFloatStateOf(-1f) }
     var rewindUnavailable by remember(channel.key) { mutableStateOf(false) }
     var liveSession by remember { mutableIntStateOf(0) }
     var pausedAt by remember { mutableLongStateOf(0L) }
     var pauseDelay by remember { mutableLongStateOf(0L) }
     LifecycleResumeEffect(provider, channel.key, replay, liveSession) {
+        val openedAt = clockSeconds()
+        nextPositionMs = null
         pausedAt = 0L
         pauseDelay = 0L
         status = R.string.live_tv_tuning
@@ -164,7 +167,7 @@ internal fun LiveChannelPlayer(
                             seekFromLive = null
                             if (!engine.isCurrentMediaItemSeekable || engine.duration <= 0) {
                                 rewindUnavailable = true
-                                onLive()
+                                status = R.string.live_tv_unavailable
                                 return
                             }
                             engine.seekTo((engine.duration - offset).coerceAtLeast(0L))
@@ -175,7 +178,19 @@ internal fun LiveChannelPlayer(
                     Player.STATE_BUFFERING -> status = R.string.live_tv_tuning
                     Player.STATE_ENDED -> {
                         rendered = false
-                        if (replay != null) onLive() else status = R.string.live_tv_unavailable
+                        when {
+                            replay == null -> status = R.string.live_tv_unavailable
+                            nextPositionMs != null -> Unit
+                            replay.endedEarly(openedAt, clockSeconds(), engine.currentPosition) -> {
+                                // An in-progress recording can be a snapshot. Reopen at its end
+                                // only if playback advanced, so a stalled archive can't loop.
+                                val position = engine.currentPosition
+                                if (engine.isCurrentMediaItemSeekable && position > replay.positionMs + 1_000) {
+                                    onReplay(ReplayRequest(replay.program, positionMs = position))
+                                } else status = R.string.live_tv_replay_ended
+                            }
+                            else -> nextPositionMs = 0L
+                        }
                     }
                 }
             }
@@ -190,8 +205,12 @@ internal fun LiveChannelPlayer(
                 playing = playWhenReady
             }
             override fun onPlayerError(error: PlaybackException) {
+                if (rendered && replay != null && replay.reachedEnd(clockSeconds(), engine.currentPosition)) {
+                    if (nextPositionMs == null) nextPositionMs = 0L
+                } else {
+                    status = R.string.live_tv_unavailable
+                }
                 rendered = false
-                status = R.string.live_tv_unavailable
             }
         }
         estimatedFps = -1f
@@ -201,15 +220,37 @@ internal fun LiveChannelPlayer(
         }
         engine.addListener(listener)
         engine.setAudioAttributes(AudioAttributes.DEFAULT, true)
-        engine.setMediaSource(ProgressiveMediaSource.Factory(transport).createMediaSource(MediaItem.fromUri(channelUri)))
+        val source = ProgressiveMediaSource.Factory(transport).createMediaSource(MediaItem.fromUri(channelUri))
+        engine.setMediaSource(source, replay?.positionMs ?: 0L)
         engine.prepare()
-        if (seekFromLive == null) engine.play()
+        if (seekFromLive == null && replay?.paused != true) engine.play()
         player = engine
         onPauseOrDispose {
             engine.removeListener(listener)
             transport.cancel()
             engine.release()
             player = null
+        }
+    }
+    LaunchedEffect(player, nextPositionMs, channel.key, replay) {
+        val engine = player ?: return@LaunchedEffect
+        val offset = nextPositionMs ?: return@LaunchedEffect
+        if (replay == null) return@LaunchedEffect
+        status = R.string.live_tv_tuning
+        val next = schedules.nextReplay(channel, replay.program, archiveDays)
+        if (player !== engine || nextPositionMs != offset) return@LaunchedEffect
+        if (next == null) {
+            // A forward skip can fail while the current recording is still playable.
+            // Leave its controls usable until playback actually ends.
+            status = when (engine.playbackState) {
+                Player.STATE_ENDED -> R.string.live_tv_replay_ended
+                Player.STATE_BUFFERING -> R.string.live_tv_tuning
+                Player.STATE_READY -> null
+                else -> R.string.live_tv_unavailable
+            }
+            nextPositionMs = null
+        } else {
+            onReplay(next.continueAt(offset, clockSeconds(), paused = !engine.playWhenReady))
         }
     }
     LaunchedEffect(fullscreen, channel.key, replay, rendered) {
@@ -221,8 +262,9 @@ internal fun LiveChannelPlayer(
         else if (banner == LiveBanner.Hidden || banner == LiveBanner.Info ||
             banner == LiveBanner.Seek || banner == LiveBanner.Details) focus.requestFocus()
     }
-    LaunchedEffect(status) {
-        if (fullscreen && status == R.string.live_tv_unavailable && bannerState.panel == LiveBanner.Hidden) {
+    val unavailable = status == R.string.live_tv_unavailable || status == R.string.live_tv_replay_ended
+    LaunchedEffect(unavailable) {
+        if (fullscreen && unavailable && bannerState.panel == LiveBanner.Hidden) {
             bannerState.panel = LiveBanner.Info
         }
     }
@@ -331,7 +373,8 @@ internal fun LiveChannelPlayer(
         )
         if (!fullscreen) {
             val caption = when (status) {
-                R.string.live_tv_unavailable -> stringResource(R.string.live_tv_preview_unavailable, channel.name)
+                R.string.live_tv_unavailable, R.string.live_tv_replay_ended ->
+                    stringResource(R.string.live_tv_preview_unavailable, channel.name)
                 R.string.live_tv_tuning -> stringResource(R.string.live_tv_preview_tuning, channel.name)
                 else -> stringResource(if (replay == null) R.string.live_tv_preview_channel else R.string.live_tv_replay_channel, channel.name)
             }
@@ -339,10 +382,10 @@ internal fun LiveChannelPlayer(
                 modifier = Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = .72f)).padding(horizontal = 5.dp))
         } else {
             // Buffering can start and stop during a seek. Keep it independent of the banner's layout and focus.
-            val available = status != R.string.live_tv_unavailable
             val message = when {
-                available -> status
+                !unavailable -> status
                 banner == LiveBanner.Hidden || banner.showingTools -> null
+                status == R.string.live_tv_replay_ended -> status
                 replay != null -> R.string.live_tv_no_replay
                 else -> R.string.live_tv_unavailable
             }
@@ -363,8 +406,9 @@ internal fun LiveChannelPlayer(
                 exit = fadeOut(),
             ) {
                 NowPlayingBanner(
-                    channel, logo, schedules, player, estimatedFps, available, playing, bannerState, detailScroll, recent, onRecall,
+                    channel, logo, schedules, player, estimatedFps, !unavailable, playing, bannerState, detailScroll, recent, onRecall,
                     archiveDays, replay?.program, rewindUnavailable, pausedAt, pauseDelay, onReplay,
+                    onNextProgram = { nextPositionMs = it },
                 ) {
                     if (replay != null) onLive() else {
                         // Dropping a paused live TS buffer requires a new live connection.

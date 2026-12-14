@@ -91,6 +91,14 @@ within the same hour on a TV, including Start from beginning.
 Keep the archive URL inside `ChannelTransport`. Check ended and in-progress
 programs, the Live action, failure recovery and player release on exit.
 Keep the progress bar tied to the replay position in `NowPlayingBanner`.
+In `LiveChannelPlayer`, both natural completion and skipping past the end
+must continue catch-up on the tuned channel. Use `GuideSchedules` for that
+playlist even when the banner is hidden or the preview is playing above a
+different group. Check adjacent programs, a growing recording, a missing
+archive and an explicit Live press during a refresh. Check pause and the
+remaining skip time across the boundary. A playback error can count as
+completion only after video rendered and playback reached the end of an
+aired program. See `GuidePositionTest`.
 
 Keep the device-local **Settings → Experimental → Live TV** toggle off by
 default in every build. `LiveTvExperiment` controls both the profile menu and

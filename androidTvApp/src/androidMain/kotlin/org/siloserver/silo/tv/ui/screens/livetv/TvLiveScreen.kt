@@ -241,7 +241,7 @@ private fun LiveBrowser(
             replay = null
         }
     }
-    val banner = remember(fullscreen, tunedChannel?.key, replay) { LiveBannerState() }
+    val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
     var history by remember(sources) { mutableStateOf(emptyList<LiveChannel>()) }
     val watched = remember(sources) { Channel<LiveChannel>(Channel.UNLIMITED) }
     // Serialize the initial read and successful tunes, including rapid changes
@@ -553,6 +553,7 @@ private fun LiveBrowser(
                 return item.copy(name = name, logo = source.logo(item))
             }
             val recent = history.filterNot { it.key == channel.key }.map(::playerLabel)
+            val activeReplay = replay
             LiveChannelPlayer(
                 recent = recent,
                 onWatched = { watched.trySend(channel) },
@@ -580,8 +581,15 @@ private fun LiveBrowser(
                 bannerState = banner,
                 modifier = video,
                 archiveDays = playing.days(channel),
-                replay = replay,
-                onReplay = { replay = it },
+                replay = activeReplay,
+                onReplay = { request ->
+                    // A schedule lookup may finish after a channel change or an explicit Live press.
+                    if (tuned?.channel?.key == channel.key && replay === activeReplay) {
+                        if (banner.panel == LiveBanner.Seek || banner.panel == LiveBanner.Details ||
+                            banner.panel == LiveBanner.Picker) banner.hide()
+                        replay = request
+                    }
+                },
                 onLive = { replay = null },
             ) { direction ->
                 if (fullscreen) {

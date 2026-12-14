@@ -52,7 +52,7 @@ The trial lineup advertised catch-up on 1,005 of 25,034 channels. Of these, 1,00
 
 **December 13 bedroom SHIELD check.** Saturday’s 8 PM NBC East replay showed the News 4 New York opening. The 8:29 PM listing played commercials followed by the *Saturday Night Live* opening sketch about 80 seconds in. Sunday’s 8:30 PM FOX East replay matched the Louisiana episode of *Raw Travel*. **Start from beginning** on CBS East’s 11:35 PM listing played *Face the Nation*.
 
-**Still to verify.** Check schedule alignment separately when the live broadcast also differs from the guide. On Sunday evening NBC East listed *Meet the Press* while the live feed showed *In Touch*. The earlier ABC West test accepted a restart and roughly seven minutes of forward seeks, then played past the expected end of the recording window. Verify the automatic transition at the actual end of a replay and exercise provider-side failures for expired archives.
+**Still to verify.** Check schedule alignment separately when the live broadcast also differs from the guide. On Sunday evening NBC East listed *Meet the Press* while the live feed showed *In Touch*. The earlier ABC West test accepted a restart and roughly seven minutes of forward seeks, then played past the expected end of the recording window. Check a growing archive at the live edge and provider-side failures for expired archives.
 
 #### Pinned and free-scroll navigation
 
@@ -86,11 +86,19 @@ Show a subtle indication when free scroll is active. Browsing history leaves the
 
 The banner always shows 15-second rewind and forward around Play/Pause, with **Start from beginning** and **Live** on the right. A skip never changes channels. Dim unavailable controls and leave them out of the focus order. Check availability again for each new channel, including channels reached with the remote while the guide is closed.
 
-On a supported live broadcast, rewind opens the current program’s archive 15 seconds before its available end. **Start from beginning** opens the same program at the start. During replay the progress bar follows the playback position. Forward at the archive boundary and **Live** both return to the same channel’s live feed.
+On a supported live broadcast, rewind opens the current program’s archive 15 seconds before its available end. **Start from beginning** opens the same program at the start. During replay the progress bar follows the playback position. **Live** returns to the channel’s current broadcast. Changing channels tunes live.
+
+**Continuous catch-up.** When a replay ends, play the next recorded program on the same channel and playlist. Update the title, times and progress for each program. Keep the banner hidden if it was hidden. This works in full screen and in the guide preview, even while browsing a different group. If a 15-second skip crosses the boundary, carry the remaining seconds into the next program and preserve pause.
+
+Use the tuned channel’s Xtream schedule and archive permissions. When an in-progress recording ends early, resume from the last played position if the recording has grown and supports seeking. If the next program is missing, expired or unavailable, stay in catch-up and offer **Live** or a return to the guide.
 
 **December 12 SHIELD check.** Remote events sent through ADB distinguished an OK tap from a hold. Up and Down switched between ABC East and West, and the banner followed the tuned channel. With ABC East replay paused, forward moved the counter from 00:08 to 00:23 and rewind returned it to 00:08. **Live** resumed ABC East from replay. Pausing the live broadcast also enabled **Live**, which dropped the paused buffer and resumed the same channel at the live edge. On Anchorage KYUR, both skips and restart were dim and Left and Right kept focus on Pause.
 
 **December 13 checkpoint.** Matt confirmed that the physical remote worked as expected and the delay when rewinding from live was normal. On ABC East, moving video took more than 15 seconds to resume during the SHIELD test. The player later returned to live. Milestones 5 and 6 are implemented. The remaining archive checks in Milestone 5 carry forward to the TV pilot.
+
+**Continuous catch-up on the bedroom SHIELD.** After a seek near the end of Sunday’s 8 PM FOX East recording, *In Depth With Graham Bensinger* finished and *Raw Travel* started in catch-up at 8:30 PM. A paused 15-second skip with about ten seconds left in the recording landed in *TMZ* at 00:04 and stayed paused. Playback resumed after buffering. Choosing **Live** returned to the current FOX East broadcast. Leaving Live TV released the player.
+
+The first preview test stopped at 30:00 of 30:00 with a playback error. The player now treats an error as completion only when video has played to the end of an aired program. On retest, the guide stayed focused on FOX West while FOX East continued into *Raw Travel* in the preview. Holding Back expanded the replay at 00:13 with video playing.
 
 **December 13 remote revision.** On the bedroom SHIELD, all four directions and OK sent through ADB opened the controls with Pause focused during both live ABC East and catch-up. The player and video surface stayed the same throughout each sequence. Holding Right opened the controls without moving focus past Pause. Back dismissed the tuning banner and the interactive controls, including while paused. With the banner hidden, Back restored the guide. Channel +/− switched between ABC East and West. Leaving Live TV released the player.
 
@@ -282,7 +290,7 @@ The guide indexes current and upcoming listings by channel. Plan for title looku
 
 On representative member hardware, check an unavailable channel, expired provider credentials, a network interruption, repeated tuning, and recovery from failed catch-up. Exercise both guide modes, archive boundaries, and the single-connection limit. Verify that members can move between Live TV and their Silo library and that regular Silo playback still works. Use a small pilot to decide what needs fixing before wider release.
 
-Include the remaining Milestone 5 checks for program alignment, the transition at the actual end of a replay and expired archives. Try the guide with preview on and off, check long names at both row heights, and verify that search results and program details agree with the guide.
+Include the remaining Milestone 5 checks for program alignment, growing recordings and expired archives. Try the guide with preview on and off, check long names at both row heights, and verify that search results and program details agree with the guide.
 
 ## First-release review
 

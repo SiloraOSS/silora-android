@@ -80,7 +80,7 @@ internal class LiveBannerState {
 }
 
 // A provider can advertise the whole program even while it is still recording.
-// Stay before the last millisecond so a seek cannot trigger automatic return to live.
+// Stay inside the current program when placing the seek marker.
 internal fun GuideProgram.seekLimit(durationMs: Long, now: Long): Long {
     if (durationMs <= 0L || now <= start) return 0L
     return (minOf(durationMs, (minOf(end, now) - start) * 1000L) - 1).coerceAtLeast(0L)

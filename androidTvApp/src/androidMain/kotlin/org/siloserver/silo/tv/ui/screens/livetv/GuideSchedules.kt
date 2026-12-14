@@ -76,10 +76,21 @@ internal class GuideSchedules(private val provider: XtreamProvider) {
         }
     }
 
-    private suspend fun refresh(channel: LiveChannel): Entry {
+    suspend fun nextReplay(channel: LiveChannel, program: GuideProgram, days: Int): GuideProgram? {
+        // The banner may have been hidden for the whole program, or the guide may have
+        // evicted this channel while its replay continued in the preview.
+        val entry = cached(channel)
+        val now = clockSeconds()
+        if (entry != null && now - entry.refreshed in 0 until REFRESH_SECONDS) {
+            program.nextReplay(entry.programs, days, now)?.let { return it }
+        }
+        return program.nextReplay(refresh(channel, force = true).programs, days, clockSeconds())
+    }
+
+    private suspend fun refresh(channel: LiveChannel, force: Boolean = false): Entry {
         val previous = cached(channel)
         val now = clockSeconds()
-        if (previous != null && now - previous.refreshed in 0 until REFRESH_SECONDS) return previous
+        if (!force && previous != null && now - previous.refreshed in 0 until REFRESH_SECONDS) return previous
         return try {
             Entry(provider.schedule(channel), now).also { cache.put(channel.id, it) }
         } catch (_: ProviderFailure) {
