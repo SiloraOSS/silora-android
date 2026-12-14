@@ -48,6 +48,7 @@ internal class PlaylistRefreshes : ViewModel() {
             val index = checkNotNull(building)
             provider.loadXmlGuide(index, clockSeconds())
             if (playlist !in store.playlists()) throw LiveTvStorageFailure()
+            store.clearSchedules(playlist)
             val key = store.visitKey(login)
             take(key)?.close()
             if (pending.size >= 2) take(pending.keys.first())?.close()

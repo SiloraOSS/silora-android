@@ -83,6 +83,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.ui.components.TvDialog
@@ -145,7 +146,8 @@ internal fun LiveGuide(
     var wrapCount by remember { mutableIntStateOf(0) }
     var gridFocused by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(clockSeconds()) }
-    // Only the visible rows have active fetches. The session retains recently visited schedules.
+    // Only visible rows keep a refresh timer. Nearby rows share two background requests.
+    val prefetchSlots = remember { Semaphore(2) }
     val rows = remember(sources) { mutableStateMapOf<ChannelKey, GuideSchedules.Entry>() }
     val xmlRows = remember(sources) { mutableStateMapOf<ChannelKey, List<GuideProgram>>() }
     val index = editor?.index ?: remember(channels, position.channelKey, position.topRow) {
@@ -272,6 +274,30 @@ internal fun LiveGuide(
             val visible = ((maxHeight - 32.dp) / height).toInt().coerceAtLeast(1)
             val top = position.topRow.coerceIn((index - visible + 1).coerceAtLeast(0), index)
                 .coerceAtMost((channels.size - visible).coerceAtLeast(0))
+            // Keep each job keyed as the row moves on screen. The visible
+            // observer can then share an in-flight request or bypass the queue.
+            val page = visible.coerceAtMost(channels.size)
+            val nearbyRows = remember(top, page, channels.size, options.loopChannels) {
+                buildSet {
+                    addAll(top until top + page)
+                    for (distance in 1..page) {
+                        val below = top + page - 1 + distance
+                        val above = top - distance
+                        if (below < channels.size || options.loopChannels) add(below % channels.size)
+                        if (above >= 0 || options.loopChannels) add(Math.floorMod(above, channels.size))
+                    }
+                }
+            }
+            for (row in nearbyRows) {
+                val nearby = channels[row]
+                key(nearby.key) {
+                    LaunchedEffect(sources) {
+                        if (row !in top until top + page) {
+                            sources.getValue(nearby.playlist).schedules.prefetch(nearby, prefetchSlots)
+                        }
+                    }
+                }
+            }
             // Anchor to the provider ID before a cached lineup is replaced or reordered.
             LaunchedEffect(channels, visible) {
                 val current = position

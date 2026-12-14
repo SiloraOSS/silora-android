@@ -15,11 +15,12 @@ import kotlinx.coroutines.sync.Semaphore
 internal class PlaylistGuide(
     val playlist: LivePlaylist,
     val provider: XtreamProvider,
+    store: LiveTvStore,
     val initialGroups: List<LiveGroup>? = null,
 ) {
     val key = playlist.key
     val login = playlist.login
-    val schedules = GuideSchedules(provider)
+    val schedules = GuideSchedules(provider, store)
     var groups by mutableStateOf(initialGroups)
     var groupsProblem by mutableStateOf<ProviderProblem?>(null)
     var groupsAttempt by mutableIntStateOf(0)

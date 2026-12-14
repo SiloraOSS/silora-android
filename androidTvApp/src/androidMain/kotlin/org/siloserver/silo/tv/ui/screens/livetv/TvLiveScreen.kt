@@ -121,7 +121,7 @@ internal fun TvLiveScreen(
             sources = buildMap {
                 for (item in saved.filter { it.enabled }) {
                     try {
-                        put(item.key, PlaylistGuide(item, openProvider(item.login)))
+                        put(item.key, PlaylistGuide(item, openProvider(item.login), store))
                     } catch (failure: ProviderFailure) {
                         error = failure.problem.messageId()
                     }
@@ -158,7 +158,7 @@ internal fun TvLiveScreen(
                 store.savePlaylists(saved, listOf(playlist))
                 store.cacheGroups(playlist.login, groups)
                 playlists = listOf(playlist)
-                sources = mapOf(playlist.key to PlaylistGuide(playlist, provider, groups))
+                sources = mapOf(playlist.key to PlaylistGuide(playlist, provider, store, groups))
             }
             else -> {
                 val focus = remember { FocusRequester() }

@@ -206,9 +206,16 @@ server/account and provider lineup. Include that root in
 groups and favorites during a stalled refresh and browse after a network failure.
 Check the Channel groups heading and status text against the active TV style’s
 background. `LiveColumn` supplies its matching content color.
-Preserve the group and Favorites entry points to `LiveGuide`. Request
-the visible rows with `get_simple_data_table` using the saved provider stream
-ID. Match the full XMLTV feed by `epg_channel_id` for groups and favorites.
+Preserve the group and Favorites entry points to `LiveGuide`. Load visible
+rows first, then prefetch one screen in each direction with two background
+requests. In `GuideSchedules`, share `get_simple_data_table` requests for
+each stream. Restore saved listings through `LiveTvStore` and
+`LiveTvLineupFiles` by server, account, playlist and stream. Check cold
+starts, stale listings, failed refreshes, playlist removal and repeated
+stream IDs in `LiveTvCacheReturnTest` and `LiveTvStoreTest`. To count disk
+hits and network requests, enable `log.tag.SiloraGuide` at DEBUG for the
+test and restore the original value afterward.
+Match the full XMLTV feed by `epg_channel_id` for groups and favorites.
 Preserve the session-scoped `XmlGuideIndex` and its background reads. Run
 `XmlGuideIndexTest` for channel mapping and local-midnight boundaries.
 Render timestamps in the TV’s time zone. In `TvLiveScreen`, check that changing

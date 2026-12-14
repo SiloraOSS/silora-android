@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
@@ -165,9 +166,10 @@ class LiveTvStoreTest {
     }
 
     @Test fun allChannelLimitsApplyPerPlaylistAndAcrossTheOrderedCatalogs() {
-        val a = PlaylistGuide(LivePlaylist(login), login.provider())
+        val store = store("a", "1", "first")
+        val a = PlaylistGuide(LivePlaylist(login), login.provider(), store)
         val other = login.copy(username = "other")
-        val b = PlaylistGuide(LivePlaylist(other), other.provider())
+        val b = PlaylistGuide(LivePlaylist(other), other.provider(), store)
         a.catalog = (1L..6_000L).map { LiveChannel(it, "A") }
         b.catalog = (1L..10_001L).map { LiveChannel(it, "B") }
         val combined = allChannels(listOf(a, b))!!
@@ -177,6 +179,43 @@ class LiveTvStoreTest {
         assertEquals(ChannelKey(b.key, 4000), combined.last().key)
         assertEquals(ChannelKey(b.key, 10_000), allChannels(listOf(b))!!.last().key)
         assertEquals(10_001, b.catalog!!.size)
+    }
+
+    @Test fun prefetchedRowsSurviveRestartAndStayScopedToTheLineup() = runBlocking {
+        val first = store("a", "1", "first")
+        val a = LivePlaylist(login)
+        val b = LivePlaylist(login.copy(username = "other"))
+        first.savePlaylists(emptyList(), listOf(a, b))
+        val now = clockSeconds()
+        var requests = 0
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            requests++
+            val body = """{"epg_listings":[{
+                "start_timestamp":${now - 600},"stop_timestamp":${now + 900},"title":"Local news",
+                "start":"2026-12-14 09:30:00","has_archive":1
+            }]}"""
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val provider = XtreamProvider(login.address, login.username, login.password, client)
+        val schedules = GuideSchedules(provider, first)
+        schedules.prefetch(news, Semaphore(1))
+        val expected = checkNotNull(schedules.cached(news))
+        assertEquals("2026-12-14:09-30", expected.programs.single().archiveStart)
+        val reopened = store("a", "1", "second")
+        val next = GuideSchedules(provider, reopened)
+        next.prefetch(news, Semaphore(1))
+        assertEquals(expected, next.cached(news))
+        assertEquals(1, requests)
+        assertNull(reopened.cachedSchedule(ChannelKey(b.key, news.id)))
+        assertNull(store("a", "2", "first").cachedSchedule(news.key))
+        assertNull(store("b", "1", "first").cachedSchedule(news.key))
+        first.cacheSchedule(news.key, expected.copy(refreshed = now - 86_401))
+        assertNull(reopened.cachedSchedule(news.key))
+        first.cacheSchedule(news.key, expected)
+        first.removePlaylist(listOf(a, b), a)
+        first.cacheSchedule(news.key, expected)
+        assertNull(reopened.cachedSchedule(news.key))
     }
 
     @Test fun manualRefreshSuppliesOnlyTheChosenPlaylistAndKeepsItsLastGoodGuideOnFailure() = runBlocking {

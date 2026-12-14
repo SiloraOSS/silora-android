@@ -23,6 +23,7 @@ import androidx.test.core.app.ApplicationProvider
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -266,6 +267,45 @@ class LiveTvCacheReturnTest {
         assertEquals(10_001, runBlocking { store.cachedChannels(login)?.size })
     }
 
+    @Test fun coldStartScrollsThroughSavedFavoritesWithoutRequestingFreshRowsAgain() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("guide-restart", 0)
+        fun store() = LiveTvStore(prefs, context.filesDir, "server", "viewer", "profile",
+            DefaultIdentityTransitionBarrier(), 0)
+        val playlist = LivePlaylist(ProviderLogin("https://test.invalid", "viewer", "example"))
+        val channels = (1L..30L).map { LiveChannel(it, "Station $it", playlist = playlist.key) }
+        val now = clockSeconds()
+        runBlocking {
+            val first = store()
+            first.savePlaylists(emptyList(), listOf(playlist))
+            first.dismissGuideHelp()
+            first.saveFavorites(GuideEditor.Favorites(channels, 0, emptySet()).apply { horizontal(true) })
+            for (channel in channels) {
+                val show = GuideProgram(now - 1200, now + 3600, "Show ${channel.id}", "")
+                first.cacheSchedule(channel.key, GuideSchedules.Entry(listOf(show), now))
+            }
+        }
+        val requests = AtomicInteger()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            if (chain.request().url.queryParameter("action") == "get_simple_data_table") requests.incrementAndGet()
+            throw IOException("Offline")
+        }.build()
+        val reopened = store()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(reopened, navigation, LiveGuideOptions(showPreview = false)) {
+                XtreamProvider(it.address, it.username, it.password, http)
+            }
+        }
+        awaitText("Favorites")
+        ui.onNode(hasContentDescription("Favorites · All playlists")).performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Show 1")
+        repeat(24) { press(Key.DirectionDown) }
+        awaitText("Show 25")
+        ui.onNode(hasContentDescription("Station 25, Show 25,", substring = true)).assertIsFocused()
+        assertEquals(0, requests.get())
+    }
+
     @Test fun returnOpensGroupsAndFavoritesWhileProviderIsBlocked() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("lineup-test", 0)
@@ -280,6 +320,12 @@ class LiveTvCacheReturnTest {
             store().cacheChannels(login, group, listOf(channel))
             store().cacheAllChannels(login, listOf(channel, LiveChannel(12, "News channel")))
             store().toggle(LiveChannel(11, "Favorite channel", playlist = login.lineupKey()))
+            // Expired for refresh, but still covers the grid during a slow cold start.
+            val now = clockSeconds()
+            store().cacheSchedule(ChannelKey(login.lineupKey(), 11), GuideSchedules.Entry(
+                listOf(GuideProgram(now - 1800, now + 3600, "Saved broadcast", "")),
+                now - REFRESH_SECONDS - 1,
+            ))
         }
         val pending = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -302,6 +348,7 @@ class LiveTvCacheReturnTest {
             awaitText("Navigation Help")
             press(Key.DirectionCenter)
             ui.onNodeWithText("Navigation Help").assertDoesNotExist()
+            awaitText("Saved broadcast")
             ui.waitUntil(5_000) { runBlocking { store().guideHelpDismissed() } }
             ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
             ui.onNodeWithText("Sports").performSemanticsAction(SemanticsActions.OnClick)
