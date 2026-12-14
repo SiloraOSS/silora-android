@@ -381,3 +381,5 @@ Matt and Kyle still need to review the proposed first-release scope. The tuning 
 ## Polish & Follow-ups
 
 - [x] **Guide preview size** — The larger Milestone 7F preview passed the couch test.
+- [ ] **Startup screen** — Let viewers choose whether Silora opens on the **Home** screen or goes straight to the **Live TV guide** when they launch the TV app.
+- [ ] **Settings → Live TV → Buffer size** — Offer three targets for how much video to load ahead during live and catch-up playback. Use **Small (30 seconds)**, **Default (50 seconds, the current target)** and **Large (70 seconds)**. Keep the existing startup and rebuffer thresholds, device memory limits and rewind history settings. The actual buffer may be shorter on high-bitrate streams or near the live edge. This setting is independent of local timeshift storage in 7J.4.
