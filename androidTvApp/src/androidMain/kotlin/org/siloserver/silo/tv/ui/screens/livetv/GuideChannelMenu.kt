@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,6 +38,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,12 +66,32 @@ internal fun GuideChannelMenu(
     help: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
+    var pressedKey by remember { mutableIntStateOf(KeyEvent.KEYCODE_UNKNOWN) }
     val colors = MaterialTheme.colorScheme
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim), contentAlignment = Alignment.Center) {
             Column(
                 Modifier.width(320.dp).background(colors.surfaceVariant, TvDialogDefaults.Shape)
-                    .dismissGuideDialogOnBack(dismiss).padding(14.dp),
+                    .dismissGuideDialogOnBack(dismiss)
+                    .onPreviewKeyEvent { event ->
+                        // The dialog can gain focus mid-hold. Only pass a complete new
+                        // press to the focused action, even if Android repeats OK.
+                        val key = event.nativeKeyEvent
+                        when (key.keyCode) {
+                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                                if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
+                                    pressedKey = key.keyCode
+                                    false
+                                } else if (key.action == KeyEvent.ACTION_UP && pressedKey == key.keyCode) {
+                                    pressedKey = KeyEvent.KEYCODE_UNKNOWN
+                                    key.isCanceled
+                                } else true
+                            }
+                            else -> false
+                        }
+                    }
+                    .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Column(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 10.dp)) {

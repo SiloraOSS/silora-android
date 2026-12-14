@@ -28,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.shell.TvAccountState
@@ -143,8 +144,27 @@ class LiveTvCacheReturnTest {
             ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
             preview.assertIsDisplayed()
             ui.onNodeWithText("Add to Favorites").assertDoesNotExist()
-            hold(Key.DirectionCenter)
-            ui.onNodeWithText("Add to Favorites").performSemanticsAction(SemanticsActions.OnClick)
+            // The first repeat opens a new window. The remote is still held while
+            // focus moves to its first action, which must wait for another press.
+            val down = SystemClock.uptimeMillis()
+            val ok = KeyEvent.KEYCODE_DPAD_CENTER
+            ui.runOnUiThread {
+                ui.activity.dispatchKeyEvent(KeyEvent(down, down, KeyEvent.ACTION_DOWN, ok, 0))
+                ui.activity.dispatchKeyEvent(KeyEvent(down, down + 800, KeyEvent.ACTION_DOWN, ok, 1))
+            }
+            awaitText("Add to Favorites")
+            val menu = ui.runOnIdle { ShadowDialog.getLatestDialog() }
+            ui.runOnUiThread {
+                for (repeat in 2..12) {
+                    menu.dispatchKeyEvent(KeyEvent(down, down + 800 + repeat * 80, KeyEvent.ACTION_DOWN, ok, repeat))
+                }
+                menu.dispatchKeyEvent(KeyEvent(down, down + 1800, KeyEvent.ACTION_UP, ok, 0))
+            }
+            ui.onNodeWithText("Add to Favorites").assertIsFocused()
+            ui.runOnUiThread {
+                menu.dispatchKeyEvent(KeyEvent(down + 1900, down + 1900, KeyEvent.ACTION_DOWN, ok, 0))
+                menu.dispatchKeyEvent(KeyEvent(down + 1900, down + 1960, KeyEvent.ACTION_UP, ok, 0))
+            }
             ui.waitUntil(5_000) { runBlocking { channel.id in reopened.favorites(login) } }
             hold(Key.DirectionCenter)
             ui.onNodeWithText("Remove from Favorites").assertIsDisplayed()

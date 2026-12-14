@@ -168,7 +168,11 @@ Verify both preview modes, OK and Back, focus restoration and playback.
 Keep dismissal in `LiveTvStore` per account and profile on each TV. Run
 `LiveTvCacheReturnTest` and `LiveTvStoreTest` and check a cold relaunch.
 
-Hold OK to open `GuideChannelMenu`. Check vertical focus skips unavailable
+Hold OK to open `GuideChannelMenu`. Keep the dialog’s key filter ahead of
+its clickable rows. Continue holding OK after the menu opens, then release.
+The first action must stay focused and favorites must stay intact until a
+fresh press. `LiveTvCacheReturnTest` sends repeats to the dialog window
+after the grid detects a hold. Check vertical focus skips unavailable
 listing actions. Keep `GuideEditor` in the grid, ahead of the guide and
 preview shortcuts. Verify temporary checks, category-wide select and clear,
 Save and Discard, adjacent swaps and jumps to either end. Keep the preview
