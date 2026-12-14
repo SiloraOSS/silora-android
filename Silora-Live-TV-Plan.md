@@ -453,6 +453,27 @@ On representative member hardware, check an unavailable channel, expired provide
 
 Include the remaining Milestone 5 checks for program alignment and expired archives. Repeat the growing recording check on other providers. Try the guide with preview on and off, check long names at both row heights, and verify that search results and program details agree with the guide.
 
+#### 9A. Live playback reliability and stress testing
+
+**Planned.** Allow about two hours on the bedroom SHIELD, including one uninterrupted hour of viewing. Use the signed TV release test build, a dedicated profile and one available provider stream. Use a controlled feed for deliberate failures and rapid bursts. Keep the SHIELD reachable over ADB throughout.
+
+Record the build, device, original playback settings and starting group and channel. Start with preview on, the default 3-second tuning delay, the 50-second maximum buffer and local timeshift off. Enable timing diagnostics temporarily. Record tune times, stalls, reconnects, memory and active media requests without logging credentials or provider URLs. Count concurrent video requests separately from guide, logo and search traffic. Use the controlled server’s open and close times to prove whether requests overlap.
+
+| Check | Procedure | Pass criteria |
+| --- | --- | --- |
+| Baseline | Run the existing live recovery, player, buffer and timeshift tests. Cold start Live TV and alternate two working channels for ten completed tunes. | Each tune plays the selected channel. Record median and slowest time to moving video, buffer depth and failures for comparison. |
+| Channel changes | Complete 30 more tunes across the guide, Recents and previous-channel shortcut. Include live channels from both playlists and switch between providers. On the controlled feed, run five bursts of four changes faster than the tuning delay. | Each burst ends on the last selection. No stale audio, late retune, overlapping media requests or unresponsive controls. Compare the last ten completed tunes with the baseline. |
+| Playback lifecycle | Make ten preview → full screen → guide round trips. Browse groups and Search during playback. Exit and re-enter Live TV five times with preview on and five times with it off. Include an exit during tuning. | Preview transitions and browsing preserve the stream. Exit releases it and cancels pending work. With preview off, browsing and searching open no stream and Back from full screen releases playback. |
+| Fault recovery | Simulate a dropped read, a stalled connection long enough to drain the buffer, an unexpected end, a temporary 503 and a sustained outage. Restore service during a retry. Repeat a drop with RAM timeshift on. Change channels and exit during pending retries in separate runs. | Buffered video plays out. Recovery resumes the same channel without reapplying the startup delay. A sustained outage stops after five retries at 0.5, 1, 2, 4 and 8 seconds. Confirm the budget resets after 30 seconds of continuous playback. Cancelled retries never reopen the old stream. |
+| Permanent failures | Use a missing channel and a simulated expired subscription. Check a rejected login separately from HTTP 401, 403 and 404 during tuning. | Give clear feedback, avoid retry loops and allow recovery by selecting a working channel or correcting the login. |
+| Extended viewing | Play MS NOW or another working live channel for 60 minutes, crossing a program boundary. Sample memory, playback progress, stalls and reconnects every five minutes. Exit, reopen and repeat the baseline tunes. | Playback continues through the boundary. Any interruption recovers or has a documented cause. No crash, persistent freeze, surviving stream after exit or repeatable growth in retained players or memory across equivalent cycles. |
+
+**Decision.** Record each result as passed, failed or blocked, with reproduction steps for failures. Stop on overlapping streams, a crash, a persistent hang or retries continuing after exit. Fix and repeat affected checks before clearing 9A. Reproduce ambiguous provider failures against the controlled feed before attributing them to Silora. Restore the original settings, diagnostics and guide selection, exit Live TV and verify the connection closed.
+
+Carry replay accuracy and growing recordings into 9B, account isolation and regular Silora playback into 9C, and pilot packaging and tester selection into 9D.
+
+**9B provider availability, December 14.** Matt reports that live TV works on the second provider and the provider confirms catch-up is still offline. Proceed with catch-up testing on the first provider. Mark the second provider’s replay checks as blocked by the outage and repeat them once service returns. This outage does not block 9A.
+
 ## First-release review
 
 Matt and Kyle still need to review the proposed first-release scope. The tuning and shared-TV results can inform the estimate for the remaining work.
