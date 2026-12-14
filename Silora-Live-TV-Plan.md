@@ -233,7 +233,7 @@ Use Silora’s Material icons and the active profile’s theme.
 
 | Shortcut (top to bottom) | Action |
 | --- | --- |
-| Live TV Search (Milestone 8) | Add this first entry when search is ready. Search the IPTV lineup and guide. |
+| Live TV Search (Milestone 8) | Search channel names and program titles across enabled playlists. |
 | Live TV | Close both sidebars and return to the highlighted guide cell. |
 | Home, Movies, Series, For You, Calendar | Open the corresponding Silora destination and release the IPTV stream. Show Movies and Series only when the active profile has matching libraries. |
 | Settings | Open Silora Settings with **Live TV** preselected. On return, apply changes and reopen the guide at Now on the tuned channel. Keep the highlighted row if nothing is tuned. |
@@ -433,11 +433,19 @@ Manage Favorites and Reorder Channels each kept six standard rows and their inst
 
 ### 8. Live TV search
 
-Open **Live TV Search** from the top of the 7D sidebar. Search the complete lineups of all enabled playlists by channel name and program title from a dedicated screen. Show the playlist on results and offer a playlist filter. A single query should find both. Group matches into **Channels**, **On now**, **Upcoming programs** and **Available on catch-up**. Show the channel and airtime for program matches. Use the same replay eligibility rules as the guide.
+From Now, tap Left twice, then move Up from Live TV to **Live TV Search**. Keep the preview playing while searching. With preview disabled, searching should open no stream. Back from search returns to the highlighted guide cell.
+
+Use one query for channel names and program titles. Search all enabled playlists or filter to one. Match all words regardless of case and show exact channel names first. Search the complete catalogs, including channels beyond the 10,000-row All Channels limit. Keep streams from different playlists distinct even when the provider IDs match.
+
+Group results into **Channels**, **On now**, **Upcoming programs** and **Available on catch-up**. Show playlist names on every row and local airtimes and channel names for programs. OK on a channel opens live playback full screen. OK on a program opens its details with the same viewing actions as the guide. Back from details returns to the results.
 
 A search for “NBA” could find NBA TV, a game in progress, upcoming games and recent games still available for replay.
 
-The guide indexes current and upcoming listings by channel. Plan for title lookup and replay history across the full lineup, including channels the viewer has never opened. Check responsiveness on the SHIELD with the 25,000-channel trial lineup while the guide refreshes and the preview plays.
+Keep a temporary title and airtime index alongside each playlist’s XMLTV guide. Include unvisited channels and recent history when the provider supplies it. Follow manual EPG assignments for listings. Only the actual stream’s archive flags, provider time and retention window can authorize a replay. Check a small batch of likely matches automatically. Offer **Check more catch-up channels** to verify further candidates or fetch history missing from XMLTV without requesting every channel’s schedule as the viewer types.
+
+**December 14 bedroom SHIELD check.** The signed release test build searched 39,971 channels across two playlists. The “NBA” search showed 518 channel matches while listings loaded. Filtering to one playlist yielded 268 matches and the other yielded 250. With both guides loaded, the same query found 53 current programs, over 100 upcoming airings and 43 verified replays. The local channel scan took 125 ms and the combined scan took 1.12 seconds. These timings exclude the 250 ms typing delay and provider archive checks.
+
+The preview kept playing through searches and playlist changes. Program details offered restart on an eligible current listing and only live viewing for a future listing. Playing *Inside the NBA* opened catch-up, then Back restored the Saturday 8 PM guide cell. Selecting ABC East from Channels returned to live playback, then Back restored Favorites at Now. All 161 selected tests passed. Include preview-off search and incomplete provider guides in pilot testing.
 
 ### 9. Qualify a TV pilot
 

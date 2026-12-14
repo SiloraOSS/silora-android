@@ -1,0 +1,331 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import android.text.format.DateFormat
+import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.delay
+import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
+import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
+
+@Composable
+internal fun LiveSearchScreen(
+    sources: Map<String, PlaylistGuide>,
+    previewSpace: Dp,
+    showLogos: Boolean,
+    play: (LiveChannel, GuideProgram?) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val field = remember { FocusRequester() }
+    val clear = remember { FocusRequester() }
+    val filterButton = remember { FocusRequester() }
+    val activeTab = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    val all = stringResource(R.string.live_tv_all_playlists)
+    LaunchedEffect(Unit) { field.requestFocus() }
+    Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal = 48.dp, vertical = 20.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(end = previewSpace).height(if (previewSpace > 0.dp) 184.dp else 160.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.live_tv_search), color = colors.onBackground,
+                style = MaterialTheme.typography.headlineMedium)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f).onPreviewKeyEvent {
+                    if (it.type != KeyEventType.KeyDown || it.key != Key.DirectionRight) return@onPreviewKeyEvent false
+                    clear.requestFocus()
+                    true
+                }) {
+                    TvSelectToShowImeHost {
+                        TvMarqueeField(
+                            query, { query = it }, Icons.Filled.Search, stringResource(R.string.live_tv_search_hint),
+                            focusRequester = field, imeAction = ImeAction.Search,
+                            onImeAction = {
+                                keyboard?.hide()
+                                focus.moveFocus(FocusDirection.Down)
+                            },
+                        )
+                    }
+                }
+                SearchButton(Modifier.size(44.dp).focusRequester(clear).focusProperties { down = filterButton }, click = {
+                    field.requestFocus()
+                    query = ""
+                }) { Icon(Icons.Filled.Close, stringResource(R.string.live_tv_epg_clear), tint = it) }
+            }
+            SearchButton(Modifier.height(38.dp).focusRequester(filterButton).focusProperties {
+                up = field
+                if (query.isNotBlank()) down = activeTab
+            }, click = { picking = true }) {
+                Text(sources[filter]?.playlist?.name ?: all, color = it, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Icon(Icons.Filled.ArrowDropDown, stringResource(R.string.live_tv_search_filter), tint = it)
+            }
+        }
+        val playlists = sources.values.filter { filter == null || it.key == filter }.map {
+            SearchPlaylist(it, it.catalog, it.schedules.index, it.catalogProblem != null || it.schedules.indexFailed)
+        }
+        val term = query.trim()
+        if (term.isNotEmpty()) key(term, filter) {
+            SearchResults(remember { LiveSearchQuery(term) }, playlists, sources, showLogos, filterButton, activeTab, play)
+        }
+    }
+    if (picking) Dialog(onDismissRequest = { picking = false }) {
+        val options = listOf(null) + sources.keys
+        val initial = remember { FocusRequester() }
+        val state = rememberLazyListState(options.indexOf(filter).coerceAtLeast(0))
+        LazyColumn(
+            Modifier.width(360.dp).heightIn(max = 380.dp).background(colors.surface, RoundedCornerShape(18.dp)).padding(18.dp),
+            state = state, verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(options) { id ->
+                val active = filter == id
+                val modifier = Modifier.fillMaxWidth().height(42.dp)
+                SearchButton(if (active) modifier.focusRequester(initial) else modifier, active, click = {
+                    filter = id
+                    picking = false
+                }) {
+                    Text(sources[id]?.playlist?.name ?: all, color = it, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        LaunchedEffect(Unit) { initial.requestFocus() }
+    }
+}
+
+@Composable
+private fun SearchResults(
+    query: LiveSearchQuery,
+    playlists: List<SearchPlaylist>,
+    sources: Map<String, PlaylistGuide>,
+    showLogos: Boolean,
+    filterButton: FocusRequester,
+    activeTab: FocusRequester,
+    play: (LiveChannel, GuideProgram?) -> Unit,
+) {
+    var now by remember { mutableStateOf(clockSeconds()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            now = clockSeconds()
+        }
+    }
+    var channels by remember { mutableStateOf(SearchPage(emptyList())) }
+    var results by remember { mutableStateOf(SearchPrograms()) }
+    var limit by remember { mutableIntStateOf(100) }
+    var requestedChecks by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var checking by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val checked = remember { mutableMapOf<ChannelKey, List<GuideProgram>>() }
+    LaunchedEffect(playlists, now, limit, requestedChecks) {
+        checking = false
+        loading = true
+        delay(250)
+        val start = android.os.SystemClock.elapsedRealtime()
+        channels = SearchPage(query.channels(playlists))
+        val channelMs = android.os.SystemClock.elapsedRealtime() - start
+        results = query.programs(playlists, now, limit, checked.toMap())
+        if (Log.isLoggable("SiloraGuide", Log.DEBUG)) {
+            val total = android.os.SystemClock.elapsedRealtime() - start
+            Log.d("SiloraGuide", "search rows=${playlists.sumOf { it.catalog?.size ?: 0 }} channelsMs=$channelMs totalMs=$total")
+        }
+        loading = false
+        // Most matches need no provider request. Verify a few archive candidates
+        // after typing stops, and let the viewer request further batches.
+        val count = if (requestedChecks == 0) minOf(6, results.suggested) else requestedChecks
+        val targets = results.pending.take((count - checked.size).coerceAtLeast(0))
+        if (targets.isNotEmpty()) {
+            checking = true
+            delay(400)
+            for (channel in targets) {
+                val history = sources.getValue(channel.playlist).schedules.searchHistory(channel)
+                if (history == null) failed = true
+                checked[channel.key] = history.orEmpty().filter { it.end <= now && query.matches(it.title) }
+            }
+            results = query.programs(playlists, now, limit, checked.toMap())
+            checking = false
+        }
+    }
+
+    val context = LocalContext.current
+    val day = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
+    val time = remember { DateFormat.getTimeFormat(context) }
+    fun airtime(show: GuideProgram): String {
+        val start = Date(show.start * 1000)
+        return day.format(start) + "   ·   " + time.format(start) + " – " + time.format(Date(show.end * 1000))
+    }
+    var details by remember { mutableStateOf<SearchHit?>(null) }
+    var selected by remember { mutableStateOf<SearchSection?>(null) }
+    fun page(section: SearchSection) = results.pages[section] ?: channels
+    val section = selected ?: SearchSection.entries.firstOrNull { page(it).hits.isNotEmpty() } ?: SearchSection.Channels
+    val current = page(section)
+    val focus = LocalFocusManager.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (tab in SearchSection.entries) {
+            val data = page(tab)
+            val count = data.hits.size.toString() + if (data.more) "+" else ""
+            val modifier = Modifier.weight(if (tab == SearchSection.Channels || tab == SearchSection.Now) .77f else 1.23f)
+                .height(40.dp).focusProperties { up = filterButton }
+                .then(if (section == tab) Modifier.focusRequester(activeTab) else Modifier)
+                .onFocusChanged { if (it.isFocused) selected = tab }
+            SearchButton(modifier, section == tab, click = { focus.moveFocus(FocusDirection.Down) }) {
+                Text(stringResource(tab.label) + "   " + count, color = it, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+    val pending = loading || playlists.any { !it.failed && (it.catalog == null || it.index == null) }
+    val status = when {
+        checking -> R.string.live_tv_search_checking
+        pending -> R.string.live_tv_search_loading
+        failed || results.incomplete || playlists.any { it.failed } -> R.string.live_tv_search_partial
+        current.hits.isEmpty() -> R.string.live_tv_search_empty
+        else -> null
+    }
+    Box(Modifier.height(28.dp), contentAlignment = Alignment.CenterStart) {
+        status?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.bodySmall) }
+    }
+    key(section) {
+        LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            itemsIndexed(current.hits, key = { _, hit -> "${hit.channel.playlist}:${hit.channel.id}:${hit.program?.start}" }) { index, hit ->
+                val channel = hit.channel
+                val source = sources.getValue(channel.playlist)
+                val group = source.groups?.firstOrNull { it.id == channel.groupId }?.name
+                val label = if (hit.program == null) group else airtime(hit.program) + "   ·   " + channel.name
+                SearchButton(Modifier.fillMaxWidth().height(60.dp).focusProperties {
+                    if (index == 0) up = activeTab
+                }, click = {
+                    if (hit.program == null) play(channel, null) else details = hit
+                }) { ink ->
+                    if (showLogos) {
+                        val logo = source.logo(channel)
+                        if (logo == null) Icon(Icons.Filled.LiveTv, null, Modifier.size(42.dp), tint = ink)
+                        else LiveChannelLogo(logo, Modifier.size(42.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(hit.program?.title ?: channel.name, color = ink, style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (label != null) Text(label, color = ink.copy(alpha = .82f),
+                            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(source.playlist.name, modifier = Modifier.widthIn(max = 230.dp), color = ink.copy(alpha = .84f),
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (current.more) item {
+                SearchButton(Modifier.fillMaxWidth().height(40.dp), click = { limit += 100 }) {
+                    Text(stringResource(R.string.live_tv_search_more), color = it)
+                }
+            }
+            if (section == SearchSection.Replay && results.pending.isNotEmpty()) item {
+                SearchButton(Modifier.fillMaxWidth().height(40.dp).focusProperties {
+                    if (current.hits.isEmpty()) up = activeTab
+                }, click = { if (!checking && !loading) requestedChecks = checked.size + 10 }) {
+                    Text(stringResource(R.string.live_tv_search_history, results.pending.size), color = it)
+                }
+            }
+        }
+    }
+    details?.let { hit ->
+        val channel = hit.channel
+        val source = sources.getValue(channel.playlist)
+        val days = source.days(channel)
+        val chosen = checkNotNull(hit.program)
+        val listings = source.schedules.listings(channel, days)
+        val show = listings.programs.firstOrNull { it.start == chosen.start } ?: chosen
+        val at = clockSeconds()
+        GuideProgramDetails(
+            channel, if (showLogos) source.logo(channel) else null, show, airtime(show), show.end <= at, show.canOpenArchive(days, at),
+            dismiss = { details = null },
+            watch = { program -> if (program == null || program.canOpenArchive(days, clockSeconds())) play(channel, program) },
+            closeLabel = R.string.live_tv_search_back,
+        )
+    }
+}
+
+@Composable
+private fun SearchButton(
+    modifier: Modifier,
+    active: Boolean = false,
+    click: () -> Unit,
+    content: @Composable RowScope.(Color) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(12.dp)
+    val outline = if (active && !focused) Modifier.border(2.dp, colors.secondary, shape) else Modifier
+    Row(
+        modifier.onFocusChanged { focused = it.isFocused }.semantics { selected = active }
+            .background(if (focused) colors.secondary else colors.surfaceVariant, shape)
+            .then(outline).clickable(role = Role.Button, onClick = click).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { content(if (focused) colors.onSecondary else colors.onSurfaceVariant) }
+}

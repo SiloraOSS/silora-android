@@ -234,6 +234,7 @@ private fun LiveBrowser(
     var recalledChannel by visit.recalledChannel
     var expanded by visit.expanded
     var panel by remember { mutableStateOf(GuidePanel.Grid) }
+    var searching by remember { mutableStateOf(false) }
     val categoriesOpen = panel != GuidePanel.Grid
     val scope = rememberCoroutineScope()
     var saveFailed by remember { mutableStateOf(false) }
@@ -284,7 +285,7 @@ private fun LiveBrowser(
     for (source in sources.values) key(source.key) {
         source.LoadGuide(store, refreshes, xmlSlots) {
             val current = category
-            current?.playlist == source.key || tuned?.channel?.playlist == source.key ||
+            searching || current?.playlist == source.key || tuned?.channel?.playlist == source.key ||
                 current == Category.All() ||
                 (current == Category.Favorites() && favorites?.keys?.any { it.playlist == source.key } == true)
         }
@@ -470,7 +471,7 @@ private fun LiveBrowser(
     val cached = problem == R.string.live_tv_provider_error && !lineup.isNullOrEmpty()
     val blockingProblem = problem?.takeUnless { cached }
     val hasGrid = blockingProblem == null && !lineup.isNullOrEmpty() && favorites != null
-    val helpOpen = hasGrid && !fullscreen && !categoriesOpen && (helpRequested || helpDismissed == false)
+    val helpOpen = hasGrid && !fullscreen && !searching && !categoriesOpen && (helpRequested || helpDismissed == false)
     fun dismissHelp() {
         helpRequested = false
         if (helpDismissed == false) {
@@ -485,6 +486,10 @@ private fun LiveBrowser(
         }
     }
     fun back() {
+        if (searching) {
+            searching = false
+            return
+        }
         if (helpOpen) return dismissHelp()
         if (updating) return
         editor?.let { return finishEdit(it) }
@@ -554,6 +559,10 @@ private fun LiveBrowser(
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
         if (key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
+        if (searching) {
+            if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) back()
+            return@onPreviewKeyEvent true
+        }
         backPress.handle(key, ::back) {
             if (!helpOpen && !fullscreen && tuned != null && editor == null && !updating) {
                 panel = GuidePanel.Grid
@@ -564,7 +573,20 @@ private fun LiveBrowser(
         }
         true
     }) {
-        if (!fullscreen) LiveColumn(
+        if (searching) {
+            LiveSearchScreen(sources, previewSpace, guide.showLogos) { channel, program ->
+                searching = false
+                val inGroup = lineup?.indexOfFirst { it.key == channel.key } ?: -1
+                tuned = if (inGroup >= 0) LiveTune(checkNotNull(lineup), inGroup, selected)
+                    else LiveTune(listOf(channel), 0, null)
+                replay = program?.let { ReplayRequest(it) }
+                val now = clockSeconds()
+                cursor.value = if (program != null && program.end <= now) {
+                    GuidePosition(program.start, channelKey = channel.key, followNow = false, freeScroll = true)
+                } else GuidePosition(now, channelKey = channel.key)
+                openFullscreen()
+            }
+        } else if (!fullscreen) LiveColumn(
             title = if (hasGrid) null else selected.title(),
             standardPreview = hasGrid && guide.standardPreview,
             modifier = Modifier.offset { IntOffset(slide.value.roundToPx(), 0) }
@@ -729,7 +751,7 @@ private fun LiveBrowser(
         if (helpOpen) {
             GuideNavigationHelp(guide.showPreview, ::dismissHelp, Modifier.align(Alignment.BottomCenter))
         }
-        if (!fullscreen) {
+        if (!fullscreen && !searching) {
             CategorySidebar(
                 slide = slide,
                 panel = panel,
@@ -737,6 +759,10 @@ private fun LiveBrowser(
                 categories = categories,
                 active = selected,
                 onPanel = { panel = it },
+                onSearch = {
+                    panel = GuidePanel.Grid
+                    searching = true
+                },
                 onSelect = ::select,
             )
         }
@@ -865,6 +891,7 @@ private fun CategorySidebar(
     categories: List<Category>,
     active: Category,
     onPanel: (GuidePanel) -> Unit,
+    onSearch: () -> Unit,
     onSelect: (Category) -> Unit,
 ) {
     if (panel == GuidePanel.Grid && slide.value == 0.dp) return
@@ -874,6 +901,7 @@ private fun CategorySidebar(
         expanded = panel == GuidePanel.Navigation,
         onCategories = { onPanel(GuidePanel.Categories) },
         onGuide = { onPanel(GuidePanel.Grid) },
+        onSearch = onSearch,
     )
     Column(
         Modifier.fillMaxHeight().width(CategorySidebarWidth)

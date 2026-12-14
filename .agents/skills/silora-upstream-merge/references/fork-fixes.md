@@ -217,6 +217,14 @@ and then the original guide cell without retuning. Dismiss the profile
 menu back to its shortcut. Open Settings with Live TV selected and check
 `LiveGuideVisit` reopens at Now on the tuned channel with the new layout.
 Check preview off, disabling Live TV, and player release on tab changes.
+Open Live TV Search above Live TV in `LiveNavigationSidebar`. Preserve the
+playing preview, keyboard and remote focus in `LiveSearchScreen`. Run
+`LiveSearchTest` and `XmlGuideIndexTest`. Check that `LiveSearchQuery` uses the
+uncapped enabled catalogs, follows assigned listings and keeps identically
+numbered streams in different playlists separate. Scan the session title
+index off the main thread. Confirm past listings with the target stream's
+schedule before offering replay. Check the playlist filter, current and
+upcoming details, playback from results and Back to the guide on hardware.
 Run `LiveTvCacheReturnTest`, `TvMediaDestinationsTest` and `TvShellFocusStateTest`.
 The `livetv` TV screen
 owns the provider session. Xtream calls go directly to the provider, and

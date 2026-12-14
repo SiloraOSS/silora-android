@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +66,7 @@ internal fun LiveNavigationSidebar(
     expanded: Boolean,
     onCategories: () -> Unit,
     onGuide: () -> Unit,
+    onSearch: () -> Unit,
 ) {
     val liveFocus = remember { FocusRequester() }
     val profileFocus = remember { FocusRequester() }
@@ -98,10 +100,14 @@ internal fun LiveNavigationSidebar(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Shortcut(
-            stringResource(R.string.live_tv), Icons.Filled.LiveTv, expanded, onGuide,
-            Modifier.focusRequester(liveFocus).onPreviewKeyEvent {
+            stringResource(R.string.live_tv_search), Icons.Filled.Search, expanded, onSearch,
+            Modifier.onPreviewKeyEvent {
                 it.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_UP
             },
+        )
+        Shortcut(
+            stringResource(R.string.live_tv), Icons.Filled.LiveTv, expanded, onGuide,
+            Modifier.focusRequester(liveFocus),
             active = true,
         )
         for (root in navigation.roots) {

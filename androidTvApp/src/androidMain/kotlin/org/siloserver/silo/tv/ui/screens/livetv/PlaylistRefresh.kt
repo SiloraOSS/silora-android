@@ -44,7 +44,7 @@ internal class PlaylistRefreshes : ViewModel() {
         store.cacheLogos(login, lineup.logos)
         var building: XmlGuideIndex? = null
         try {
-            withContext(Dispatchers.IO) { building = XmlGuideIndex(directory, lineup.guideIds) }
+            withContext(Dispatchers.IO) { building = lineup.newIndex(directory) }
             val index = checkNotNull(building)
             provider.loadXmlGuide(index, clockSeconds())
             if (playlist !in store.playlists()) throw LiveTvStorageFailure()

@@ -534,7 +534,7 @@ internal fun LiveGuide(
 }
 
 @Composable
-private fun GuideProgramDetails(
+internal fun GuideProgramDetails(
     channel: LiveChannel,
     logo: ChannelLogo?,
     listing: GuideProgram,
@@ -543,6 +543,7 @@ private fun GuideProgramDetails(
     replayable: Boolean,
     dismiss: () -> Unit,
     watch: (GuideProgram?) -> Unit,
+    closeLabel: Int = R.string.live_tv_guide_close,
 ) {
     val duration = stringResource(R.string.live_tv_duration_minutes, ((listing.end - listing.start + 59) / 60).coerceAtLeast(1L))
     val scroll = rememberScrollState()
@@ -568,7 +569,7 @@ private fun GuideProgramDetails(
                 val action = if (past) R.string.live_tv_play_catch_up else R.string.live_tv_restart
                 add(TvDialogAction(stringResource(action), onClick = { watch(listing) }))
             }
-            add(TvDialogAction(stringResource(R.string.live_tv_guide_close), onClick = dismiss))
+            add(TvDialogAction(stringResource(closeLabel), onClick = dismiss))
         },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

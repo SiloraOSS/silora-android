@@ -22,6 +22,9 @@ import kotlinx.coroutines.withContext
 internal const val REFRESH_SECONDS = 15 * 60L
 internal fun clockSeconds() = System.currentTimeMillis() / 1000
 
+internal fun GuideLineup.newIndex(directory: File) =
+    XmlGuideIndex(directory, guideIds, channels.maxOfOrNull { it.archiveDays } ?: 0)
+
 internal data class GuideListings(val programs: List<GuideProgram>, val api: GuideSchedules.Entry?)
 
 // The guide and the banner must switch both feeds together. Keep native entries
@@ -81,6 +84,12 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
         override fun create(key: Long) = Mutex()
     }
     fun cached(channel: LiveChannel): Entry? = cache.get(channel.id)
+    fun searchSnapshot(): Map<Long, Entry> = cache.snapshot()
+
+    suspend fun searchSchedule(channel: LiveChannel): Entry {
+        val saved = restore(channel)
+        return if (saved != null && saved.fresh(clockSeconds())) saved else refresh(channel)
+    }
 
     var guideIds by mutableStateOf<Map<Long, String>>(emptyMap())
     private var assignments by mutableStateOf<Map<Long, EpgAssignment>>(emptyMap())
@@ -104,6 +113,8 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
 
     var index by mutableStateOf<XmlGuideIndex?>(null)
         private set
+    var indexFailed by mutableStateOf(false)
+        private set
 
     suspend fun maintainIndex(
         directory: File,
@@ -126,15 +137,17 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
                     }
                     onLineup(lineup)
                     if (needsXml) xmlSlots.withPermit {
-                        withContext(Dispatchers.IO) { building = XmlGuideIndex(directory, lineup.guideIds) }
+                        withContext(Dispatchers.IO) { building = lineup.newIndex(directory) }
                         val fresh = checkNotNull(building)
                         provider.loadXmlGuide(fresh, clockSeconds())
                         val previous = index
                         index = fresh
+                        indexFailed = false
                         building = null
                         previous?.close()
                     }
                 } catch (_: IOException) {
+                    indexFailed = true
                     building?.close()
                     building = null
                 }

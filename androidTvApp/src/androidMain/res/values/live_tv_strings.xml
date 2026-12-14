@@ -1,6 +1,20 @@
 <resources>
     <string name="live_tv">Live TV</string>
     <string name="live_tv_guide_settings">Program Guide</string>
+    <string name="live_tv_search">Live TV Search</string>
+    <string name="live_tv_search_hint">Search channels and programs</string>
+    <string name="live_tv_search_channels">Channels</string>
+    <string name="live_tv_search_now">On now</string>
+    <string name="live_tv_search_upcoming">Upcoming programs</string>
+    <string name="live_tv_search_replay">Available on catch-up</string>
+    <string name="live_tv_search_empty">No matches in this section</string>
+    <string name="live_tv_search_loading">Loading program listings…</string>
+    <string name="live_tv_search_checking">Checking catch-up availability…</string>
+    <string name="live_tv_search_more">Show more results</string>
+    <string name="live_tv_search_history">Check more catch-up channels (%1$d remaining)</string>
+    <string name="live_tv_search_partial">Some listings are unavailable</string>
+    <string name="live_tv_search_back">Back to search</string>
+    <string name="live_tv_search_filter">Filter by playlist</string>
     <string name="live_tv_playback">Playback</string>
     <string name="live_tv_playback_buffer">Playback buffer</string>
     <string name="live_tv_playback_none">No buffer</string>
