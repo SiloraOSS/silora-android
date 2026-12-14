@@ -3660,8 +3660,8 @@ private fun TvPlayerIdleOverlay(
                 .background(
                     Brush.verticalGradient(
                         0.00f to Color.Transparent,
-                        0.56f to TvPlayerChrome.Scrim.copy(alpha = 0.55f),
-                        1.00f to TvPlayerChrome.Scrim.copy(alpha = 0.86f),
+                        0.56f to TvPlayerChrome.VideoScrim.copy(alpha = 0.55f),
+                        1.00f to TvPlayerChrome.VideoScrim.copy(alpha = 0.86f),
                     ),
                 ),
         )

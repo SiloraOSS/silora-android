@@ -15,6 +15,8 @@ open class PlayerOsdColors(val palette: UiStylePalette?) {
     val FocusOutline = palette?.focusOutline
     val Accent = palette?.accent ?: Paper
     val Progress = palette?.watchProgressFill ?: palette?.focusOutline ?: Paper
+    // Dim the video without tinting the picture or lifting black letterbox bars.
+    val VideoScrim = Color.Black
     val Scrim = palette?.background ?: Color.Black
     val Smoke = (palette?.chrome ?: Color(0xFF131417)).copy(alpha = 0.955f)
     val Card = palette?.surface ?: Color(0xFF17181B)

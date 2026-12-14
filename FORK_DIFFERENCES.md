@@ -146,7 +146,9 @@ green halo around the watched portion of the progress bar.
 
 Movie and series details use the selected palette for the artwork fade, playback controls, and
 season or episode selection. On phone and TV, video player controls, seek bars, and playback
-menus use the active palette. TV transport buttons show the theme’s focus outline. Default and
+menus use the active palette. All styles use black fades and dimming over the video behind
+controls and playback menus to preserve picture colors and black letterbox bars.
+TV transport buttons show the theme’s focus outline. Default and
 Silo use the original monochrome player. The player’s Up Next overlay uses the themed backdrop,
 action colors, and countdown ring.
 

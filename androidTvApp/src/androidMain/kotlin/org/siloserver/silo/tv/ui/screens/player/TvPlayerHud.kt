@@ -419,13 +419,13 @@ internal fun TvPlayerHud(
             .fillMaxSize()
             .drawBehind {
                 if (pickerOpen) {
-                    drawRect(chrome.Scrim.copy(alpha = 0.55f))
+                    drawRect(chrome.VideoScrim.copy(alpha = 0.55f))
                 } else {
-                    drawRect(chrome.Scrim.copy(alpha = 0.10f))
+                    drawRect(chrome.VideoScrim.copy(alpha = 0.10f))
                     drawRect(
                         Brush.verticalGradient(
-                            0f to chrome.Scrim.copy(alpha = 0.60f),
-                            1f to chrome.Scrim.copy(alpha = 0.30f),
+                            0f to chrome.VideoScrim.copy(alpha = 0.60f),
+                            1f to chrome.VideoScrim.copy(alpha = 0.30f),
                             endY = 300.dp.toPx(),
                             tileMode = TileMode.Clamp,
                         ),

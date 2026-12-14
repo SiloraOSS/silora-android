@@ -622,6 +622,11 @@ from Play/Pause to an adjacent action and through the HUD tabs and rows.
 Verify Sigma's muted green progress fill and sage focus ring, Pokémon's
 yellow progress and red focus ring, and the monochrome controls in stock Silo.
 Subtitle previews and chapter marker bands retain their own colors.
+Use black `VideoScrim` for the picture behind controls and menus in
+`PlayerControls.kt`, `PlayerMenu.kt`, `TvPlayerScreen.kt`, and `TvPlayerHud.kt`.
+Check a letterboxed video with Sigma and Silo, including the TV picker.
+Bars should stay black at stock opacity settings. Keep `Scrim` themed for
+individual badges and notices.
 
 Open the player's Up Next overlay from its transport controls, then check it
 again near an episode's end. Verify the backdrop, Play Now, D-pad focus,

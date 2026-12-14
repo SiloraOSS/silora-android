@@ -244,7 +244,7 @@ private fun PlayerDockedPanel(
                     .background(
                         Brush.horizontalGradient(
                             0.40f to Color.Transparent,
-                            0.62f to PlayerChrome.Scrim.copy(alpha = 0.45f),
+                            0.62f to PlayerChrome.VideoScrim.copy(alpha = 0.45f),
                         ),
                     )
                     .pointerInput(Unit) { detectTapGestures { controller.dismiss() } },

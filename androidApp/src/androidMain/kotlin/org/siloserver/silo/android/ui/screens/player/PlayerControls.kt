@@ -204,7 +204,7 @@ fun PlayerControls(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .playerScrim(boost = scrimBoost, color = PlayerChrome.Scrim)
+            .playerScrim(boost = scrimBoost, color = PlayerChrome.VideoScrim)
             .then(
                 if (tabletopMode) {
                     Modifier.onGloballyPositioned {
