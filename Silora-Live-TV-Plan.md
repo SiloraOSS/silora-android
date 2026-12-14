@@ -177,6 +177,7 @@ Enable Live TV in Experimental to see **Settings → Live TV → Program Guide**
 | Show catch-up indicators | On | Show the channel clocks and program replay arrows. Hiding the icons keeps replay available. |
 | Two-line channel names | Off | Widen the channel column slightly and increase row height so names can wrap to two lines and program cells stay aligned. |
 | Scroll long channel names | Off | After a short delay, scroll only the focused channel’s name if it still does not fit. Stop when focus leaves the row. |
+| Loop channels in the guide | On | Up from the first channel goes to the last in the current group. Down from the last goes to the first. When off, focus stops at either end. |
 
 The name settings work independently. With both on, the first line stays still and only an overflowing second line scrolls. Opening a dialog or the category sidebar stops the motion.
 
@@ -236,6 +237,8 @@ Explain browsing, tuning, channel options, categories, history and returning to 
 
 **December 13 SHIELD check.** The bedroom SHIELD showed six standard rows with a 304 × 171 dp preview and five tall rows with a 288 × 162 dp preview. With preview off, the guide fit eight standard or six tall rows and opened no video surface. OK dismissed first-visit help. A cold launch kept it dismissed. Opening Navigation Help on ABC West and pressing Back restored the same listing while NBC East kept playing. Manage Favorites kept its controls and five tall rows. All 65 selected Live TV, Settings and focus tests passed.
 
+The larger preview passed the couch test. Remove the **Now** button beside it so Up and Down stay in the grid. Keep **Jump to Now** in the long-press menu. Looping preserves the time being browsed and leaves the preview playing.
+
 ### 8. Live TV search
 
 Open **Live TV Search** from the top of the 7D sidebar. Search the IPTV provider’s lineup by channel name and program title from a dedicated screen. A single query should find both. Group matches into **Channels**, **On now**, **Upcoming programs** and **Available on catch-up**. Show the channel and airtime for program matches. Use the same replay eligibility rules as the guide.
@@ -256,4 +259,4 @@ Matt and Kyle still need to review the proposed first-release scope. The tuning 
 
 ## Polish & Follow-ups
 
-- [x] **Guide preview size** — The couch check confirmed the original preview was too small. See Milestone 7F for the revised layout.
+- [x] **Guide preview size** — The larger Milestone 7F preview passed the couch test.

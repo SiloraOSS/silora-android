@@ -30,6 +30,9 @@ class LiveTvExperimentTest {
         watchParty.setEnabled(true)
         val liveTv = LiveTvExperiment(prefs)
         assertFalse(liveTv.enabled.value)
+        assertTrue(liveTv.guide.value.loopChannels)
+        liveTv.setGuide(liveTv.guide.value.copy(loopChannels = false))
+        assertFalse(LiveTvExperiment(prefs).guide.value.loopChannels)
 
         ui.setContent { TvExperimentalSettingsGroup(watchParty, liveTv) }
         val toggle = ui.onNodeWithText("Live TV")

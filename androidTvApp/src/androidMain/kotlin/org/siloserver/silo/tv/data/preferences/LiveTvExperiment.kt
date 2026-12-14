@@ -10,6 +10,7 @@ internal data class LiveGuideOptions(
     val showCatchUp: Boolean = true,
     val twoLineNames: Boolean = false,
     val scrollNames: Boolean = false,
+    val loopChannels: Boolean = true,
 )
 
 internal class LiveTvExperiment(private val prefs: SharedPreferences) {
@@ -27,6 +28,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             showCatchUp = prefs.getBoolean(CATCH_UP, defaults.showCatchUp),
             twoLineNames = prefs.getBoolean(TWO_LINES, defaults.twoLineNames),
             scrollNames = prefs.getBoolean(SCROLL, defaults.scrollNames),
+            loopChannels = prefs.getBoolean(LOOP, defaults.loopChannels),
         )
     }
 
@@ -37,6 +39,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(CATCH_UP, options.showCatchUp)
             .putBoolean(TWO_LINES, options.twoLineNames)
             .putBoolean(SCROLL, options.scrollNames)
+            .putBoolean(LOOP, options.loopChannels)
             .apply()
         guideState.value = options
     }
@@ -53,5 +56,6 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val CATCH_UP = "live_tv_guide_catch_up"
         const val TWO_LINES = "live_tv_guide_two_lines"
         const val SCROLL = "live_tv_guide_scroll"
+        const val LOOP = "live_tv_guide_loop"
     }
 }

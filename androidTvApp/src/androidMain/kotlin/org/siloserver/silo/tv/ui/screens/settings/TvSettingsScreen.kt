@@ -3088,6 +3088,12 @@ private fun LiveTvSettingsPane(
                     onCheckedChange = { liveTv.setGuide(guide.copy(scrollNames = it)) },
                 )
                 SettingsFooterText(stringResource(R.string.live_tv_scroll_names_footer))
+                SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_loop_channels),
+                    checked = guide.loopChannels,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(loopChannels = it)) },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_loop_channels_footer))
             }
         }
     }

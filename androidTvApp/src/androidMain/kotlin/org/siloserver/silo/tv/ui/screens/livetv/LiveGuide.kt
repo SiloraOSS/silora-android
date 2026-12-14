@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,7 +74,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -143,7 +143,7 @@ internal fun LiveGuide(
     var position by cursor
     val categoriesOpen = panel != GuidePanel.Grid
     val grid = remember { FocusRequester() }
-    val nowButton = remember { FocusRequester() }
+    var wrapCount by remember { mutableIntStateOf(0) }
     var gridFocused by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(clockSeconds()) }
     // Only the visible rows have active fetches. The session retains recently visited schedules.
@@ -250,27 +250,10 @@ internal fun LiveGuide(
             is GuideEditor.Reorder -> "${stringResource(R.string.live_tv_reorder)} · $category"
             null -> category
         })
-        Row(
-            Modifier.fillMaxWidth().padding(top = if (options.showPreview) 10.dp else 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(heading, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${channel.name}   ·   ${date(position.time)}   ·   $range", style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Row(Modifier.onPreviewKeyEvent {
-                if (it.nativeKeyEvent.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) false
-                else {
-                    if (it.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) grid.requestFocus()
-                    true
-                }
-            }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { jumpNow() }, modifier = Modifier.focusRequester(nowButton)) {
-                    Text(stringResource(R.string.live_tv_guide_now))
-                }
-            }
+        Column(Modifier.fillMaxWidth().padding(top = if (options.showPreview) 10.dp else 6.dp)) {
+            Text(heading, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${channel.name}   ·   ${date(position.time)}   ·   $range", style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(program?.description.orEmpty(),
             modifier = Modifier.fillMaxWidth().padding(top = if (options.showPreview) 8.dp else 0.dp),
@@ -321,8 +304,12 @@ internal fun LiveGuide(
                             // A held arrow can deliver multiple events before Compose draws another frame.
                             val row = channels.indexOfFirst { it.id == position.channelId }.takeIf { it >= 0 } ?: index
                             val next = row + if (key.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1
-                            if (next < 0) nowButton.requestFocus()
-                            else if (next in channels.indices) position = position.row(next, channels, visible)
+                            if (next in channels.indices) {
+                                position = position.row(next, channels, visible)
+                            } else if (options.loopChannels && channels.size > 1) {
+                                wrapCount++
+                                position = position.row(if (next < 0) channels.lastIndex else 0, channels, visible)
+                            }
                         }
                         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                             val right = key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
@@ -359,7 +346,9 @@ internal fun LiveGuide(
                 GuideRuler(rail, window, date, time)
                 // Skip the intervening rows for a jump to either end of a large lineup.
                 val first = if (editor is GuideEditor.Reorder) top.toFloat()
-                    else animateFloatAsState(top.toFloat(), tween(150), label = "guide rows").value
+                    else key(wrapCount) {
+                        animateFloatAsState(top.toFloat(), tween(150), label = "guide rows").value
+                    }
                 BoxWithConstraints(Modifier.fillMaxWidth().height(height * visible).clipToBounds()) {
                     val start = floor(first).toInt().coerceIn(channels.indices)
                     val end = (ceil(first).toInt() + visible).coerceAtMost(channels.size)
@@ -442,7 +431,9 @@ internal fun LiveGuide(
                         }
                     }
                     if (editor == null && (gridFocused || categoriesOpen)) {
-                        GuideFocus(selectedPrograms, position, index - top, maxWidth - rail, rail, height, categoriesOpen)
+                        key(wrapCount) {
+                            GuideFocus(selectedPrograms, position, index - top, maxWidth - rail, rail, height, categoriesOpen)
+                        }
                     }
                 }
             }

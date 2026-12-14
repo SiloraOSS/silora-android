@@ -95,8 +95,11 @@ the Live TV route independently of Watch Party. Disabling Live TV preserves
 provider credentials and favorites. `LiveTvExperimentTest` exercises the
 settings row and persistence. Keep the Live TV category in `TvSettingsScreen`
 behind that toggle, including the category fallback. Run `TvSettingsCategoryTest`.
-Check the five device-local `LiveGuideOptions` defaults and persistence after
-relaunch. With preview off, browsing groups must not start a player. OK on
+Check the six device-local `LiveGuideOptions` defaults and persistence after
+relaunch. Verify Up from the first row wraps to the last and Down returns
+to the first in `LiveTvCacheReturnTest`. Disable looping and verify focus
+stays at each boundary. Keep Jump to Now in the menu and the header free
+of focus targets. With preview off, browsing groups must not start a player. OK on
 a current listing opens full screen, and Back from playback releases the
 stream. In `LiveGuide`, hiding logos should reclaim the name column space.
 Hiding clocks and arrows must leave replay eligibility intact. Check every

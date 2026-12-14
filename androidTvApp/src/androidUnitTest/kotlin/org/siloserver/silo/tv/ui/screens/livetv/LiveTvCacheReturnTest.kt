@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsFocused
@@ -31,6 +32,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.ui.shell.TvAccountState
 import kotlin.test.assertTrue
 
@@ -63,8 +65,9 @@ class LiveTvCacheReturnTest {
         }.build()
         val reopened = store()
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        val guide = mutableStateOf(LiveGuideOptions())
         ui.setContent {
-            TvLiveScreen(reopened, navigation) { XtreamProvider(it.address, it.username, it.password, http) }
+            TvLiveScreen(reopened, navigation, guide.value) { XtreamProvider(it.address, it.username, it.password, http) }
         }
         try {
             awaitText("Sports")
@@ -99,8 +102,18 @@ class LiveTvCacheReturnTest {
             press(Key.DirectionUp)
             press(Key.DirectionCenter)
             awaitText("News channel")
-            press(Key.DirectionDown)
             val news = ui.onNode(hasContentDescription("News channel,", substring = true))
+            press(Key.DirectionUp)
+            news.assertIsFocused()
+            press(Key.DirectionDown)
+            val match = ui.onNode(hasContentDescription("Match channel,", substring = true))
+            match.assertIsFocused()
+            ui.runOnIdle { guide.value = guide.value.copy(loopChannels = false) }
+            press(Key.DirectionUp)
+            match.assertIsFocused()
+            press(Key.DirectionDown)
+            news.assertIsFocused()
+            press(Key.DirectionDown)
             news.assertIsFocused()
             press(Key.DirectionLeft)
             repeat(12) { press(Key.DirectionDown) }

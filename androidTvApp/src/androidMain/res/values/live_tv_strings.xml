@@ -54,7 +54,8 @@
     <string name="live_tv_skip_duration">15s</string>
     <string name="live_tv_cached">Showing the saved lineup. The provider could not refresh it.</string>
     <string name="live_tv_jump_now">Jump to Now</string>
-    <string name="live_tv_guide_now">Now</string>
+    <string name="live_tv_loop_channels">Loop channels in the guide</string>
+    <string name="live_tv_loop_channels_footer">Press Up on the first channel to go to the last, or Down on the last to go to the first.</string>
     <string name="live_tv_guide_gap">No listing</string>
     <string name="live_tv_guide_failed">Guide unavailable</string>
     <string name="live_tv_guide_untitled">Untitled program</string>
