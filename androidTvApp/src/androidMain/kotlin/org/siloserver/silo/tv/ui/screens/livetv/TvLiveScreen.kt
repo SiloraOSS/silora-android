@@ -81,6 +81,10 @@ import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 private val LiveGuideOptions.previewWidth: Dp
     get() = if (twoLineNames) 288.dp else 304.dp
 
+internal val LiveGuideOptions.standardPreview: Boolean
+    get() = showPreview && !twoLineNames
+
+private val StandardGuideTop = 19.dp
 private val CategorySidebarWidth = 262.dp
 internal const val ALL_CHANNELS_LIMIT = 10_000
 
@@ -243,7 +247,7 @@ private fun LiveBrowser(
             else -> {
                 if (item != category) {
                     recalledChannel = null
-                    cursor.value = GuidePosition(clockSeconds())
+                    cursor.value = GuidePosition(clockSeconds(), channelKey = tuned?.channel?.key)
                 }
                 scope.launch {
                     try {
@@ -404,8 +408,7 @@ private fun LiveBrowser(
             if (destination is Category.All) recalledChannel = channel
             destination.playlist?.let { expanded = expanded + it }
         }
-        cursor.value = if (history != null) history.copy(channelKey = channel.key)
-            else position.restoreLiveChannel(channel.key)
+        cursor.value = position.restoreLiveChannel(channel.key)
     }
     // The navigation entry survives a trip to Settings. Re-anchor once on return,
     // never on a schedule refresh or while the viewer browses another row.
@@ -563,6 +566,7 @@ private fun LiveBrowser(
     }) {
         if (!fullscreen) LiveColumn(
             title = if (hasGrid) null else selected.title(),
+            standardPreview = hasGrid && guide.standardPreview,
             modifier = Modifier.offset { IntOffset(slide.value.roundToPx(), 0) }
                 .padding(end = if (hasGrid) 0.dp else previewSpace),
         ) {
@@ -662,7 +666,8 @@ private fun LiveBrowser(
         }
         tunedChannel?.let { channel ->
             val video = if (fullscreen) Modifier.fillMaxSize() else Modifier.align(Alignment.TopEnd)
-                .padding(top = 24.dp, end = 48.dp).width(guide.previewWidth).aspectRatio(16f / 9f)
+                .padding(top = if (guide.standardPreview) StandardGuideTop else 24.dp, end = 48.dp)
+                .width(guide.previewWidth).aspectRatio(16f / 9f)
             val playing = sources.getValue(channel.playlist)
             // Only decorate the player labels. Persist the original name so renames take effect.
             fun playerLabel(item: LiveChannel): LiveChannel {
@@ -742,11 +747,14 @@ private fun LiveBrowser(
 private fun LiveColumn(
     title: String?,
     modifier: Modifier = Modifier,
+    standardPreview: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val margins = if (standardPreview) Modifier.padding(start = 48.dp, end = 48.dp, top = StandardGuideTop, bottom = 12.dp)
+        else Modifier.padding(horizontal = 48.dp, vertical = 28.dp)
     Column(
-        modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 48.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).then(margins),
+        verticalArrangement = Arrangement.spacedBy(if (standardPreview) 9.dp else 10.dp),
     ) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
             if (title != null) LiveTitle(title)

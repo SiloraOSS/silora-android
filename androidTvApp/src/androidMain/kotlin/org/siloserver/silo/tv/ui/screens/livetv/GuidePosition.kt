@@ -114,10 +114,9 @@ internal data class GuidePosition(
     val time: Long,
     val window: Long = guideTick(time),
     val channelKey: ChannelKey? = null,
-    val topRow: Int = 0,
+    val channelIndex: Int = 0,
     val followNow: Boolean = true,
     val freeScroll: Boolean = false,
-    val alignAtTop: Boolean = false,
 ) {
     fun at(target: Long): GuidePosition {
         val first = when {
@@ -160,14 +159,18 @@ internal data class GuidePosition(
     }
 
     // The restored channel can be available before its full, ordered lineup.
-    fun restoreLiveChannel(key: ChannelKey) = copy(channelKey = key, topRow = 0, alignAtTop = true)
+    fun restoreLiveChannel(key: ChannelKey) = copy(channelKey = key, channelIndex = 0)
 
-    fun firstRow(index: Int, visible: Int): Int =
-        if (alignAtTop) index else topRow.coerceIn((index - visible + 1).coerceAtLeast(0), index)
+    fun indexIn(channels: List<LiveChannel>): Int {
+        if (channels.getOrNull(channelIndex)?.key == channelKey) return channelIndex
+        return channels.indexOfFirst { it.key == channelKey }.takeIf { it >= 0 }
+            ?: channelIndex.coerceIn(channels.indices)
+    }
 
-    fun row(index: Int, channels: List<LiveChannel>, visible: Int): GuidePosition = copy(
-        channelKey = channels[index].key,
-        topRow = topRow.coerceIn((index - visible + 1).coerceAtLeast(0), index),
-        alignAtTop = false,
-    )
+    fun row(index: Int, channels: List<LiveChannel>) = copy(channelKey = channels[index].key, channelIndex = index)
 }
+
+// Keep two channels above focus until the final page is full. Looping affects
+// which channel the remote selects, never the order of rows on a page.
+internal fun firstGuideRow(index: Int, count: Int, visible: Int): Int =
+    (index - minOf(2, visible - 1)).coerceIn(0, (count - visible).coerceAtLeast(0))

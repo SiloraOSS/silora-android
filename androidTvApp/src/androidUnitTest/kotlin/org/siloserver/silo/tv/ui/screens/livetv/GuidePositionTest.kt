@@ -195,13 +195,21 @@ class GuidePositionTest {
         assertFalse(recovery.missedTarget(target, target, 1_000L))
     }
 
+    @Test fun guideKeepsFocusInTheThirdSlotUntilTheLastPageIsFull() {
+        fun slots(count: Int, visible: Int) = (0 until count).map { it - firstGuideRow(it, count, visible) + 1 }
+        assertEquals(listOf(1, 2, 3, 3, 3, 4, 5, 6, 7), slots(9, 7))
+        assertEquals(listOf(1, 2, 3, 3, 3, 3, 4, 5), slots(8, 5))
+        assertEquals(listOf(1, 2), slots(2, 7))
+        assertEquals(listOf(1, 1, 1), slots(3, 1))
+    }
+
     @Test fun verticalMovesPreserveTheInstantInsideALongProgram() {
         val channels = (1L..7).map { LiveChannel(it, "Channel $it") }
         val movie = GuideProgram(100, 500, "Movie", "")
         val nextChannel = listOf(GuideProgram(100, 300, "First", ""), GuideProgram(300, 500, "Second", ""))
         val cursor = GuidePosition(time = 320, channelKey = channels.first().key)
-        val moved = cursor.row(6, channels, visible = 3)
-        assertEquals(4, moved.topRow)
+        val moved = cursor.row(6, channels)
+        assertEquals(4, firstGuideRow(moved.indexIn(channels), channels.size, visible = 3))
         assertEquals(movie.title, movie.takeIf { cursor.time in it.start until it.end }?.title)
         assertEquals("Second", nextChannel.single { moved.time in it.start until it.end }.title)
         assertEquals(cursor.window, moved.window)
@@ -239,14 +247,14 @@ class GuidePositionTest {
         assertEquals(3600L, past.time)
         assertEquals(false, past.followNow)
         assertEquals(past, past.step(programs, -1, now))
-        val moved = past.row(1, listOf(LiveChannel(1, "One"), LiveChannel(2, "Two")), 2)
+        val moved = past.row(1, listOf(LiveChannel(1, "One"), LiveChannel(2, "Two")))
         assertEquals(past.time, moved.time)
         val current = moved.step(programs, 1, now)
         val future = current.step(programs, 1, now)
         assertEquals(true, future.freeScroll)
         assertEquals(moved, future.step(programs, -1, now).step(programs, -1, now))
         val pinned = future.pinned(now + 60)
-        assertEquals(GuidePosition(now + 60, channelKey = ChannelKey("", 2)), pinned)
+        assertEquals(GuidePosition(now + 60, channelKey = ChannelKey("", 2), channelIndex = 1), pinned)
         assertEquals(pinned, pinned.step(programs, -1, now + 60))
     }
 

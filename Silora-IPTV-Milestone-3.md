@@ -104,8 +104,7 @@ On the .173 SHIELD, ABC East showed the Knicks–Heat game with *Inside the NBA*
 
 Milestone 7C adds **Settings → Live TV → Program Guide → Show channel preview**. Preview defaults on. When it is off, selecting a live channel opens full screen directly. Returning to the guide releases the player.
 
-# Deferred
+# Follow-ups
 
-- With multiple IPTV providers, add a selectable playlist name above each provider’s groups to expand or collapse its list.
-
-- Revisit genre colors in a later design pass. That pass can check the provider’s genre data and choose how to display it.
+- [Milestone 7H](Silora-Live-TV-Plan.md#7h-multiple-playlists-in-the-guide) added expandable playlist names above each provider’s groups.
+- The [second-pass plan](Silora-Live-TV-Plan.md#second-pass-plan) tracks genre colors and other guide improvements.

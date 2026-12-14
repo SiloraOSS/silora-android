@@ -144,9 +144,8 @@ internal fun LiveGuide(
     var now by remember { mutableLongStateOf(clockSeconds()) }
     // Only visible rows keep a refresh timer. Nearby rows share two background requests.
     val prefetchSlots = remember { Semaphore(2) }
-    val index = editor?.index ?: remember(channels, position.channelKey, position.topRow) {
-        channels.indexOfFirst { it.key == position.channelKey }.takeIf { it >= 0 }
-            ?: position.topRow.coerceIn(channels.indices)
+    val index = editor?.index ?: remember(channels, position.channelKey, position.channelIndex) {
+        position.indexIn(channels)
     }
     val channel = channels[index]
     val moving = editor is GuideEditor.Reorder && editor.moving
@@ -224,7 +223,7 @@ internal fun LiveGuide(
     val headerHeight = when {
         !options.showPreview -> 96.dp
         options.twoLineNames -> 162.dp
-        else -> 184.dp
+        else -> 171.dp
     }
     val editorHint = when {
         editor is GuideEditor.Favorites -> R.string.live_tv_favorites_controls
@@ -232,7 +231,7 @@ internal fun LiveGuide(
         editor is GuideEditor.Reorder -> R.string.live_tv_reorder_controls
         else -> null
     }
-    val hintHeight = if (editorHint != null && options.showPreview) 20.dp else 0.dp
+    val hintHeight = if (editorHint != null && options.showPreview && options.twoLineNames) 20.dp else 0.dp
     val heading = when {
         program == null || program.end > now -> label
         program.canOpenArchive(history, now) -> stringResource(R.string.live_tv_replay_channel, label)
@@ -264,16 +263,16 @@ internal fun LiveGuide(
     }
     val rail = (if (options.twoLineNames) 196.dp else 174.dp) + (if (editor != null) 33.dp else 0.dp)
     val window = animatedGuideWindow(position.window)
+    val rulerHeight = if (options.standardPreview) 26.dp else 32.dp
     val height = if (options.twoLineNames) 56.dp else 43.dp
     Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val visible = ((maxHeight - 32.dp) / height).toInt().coerceAtLeast(1)
-            val firstRow = position.firstRow(index, visible)
-            val top = if (editor == null) firstRow else firstRow.coerceAtMost((channels.size - visible).coerceAtLeast(0))
-            val loop = editor == null && options.loopChannels
+            val visible = ((maxHeight - rulerHeight) / height).toInt().coerceAtLeast(1)
+            val top = firstGuideRow(index, channels.size, visible)
+            val loop = options.loopChannels
             // Keep each job keyed as the row moves on screen. The visible
             // observer can then share an in-flight request or bypass the queue.
-            val page = visible.coerceAtMost(if (loop) channels.size else channels.size - top)
+            val page = visible.coerceAtMost(channels.size)
             val nearbyRows = remember(top, page, channels.size, loop) {
                 buildSet {
                     for (slot in top until top + page) add(slot % channels.size)
@@ -296,13 +295,9 @@ internal fun LiveGuide(
                 }
             }
             // Anchor to the provider ID before a cached lineup is replaced or reordered.
-            LaunchedEffect(channels, visible) {
+            LaunchedEffect(channels) {
                 val current = position
-                val row = channels.indexOfFirst { it.key == current.channelKey }.takeIf { it >= 0 }
-                    ?: current.topRow.coerceIn(channels.indices)
-                position = if (current.alignAtTop && channels[row].key == current.channelKey) {
-                    current.copy(topRow = row)
-                } else current.row(row, channels, visible)
+                position = current.row(current.indexIn(channels), channels)
             }
             Column(Modifier.fillMaxSize().focusRequester(grid).onFocusChanged {
                 gridFocused = it.isFocused
@@ -315,12 +310,11 @@ internal fun LiveGuide(
                         if (key.action == KeyEvent.ACTION_DOWN) {
                             press.cancel()
                             // A held arrow can deliver multiple events before Compose draws another frame.
-                            val row = editor?.index ?: channels.indexOfFirst { it.key == position.channelKey }
-                                .takeIf { it >= 0 } ?: index
+                            val row = editor?.index ?: position.indexIn(channels)
                             val next = row + if (key.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1
                             val target = when {
                                 next in channels.indices -> next
-                                !options.loopChannels || channels.size == 1 || editor is GuideEditor.Favorites ->
+                                !loop || channels.size == 1 ->
                                     return@onPreviewKeyEvent true
                                 else -> {
                                     wrapCount++
@@ -328,7 +322,7 @@ internal fun LiveGuide(
                                 }
                             }
                             editor?.moveTo(target)
-                            position = position.row(target, channels, visible)
+                            position = position.row(target, channels)
                         }
                         return@onPreviewKeyEvent true
                     }
@@ -336,12 +330,16 @@ internal fun LiveGuide(
                         if (key.action == KeyEvent.ACTION_DOWN) {
                             when (key.keyCode) {
                                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT ->
-                                    if (key.repeatCount == 0) editor.horizontal(key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+                                    if (key.repeatCount == 0) {
+                                        val from = editor.index
+                                        editor.horizontal(key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+                                        if (from != editor.index) wrapCount++
+                                    }
                                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                                 KeyEvent.KEYCODE_BUTTON_A -> if (key.repeatCount == 0) editor.select()
                                 else -> return@onPreviewKeyEvent false
                             }
-                            position = position.row(editor.index, channels, visible)
+                            position = position.row(editor.index, channels)
                         }
                         return@onPreviewKeyEvent true
                     }
@@ -380,39 +378,40 @@ internal fun LiveGuide(
                         true
                     }
                 }.focusable()) {
-                GuideRuler(rail, window, date, time)
-                // Skip the intervening rows for a jump to either end of a large lineup.
-                val first = if (editor is GuideEditor.Reorder || position.alignAtTop) top.toFloat()
-                    else key(wrapCount) {
-                        animateFloatAsState(top.toFloat(), tween(150), label = "guide rows").value
-                    }
+                GuideRuler(rail, window, date, time, rulerHeight)
+                // Restore and wrap directly. Only animate movement within the same lineup.
+                val first = key(wrapCount, channels.size, visible) {
+                    animateFloatAsState(top.toFloat(), tween(150), label = "guide rows").value
+                }
                 BoxWithConstraints(Modifier.fillMaxWidth().height(height * visible).clipToBounds()) {
                     val start = floor(first).toInt().coerceIn(channels.indices)
-                    // Fill below a restored channel near the end, without repeating short lists.
-                    val limit = if (loop) start + channels.size else channels.size
-                    val end = (ceil(first).toInt() + visible).coerceAtMost(limit)
-                    for (slot in start until end) {
-                        val row = slot % channels.size
+                    val end = (ceil(first).toInt() + visible).coerceAtMost(channels.size)
+                    val colors = MaterialTheme.colorScheme
+                    val shape = RoundedCornerShape(6.dp)
+                    if (editor != null) {
+                        val focusRow = key(wrapCount, visible) {
+                            animateFloatAsState((index - top).toFloat(), tween(150), label = "editor focus").value
+                        }
+                        Box(Modifier.offset(y = height * focusRow).fillMaxWidth().height(height)
+                            .background(colors.secondary.copy(alpha = if (moving) .26f else .12f), shape)
+                            .border(5.dp, colors.secondary.copy(alpha = .32f), shape)
+                            .border(2.dp, colors.secondary, shape))
+                    }
+                    for (row in start until end) {
                         val item = channels[row]
                         key(item.key) {
                             val owner = sources.getValue(item.playlist)
                             val days = owner.days(item)
                             val rowListings = if (row == index) listings else owner.schedules.listings(item, days)
                             val data = rowListings.api
-                            val rowOffset = if (editor is GuideEditor.Reorder) {
-                                animateFloatAsState((row - top).toFloat(), tween(130), label = "channel swap").value
-                            } else slot - first
-                            val highlighted = editor != null && row == index
-                            val colors = MaterialTheme.colorScheme
-                            val shape = RoundedCornerShape(6.dp)
-                            val outline = if (highlighted) {
-                                Modifier.background(colors.secondary.copy(alpha = if (moving) .26f else .12f), shape)
-                                    .border(5.dp, colors.secondary.copy(alpha = .32f), shape)
-                                    .border(2.dp, colors.secondary, shape)
-                            } else Modifier
-                            Row(Modifier.offset(y = height * rowOffset).fillMaxWidth().height(height)
-                                .then(outline), verticalAlignment = Alignment.CenterVertically) {
-                                val picked = highlighted && moving
+                            // Animate a swap in lineup coordinates, then apply the same
+                            // scroll offset as every other row so a carried channel stays put.
+                            val itemRow = if (editor is GuideEditor.Reorder) key(wrapCount) {
+                                animateFloatAsState(row.toFloat(), tween(150), label = "channel swap").value
+                            } else row.toFloat()
+                            Row(Modifier.offset(y = height * (itemRow - first)).fillMaxWidth().height(height),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                val picked = moving && row == index
                                 val railStyle = if (picked) Modifier.background(colors.secondary, shape) else Modifier
                                 Row(Modifier.width(rail).fillMaxHeight().then(railStyle), verticalAlignment = Alignment.CenterVertically) {
                                     if (editor is GuideEditor.Favorites) {
@@ -459,7 +458,7 @@ internal fun LiveGuide(
                         }
                     }
                     if (editor == null && (gridFocused || categoriesOpen)) {
-                        key(wrapCount) {
+                        key(wrapCount, channels.size, visible) {
                             GuideFocus(selectedPrograms, position, index - top, maxWidth - rail, rail, height, categoriesOpen)
                         }
                     }
@@ -609,8 +608,8 @@ private fun animatedGuideWindow(target: Long): Long {
 }
 
 @Composable
-private fun GuideRuler(rail: Dp, window: Long, date: (Long) -> String, time: (Long) -> String) {
-    Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun GuideRuler(rail: Dp, window: Long, date: (Long) -> String, time: (Long) -> String, height: Dp) {
+    Row(Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
         Text(date(window), Modifier.width(rail), style = MaterialTheme.typography.labelLarge)
         BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
             val slot = maxWidth / 4

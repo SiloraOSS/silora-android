@@ -293,9 +293,14 @@ including the playlist and provider group ID. Test global and playlist
 Favorites and All Channels, a cached group, disabled or removed playlists
 and first use with no history. Sidebar focus alone must leave the selection
 intact. Check a single live tune on the last full-screen channel, even if
-the saved group excludes it. When present, that channel should occupy the
-top row as the ordered lineup loads. Test the last favorite with looping
-on and off. Only looped lists wrap below it, with no duplicate rows.
+the saved group excludes it. On entry or a group change, focus the tuned
+channel when present and the first channel otherwise. In `LiveGuide`,
+use `firstGuideRow` from `GuidePosition.kt` to keep two channels above
+focus until the final page fills. Test both ends with looping on and off.
+Wrap only on a press past an end. Keep short lists in order. Verify that
+the names and cells scroll together under a steady third-row outline in
+the guide and both editors. Check a carried channel and jumps to either end.
+Run `GuidePositionTest` and `LiveTvCacheReturnTest` for position and return.
 Preview off restores focus only. Verify Back
 at Now calls the route’s exit handler directly and Left opens the sidebar.
 `LiveChannelPlayer` keeps one player and video surface while the guide
@@ -306,14 +311,17 @@ Keep Back handling above both views in `TvLiveScreen`. Holding Back should
 expand the preview exactly once, even while browsing a different group.
 Verify that `LiveTune` keeps the original channel list and the player
 preserves replay position. With the banner hidden, Back from live playback
-focuses the tuned channel at Now in the top row. Check future listings and duplicate stream IDs across
+focuses the tuned channel at Now using the same third-row rule. Check future listings and duplicate stream IDs across
 playlists in `LiveTvCacheReturnTest`. Repeat with history and preview off.
 If the browsed group excludes the tune, use the original group or the
 playlist’s All Channels view. In `PlaylistGuide`, keep a recalled channel
 visible without exceeding the 10,000-row limit or changing the cached catalog.
 In `TvLiveScreen` and `LiveGuide`, reserve the 16:9 preview before playback
-starts. Check six standard rows at 304 × 171 dp and five tall rows at
-288 × 162 dp on the SHIELD. With preview off, the grid reclaims the space.
+starts. With `standardPreview`, keep seven 43 dp rows and the 304 × 171 dp
+preview. Use `StandardGuideTop` for both the preview and the program
+details. Keep 19 dp above them and 9 dp before the time ruler. Check the
+bottom focus outline and both editor footers. Check five tall rows with a
+288 × 162 dp preview on the SHIELD. With preview off, the grid reclaims the space.
 Keep footer instructions only while editing. Check `GuideNavigationHelp`
 on the first populated grid and via the last action in `GuideChannelMenu`.
 Verify both preview modes, OK and Back, focus restoration and playback.

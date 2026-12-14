@@ -358,11 +358,11 @@ class LiveTvCacheReturnTest {
         awaitText("All Channels · West")
         ui.onNode(hasContentDescription("West news,", substring = true)).assertIsFocused()
         ui.onNode(hasText("West news · West", substring = true)).assertIsDisplayed()
-        // The restored channel is last in the catalog. Wrap below it only when looping.
+        // A short group keeps its natural order with either loop setting.
         val restoredTop = ui.onNodeWithText("West news").fetchSemanticsNode().boundsInRoot.top
-        assertTrue(restoredTop < ui.onNodeWithText("First").fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(restoredTop > ui.onNodeWithText("First").fetchSemanticsNode().boundsInRoot.top)
         ui.runOnIdle { options.value = options.value.copy(loopChannels = false) }
-        ui.onNodeWithText("First").assertDoesNotExist()
+        ui.onNodeWithText("First").assertIsDisplayed()
         assertEquals(restoredTop, ui.onNodeWithText("West news").fetchSemanticsNode().boundsInRoot.top)
         press(Key.DirectionUp)
         ui.onNode(hasContentDescription("First,", substring = true)).assertIsFocused()
@@ -461,11 +461,14 @@ class LiveTvCacheReturnTest {
         }
         awaitText("Show 13")
         ui.onNode(hasContentDescription("Station 13, Show 13,", substring = true)).assertIsFocused()
-        ui.onNodeWithText("Station 12").assertDoesNotExist()
-        val top = ui.onNodeWithText("Station 13").fetchSemanticsNode().boundsInRoot.top
+        fun stationTop(number: Int) = ui.onNodeWithText("Station $number").fetchSemanticsNode().boundsInRoot.top
+        ui.onNodeWithText("Station 10").assertDoesNotExist()
+        val top = stationTop(11)
+        val third = stationTop(13)
+        assertTrue(top < stationTop(12) && stationTop(12) < third)
         press(Key.DirectionDown)
-        assertEquals(top, ui.onNodeWithText("Station 13").fetchSemanticsNode().boundsInRoot.top)
-        assertTrue(top < ui.onNodeWithText("Station 14").fetchSemanticsNode().boundsInRoot.top)
+        assertEquals(top, stationTop(12))
+        assertEquals(third, stationTop(14))
         repeat(11) { press(Key.DirectionDown) }
         awaitText("Show 25")
         ui.onNode(hasContentDescription("Station 25, Show 25,", substring = true)).assertIsFocused()
@@ -474,7 +477,8 @@ class LiveTvCacheReturnTest {
         press(Key.Back)
         press(Key.Back)
         awaitText("Station 25")
-        assertEquals(top, ui.onNodeWithText("Station 25").fetchSemanticsNode().boundsInRoot.top)
+        assertEquals(top, stationTop(23))
+        assertEquals(third, stationTop(25))
         assertEquals(0, requests.get())
     }
 
