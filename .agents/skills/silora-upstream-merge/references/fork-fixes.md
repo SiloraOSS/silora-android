@@ -83,8 +83,11 @@ or hold it once to enter history. Cross Now in both directions, change rows
 and verify Back repins. Returning from full screen repins only if the viewer
 was free scrolling. Run `GuidePositionTest` and check both gestures on a TV.
 Read archive days from both Xtream lineup paths. Match API replay flags to
-XMLTV by start time and use the panel's start string for `replayUrl`. Check
-`XtreamProviderTest` for retention, credentials and wall-clock handling.
+XMLTV by start time. In `XtreamProvider`, convert the panel's local start
+to `YYYY-MM-DD:HH-MM` for `replayUrl`. Preserve the minutes and request the
+program duration. Check `XtreamProviderTest` for retention, credentials and
+starts at :00, :30 and :35. Compare the opening video of consecutive programs
+within the same hour on a TV, including Start from beginning.
 Keep the archive URL inside `ChannelTransport`. Check ended and in-progress
 programs, the Live action, failure recovery and player release on exit.
 Keep the progress bar tied to the replay position in `NowPlayingBanner`.

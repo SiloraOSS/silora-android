@@ -52,8 +52,13 @@ internal class ProviderFailure(val problem: ProviderProblem) : IOException(probl
 private fun archiveDays(enabled: String?, days: String?): Int =
     if (enabled == "1") days?.toIntOrNull()?.coerceAtLeast(0) ?: 0 else 0
 
-// The timeshift endpoint expects the panel's local wall clock, not the TV's time zone.
-private val panelTime = Regex("""[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(:[0-9]{2})?""")
+private val panelTime = Regex("""([0-9]{4}-[0-9]{2}-[0-9]{2}) ([01][0-9]|2[0-3]):([0-5][0-9])(?::[0-5][0-9])?""")
+
+// Xtream timeshift uses the panel's local YYYY-MM-DD:HH-MM. A second colon can lose the minutes.
+private fun archiveStart(panelStart: String): String? {
+    val (date, hour, minute) = panelTime.matchEntire(panelStart)?.destructured ?: return null
+    return "$date:$hour-$minute"
+}
 
 private fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
 
@@ -114,9 +119,8 @@ internal class XtreamProvider(
             val start = row.field("start_timestamp")?.toLongOrNull() ?: return@mapNotNull null
             val end = row.field("stop_timestamp")?.toLongOrNull() ?: return@mapNotNull null
             if (start <= 0 || end <= start) return@mapNotNull null
-            val panelStart = row.field("start")?.takeIf(panelTime::matches)?.take(16)?.replace(' ', ':')
             GuideProgram(start, end, guideText(row.field("title")), guideText(row.field("description")),
-                panelStart, row.field("has_archive") == "1")
+                row.field("start")?.let(::archiveStart), row.field("has_archive") == "1")
         }
         normalizedPrograms(programs)
     }

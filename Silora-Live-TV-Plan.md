@@ -48,7 +48,11 @@ The trial lineup advertised catch-up on 1,005 of 25,034 channels. Of these, 1,00
 
 **SHIELD results, December 12.** On the dedicated test profile, browsing history kept ABC East playing and preserved the selected time across ABC East and West. Back repinned the guide. The 9 PM ABC East replay played, seeking worked, and returning to the guide kept the replay in the preview. Restarting the current ABC East program and choosing Live both worked. The player released the old stream before opening its replacement and released the last stream on exit.
 
-**Still to verify.** ABC West accepted a restart and roughly seven minutes of forward seeks. Its guide said *Eyewitness News* while the replay showed *Wheel of Fortune*. The panel start time matched the guide's UTC timestamp. Check program alignment on more channels before assuming a time offset. The replay continued past the expected end of the initial recording window. Verify the automatic transition at the actual end of the stream and exercise provider-side failures for expired archives.
+**Catch-up start times.** On ABC West, the guide said *Eyewitness News* while the replay showed *Wheel of Fortune*. On NBC East, selecting *Saturday Night Live* started the 8 PM local news. The app now sends the provider’s local time in the Xtream timeshift format `YYYY-MM-DD:HH-MM`. Both guide replay and **Start from beginning** use the scheduled minute. Automated checks cover starts at :00, :30 and :35.
+
+**December 13 bedroom SHIELD check.** Saturday’s 8 PM NBC East replay showed the News 4 New York opening. The 8:29 PM listing played commercials followed by the *Saturday Night Live* opening sketch about 80 seconds in. Sunday’s 8:30 PM FOX East replay matched the Louisiana episode of *Raw Travel*. **Start from beginning** on CBS East’s 11:35 PM listing played *Face the Nation*.
+
+**Still to verify.** Check schedule alignment separately when the live broadcast also differs from the guide. On Sunday evening NBC East listed *Meet the Press* while the live feed showed *In Touch*. The earlier ABC West test accepted a restart and roughly seven minutes of forward seeks, then played past the expected end of the recording window. Verify the automatic transition at the actual end of a replay and exercise provider-side failures for expired archives.
 
 #### Pinned and free-scroll navigation
 

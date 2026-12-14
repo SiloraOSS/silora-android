@@ -115,6 +115,27 @@ class XtreamProviderTest {
         assertFalse(current.canReplay(3, current.end))
         assertFalse(past.copy(archiveStart = null).canReplay(3, now))
         val url = provider.replayUrl(east, past)
-        assertEquals(listOf("panel", "timeshift", "u+ser", "p/a ss&?", "60", "2026-12-13:05:00", "42.ts"), url.pathSegments)
+        assertEquals(listOf("panel", "timeshift", "u+ser", "p/a ss&?", "60", "2026-12-13:05-00", "42.ts"), url.pathSegments)
+    }
+
+    @Test fun replayPreservesThePanelMinuteForPastAndInProgressPrograms() = runBlocking {
+        val provider = provider("""{"epg_listings":[
+            {"start_timestamp":1797134400,"stop_timestamp":1797136200,"start":"2026-12-12 20:00:00","has_archive":1},
+            {"start_timestamp":1797136200,"stop_timestamp":1797141600,"start":"2026-12-12 20:30:00","has_archive":1},
+            {"start_timestamp":1797141600,"stop_timestamp":1797143700,"start":"2026-12-12 22:00:00","has_archive":1},
+            {"start_timestamp":1797143700,"stop_timestamp":1797145500,"start":"2026-12-12 22:35","has_archive":0}
+        ]}""")
+        val channel = LiveChannel(42, "NBC East", archiveDays = 3)
+        val programs = provider.schedule(channel)
+        val now = programs.last().start + 60
+        val requests = programs.filter { it.canReplay(channel.archiveDays, now) }.map {
+            provider.replayUrl(channel, it).pathSegments.takeLast(3)
+        }
+        assertEquals(listOf(
+            listOf("30", "2026-12-12:20-00", "42.ts"),
+            listOf("90", "2026-12-12:20-30", "42.ts"),
+            listOf("35", "2026-12-12:22-00", "42.ts"),
+            listOf("30", "2026-12-12:22-35", "42.ts"),
+        ), requests)
     }
 }
