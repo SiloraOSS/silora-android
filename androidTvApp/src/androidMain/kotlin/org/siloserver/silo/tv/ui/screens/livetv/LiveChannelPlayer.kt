@@ -54,6 +54,7 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -69,7 +70,7 @@ private val channelUri: Uri = Uri.parse("https://live.invalid/channel.ts")
 private class ChannelTransport(
     http: OkHttpClient,
     url: HttpUrl,
-    private val trace: ReplayTrace?,
+    private val trace: ChannelTrace?,
     private val growingUntil: Long?,
 ) : DataSource.Factory {
     private var active: Call? = null
@@ -105,7 +106,18 @@ private class ChannelTransport(
                 }
             }
             override fun read(buffer: ByteArray, offset: Int, length: Int) =
-                protectAddress { source.read(buffer, offset, length) }
+                protectAddress {
+                    if (trace == null) return@protectAddress source.read(buffer, offset, length)
+                    val start = SystemClock.elapsedRealtime()
+                    try {
+                        source.read(buffer, offset, length).also {
+                            trace.readWait(SystemClock.elapsedRealtime() - start)
+                        }
+                    } catch (error: IOException) {
+                        trace.readFailure(SystemClock.elapsedRealtime() - start, error)
+                        throw error
+                    }
+                }
             override fun close() = protectAddress { source.close() }
         }
     }
@@ -137,7 +149,11 @@ internal fun LiveChannelPlayer(
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
+    // Live TS can arrive in six-second bursts. One late burst can outlast
+    // OkHttp's ten-second read timeout even with plenty of playable video.
+    // A failed unbounded read makes Media3 drain its queue and tune again.
     val http = remember { OkHttpClient() }
+    val liveHttp = remember { http.newBuilder().readTimeout(20, TimeUnit.SECONDS).build() }
     val focus = remember { FocusRequester() }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var window by remember(channel.key, replay) { mutableStateOf(ReplayWindow()) }
@@ -166,7 +182,7 @@ internal fun LiveChannelPlayer(
         status = R.string.live_tv_tuning
         rendered = false
         tracks = LiveTracks(Tracks.EMPTY)
-        val trace = if (replay != null && ReplayTrace.enabled()) ReplayTrace() else null
+        val trace = ChannelTrace.create(live = replay == null)
         var transport: ChannelTransport? = null
         var wholeRecording = false
         val item = MediaItem.fromUri(channelUri)
@@ -200,7 +216,8 @@ internal fun LiveChannelPlayer(
             trace?.window = window
             val url = if (replay == null) provider.streamUrl(channel)
                 else provider.replayUrl(channel, window.recording(replay.program))
-            val connection = ChannelTransport(http, url, trace, replay?.program?.end?.takeIf { it > openedAt })
+            val client = if (replay == null) liveHttp else http
+            val connection = ChannelTransport(client, url, trace, replay?.program?.end?.takeIf { it > openedAt })
             transport = connection
             val factory = if (window.startMs > 0L) ProgressiveMediaSource.Factory(connection, replayExtractors())
                 else ProgressiveMediaSource.Factory(connection)

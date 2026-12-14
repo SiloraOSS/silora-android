@@ -105,6 +105,11 @@ When a growing recording ends early or a read fails during playback, verify
 Check `ReplayRecovery` for bounded retries and large seek errors after
 buffering. Verify pause preservation and cancellation on a new seek, Live,
 a channel change or leaving Live TV. Use one stream on the TV.
+In `LiveChannelPlayer`, keep the 20-second read timeout on the live
+MPEG-TS client only. Test a 12-second pause between bursts while video
+is buffered and cancel a blocked read on exit. For a device check, enable
+`log.tag.SiloraLive` at DEBUG before tuning. Compare `ChannelTrace` read
+waits, opens, buffered time and playback state, then restore the tag.
 In `ReplayPlayback.kt`, keep `replayLoadControl` exclusive to catch-up.
 Reuse `PlaybackBufferPolicy` for the memory budget and reserve forward
 playback before retaining up to two minutes for short rewinds. Check

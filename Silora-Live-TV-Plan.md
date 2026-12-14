@@ -315,6 +315,8 @@ Make repeated rewinds responsive and keep an in-progress replay playing a few mi
 
 **Program boundary.** After the 58:43 seek, Media3 reported an end at 59:00 but played through 60:00. When it returned error 1003 on the final read, the player opened *Way Too Early With Ali Vitali* in catch-up. Its first frame appeared 3.3 seconds later.
 
+**Live stream interruptions.** Allow 20 seconds for a live MPEG-TS read. Keep the live playback buffer, connection timeout and archive settings unchanged. On MS NOW the upstairs SHIELD lost a connection about 10 seconds after the last burst of video. Playback paused for 1.5 seconds once the buffer drained. In the same interval the bedroom SHIELD with the longer timeout kept playing through two reads lasting 10.9 seconds each on one connection. A local test with a 12-second gap reproduced the old timeout and confirmed that cancelling a blocked read still works.
+
 **Still to check.** Measure the tradeoff between downloading up to two minutes of video and making repeated requests on slower connections. Check forward skipping when the reported duration is short, the fallback on other providers, clock changes and automatic recovery close to live.
 
 **Local rewind investigation.** A live MPEG-TS feed has no seekable timeline in the current player. Retaining decoded positions alone cannot make the first rewind local. Prototype a rolling store of the incoming stream with timestamps and keyframes. Start the rewind within retained video, use the provider archive for earlier material only when available and stop at the local limit otherwise. Test paused playback, a full store, memory pressure and deleting the buffer on exit before enabling this for viewers.

@@ -90,34 +90,45 @@ internal class ReplayRecovery {
     }
 }
 
-// Opt in for a TV test with log.tag.SiloraReplay=DEBUG. Only record timing,
+// Opt in for a TV test with log.tag.SiloraReplay or log.tag.SiloraLive at DEBUG. Only record timing,
 // byte counts and player state. Never include URLs, headers or exception text.
-internal class ReplayTrace {
+internal class ChannelTrace private constructor(private val tag: String) {
     var window = ReplayWindow()
     private var started = SystemClock.elapsedRealtime()
     private var action = "open"
 
     fun request(position: Long, length: Long, elapsed: Long) {
-        Log.d(TAG, "open offset=$position length=$length elapsedMs=$elapsed")
+        Log.d(tag, "open offset=$position length=$length elapsedMs=$elapsed")
     }
 
     fun extended(bytes: Long) {
-        Log.d(TAG, "extended bytes=$bytes")
+        Log.d(tag, "extended bytes=$bytes")
     }
 
     fun begin(event: String, target: Long) {
         started = SystemClock.elapsedRealtime()
         action = event
-        Log.d(TAG, "$event targetMs=$target")
+        Log.d(tag, "$event targetMs=$target")
     }
 
     fun sample(event: String, player: ExoPlayer) {
-        Log.d(TAG, "$event positionMs=${window.position(player.currentPosition)} aheadMs=${player.totalBufferedDuration}" +
+        Log.d(tag, "$event positionMs=${window.position(player.currentPosition)} aheadMs=${player.totalBufferedDuration}" +
             " durationMs=${window.duration(player.duration)} since=$action elapsedMs=${SystemClock.elapsedRealtime() - started}")
     }
 
+    fun readWait(elapsed: Long) {
+        if (elapsed >= 5_000) Log.d(tag, "read resumed elapsedMs=$elapsed")
+    }
+
+    fun readFailure(elapsed: Long, error: java.io.IOException) {
+        val timeout = error.cause is java.net.SocketTimeoutException || error is java.net.SocketTimeoutException
+        Log.d(tag, "read failed timeout=$timeout elapsedMs=$elapsed")
+    }
+
     companion object {
-        private const val TAG = "SiloraReplay"
-        fun enabled() = Log.isLoggable(TAG, Log.DEBUG)
+        fun create(live: Boolean): ChannelTrace? {
+            val tag = if (live) "SiloraLive" else "SiloraReplay"
+            return if (Log.isLoggable(tag, Log.DEBUG)) ChannelTrace(tag) else null
+        }
     }
 }

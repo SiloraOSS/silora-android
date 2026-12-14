@@ -17,7 +17,7 @@ import java.io.InterruptedIOException
 internal class GrowingReplaySource(
     private val source: DataSource,
     private val programEnd: Long,
-    private val trace: ReplayTrace?,
+    private val trace: ChannelTrace?,
 ) : DataSource by source {
     private lateinit var request: DataSpec
     private var position = 0L
