@@ -3,6 +3,27 @@ package org.siloserver.silo.tv.data.preferences
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.siloserver.silo.tv.R
+
+internal enum class LivePlaybackBuffer(val seconds: Int, val label: Int = R.string.live_tv_playback_seconds) {
+    None(0, R.string.live_tv_playback_none),
+    One(1, R.string.live_tv_playback_second),
+    Two(2),
+    Default(3, R.string.live_tv_playback_default),
+    Five(5),
+    Ten(10),
+    Fifteen(15),
+    Twenty(20),
+}
+
+internal enum class LiveBufferSize(val seconds: Int, val label: Int) {
+    Small(30, R.string.live_tv_buffer_small),
+    Default(50, R.string.live_tv_buffer_default),
+    Large(70, R.string.live_tv_buffer_large),
+    ExtraLarge(90, R.string.live_tv_buffer_extra_large);
+
+    val durationMs get() = seconds * 1000
+}
 
 internal data class LiveGuideOptions(
     val showPreview: Boolean = true,
@@ -12,6 +33,8 @@ internal data class LiveGuideOptions(
     val scrollNames: Boolean = false,
     val loopChannels: Boolean = true,
     val localTimeshift: Boolean = false,
+    val bufferSize: LiveBufferSize = LiveBufferSize.Default,
+    val playbackBuffer: LivePlaybackBuffer = LivePlaybackBuffer.Default,
 )
 
 internal class LiveTvExperiment(private val prefs: SharedPreferences) {
@@ -23,6 +46,8 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
 
     private fun readGuide(): LiveGuideOptions {
         val defaults = LiveGuideOptions()
+        val playbackSeconds = prefs.getInt(PLAYBACK_SECONDS, defaults.playbackBuffer.seconds)
+        val maximumSeconds = prefs.getInt(BUFFER_SECONDS, defaults.bufferSize.seconds)
         return LiveGuideOptions(
             showPreview = prefs.getBoolean(PREVIEW, defaults.showPreview),
             showLogos = prefs.getBoolean(LOGOS, defaults.showLogos),
@@ -31,6 +56,10 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             scrollNames = prefs.getBoolean(SCROLL, defaults.scrollNames),
             loopChannels = prefs.getBoolean(LOOP, defaults.loopChannels),
             localTimeshift = prefs.getBoolean(TIMESHIFT, defaults.localTimeshift),
+            bufferSize = LiveBufferSize.entries.firstOrNull { it.seconds == maximumSeconds }
+                ?: defaults.bufferSize,
+            playbackBuffer = LivePlaybackBuffer.entries.firstOrNull { it.seconds == playbackSeconds }
+                ?: defaults.playbackBuffer,
         )
     }
 
@@ -43,6 +72,8 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(SCROLL, options.scrollNames)
             .putBoolean(LOOP, options.loopChannels)
             .putBoolean(TIMESHIFT, options.localTimeshift)
+            .putInt(BUFFER_SECONDS, options.bufferSize.seconds)
+            .putInt(PLAYBACK_SECONDS, options.playbackBuffer.seconds)
             .apply()
         guideState.value = options
     }
@@ -61,5 +92,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val SCROLL = "live_tv_guide_scroll"
         const val LOOP = "live_tv_guide_loop"
         const val TIMESHIFT = "live_tv_local_timeshift"
+        const val BUFFER_SECONDS = "live_tv_buffer_seconds"
+        const val PLAYBACK_SECONDS = "live_tv_playback_buffer_seconds"
     }
 }

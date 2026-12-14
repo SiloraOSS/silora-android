@@ -168,7 +168,20 @@ and paused, a non-archive channel, Live, preview continuity and an older
 archive seek. Count HTTP opens with `SiloraLive` and `SiloraReplay`. Release
 the ring on exit and never persist media. Verify the original 75-second
 rewind after switching it off.
-Check the seven device-local `LiveGuideOptions` defaults and persistence after
+Check `LivePlaybackBuffer` and `LiveBufferSize` in `LiveTvExperiment`.
+`LiveLoadControlTest` covers the eight live startup choices (3 seconds by
+default), the memory limit and all four maximums for live and catch-up.
+Keep `LiveLoadControl` scoped to a single tune. In `LiveChannelPlayer`,
+prepare immediately and keep playback paused until `awaitStart` reaches
+the elapsed-time deadline. A full buffer must never shorten that wait.
+Cancel on retune or disposal. Keep the frame hidden and Recents unchanged
+until playable. Preserve local seek and rebuffer thresholds, RAM limits
+and `replayLoadControl` startup.
+Compare 5 and 10 seconds with `SiloraLive` diagnostics. Check playing time,
+reserve, stalls and HTTP opens. Switching between preview and full screen
+must reuse the player. Check Tuning, Buffering and Seeking labels and verify
+that `SiloraReplay` uses the maximum independently of the live startup choice.
+Check the nine device-local `LiveGuideOptions` defaults and persistence after
 relaunch. Verify Up from the first row wraps to the last and Down returns
 to the first in `LiveTvCacheReturnTest`. Disable looping and verify focus
 stays at each boundary. Repeat in Reorder Channels while browsing and while

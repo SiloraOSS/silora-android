@@ -354,7 +354,7 @@ On December 14, two growing MS NOW recordings ran out about 56 and 93 seconds be
 
 **Program boundary.** A paused seek to 1:58:46 of the previous two-hour show took 11.8 seconds. On resuming, the completed recording reported error 1003 within 0.1 seconds of its scheduled end. The existing end-of-program check continued into *State of Play with Peter Alexander* at 0:00 in catch-up. The first frame appeared 3.5 seconds later. Live TV released the video surface on exit.
 
-**7J.4. Local live timeshift.** Add **Settings → Live TV → Playback → Local timeshift**, off by default on each TV. Keep short rewinds in RAM so they work without a USB drive and never write video to internal flash. Keep the separate forward buffer size setting on the follow-up list. Consider removable storage only if longer rewind history is needed.
+**7J.4. Local live timeshift.** Add **Settings → Live TV → Playback → Local timeshift**, off by default on each TV. Keep short rewinds in RAM so they work without a USB drive and never write video to internal flash. See 7J.5 for the independent forward buffer. Consider removable storage only if longer rewind history is needed.
 
 - Share the existing player memory budget. Give local history up to half, capped at 96 MiB, leaving at least 24 MiB for playback. If there is no room, use standard live playback. Offer up to 90 seconds of indexed video, with room for the decoder to find a keyframe. High bitrates, a small heap and the forward buffer can shorten the window.
 - When enough video is available, step back and forward 15 seconds on the current stream, even without EPG data or provider catch-up. Preserve pause and show how far playback is behind live. Live returns to the broadcast.
@@ -365,6 +365,44 @@ On December 14, two growing MS NOW recordings ran out about 56 and 93 seconds be
 **Design references.** [House Tuner recovery](https://github.com/kyle95wm/house-tuner/blob/f0f81b921dc73ff06acfc49461ceccb4901095d6/android/app/src/main/java/io/github/kyle95wm/housetuner/ui/AppViewModel.kt#L906-L926), [OwnTV archive jumps](https://github.com/ahXN00/OwnTV_Core/blob/core-1.0.72/core/src/main/java/tv/own/owntv/core/live/LiveTimeshift.kt#L159-L210) and [OwnTV archive lengths](https://github.com/ahXN00/OwnTV_Core/blob/core-1.0.72/core/src/main/java/tv/own/owntv/core/live/LiveArchiveUrls.kt#L60-L97). Keep the existing Silora Xtream and Media3 implementation.
 
 **Verification.** Use one stream on the bedroom SHIELD. Check one and four taps from live, paused and buffered skips, forward to live, a growing MS NOW recording, completed shows, Live and exit. Count archive loads separately from HTTP range requests and compare reconnect times with the December 14 baseline.
+
+**7J.5. Choose how long to wait before live playback.** Keep channel changes responsive and let viewers trade a longer tune for a bigger reserve. A delay of 10 to 110 seconds behind the broadcast is acceptable. Keep playback at normal speed.
+
+- In **Settings → Live TV → Playback**, replace Adaptive live delay with **Playback buffer**. Offer **No buffer** and **1, 2, 3 (default), 5, 10, 15 or 20 seconds**. Save this choice on the TV. The setting measures elapsed time from the start of a new live tune.
+- Connect immediately and load video during the wait. Hold picture and sound until the clock reaches the selected delay and the stream is playable. For example, at 5 seconds a feed ready at 2 seconds waits 3 more seconds, while a feed ready at 7 seconds starts at 7 seconds. **No buffer** adds no wait. Keep the memory limit even when the buffer fills early.
+- Apply the setting to preview and full screen. Keep the same player and timer when moving between them. Cancel the wait on a new tune, archive playback, failure or exit. Keep the first frame covered while tuning. Preserve the usual behavior for pause, local seeks, recovery after a stall and catch-up.
+- Keep **Maximum buffer size** separate for live and catch-up. Offer **Small (30 seconds)**, **Default (50 seconds)**, **Large (70 seconds)** and **Extra Large (90 seconds)**. The forward buffer depends on available video, bitrate and the device memory budget. Local timeshift remains independent.
+- Show **Tuning…** on channel open, **Buffering…** on a live stall and **Seeking…** during a local seek. Keep catch-up recovery separate.
+- Check the 3-second default and compare 5 and 10 seconds on the bedroom SHIELD with the same channel, maximum and timeshift settings. Measure startup, playable video ahead, stalls and connections. Verify rapid tuning, preview to full screen, settings persistence and exit. Keep diagnostics opt-in and limited to timings, counts and player state.
+
+**December 14 baseline before the revision.** The three ABC East runs lasted 94–96 seconds each and used the 50-second target with local timeshift off. The player opened one connection per run and recorded no stalls. The first frame can appear before playback starts.
+
+| Build and adaptive delay | First frame | Playback started | Buffered at start | Average buffered during playback |
+| --- | ---: | ---: | ---: | ---: |
+| 7J.4 baseline | 2.00 s | 2.11 s | 1.0 s | 12.3 s |
+| 7J.5 on | 1.90 s | 3.94 s | 9.8 s | 7.7 s |
+| 7J.5 off | 1.82 s | 1.93 s | 1.4 s | 16.1 s |
+
+With Extra Large, timeshift and adaptive delay on, ABC West and CBS East started playing in 2.52 and 3.50 seconds. Switching again before the previous channel started closed its connection. A paused 15-second local rewind showed a frame in 275 ms and stayed paused. ABC East catch-up reached 90 seconds ahead with adaptive delay inactive. Returning to Live took 2.39 seconds and playback continued through a 12.9-second read. The settings survived an app restart. After restart, ABC East averaged 16.7 seconds ahead over one minute with the 90-second target.
+
+**Limits.** The provider delivered different amounts of video on each tune. A larger target alone cannot guarantee a larger reserve on a live feed. In a controlled test with a 14.8-second read gap after a fixed burst, the extra startup wait reduced the shortfall from 3.3 to 1.3 seconds. That calculation excludes recovery time. The clock setting replaces this experiment.
+
+**December 14 comparison before switching to elapsed time.** A version that waited for 5 or 10 seconds of playable video started in a median 1.96 or 2.12 seconds across five tunes per setting. ABC East received 6.46 seconds of video in 2.04 seconds on one tune. At the five-second mark, 2.95 seconds had already played and 14.50 seconds remained. Fast bursts made the wait unpredictable. The selected value now sets the minimum time on the clock.
+
+**December 14 bedroom SHIELD, elapsed-time check.** The 3-second default started at 3.002 and 3.001 seconds on ABC East. For each longer setting, tune ABC East, then alternate West and East twice, with a 50-second maximum and local timeshift off. Measure from the start of the tune to the player reporting active playback. The decoder could prepare a frame earlier.
+
+| Selected wait | Playback start across five tunes | Median video queued at start | Average ahead during the longer ABC East run |
+| --- | ---: | ---: | ---: |
+| 5 seconds | 5.001–5.004 s | 21.3 s | 30.6 s |
+| 10 seconds | 10.001–10.015 s | 25.0 s | 25.9 s |
+
+All ten tunes used one connection each. Neither longer run stalled in roughly 95 seconds on the channel. During the 5-second run the buffer covered an 11.9-second read. Opening full screen during the wait preserved the timer. Switching channels before a 10-second wait ended cancelled the old tune and the new one started after 10.001 seconds. These checks establish the timing. Delivery varied between tunes, so the longer wait cannot guarantee a larger reserve throughout playback.
+
+**7J.6. Automatic live stream recovery (planned).** A live channel can currently stop at *Channel unavailable* when the stream ends unexpectedly or the player reports a terminal error. A larger reserve can cover a gap while the connection stays open. A dropped connection needs a new request.
+
+- After a temporary network failure or an unexpected end of a live feed, show **Reconnecting…** and retry the same channel up to five times with increasing delays. Show **Channel unavailable** after those attempts fail or immediately for a permanent error.
+- Preserve preview or full screen and the selected channel. Close the previous request before opening another so the provider sees at most one active stream. Cancel pending retries when changing channels, starting catch-up, leaving Live TV or releasing the player. Keep catch-up recovery independent.
+- Test a brief interruption, an unexpected end, a permanent rejection and a prolonged outage. Check that a successful reconnect restores playback, a failing stream cannot retry forever, and a cancelled retry never interrupts another channel. Keep credentials and provider URLs out of diagnostics.
 
 ### 8. Live TV search
 
@@ -388,4 +426,3 @@ Matt and Kyle still need to review the proposed first-release scope. The tuning 
 
 - [x] **Guide preview size** — The larger Milestone 7F preview passed the couch test.
 - [ ] **Startup screen** — Let viewers choose whether Silora opens on the **Home** screen or goes straight to the **Live TV guide** when they launch the TV app.
-- [ ] **Settings → Live TV → Buffer size** — Offer four targets for how much video to load ahead during live and catch-up playback. Use **Small (30 seconds)**, **Default (50 seconds, the current target)**, **Large (70 seconds)** and **Extra Large (90 seconds)**. Keep the existing startup and rebuffer thresholds, device memory limits and rewind history settings. The actual buffer may be shorter on high-bitrate streams or near the live edge. This setting is independent of local timeshift storage in 7J.4.

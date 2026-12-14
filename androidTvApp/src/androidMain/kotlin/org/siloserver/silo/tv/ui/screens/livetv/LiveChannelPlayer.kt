@@ -46,7 +46,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.video.FixedFrameRateEstimator
@@ -64,6 +63,8 @@ import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.data.preferences.LiveBufferSize
+import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 
 // Media3 may log a failing MediaItem or DataSpec. Only the HTTP transport sees the real URL.
 private val channelUri: Uri = Uri.parse("https://live.invalid/channel.ts")
@@ -150,6 +151,8 @@ internal fun LiveChannelPlayer(
     modifier: Modifier,
     archiveDays: Int,
     localTimeshift: Boolean,
+    bufferSize: LiveBufferSize,
+    playbackBuffer: LivePlaybackBuffer,
     replay: ReplayRequest?,
     onReplay: (ReplayRequest) -> Unit,
     onLive: () -> Unit,
@@ -182,7 +185,7 @@ internal fun LiveChannelPlayer(
     var pausedAt by remember { mutableLongStateOf(0L) }
     var pauseDelay by remember { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
-    LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift) {
+    LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer) {
         var openedAt = clockSeconds()
         nextPositionMs = null
         pausedAt = 0L
@@ -193,17 +196,13 @@ internal fun LiveChannelPlayer(
         val trace = ChannelTrace.create(live = replay == null)
         var transport: ChannelTransport? = null
         val item = MediaItem.fromUri(channelUri)
-        val budget = if (localTimeshift && replay == null) tvPlaybackBudget(context) else 0
-        val capacity = timeshiftBytes(budget)
-        val loadControl = when {
-            replay != null -> replayLoadControl(context)
-            capacity > 0 -> DefaultLoadControl.Builder().setTargetBufferBytes(budget - capacity).build()
-            else -> null
-        }
-        val historyMs = (loadControl?.getBackBufferDurationUs(PlayerId.UNSET) ?: 0L) / 1000L
-        val engine = ExoPlayer.Builder(context).apply {
-            if (loadControl != null) setLoadControl(loadControl)
-        }.build()
+        val budget = tvPlaybackBudget(context)
+        val capacity = if (localTimeshift && replay == null) timeshiftBytes(budget) else 0
+        val loadControl = if (replay != null) replayLoadControl(budget, bufferSize)
+            else LiveLoadControl(bufferSize, budget - capacity)
+        val historyMs = loadControl.getBackBufferDurationUs(PlayerId.UNSET) / 1000L
+        val engine = ExoPlayer.Builder(context).setLoadControl(loadControl).build()
+        trace?.configuration(bufferSize, playbackBuffer.takeIf { replay == null })
         engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         var recovery = ReplayRecovery()
@@ -311,10 +310,16 @@ internal fun LiveChannelPlayer(
                 }
             }
         }
+        var liveReady = false
+        var startJob: Job? = null
+        var localSeek = false
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 trace?.sample("frame", engine)
                 rendered = true
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) trace?.sample("playing", engine)
             }
             override fun onTracksChanged(current: Tracks) {
                 tracks = LiveTracks(current)
@@ -327,6 +332,7 @@ internal fun LiveChannelPlayer(
                 // A new seek takes priority over a scheduled retry at the old position.
                 if (reason != Player.DISCONTINUITY_REASON_SEEK) return
                 if (replay == null) {
+                    localSeek = engine.playbackState == Player.STATE_BUFFERING
                     if (timeshift != null) trace?.begin("local-seek", newPosition.positionMs)
                     return
                 }
@@ -343,6 +349,11 @@ internal fun LiveChannelPlayer(
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
                     Player.STATE_READY -> {
+                        if (replay == null) {
+                            liveReady = true
+                            localSeek = false
+                            trace?.endStall()
+                        }
                         trace?.sample("ready", engine)
                         val resume = resumeAtMs
                         if (replay != null && window.startMs > 0L &&
@@ -363,15 +374,23 @@ internal fun LiveChannelPlayer(
                             resumeAtMs = null
                             seekTargetMs = resume
                         }
-                        status = null
+                        if (startJob?.isActive != true) status = null
                         checkSeekAfterBuffering()
                     }
                     Player.STATE_BUFFERING -> {
                         trace?.sample("buffering", engine)
-                        status = if (recovery.attempts > 0 && resumeAtMs != null) R.string.live_tv_reconnecting
-                            else R.string.live_tv_tuning
+                        status = when {
+                            recovery.attempts > 0 && resumeAtMs != null -> R.string.live_tv_reconnecting
+                            localSeek -> R.string.live_tv_seeking
+                            liveReady && startJob?.isActive != true -> {
+                                trace?.startStall()
+                                R.string.live_tv_buffering
+                            }
+                            else -> R.string.live_tv_tuning
+                        }
                     }
                     Player.STATE_ENDED -> {
+                        startJob?.cancel()
                         trace?.sample("end", engine)
                         val played = rendered
                         rendered = false
@@ -405,6 +424,7 @@ internal fun LiveChannelPlayer(
                 playing = playWhenReady
             }
             override fun onPlayerError(error: PlaybackException) {
+                startJob?.cancel()
                 trace?.sample("error code=${error.errorCode}", engine)
                 val target = resumeAtMs ?: seekTargetMs ?: position()
                 when {
@@ -428,6 +448,7 @@ internal fun LiveChannelPlayer(
         engine.addListener(listener)
         engine.setAudioAttributes(AudioAttributes.DEFAULT, true)
         val initialTarget = replay?.positionMs ?: 0L
+        val tunedAtMs = SystemClock.elapsedRealtime()
         trace?.begin("initial", initialTarget)
         openRecording(initialTarget)
         bufferedSeek = { target ->
@@ -452,8 +473,15 @@ internal fun LiveChannelPlayer(
                 openRecording(target)
             }
         }
-        if (replay?.paused != true) engine.play()
         player = engine
+        if (replay == null && playbackBuffer != LivePlaybackBuffer.None) {
+            startJob = scope.launch {
+                playbackBuffer.awaitStart(tunedAtMs)
+                if (player !== engine || engine.playerError != null) return@launch
+                if (engine.playbackState == Player.STATE_READY) status = null
+                engine.play()
+            }
+        } else if (replay?.paused != true) engine.play()
         val sampling = if (trace == null) null else scope.launch {
             while (true) {
                 delay(5_000L)
@@ -461,7 +489,9 @@ internal fun LiveChannelPlayer(
             }
         }
         onPauseOrDispose {
+            startJob?.cancel()
             sampling?.cancel()
+            trace?.finish()
             retry?.cancel()
             seekCheck?.cancel()
             engine.removeListener(listener)
@@ -506,12 +536,16 @@ internal fun LiveChannelPlayer(
             onReplay(next.continueAt(offset, clockSeconds(), paused = !engine.playWhenReady))
         }
     }
-    LaunchedEffect(fullscreen, channel.key, replay, rendered) {
-        if (fullscreen && rendered) onWatched()
+    val tuningLive = replay == null && status == R.string.live_tv_tuning
+    val showingVideo = rendered && !tuningLive
+    LaunchedEffect(fullscreen, channel.key, replay, showingVideo) {
+        if (fullscreen && showingVideo) onWatched()
     }
     LaunchedEffect(fullscreen, channel.key, replay, banner) {
         if (banner == LiveBanner.Details) detailScroll.scrollTo(0)
-        if (!fullscreen) player?.play()
+        if (!fullscreen) {
+            if (!tuningLive) player?.play()
+        }
         else if (banner == LiveBanner.Hidden || banner == LiveBanner.Info ||
             banner == LiveBanner.Seek || banner == LiveBanner.Details) focus.requestFocus()
     }
@@ -625,12 +659,15 @@ internal fun LiveChannelPlayer(
             update = { view -> if (view.player !== player) view.player = player },
             modifier = Modifier.fillMaxSize(),
         )
+        // A decoded frame may arrive while the tune timer is still running.
+        if (tuningLive) Box(Modifier.fillMaxSize().background(Color.Black))
         if (!fullscreen) {
             val caption = when (status) {
                 R.string.live_tv_unavailable, R.string.live_tv_replay_ended ->
                     stringResource(R.string.live_tv_preview_unavailable, channel.name)
                 R.string.live_tv_tuning, R.string.live_tv_reconnecting ->
                     stringResource(R.string.live_tv_preview_tuning, channel.name)
+                R.string.live_tv_buffering -> stringResource(R.string.live_tv_preview_buffering, channel.name)
                 else -> stringResource(if (replay == null) R.string.live_tv_preview_channel else R.string.live_tv_replay_channel, channel.name)
             }
             Text(caption, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelSmall,
@@ -661,7 +698,7 @@ internal fun LiveChannelPlayer(
                 exit = fadeOut(),
             ) {
                 NowPlayingBanner(
-                    channel, logo, schedules, player, estimatedFps, !unavailable, playing, bannerState, detailScroll, recent, onRecall,
+                    channel, logo, schedules, player, estimatedFps, !unavailable && !tuningLive, playing, bannerState, detailScroll, recent, onRecall,
                     archiveDays, replay?.program, pausedAt, pauseDelay, onReplay,
                     timeshift = timeshift,
                     onLocalSeek = { target, behind ->

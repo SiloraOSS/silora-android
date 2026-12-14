@@ -14,7 +14,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.watchparty.WatchPartyExperiment
+import org.siloserver.silo.tv.data.preferences.LiveBufferSize
+import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -32,6 +35,17 @@ class LiveTvExperimentTest {
         assertFalse(liveTv.enabled.value)
         assertTrue(liveTv.guide.value.loopChannels)
         assertFalse(liveTv.guide.value.localTimeshift)
+        assertEquals(3, liveTv.guide.value.playbackBuffer.seconds)
+        assertEquals(LiveBufferSize.Default, liveTv.guide.value.bufferSize)
+        for (size in LiveBufferSize.entries) {
+            for (startup in LivePlaybackBuffer.entries) {
+                liveTv.setGuide(liveTv.guide.value.copy(bufferSize = size, playbackBuffer = startup))
+                val saved = LiveTvExperiment(prefs).guide.value
+                assertEquals(size, saved.bufferSize)
+                assertEquals(startup, saved.playbackBuffer)
+                assertFalse(saved.localTimeshift)
+            }
+        }
         liveTv.setGuide(liveTv.guide.value.copy(loopChannels = false, localTimeshift = true))
         assertTrue(LiveTvExperiment(prefs).guide.value.localTimeshift)
         assertFalse(LiveTvExperiment(prefs).guide.value.loopChannels)

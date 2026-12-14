@@ -1,5 +1,7 @@
 package org.siloserver.silo.tv.ui.screens.settings
 
+import org.siloserver.silo.tv.data.preferences.LiveBufferSize
+import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
 import org.siloserver.silo.tv.ui.screens.livetv.PlaylistManager
@@ -3066,6 +3068,8 @@ internal fun TvSettingsConfirmDialog(
     )
 }
 
+private enum class LiveBufferPicker { Playback, Maximum }
+
 @Composable
 private fun LiveTvSettingsPane(
     listState: LazyListState,
@@ -3075,6 +3079,34 @@ private fun LiveTvSettingsPane(
     val liveTv = koinInject<LiveTvExperiment>()
     val guide by liveTv.guide.collectAsState()
     var managing by remember { mutableStateOf(false) }
+    var picker by remember { mutableStateOf<LiveBufferPicker?>(null) }
+    when (picker) {
+        LiveBufferPicker.Playback -> TvSettingsPickerSheet(
+            title = stringResource(R.string.live_tv_playback_buffer),
+            options = LivePlaybackBuffer.entries.map {
+                PickerOption(it.name, stringResource(it.label, it.seconds))
+            },
+            selectedId = guide.playbackBuffer.name,
+            onSelect = {
+                liveTv.setGuide(guide.copy(playbackBuffer = LivePlaybackBuffer.valueOf(it)))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
+        LiveBufferPicker.Maximum -> TvSettingsPickerSheet(
+            title = stringResource(R.string.live_tv_buffer_size),
+            options = LiveBufferSize.entries.map {
+                PickerOption(it.name, stringResource(it.label, it.seconds))
+            },
+            selectedId = guide.bufferSize.name,
+            onSelect = {
+                liveTv.setGuide(guide.copy(bufferSize = LiveBufferSize.valueOf(it)))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
+        null -> Unit
+    }
     if (managing) {
         LiveTvAccount(onExit = { managing = false }) { store ->
             PlaylistManager(store, onDismiss = { managing = false })
@@ -3096,6 +3128,18 @@ private fun LiveTvSettingsPane(
                     onCheckedChange = { liveTv.setGuide(guide.copy(localTimeshift = it)) },
                 )
                 SettingsFooterText(stringResource(R.string.live_tv_timeshift_footer))
+                SettingsValueRow(
+                    label = stringResource(R.string.live_tv_playback_buffer),
+                    value = stringResource(guide.playbackBuffer.label, guide.playbackBuffer.seconds),
+                    onClick = { picker = LiveBufferPicker.Playback },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_playback_buffer_footer))
+                SettingsValueRow(
+                    label = stringResource(R.string.live_tv_buffer_size),
+                    value = stringResource(guide.bufferSize.label, guide.bufferSize.seconds),
+                    onClick = { picker = LiveBufferPicker.Maximum },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_buffer_footer))
             }
         }
         item {

@@ -12,6 +12,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
 import org.siloserver.silo.common.player.PlaybackBufferPolicy
+import org.siloserver.silo.tv.data.preferences.LiveBufferSize
+import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 
 // Xtream addresses recordings by provider-local minute. The player counts from
 // that minute, but controls, recovery and program boundaries count from the EPG start.
@@ -81,10 +83,14 @@ internal fun tvPlaybackBudget(context: Context): Int {
 }
 
 @UnstableApi
-internal fun replayLoadControl(context: Context): DefaultLoadControl {
-    val bytes = tvPlaybackBudget(context)
+internal fun replayLoadControl(bytes: Int, size: LiveBufferSize): DefaultLoadControl {
     val history = replayHistoryMs(bytes)
     return DefaultLoadControl.Builder()
+        .setBufferDurationsMsForStreaming(
+            size.durationMs, size.durationMs,
+            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+        )
         .setTargetBufferBytes(bytes)
         .setBackBuffer(history, history > 0)
         .build()
@@ -116,8 +122,44 @@ internal class ChannelTrace private constructor(private val tag: String) {
     var window = ReplayWindow()
     private var started = SystemClock.elapsedRealtime()
     private var action = "open"
+    private var stallStart: Long? = null
+    private var stallCount = 0
+    private var stalledMs = 0L
+    private var samples = 0
+    private var totalAheadMs = 0L
+    private var minimumAheadMs = Long.MAX_VALUE
+    private var maximumAheadMs = 0L
+    @Volatile private var opens = 0
+    @Volatile private var longestReadMs = 0L
+
+    @UnstableApi
+    fun configuration(size: LiveBufferSize, playbackBuffer: LivePlaybackBuffer?) {
+        val startupMs = playbackBuffer?.let { it.seconds * 1000 } ?: DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS
+        Log.d(tag, "buffer targetMs=${size.durationMs} startupMs=$startupMs")
+    }
+
+    fun startStall() {
+        stallStart = SystemClock.elapsedRealtime()
+        stallCount++
+    }
+
+    fun endStall() {
+        val start = stallStart ?: return
+        val elapsed = SystemClock.elapsedRealtime() - start
+        stalledMs += elapsed
+        stallStart = null
+        Log.d(tag, "stall elapsedMs=$elapsed")
+    }
+
+    fun finish() {
+        endStall()
+        Log.d(tag, "summary opens=$opens stalls=$stallCount stalledMs=$stalledMs longestReadMs=$longestReadMs " +
+            "samples=$samples minAheadMs=${if (samples == 0) 0 else minimumAheadMs} " +
+            "avgAheadMs=${totalAheadMs / samples.coerceAtLeast(1)} maxAheadMs=$maximumAheadMs")
+    }
 
     fun request(position: Long, length: Long, elapsed: Long) {
+        opens++
         Log.d(tag, "open offset=$position length=$length elapsedMs=$elapsed")
     }
 
@@ -136,11 +178,19 @@ internal class ChannelTrace private constructor(private val tag: String) {
     }
 
     fun sample(event: String, player: ExoPlayer) {
+        if (event == "sample" && player.isPlaying) {
+            val ahead = player.totalBufferedDuration
+            minimumAheadMs = minOf(minimumAheadMs, ahead)
+            maximumAheadMs = maxOf(maximumAheadMs, ahead)
+            totalAheadMs += ahead
+            samples++
+        }
         Log.d(tag, "$event positionMs=${window.position(player.currentPosition)} aheadMs=${player.totalBufferedDuration}" +
             " durationMs=${window.duration(player.duration, player.bufferedPosition)} since=$action elapsedMs=${SystemClock.elapsedRealtime() - started}")
     }
 
     fun readWait(elapsed: Long) {
+        if (elapsed > longestReadMs) longestReadMs = elapsed
         if (elapsed >= 5_000) Log.d(tag, "read resumed elapsedMs=$elapsed")
     }
 

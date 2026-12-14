@@ -2,6 +2,18 @@
     <string name="live_tv">Live TV</string>
     <string name="live_tv_guide_settings">Program Guide</string>
     <string name="live_tv_playback">Playback</string>
+    <string name="live_tv_playback_buffer">Playback buffer</string>
+    <string name="live_tv_playback_none">No buffer</string>
+    <string name="live_tv_playback_second">%1$d second</string>
+    <string name="live_tv_playback_default">%1$d seconds (default)</string>
+    <string name="live_tv_playback_seconds">%1$d seconds</string>
+    <string name="live_tv_playback_buffer_footer">How long to wait when tuning a live channel. Video loads during the wait. A slow stream may take longer to start.</string>
+    <string name="live_tv_buffer_size">Maximum buffer size</string>
+    <string name="live_tv_buffer_small">Small · %1$d seconds</string>
+    <string name="live_tv_buffer_default">Default · %1$d seconds</string>
+    <string name="live_tv_buffer_large">Large · %1$d seconds</string>
+    <string name="live_tv_buffer_extra_large">Extra Large · %1$d seconds</string>
+    <string name="live_tv_buffer_footer">How far to load ahead for live TV and catch-up. The stream and available memory can limit this.</string>
     <string name="live_tv_playback_and_guide">Playback and guide</string>
     <string name="live_tv_timeshift">Local timeshift</string>
     <string name="live_tv_timeshift_footer">Rewind live TV in 15-second steps, even without catch-up. Recent video stays in memory until you change channels or leave Live TV. Available time depends on the stream and this TV’s memory.</string>
@@ -79,6 +91,8 @@
     <string name="live_tv_empty_channels">This group has no channels.</string>
     <string name="live_tv_retry">Try again</string>
     <string name="live_tv_tuning">Tuning…</string>
+    <string name="live_tv_buffering">Buffering…</string>
+    <string name="live_tv_seeking">Seeking…</string>
     <string name="live_tv_reconnecting">Reconnecting to catch-up…</string>
     <string name="live_tv_unavailable">Channel unavailable. Press Back twice to return to the guide.</string>
     <string name="live_tv_no_information">No program information</string>
@@ -127,6 +141,7 @@
     <string name="live_tv_guide_close">Back to guide</string>
     <string name="live_tv_preview_unavailable">%1$s · Unavailable</string>
     <string name="live_tv_preview_tuning">%1$s · Tuning…</string>
+    <string name="live_tv_preview_buffering">%1$s · Buffering…</string>
     <string name="live_tv_preview_channel">Live · %1$s</string>
     <string name="live_tv_replay_channel">Catch-up · %1$s</string>
     <string name="live_tv_not_recorded">Replay unavailable · %1$s</string>
