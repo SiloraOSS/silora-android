@@ -169,6 +169,8 @@ import org.siloserver.silo.tv.ui.screens.recommendations.TvForYouEntryRequestSav
 import org.siloserver.silo.tv.ui.screens.requests.TvRequestDetailScreen
 import org.siloserver.silo.tv.ui.screens.requests.TvRequestsPage
 import org.siloserver.silo.tv.ui.screens.search.TvSearchScreen
+import org.siloserver.silo.tv.ui.screens.livetv.LiveNavigation
+import org.siloserver.silo.tv.ui.screens.livetv.LiveTvRoute
 import org.siloserver.silo.tv.ui.screens.settings.TvSettingsScreen
 import org.siloserver.silo.tv.ui.theme.TvSkyline
 import org.siloserver.silo.tv.ui.util.visibleOnTv
@@ -239,7 +241,6 @@ fun TvMainShell(
     onOpenWatchParty: () -> Unit,
     /** Fork: open the admin console (administrator accounts only). */
     onOpenAdmin: () -> Unit = {},
-    onOpenLiveTv: () -> Unit = {},
     // Plays the first pick of a shuffle started from a library screen.
     onPlayShuffle: (shuffle: org.siloserver.silo.model.shuffle.Shuffle, libraryId: Int?) -> Unit = { _, _ -> },
     onOpenPersonDetail: (personId: Long) -> Unit,
@@ -416,6 +417,7 @@ fun TvMainShell(
     val activeLibrary: (TvLibraryTabType) -> UserLibrary? = { type -> resolvedLibraries[type] }
 
     val currentRoute = currentEntry?.destination?.route ?: firstTvRoute()
+    val inLiveTv = currentRoute == TvMainRoute.LiveTv.route
     var calendarFocusHandoffPending by remember(currentRoute) {
         mutableStateOf(currentRoute == TvMainRoute.Calendar.route)
     }
@@ -1144,7 +1146,7 @@ fun TvMainShell(
         if (currentRoute == TvMainRoute.Search.route && searchInputOverlayOpen) return false
         // Settings owns a two-stage Back model (detail pane -> selected rail
         // category -> Home), so its nested BackHandler must remain in charge.
-        if (currentRoute == TvMainRoute.Settings.route) return false
+        if (inLiveTv || currentRoute == TvMainRoute.Settings.route) return false
 
         return when (focusState.onBack(
             onTabRoot = selectedRoot != null,
@@ -1216,7 +1218,7 @@ fun TvMainShell(
         barHandoffAttempted = focusState.barHandoffAttempted,
         onHome = selectedRoot == TvRootDestination.Home,
     )
-    val shellHandlesBack = currentRoute != TvMainRoute.Settings.route &&
+    val shellHandlesBack = !inLiveTv && currentRoute != TvMainRoute.Settings.route &&
         !(currentRoute == TvMainRoute.Search.route && searchInputOverlayOpen) && when (pendingShellBackAction) {
         TvShellBackAction.ClosePanel,
         TvShellBackAction.ClosePanelPreview,
@@ -1250,11 +1252,27 @@ fun TvMainShell(
         }
     }
 
+    // A Settings visit is a round trip. Choosing a main tab ends the Live TV
+    // visit before the tab navigator saves the outgoing tab's back stack.
+    val liveNavigation by rememberUpdatedState(
+        LiveNavigation(
+            roots = visibleRoots,
+            account = accountSnapshot,
+            profileOpen = focusState.profileMenuOpen,
+            onProfile = focusState::enterProfileMenu,
+            onSettings = { nestedNav.navigate(TvMainRoute.Settings.route) { launchSingleTop = true } },
+            onRoot = { destination ->
+                nestedNav.popBackStack()
+                onSelectRoot(destination)
+            },
+        ),
+    )
+
     // Spotlight lets the focused queue card handle Up before shell routing.
     val spotlightHome = LocalUiStyle.current == UiStyle.Spotlight &&
         (currentRoute == TvMainRoute.Home.route || currentRoute == TvMainRoute.Video.route)
     val handleContentUp: (KeyEvent) -> Boolean = contentUp@ { event ->
-        if (event.type != KeyEventType.KeyDown || event.key != Key.DirectionUp ||
+        if (inLiveTv || event.type != KeyEventType.KeyDown || event.key != Key.DirectionUp ||
             (currentRoute == TvMainRoute.Search.route && searchInputOverlayOpen)
         ) return@contentUp false
         val isRepeat = event.nativeKeyEvent.repeatCount > 0
@@ -1601,8 +1619,17 @@ fun TvMainShell(
                         onInitialContentFocus = { focusState.closeProfileMenuForContent() },
                     )
                 }
-                shellComposable(TvMainRoute.Settings.route) {
+                shellComposable(TvMainRoute.LiveTv.route) { entry ->
+                    LiveTvRoute(liveNavigation, onExit = {
+                        if (nestedNav.currentBackStackEntry == entry) nestedNav.popBackStack()
+                    })
+                }
+                shellComposable(TvMainRoute.Settings.route) { entry ->
+                    val fromLiveTv = remember(entry) {
+                        nestedNav.previousBackStackEntry?.destination?.route == TvMainRoute.LiveTv.route
+                    }
                     TvSettingsScreen(
+                        initialLiveTvFocus = fromLiveTv,
                         homeSectionsViewModel = homeViewModel,
                         onManageServers = onManageServers,
                         onOpenDiagnosticsReport = onOpenDiagnosticsReport,
@@ -1611,7 +1638,7 @@ fun TvMainShell(
                         onSignOut = onSignOut,
                         onSwitchProfile = onSwitchProfile,
                         onNavigateHome = {
-                            navigateToRoute(firstTvRoute())
+                            if (fromLiveTv) nestedNav.popBackStack() else navigateToRoute(firstTvRoute())
                         },
                         onInitialContentFocus = { focusState.closeProfileMenuForContent() },
                     )
@@ -1717,7 +1744,7 @@ fun TvMainShell(
             // hidden AND unfocusable there, so Up at the top of the settings
             // rail simply holds instead of focusing an invisible menu. Back
             // still pops the route via DelegateToNav.
-            isFocusSuppressed = focusState.isMenuFocusSuppressed ||
+            isFocusSuppressed = inLiveTv || focusState.isMenuFocusSuppressed ||
                 (currentRoute == TvMainRoute.Search.route && gridMenuHiddenFraction > 0f &&
                     !searchInputHasFocus && !revealGridMenu) ||
                 calendarFocusHandoffPending ||
@@ -1734,7 +1761,7 @@ fun TvMainShell(
             isSearchActive = currentRoute == TvMainRoute.Search.route,
             // Request detail is a full detail page like a library title's,
             // which has no bar either (tvOS pushes it over the tab).
-            visibility = if (currentRoute == TvMainRoute.Settings.route || currentRoute == TvMainRoute.RequestDetail.ROUTE) {
+            visibility = if (inLiveTv || currentRoute == TvMainRoute.Settings.route || currentRoute == TvMainRoute.RequestDetail.ROUTE) {
                 0f
             } else {
                 menuVisibility
@@ -1866,6 +1893,9 @@ fun TvMainShell(
             val tokenManager: TokenManager = koinInject()
             // A remote-playback handoff session can neither switch nor add.
             val isHandoffSession by produceState(false) { value = tokenManager.hasTemporaryScope() }
+            // The guide owns its avatar and restores focus when the menu closes.
+            val dismissMenu = if (inLiveTv) focusState::closeProfileMenuForContent else focusState::dismissProfileMenu
+            BackHandler(enabled = inLiveTv, onBack = dismissMenu)
             TvProfileDropdown(
                 accountState = accountSnapshot,
                 entersMenu = focusState.profileMenuEntered,
@@ -1888,19 +1918,24 @@ fun TvMainShell(
                 onRequests = openRequests,
                 showWatchParty = watchPartyEnabled,
                 onWatchParty = closeMenuAnd(onOpenWatchParty),
-                onLiveTv = if (liveTvEnabled && !isHandoffSession &&
-                    openAccount?.needsSignIn == false) closeMenuAnd(onOpenLiveTv) else null,
+                onLiveTv = if (liveTvEnabled && !isHandoffSession && openAccount?.needsSignIn == false) {
+                    closeMenuAnd {
+                        if (!inLiveTv) nestedNav.navigate(TvMainRoute.LiveTv.route) { launchSingleTop = true }
+                    }
+                } else null,
                 showAdmin = adminVisible,
                 onAdmin = closeMenuAnd(onOpenAdmin),
                 onSettings = {
-                    // Keep focus on the dropdown row through the route fade.
-                    // TvSettingsScreen closes the menu only after its General
-                    // rail requester is composed and ready, avoiding a flash of
-                    // the Home row restored by the shared content container.
-                    navigateToRoute(TvMainRoute.Settings.route)
+                    if (inLiveTv) {
+                        focusState.closeProfileMenuForContent()
+                        liveNavigation.onSettings()
+                    } else {
+                        // Keep the dropdown focused until the Settings rail is ready.
+                        navigateToRoute(TvMainRoute.Settings.route)
+                    }
                 },
                 onSignOut = closeMenuAnd { showSignOutDialog = true },
-                onDismiss = { focusState.dismissProfileMenu() },
+                onDismiss = dismissMenu,
                 modifier = Modifier
                     // The profile avatar now leads the *trailing* cluster, so the
                     // dropdown anchors at the bar's end edge, under the avatar.
@@ -2255,6 +2290,44 @@ private fun TvProfileDropdown(
     }
 }
 
+@Composable
+internal fun TvProfileAvatar(accountState: TvAccountState, modifier: Modifier) {
+    val displayName = accountState.shownName()
+    val avatarText = remember(accountState.avatar, displayName) {
+        profileAvatarDisplayText(accountState.avatar, displayName)
+    }
+    val avatarImage = if (accountState.avatar == ProfileAvatarRef.None) {
+        null
+    } else {
+        rememberProfileAvatarImage(accountState.avatar)
+    }
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (avatarImage != null) {
+            ThumbhashImage(
+                url = avatarImage.url,
+                thumbhash = null,
+                contentDescription = displayName,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                transparent = true,
+                cacheKey = avatarImage.cacheKey,
+                onError = avatarImage.onLoadFailed,
+            )
+        } else {
+            Text(
+                text = avatarText,
+                color = SiloOnSurface,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
 /**
  * Avatar and display name over one line: the server's name, then the
  * account's role or username when there is one (tvOS §5.8 puts the server
@@ -2263,10 +2336,6 @@ private fun TvProfileDropdown(
 @Composable
 private fun ProfileDropdownHeader(accountState: TvAccountState) {
     val displayName = accountState.shownName()
-    val avatarText = remember(accountState.avatar, displayName) {
-        profileAvatarDisplayText(accountState.avatar, displayName)
-    }
-    val avatarImage = rememberProfileAvatarImage(accountState.avatar)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2277,32 +2346,7 @@ private fun ProfileDropdownHeader(accountState: TvAccountState) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TvSkyline.profileMenuHeaderGap),
     ) {
-        Box(
-            modifier = Modifier
-                .size(TvSkyline.profileMenuAvatarSize)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (avatarImage != null) {
-                ThumbhashImage(
-                    url = avatarImage.url,
-                    thumbhash = null,
-                    contentDescription = displayName,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    transparent = true,
-                    cacheKey = avatarImage.cacheKey,
-                    onError = avatarImage.onLoadFailed,
-                )
-            } else {
-                Text(
-                    text = avatarText,
-                    color = SiloOnSurface,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
+        TvProfileAvatar(accountState, Modifier.size(TvSkyline.profileMenuAvatarSize))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = displayName,

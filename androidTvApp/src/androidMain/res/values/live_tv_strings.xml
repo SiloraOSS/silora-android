@@ -52,7 +52,8 @@
     <string name="live_tv_duration_minutes">%1$d min</string>
     <string name="live_tv_channel_catch_up">Channel supports catch-up</string>
     <string name="live_tv_play_catch_up">Play catch-up</string>
-    <string name="live_tv_category_controls">OK to choose a group · Right or Back to return to the guide</string>
+    <string name="live_tv_navigation_controls">OK to open · Right or Back for channel groups</string>
+    <string name="live_tv_category_controls">Left for Silora · OK to choose a group · Right or Back to return to the guide</string>
     <string name="live_tv_guide_watch">Watch channel live</string>
     <string name="live_tv_guide_close">Back to guide</string>
     <string name="live_tv_guide_controls">OK to preview or expand · Hold OK for options · Left for groups · Hold Left for history · Hold Back for full screen</string>

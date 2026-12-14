@@ -211,6 +211,7 @@ fun TvSettingsScreen(
     onOpenDiagnosticsReport: (reportId: String) -> Unit = {},
     onInitialContentFocus: () -> Unit = {},
     initialManageServersFocus: Boolean = false,
+    initialLiveTvFocus: Boolean = false,
     onManageServersReturnFocusConsumed: () -> Unit = {},
     viewModel: TvSettingsViewModel = koinViewModel(),
     diagnosticsViewModel: TvDiagnosticsViewModel = koinViewModel(),
@@ -233,7 +234,11 @@ fun TvSettingsScreen(
     // the category the viewer was reading, not to General.
     var selectedCategory by rememberSaveable {
         mutableStateOf(
-            if (initialManageServersFocus) TvSettingsCategory.Server else TvSettingsCategory.General,
+            when {
+                initialManageServersFocus -> TvSettingsCategory.Server
+                initialLiveTvFocus && liveTvEnabled -> TvSettingsCategory.LiveTv
+                else -> TvSettingsCategory.General
+            },
         )
     }
     val detailListState = rememberSaveable(selectedCategory, saver = LazyListState.Saver) { LazyListState() }

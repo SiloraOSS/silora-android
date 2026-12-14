@@ -29,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
+import org.siloserver.silo.tv.ui.shell.TvAccountState
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -59,8 +60,9 @@ class LiveTvCacheReturnTest {
             throw IOException("Test provider offline")
         }.build()
         val reopened = store()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
         ui.setContent {
-            TvLiveScreen(reopened) { XtreamProvider(it.address, it.username, it.password, http) }
+            TvLiveScreen(reopened, navigation) { XtreamProvider(it.address, it.username, it.password, http) }
         }
         try {
             awaitText("Sports")

@@ -103,8 +103,18 @@ Hiding clocks and arrows must leave replay eligibility intact. Check every
 combination of two-line names and scrolling. Keep the focus outline and
 program cells aligned at both row heights. Record a focused long name,
 then change rows and open the sidebar to verify scrolling stops.
-Use the normal signed TV build. Preserve the
-signed-in account/profile guard in `TvAppNavigation`. The `livetv` TV screen
+Use the normal signed TV build. Preserve the signed-in account and profile
+guard in `LiveTvRoute` inside `TvMainShell`. Keep the old outer route in
+`TvAppNavigation` for saved stacks. The shell must let the guide handle
+Up, Back and long presses. Check `LiveNavigationSidebar` with a second tap
+of Left from groups. Check the active profile's avatar and visible Movies
+and Series libraries. Right and Back should restore the highlighted group
+and then the original guide cell without retuning. Dismiss the profile
+menu back to its shortcut. Open Settings with Live TV selected and check
+`LiveGuideVisit` restores the group, channel and time with the new layout.
+Check preview off, disabling Live TV, and player release on tab changes.
+Run `LiveTvCacheReturnTest`, `TvMediaDestinationsTest` and `TvShellFocusStateTest`.
+The `livetv` TV screen
 owns the provider session. Xtream calls go directly to the provider, and
 Media3 receives a credential-free URI. Check `XtreamProviderTest` for request
 encoding and safe errors. On a one-connection subscription, switch repeatedly,

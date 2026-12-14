@@ -44,6 +44,8 @@ internal class LiveTvStore(
     private val cache = LiveTvLineupFiles(filesDir, serverId, accountId)
     private val loginKey = prefix + "login"
 
+    fun visitKey(login: ProviderLogin) = "${prefix}visit.${login.lineupKey()}.$profileId.$generation"
+
     suspend fun login(): ProviderLogin? = access {
         preferences.getString(loginKey, null)?.let {
             val fields = Json.decodeFromString<List<String>>(it)

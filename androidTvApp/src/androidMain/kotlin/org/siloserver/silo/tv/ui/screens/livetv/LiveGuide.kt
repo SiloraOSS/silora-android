@@ -127,12 +127,13 @@ internal fun LiveGuide(
     favorites: Map<Long, String>,
     schedules: GuideSchedules,
     cursor: MutableState<GuidePosition>,
-    categoriesOpen: Boolean,
+    panel: GuidePanel,
     openCategories: () -> Unit,
     tune: (index: Int, expand: Boolean, replay: GuideProgram?) -> Unit,
     toggle: (LiveChannel) -> Unit,
 ) {
     var position by cursor
+    val categoriesOpen = panel != GuidePanel.Grid
     val grid = remember { FocusRequester() }
     val nowButton = remember { FocusRequester() }
     var gridFocused by remember { mutableStateOf(false) }
@@ -357,7 +358,8 @@ internal fun LiveGuide(
             }
         }
         val hint = when {
-            categoriesOpen -> R.string.live_tv_category_controls
+            panel == GuidePanel.Navigation -> R.string.live_tv_navigation_controls
+            panel == GuidePanel.Categories -> R.string.live_tv_category_controls
             position.freeScroll && !options.showPreview -> R.string.live_tv_history_controls_no_preview
             position.freeScroll -> R.string.live_tv_history_controls
             !options.showPreview -> R.string.live_tv_guide_controls_no_preview

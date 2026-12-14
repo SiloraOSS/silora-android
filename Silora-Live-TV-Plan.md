@@ -56,6 +56,7 @@ The trial lineup advertised catch-up on 1,005 of 25,034 channels. Of these, 1,00
 | --- | --- |
 | Open the guide | Start pinned at the current program. Right browses upcoming programs. Left from future listings moves back toward Now. |
 | Tap Left at the current program while pinned | Open the category sidebar. Right or Back dismisses it and restores the previous guide position. OK selects the highlighted category. |
+| Tap Left again from a channel category | Open the Silora navigation sidebar (Milestone 7D). Right or Back returns to the highlighted category. |
 | Hold Left at the current program while pinned | Unpin once and scroll into earlier listings. Wait for the short or long press before opening the sidebar. |
 | Press Left or Right in free scroll | Move freely through past and future listings, even across Now. Stay unpinned until Back or full-screen playback. |
 | Press Up or Down in free scroll | Change channels while preserving the time being browsed, including gaps in listings. |
@@ -91,7 +92,7 @@ On a supported live broadcast, rewind opens the current program’s archive 15 s
 
 ### 7. Guide and player experience
 
-**December 13 roadmap.** The TV pilot includes 7A and 7B. Milestone 7C adds guide appearance settings.
+**December 13 roadmap.** The TV pilot includes 7A through 7D. Milestone 8 adds Live TV Search at the top of the navigation sidebar.
 
 #### 7A. Guide enhancements
 
@@ -161,7 +162,9 @@ After a release update and relaunch, the recent row showed NBC East, FOX East, C
 
 **December 13 catch-up focus check.** On the bedroom SHIELD, all four directions and OK reopened the controls on Pause during playback and on Play while paused. The paused replay stayed at 00:13 across all five checks. Hiding the controls with Live focused and reopening them restored Play. Returning from Recents restored the previous control. Selecting Live still returned to the broadcast.
 
-**Possible later additions.** Video track selection for streams with multiple options, a shortcut to Silora settings, Live TV search once Milestone 8 is available, and **Open in external player**. Before adding external playback, work out how to hand off the stream without exposing provider credentials or opening a second connection.
+**Planned follow-up.** Add a **Settings** gear beside CC and Audio in the bottom row of full-screen player tools. Reuse the Settings shortcut from 7D. Back should return to full-screen playback.
+
+**Possible later additions.** Video track selection for streams with multiple options, Live TV search once Milestone 8 is available, and **Open in external player**. Before adding external playback, work out how to hand off the stream without exposing provider credentials or opening a second connection.
 
 #### 7C. Guide appearance settings
 
@@ -181,9 +184,39 @@ The name settings work independently. With both on, the first line stays still a
 
 **December 13 SHIELD check.** The bedroom SHIELD kept the settings after a restart and a signed release update. With preview off, browsing opened no stream. ABC East played live and on catch-up with indicators hidden, and returning to the guide released playback each time. With preview on, ABC East kept playing across group changes. All five Anchorage stations showed their full names in two-line mode. Screen recordings confirmed that scrolling followed focus at both row heights.
 
+#### 7D. Live TV navigation sidebar
+
+Give viewers a way to open Settings or return to the rest of Silora from the guide. Keep the long-press OK menu focused on the highlighted channel and program.
+
+| Starting point | Remote action | Result |
+| --- | --- | --- |
+| Pinned guide at Now | Tap Left | Open channel categories. Show a narrow strip of icons along the left edge. |
+| Channel categories | Tap Left again | Move focus to the icon strip and expand it to show labels. Remember the highlighted category and scroll position. |
+| Silora navigation | Up or Down, then OK | Browse shortcuts and open the selected destination. |
+| Silora navigation | Right or Back | Collapse the labels and restore focus to the highlighted category without applying it. |
+| Channel categories | Right or Back | Close both sidebars and restore the same guide cell. |
+
+Slide the guide to the right as the sidebars open. Keep the preview fixed in its corner and the same live stream or replay playing. With preview off, browsing opens no stream. Holding Left at Now still enters free scroll. Require two separate taps to reach Silora navigation.
+
+Use Silora’s Material icons and the active profile’s theme.
+
+| Shortcut (top to bottom) | Action |
+| --- | --- |
+| Live TV Search (Milestone 8) | Add this first entry when search is ready. Search the IPTV lineup and guide. |
+| Live TV | Close both sidebars and return to the highlighted guide cell. |
+| Home, Movies, Series, For You, Calendar | Open the corresponding Silora destination and release the IPTV stream. Show Movies and Series only when the active profile has matching libraries. |
+| Settings | Open Silora Settings with **Live TV** preselected. On return, apply any changes and restore the guide group, channel and time. |
+| Profile | Show the active profile’s avatar and open the existing profile menu. |
+
+Anchor Settings and Profile near the bottom. If the viewer disables Live TV in Settings or switches profiles, respect the new access and profile state before restoring the guide.
+
+**December 13 bedroom SHIELD check.** With ABC East playing and ABC West highlighted, both Right and Back returned to US Locals in the category list, then to the same ABC West listing in US Entertainment. Opening and dismissing the profile menu restored focus to the avatar. The live preview kept its player and video surface. An ABC West replay also kept its player and surface through both sidebars.
+
+Settings opened on Live TV. Switching to two-line names and returning restored the ABC West listing and resumed ABC East in the corner. With preview off, the sidebar restored UK Entertainment ten groups down without starting playback. Home released the stream. Movies, Series, For You and Calendar opened from an empty Favorites guide. Disabling Live TV in Settings returned the viewer to Calendar, where that visit began.
+
 ### 8. Live TV search
 
-Search the provider lineup by channel name and program title from a dedicated Live TV search screen. A single query should find both. Group matches into **Channels**, **On now**, **Upcoming programs** and **Available on catch-up**. Show the channel and airtime for program matches. Use the same replay eligibility rules as the guide.
+Open **Live TV Search** from the top of the 7D sidebar. Search the IPTV provider’s lineup by channel name and program title from a dedicated screen. A single query should find both. Group matches into **Channels**, **On now**, **Upcoming programs** and **Available on catch-up**. Show the channel and airtime for program matches. Use the same replay eligibility rules as the guide.
 
 A search for “NBA” could find NBA TV, a game in progress, upcoming games and recent games still available for replay.
 

@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -54,6 +55,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
@@ -68,7 +71,9 @@ import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 
 private val GuidePreviewWidth = 176.dp
-private val CategorySidebarWidth = 286.dp
+private val CategorySidebarWidth = 262.dp
+
+internal enum class GuidePanel { Grid, Categories, Navigation }
 
 private sealed interface Category {
     data object Favorites : Category
@@ -92,6 +97,7 @@ private class ConnectedProvider(
 @Composable
 internal fun TvLiveScreen(
     store: LiveTvStore,
+    navigation: LiveNavigation,
     guide: LiveGuideOptions = LiveGuideOptions(),
     openProvider: (ProviderLogin) -> XtreamProvider = ProviderLogin::provider,
 ) {
@@ -122,7 +128,7 @@ internal fun TvLiveScreen(
     BackHandler(enabled = editing && saved != null) { editing = false }
     val current = connected
     if (!editing && current != null) {
-        LiveBrowser(store, current, guide, onEdit = { editing = true })
+        LiveBrowser(store, current, guide, navigation, onEdit = { editing = true })
         return
     }
     LiveColumn(stringResource(R.string.live_tv)) {
@@ -152,22 +158,38 @@ private data class LiveTune(val lineup: List<LiveChannel>, val index: Int) {
     fun step(direction: Int) = copy(index = Math.floorMod(index + direction, lineup.size))
 }
 
+// Owned by the Live TV navigation entry. A trip to Settings can dispose the
+// player and guide UI without losing the selected row or the separate preview.
+private class LiveGuideVisit : ViewModel() {
+    val category = mutableStateOf<Category?>(null)
+    val lastCategory = mutableStateOf<Category>(Category.Favorites)
+    val cursor = mutableStateOf(GuidePosition(clockSeconds()))
+    val tuned = mutableStateOf<LiveTune?>(null)
+    val replay = mutableStateOf<ReplayRequest?>(null)
+}
+
 @Composable
 private fun LiveBrowser(
     store: LiveTvStore,
     connection: ConnectedProvider,
     guide: LiveGuideOptions,
+    navigation: LiveNavigation,
     onEdit: () -> Unit,
 ) {
-    var category by remember { mutableStateOf<Category?>(null) }
-    var lastCategory by remember { mutableStateOf<Category>(Category.Favorites) }
-    var categoriesOpen by remember { mutableStateOf(false) }
+    val visitKey = remember(connection) { store.visitKey(connection.login) }
+    val visit = viewModel(key = visitKey) { LiveGuideVisit() }
+    var category by visit.category
+    var lastCategory by visit.lastCategory
+    val cursor = visit.cursor
+    var panel by remember { mutableStateOf(GuidePanel.Grid) }
+    val categoriesOpen = panel != GuidePanel.Grid
     val selected = category
     val selectedGroup = (selected as? Category.Group)?.group
     fun select(item: Category) {
+        if (item != category) cursor.value = GuidePosition(clockSeconds())
         category = item
         lastCategory = item
-        categoriesOpen = false
+        panel = GuidePanel.Grid
     }
     var groups by remember { mutableStateOf(connection.initialGroups) }
     var groupsProblem by remember { mutableStateOf<ProviderProblem?>(null) }
@@ -189,10 +211,16 @@ private fun LiveBrowser(
     var allAttempt by remember { mutableIntStateOf(0) }
     var channels by remember(selected) { mutableStateOf<List<LiveChannel>?>(null) }
     var favorites by remember { mutableStateOf<Map<Long, String>?>(null) }
-    var tuned by remember(connection) { mutableStateOf<LiveTune?>(null) }
-    val tunedChannel = tuned?.channel
+    var tuned by visit.tuned
+    var replay by visit.replay
     var fullscreen by remember(connection) { mutableStateOf(false) }
-    var replay by remember(connection) { mutableStateOf<ReplayRequest?>(null) }
+    val tunedChannel = tuned?.channel?.takeIf { fullscreen || guide.showPreview }
+    LaunchedEffect(guide.showPreview) {
+        if (!guide.showPreview && !fullscreen) {
+            tuned = null
+            replay = null
+        }
+    }
     val banner = remember(fullscreen, tunedChannel?.id, replay) { LiveBannerState() }
     var history by remember(connection) { mutableStateOf(emptyList<LiveChannel>()) }
     val watched = remember(connection) { Channel<LiveChannel>(Channel.UNLIMITED) }
@@ -214,7 +242,6 @@ private fun LiveBrowser(
     }
     var archiveDays by remember(connection) { mutableStateOf(emptyMap<Long, Int>()) }
     var logos by remember(connection) { mutableStateOf(emptyMap<Long, ChannelLogo>()) }
-    val cursor = remember(selected) { mutableStateOf(GuidePosition(System.currentTimeMillis() / 1000)) }
     val schedules = remember(connection) { GuideSchedules(connection.provider) }
     val directory = LocalContext.current.cacheDir
     LaunchedEffect(schedules) {
@@ -288,7 +315,8 @@ private fun LiveBrowser(
                     replay = null
                 }
             }
-            categoriesOpen -> categoriesOpen = false
+            panel == GuidePanel.Navigation -> panel = GuidePanel.Categories
+            categoriesOpen -> panel = GuidePanel.Grid
             cursor.value.freeScroll -> cursor.value = cursor.value.pinned(clockSeconds())
             else -> category = null
         }
@@ -322,7 +350,12 @@ private fun LiveBrowser(
     val backPress = remember(selected) { GuidePress() }
     // The sidebar and grid share one displacement, including when a slide reverses.
     // Only the header narrows to leave the preview fixed in the top right.
-    val slide = animateDpAsState(if (categoriesOpen) CategorySidebarWidth else 0.dp, tween(200), label = "guide sidebar")
+    val sidebarWidth = when (panel) {
+        GuidePanel.Grid -> 0.dp
+        GuidePanel.Categories -> CategorySidebarWidth + LiveIconWidth
+        GuidePanel.Navigation -> CategorySidebarWidth + LiveNavigationWidth
+    }
+    val slide = animateDpAsState(sidebarWidth, tween(200), label = "guide sidebar")
     val header = Modifier.layout { measurable, constraints ->
         val child = measurable.measure(constraints.offset(horizontal = -slide.value.roundToPx()))
         layout(child.width, child.height) { child.placeRelative(0, 0) }
@@ -332,7 +365,7 @@ private fun LiveBrowser(
         if (selected == null || key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
         backPress.handle(key, ::back) {
             if (!fullscreen && tuned != null) {
-                categoriesOpen = false
+                panel = GuidePanel.Grid
                 fullscreen = true
             } else {
                 back()
@@ -368,11 +401,11 @@ private fun LiveBrowser(
                     Text(stringResource(message))
                     val focus = remember { FocusRequester() }
                     Button(
-                        onClick = { if (blockingProblem != null) retry() else categoriesOpen = true },
+                        onClick = { if (blockingProblem != null) retry() else panel = GuidePanel.Categories },
                         modifier = Modifier.focusRequester(focus).onPreviewKeyEvent {
                             val event = it.nativeKeyEvent
                             if (event.keyCode != KeyEvent.KEYCODE_DPAD_LEFT) return@onPreviewKeyEvent false
-                            if (event.action == KeyEvent.ACTION_DOWN) categoriesOpen = true
+                            if (event.action == KeyEvent.ACTION_DOWN) panel = GuidePanel.Categories
                             true
                         },
                     ) {
@@ -384,8 +417,8 @@ private fun LiveBrowser(
                     LiveGuide(
                         header = header,
                         options = guide,
-                        categoriesOpen = categoriesOpen,
-                        openCategories = { categoriesOpen = true },
+                        panel = panel,
+                        openCategories = { panel = GuidePanel.Categories },
                         channels = lineup,
                         logos = logos,
                         archiveDays = archiveDays,
@@ -459,10 +492,11 @@ private fun LiveBrowser(
         if (selected != null && !fullscreen) {
             CategorySidebar(
                 slide = slide,
-                open = categoriesOpen,
+                panel = panel,
+                navigation = navigation,
                 categories = categories,
                 active = selected,
-                onDismiss = { categoriesOpen = false },
+                onPanel = { panel = it },
                 onSelect = ::select,
             )
         }
@@ -562,13 +596,21 @@ private fun Category.key() = when (this) {
 @Composable
 private fun CategorySidebar(
     slide: State<Dp>,
-    open: Boolean,
+    panel: GuidePanel,
+    navigation: LiveNavigation,
     categories: List<Category>,
     active: Category,
-    onDismiss: () -> Unit,
+    onPanel: (GuidePanel) -> Unit,
     onSelect: (Category) -> Unit,
 ) {
-    if (!open && slide.value == 0.dp) return
+    if (panel == GuidePanel.Grid && slide.value == 0.dp) return
+    LiveNavigationSidebar(
+        navigation = navigation,
+        width = slide.value - CategorySidebarWidth,
+        expanded = panel == GuidePanel.Navigation,
+        onCategories = { onPanel(GuidePanel.Categories) },
+        onGuide = { onPanel(GuidePanel.Grid) },
+    )
     Column(
         Modifier.fillMaxHeight().width(CategorySidebarWidth)
             .offset { IntOffset(slide.value.roundToPx() - CategorySidebarWidth.roundToPx(), 0) }
@@ -577,9 +619,14 @@ private fun CategorySidebar(
             .onPreviewKeyEvent {
                 val event = it.nativeKeyEvent
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> true
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            onPanel(GuidePanel.Navigation)
+                        }
+                        true
+                    }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (event.action == KeyEvent.ACTION_UP) onDismiss()
+                        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onPanel(GuidePanel.Grid)
                         true
                     }
                     else -> false
@@ -588,7 +635,11 @@ private fun CategorySidebar(
     ) {
         Text(stringResource(R.string.live_tv_groups), style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
-        CategoryList(categories, active, onSelect, open = open)
+        CategoryList(
+            categories, active, onSelect,
+            open = panel != GuidePanel.Grid,
+            navigationOpen = panel == GuidePanel.Navigation,
+        )
     }
 }
 
@@ -599,15 +650,18 @@ private fun CategoryList(
     onSelect: (Category) -> Unit,
     onEdit: (() -> Unit)? = null,
     open: Boolean = true,
+    navigationOpen: Boolean = false,
 ) {
     val sidebar = onEdit == null
     val activeKey = active.key()
-    val initial = categories.indexOfFirst { it.key() == activeKey }.coerceAtLeast(0)
+    // Browsing groups should not change which one the guide displays.
+    var highlighted by remember(open, activeKey) { mutableStateOf(activeKey) }
+    val initial = categories.indexOfFirst { it.key() == highlighted }.coerceAtLeast(0)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (initial - 2).coerceAtLeast(0))
     val focus = remember { FocusRequester() }
-    var needsFocus by remember(open) { mutableStateOf(open) }
+    var needsFocus by remember(open, navigationOpen) { mutableStateOf(open && !navigationOpen) }
     // The exit animation may still own a scrolled list when the user immediately reopens it.
-    LaunchedEffect(open, initial) {
+    LaunchedEffect(open, navigationOpen, initial) {
         if (needsFocus && state.layoutInfo.visibleItemsInfo.none { it.index == initial }) {
             state.scrollToItem((initial - 2).coerceAtLeast(0))
         }
@@ -626,7 +680,8 @@ private fun CategoryList(
             Button(
                 onClick = { onSelect(item) },
                 modifier = Modifier.fillMaxWidth().then(boundary)
-                    .then(if (initial == i) Modifier.focusRequester(focus) else Modifier),
+                    .then(if (initial == i) Modifier.focusRequester(focus) else Modifier)
+                    .onFocusChanged { if (it.isFocused && sidebar) highlighted = item.key() },
             ) {
                 if (item == Category.Favorites || item == Category.All) {
                     Icon(
@@ -640,7 +695,7 @@ private fun CategoryList(
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.width(18.dp))
                 }
             }
-            if (i == initial && needsFocus) LaunchedEffect(Unit) {
+            if (i == initial && needsFocus) LaunchedEffect(open, navigationOpen) {
                 focus.requestFocus()
                 needsFocus = false
             }

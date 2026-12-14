@@ -68,9 +68,10 @@ sealed class TvRoute(val route: String) {
     // --- Profile selection (no drawer) ---
     data object ProfileSelection : TvRoute("profiles")
 
-    /** Fork: the admin console, for administrator accounts. */
+    /** Restore older saved stacks after Live TV moved into the main shell. */
     data object LiveTv : TvRoute("live-tv")
 
+    /** Fork: the admin console, for administrator accounts. */
     data object AdminConsole : TvRoute("admin")
 
     // --- Profile management (no drawer) ---
@@ -416,6 +417,7 @@ sealed class TvMainRoute(val route: String) {
     data object Audiobooks : TvMainRoute("main/audiobooks")
     data object Requests : TvMainRoute("main/requests")
     data object Settings : TvMainRoute("main/settings")
+    data object LiveTv : TvMainRoute("main/live-tv")
 
     data object Collections : TvMainRoute("main/collections")
     data object Favorites : TvMainRoute("main/favorites")
