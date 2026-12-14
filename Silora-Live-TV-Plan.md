@@ -231,3 +231,7 @@ Include the remaining Milestone 5 checks for program alignment, the transition a
 ## First-release review
 
 Matt and Kyle still need to review the proposed first-release scope. The tuning and shared-TV results can inform the estimate for the remaining work.
+
+## Polish & Follow-ups
+
+- [ ] **Guide preview size** — Check from the couch whether the upper-right video preview is large enough to follow the action. If it feels too small, try a larger preview while keeping program details readable and the guide grid easy to browse.
