@@ -73,6 +73,11 @@ class LiveTvStoreTest {
         val b = LivePlaylist(login.copy(username = "other"), "Backup")
         val both = listOf(a, b)
         first.savePlaylists(emptyList(), both)
+        first.saveGuideCategory("global:all")
+        second.saveGuideCategory("${a.key}:group-11")
+        assertEquals("global:all", store("a", "1", "first").guideCategory())
+        assertEquals("${a.key}:group-11", store("a", "1", "second").guideCategory())
+        assertNull(store("a", "2", "first").guideCategory())
         for (playlist in both) {
             first.toggle(channel.copy(playlist = playlist.key))
             second.toggle(channel.copy(playlist = playlist.key))
@@ -89,6 +94,8 @@ class LiveTvStoreTest {
             first.savePlaylists(reordered, reordered + a.copy(login = login.copy(password = "new")))
         }
         first.removePlaylist(reordered, a)
+        assertNull(second.guideCategory())
+        assertEquals("global:all", first.guideCategory())
         assertEquals(listOf(b.copy(enabled = false)), second.playlists())
         assertEquals(emptyMap(), first.favorites(sources))
         assertEquals(emptyMap(), second.favorites(sources))

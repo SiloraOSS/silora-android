@@ -82,7 +82,7 @@ free scrolling in `GuidePosition`. In `LiveGuide`, tap Left at Now for groups
 or hold it once to enter history. Cross Now in both directions, change rows
 and verify Back repins. In `TvLiveScreen`, tap Back after browsing several
 hours ahead with Right alone. Verify the grid returns to Now on the same row
-without retuning, then Back returns to Channel groups. For catch-up entered
+without retuning, then Back exits Live TV and releases the player. For catch-up entered
 from history, keep the original time and viewport in `replayReturn` across
 seeks and changing programs. Back restores free scroll on the tuned channel.
 Another tap repins at Now. Choosing Live or changing channels clears the saved
@@ -183,12 +183,12 @@ namespace. Explicit sign-out and server removal sweep those slots. Migrate the
 old login into the ordered encrypted playlist list in one edit. Share playlist
 order, names and enablement by Silo account on this TV. Preserve favorites,
 history and channel order per profile and provider lineup on password rotation.
-Exercise `PlaylistManager` from Settings and Channel groups. Check enabled
+Exercise `PlaylistManager` from Settings and the guide’s category sidebar. Check enabled
 playlists in saved order, all disabled, duplicate logins, removal across profiles and
 sign-out in `LiveTvStoreTest` and `LiveTvCacheReturnTest`. A manual refresh
 in `PlaylistRefreshes` hands the XMLTV index to the matching guide visit.
-Check the global and per-playlist Favorites and All Channels in both category
-lists. With favorites in only one playlist, verify the other playlist’s empty
+Check global and per-playlist Favorites and All Channels in the sidebar.
+With favorites in only one playlist, verify the other playlist’s empty
 message refers only to that playlist. Global Favorites should still show the
 saved channels. Each All Channels view has a 10,000-channel cap. Keep the full catalog
 for groups, logos and search. In `TvLiveScreen`, use `PlaylistGuide` per
@@ -204,7 +204,7 @@ Keep group and visited-channel snapshots in `tv_live_lineups` under the local
 server/account and provider lineup. Include that root in
 `ServerScopedJsonStatePurger`. Verify that `LiveTvCacheReturnTest` can open
 groups and favorites during a stalled refresh and browse after a network failure.
-Check the Channel groups heading and status text against the active TV style’s
+Check the sidebar heading and guide status text against the active TV style’s
 background. `LiveColumn` supplies its matching content color.
 Preserve the group and Favorites entry points to `LiveGuide`. Load visible
 rows first, then prefetch one screen in each direction with two background
@@ -231,8 +231,15 @@ and Back restore the same cell and OK selects Favorites, All Channels,
 or a single group. Default All Channels to provider
 order, including channels without EPG IDs. Reuse the streamed guide lineup
 and its account-scoped cache. Check `LiveTvCacheReturnTest`, `GuidePositionTest`
-and `LiveTvStoreTest`. With preview on, auto-tune the first guide row once
-per Live TV visit. `LiveChannelPlayer` keeps one player and video surface while the guide
+and `LiveTvStoreTest`. On a fresh `LiveGuideVisit`, enter the EPG directly
+at Now. Restore the profile’s selected category key from `LiveTvStore`,
+including the playlist and provider group ID. Test global and playlist
+Favorites and All Channels, a cached group, disabled or removed playlists
+and first use with no history. Sidebar focus alone must leave the selection
+intact. Check a single live tune on the last full-screen channel, even if
+the saved group excludes it. Preview off restores focus only. Verify Back
+at Now calls the route’s exit handler directly and Left opens the sidebar.
+`LiveChannelPlayer` keeps one player and video surface while the guide
 switches between preview and full screen. For Milestone 4, verify a fresh
 OK tap tunes another channel in the preview and a second tap expands it.
 A release from the category sidebar must never tune the new first row.

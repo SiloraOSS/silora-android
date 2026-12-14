@@ -56,6 +56,7 @@ internal class LiveTvStore(
     private val loginKey = prefix + "login"
     private val playlistsKey = prefix + "playlists"
     private val historyKey = prefix + "recents." + profileId
+    private val categoryPrefix = prefix + "guide_category."
 
     // Guide controls are shared across subscriptions for this profile on this TV.
     private val helpKey = prefix + "guide_help." + profileId
@@ -64,6 +65,12 @@ internal class LiveTvStore(
 
     suspend fun dismissGuideHelp() = access {
         if (!preferences.edit().putBoolean(helpKey, true).commit()) throw LiveTvStorageFailure()
+    }
+
+    suspend fun guideCategory() = access { preferences.getString(categoryPrefix + profileId, null) }
+
+    suspend fun saveGuideCategory(key: String) = access {
+        if (!preferences.edit().putString(categoryPrefix + profileId, key).commit()) throw LiveTvStorageFailure()
     }
 
     fun visitKey(login: ProviderLogin) = "${prefix}visit.${login.lineupKey()}.$profileId.$generation"
@@ -137,6 +144,9 @@ internal class LiveTvStore(
             val scopes = listOf("favorites", "history", "order").map { "$prefix$it.$removed." }
             for (key in preferences.all.keys) {
                 if (scopes.any { key.startsWith(it) }) edit.remove(key)
+                if (key.startsWith(categoryPrefix) && preferences.getString(key, null)?.startsWith("$removed:") == true) {
+                    edit.remove(key)
+                }
                 if (key.startsWith(prefix + "recents.")) {
                     val history = readHistory(key)
                     val retained = history.filterNot { it.playlist == removed }

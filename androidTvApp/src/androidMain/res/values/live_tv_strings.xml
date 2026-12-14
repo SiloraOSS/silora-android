@@ -105,7 +105,7 @@
     <string name="live_tv_help_hold_left">Hold Left at Now</string>
     <string name="live_tv_help_history">Browse earlier programs</string>
     <string name="live_tv_help_back">Tap Back</string>
-    <string name="live_tv_help_now">Return to Now from past or future listings</string>
+    <string name="live_tv_help_now">Return to Now, or exit Live TV if already there</string>
     <string name="live_tv_help_hold_back">Hold Back</string>
     <string name="live_tv_help_expand">Watch the preview full screen</string>
     <string name="live_tv_guide_watch">Watch channel live</string>

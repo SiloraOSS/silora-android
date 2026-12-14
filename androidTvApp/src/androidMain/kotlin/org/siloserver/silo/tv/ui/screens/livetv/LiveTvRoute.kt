@@ -37,7 +37,7 @@ internal fun LiveTvRoute(navigation: LiveNavigation, onExit: () -> Unit) {
     }
     LiveTvAccount(onExit) { store ->
         val guide by liveTv.guide.collectAsState()
-        TvLiveScreen(store, navigation, guide)
+        TvLiveScreen(store, navigation, guide, onExit)
     }
 }
 

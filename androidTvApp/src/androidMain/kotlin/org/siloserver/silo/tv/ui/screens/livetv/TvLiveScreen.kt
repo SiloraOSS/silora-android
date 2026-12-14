@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -66,6 +68,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.launch
 import org.siloserver.silo.tv.R
@@ -90,6 +93,22 @@ private sealed interface Category {
     data class Group(override val playlist: String, val group: LiveGroup) : Category
     data class Header(override val playlist: String, val name: String, val expanded: Boolean, val failed: Boolean) : Category
     data class Retry(override val playlist: String) : Category
+    data object Playlists : Category { override val playlist: String? = null }
+}
+
+private suspend fun restoreCategory(key: String, sources: Map<String, PlaylistGuide>): Category? {
+    val playlist = key.substringBefore(':').takeUnless { it == "global" }
+    if (playlist != null && playlist !in sources) return null
+    return when (val category = key.substringAfter(':')) {
+        "favorites" -> Category.Favorites(playlist)
+        "all" -> Category.All(playlist)
+        else -> {
+            val source = sources[playlist] ?: return null
+            // LoadGuide publishes the disk cache before the provider response.
+            snapshotFlow { source.groups != null || source.groupsProblem != null }.first { it }
+            source.groups?.firstOrNull { "group-${it.id}" == category }?.let { Category.Group(source.key, it) }
+        }
+    }
 }
 
 @Composable
@@ -99,6 +118,7 @@ private fun Category.title() = when (this) {
     is Category.Group -> group.name
     is Category.Header -> name
     is Category.Retry -> stringResource(R.string.live_tv_retry)
+    Category.Playlists -> stringResource(R.string.live_tv_playlists)
 }
 
 @Composable
@@ -106,6 +126,7 @@ internal fun TvLiveScreen(
     store: LiveTvStore,
     navigation: LiveNavigation,
     guide: LiveGuideOptions = LiveGuideOptions(),
+    onExit: () -> Unit,
     openProvider: (ProviderLogin) -> XtreamProvider = ProviderLogin::provider,
 ) {
     var playlists by remember { mutableStateOf<List<LivePlaylist>?>(null) }
@@ -142,7 +163,7 @@ internal fun TvLiveScreen(
     }
     val saved = playlists
     if (sources.isNotEmpty()) {
-        LiveBrowser(store, sources, guide, navigation, onEdit = { managing = true })
+        LiveBrowser(store, sources, guide, navigation, onExit, onEdit = { managing = true })
         return
     }
     LiveColumn(stringResource(R.string.live_tv)) {
@@ -180,9 +201,9 @@ private data class LiveTune(val lineup: List<LiveChannel>, val index: Int, val c
 
 // A trip to Settings can dispose the guide UI without losing the current tune.
 private class LiveGuideVisit(first: String) : ViewModel() {
+    val recalledChannel = mutableStateOf<LiveChannel?>(null)
     val expanded = mutableStateOf(setOf(first))
     val category = mutableStateOf<Category?>(null)
-    val lastCategory = mutableStateOf<Category>(Category.Favorites())
     val cursor = mutableStateOf(GuidePosition(clockSeconds()))
     val tuned = mutableStateOf<LiveTune?>(null)
     val replay = mutableStateOf<ReplayRequest?>(null)
@@ -194,6 +215,7 @@ private fun LiveBrowser(
     sources: Map<String, PlaylistGuide>,
     guide: LiveGuideOptions,
     navigation: LiveNavigation,
+    onExit: () -> Unit,
     onEdit: () -> Unit,
 ) {
     val visitKey = remember(sources) {
@@ -201,18 +223,17 @@ private fun LiveBrowser(
     }
     val visit = viewModel(key = visitKey) { LiveGuideVisit(sources.keys.first()) }
     var category by visit.category
-    var lastCategory by visit.lastCategory
     val cursor = visit.cursor
     var tuned by visit.tuned
-    var recalledChannel by remember(visit) { mutableStateOf<LiveChannel?>(null) }
+    var recalledChannel by visit.recalledChannel
     var expanded by visit.expanded
     var panel by remember { mutableStateOf(GuidePanel.Grid) }
     val categoriesOpen = panel != GuidePanel.Grid
-    val selected = category
-    val owner = sources[selected?.playlist]
-    val selectedGroup = (selected as? Category.Group)?.group
+    val scope = rememberCoroutineScope()
+    var saveFailed by remember { mutableStateOf(false) }
     fun select(item: Category) {
         when (item) {
+            Category.Playlists -> onEdit()
             is Category.Header -> {
                 expanded = if (item.expanded) expanded - item.playlist else expanded + item.playlist
             }
@@ -220,26 +241,21 @@ private fun LiveBrowser(
             else -> {
                 if (item != category) {
                     recalledChannel = null
-                    // Respect an explicit group choice, even if the preview is elsewhere.
-                    val playing = if (category == null) tuned?.channel else null
-                    cursor.value = GuidePosition(clockSeconds(), channelKey = playing?.key)
-                    if (item is Category.All && (item.playlist == null || item.playlist == playing?.playlist)) {
-                        recalledChannel = playing
+                    cursor.value = GuidePosition(clockSeconds())
+                }
+                scope.launch {
+                    try {
+                        store.saveGuideCategory(item.key())
+                    } catch (_: LiveTvStorageFailure) {
+                        saveFailed = true
                     }
                 }
                 category = item
-                lastCategory = item
                 panel = GuidePanel.Grid
             }
         }
     }
-    var channels by remember(selected) { mutableStateOf<List<LiveChannel>?>(null) }
     var favorites by remember { mutableStateOf<Map<ChannelKey, String>?>(null) }
-    var order by remember(selected) { mutableStateOf<List<ChannelKey>?>(null) }
-    var editor by remember(selected) { mutableStateOf<GuideEditor?>(null) }
-    var helpDismissed by remember(store) { mutableStateOf<Boolean?>(null) }
-    var helpRequested by remember(selected) { mutableStateOf(false) }
-    var confirmFavorites by remember(selected) { mutableStateOf(false) }
     var replay by visit.replay
     var fullscreen by remember(sources) { mutableStateOf(false) }
     var replayReturn by remember(visit) { mutableStateOf<GuidePosition?>(null) }
@@ -257,23 +273,6 @@ private fun LiveBrowser(
     val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
     var history by remember(sources) { mutableStateOf(emptyList<LiveChannel>()) }
     val watched = remember(sources) { Channel<LiveChannel>(Channel.UNLIMITED) }
-    // Serialize the initial read and successful tunes, including rapid changes
-    // while an encrypted preference write is still in flight.
-    LaunchedEffect(sources) {
-        try {
-            history = store.recentChannels(sources.keys)
-        } catch (_: LiveTvStorageFailure) {
-            // Playback remains usable if local history is unavailable.
-        }
-        for (channel in watched) {
-            history = (listOf(channel) + history).distinctBy { it.key }.take(LIVE_HISTORY_LIMIT)
-            try {
-                store.recordChannel(channel)
-            } catch (_: LiveTvStorageFailure) {
-                // Keep the session history available even if the TV cannot persist it.
-            }
-        }
-    }
     val refreshes = playlistRefreshes()
     val xmlSlots = remember { Semaphore(2) }
     for (source in sources.values) key(source.key) {
@@ -284,17 +283,73 @@ private fun LiveBrowser(
                 (current == Category.Favorites() && favorites?.keys?.any { it.playlist == source.key } == true)
         }
     }
+    val returning = remember(visit) { category != null }
+    // Serialize the initial read and successful tunes, including rapid changes
+    // while an encrypted preference write is still in flight.
+    LaunchedEffect(sources) {
+        try {
+            history = store.recentChannels(sources.keys)
+        } catch (_: LiveTvStorageFailure) {
+            // Playback remains usable if local history is unavailable.
+        }
+        if (category == null) {
+            val saved = try {
+                store.favorites(sources.keys).also { favorites = it }
+            } catch (_: LiveTvStorageFailure) {
+                emptyMap()
+            }
+            val last = history.firstOrNull()
+            val restored = try {
+                store.guideCategory()?.let { restoreCategory(it, sources) }
+            } catch (_: LiveTvStorageFailure) {
+                null
+            }
+            val destination = restored ?: when {
+                last == null && saved.isEmpty() -> Category.All()
+                last == null || last.key in saved -> Category.Favorites()
+                else -> Category.All(last.playlist)
+            }
+            category = destination
+            destination.playlist?.let { expanded = expanded + it }
+            if (last != null) {
+                cursor.value = GuidePosition(clockSeconds(), channelKey = last.key)
+                if (destination is Category.All && (destination.playlist == null || destination.playlist == last.playlist)) {
+                    recalledChannel = last
+                }
+                // The viewer may have browsed a different group without changing channels.
+                if (guide.showPreview) tuned = LiveTune(listOf(last), 0, null)
+            }
+        }
+        for (channel in watched) {
+            history = (listOf(channel) + history).distinctBy { it.key }.take(LIVE_HISTORY_LIMIT)
+            try {
+                store.recordChannel(channel)
+            } catch (_: LiveTvStorageFailure) {
+                // Keep the session history available even if the TV cannot persist it.
+            }
+        }
+    }
+    val selected = category
+    if (selected == null) {
+        LiveColumn(stringResource(R.string.live_tv)) { Text(stringResource(R.string.live_tv_loading)) }
+        return
+    }
+    val owner = sources[selected.playlist]
+    val selectedGroup = (selected as? Category.Group)?.group
+    var channels by remember(selected) { mutableStateOf<List<LiveChannel>?>(null) }
+    var order by remember(selected) { mutableStateOf<List<ChannelKey>?>(null) }
+    var editor by remember(selected) { mutableStateOf<GuideEditor?>(null) }
+    var helpDismissed by remember(store) { mutableStateOf<Boolean?>(null) }
+    var helpRequested by remember(selected) { mutableStateOf(false) }
+    var confirmFavorites by remember(selected) { mutableStateOf(false) }
     var error by remember(selected) { mutableStateOf<Int?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var updating by remember { mutableStateOf(false) }
-    var saveFailed by remember(selected) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(sources, selected, attempt) {
         error = null
         try {
-            if (selected == null) return@LaunchedEffect
             if (helpDismissed == null) helpDismissed = store.guideHelpDismissed()
-            favorites = store.favorites(sources.keys)
+            if (favorites == null) favorites = store.favorites(sources.keys)
             order = store.channelOrder(selected.playlist, selected.localKey())
             if (selectedGroup != null && owner != null) {
                 channels = store.cachedChannels(owner.login, selectedGroup)?.map { it.copy(playlist = owner.key) }
@@ -351,7 +406,7 @@ private fun LiveBrowser(
     // The navigation entry survives a trip to Settings. Re-anchor once on return,
     // never on a schedule refresh or while the viewer browses another row.
     LaunchedEffect(visit) {
-        if (selected != null) reopenGuide()
+        if (returning) reopenGuide()
     }
     LaunchedEffect(guide.showPreview) {
         if (!guide.showPreview && !fullscreen) {
@@ -394,7 +449,7 @@ private fun LiveBrowser(
                 draft.moving -> draft.select()
                 !draft.changed -> editor = null
                 else -> saveChanges {
-                    order = store.saveChannelOrder(requireNotNull(selected).playlist, selected.localKey(), draft.channels)
+                    order = store.saveChannelOrder(selected.playlist, selected.localKey(), draft.channels)
                     // Channel keys should follow this order if the preview came from this group.
                     val current = tuned
                     if (current != null && current.category == selected) {
@@ -407,7 +462,7 @@ private fun LiveBrowser(
     }
     val cached = problem == R.string.live_tv_provider_error && !lineup.isNullOrEmpty()
     val blockingProblem = problem?.takeUnless { cached }
-    val hasGrid = selected != null && blockingProblem == null && !lineup.isNullOrEmpty() && favorites != null
+    val hasGrid = blockingProblem == null && !lineup.isNullOrEmpty() && favorites != null
     val helpOpen = hasGrid && !fullscreen && !categoriesOpen && (helpRequested || helpDismissed == false)
     fun dismissHelp() {
         helpRequested = false
@@ -439,16 +494,29 @@ private fun LiveBrowser(
             panel == GuidePanel.Navigation -> panel = GuidePanel.Categories
             categoriesOpen -> panel = GuidePanel.Grid
             !cursor.value.followNow -> cursor.value = cursor.value.pinned(clockSeconds())
-            else -> category = null
+            else -> onExit()
         }
     }
-    BackHandler(enabled = selected != null, onBack = ::back)
-    if (guide.showPreview && tuned == null && !lineup.isNullOrEmpty()) {
-        LaunchedEffect(lineup.first().key) { tuned = LiveTune(lineup, 0, selected) }
+    BackHandler(onBack = ::back)
+    if (guide.showPreview && !lineup.isNullOrEmpty()) {
+        LaunchedEffect(selected, lineup) {
+            val current = tuned
+            if (current == null) {
+                val target = cursor.value.channelKey
+                val index = lineup.indexOfFirst { it.key == target }.coerceAtLeast(0)
+                tuned = LiveTune(lineup, index, selected)
+            } else if (current.lineup.size == 1 && (current.category == null || current.category == selected)) {
+                // The recalled channel can play while its full catalog is loading.
+                // Restore channel stepping without reopening the stream.
+                val index = lineup.indexOfFirst { it.key == current.channel.key }
+                if (index >= 0) tuned = LiveTune(lineup, index, selected)
+            }
+        }
     }
     val categories = buildList {
         add(Category.Favorites())
         add(Category.All())
+        add(Category.Playlists)
         for (source in sources.values) {
             val open = source.key in expanded
             add(Category.Header(source.key, source.playlist.name, open, source.groupsProblem != null))
@@ -478,7 +546,7 @@ private fun LiveBrowser(
     }.padding(end = previewSpace)
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
-        if (selected == null || key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
+        if (key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
         backPress.handle(key, ::back) {
             if (!helpOpen && !fullscreen && tuned != null && editor == null && !updating) {
                 panel = GuidePanel.Grid
@@ -490,7 +558,7 @@ private fun LiveBrowser(
         true
     }) {
         if (!fullscreen) LiveColumn(
-            title = if (hasGrid) null else selected?.title() ?: stringResource(R.string.live_tv_groups),
+            title = if (hasGrid) null else selected.title(),
             modifier = Modifier.offset { IntOffset(slide.value.roundToPx(), 0) }
                 .padding(end = if (hasGrid) 0.dp else previewSpace),
         ) {
@@ -500,9 +568,6 @@ private fun LiveBrowser(
                 Button(onClick = ::retry) { Text(stringResource(R.string.live_tv_retry)) }
             }
             when {
-                selected == null -> {
-                    CategoryList(categories, lastCategory, onSelect = ::select, onEdit = onEdit)
-                }
                 blockingProblem != null || lineup.isNullOrEmpty() || favorites == null -> {
                     val message = blockingProblem ?: when {
                         lineup == null || favorites == null -> R.string.live_tv_loading
@@ -650,7 +715,7 @@ private fun LiveBrowser(
         if (helpOpen) {
             GuideNavigationHelp(guide.showPreview, ::dismissHelp, Modifier.align(Alignment.BottomCenter))
         }
-        if (selected != null && !fullscreen) {
+        if (!fullscreen) {
             CategorySidebar(
                 slide = slide,
                 panel = panel,
@@ -769,6 +834,7 @@ private fun Category.key() = "${playlist ?: "global"}:${localKey()}"
 private fun Category.localKey() = when (this) {
     is Category.Header -> "header"
     is Category.Retry -> "retry"
+    Category.Playlists -> "playlists"
     is Category.Favorites -> "favorites"
     is Category.All -> "all"
     is Category.Group -> "group-${group.id}"
@@ -829,11 +895,9 @@ private fun CategoryList(
     categories: List<Category>,
     active: Category,
     onSelect: (Category) -> Unit,
-    onEdit: (() -> Unit)? = null,
-    open: Boolean = true,
-    navigationOpen: Boolean = false,
+    open: Boolean,
+    navigationOpen: Boolean,
 ) {
-    val sidebar = onEdit == null
     val activeKey = active.key()
     // Browsing groups should not change which one the guide displays.
     var highlighted by remember(open, activeKey) { mutableStateOf(activeKey) }
@@ -850,7 +914,7 @@ private fun CategoryList(
     }
     LazyColumn(
         state = state,
-        modifier = if (sidebar) Modifier.fillMaxWidth() else Modifier.fillMaxWidth(.8f),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         itemsIndexed(categories, key = { _, item -> item.key() }) { i, item ->
@@ -860,11 +924,11 @@ private fun CategoryList(
                 val scope = (parent as? Category.Header)?.name ?: stringResource(R.string.live_tv_all_playlists)
                 Modifier.semantics { contentDescription = "$label · $scope" }
             } else Modifier
-            val boundary = if (sidebar) Modifier.semantics { selected = item.key() == activeKey }.onPreviewKeyEvent {
+            val boundary = Modifier.semantics { selected = item.key() == activeKey }.onPreviewKeyEvent {
                 val code = it.nativeKeyEvent.keyCode
                 (i == 0 && code == KeyEvent.KEYCODE_DPAD_UP) ||
                     (i == categories.lastIndex && code == KeyEvent.KEYCODE_DPAD_DOWN)
-            } else Modifier
+            }
             Button(
                 onClick = { onSelect(item) },
                 modifier = Modifier.fillMaxWidth().padding(start = if (item.playlist != null && item !is Category.Header) 14.dp else 0.dp)
@@ -880,26 +944,25 @@ private fun CategoryList(
                     )
                     if (item.failed) Icon(Icons.Filled.Warning, null, Modifier.padding(end = 6.dp).width(16.dp))
                 }
-                if (item is Category.Favorites || item is Category.All) {
+                if (item is Category.Favorites || item is Category.All || item == Category.Playlists) {
                     Icon(
-                        if (item is Category.Favorites) Icons.Filled.Favorite else Icons.AutoMirrored.Filled.List,
+                        when (item) {
+                            is Category.Favorites -> Icons.Filled.Favorite
+                            Category.Playlists -> Icons.Filled.Settings
+                            else -> Icons.AutoMirrored.Filled.List
+                        },
                         contentDescription = null,
                         modifier = Modifier.padding(end = 8.dp).width(18.dp),
                     )
                 }
                 Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (sidebar && item.key() == activeKey) {
+                if (item.key() == activeKey) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.width(18.dp))
                 }
             }
             if (i == initial && needsFocus) LaunchedEffect(open, navigationOpen) {
                 focus.requestFocus()
                 needsFocus = false
-            }
-            if (item == Category.All() && onEdit != null) {
-                Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Text(stringResource(R.string.live_tv_playlists))
-                }
             }
         }
     }
