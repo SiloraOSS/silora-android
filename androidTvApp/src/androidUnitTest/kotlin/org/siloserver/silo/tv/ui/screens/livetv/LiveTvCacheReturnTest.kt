@@ -122,7 +122,12 @@ class LiveTvCacheReturnTest {
                 url.queryParameter("action") == "get_live_streams" ->
                     """[{"stream_id":7,"name":"News","tv_archive":1,"tv_archive_duration":${if (east) 3 else 0}}]"""
                 url.queryParameter("action") == "get_simple_data_table" ->
-                    """{"epg_listings":[{"start_timestamp":${now - 1800},"stop_timestamp":${now + 1800},"title":"$region news"}]}"""
+                    """{"epg_listings":[
+                        {"start_timestamp":${now - 5400},"stop_timestamp":${now - 1800},"title":"$region earlier",
+                         "start":"2026-12-12 08:30:00","has_archive":1},
+                        {"start_timestamp":${now - 1800},"stop_timestamp":${now + 1800},"title":"$region news"},
+                        {"start_timestamp":${now + 10800},"stop_timestamp":${now + 14400},"title":"$region later"}
+                    ]}"""
                 else -> """{"user_info":{"auth":1}}"""
             }
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
@@ -151,6 +156,31 @@ class LiveTvCacheReturnTest {
         awaitText("Favorites · All playlists")
         ui.onNode(hasContentDescription("News, Western news", substring = true)).assertIsFocused()
         ui.onNode(hasText("News · East", substring = true)).assertIsDisplayed()
+        // A tap stays on the browsed row. Expanding the preview and returning follows the tune.
+        press(Key.DirectionRight)
+        ui.onNode(hasContentDescription("News, Western later", substring = true)).assertIsFocused()
+        press(Key.Back)
+        ui.onNode(hasContentDescription("News, Western news", substring = true)).assertIsFocused()
+        press(Key.DirectionRight)
+        hold(Key.Back)
+        awaitText(context.getString(R.string.live_tv_unavailable))
+        press(Key.Back)
+        press(Key.Back)
+        awaitText("Eastern news")
+        ui.onNode(hasContentDescription("News, Eastern news", substring = true)).assertIsFocused()
+        // Reopening after a past selection restores that time until the next tap of Back.
+        hold(Key.DirectionLeft)
+        val earlier = ui.onNode(hasContentDescription("News, Eastern earlier", substring = true))
+        earlier.assertIsFocused()
+        press(Key.DirectionCenter)
+        awaitText(context.getString(R.string.live_tv_no_replay))
+        press(Key.Back)
+        press(Key.Back)
+        awaitText("Favorites · All playlists")
+        earlier.assertIsFocused()
+        press(Key.Back)
+        ui.onNode(hasContentDescription("News, Eastern news", substring = true)).assertIsFocused()
+        press(Key.DirectionDown)
         press(Key.DirectionCenter)
         awaitText("Favorites · All playlists")
         ui.onNode(hasText("News · East", substring = true)).assertDoesNotExist()
@@ -348,6 +378,11 @@ class LiveTvCacheReturnTest {
                 ui.onNodeWithText("Sports").assertDoesNotExist()
             }
             press(Key.Back)
+            awaitText("Favorites")
+            ui.onNode(hasContentDescription("Favorite channel,", substring = true)).assertIsFocused()
+            // Explicitly return to Sports for the channel-menu checks.
+            press(Key.DirectionLeft)
+            ui.onNodeWithText("Sports").performSemanticsAction(SemanticsActions.OnClick)
             awaitText("Sports")
             ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
             preview.assertIsDisplayed()

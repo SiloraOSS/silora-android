@@ -34,9 +34,9 @@ A signed-in member can connect a provider, browse the guide with a remote, save 
 - Hold OK on a guide row to open its channel menu. Offer **Add to Favorites** or **Remove from Favorites** for the active Silo profile and **Jump to Now**. Remove the favorite button from the guide header. Dismissing the menu restores guide focus.
 - Use dedicated remote controls throughout Live TV. Silora’s custom playback shortcuts apply outside IPTV.
 
-**SHIELD checks.** With ABC East playing, switch from Favorites to US Entertainment, All Channels, and back. Verify that frames keep arriving on the same video surface and the player stays open. Repeat with ABC West playing while the newly selected group highlights ABC East. On a future listing, choose **Watch channel live**, use a channel key in full screen, dismiss the banner and press Back. The original listing should regain focus while the newly tuned channel plays in the corner. Hold OK on both current and future listings to check channel actions without tuning.
+**SHIELD checks.** With ABC East playing, switch from Favorites to US Entertainment, All Channels, and back. Verify that frames keep arriving on the same video surface and the player stays open. Repeat with ABC West playing while the newly selected group highlights ABC East. On a future listing, choose **Watch channel live**, use a channel key in full screen, dismiss the banner and press Back. Focus should land on Now for the newly tuned channel while it plays in the corner. Hold OK on both current and future listings to check channel actions without tuning.
 
-**December 12 result.** Passed these checks on the bedroom SHIELD with the dedicated test profile and an optimized, locally signed test release. ABC East kept playing through all three category changes. The longest gap across 1,789 measured frames was about 17 ms. Expanding ABC West and returning to the guide reused its player. Adding and removing CBS East left the original favorites intact. One Back press dismissed either dialog and restored the highlighted listing. Leaving Live TV released the player.
+**December 12 result.** The original checks passed on the bedroom SHIELD with the dedicated test profile and an optimized, locally signed test release. The guide return behavior has since changed. ABC East kept playing through all three category changes. The longest gap across 1,789 measured frames was about 17 ms. Expanding ABC West and returning to the guide reused its player. Adding and removing CBS East left the original favorites intact. One Back press dismissed either dialog and restored the highlighted listing. Leaving Live TV released the player.
 
 ### 5. Catch-up, timeshift, and guide history
 
@@ -62,15 +62,22 @@ The trial lineup advertised catch-up on 1,005 of 25,034 channels. Of these, 1,00
 | Tap Left at the current program while pinned | Open the category sidebar. Right or Back dismisses it and restores the previous guide position. OK selects the highlighted category. |
 | Tap Left again from a channel category | Open the Silora navigation sidebar (Milestone 7D). Right or Back returns to the highlighted category. |
 | Hold Left at the current program while pinned | Unpin once and scroll into earlier listings. Wait for the short or long press before opening the sidebar. |
-| Press Left or Right in free scroll | Move freely through past and future listings, even across Now. Stay unpinned until Back or full-screen playback. |
+| Press Left or Right in free scroll | Move freely through past and future listings, even across Now. A tap of Back repins the grid. |
 | Press Up or Down in free scroll | Change channels while preserving the time being browsed, including gaps in listings. |
 | Hold Back with a preview playing | Expand the live stream or replay in the corner without retuning. Keep its original channel list for full-screen channel changes, even when browsing another group. |
-| Tap Back in the free-scrolling grid | Jump to the current program on the highlighted channel and repin in one press. |
-| Enter full screen from free scroll | End free scroll. Returning to the guide opens it pinned at the current program. Ordinary pinned browsing keeps the existing return-to-cell behavior. |
+| Tap Back while browsing future listings or in free scroll | Jump to Now on the highlighted channel and follow the clock again. Keep the preview playing. |
+| Tap Back in the grid while following Now | Return to Channel groups. |
+| Return from full-screen live playback | Focus Now on the tuned channel, even after browsing ahead or changing channels. |
+| Return from catch-up opened in guide history | Restore the guide time and window from entry on the tuned channel. Keep free scroll active. Tap Back again to jump to Now without interrupting the replay in the preview. |
+| Reopen a group from Channel groups | Start at Now. Highlight the tuned channel if the chosen group contains it. Otherwise start on the first row. |
+
+Seeking or continuing into the next recorded show leaves the saved guide time unchanged. Choosing **Live** or changing channels clears it. Rewinding live playback or restarting a current show from Now returns to Now.
+
+Keep the open group if it contains the tuned channel. Otherwise return to the group the channel came from. For a recent channel without a group or a removed favorite, use its playlist’s All Channels view. Reserve a row for the tuned channel if it falls outside the 10,000-channel limit. Match both the playlist and stream ID. Dismissing a dialog or sidebar keeps the highlighted guide cell.
 
 Show a subtle indication when free scroll is active. Browsing history leaves the current preview playing until the viewer chooses a program.
 
-**December 12 SHIELD check.** With FOX West playing from Favorites, holding Back on a future ABC East listing in US Entertainment expanded FOX West. A tap restored the same ABC East listing. With an ABC East replay playing, holding Back in ABC West history expanded the replay at its current position. A tap repinned ABC West at Now. Both round trips kept the same player and video surface.
+**December 12 SHIELD check of the earlier return behavior.** With FOX West playing from Favorites, holding Back on a future ABC East listing in US Entertainment expanded FOX West. A tap restored the same ABC East listing. With an ABC East replay playing, holding Back in ABC West history expanded the replay at its current position. A tap repinned ABC West at Now. Both round trips kept the same player and video surface.
 
 ### 6. Full-screen playback controls
 
@@ -218,14 +225,14 @@ Use Silora’s Material icons and the active profile’s theme.
 | Live TV Search (Milestone 8) | Add this first entry when search is ready. Search the IPTV lineup and guide. |
 | Live TV | Close both sidebars and return to the highlighted guide cell. |
 | Home, Movies, Series, For You, Calendar | Open the corresponding Silora destination and release the IPTV stream. Show Movies and Series only when the active profile has matching libraries. |
-| Settings | Open Silora Settings with **Live TV** preselected. On return, apply any changes and restore the guide group, channel and time. |
+| Settings | Open Silora Settings with **Live TV** preselected. On return, apply changes and reopen the guide at Now on the tuned channel. Keep the highlighted row if nothing is tuned. |
 | Profile | Show the active profile’s avatar and open the existing profile menu. |
 
 Anchor Settings and Profile near the bottom. If the viewer disables Live TV in Settings or switches profiles, respect the new access and profile state before restoring the guide.
 
 **December 13 bedroom SHIELD check.** With ABC East playing and ABC West highlighted, both Right and Back returned to US Locals in the category list, then to the same ABC West listing in US Entertainment. Opening and dismissing the profile menu restored focus to the avatar. The live preview kept its player and video surface. An ABC West replay also kept its player and surface through both sidebars.
 
-Settings opened on Live TV. Switching to two-line names and returning restored the ABC West listing and resumed ABC East in the corner. With preview off, the sidebar restored UK Entertainment ten groups down without starting playback. Home released the stream. Movies, Series, For You and Calendar opened from an empty Favorites guide. Disabling Live TV in Settings returned the viewer to Calendar, where that visit began.
+Settings opened on Live TV. Before the guide return behavior changed, switching to two-line names and returning restored the ABC West listing and resumed ABC East in the corner. With preview off, the sidebar restored UK Entertainment ten groups down without starting playback. Home released the stream. Movies, Series, For You and Calendar opened from an empty Favorites guide. Disabling Live TV in Settings returned the viewer to Calendar, where that visit began.
 
 #### 7E. Channel management
 

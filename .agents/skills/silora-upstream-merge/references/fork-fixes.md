@@ -80,8 +80,13 @@ controller tests and signed-device checks in the
 For guide history, preserve the distinction between following the clock and
 free scrolling in `GuidePosition`. In `LiveGuide`, tap Left at Now for groups
 or hold it once to enter history. Cross Now in both directions, change rows
-and verify Back repins. Returning from full screen repins only if the viewer
-was free scrolling. Run `GuidePositionTest` and check both gestures on a TV.
+and verify Back repins. In `TvLiveScreen`, tap Back after browsing several
+hours ahead with Right alone. Verify the grid returns to Now on the same row
+without retuning, then Back returns to Channel groups. For catch-up entered
+from history, keep the original time and viewport in `replayReturn` across
+seeks and changing programs. Back restores free scroll on the tuned channel.
+Another tap repins at Now. Choosing Live or changing channels clears the saved
+time. Run `GuidePositionTest` and check both gestures on a TV.
 Read archive days from both Xtream lineup paths. Match API replay flags to
 XMLTV by start time. In `XtreamProvider`, convert the panel's local start
 to `YYYY-MM-DD:HH-MM` for `replayUrl`. Preserve the minutes and request the
@@ -128,7 +133,7 @@ of Left from groups. Check the active profile's avatar and visible Movies
 and Series libraries. Right and Back should restore the highlighted group
 and then the original guide cell without retuning. Dismiss the profile
 menu back to its shortcut. Open Settings with Live TV selected and check
-`LiveGuideVisit` restores the group, channel and time with the new layout.
+`LiveGuideVisit` reopens at Now on the tuned channel with the new layout.
 Check preview off, disabling Live TV, and player release on tab changes.
 Run `LiveTvCacheReturnTest`, `TvMediaDestinationsTest` and `TvShellFocusStateTest`.
 The `livetv` TV screen
@@ -170,9 +175,9 @@ the visible rows with `get_simple_data_table` using the saved provider stream
 ID. Match the full XMLTV feed by `epg_channel_id` for groups and favorites.
 Preserve the session-scoped `XmlGuideIndex` and its background reads. Run
 `XmlGuideIndexTest` for channel mapping and local-midnight boundaries.
-Render timestamps in the TV’s time zone. Keep the guide cursor and viewport in
-`TvLiveScreen` during playback. Changing the tuned channel must preserve the
-guide selection. Check `GuidePositionTest`, `XtreamProviderTest` and the
+Render timestamps in the TV’s time zone. In `TvLiveScreen`, check that changing
+channels in full screen moves guide focus to the new channel at Now on return.
+Check `GuidePositionTest`, `XtreamProviderTest` and the
 real-lineup checks in `Silora-IPTV-Milestone-3.md`. Keep the tuned channel
 separate from the cursor. In `LiveGuide`, Left at the live edge opens
 `CategorySidebar`. In `TvLiveScreen`, keep the sidebar and guide on the
@@ -191,8 +196,12 @@ A release from the category sidebar must never tune the new first row.
 Keep Back handling above both views in `TvLiveScreen`. Holding Back should
 expand the preview exactly once, even while browsing a different group.
 Verify that `LiveTune` keeps the original channel list and the player
-preserves replay position. With the banner hidden, Back returns to the
-browsed group. Repeat from free scroll and check that the guide repins.
+preserves replay position. With the banner hidden, Back from live playback
+focuses the tuned channel at Now. Check future listings and duplicate stream IDs across
+playlists in `LiveTvCacheReturnTest`. Repeat with history and preview off.
+If the browsed group excludes the tune, use the original group or the
+playlist’s All Channels view. In `PlaylistGuide`, keep a recalled channel
+visible without exceeding the 10,000-row limit or changing the cached catalog.
 In `TvLiveScreen` and `LiveGuide`, reserve the 16:9 preview before playback
 starts. Check six standard rows at 304 × 171 dp and five tall rows at
 288 × 162 dp on the SHIELD. With preview off, the grid reclaims the space.

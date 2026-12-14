@@ -178,8 +178,7 @@ private data class LiveTune(val lineup: List<LiveChannel>, val index: Int, val c
     fun step(direction: Int) = copy(index = Math.floorMod(index + direction, lineup.size))
 }
 
-// Owned by the Live TV navigation entry. A trip to Settings can dispose the
-// player and guide UI without losing the selected row or the separate preview.
+// A trip to Settings can dispose the guide UI without losing the current tune.
 private class LiveGuideVisit(first: String) : ViewModel() {
     val expanded = mutableStateOf(setOf(first))
     val category = mutableStateOf<Category?>(null)
@@ -204,6 +203,8 @@ private fun LiveBrowser(
     var category by visit.category
     var lastCategory by visit.lastCategory
     val cursor = visit.cursor
+    var tuned by visit.tuned
+    var recalledChannel by remember(visit) { mutableStateOf<LiveChannel?>(null) }
     var expanded by visit.expanded
     var panel by remember { mutableStateOf(GuidePanel.Grid) }
     val categoriesOpen = panel != GuidePanel.Grid
@@ -217,7 +218,15 @@ private fun LiveBrowser(
             }
             is Category.Retry -> sources.getValue(item.playlist).groupsAttempt++
             else -> {
-                if (item != category) cursor.value = GuidePosition(clockSeconds())
+                if (item != category) {
+                    recalledChannel = null
+                    // Respect an explicit group choice, even if the preview is elsewhere.
+                    val playing = if (category == null) tuned?.channel else null
+                    cursor.value = GuidePosition(clockSeconds(), channelKey = playing?.key)
+                    if (item is Category.All && (item.playlist == null || item.playlist == playing?.playlist)) {
+                        recalledChannel = playing
+                    }
+                }
                 category = item
                 lastCategory = item
                 panel = GuidePanel.Grid
@@ -231,16 +240,20 @@ private fun LiveBrowser(
     var helpDismissed by remember(store) { mutableStateOf<Boolean?>(null) }
     var helpRequested by remember(selected) { mutableStateOf(false) }
     var confirmFavorites by remember(selected) { mutableStateOf(false) }
-    var tuned by visit.tuned
     var replay by visit.replay
     var fullscreen by remember(sources) { mutableStateOf(false) }
-    val tunedChannel = tuned?.channel?.takeIf { fullscreen || guide.showPreview }
-    LaunchedEffect(guide.showPreview) {
-        if (!guide.showPreview && !fullscreen) {
-            tuned = null
-            replay = null
-        }
+    var replayReturn by remember(visit) { mutableStateOf<GuidePosition?>(null) }
+    fun openFullscreen() {
+        // Freeze the guide time at entry. Seeking or continuing into the next recording
+        // must not move the viewer's original place in history.
+        replayReturn = cursor.value.takeIf { replay != null && it.freeScroll && it.time < clockSeconds() }
+        fullscreen = true
     }
+    fun clearReplay() {
+        replay = null
+        replayReturn = null
+    }
+    val tunedChannel = tuned?.channel?.takeIf { fullscreen || guide.showPreview }
     val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
     var history by remember(sources) { mutableStateOf(emptyList<LiveChannel>()) }
     val watched = remember(sources) { Channel<LiveChannel>(Channel.UNLIMITED) }
@@ -303,13 +316,49 @@ private fun LiveBrowser(
                 if (owner == null || key.playlist == owner.key) LiveChannel(key.id, name, playlist = key.playlist) else null
             }
         }
-        is Category.All -> remember(selected, included.map { it.catalog }) { allChannels(included) }
+        is Category.All -> remember(selected, included.map { it.catalog }, recalledChannel) {
+            allChannels(included, recalledChannel)
+        }
         else -> channels
     }
     val ordered = remember(sourceChannels, order) {
         order?.let { sourceChannels?.inGuideOrder(it) }
     }
     val lineup = editor?.channels ?: ordered
+    fun reopenGuide() {
+        val current = tuned
+        val position = replayReturn ?: cursor.value.pinned(clockSeconds())
+        replayReturn = null
+        if (current == null) {
+            cursor.value = position
+            return
+        }
+        val channel = current.channel
+        // Channel keys include the playlist. A stream ID alone can point to a different feed.
+        if (lineup.orEmpty().none { it.key == channel.key }) {
+            // A history tune may have no group, or the viewer may have removed a favorite.
+            val origin = current.category?.takeUnless {
+                (it == selected && lineup != null) ||
+                    (it is Category.Favorites && favorites != null && channel.key !in favorites.orEmpty())
+            }
+            val destination = origin ?: Category.All(channel.playlist)
+            select(destination)
+            if (destination is Category.All) recalledChannel = channel
+            destination.playlist?.let { expanded = expanded + it }
+        }
+        cursor.value = position.copy(channelKey = channel.key)
+    }
+    // The navigation entry survives a trip to Settings. Re-anchor once on return,
+    // never on a schedule refresh or while the viewer browses another row.
+    LaunchedEffect(visit) {
+        if (selected != null) reopenGuide()
+    }
+    LaunchedEffect(guide.showPreview) {
+        if (!guide.showPreview && !fullscreen) {
+            tuned = null
+            clearReplay()
+        }
+    }
     val problem = error ?: if (selected is Category.All) {
         when {
             included.all { it.catalogProblem != null } -> included.first().catalogProblem?.messageId()
@@ -380,16 +429,16 @@ private fun LiveBrowser(
         when {
             fullscreen && banner.panel != LiveBanner.Hidden -> banner.back()
             fullscreen -> {
-                if (cursor.value.freeScroll) cursor.value = cursor.value.pinned(clockSeconds())
+                reopenGuide()
                 fullscreen = false
                 if (!guide.showPreview) {
                     tuned = null
-                    replay = null
+                    clearReplay()
                 }
             }
             panel == GuidePanel.Navigation -> panel = GuidePanel.Categories
             categoriesOpen -> panel = GuidePanel.Grid
-            cursor.value.freeScroll -> cursor.value = cursor.value.pinned(clockSeconds())
+            !cursor.value.followNow -> cursor.value = cursor.value.pinned(clockSeconds())
             else -> category = null
         }
     }
@@ -433,7 +482,7 @@ private fun LiveBrowser(
         backPress.handle(key, ::back) {
             if (!helpOpen && !fullscreen && tuned != null && editor == null && !updating) {
                 panel = GuidePanel.Grid
-                fullscreen = true
+                openFullscreen()
             } else {
                 back()
             }
@@ -498,7 +547,7 @@ private fun LiveBrowser(
                             val inPreview = tunedChannel?.key == channel.key && replay?.program == program
                             tuned = LiveTune(lineup, index, selected)
                             if (!inPreview) replay = program?.let { ReplayRequest(it) }
-                            if (!guide.showPreview || inPreview || expand) fullscreen = true
+                            if (!guide.showPreview || inPreview || expand) openFullscreen()
                         },
                         toggle = { channel ->
                             saveChanges {
@@ -569,7 +618,7 @@ private fun LiveBrowser(
                             }) else null
                         }.firstOrNull()
                     if (source != null) {
-                        replay = null
+                        clearReplay()
                         tuned = source
                     }
                 },
@@ -590,10 +639,10 @@ private fun LiveBrowser(
                         replay = request
                     }
                 },
-                onLive = { replay = null },
+                onLive = ::clearReplay,
             ) { direction ->
                 if (fullscreen) {
-                    replay = null
+                    clearReplay()
                     tuned = tuned?.step(direction)
                 }
             }

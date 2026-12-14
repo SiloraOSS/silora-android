@@ -93,15 +93,23 @@ internal fun PlaylistGuide.LoadGuide(
 }
 
 // Stop at the view limit before making a combined copy of large provider catalogs.
-internal fun allChannels(sources: Collection<PlaylistGuide>): List<LiveChannel>? {
-    if (sources.none { it.catalog != null }) return null
+internal fun allChannels(
+    sources: Collection<PlaylistGuide>,
+    recalled: LiveChannel? = null,
+): List<LiveChannel>? {
+    if (recalled == null && sources.none { it.catalog != null }) return null
     return buildList {
-        for (source in sources) {
+        catalogs@ for (source in sources) {
             val rows = source.catalog ?: continue
             for (channel in rows) {
-                if (size == ALL_CHANNELS_LIMIT) return@buildList
+                if (size == ALL_CHANNELS_LIMIT) break@catalogs
                 add(channel.copy(playlist = source.key))
             }
+        }
+        // Keep a history tune visible even beyond the view limit. Leave the catalog untouched.
+        if (recalled != null && none { it.key == recalled.key }) {
+            if (size == ALL_CHANNELS_LIMIT) removeAt(lastIndex)
+            add(recalled)
         }
     }
 }

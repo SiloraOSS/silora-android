@@ -1,6 +1,6 @@
 # Milestone 3 · Android TV program guide
 
-Members should be able to pick up the TV remote, see what’s on now or coming up, tune a channel, and return to the spot they were browsing. Sparkle TV is the reference for the guide experience.
+Members should be able to pick up the TV remote, see what’s on now or coming up, tune a channel, and reopen the guide on the tuned channel. Sparkle TV is the reference for the guide experience.
 
 # In scope
 
@@ -14,7 +14,7 @@ Members should be able to pick up the TV remote, see what’s on now or coming u
 
 - Left and Right continue across midnight, one program at a time. The Now action brings the guide back to the current time on the channel being browsed. Date selection is outside Milestone 3.
 
-- Tune directly from the guide. Back from playback restores focus to the channel and time slot the member left.
+- Tune directly from the guide. Back from live playback focuses Now on the channel playing. Catch-up opened from history returns to the original guide time.
 
 - Pressing OK on an upcoming program opens its details. The member can choose Watch channel live to tune to what is airing on that channel now.
 
@@ -42,17 +42,17 @@ Keep the browsing time separate from the start of the highlighted program. Left 
 
 **SHIELD check.** Move down through a long movie into a row of short programs. Verify the selected program covers the original time. Hold the arrows through a large group, cross midnight, browse to the last supplied listing and use Now. Check for lost focus, skipped channels and unexpected jumps.
 
-## 4. Tune and return to the same spot
+## 4. Tune and return to the guide
 
-Use the existing live player. On a current listing, OK tunes the preview. OK on the previewed channel expands it. Hold OK on the grid for the selected channel’s favorite action or Jump to Now. OK on a future listing shows its details and offers Watch channel live. Before leaving the grid, save the group or Favorites, channel ID and browsing time. Keep that position separate from channel changes in the player.
+Use the existing live player. On a current listing, OK tunes the preview. OK on the previewed channel expands it. Hold OK on the grid for the selected channel’s favorite action or Jump to Now. OK on a future listing shows its details and offers Watch channel live. Browsing leaves the tuned stream alone. Reopening the grid after full-screen live playback focuses the tuned channel at Now. Returning from a replay opened in history keeps the original guide time until the viewer taps Back again. See the [guide navigation rules](Silora-Live-TV-Plan.md#pinned-and-free-scroll-navigation).
 
-**SHIELD check.** From a future listing, open details, choose Watch channel live, use a channel key in playback, dismiss the banner and press Back. Verify that the original future slot is visible and focused. Repeat from a current listing and check that dismissing details returns to the same cell.
+**SHIELD check.** From a future listing, open details, choose Watch channel live, use a channel key in playback, dismiss the banner and press Back. Verify that the current listing for the newly tuned channel is visible and focused. Repeat from a current listing and check that dismissing details returns to the same cell.
 
 ## 5. Verify the milestone on the real lineup
 
 Run the complete flow in the existing one-connection setup. Record the build, displayed time zone, observed schedule coverage and any channel-specific gaps. Update the milestone record and both `tv-iptv` fork references after verification.
 
-**SHIELD check.** Open Favorites after a cold start, browse to a later day if supplied, tune, return with Back and use Now. With preview enabled, verify that moving focus leaves the tuned stream playing, that switching between preview and full screen reuses the connection, and that another client can use it after leaving Live TV. Record the results separately from the earlier Milestone 1 and 2 tests.
+**SHIELD check.** Open Favorites after a cold start, browse to a later day if supplied, tune, and verify that Back returns to Now. With preview enabled, verify that moving focus leaves the tuned stream playing, that switching between preview and full screen reuses the connection, and that another client can use it after leaving Live TV. Record the results separately from the earlier Milestone 1 and 2 tests.
 
 # December 12, 2026 qualification
 
@@ -85,7 +85,7 @@ Milestone 3 passed on the dedicated test profile.
 
 # Guide refinements
 
-The preview opens on the first focused row. Moving focus to another channel or opening a different group leaves the tuned channel playing. In Milestone 3, choosing a current program or **Watch channel live** opened full screen immediately. Back restores the guide position and shows the tuned channel in the corner. The same player renders both sizes. Leaving Live TV or sending the app to the background releases playback.
+The preview opens on the first focused row. Moving focus to another channel or opening a different group leaves the tuned channel playing. In Milestone 3, choosing a current program or **Watch channel live** opened full screen immediately. Back from live playback focuses Now on the tuned channel and shows it in the corner. The same player renders both sizes. Leaving Live TV or sending the app to the background releases playback.
 
 The focus outline glides and changes width across programs. The time ruler scrolls with the grid. A lighter fill extends through past cells and through the elapsed portion of the current cell. Xtream `stream_icon` artwork sits beside the channel name in a fixed-width space. Groups and Favorites share the account’s lineup artwork by stream ID. Signed image URLs stay in memory.
 
