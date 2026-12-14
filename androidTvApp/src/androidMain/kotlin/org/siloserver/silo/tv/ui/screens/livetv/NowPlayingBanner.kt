@@ -76,6 +76,7 @@ internal fun NowPlayingBanner(
     pausedAt: Long,
     pauseDelay: Long,
     onReplay: (ReplayRequest) -> Unit,
+    window: ReplayWindow,
     onSeek: (Long) -> Unit,
     onNextProgram: (Long) -> Unit,
     onLive: () -> Unit,
@@ -98,13 +99,13 @@ internal fun NowPlayingBanner(
     fun canPlayPause() = player?.isCommandAvailable(Player.COMMAND_PLAY_PAUSE) == true
     var canPause by remember(player) { mutableStateOf(canPlayPause()) }
     var delayMs by remember(player) { mutableLongStateOf(0L) }
-    LaunchedEffect(player, pausedAt, pauseDelay) {
+    LaunchedEffect(player, window, pausedAt, pauseDelay) {
         while (true) {
             delayMs = pauseDelay + if (pausedAt == 0L) 0L else SystemClock.elapsedRealtime() - pausedAt
-            positionMs = player?.currentPosition ?: 0L
+            positionMs = window.position(player?.currentPosition ?: 0L)
             // Reopening a growing recording briefly clears Media3's duration.
             // Keep the last recorded extent on screen until the new timeline arrives.
-            player?.duration?.takeIf { it > 0 }?.let { durationMs = it }
+            player?.duration?.takeIf { it > 0 }?.let { durationMs = window.duration(it) }
             now = if (replay == null) (System.currentTimeMillis() - delayMs) / 1000
                 else (replay.start + positionMs / 1000).coerceIn(replay.start, replay.end)
             format = player?.videoFormat
@@ -214,7 +215,7 @@ internal fun NowPlayingBanner(
                 if (restartable != null) {
                     onReplay(ReplayRequest(restartable, behindLiveMs = delayMs + LIVE_SKIP_MS))
                 } else if (player != null && replaySeek) {
-                    val target = (player.currentPosition - LIVE_SKIP_MS).coerceAtLeast(0L)
+                    val target = (window.position(player.currentPosition) - LIVE_SKIP_MS).coerceAtLeast(0L)
                     if (target == 0L) focus.getValue(LiveControl.PlayPause).requestFocus()
                     onSeek(target)
                 }
@@ -234,16 +235,17 @@ internal fun NowPlayingBanner(
                     if (delayMs <= LIVE_SKIP_MS) onLive()
                     else onReplay(ReplayRequest(restartable, behindLiveMs = delayMs - LIVE_SKIP_MS))
                 } else if (player != null && replaySeek) {
-                    val target = player.currentPosition + LIVE_SKIP_MS
-                    val duration = player.duration
+                    val position = window.position(player.currentPosition)
+                    val target = position + LIVE_SKIP_MS
+                    val duration = window.duration(player.duration)
                     val now = clockSeconds()
                     when {
                         replay.end > now -> {
                             val limit = replay.seekLimit(if (duration > 0) duration else Long.MAX_VALUE, now)
-                            if (limit > player.currentPosition) player.seekTo(minOf(target, limit))
+                            if (limit > position) onSeek(minOf(target, limit))
                         }
                         duration > 0 && target >= duration -> onNextProgram(target - duration)
-                        else -> player.seekTo(target)
+                        else -> onSeek(target)
                     }
                 }
             }
@@ -253,7 +255,7 @@ internal fun NowPlayingBanner(
                     canRestart, control(LiveControl.Restart),
                     caption = stringResource(R.string.live_tv_restart),
                 ) {
-                    if (restartable != null) onReplay(ReplayRequest(restartable)) else player?.seekTo(0L)
+                    if (restartable != null) onReplay(ReplayRequest(restartable)) else onSeek(0L)
                 }
                 Spacer(Modifier.width(10.dp))
                 BannerControl(

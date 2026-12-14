@@ -7,8 +7,47 @@ import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
 import org.siloserver.silo.common.player.PlaybackBufferPolicy
+
+// Xtream addresses recordings by provider-local minute. The player counts from
+// that minute, but controls, recovery and program boundaries count from the EPG start.
+internal class ReplayWindow private constructor(val startMs: Long, private val panelStart: String?) {
+    constructor() : this(0L, null)
+
+    fun position(localMs: Long) = startMs + localMs
+    fun duration(localMs: Long) = if (localMs > 0) position(localMs) else localMs
+    fun local(positionMs: Long) = (positionMs - startMs).coerceAtLeast(0L)
+
+    fun contains(target: Long, current: Long, buffered: Long, history: Long): Boolean =
+        target >= startMs && target >= current - history && target <= maxOf(current, buffered)
+
+    fun recording(program: GuideProgram): GuideProgram {
+        if (panelStart == null) return program
+        return program.copy(start = program.start + startMs / 1000, archiveStart = panelStart)
+    }
+
+    companion object {
+        private val panelClock = DateTimeFormatter.ofPattern("uuuu-MM-dd:HH-mm", Locale.ROOT)
+
+        fun forTarget(program: GuideProgram, target: Long, now: Long): ReplayWindow {
+            val aired = (minOf(now, program.end) - program.start).coerceAtLeast(0L) * 1000
+            // A request inside the minute being recorded may have no data yet.
+            val latest = if (program.end > now) aired - 60_000 else aired - 1
+            val minute = minOf(target, latest).coerceAtLeast(0L) / 60_000
+            if (minute == 0L || program.archiveStart == null) return ReplayWindow()
+            return try {
+                val time = LocalDateTime.parse(program.archiveStart, panelClock).plusMinutes(minute)
+                ReplayWindow(minute * 60_000, time.format(panelClock))
+            } catch (_: java.time.DateTimeException) {
+                ReplayWindow()
+            }
+        }
+    }
+}
 
 // Budget roughly 1 MiB per second of HD video, reserving the usual 50 seconds
 // ahead first. Media3 can discard older samples early on higher bitrate streams.
@@ -54,6 +93,7 @@ internal class ReplayRecovery {
 // Opt in for a TV test with log.tag.SiloraReplay=DEBUG. Only record timing,
 // byte counts and player state. Never include URLs, headers or exception text.
 internal class ReplayTrace {
+    var window = ReplayWindow()
     private var started = SystemClock.elapsedRealtime()
     private var action = "open"
 
@@ -72,8 +112,8 @@ internal class ReplayTrace {
     }
 
     fun sample(event: String, player: ExoPlayer) {
-        Log.d(TAG, "$event positionMs=${player.currentPosition} aheadMs=${player.totalBufferedDuration}" +
-            " durationMs=${player.duration} since=$action elapsedMs=${SystemClock.elapsedRealtime() - started}")
+        Log.d(TAG, "$event positionMs=${window.position(player.currentPosition)} aheadMs=${player.totalBufferedDuration}" +
+            " durationMs=${window.duration(player.duration)} since=$action elapsedMs=${SystemClock.elapsedRealtime() - started}")
     }
 
     companion object {

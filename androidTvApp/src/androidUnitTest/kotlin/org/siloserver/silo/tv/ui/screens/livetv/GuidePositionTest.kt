@@ -83,6 +83,19 @@ class GuidePositionTest {
         assertTrue(hour.progressAt(limit) <= .25f)
     }
 
+    @Test fun growingReplayKeepsAPreviousMinuteAndMapsBufferedSeeksToTheProgram() {
+        val program = GuideProgram(100, 3700, "News", "", "2026-12-13:05-30")
+        val window = ReplayWindow.forTarget(program, 915_000, program.start + 930)
+        assertEquals(840_000L, window.startMs)
+        assertEquals(75_000L, window.local(915_000L))
+        assertEquals(930_000L, window.duration(90_000L))
+        assertTrue(window.contains(900_000, 915_000, 930_000, 120_000))
+        assertFalse(window.contains(839_000, 915_000, 930_000, 120_000))
+        assertFalse(window.contains(931_000, 915_000, 930_000, 120_000))
+        assertFalse(window.contains(850_000, 915_000, 930_000, 30_000))
+        assertEquals(0L, ReplayWindow.forTarget(program, 32_000, program.start + 47).startMs)
+    }
+
     @Test fun replayHistoryReservesSpaceForForwardPlaybackAndCapsAtTwoMinutes() {
         val mib = 1024 * 1024
         assertEquals(0, replayHistoryMs(24 * mib))

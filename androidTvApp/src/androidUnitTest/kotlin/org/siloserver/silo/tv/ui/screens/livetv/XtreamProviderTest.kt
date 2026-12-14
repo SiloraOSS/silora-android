@@ -118,6 +118,22 @@ class XtreamProviderTest {
         assertEquals(listOf("panel", "timeshift", "u+ser", "p/a ss&?", "60", "2026-12-13:05-00", "42.ts"), url.pathSegments)
     }
 
+    @Test fun distantSeekUsesPanelTimeAcrossMidnightAndEndsAtTheOriginalStop() {
+        val provider = provider()
+        val channel = LiveChannel(42, "News")
+        val program = GuideProgram(100, 3700, "News", "", "2026-12-31:23-30")
+        val target = 3_523_000L // 58:43
+        val window = ReplayWindow.forTarget(program, target, program.end)
+        val clip = window.recording(program)
+        assertEquals(listOf("2", "2027-01-01:00-28", "42.ts"), provider.replayUrl(channel, clip).pathSegments.takeLast(3))
+        assertEquals(43_000L, window.local(target))
+        assertEquals(target, window.position(43_000L))
+        assertEquals(3_600_000L, window.duration(120_000L))
+        assertEquals(-1L, window.duration(-1L))
+        assertEquals(program.end, clip.end)
+        assertEquals(program, ReplayWindow.forTarget(program, 0, program.end).recording(program))
+    }
+
     @Test fun replayPreservesThePanelMinuteForPastAndInProgressPrograms() = runBlocking {
         val provider = provider("""{"epg_listings":[
             {"start_timestamp":1797134400,"stop_timestamp":1797136200,"start":"2026-12-12 20:00:00","has_archive":1},

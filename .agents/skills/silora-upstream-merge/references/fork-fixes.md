@@ -118,6 +118,15 @@ the next and check the returned byte range and 4 KiB overlap. Preserve
 the exclusions for short timestamp probes, bounded reads and completed
 shows. Run `GrowingReplaySourceTest` with matching, unchanged and changed
 recordings and check the fallback on a TV.
+For a network seek, `ReplayWindow` moves the provider-local start minute
+and keeps the original stop. Keep the guide, banner, skip buttons and
+recovery on the original program clock. Check the year rollover in
+`XtreamProviderTest` and the local seek bounds in `GuidePositionTest`.
+Run `ReplayExtractorsTest` and verify `ReplayExtractors.kt` with the bundled
+Media3 version. Check a buffered rewind, a distant forward seek, seeking
+before the new start, restart, a paused seek, replay continuation and
+a growing archive.
+Use `SiloraReplay` to count requests between the seek and the first frame.
 In `LiveChannelPlayer`, both natural completion and skipping past the end
 must continue catch-up on the tuned channel. Use `GuideSchedules` for that
 playlist even when the banner is hidden or the preview is playing above a
