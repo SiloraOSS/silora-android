@@ -1,6 +1,7 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,6 +69,7 @@ internal fun LivePlayerTools(state: LiveBannerState, tracks: LiveTracks, player:
     val captions = tracks.captions
     val audio = tracks.audio
     val captionOn = captions.any { it.selected }
+    val titleFocus = remember { FocusRequester() }
     val ccFocus = remember { FocusRequester() }
     val audioFocus = remember { FocusRequester() }
     val picking = state.panel == LiveBanner.Picker
@@ -76,7 +78,7 @@ internal fun LivePlayerTools(state: LiveBannerState, tracks: LiveTracks, player:
     val off = stringResource(R.string.live_tv_track_off)
     LaunchedEffect(state.panel, tracks) {
         if (state.panel != LiveBanner.Tools) return@LaunchedEffect
-        if (!tracks.hasTools) state.back()
+        if (!tracks.hasTools) titleFocus.requestFocus()
         else if (captions.isEmpty() || (state.audioTool && audio.size > 1)) audioFocus.requestFocus()
         else ccFocus.requestFocus()
     }
@@ -123,7 +125,12 @@ internal fun LivePlayerTools(state: LiveBannerState, tracks: LiveTracks, player:
                 }
             }
         } else {
-            Text(stringResource(R.string.live_tv_tools), color = Color.White, style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(R.string.live_tv_tools),
+                modifier = Modifier.focusRequester(titleFocus).focusable(enabled = !tracks.hasTools),
+                color = Color.White,
+                style = MaterialTheme.typography.titleLarge,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 ToolButton(Icons.Rounded.ClosedCaption, cc,
                     if (captionOn) stringResource(R.string.live_tv_track_on) else off,

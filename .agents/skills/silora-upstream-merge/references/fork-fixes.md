@@ -98,7 +98,10 @@ behind that toggle, including the category fallback. Run `TvSettingsCategoryTest
 Check the six device-local `LiveGuideOptions` defaults and persistence after
 relaunch. Verify Up from the first row wraps to the last and Down returns
 to the first in `LiveTvCacheReturnTest`. Disable looping and verify focus
-stays at each boundary. Keep Jump to Now in the menu and the header free
+stays at each boundary. Repeat in Reorder Channels while browsing and while
+carrying a channel. Verify that a move across the boundary keeps the channel
+picked up and preserves the relative order of the other rows.
+Keep Jump to Now in the menu and the header free
 of focus targets. With preview off, browsing groups must not start a player. OK on
 a current listing opens full screen, and Back from playback releases the
 stream. In `LiveGuide`, hiding logos should reclaim the name column space.
@@ -243,6 +246,9 @@ bar must stay fixed. Check the reverse animation restores the focused control.
 Verify focus survives the round trip from a recent tile to
 `LivePlayerTools` and back. Check single and multiple caption tracks, Off,
 audio choice, unavailable tools and picker cancellation on the same player.
+With one audio track and no captions, Down from Recents must focus the Player
+tools heading with both actions dimmed. Check Up and Back restore the same
+tile. With no history, go directly between controls and tools.
 Up shows details for the tuned program. For seekable replay, Up first
 focuses the marker. Check `GuidePositionTest` for the seek bounds. Verify
 hold acceleration, cancellation, a single seek on OK and pause preservation.

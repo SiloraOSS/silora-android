@@ -286,11 +286,30 @@ internal fun LiveGuide(
                 .onPreviewKeyEvent { event ->
                     val key = event.nativeKeyEvent
                     if (updating) return@onPreviewKeyEvent true
+                    if (key.keyCode == KeyEvent.KEYCODE_DPAD_UP || key.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                        if (key.action == KeyEvent.ACTION_DOWN) {
+                            press.cancel()
+                            // A held arrow can deliver multiple events before Compose draws another frame.
+                            val row = editor?.index ?: channels.indexOfFirst { it.key == position.channelKey }
+                                .takeIf { it >= 0 } ?: index
+                            val next = row + if (key.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1
+                            val target = when {
+                                next in channels.indices -> next
+                                !options.loopChannels || channels.size == 1 || editor is GuideEditor.Favorites ->
+                                    return@onPreviewKeyEvent true
+                                else -> {
+                                    wrapCount++
+                                    if (next < 0) channels.lastIndex else 0
+                                }
+                            }
+                            editor?.moveTo(target)
+                            position = position.row(target, channels, visible)
+                        }
+                        return@onPreviewKeyEvent true
+                    }
                     if (editor != null) {
                         if (key.action == KeyEvent.ACTION_DOWN) {
                             when (key.keyCode) {
-                                KeyEvent.KEYCODE_DPAD_UP -> editor.moveTo(editor.index - 1)
-                                KeyEvent.KEYCODE_DPAD_DOWN -> editor.moveTo(editor.index + 1)
                                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT ->
                                     if (key.repeatCount == 0) editor.horizontal(key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
                                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
@@ -304,18 +323,6 @@ internal fun LiveGuide(
                     when (key.keyCode) {
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                         KeyEvent.KEYCODE_BUTTON_A -> handlePress(key, ::enter)
-                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (key.action == KeyEvent.ACTION_DOWN) {
-                            press.cancel()
-                            // A held arrow can deliver multiple events before Compose draws another frame.
-                            val row = channels.indexOfFirst { it.key == position.channelKey }.takeIf { it >= 0 } ?: index
-                            val next = row + if (key.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1
-                            if (next in channels.indices) {
-                                position = position.row(next, channels, visible)
-                            } else if (options.loopChannels && channels.size > 1) {
-                                wrapCount++
-                                position = position.row(if (next < 0) channels.lastIndex else 0, channels, visible)
-                            }
-                        }
                         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                             val right = key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
                             if (!right && press.code == key.keyCode) {

@@ -56,15 +56,14 @@ internal class LiveBannerState {
         }
     }
 
-    fun down(firstRecent: ChannelKey?, hasTools: Boolean) {
+    fun down(firstRecent: ChannelKey?) {
         when (panel) {
             LiveBanner.Details, LiveBanner.Seek -> back()
             LiveBanner.Controls -> {
                 recentId = firstRecent
-                if (firstRecent != null) panel = LiveBanner.Recent
-                else if (hasTools) panel = LiveBanner.Tools
+                panel = if (firstRecent != null) LiveBanner.Recent else LiveBanner.Tools
             }
-            LiveBanner.Recent -> if (hasTools) panel = LiveBanner.Tools
+            LiveBanner.Recent -> panel = LiveBanner.Tools
             else -> Unit
         }
     }

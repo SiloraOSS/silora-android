@@ -290,7 +290,7 @@ internal fun LiveChannelPlayer(
                         true
                     }
                     code == AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (first) bannerState.down(recent.firstOrNull()?.key, tracks.hasTools)
+                        if (first) bannerState.down(recent.firstOrNull()?.key)
                         true
                     }
                     panel == LiveBanner.Seek -> {
