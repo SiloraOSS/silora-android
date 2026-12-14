@@ -124,16 +124,15 @@ internal fun LiveGuide(
     header: Modifier,
     options: LiveGuideOptions,
     category: String,
+    global: Boolean,
     helpOpen: Boolean,
     openHelp: () -> Unit,
     editor: GuideEditor?,
     updating: Boolean,
     startEdit: (GuideEditor) -> Unit,
     channels: List<LiveChannel>,
-    logos: Map<Long, ChannelLogo>,
-    archiveDays: Map<Long, Int>,
-    favorites: Map<Long, String>,
-    schedules: GuideSchedules,
+    sources: Map<String, PlaylistGuide>,
+    favorites: Map<ChannelKey, String>,
     cursor: MutableState<GuidePosition>,
     panel: GuidePanel,
     openCategories: () -> Unit,
@@ -147,22 +146,28 @@ internal fun LiveGuide(
     var gridFocused by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(clockSeconds()) }
     // Only the visible rows have active fetches. The session retains recently visited schedules.
-    val rows = remember(schedules) { mutableStateMapOf<Long, GuideSchedules.Entry>() }
-    val xmlRows = remember(schedules) { mutableStateMapOf<Long, List<GuideProgram>>() }
-    val guideIndex = schedules.index
-    val index = editor?.index ?: remember(channels, position.channelId, position.topRow) {
-        channels.indexOfFirst { it.id == position.channelId }.takeIf { it >= 0 }
+    val rows = remember(sources) { mutableStateMapOf<ChannelKey, GuideSchedules.Entry>() }
+    val xmlRows = remember(sources) { mutableStateMapOf<ChannelKey, List<GuideProgram>>() }
+    val index = editor?.index ?: remember(channels, position.channelKey, position.topRow) {
+        channels.indexOfFirst { it.key == position.channelKey }.takeIf { it >= 0 }
             ?: position.topRow.coerceIn(channels.indices)
     }
     val channel = channels[index]
     val moving = editor is GuideEditor.Reorder && editor.moving
-    val schedule = rows[channel.id] ?: schedules.cached(channel)
-    val selectedPrograms = combinedPrograms(xmlRows[channel.id], schedule)
+    val source = sources.getValue(channel.playlist)
+    val categoryTitle = when {
+        sources.size == 1 -> category
+        global -> "$category · ${stringResource(R.string.live_tv_all_playlists)}"
+        else -> "$category · ${source.playlist.name}"
+    }
+    val channelLabel = if (global && sources.size > 1) "${channel.name} · ${source.playlist.name}" else channel.name
+    val schedule = rows[channel.key] ?: source.schedules.cached(channel)
+    val selectedPrograms = combinedPrograms(xmlRows[channel.key], schedule)
     val program = selectedPrograms.firstOrNull { position.time >= it.start && position.time < it.end }
     // A lineup refresh can remove the highlighted channel while a dialog is open.
-    var details by remember(channel.id) { mutableStateOf<GuideProgram?>(null) }
-    var menuOpen by remember(channel.id) { mutableStateOf(false) }
-    val history = archiveDays[channel.id] ?: 0
+    var details by remember(channel.key) { mutableStateOf<GuideProgram?>(null) }
+    var menuOpen by remember(channel.key) { mutableStateOf(false) }
+    val history = source.days(channel)
     val press = remember { GuidePress() }
     fun handlePress(key: KeyEvent, tap: () -> Unit) {
         press.handle(key, tap) {
@@ -239,20 +244,20 @@ internal fun LiveGuide(
     Column(header.fillMaxWidth().height(headerHeight - hintHeight)) {
         if (categoriesOpen && options.showPreview) {
             // With both sidebars open, the preview leaves only a narrow strip for the listing.
-            Text(channel.name, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(channelLabel, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(heading, Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.titleMedium,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(range, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             return@Column
         }
         LiveTitle(when (editor) {
-            is GuideEditor.Favorites -> "${stringResource(R.string.live_tv_manage_favorites)} · $category"
-            is GuideEditor.Reorder -> "${stringResource(R.string.live_tv_reorder)} · $category"
-            null -> category
+            is GuideEditor.Favorites -> "${stringResource(R.string.live_tv_manage_favorites)} · $categoryTitle"
+            is GuideEditor.Reorder -> "${stringResource(R.string.live_tv_reorder)} · $categoryTitle"
+            null -> categoryTitle
         })
         Column(Modifier.fillMaxWidth().padding(top = if (options.showPreview) 10.dp else 6.dp)) {
             Text(heading, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${channel.name}   ·   ${date(position.time)}   ·   $range", style = MaterialTheme.typography.bodyMedium,
+            Text("$channelLabel   ·   ${date(position.time)}   ·   $range", style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(program?.description.orEmpty(),
@@ -270,7 +275,7 @@ internal fun LiveGuide(
             // Anchor to the provider ID before a cached lineup is replaced or reordered.
             LaunchedEffect(channels, visible) {
                 val current = position
-                val row = channels.indexOfFirst { it.id == current.channelId }.takeIf { it >= 0 }
+                val row = channels.indexOfFirst { it.key == current.channelKey }.takeIf { it >= 0 }
                     ?: current.topRow.coerceIn(channels.indices)
                 position = current.row(row, channels, visible)
             }
@@ -302,7 +307,7 @@ internal fun LiveGuide(
                         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (key.action == KeyEvent.ACTION_DOWN) {
                             press.cancel()
                             // A held arrow can deliver multiple events before Compose draws another frame.
-                            val row = channels.indexOfFirst { it.id == position.channelId }.takeIf { it >= 0 } ?: index
+                            val row = channels.indexOfFirst { it.key == position.channelKey }.takeIf { it >= 0 } ?: index
                             val next = row + if (key.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1
                             if (next in channels.indices) {
                                 position = position.row(next, channels, visible)
@@ -354,23 +359,26 @@ internal fun LiveGuide(
                     val end = (ceil(first).toInt() + visible).coerceAtMost(channels.size)
                     for (row in start until end) {
                         val item = channels[row]
-                        key(item.id) {
-                            DisposableEffect(item.id) {
+                        key(item.key) {
+                            val owner = sources.getValue(item.playlist)
+                            val schedules = owner.schedules
+                            val guideIndex = schedules.index
+                            DisposableEffect(item.key) {
                                 onDispose {
-                                    rows.remove(item.id)
-                                    xmlRows.remove(item.id)
+                                    rows.remove(item.key)
+                                    xmlRows.remove(item.key)
                                 }
                             }
-                            LaunchedEffect(guideIndex, item.id) {
-                                if (guideIndex != null) xmlRows[item.id] = withContext(Dispatchers.IO) {
+                            LaunchedEffect(guideIndex, item.key) {
+                                if (guideIndex != null) xmlRows[item.key] = withContext(Dispatchers.IO) {
                                     guideIndex.programs(item.id)
                                 }
                             }
-                            LaunchedEffect(schedules, item.id) {
-                                schedules.observe(item) { rows[item.id] = it }
+                            LaunchedEffect(schedules, item.key) {
+                                schedules.observe(item) { rows[item.key] = it }
                             }
-                            val data = rows[item.id] ?: schedules.cached(item)
-                            val days = archiveDays[item.id] ?: 0
+                            val data = rows[item.key] ?: schedules.cached(item)
+                            val days = owner.days(item)
                             val rowOffset = if (editor is GuideEditor.Reorder) {
                                 animateFloatAsState((row - top).toFloat(), tween(130), label = "channel swap").value
                             } else row - first
@@ -388,7 +396,7 @@ internal fun LiveGuide(
                                 val railStyle = if (picked) Modifier.background(colors.secondary, shape) else Modifier
                                 Row(Modifier.width(rail).fillMaxHeight().then(railStyle), verticalAlignment = Alignment.CenterVertically) {
                                     if (editor is GuideEditor.Favorites) {
-                                        val checked = editor.checked(item.id)
+                                        val checked = editor.checked(item.key)
                                         Icon(
                                             if (checked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
                                             stringResource(if (checked) R.string.live_tv_checked else R.string.live_tv_unchecked),
@@ -401,7 +409,7 @@ internal fun LiveGuide(
                                         }
                                     }
                                     if (options.showLogos) Box(Modifier.size(36.dp, 28.dp), contentAlignment = Alignment.Center) {
-                                        val logo = item.logo ?: logos[item.id]
+                                        val logo = owner.logo(item)
                                         if (logo != null) LiveChannelLogo(logo, Modifier.fillMaxSize())
                                     }
                                     GuideChannelName(
@@ -421,7 +429,7 @@ internal fun LiveGuide(
                                         )
                                     }
                                 }
-                                GuideTrack(combinedPrograms(xmlRows[item.id], data), window, now, days, options.showCatchUp,
+                                GuideTrack(combinedPrograms(xmlRows[item.key], data), window, now, days, options.showCatchUp,
                                     when {
                                         data == null -> loading
                                         data.failed -> unavailable
@@ -447,9 +455,9 @@ internal fun LiveGuide(
         val listing = remember { program }
         val restartable = listing != null && listing.end > now && listing.canReplay(history, now)
         GuideChannelMenu(
-            channel = channel.name,
-            category = category,
-            favorite = channel.id in favorites,
+            channel = channelLabel,
+            category = categoryTitle,
+            favorite = channel.key in favorites,
             help = {
                 menuOpen = false
                 openHelp()
@@ -485,7 +493,7 @@ internal fun LiveGuide(
     details?.let { listing ->
         GuideProgramDetails(
             channel = channel,
-            logo = if (options.showLogos) channel.logo ?: logos[channel.id] else null,
+            logo = if (options.showLogos) source.logo(channel) else null,
             listing = listing,
             airtime = "${date(listing.start)}   ·   ${time(listing.start)} – ${time(listing.end)}",
             past = listing.end <= now,

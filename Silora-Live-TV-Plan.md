@@ -140,7 +140,7 @@ Open the on-screen display (OSD) with the standard playback controls below the p
 
 **Agreed channel history rules**
 
-- Keep the **20 most recently watched unique channels** for each Silo profile. Keep each provider’s history separate and save it across Live TV visits and app launches.
+- Keep the **20 most recently watched unique channels** for each Silo profile. Starting with 7H, combine playlists into one history across Live TV visits and app launches. Hide entries from disabled playlists.
 - Count successful full-screen playback, including a preview the viewer expands. Ignore guide highlights, automatic previews and failed tunes.
 - Move a revisited channel to the front. When a new channel takes the list over 20, drop the oldest entry. Hide the current channel from the row.
 - Use the same history for the row and the previous-channel shortcut. Both **always tune the live broadcast**, even if the viewer last watched that channel in catch-up. If there is no previous channel, leave playback unchanged.
@@ -245,7 +245,7 @@ Open **Settings → Live TV → Playlists** to add, edit, name, enable, disable,
 
 Migrate the existing login into the first enabled playlist automatically. Keep the existing lineup cache, favorites, recent channels and category order for every profile. A rename or password change preserves these associations. Different providers can reuse stream IDs. Validate new credentials before replacing working ones and keep them out of logs.
 
-During 7G, open the first enabled playlist in the guide. When all are disabled, offer playlist management. Check the migration, cold restart, switching providers, duplicate logins, rejected credentials, refresh failures, account isolation and sign-out.
+7G initially opened the first enabled playlist in the guide. Milestone 7H combines enabled playlists. When all are disabled, offer playlist management. Check the migration, cold restart, switching providers, duplicate logins, rejected credentials, refresh failures, account isolation and sign-out.
 
 **First implementation.** Playlists is also available from Channel groups. Use the provider hostname as the initial name when a member leaves it blank. Move a playlist up or down to change its priority. Disabled playlists retain their settings. Confirming removal clears that subscription’s login, cached lineup, favorites, history and saved channel order for all profiles on the current account and TV. A manual refresh updates the saved categories, channel catalog and logos, then prepares the XMLTV guide for the next visit. Back cancels a refresh. The current playlist’s All Channels view already applies the 10,000-channel cap.
 
@@ -257,6 +257,14 @@ During 7G, open the first enabled playlist in the guide. When all are disabled, 
 - Each profile has one set of favorites. Adding or removing a channel updates both its playlist and global views. Keep independent channel ordering per profile and category. Combine recent channels across enabled playlists into one 20-channel history per profile. Selecting a recent channel always tunes live.
 - Limit each **All Channels** view to **10,000 channels**. The global view gets 10,000 total in playlist order and each playlist gets its own 10,000. Apply the limit when assembling the view. Keep the full catalog available for categories, Favorites, history and search. Check the boundary with a large lineup.
 - Identify channels by playlist and provider stream ID. Browsing another playlist keeps the current preview playing. Switch streams only when the viewer tunes. Verify identical stream IDs, distinct schedules and catch-up windows, and one provider going offline.
+
+**First implementation.** Channel groups and the guide sidebar open with the first enabled playlist expanded. OK on a playlist toggles its own list and keeps the guide selection. In a combined view the highlighted channel shows its playlist, and the preview and player identify the tuned playlist. Each playlist has its own schedule and catch-up data. If a refresh fails, the other playlists stay available.
+
+On upgrade, the profile’s previous Favorites and All Channels order seeds the two global views. Subsequent changes to either global order are independent of the playlist views. Older histories have no timestamps across providers, so import entries in playlist order, starting with enabled playlists. Keep the original order within each list and stop at 20. New full-screen tunes determine the order after that.
+
+**December 13 automated checks.** Two simulated playlists both used stream 7 for News and category 1 for their stations. Moving between them changed the highlighted schedule while the preview stayed on its original playlist. OK switched the preview. Only the eligible channel showed a catch-up clock. An unavailable provider left the other lineup usable. Tests also covered independent ordering, combined history, disabled playlists and the 10,000-channel limits.
+
+**December 13 bedroom SHIELD checks.** Both subscriptions tuned live. Browsing the second playlist kept the first preview running. Favorites showed the expected channels in each scope, and the global order persisted after reopening the guide. Recents and the previous-channel shortcut tuned across playlists. Catch-up played on the first subscription. The second subscription's catch-up service was down during its server migration, so replay there still needs a check once service returns. Empty Favorites messages now identify the selected playlist or the enabled playlists in the global view.
 
 ### 8. Live TV search
 

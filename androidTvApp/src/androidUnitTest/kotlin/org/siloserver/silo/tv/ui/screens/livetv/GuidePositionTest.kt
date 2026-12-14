@@ -17,7 +17,7 @@ class GuidePositionTest {
         val channels = (1L..7).map { LiveChannel(it, "Channel $it") }
         val movie = GuideProgram(100, 500, "Movie", "")
         val nextChannel = listOf(GuideProgram(100, 300, "First", ""), GuideProgram(300, 500, "Second", ""))
-        val cursor = GuidePosition(time = 320, channelId = channels.first().id)
+        val cursor = GuidePosition(time = 320, channelKey = channels.first().key)
         val moved = cursor.row(6, channels, visible = 3)
         assertEquals(4, moved.topRow)
         assertEquals(movie.title, movie.takeIf { cursor.time in it.start until it.end }?.title)
@@ -52,7 +52,7 @@ class GuidePositionTest {
     @Test fun unpinStaysUnlockedAcrossNowAndRowsUntilBack() {
         val now = 10_500L
         val programs = (1..4).map { GuideProgram(it * 3600L, (it + 1) * 3600L, "Program $it", "") }
-        val initial = GuidePosition(now, channelId = 1)
+        val initial = GuidePosition(now, channelKey = ChannelKey("", 1))
         val past = initial.unpin(programs, now)
         assertEquals(3600L, past.time)
         assertEquals(false, past.followNow)
@@ -64,7 +64,7 @@ class GuidePositionTest {
         assertEquals(true, future.freeScroll)
         assertEquals(moved, future.step(programs, -1, now).step(programs, -1, now))
         val pinned = future.pinned(now + 60)
-        assertEquals(GuidePosition(now + 60, channelId = 2), pinned)
+        assertEquals(GuidePosition(now + 60, channelKey = ChannelKey("", 2)), pinned)
         assertEquals(pinned, pinned.step(programs, -1, now + 60))
     }
 

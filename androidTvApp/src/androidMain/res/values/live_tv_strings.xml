@@ -22,7 +22,7 @@
     <string name="live_tv_provider_error">The provider could not load the lineup. Check the address and connection, then try again.</string>
     <string name="live_tv_groups">Channel groups</string>
     <string name="live_tv_playlists">Playlists</string>
-    <string name="live_tv_playlists_hint">All profiles share these playlists. Live TV opens the first enabled playlist.</string>
+    <string name="live_tv_playlists_hint">All profiles share these playlists. Enabled playlists appear in the guide in this order.</string>
     <string name="live_tv_no_enabled">Enable a playlist to open the guide.</string>
     <string name="live_tv_add_playlist">Add playlist</string>
     <string name="live_tv_edit_playlist">Edit playlist</string>
@@ -31,7 +31,8 @@
     <string name="live_tv_duplicate">This subscription is already in your playlists.</string>
     <string name="live_tv_enabled">Enabled</string>
     <string name="live_tv_disabled">Disabled</string>
-    <string name="live_tv_active">Active</string>
+    <string name="live_tv_expand">Expand playlist</string>
+    <string name="live_tv_collapse">Collapse playlist</string>
     <string name="live_tv_enable">Enable playlist</string>
     <string name="live_tv_disable">Disable playlist</string>
     <string name="live_tv_refresh_playlist">Refresh channels and program guide</string>
@@ -44,8 +45,10 @@
     <string name="live_tv_remove_confirm">Remove this playlist and its favorites, history and channel order for all profiles on this account and TV?</string>
     <string name="live_tv_cancel">Cancel</string>
     <string name="live_tv_all_channels">All Channels</string>
+    <string name="live_tv_all_playlists">All playlists</string>
     <string name="live_tv_favorites">Favorites</string>
-    <string name="live_tv_empty_favorites">This profile has no favorite channels. Open a channel group, hold OK on a channel, and choose Add to Favorites.</string>
+    <string name="live_tv_empty_favorites">You have no favorite channels in your enabled playlists. Open a channel group, hold OK on a channel, and choose Add to Favorites.</string>
+    <string name="live_tv_empty_playlist_favorites">You have no favorite channels in this playlist. Open a channel group, hold OK on a channel, and choose Add to Favorites.</string>
     <string name="live_tv_add_favorite">Add to Favorites</string>
     <string name="live_tv_remove_favorite">Remove from Favorites</string>
     <string name="live_tv_manage_favorites">Manage Favorites</string>
@@ -73,6 +76,7 @@
     <string name="live_tv_rewind">Back 15 seconds</string>
     <string name="live_tv_forward">Forward 15 seconds</string>
     <string name="live_tv_skip_duration">15s</string>
+    <string name="live_tv_partial_lineup">Some playlists could not refresh. Showing available channels.</string>
     <string name="live_tv_cached">Showing the saved lineup. The provider could not refresh it.</string>
     <string name="live_tv_jump_now">Jump to Now</string>
     <string name="live_tv_loop_channels">Loop channels in the guide</string>

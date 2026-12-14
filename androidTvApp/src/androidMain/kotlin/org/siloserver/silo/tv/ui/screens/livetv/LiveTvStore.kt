@@ -55,6 +55,7 @@ internal class LiveTvStore(
     private val cache = LiveTvLineupFiles(filesDir, serverId, accountId)
     private val loginKey = prefix + "login"
     private val playlistsKey = prefix + "playlists"
+    private val historyKey = prefix + "recents." + profileId
 
     // Guide controls are shared across subscriptions for this profile on this TV.
     private val helpKey = prefix + "guide_help." + profileId
@@ -71,7 +72,22 @@ internal class LiveTvStore(
         transitions.generation.first { it != generation }
     }
 
-    suspend fun playlists(): List<LivePlaylist> = access { readPlaylists() }
+    suspend fun playlists(): List<LivePlaylist> = access {
+        val saved = readPlaylists()
+        // Seed the two new global views once from the profile's old guide.
+        val migrated = prefix + "global_order_seeded." + profileId
+        val first = saved.firstOrNull { it.enabled }
+        if (first != null && !preferences.contains(migrated)) {
+            val edit = preferences.edit().putBoolean(migrated, true)
+            for (category in listOf("favorites", "all")) {
+                val old = readOrder(first.key, category)
+                val key = orderKey(null, category)
+                if (old.isNotEmpty() && !preferences.contains(key)) edit.putString(key, encodeGlobal(old))
+            }
+            if (!edit.commit()) throw LiveTvStorageFailure()
+        }
+        saved
+    }
 
     private fun readPlaylists(): List<LivePlaylist> {
         preferences.getString(playlistsKey, null)?.let { json ->
@@ -121,6 +137,16 @@ internal class LiveTvStore(
             val scopes = listOf("favorites", "history", "order").map { "$prefix$it.$removed." }
             for (key in preferences.all.keys) {
                 if (scopes.any { key.startsWith(it) }) edit.remove(key)
+                if (key.startsWith(prefix + "recents.")) {
+                    val history = readHistory(key)
+                    val retained = history.filterNot { it.playlist == removed }
+                    if (retained.size != history.size) edit.putString(key, encodeHistory(retained))
+                }
+                if (key.startsWith(prefix + "order.global.")) {
+                    val order = decodeGlobal(preferences.getString(key, null) ?: continue)
+                    val retained = order.filterNot { it.playlist == removed }
+                    if (retained.size != order.size) edit.putString(key, encodeGlobal(retained))
+                }
             }
         }
         if (!edit.commit()) throw LiveTvStorageFailure()
@@ -181,84 +207,132 @@ internal class LiveTvStore(
         }.toMap())
     }
 
-    private fun favoritesKey(login: ProviderLogin) = prefix + "favorites." + login.lineupKey() + "." + profileId
+    private fun favoritesKey(playlist: String) = prefix + "favorites.$playlist.$profileId"
 
-    private fun orderKey(login: ProviderLogin, category: String) =
-        prefix + "order." + login.lineupKey() + "." + Json.encodeToString(listOf(profileId, category))
+    private fun orderKey(playlist: String?, category: String) =
+        prefix + "order." + (playlist ?: "global") + "." + Json.encodeToString(listOf(profileId, category))
 
-    suspend fun channelOrder(login: ProviderLogin, category: String): List<Long> = access {
-        preferences.getString(orderKey(login, category), null)?.let { Json.decodeFromString<List<Long>>(it) }.orEmpty()
+    private fun readOrder(playlist: String?, category: String): List<ChannelKey> {
+        val key = orderKey(playlist, category)
+        val value = preferences.getString(key, null) ?: return emptyList()
+        return if (playlist == null) decodeGlobal(value)
+        else Json.decodeFromString<List<Long>>(value).map { ChannelKey(playlist, it) }
     }
 
-    suspend fun saveChannelOrder(login: ProviderLogin, category: String, channels: List<LiveChannel>) = access {
-        val order = channels.map { it.id }
-        if (!preferences.edit().putString(orderKey(login, category), Json.encodeToString(order)).commit()) {
-            throw LiveTvStorageFailure()
+    private fun decodeGlobal(value: String) =
+        Json.decodeFromString<List<Pair<String, Long>>>(value).map { ChannelKey(it.first, it.second) }
+
+    private fun encodeGlobal(keys: List<ChannelKey>) = Json.encodeToString(keys.map { it.playlist to it.id })
+
+    suspend fun channelOrder(playlist: String?, category: String) = access {
+        readOrder(playlist, category)
+    }
+
+    suspend fun saveChannelOrder(playlist: String?, category: String, channels: List<LiveChannel>) = access {
+        val order = channels.map { it.key }
+        val value = if (playlist == null) {
+            // A disabled or temporarily unavailable playlist may come back later.
+            val visible = order.toHashSet()
+            encodeGlobal(order + readOrder(null, category).filterNot { it in visible })
+        } else {
+            require(order.all { it.playlist == playlist })
+            Json.encodeToString(order.map { it.id })
         }
+        if (!preferences.edit().putString(orderKey(playlist, category), value).commit()) throw LiveTvStorageFailure()
         order
     }
 
-    private fun historyKey(login: ProviderLogin) = prefix + "history." + login.lineupKey() + "." + profileId
+    // Persist one list per profile. Names are a fallback for offline playlists.
+    private fun encodeHistory(rows: List<LiveChannel>) =
+        Json.encodeToString(rows.map { Triple(it.playlist, it.id, it.name) })
 
-    // Persist only ordered IDs and display names. Resolve artwork from the lineup
-    // on each visit so signed image URLs and replay addresses never enter history.
-    private fun readHistory(key: String): List<Pair<Long, String>> =
-        preferences.getString(key, null)?.let { Json.decodeFromString<List<Pair<Long, String>>>(it) } ?: emptyList()
-
-    suspend fun recentChannels(login: ProviderLogin) = access {
-        readHistory(historyKey(login)).map { (id, name) -> LiveChannel(id, name) }
+    private fun readHistory(key: String): List<LiveChannel> {
+        val json = preferences.getString(key, null) ?: return emptyList()
+        return Json.decodeFromString<List<Triple<String, Long, String>>>(json).map { (playlist, id, name) ->
+            LiveChannel(id, name, playlist = playlist)
+        }
     }
 
-    suspend fun recordChannel(login: ProviderLogin, channel: LiveChannel) = access {
-        val key = historyKey(login)
-        val previous = readHistory(key)
-        val entry = channel.id to channel.name
-        val updated = listOf(entry) + previous.filterNot { it.first == channel.id }.take(LIVE_HISTORY_LIMIT - 1)
-        if (updated != previous && !preferences.edit().putString(key, Json.encodeToString(updated)).commit()) {
-            throw LiveTvStorageFailure()
-        }
-        updated.map { (id, name) -> LiveChannel(id, name) }
-    }
-
-    private fun readFavorites(key: String): Map<Long, String> =
-        preferences.getString(key, null)?.let { Json.decodeFromString<Map<Long, String>>(it) } ?: emptyMap()
-
-    suspend fun favorites(login: ProviderLogin) = access { readFavorites(favoritesKey(login)) }
-
-    suspend fun toggle(login: ProviderLogin, channel: LiveChannel) =
-        updateFavorites(login, listOf(channel)) { _, favorite -> !favorite }
-
-    suspend fun saveFavorites(login: ProviderLogin, draft: GuideEditor.Favorites) =
-        updateFavorites(login, draft.channels) { id, favorite ->
-            if (id in draft.changes) draft.checked(id) else favorite
-        }
-
-    private suspend fun updateFavorites(
-        login: ProviderLogin,
-        channels: List<LiveChannel>,
-        shouldKeep: (Long, Boolean) -> Boolean,
-    ) = access {
-        val key = favoritesKey(login)
-        val updated = readFavorites(key).toMutableMap()
-        for (channel in channels) {
-            val id = channel.id
-            val favorite = id in updated
-            if (shouldKeep(id, favorite)) {
-                if (!favorite) updated[id] = channel.name
-            } else {
-                updated.remove(id)
+    private fun profileHistory(): List<LiveChannel> {
+        if (preferences.contains(historyKey)) return readHistory(historyKey)
+        // 7G had no cross-provider timestamps. Keep each list's order, starting
+        // with the first enabled playlist that previously opened in the guide.
+        val edit = preferences.edit()
+        val previous = buildList {
+            for (playlist in readPlaylists().sortedByDescending { it.enabled }) {
+                val key = prefix + "history.${playlist.key}.$profileId"
+                val json = preferences.getString(key, null) ?: continue
+                for ((id, name) in Json.decodeFromString<List<Pair<Long, String>>>(json)) {
+                    if (size >= LIVE_HISTORY_LIMIT) break
+                    add(LiveChannel(id, name, playlist = playlist.key))
+                }
+                edit.remove(key)
             }
         }
-        val edit = preferences.edit().putString(key, Json.encodeToString(updated))
-        // A removed favorite should be appended if it is added back later.
-        val orderKey = orderKey(login, "favorites")
-        preferences.getString(orderKey, null)?.let { saved ->
-            val order = Json.decodeFromString<List<Long>>(saved)
-            val retained = order.filter { it in updated }
-            if (retained.size != order.size) edit.putString(orderKey, Json.encodeToString(retained))
+        if (previous.isNotEmpty() && !edit.putString(historyKey, encodeHistory(previous)).commit()) {
+            throw LiveTvStorageFailure()
+        }
+        return previous
+    }
+
+    suspend fun recentChannels(enabled: Set<String>) = access {
+        profileHistory().filter { it.playlist in enabled }
+    }
+
+    suspend fun recordChannel(channel: LiveChannel) = access {
+        require(channel.playlist.isNotEmpty())
+        val previous = profileHistory()
+        val recent = listOf(channel) + previous.filterNot { it.key == channel.key }.take(LIVE_HISTORY_LIMIT - 1)
+        if (!preferences.edit().putString(historyKey, encodeHistory(recent)).commit()) throw LiveTvStorageFailure()
+    }
+
+    private fun readFavorites(playlist: String): Map<Long, String> =
+        preferences.getString(favoritesKey(playlist), null)?.let { Json.decodeFromString<Map<Long, String>>(it) } ?: emptyMap()
+
+    suspend fun favorites(playlists: Set<String>) = access {
+        buildMap {
+            for (playlist in playlists) {
+                for ((id, name) in readFavorites(playlist)) put(ChannelKey(playlist, id), name)
+            }
+        }
+    }
+
+    suspend fun toggle(channel: LiveChannel) = updateFavorites(listOf(channel)) { _, favorite -> !favorite }
+
+    suspend fun saveFavorites(draft: GuideEditor.Favorites) =
+        updateFavorites(draft.channels.filter { it.key in draft.changes }) { key, _ -> draft.checked(key) }
+
+    private suspend fun updateFavorites(
+        channels: List<LiveChannel>,
+        shouldKeep: (ChannelKey, Boolean) -> Boolean,
+    ) = access {
+        // One commit for the entire editor, even if the grid spans several providers.
+        val edit = preferences.edit()
+        val removed = mutableSetOf<ChannelKey>()
+        for ((playlist, rows) in channels.groupBy { it.playlist }) {
+            require(playlist.isNotEmpty())
+            val updated = readFavorites(playlist).toMutableMap()
+            for (channel in rows) {
+                if (shouldKeep(channel.key, channel.id in updated)) {
+                    updated.putIfAbsent(channel.id, channel.name)
+                } else {
+                    updated.remove(channel.id)
+                    removed.add(channel.key)
+                }
+            }
+            edit.putString(favoritesKey(playlist), Json.encodeToString(updated))
+            val order = readOrder(playlist, "favorites")
+            val retained = order.filter { it.id in updated }
+            if (retained.size != order.size) {
+                edit.putString(orderKey(playlist, "favorites"), Json.encodeToString(retained.map { it.id }))
+            }
+        }
+        if (removed.isNotEmpty()) {
+            val order = readOrder(null, "favorites")
+            val retained = order.filterNot { it in removed }
+            if (retained.size != order.size) edit.putString(orderKey(null, "favorites"), encodeGlobal(retained))
         }
         if (!edit.commit()) throw LiveTvStorageFailure()
-        updated.toMap()
     }
 
     private suspend fun <T> access(block: () -> T): T = withContext(Dispatchers.IO) {

@@ -60,7 +60,6 @@ internal fun PlaylistManager(
     val refreshes = playlistRefreshes()
     val items = playlists.orEmpty()
     val current = items.getOrNull(selected)
-    val active = items.firstOrNull { it.enabled }
     val busy = operation?.isActive == true
 
     fun show(next: PlaylistPage) {
@@ -151,7 +150,6 @@ internal fun PlaylistManager(
                                         Text(item.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(stringResource(when {
                                             !item.enabled -> R.string.live_tv_disabled
-                                            item == active -> R.string.live_tv_active
                                             else -> R.string.live_tv_enabled
                                         }))
                                     }

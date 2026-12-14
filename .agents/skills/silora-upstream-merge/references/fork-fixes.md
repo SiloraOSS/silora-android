@@ -128,12 +128,23 @@ namespace. Explicit sign-out and server removal sweep those slots. Migrate the
 old login into the ordered encrypted playlist list in one edit. Share playlist
 order, names and enablement by Silo account on this TV. Preserve favorites,
 history and channel order per profile and provider lineup on password rotation.
-Exercise `PlaylistManager` from Settings and Channel groups. Check the first
-enabled playlist, all disabled, duplicate logins, removal across profiles and
+Exercise `PlaylistManager` from Settings and Channel groups. Check enabled
+playlists in saved order, all disabled, duplicate logins, removal across profiles and
 sign-out in `LiveTvStoreTest` and `LiveTvCacheReturnTest`. A manual refresh
 in `PlaylistRefreshes` hands the XMLTV index to the matching guide visit.
-Verify the 10,000-channel limit in the All Channels view only. Preserve the
-complete provider catalog for groups, logos, history and search.
+Check the global and per-playlist Favorites and All Channels in both category
+lists. With favorites in only one playlist, verify the other playlist’s empty
+message refers only to that playlist. Global Favorites should still show the
+saved channels. Each All Channels view has a 10,000-channel cap. Keep the full catalog
+for groups, logos and search. In `TvLiveScreen`, use `PlaylistGuide` per
+enabled subscription and `ChannelKey` for cursor, editor, recent tiles and
+player identity. Collapse a playlist without losing the tuned preview.
+Test two providers with the same numeric stream and group IDs, different
+schedule and archive data, and one unavailable provider. Check toggling a
+favorite updates both views while channel order stays independent. Migrate
+legacy orders and histories in `LiveTvStore`. Keep one 20-channel history
+per profile. Verify switching and replay on real subscriptions as well as
+the simulated cases in `LiveTvCacheReturnTest` and `LiveTvStoreTest`.
 Keep group and visited-channel snapshots in `tv_live_lineups` under the local
 server/account and provider lineup. Include that root in
 `ServerScopedJsonStatePurger`. Verify that `LiveTvCacheReturnTest` can open

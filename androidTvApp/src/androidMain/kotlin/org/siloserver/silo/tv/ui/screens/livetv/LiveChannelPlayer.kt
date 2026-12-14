@@ -121,21 +121,21 @@ internal fun LiveChannelPlayer(
     val http = remember { OkHttpClient() }
     val focus = remember { FocusRequester() }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
-    var status by remember(channel.id, replay) { mutableStateOf<Int?>(R.string.live_tv_tuning) }
+    var status by remember(channel.key, replay) { mutableStateOf<Int?>(R.string.live_tv_tuning) }
     val banner = bannerState.panel
     val detailScroll = rememberScrollState()
     val previousPress = remember(bannerState) { GuidePress() }
-    var rendered by remember(channel.id, replay) { mutableStateOf(false) }
-    var tracks by remember(channel.id, replay) { mutableStateOf(LiveTracks(Tracks.EMPTY)) }
+    var rendered by remember(channel.key, replay) { mutableStateOf(false) }
+    var tracks by remember(channel.key, replay) { mutableStateOf(LiveTracks(Tracks.EMPTY)) }
     var openingKey by remember(bannerState) { mutableIntStateOf(AndroidKeyEvent.KEYCODE_UNKNOWN) }
     var interaction by remember { mutableIntStateOf(0) }
-    var playing by remember(channel.id, replay) { mutableStateOf(true) }
-    var estimatedFps by remember(channel.id, replay) { mutableFloatStateOf(-1f) }
-    var rewindUnavailable by remember(channel.id) { mutableStateOf(false) }
+    var playing by remember(channel.key, replay) { mutableStateOf(true) }
+    var estimatedFps by remember(channel.key, replay) { mutableFloatStateOf(-1f) }
+    var rewindUnavailable by remember(channel.key) { mutableStateOf(false) }
     var liveSession by remember { mutableIntStateOf(0) }
     var pausedAt by remember { mutableLongStateOf(0L) }
     var pauseDelay by remember { mutableLongStateOf(0L) }
-    LifecycleResumeEffect(provider, channel.id, replay, liveSession) {
+    LifecycleResumeEffect(provider, channel.key, replay, liveSession) {
         pausedAt = 0L
         pauseDelay = 0L
         status = R.string.live_tv_tuning
@@ -212,10 +212,10 @@ internal fun LiveChannelPlayer(
             player = null
         }
     }
-    LaunchedEffect(fullscreen, channel.id, replay, rendered) {
+    LaunchedEffect(fullscreen, channel.key, replay, rendered) {
         if (fullscreen && rendered) onWatched()
     }
-    LaunchedEffect(fullscreen, channel.id, replay, banner) {
+    LaunchedEffect(fullscreen, channel.key, replay, banner) {
         if (banner == LiveBanner.Details) detailScroll.scrollTo(0)
         if (!fullscreen) player?.play()
         else if (banner == LiveBanner.Hidden || banner == LiveBanner.Info ||
@@ -290,7 +290,7 @@ internal fun LiveChannelPlayer(
                         true
                     }
                     code == AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (first) bannerState.down(recent.firstOrNull()?.id, tracks.hasTools)
+                        if (first) bannerState.down(recent.firstOrNull()?.key, tracks.hasTools)
                         true
                     }
                     panel == LiveBanner.Seek -> {

@@ -77,7 +77,7 @@ internal fun NowPlayingBanner(
     pauseDelay: Long,
     onReplay: (ReplayRequest) -> Unit,
     onLive: () -> Unit,
-) = key(channel.id, replay) {
+) = key(channel.key, replay) {
     val api by produceState(schedules.cached(channel), schedules, channel.id) {
         schedules.observe(channel) { value = it }
     }
@@ -329,7 +329,7 @@ private fun SeekBar(target: Long, limit: Long, accent: Color) {
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun RecentChannels(channels: List<LiveChannel>, state: LiveBannerState, onRecall: (LiveChannel) -> Unit) {
-    val initial = remember(state.panel) { channels.indexOfFirst { it.id == state.recentId }.coerceAtLeast(0) }
+    val initial = remember(state.panel) { channels.indexOfFirst { it.key == state.recentId }.coerceAtLeast(0) }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (initial - 3).coerceAtLeast(0))
     val focus = remember { FocusRequester() }
     var needsFocus by remember(state.panel) { mutableStateOf(state.panel == LiveBanner.Recent) }
@@ -340,13 +340,13 @@ private fun RecentChannels(channels: List<LiveChannel>, state: LiveBannerState, 
         contentPadding = PaddingValues(DockPadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        itemsIndexed(channels, key = { _, item -> item.id }) { index, item ->
+        itemsIndexed(channels, key = { _, item -> item.key }) { index, item ->
             Surface(
                 onClick = { onRecall(item) },
                 modifier = Modifier.size(RecentTileSize)
                     .focusProperties { canFocus = state.panel == LiveBanner.Recent }
                     .then(if (index == initial) Modifier.focusRequester(focus) else Modifier)
-                    .onFocusChanged { if (it.isFocused) state.recentId = item.id },
+                    .onFocusChanged { if (it.isFocused) state.recentId = item.key },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
                 colors = ClickableSurfaceDefaults.colors(

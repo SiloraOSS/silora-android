@@ -41,7 +41,7 @@ internal fun guideTick(time: Long): Long {
 internal data class GuidePosition(
     val time: Long,
     val window: Long = guideTick(time),
-    val channelId: Long? = null,
+    val channelKey: ChannelKey? = null,
     val topRow: Int = 0,
     val followNow: Boolean = true,
     val freeScroll: Boolean = false,
@@ -87,7 +87,7 @@ internal data class GuidePosition(
     }
 
     fun row(index: Int, channels: List<LiveChannel>, visible: Int): GuidePosition = copy(
-        channelId = channels[index].id,
+        channelKey = channels[index].key,
         topRow = topRow.coerceIn(index - visible + 1, index).coerceAtLeast(0),
     )
 }

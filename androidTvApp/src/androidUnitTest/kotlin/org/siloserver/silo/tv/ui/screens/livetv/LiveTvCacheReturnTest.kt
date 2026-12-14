@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -24,6 +25,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,10 +75,10 @@ class LiveTvCacheReturnTest {
         click("Second")
         click("Edit playlist")
         click("Save")
-        awaitText("Active")
+        awaitText("Add playlist")
         click("Second")
         click("Move up")
-        awaitText("Active")
+        awaitText("Add playlist")
         ui.onNodeWithText("Second").assertIsFocused()
         closeManager()
         awaitText("Second group")
@@ -89,10 +93,121 @@ class LiveTvCacheReturnTest {
         click("Playlists")
         click("First")
         click("Enable playlist")
-        awaitText("Active")
+        awaitText("Add playlist")
         closeManager()
         awaitText("First group")
         assertEquals(listOf(second.copy(enabled = false), first), runBlocking { store.playlists() })
+    }
+
+    @Test fun sameStreamNumberUsesTheSelectedPlaylistWhileBrowsingKeepsThePreview() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("two-playlists", 0), context.filesDir,
+            "server", "two", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val a = LivePlaylist(ProviderLogin("https://east.invalid", "viewer", "example"), "East")
+        val b = LivePlaylist(ProviderLogin("https://west.invalid", "viewer", "example"), "West")
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(a, b))
+            store.dismissGuideHelp()
+            for (item in listOf(a, b)) store.toggle(LiveChannel(7, "News", playlist = item.key))
+        }
+        val now = clockSeconds()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            val east = url.host == "east.invalid"
+            val region = if (east) "Eastern" else "Western"
+            val body = when {
+                url.encodedPath == "/xmltv.php" -> "<tv/>"
+                url.queryParameter("action") == "get_live_categories" ->
+                    """[{"category_id":"1","category_name":"$region stations"}]"""
+                url.queryParameter("action") == "get_live_streams" ->
+                    """[{"stream_id":7,"name":"News","tv_archive":1,"tv_archive_duration":${if (east) 3 else 0}}]"""
+                url.queryParameter("action") == "get_simple_data_table" ->
+                    """{"epg_listings":[{"start_timestamp":${now - 1800},"stop_timestamp":${now + 1800},"title":"$region news"}]}"""
+                else -> """{"user_info":{"auth":1}}"""
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation) { XtreamProvider(it.address, it.username, it.password, http) }
+        }
+        fun click(label: String) {
+            awaitText(label)
+            ui.onAllNodes(hasText(label))[0].performSemanticsAction(SemanticsActions.OnClick)
+        }
+        awaitText("Eastern stations")
+        click("East")
+        ui.onNodeWithText("Eastern stations").assertDoesNotExist()
+        click("West")
+        awaitText("Western stations")
+        ui.onNode(hasContentDescription("Favorites · All playlists")).performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Favorites · All playlists")
+        awaitText("Eastern news")
+        awaitText("Western news")
+        val clock = hasContentDescription("Channel supports catch-up")
+        ui.waitUntil(5_000) { ui.onAllNodes(clock).fetchSemanticsNodes().size == 1 }
+        press(Key.DirectionDown)
+        awaitText("Favorites · All playlists")
+        ui.onNode(hasContentDescription("News, Western news", substring = true)).assertIsFocused()
+        ui.onNode(hasText("News · East", substring = true)).assertIsDisplayed()
+        press(Key.DirectionCenter)
+        awaitText("Favorites · All playlists")
+        ui.onNode(hasText("News · East", substring = true)).assertDoesNotExist()
+        press(Key.DirectionLeft)
+        click("Western stations")
+        awaitText("Western stations · West")
+        ui.onNode(clock).assertDoesNotExist()
+        ui.onNode(hasText("News · West", substring = true)).assertIsDisplayed()
+        press(Key.DirectionLeft)
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        press(Key.DirectionCenter)
+        awaitText("Favorites · West")
+        ui.onNodeWithText("Eastern news").assertDoesNotExist()
+        ui.onNodeWithText("News").assertIsDisplayed()
+    }
+
+    @Test fun unavailablePlaylistDoesNotBlockOtherChannelsAndDisabledPlaylistIsSkipped() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("outage", 0), context.filesDir,
+            "server", "outage", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val offline = LivePlaylist(ProviderLogin("https://offline.invalid", "viewer", "example"), "Offline")
+        val ready = LivePlaylist(ProviderLogin("https://ready.invalid", "viewer", "example"), "Healthy")
+        val disabled = LivePlaylist(ProviderLogin("https://off.invalid", "viewer", "example"), "Hidden", false)
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(offline, ready, disabled))
+            store.dismissGuideHelp()
+        }
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            if (url.host == "offline.invalid") throw IOException("Offline")
+            val body = when {
+                url.encodedPath == "/xmltv.php" -> "<tv/>"
+                url.queryParameter("action") == "get_live_streams" -> """[{"stream_id":2,"name":"Weather"}]"""
+                url.queryParameter("action") == null -> """{"user_info":{"auth":1}}"""
+                else -> "[]"
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false)) {
+                check(it != disabled.login)
+                XtreamProvider(it.address, it.username, it.password, http)
+            }
+        }
+        awaitText("All Channels")
+        ui.onNode(hasContentDescription("All Channels · All playlists")).performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Weather")
+        awaitText(context.getString(R.string.live_tv_partial_lineup))
+        ui.onNode(hasContentDescription("Weather,", substring = true)).assertIsFocused()
+        press(Key.DirectionLeft)
+        awaitText("Offline")
+        ui.onNodeWithText("Hidden").assertDoesNotExist()
+        press(Key.DirectionRight)
+        ui.onNode(hasContentDescription("Weather,", substring = true)).assertIsFocused()
     }
 
     @Test fun allChannelsWrapsAtTenThousandWithoutTruncatingTheProviderCache() {
@@ -113,7 +228,7 @@ class LiveTvCacheReturnTest {
             }
         }
         awaitText("All Channels")
-        ui.onNodeWithText("All Channels").performSemanticsAction(SemanticsActions.OnClick)
+        ui.onNode(hasContentDescription("All Channels · All playlists")).performSemanticsAction(SemanticsActions.OnClick)
         awaitText("Station 1")
         press(Key.DirectionUp)
         awaitText("Station 10000")
@@ -134,7 +249,7 @@ class LiveTvCacheReturnTest {
             store().cacheGroups(login, listOf(group) + (1..20).map { LiveGroup("extra-$it", "Extra $it") })
             store().cacheChannels(login, group, listOf(channel))
             store().cacheAllChannels(login, listOf(channel, LiveChannel(12, "News channel")))
-            store().toggle(login, LiveChannel(11, "Favorite channel"))
+            store().toggle(LiveChannel(11, "Favorite channel", playlist = login.lineupKey()))
         }
         val pending = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -152,7 +267,7 @@ class LiveTvCacheReturnTest {
         try {
             awaitText("Sports")
             assertTrue(pending.await(3, TimeUnit.SECONDS))
-            ui.onNodeWithText("Favorites").performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNode(hasContentDescription("Favorites · All playlists")).performSemanticsAction(SemanticsActions.OnClick)
             awaitText("Favorite channel")
             awaitText("Navigation Help")
             press(Key.DirectionCenter)
@@ -172,9 +287,9 @@ class LiveTvCacheReturnTest {
             ui.onNodeWithText("Navigation Help").assertDoesNotExist()
             ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
             press(Key.DirectionLeft)
-            ui.onNodeWithText("All Channels").assertIsDisplayed()
+            ui.onAllNodes(hasText("All Channels"))[0].assertIsDisplayed()
             press(Key.DirectionUp)
-            ui.onNodeWithText("All Channels").assertIsFocused()
+            ui.onNode(hasText("All Channels") and isFocused()).assertIsFocused()
             press(Key.DirectionRight)
             ui.onNodeWithText("All Channels").assertDoesNotExist()
             ui.onNodeWithText("Match channel").assertIsDisplayed()
@@ -258,7 +373,7 @@ class LiveTvCacheReturnTest {
                 menu.dispatchKeyEvent(KeyEvent(down + 1900, down + 1900, KeyEvent.ACTION_DOWN, ok, 0))
                 menu.dispatchKeyEvent(KeyEvent(down + 1900, down + 1960, KeyEvent.ACTION_UP, ok, 0))
             }
-            ui.waitUntil(5_000) { runBlocking { channel.id in reopened.favorites(login) } }
+            ui.waitUntil(5_000) { runBlocking { ChannelKey(login.lineupKey(), channel.id) in reopened.favorites(setOf(login.lineupKey())) } }
             hold(Key.DirectionCenter)
             ui.onNodeWithText("Remove from Favorites").assertIsDisplayed()
             ui.onNodeWithText("Jump to Now").performSemanticsAction(SemanticsActions.OnClick)
@@ -310,6 +425,6 @@ class LiveTvCacheReturnTest {
 
     private fun awaitText(text: String) {
         ui.waitUntil(10_000) { ui.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText(text).assertIsDisplayed()
+        ui.onAllNodes(hasText(text))[0].assertIsDisplayed()
     }
 }

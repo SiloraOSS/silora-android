@@ -16,7 +16,7 @@ internal enum class LiveControl { Rewind, PlayPause, Forward, Restart, Live }
 internal class LiveBannerState {
     var panel by mutableStateOf(LiveBanner.Info)
     var seekTarget by mutableStateOf<Long?>(null)
-    var recentId by mutableStateOf<Long?>(null)
+    var recentId by mutableStateOf<ChannelKey?>(null)
     var control by mutableStateOf(LiveControl.PlayPause)
     var audioTool by mutableStateOf(false)
 
@@ -56,7 +56,7 @@ internal class LiveBannerState {
         }
     }
 
-    fun down(firstRecent: Long?, hasTools: Boolean) {
+    fun down(firstRecent: ChannelKey?, hasTools: Boolean) {
         when (panel) {
             LiveBanner.Details, LiveBanner.Seek -> back()
             LiveBanner.Controls -> {

@@ -27,7 +27,18 @@ import kotlin.coroutines.resumeWithException
 
 internal data class LiveGroup(val id: String, val name: String)
 internal data class ChannelLogo(val url: String, val reusable: Boolean = true)
-internal data class LiveChannel(val id: Long, val name: String, val logo: ChannelLogo? = null, val archiveDays: Int = 0)
+// Provider stream IDs are unique only within one subscription.
+internal data class ChannelKey(val playlist: String, val id: Long) : java.io.Serializable
+
+internal data class LiveChannel(
+    val id: Long,
+    val name: String,
+    val logo: ChannelLogo? = null,
+    val archiveDays: Int = 0,
+    val playlist: String = "",
+) {
+    val key = ChannelKey(playlist, id)
+}
 internal data class GuideLineup(
     val guideIds: Map<Long, String>,
     val logos: Map<Long, ChannelLogo>,

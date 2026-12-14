@@ -7,9 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 
 /** Resolve the saved order against current provider metadata, including any new streams. */
-internal fun List<LiveChannel>.inGuideOrder(order: List<Long>): List<LiveChannel> {
+internal fun List<LiveChannel>.inGuideOrder(order: List<ChannelKey>): List<LiveChannel> {
     if (order.isEmpty()) return this
-    val remaining = associateBy { it.id }.toMutableMap()
+    val remaining = associateBy { it.key }.toMutableMap()
     return buildList(size) {
         for (id in order) remaining.remove(id)?.let { add(it) }
         addAll(remaining.values)
@@ -34,22 +34,22 @@ internal sealed class GuideEditor(initialIndex: Int) {
     class Favorites(
         override val channels: List<LiveChannel>,
         initialIndex: Int,
-        private val original: Set<Long>,
+        private val original: Set<ChannelKey>,
     ) : GuideEditor(initialIndex) {
         // Only changed IDs are written. Favorites belonging to other groups stay intact.
-        var changes by mutableStateOf(emptySet<Long>())
+        var changes by mutableStateOf(emptySet<ChannelKey>())
             private set
 
-        fun checked(id: Long) = (id in original) != (id in changes)
+        fun checked(id: ChannelKey) = (id in original) != (id in changes)
 
         override fun select() {
-            val id = channels[index].id
+            val id = channels[index].key
             changes = if (id in changes) changes - id else changes + id
         }
 
         override fun horizontal(right: Boolean) {
             changes = buildSet {
-                for (channel in channels) if ((channel.id in original) != right) add(channel.id)
+                for (channel in channels) if ((channel.key in original) != right) add(channel.key)
             }
         }
     }

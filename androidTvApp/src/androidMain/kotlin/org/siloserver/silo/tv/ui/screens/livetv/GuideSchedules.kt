@@ -8,6 +8,8 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 internal const val REFRESH_SECONDS = 15 * 60L
@@ -25,6 +27,7 @@ internal class GuideSchedules(private val provider: XtreamProvider) {
     suspend fun maintainIndex(
         directory: File,
         prepared: XmlGuideIndex?,
+        xmlSlots: Semaphore,
         onLineupFailure: (ProviderProblem) -> Unit,
         onLineup: suspend (GuideLineup) -> Unit,
     ) {
@@ -41,7 +44,7 @@ internal class GuideSchedules(private val provider: XtreamProvider) {
                         throw failure
                     }
                     onLineup(lineup)
-                    if (needsXml) {
+                    if (needsXml) xmlSlots.withPermit {
                         withContext(Dispatchers.IO) { building = XmlGuideIndex(directory, lineup.guideIds) }
                         val fresh = checkNotNull(building)
                         provider.loadXmlGuide(fresh, clockSeconds())

@@ -29,6 +29,10 @@ class LiveTvStoreTest {
     private val transitions = DefaultIdentityTransitionBarrier()
     private val login = ProviderLogin("https://provider.example", "member", "test-secret")
     private val channel = LiveChannel(20L, "News")
+    private val source = login.lineupKey()
+    private val news = channel.copy(playlist = source)
+    private val sources = setOf(source)
+
     private fun store(server: String, account: String, profile: String) =
         LiveTvStore(prefs, ApplicationProvider.getApplicationContext<Context>().filesDir, server, account, profile, transitions, transitions.generation.value)
 
@@ -38,10 +42,10 @@ class LiveTvStoreTest {
         prefs.edit().putString(legacy, Json.encodeToString(fields)).commit()
         val first = store("a", "1", "first")
         val second = store("a", "1", "second")
-        first.toggle(login, channel)
+        first.toggle(news)
         first.cacheAllChannels(login, listOf(channel))
-        second.recordChannel(login, channel)
-        second.saveChannelOrder(login, "all", listOf(channel))
+        second.recordChannel(news)
+        second.saveChannelOrder(source, "all", listOf(news))
 
         val migrated = first.playlists()
         assertEquals(listOf(LivePlaylist(login, "provider.example")), migrated)
@@ -52,10 +56,10 @@ class LiveTvStoreTest {
         val renamed = LivePlaylist(changed, "My TV")
         first.savePlaylists(migrated, listOf(renamed))
         assertEquals(renamed, second.playlists().single())
-        assertEquals(mapOf(20L to "News"), first.favorites(changed))
-        assertEquals(emptyMap(), second.favorites(changed))
-        assertEquals(listOf(channel), second.recentChannels(changed))
-        assertEquals(listOf(20L), second.channelOrder(changed, "all"))
+        assertEquals(mapOf(news.key to "News"), first.favorites(setOf(changed.lineupKey())))
+        assertEquals(emptyMap(), second.favorites(setOf(changed.lineupKey())))
+        assertEquals(listOf(news), second.recentChannels(setOf(changed.lineupKey())))
+        assertEquals(listOf(news.key), second.channelOrder(changed.lineupKey(), "all"))
         assertEquals(listOf(channel), second.cachedChannels(changed))
         assertEquals(false, changed.toString().contains(changed.password))
         assertEquals(false, renamed.toString().contains(changed.password))
@@ -69,30 +73,110 @@ class LiveTvStoreTest {
         val both = listOf(a, b)
         first.savePlaylists(emptyList(), both)
         for (playlist in both) {
-            first.toggle(playlist.login, channel)
-            second.toggle(playlist.login, channel)
-            second.recordChannel(playlist.login, channel)
-            second.saveChannelOrder(playlist.login, "favorites", listOf(channel))
+            first.toggle(channel.copy(playlist = playlist.key))
+            second.toggle(channel.copy(playlist = playlist.key))
+            second.recordChannel(channel.copy(playlist = playlist.key))
+            second.saveChannelOrder(playlist.key, "favorites", listOf(channel.copy(playlist = playlist.key)))
             second.cacheAllChannels(playlist.login, listOf(channel))
         }
         val reordered = listOf(b.copy(enabled = false), a)
         second.savePlaylists(both, reordered)
         assertEquals(reordered, store("a", "1", "third").playlists())
-        assertEquals(listOf(channel), second.recentChannels(b.login))
+        assertEquals(listOf(channel.copy(playlist = b.key)), second.recentChannels(setOf(b.key)))
         assertFailsWith<LiveTvStorageFailure> { first.savePlaylists(both, both.reversed()) }
         assertFailsWith<LiveTvStorageFailure> {
             first.savePlaylists(reordered, reordered + a.copy(login = login.copy(password = "new")))
         }
         first.removePlaylist(reordered, a)
         assertEquals(listOf(b.copy(enabled = false)), second.playlists())
-        assertEquals(emptyMap(), first.favorites(login))
-        assertEquals(emptyMap(), second.favorites(login))
-        assertEquals(emptyList(), second.recentChannels(login))
-        assertEquals(emptyList(), second.channelOrder(login, "favorites"))
+        assertEquals(emptyMap(), first.favorites(sources))
+        assertEquals(emptyMap(), second.favorites(sources))
+        assertEquals(emptyList(), second.recentChannels(sources))
+        assertEquals(emptyList(), second.channelOrder(source, "favorites"))
         assertNull(first.cachedChannels(login))
-        assertEquals(mapOf(20L to "News"), first.favorites(b.login))
-        assertEquals(listOf(20L), second.channelOrder(b.login, "favorites"))
+        assertEquals(mapOf(ChannelKey(b.key, 20) to "News"), first.favorites(setOf(b.key)))
+        assertEquals(listOf(ChannelKey(b.key, 20)), second.channelOrder(b.key, "favorites"))
         assertEquals(listOf(channel), second.cachedChannels(b.login))
+    }
+
+    @Test fun globalFavoritesAndOrderKeepOverlappingStreamIdsIndependent() = runBlocking {
+        val first = LivePlaylist(login)
+        val second = LivePlaylist(login.copy(username = "other"))
+        val keys = linkedSetOf(first.key, second.key)
+        val other = news.copy(playlist = second.key, name = "News West")
+        val sports = LiveChannel(21, "Sports", playlist = source)
+        val rows = listOf(news, sports, other)
+        val store = store("a", "1", "first")
+        store.savePlaylists(emptyList(), listOf(first, second))
+        store.saveChannelOrder(first.key, "favorites", listOf(sports, news))
+        store.playlists()
+        assertEquals(listOf(sports.key, news.key), store.channelOrder(null, "favorites"))
+        val edit = GuideEditor.Favorites(rows, 0, emptySet())
+        edit.horizontal(true)
+        store.saveFavorites(edit)
+        assertEquals(3, store.favorites(keys).size)
+        store.saveChannelOrder(null, "favorites", listOf(other, news, sports))
+        val reopened = store("a", "1", "first")
+        assertEquals(listOf(other, news, sports), rows.inGuideOrder(reopened.channelOrder(null, "favorites")))
+        assertEquals(listOf(sports.key, news.key), reopened.channelOrder(first.key, "favorites"))
+        reopened.toggle(news)
+        assertEquals(mapOf(other.key to other.name, sports.key to sports.name), reopened.favorites(keys))
+        assertEquals(listOf(sports.key), reopened.channelOrder(first.key, "favorites"))
+        assertEquals(listOf(other.key, sports.key), reopened.channelOrder(null, "favorites"))
+        assertEquals(mapOf(other.key to other.name), reopened.favorites(setOf(second.key)))
+        assertEquals(emptyMap(), store("a", "1", "second").favorites(keys))
+        reopened.removePlaylist(listOf(first, second), second)
+        assertEquals(listOf(sports.key), reopened.channelOrder(null, "favorites"))
+    }
+
+    @Test fun migratesSeparateHistoriesOnceAndPurgesRemovedPlaylistsForAllProfiles() = runBlocking {
+        val a = LivePlaylist(login)
+        val b = LivePlaylist(login.copy(username = "other"))
+        val items = listOf(a, b)
+        val first = store("a", "1", "first")
+        first.savePlaylists(emptyList(), items)
+        for (playlist in items) {
+            val key = AndroidServerRegistry.accountScopedKey("a", "1", "live_tv.v1.history.${playlist.key}.first")
+            prefs.edit().putString(key, Json.encodeToString(listOf(1L to "News", 2L to "Movies"))).commit()
+        }
+        val keys = linkedSetOf(a.key, b.key)
+        assertEquals(listOf(a.key, a.key, b.key, b.key), first.recentChannels(keys).map { it.playlist })
+        val west = LiveChannel(1, "News", playlist = b.key)
+        first.recordChannel(west)
+        assertEquals(west, store("a", "1", "first").recentChannels(keys).first())
+        store("a", "1", "second").removePlaylist(items, b)
+        assertEquals(listOf(a.key, a.key), first.recentChannels(keys).map { it.playlist })
+    }
+
+    @Test fun globalHistoryUsesPlaylistAndStreamIdAndKeepsOnlyTwentyVisible() = runBlocking {
+        val a = LivePlaylist(login)
+        val b = LivePlaylist(login.copy(username = "other"))
+        val store = store("a", "1", "first")
+        val keys = linkedSetOf(a.key, b.key)
+        val rows = (1L..12L).flatMap { id -> keys.map { LiveChannel(id, "Channel $id", playlist = it) } }
+        for (row in rows) store.recordChannel(row)
+        val reopened = store("a", "1", "first")
+        assertEquals(rows.takeLast(20).reversed(), reopened.recentChannels(keys))
+        reopened.recordChannel(rows[10])
+        assertEquals(rows[10], reopened.recentChannels(keys).first())
+        assertEquals(20, reopened.recentChannels(keys).distinctBy { it.key }.size)
+        assertEquals(rows.takeLast(20).filter { it.playlist == b.key }.reversed(), reopened.recentChannels(setOf(b.key)))
+        assertEquals(emptyList(), store("a", "1", "second").recentChannels(keys))
+    }
+
+    @Test fun allChannelLimitsApplyPerPlaylistAndAcrossTheOrderedCatalogs() {
+        val a = PlaylistGuide(LivePlaylist(login), login.provider())
+        val other = login.copy(username = "other")
+        val b = PlaylistGuide(LivePlaylist(other), other.provider())
+        a.catalog = (1L..6_000L).map { LiveChannel(it, "A") }
+        b.catalog = (1L..10_001L).map { LiveChannel(it, "B") }
+        val combined = allChannels(listOf(a, b))!!
+        assertEquals(10_000, combined.size)
+        assertEquals(ChannelKey(a.key, 1), combined.first().key)
+        assertEquals(ChannelKey(b.key, 1), combined[6000].key)
+        assertEquals(ChannelKey(b.key, 4000), combined.last().key)
+        assertEquals(ChannelKey(b.key, 10_000), allChannels(listOf(b))!!.last().key)
+        assertEquals(10_001, b.catalog!!.size)
     }
 
     @Test fun manualRefreshSuppliesOnlyTheChosenPlaylistAndKeepsItsLastGoodGuideOnFailure() = runBlocking {
@@ -160,41 +244,44 @@ class LiveTvStoreTest {
         val first = store("a", "1", "default")
         first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
         first.dismissGuideHelp()
-        first.toggle(login, channel)
+        first.toggle(news)
         val second = store("a", "1", "second")
         assertEquals(false, second.guideHelpDismissed())
         assertEquals(true, store("a", "1", "default").guideHelpDismissed())
         assertEquals(login.password, second.playlists().firstOrNull()?.login?.password)
-        assertEquals(emptyMap(), second.favorites(login))
-        second.toggle(login, LiveChannel(30L, "Sports"))
+        assertEquals(emptyMap(), second.favorites(sources))
+        second.toggle(LiveChannel(30L, "Sports", playlist = source))
 
-        assertEquals(mapOf(20L to "News"), store("a", "1", "default").favorites(login))
-        assertEquals(mapOf(30L to "Sports"), second.favorites(login))
+        assertEquals(mapOf(news.key to "News"), store("a", "1", "default").favorites(sources))
+        assertEquals(mapOf(ChannelKey(source, 30) to "Sports"), second.favorites(sources))
         for (other in listOf(store("a", "2", "default"), store("b", "1", "default"))) {
             assertNull(other.playlists().firstOrNull()?.login)
-            assertEquals(emptyMap(), other.favorites(login))
+            assertEquals(emptyMap(), other.favorites(sources))
         }
-        assertEquals(emptyMap(), first.toggle(login, channel))
-        assertEquals(mapOf(30L to "Sports"), second.favorites(login))
+        first.toggle(news)
+        assertEquals(emptyMap(), first.favorites(sources))
+        assertEquals(mapOf(ChannelKey(source, 30) to "Sports"), second.favorites(sources))
     }
 
     @Test fun bulkFavoritesOnlyChangeRowsInTheEditedGroup() = runBlocking {
         val first = store("a", "1", "default")
-        val outside = LiveChannel(10, "Outside")
-        val sports = LiveChannel(30, "Sports")
-        first.toggle(login, outside)
-        val initial = first.toggle(login, channel)
-        val edit = GuideEditor.Favorites(listOf(channel, sports), 0, initial.keys)
+        val outside = LiveChannel(10, "Outside", playlist = source)
+        val sports = LiveChannel(30, "Sports", playlist = source)
+        first.toggle(outside)
+        first.toggle(news)
+        val initial = first.favorites(sources)
+        val edit = GuideEditor.Favorites(listOf(news, sports), 0, initial.keys)
         edit.horizontal(right = false)
-        assertEquals(initial, first.favorites(login))
+        assertEquals(initial, first.favorites(sources))
         edit.horizontal(right = true)
         edit.select()
-        assertEquals(mapOf(10L to "Outside", 30L to "Sports"), first.saveFavorites(login, edit))
-        assertEquals(emptyMap(), store("a", "1", "other").favorites(login))
+        first.saveFavorites(edit)
+        assertEquals(mapOf(outside.key to "Outside", sports.key to "Sports"), first.favorites(sources))
+        assertEquals(emptyMap(), store("a", "1", "other").favorites(sources))
     }
 
     @Test fun savedMovesFollowStreamIdsInOnlyOneCategoryAndProfile() = runBlocking {
-        val channels = listOf(channel, LiveChannel(21, "West"), LiveChannel(22, "East"))
+        val channels = listOf(news, LiveChannel(21, "West", playlist = source), LiveChannel(22, "East", playlist = source))
         val edit = GuideEditor.Reorder(channels, 0)
         edit.select()
         edit.horizontal(right = true)
@@ -205,27 +292,27 @@ class LiveTvStoreTest {
         edit.moveTo(2)
         edit.select()
         val first = store("a", "1", "default")
-        first.saveChannelOrder(login, "group-7", edit.channels)
+        first.saveChannelOrder(source, "group-7", edit.channels)
         val reopened = store("a", "1", "default")
-        val order = reopened.channelOrder(login, "group-7")
-        assertEquals(listOf(21L, 22L, 20L), order)
-        val fresh = listOf(LiveChannel(32, "New"), channel, LiveChannel(22, "Renamed"))
-        assertEquals(listOf(fresh[2], channel, fresh[0]), fresh.inGuideOrder(order))
-        assertEquals(emptyList(), reopened.channelOrder(login, "all"))
-        assertEquals(emptyList(), reopened.channelOrder(login, "favorites"))
-        assertEquals(emptyList(), store("a", "1", "other").channelOrder(login, "group-7"))
-        assertEquals(emptyList(), reopened.channelOrder(ProviderLogin(login.address, "other", "test"), "group-7"))
+        val order = reopened.channelOrder(source, "group-7")
+        assertEquals(listOf(21L, 22L, 20L), order.map { it.id })
+        val fresh = listOf(LiveChannel(32, "New", playlist = source), news, LiveChannel(22, "Renamed", playlist = source))
+        assertEquals(listOf(fresh[2], news, fresh[0]), fresh.inGuideOrder(order))
+        assertEquals(emptyList(), reopened.channelOrder(source, "all"))
+        assertEquals(emptyList(), reopened.channelOrder(source, "favorites"))
+        assertEquals(emptyList(), store("a", "1", "other").channelOrder(source, "group-7"))
+        assertEquals(emptyList(), reopened.channelOrder(ProviderLogin(login.address, "other", "test").lineupKey(), "group-7"))
     }
 
     @Test fun updatingAPasswordKeepsFavoritesAndDifferentLineupsDoNotReuseStreamIds() = runBlocking {
         val store = store("a", "1", "default")
-        store.toggle(login, channel)
+        store.toggle(news)
         val updated = ProviderLogin("https://provider.example/player_api.php", "member", "updated")
         store.savePlaylists(emptyList(), listOf(LivePlaylist(updated)))
         assertEquals(updated.password, store.playlists().firstOrNull()?.login?.password)
-        assertEquals(mapOf(20L to "News"), store.favorites(updated))
-        assertEquals(emptyMap(), store.favorites(ProviderLogin(login.address, "other", "test")))
-        assertEquals(emptyMap(), store.favorites(ProviderLogin("https://other.example", "member", "test")))
+        assertEquals(mapOf(news.key to "News"), store.favorites(setOf(updated.lineupKey())))
+        assertEquals(emptyMap(), store.favorites(setOf(ProviderLogin(login.address, "other", "test").lineupKey())))
+        assertEquals(emptyMap(), store.favorites(setOf(ProviderLogin("https://other.example", "member", "test").lineupKey())))
     }
 
     @Test fun lineupIsSharedByProfilesAndScopedToTheAccountAndProvider() = runBlocking {
@@ -263,16 +350,16 @@ class LiveTvStoreTest {
 
     @Test fun historyKeepsTwentyUniqueChannelsPerProfileAndLineup() = runBlocking {
         val first = store("a", "1", "first")
-        for (id in 1L..22L) first.recordChannel(login, LiveChannel(id, "Channel $id"))
-        first.recordChannel(login, channel.copy(logo = ChannelLogo("https://images.example/private", false)))
+        for (id in 1L..22L) first.recordChannel(LiveChannel(id, "Channel $id", playlist = source))
+        first.recordChannel(news.copy(logo = ChannelLogo("https://images.example/private", false)))
         val reopened = store("a", "1", "first")
-        val saved = reopened.recentChannels(ProviderLogin(login.address, login.username, "changed"))
-        assertEquals(channel, saved.first())
+        val saved = reopened.recentChannels(setOf(ProviderLogin(login.address, login.username, "changed").lineupKey()))
+        assertEquals(news, saved.first())
         assertEquals(listOf(20L) + (22L downTo 3L).filterNot { it == 20L }, saved.map { it.id })
-        assertEquals(emptyList(), store("a", "1", "second").recentChannels(login))
-        assertEquals(emptyList(), store("a", "2", "first").recentChannels(login))
-        assertEquals(emptyList(), reopened.recentChannels(ProviderLogin(login.address, "other", "test")))
-        assertEquals(emptyMap(), reopened.favorites(login))
+        assertEquals(emptyList(), store("a", "1", "second").recentChannels(sources))
+        assertEquals(emptyList(), store("a", "2", "first").recentChannels(sources))
+        assertEquals(emptyList(), reopened.recentChannels(setOf(ProviderLogin(login.address, "other", "test").lineupKey())))
+        assertEquals(emptyMap(), reopened.favorites(sources))
     }
 
     @Test fun signingOutRemovesAllProfileDataAndRejectsLateWrites() = runBlocking {
@@ -283,9 +370,9 @@ class LiveTvStoreTest {
         val account = requireNotNull(registry.activeAccountId.value)
         val first = store(server, account, "first")
         first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
-        first.recordChannel(login, channel)
-        first.toggle(login, channel)
-        store(server, account, "second").toggle(login, channel)
+        first.recordChannel(news)
+        first.toggle(news)
+        store(server, account, "second").toggle(news)
         val group = LiveGroup("20", "Local")
         first.cacheGroups(login, listOf(group))
         first.cacheChannels(login, group, listOf(channel))
@@ -297,12 +384,12 @@ class LiveTvStoreTest {
         assertNull(store(server, account, "first").cachedChannels(login, group))
         assertFailsWith<CancellationException> { first.cacheGroups(login, listOf(group)) }
         assertFailsWith<CancellationException> { first.savePlaylists(emptyList(), listOf(LivePlaylist(login))) }
-        assertFailsWith<CancellationException> { first.toggle(login, channel) }
-        assertFailsWith<CancellationException> { first.recordChannel(login, channel) }
-        assertEquals(emptyList(), store(server, account, "first").recentChannels(login))
+        assertFailsWith<CancellationException> { first.toggle(news) }
+        assertFailsWith<CancellationException> { first.recordChannel(news) }
+        assertEquals(emptyList(), store(server, account, "first").recentChannels(sources))
         assertNull(store(server, account, "first").playlists().firstOrNull()?.login)
         for (profile in listOf("first", "second")) {
-            assertEquals(emptyMap(), store(server, account, profile).favorites(login))
+            assertEquals(emptyMap(), store(server, account, profile).favorites(sources))
         }
     }
 }
