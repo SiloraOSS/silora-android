@@ -1,0 +1,83 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import android.app.ActivityManager
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
+import org.siloserver.silo.common.player.PlaybackBufferPolicy
+
+// Budget roughly 1 MiB per second of HD video, reserving the usual 50 seconds
+// ahead first. Media3 can discard older samples early on higher bitrate streams.
+internal fun replayHistoryMs(targetBytes: Int): Int =
+    (targetBytes / (1024 * 1024) - 50).coerceIn(0, 120) * 1_000
+
+@UnstableApi
+internal fun replayLoadControl(context: Context): DefaultLoadControl {
+    val manager = context.getSystemService(ActivityManager::class.java)
+    val device = PlaybackBufferDeviceProfile(
+        heapLimitMb = (Runtime.getRuntime().maxMemory() / (1024 * 1024)).toInt(),
+        isLowRamDevice = manager?.isLowRamDevice == true,
+        totalRamBytes = manager?.let { ActivityManager.MemoryInfo().apply { it.getMemoryInfo(this) }.totalMem } ?: 0L,
+    )
+    val bytes = PlaybackBufferPolicy.forConditions(device).targetBufferBytes
+    val history = replayHistoryMs(bytes)
+    return DefaultLoadControl.Builder()
+        .setTargetBufferBytes(bytes)
+        .setBackBuffer(history, history > 0)
+        .build()
+}
+
+// A growing recording can end at the point where the provider opened it.
+internal class ReplayRecovery {
+    var attempts = 0
+        private set
+    private var lastPositionMs = 0L
+
+    // Allow for a nearby keyframe and the first frames playing after the seek.
+    fun missedTarget(targetMs: Long, positionMs: Long, elapsedMs: Long): Boolean =
+        positionMs < targetMs - 5_000L || positionMs > targetMs + elapsedMs + 5_000L
+
+    fun retryDelayMs(positionMs: Long): Long? {
+        if (positionMs >= lastPositionMs + 5_000L) attempts = 0
+        lastPositionMs = positionMs
+        if (attempts >= 5) return null
+        val delayMs = 250L shl attempts
+        attempts++
+        return delayMs
+    }
+}
+
+// Opt in for a TV test with log.tag.SiloraReplay=DEBUG. Only record timing,
+// byte counts and player state. Never include URLs, headers or exception text.
+internal class ReplayTrace {
+    private var started = SystemClock.elapsedRealtime()
+    private var action = "open"
+
+    fun request(position: Long, length: Long, elapsed: Long) {
+        Log.d(TAG, "open offset=$position length=$length elapsedMs=$elapsed")
+    }
+
+    fun extended(bytes: Long) {
+        Log.d(TAG, "extended bytes=$bytes")
+    }
+
+    fun begin(event: String, target: Long) {
+        started = SystemClock.elapsedRealtime()
+        action = event
+        Log.d(TAG, "$event targetMs=$target")
+    }
+
+    fun sample(event: String, player: ExoPlayer) {
+        Log.d(TAG, "$event positionMs=${player.currentPosition} aheadMs=${player.totalBufferedDuration}" +
+            " durationMs=${player.duration} since=$action elapsedMs=${SystemClock.elapsedRealtime() - started}")
+    }
+
+    companion object {
+        private const val TAG = "SiloraReplay"
+        fun enabled() = Log.isLoggable(TAG, Log.DEBUG)
+    }
+}

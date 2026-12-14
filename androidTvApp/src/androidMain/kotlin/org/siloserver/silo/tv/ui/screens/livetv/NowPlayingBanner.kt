@@ -76,6 +76,7 @@ internal fun NowPlayingBanner(
     pausedAt: Long,
     pauseDelay: Long,
     onReplay: (ReplayRequest) -> Unit,
+    onSeek: (Long) -> Unit,
     onNextProgram: (Long) -> Unit,
     onLive: () -> Unit,
 ) = key(channel.key, replay) {
@@ -101,7 +102,9 @@ internal fun NowPlayingBanner(
         while (true) {
             delayMs = pauseDelay + if (pausedAt == 0L) 0L else SystemClock.elapsedRealtime() - pausedAt
             positionMs = player?.currentPosition ?: 0L
-            durationMs = player?.duration ?: 0L
+            // Reopening a growing recording briefly clears Media3's duration.
+            // Keep the last recorded extent on screen until the new timeline arrives.
+            player?.duration?.takeIf { it > 0 }?.let { durationMs = it }
             now = if (replay == null) (System.currentTimeMillis() - delayMs) / 1000
                 else (replay.start + positionMs / 1000).coerceIn(replay.start, replay.end)
             format = player?.videoFormat
@@ -188,10 +191,10 @@ internal fun NowPlayingBanner(
         current?.let {
             val pending = state.seekTarget
             if (panel == LiveBanner.Seek && pending != null) {
-                SeekBar(pending, it.seekLimit(durationMs, clockSeconds()), accent)
+                SeekBar(it, pending, it.seekLimit(durationMs, clockSeconds(), positionMs), accent)
             } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${time(it.start)} – ${time(it.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
-                val fraction = ((now - it.start).toFloat() / (it.end - it.start)).coerceIn(0f, 1f)
+                val fraction = it.progressAt(if (replay == null) (now - it.start) * 1000L else positionMs)
                 Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = .28f))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
                 }
@@ -213,7 +216,7 @@ internal fun NowPlayingBanner(
                 } else if (player != null && replaySeek) {
                     val target = (player.currentPosition - LIVE_SKIP_MS).coerceAtLeast(0L)
                     if (target == 0L) focus.getValue(LiveControl.PlayPause).requestFocus()
-                    player.seekTo(target)
+                    onSeek(target)
                 }
             }
             Spacer(Modifier.width(10.dp))
@@ -317,13 +320,13 @@ private fun PlayerDock(
 }
 
 @Composable
-private fun SeekBar(target: Long, limit: Long, accent: Color) {
-    val position = target.coerceAtMost(limit)
-    val fraction = position.toFloat() / limit.coerceAtLeast(1L)
+private fun SeekBar(program: GuideProgram, position: Long, limit: Long, accent: Color) {
+    val fraction = program.progressAt(position)
     BoxWithConstraints(Modifier.fillMaxWidth().height(54.dp)) {
         val x = (maxWidth - 16.dp) * fraction
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).fillMaxWidth()
-            .height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = .32f))) {
+            .height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = .14f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(program.progressAt(limit)).background(Color.White.copy(alpha = .28f)))
             Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
         }
         Box(Modifier.align(Alignment.BottomStart).offset(x = x).size(16.dp).background(Color.White, CircleShape))

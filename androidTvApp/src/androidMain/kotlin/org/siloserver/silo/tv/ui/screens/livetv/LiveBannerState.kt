@@ -70,6 +70,7 @@ internal class LiveBannerState {
 
     fun moveMarker(direction: Int, repeats: Int, limit: Long) {
         val target = seekTarget ?: return
+        if (limit <= 0L) return
         val step = when {
             repeats >= 15 -> 60_000L
             repeats >= 5 -> 30_000L
@@ -79,9 +80,19 @@ internal class LiveBannerState {
     }
 }
 
-// A provider can advertise the whole program even while it is still recording.
-// Stay inside the current program when placing the seek marker.
-internal fun GuideProgram.seekLimit(durationMs: Long, now: Long): Long {
+// The track always represents the whole show, even when only part of it is recorded.
+internal fun GuideProgram.progressAt(positionMs: Long): Float =
+    (positionMs.toFloat() / ((end - start).coerceAtLeast(1L) * 1000L)).coerceIn(0f, 1f)
+
+internal fun GuideProgram.recordedMs(durationMs: Long, now: Long): Long {
     if (durationMs <= 0L || now <= start) return 0L
-    return (minOf(durationMs, (minOf(end, now) - start) * 1000L) - 1).coerceAtLeast(0L)
+    return minOf(durationMs, (minOf(end, now) - start) * 1000L)
+}
+
+// A new range read can deliver frames beyond the original TS duration.
+// The playhead proves those frames are available. Never seek into future airtime.
+internal fun GuideProgram.seekLimit(durationMs: Long, now: Long, positionMs: Long = 0L): Long {
+    if (durationMs <= 0L) return 0L
+    val extent = maxOf(durationMs, positionMs + 1)
+    return (recordedMs(extent, now) - 1).coerceAtLeast(0L)
 }

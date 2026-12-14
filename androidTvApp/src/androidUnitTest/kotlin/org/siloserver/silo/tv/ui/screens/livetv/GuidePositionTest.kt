@@ -61,6 +61,52 @@ class GuidePositionTest {
         assertEquals(599_999L, show.seekLimit(800_000, 900))
     }
 
+    @Test fun inProgressSeekMarkerUsesTheWholeHourAndStopsAtRecordedTime() {
+        val hour = GuideProgram(100, 3700, "News", "")
+        val now = hour.start + 900
+        val target = 839_000L
+        val limit = hour.seekLimit(900_000, now)
+        assertEquals(839f / 3600, hour.progressAt(target))
+        assertEquals(899_999L, limit)
+        // An open stream can grow past the duration reported when it was first opened.
+        assertEquals(925_000L, hour.seekLimit(900_000, now + 90, positionMs = 925_000))
+        assertEquals(limit, hour.seekLimit(900_000, now, positionMs = 925_000))
+        assertEquals(900_000L, hour.recordedMs(3_600_000, now))
+        assertEquals(870_000L, hour.recordedMs(870_000, now))
+        val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
+        banner.up(target, limit)
+        assertEquals(target, banner.seekTarget)
+        banner.moveMarker(-1, 0, limit = 0L)
+        assertEquals(target, banner.seekTarget)
+        repeat(8) { banner.moveMarker(1, 0, limit) }
+        assertEquals(limit, banner.seekTarget)
+        assertTrue(hour.progressAt(limit) <= .25f)
+    }
+
+    @Test fun replayHistoryReservesSpaceForForwardPlaybackAndCapsAtTwoMinutes() {
+        val mib = 1024 * 1024
+        assertEquals(0, replayHistoryMs(24 * mib))
+        assertEquals(46_000, replayHistoryMs(96 * mib))
+        assertEquals(120_000, replayHistoryMs(192 * mib))
+    }
+
+    @Test fun retryBackoffStopsOnAStaleRecordingAndResetsAfterProgress() {
+        val recovery = ReplayRecovery()
+        val waits = List(5) { recovery.retryDelayMs(839_000) }
+        assertEquals(listOf(250L, 500L, 1000L, 2000L, 4000L), waits)
+        assertNull(recovery.retryDelayMs(839_100))
+        assertEquals(250L, recovery.retryDelayMs(855_000))
+    }
+
+    @Test fun growingArchiveSeekDetectsAnUnexpectedJumpAfterBuffering() {
+        val recovery = ReplayRecovery()
+        val target = 3_085_000L // 51:25
+        assertTrue(recovery.missedTarget(target, 3_138_000L, 1_000L))
+        assertTrue(recovery.missedTarget(target, 0L, 1_000L))
+        assertFalse(recovery.missedTarget(target, target + 1_100L, 1_000L))
+        assertFalse(recovery.missedTarget(target, target, 1_000L))
+    }
+
     @Test fun verticalMovesPreserveTheInstantInsideALongProgram() {
         val channels = (1L..7).map { LiveChannel(it, "Channel $it") }
         val movie = GuideProgram(100, 500, "Movie", "")

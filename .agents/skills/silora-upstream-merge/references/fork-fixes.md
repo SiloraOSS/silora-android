@@ -95,7 +95,29 @@ starts at :00, :30 and :35. Compare the opening video of consecutive programs
 within the same hour on a TV, including Start from beginning.
 Keep the archive URL inside `ChannelTransport`. Check ended and in-progress
 programs, the Live action, failure recovery and player release on exit.
-Keep the progress bar tied to the replay position in `NowPlayingBanner`.
+In `NowPlayingBanner`, use `GuideProgram.progressAt` for both the normal
+and focused bars. At 13:59 of a one-hour show the marker belongs about 23%
+across, even with only 15 minutes recorded. Use `seekLimit` for the last
+selectable instant. A growing stream may play past the duration reported
+when it opened. Check that focusing the marker still starts at the playhead.
+When a growing recording ends early or a read fails during playback, verify
+`LiveChannelPlayer` reopens the same archive at the saved program offset.
+Check `ReplayRecovery` for bounded retries and large seek errors after
+buffering. Verify pause preservation and cancellation on a new seek, Live,
+a channel change or leaving Live TV. Use one stream on the TV.
+In `ReplayPlayback.kt`, keep `replayLoadControl` exclusive to catch-up.
+Reuse `PlaybackBufferPolicy` for the memory budget and reserve forward
+playback before retaining up to two minutes for short rewinds. Check
+`GuidePositionTest` for the budget, the five retry delays and the seek
+guard. During a TV check enable `log.tag.SiloraReplay` at DEBUG only for
+the test. Restore the previous level afterward. Confirm a buffered rewind
+renders without another request. Keep credentials, names, URLs, headers
+and raw exceptions out of the trace. `GrowingReplaySource` can extend a
+growing MPEG-TS recording on the loader thread. Close each request before
+the next and check the returned byte range and 4 KiB overlap. Preserve
+the exclusions for short timestamp probes, bounded reads and completed
+shows. Run `GrowingReplaySourceTest` with matching, unchanged and changed
+recordings and check the fallback on a TV.
 In `LiveChannelPlayer`, both natural completion and skipping past the end
 must continue catch-up on the tuned channel. Use `GuideSchedules` for that
 playlist even when the banner is hidden or the preview is playing above a
