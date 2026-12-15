@@ -24,6 +24,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -376,6 +377,13 @@ class LiveTvCacheReturnTest {
         page(rw, 18)
         ui.runOnIdle { options.value = options.value.copy(loopChannels = false) }
         page(rw, 18)
+        press(Key.Back)
+        ui.onNodeWithText("Leave Live TV?").assertDoesNotExist()
+        ui.onNode(hasContentDescription("Station 18, Current,", substring = true)).assertIsFocused()
+        press(Key.Back)
+        ui.onNodeWithText("Stay").assertIsFocused()
+        ui.onNodeWithText("Stay").performSemanticsAction(SemanticsActions.OnClick)
+        ui.onNode(hasContentDescription("Station 18, Current,", substring = true)).assertIsFocused()
     }
 
     @Test fun allChannelsWrapsAtTenThousandWithoutTruncatingTheProviderCache() {
@@ -441,6 +449,7 @@ class LiveTvCacheReturnTest {
     }
 
     @Test fun backExitsAndNewVisitsRestoreTheChosenGroupIndependentlyOfThePreview() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = LiveTvStore(context.getSharedPreferences("saved-category", 0), context.filesDir,
             "server", "viewer", "profile", DefaultIdentityTransitionBarrier(), 0)
@@ -460,10 +469,11 @@ class LiveTvCacheReturnTest {
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
         fun visit() = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
         val entry = mutableStateOf<ViewModelStoreOwner?>(visit())
+        val options = mutableStateOf(LiveGuideOptions())
         ui.setContent {
             entry.value?.let { owner ->
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                    TvLiveScreen(store, navigation, onExit = { entry.value = null }) {
+                    TvLiveScreen(store, navigation, options.value, onExit = { entry.value = null }) {
                         XtreamProvider(it.address, it.username, it.password, http)
                     }
                 }
@@ -471,12 +481,22 @@ class LiveTvCacheReturnTest {
         }
         fun reopen() {
             press(Key.Back)
+            ui.onNodeWithText("Stay").assertIsFocused()
+            ui.onNodeWithText("Leave").performSemanticsAction(SemanticsActions.OnClick)
             ui.runOnIdle {
                 assertEquals(null, entry.value)
                 entry.value = visit()
             }
         }
         awaitText("Favorites · All playlists")
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onNodeWithText("Stay").assertIsFocused()
+        ui.runOnIdle {
+            val dialog = ShadowDialog.getLatestDialog()
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        }
+        ui.onNodeWithText("Leave Live TV?").assertDoesNotExist()
         press(Key.DirectionLeft)
         ui.onNode(hasContentDescription("Favorites · East")).performSemanticsAction(SemanticsActions.OnClick)
         awaitText("Favorites · East")
@@ -495,6 +515,12 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasContentDescription("Match,", substring = true)).assertIsFocused()
         ui.onNode(hasText("News · East", substring = true)).assertIsDisplayed()
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onNodeWithText("Stay").assertIsFocused()
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onNodeWithText("Leave Live TV?").assertDoesNotExist()
+        ui.onNode(hasContentDescription("Match,", substring = true)).assertIsFocused()
+        ui.runOnIdle { options.value = options.value.copy(confirmExit = false) }
+        press(Key.Back)
         ui.runOnIdle { assertEquals(null, entry.value) }
     }
 

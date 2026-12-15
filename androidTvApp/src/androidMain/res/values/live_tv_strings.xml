@@ -1,6 +1,10 @@
 <resources>
     <string name="live_tv">Live TV</string>
     <string name="live_tv_guide_settings">Program Guide</string>
+    <string name="live_tv_confirm_exit">Confirm before leaving Live TV</string>
+    <string name="live_tv_exit_title">Leave Live TV?</string>
+    <string name="live_tv_stay">Stay</string>
+    <string name="live_tv_leave">Leave</string>
     <string name="live_tv_search">Live TV Search</string>
     <string name="live_tv_search_hint">Search channels and programs</string>
     <string name="live_tv_search_channels">Channels</string>
@@ -31,8 +35,8 @@
     <string name="live_tv_buffer_extra_large">Extra Large · %1$d seconds</string>
     <string name="live_tv_buffer_footer">How far to load ahead for live TV and catch-up. The stream and available memory can limit this.</string>
     <string name="live_tv_playback_and_guide">Playback and guide</string>
-    <string name="live_tv_timeshift">Local timeshift</string>
-    <string name="live_tv_timeshift_footer">Rewind live TV in 15-second steps, even without catch-up. Recent video stays in memory until you change channels or leave Live TV. Available time depends on the stream and this TV’s memory.</string>
+    <string name="live_tv_timeshift">Instant rewind</string>
+    <string name="live_tv_timeshift_footer">Rewind live TV in 15-second steps, even without catch-up. Recent video stays in this TV’s memory (RAM) until you change channels or leave Live TV. How far you can rewind depends on the stream and available memory.</string>
     <string name="live_tv_behind_live">%1$s behind live</string>
     <string name="live_tv_guide_blurb">Choose how the guide looks and plays channels on this TV.</string>
     <string name="live_tv_show_preview">Show channel preview</string>
@@ -164,8 +168,9 @@
     <string name="live_tv_help_groups">Channel groups, then Left again for Silora</string>
     <string name="live_tv_help_hold_left">Hold Left at Now</string>
     <string name="live_tv_help_history">Browse earlier programs</string>
-    <string name="live_tv_help_back">Tap Back</string>
+    <string name="live_tv_help_back">Press Back</string>
     <string name="live_tv_help_now">Return to Now, or exit Live TV if already there</string>
+    <string name="live_tv_help_confirm_exit">Return to Now, then confirm before leaving</string>
     <string name="live_tv_help_hold_back">Hold Back</string>
     <string name="live_tv_help_expand">Watch the preview full screen</string>
     <string name="live_tv_guide_watch">Watch channel live</string>

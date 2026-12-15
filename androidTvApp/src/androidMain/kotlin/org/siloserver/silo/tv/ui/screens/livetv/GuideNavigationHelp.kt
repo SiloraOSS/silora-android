@@ -24,9 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 
 @Composable
-internal fun GuideNavigationHelp(preview: Boolean, dismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun GuideNavigationHelp(guide: LiveGuideOptions, dismiss: () -> Unit, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
@@ -58,14 +59,14 @@ internal fun GuideNavigationHelp(preview: Boolean, dismiss: () -> Unit, modifier
                 HelpLine(R.string.live_tv_help_vertical, R.string.live_tv_help_channels)
                 HelpLine(R.string.live_tv_help_page_keys, R.string.live_tv_help_page_channels)
                 HelpLine(R.string.live_tv_help_horizontal, R.string.live_tv_help_programs)
-                HelpLine(R.string.live_tv_help_ok, if (preview) R.string.live_tv_help_preview else R.string.live_tv_help_watch)
+                HelpLine(R.string.live_tv_help_ok, if (guide.showPreview) R.string.live_tv_help_preview else R.string.live_tv_help_watch)
                 HelpLine(R.string.live_tv_help_hold_ok, R.string.live_tv_help_options)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 HelpLine(R.string.live_tv_help_left, R.string.live_tv_help_groups)
                 HelpLine(R.string.live_tv_help_hold_left, R.string.live_tv_help_history)
-                HelpLine(R.string.live_tv_help_back, R.string.live_tv_help_now)
-                if (preview) HelpLine(R.string.live_tv_help_hold_back, R.string.live_tv_help_expand)
+                HelpLine(R.string.live_tv_help_back, if (guide.confirmExit) R.string.live_tv_help_confirm_exit else R.string.live_tv_help_now)
+                if (guide.showPreview) HelpLine(R.string.live_tv_help_hold_back, R.string.live_tv_help_expand)
             }
         }
     }

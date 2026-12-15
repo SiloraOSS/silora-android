@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckBox
@@ -73,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -420,7 +423,7 @@ internal fun LiveGuide(
                         true
                     }
                 }.focusable()) {
-                GuideRuler(rail, window, date, time, rulerHeight)
+                GuideRuler(rail, window, now, date, time, rulerHeight)
                 // Snap on restore, wrap or page jumps. Animate individual row steps.
                 val first = key(rowJump, channels.size, visible) {
                     animateFloatAsState(top.toFloat(), tween(GUIDE_ROW_MS), label = "guide rows").value
@@ -651,9 +654,20 @@ private fun animatedGuideWindow(target: Long): Long {
 }
 
 @Composable
-private fun GuideRuler(rail: Dp, window: Long, date: (Long) -> String, time: (Long) -> String, height: Dp) {
+private fun GuideRuler(rail: Dp, window: Long, now: Long, date: (Long) -> String, time: (Long) -> String, height: Dp) {
     Row(Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
-        Text(date(window), Modifier.width(rail), style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.width(rail).padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Reserve the clock's full width even for a long localized date.
+            BasicText(
+                date(window), Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onBackground),
+                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 16.sp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(time(now), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+                maxLines = 1)
+        }
         BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
             val slot = maxWidth / 4
             val first = guideTick(window)

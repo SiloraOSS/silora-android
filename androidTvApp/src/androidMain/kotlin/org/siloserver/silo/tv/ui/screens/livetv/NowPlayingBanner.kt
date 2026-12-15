@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyRow
@@ -31,6 +32,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -54,6 +57,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
+import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -215,13 +219,14 @@ internal fun NowPlayingBanner(
             if (replay == null) onReplay(it) else onSeek(it.positionMs)
         }
     }
-    val text = Color.White
-    val secondary = Color.White.copy(alpha = .82f)
-    val accent = MaterialTheme.colorScheme.primary
+    val chrome = TvPlayerChrome
+    val text = chrome.OverlayText
+    val secondary = chrome.palette?.mutedText ?: text.copy(alpha = .82f)
+    val accent = if (chrome.palette != null) chrome.Progress else MaterialTheme.colorScheme.primary
     Column(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(
-            0f to Color.Transparent, .1f to Color.Black.copy(alpha = .70f),
-            .5f to Color.Black.copy(alpha = .84f), 1f to Color.Black.copy(alpha = .95f),
+            0f to Color.Transparent, .1f to chrome.Scrim.copy(alpha = .70f),
+            .5f to chrome.Scrim.copy(alpha = .84f), 1f to chrome.Scrim.copy(alpha = .95f),
         ))
             .padding(start = 48.dp, end = 48.dp, top = 42.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -240,7 +245,7 @@ internal fun NowPlayingBanner(
                 }
             }
             metadata.forEach { label ->
-                Text(label, Modifier.background(Color.White.copy(alpha = .16f), RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 3.dp),
+                Text(label, Modifier.background(text.copy(alpha = .16f), RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 3.dp),
                     color = text, style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -264,7 +269,7 @@ internal fun NowPlayingBanner(
                 Text("${time(it.start)} – ${time(it.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
                 val aimed = pending?.takeIf { skip -> skip.program == it }?.positionMs
                 val fraction = it.progressAt(aimed ?: if (replay == null) (now - it.start) * 1000L else positionMs)
-                Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = .28f))) {
+                Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(text.copy(alpha = .28f))) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
                 }
                 Text(stringResource(R.string.live_tv_minutes_left, (it.end - now + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
@@ -390,22 +395,23 @@ private fun PlayerDock(
 
 @Composable
 private fun SeekBar(program: GuideProgram, position: Long, limit: Long, accent: Color) {
+    val chrome = TvPlayerChrome
     val fraction = program.progressAt(position)
     BoxWithConstraints(Modifier.fillMaxWidth().height(54.dp)) {
         val x = (maxWidth - 16.dp) * fraction
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).fillMaxWidth()
-            .height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = .14f))) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(program.progressAt(limit)).background(Color.White.copy(alpha = .28f)))
+            .height(6.dp).clip(CircleShape).background(chrome.OverlayText.copy(alpha = .14f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(program.progressAt(limit)).background(chrome.OverlayText.copy(alpha = .28f)))
             Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
         }
-        Box(Modifier.align(Alignment.BottomStart).offset(x = x).size(16.dp).background(Color.White, CircleShape))
+        Box(Modifier.align(Alignment.BottomStart).offset(x = x).size(16.dp).background(chrome.Highlight, CircleShape))
         Box(Modifier.offset(x = (x - 34.dp).coerceIn(0.dp, maxWidth - 84.dp)).width(84.dp)
-            .background(Color.White, RoundedCornerShape(8.dp)).padding(vertical = 4.dp),
+            .background(chrome.FocusFill, RoundedCornerShape(8.dp)).padding(vertical = 4.dp),
             contentAlignment = Alignment.Center) {
-            Text(DateUtils.formatElapsedTime(position / 1000), style = MaterialTheme.typography.labelLarge, color = Color.Black)
+            Text(DateUtils.formatElapsedTime(position / 1000), style = MaterialTheme.typography.labelLarge, color = chrome.Ink)
         }
     }
-    Text(stringResource(R.string.live_tv_seek_hint), style = MaterialTheme.typography.labelMedium, color = Color.White)
+    Text(stringResource(R.string.live_tv_seek_hint), style = MaterialTheme.typography.labelMedium, color = chrome.OverlayText)
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -431,10 +437,8 @@ private fun RecentChannels(channels: List<LiveChannel>, state: LiveBannerState, 
                     .onFocusChanged { if (it.isFocused) state.recentId = item.key },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
-                colors = ClickableSurfaceDefaults.colors(
-                    containerColor = Color(0xFF23303C), contentColor = Color.White,
-                    focusedContainerColor = Color.White, focusedContentColor = Color.Black,
-                ),
+                colors = liveControlColors(Color(0xFF23303C)),
+                border = liveControlBorder(RoundedCornerShape(12.dp)),
             ) {
                 Column(Modifier.fillMaxSize().padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceEvenly) {
@@ -456,6 +460,23 @@ private fun RecentChannels(channels: List<LiveChannel>, state: LiveBannerState, 
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
+internal fun liveControlColors(defaultContainer: Color) = ClickableSurfaceDefaults.colors(
+    containerColor = TvPlayerChrome.palette?.raised ?: defaultContainer,
+    contentColor = TvPlayerChrome.OverlayText,
+    focusedContainerColor = TvPlayerChrome.palette?.focusedSurface ?: Color.White,
+    focusedContentColor = TvPlayerChrome.palette?.onFocusedSurface ?: Color.Black,
+    disabledContainerColor = TvPlayerChrome.OverlayText.copy(alpha = .065f),
+    disabledContentColor = TvPlayerChrome.OverlayText.copy(alpha = .38f),
+)
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun liveControlBorder(shape: Shape) = TvPlayerChrome.FocusOutline?.let { outline ->
+    ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(2.dp, outline), shape = shape))
+} ?: ClickableSurfaceDefaults.border()
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
 private fun BannerControl(
     icon: ImageVector,
     description: String,
@@ -472,14 +493,8 @@ private fun BannerControl(
             .semantics { contentDescription = description },
         shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = .17f),
-            contentColor = Color.White,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black,
-            disabledContainerColor = Color.White.copy(alpha = .065f),
-            disabledContentColor = Color.White.copy(alpha = .38f),
-        ),
+        colors = liveControlColors(Color.White.copy(alpha = .17f)),
+        border = liveControlBorder(CircleShape),
     ) {
         Row(
             Modifier.height(if (caption == null) 44.dp else 36.dp).padding(horizontal = if (live) 12.dp else 10.dp),

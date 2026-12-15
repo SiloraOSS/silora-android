@@ -489,7 +489,12 @@ private fun LiveBrowser(
             }
         }
     }
-    fun back() {
+    var exitPrompt by remember { mutableStateOf(false) }
+    fun back(shortPress: Boolean = true) {
+        if (exitPrompt) {
+            exitPrompt = false
+            return
+        }
         if (searching) {
             searching = false
             return
@@ -510,10 +515,11 @@ private fun LiveBrowser(
             panel == GuidePanel.Navigation -> panel = GuidePanel.Categories
             categoriesOpen -> panel = GuidePanel.Grid
             !cursor.value.followNow -> cursor.value = cursor.value.pinned(clockSeconds())
+            shortPress && guide.confirmExit -> exitPrompt = true
             else -> onExit()
         }
     }
-    BackHandler(onBack = ::back)
+    BackHandler { back() }
     if (guide.showPreview && !lineup.isNullOrEmpty()) {
         LaunchedEffect(selected, lineup) {
             val current = tuned
@@ -567,12 +573,12 @@ private fun LiveBrowser(
             if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) back()
             return@onPreviewKeyEvent true
         }
-        backPress.handle(key, ::back) {
+        backPress.handle(key, { back() }) {
             if (!helpOpen && !fullscreen && tuned != null && editor == null && !updating) {
                 panel = GuidePanel.Grid
                 openFullscreen()
             } else {
-                back()
+                back(shortPress = false)
             }
         }
         true
@@ -657,6 +663,21 @@ private fun LiveBrowser(
                     )
                 }
             }
+        }
+        if (exitPrompt) {
+            val stay = { exitPrompt = false }
+            TvDialog(
+                title = stringResource(R.string.live_tv_exit_title),
+                onDismissRequest = stay,
+                modifier = Modifier.dismissGuideDialogOnBack(stay),
+                actions = listOf(
+                    TvDialogAction(stringResource(R.string.live_tv_stay), onClick = stay),
+                    TvDialogAction(stringResource(R.string.live_tv_leave), onClick = {
+                        exitPrompt = false
+                        onExit()
+                    }),
+                ),
+            )
         }
         if (saveFailed) {
             val dismiss = { saveFailed = false }
@@ -756,7 +777,7 @@ private fun LiveBrowser(
             }
         }
         if (helpOpen) {
-            GuideNavigationHelp(guide.showPreview, ::dismissHelp, Modifier.align(Alignment.BottomCenter))
+            GuideNavigationHelp(guide, ::dismissHelp, Modifier.align(Alignment.BottomCenter))
         }
         if (!fullscreen && !searching) {
             CategorySidebar(

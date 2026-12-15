@@ -3177,6 +3177,11 @@ private fun LiveTvSettingsPane(
                 )
                 SettingsFooterText(stringResource(R.string.live_tv_preview_footer))
                 SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_confirm_exit),
+                    checked = guide.confirmExit,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(confirmExit = it)) },
+                )
+                SettingsToggleRow(
                     label = stringResource(R.string.live_tv_show_logos),
                     checked = guide.showLogos,
                     onCheckedChange = { liveTv.setGuide(guide.copy(showLogos = it)) },

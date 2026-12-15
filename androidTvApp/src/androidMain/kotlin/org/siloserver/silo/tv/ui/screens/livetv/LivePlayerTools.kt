@@ -33,6 +33,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.tv.material3.*
 import java.util.Locale
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
 
 internal data class LiveTrack(val group: Tracks.Group, val index: Int) {
     val selected get() = group.isTrackSelected(index)
@@ -66,6 +67,7 @@ private fun Player.selectTrack(type: Int, track: LiveTrack?) {
 
 @Composable
 internal fun LivePlayerTools(state: LiveBannerState, tracks: LiveTracks, player: Player) {
+    val chrome = TvPlayerChrome
     val captions = tracks.captions
     val audio = tracks.audio
     val captionOn = captions.any { it.selected }
@@ -84,7 +86,7 @@ internal fun LivePlayerTools(state: LiveBannerState, tracks: LiveTracks, player:
     }
     Column(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(
-            0f to Color.Transparent, .3f to Color.Black.copy(alpha = .7f), 1f to Color.Black.copy(alpha = .94f),
+            0f to Color.Transparent, .3f to chrome.Scrim.copy(alpha = .7f), 1f to chrome.Scrim.copy(alpha = .94f),
         ))
             .padding(start = 48.dp, end = 48.dp, top = 60.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -99,10 +101,10 @@ internal fun LivePlayerTools(state: LiveBannerState, tracks: LiveTracks, player:
                 if (options.size <= 1) state.back() else focus.requestFocus()
             }
             Column(
-                Modifier.width(420.dp).background(Color(0xF51A2028), RoundedCornerShape(18.dp)).padding(22.dp),
+                Modifier.width(420.dp).background(chrome.palette?.surface ?: Color(0xF51A2028), RoundedCornerShape(18.dp)).padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(if (chooseAudio) sound else cc, color = Color.White, style = MaterialTheme.typography.titleLarge)
+                Text(if (chooseAudio) sound else cc, color = chrome.OverlayText, style = MaterialTheme.typography.titleLarge)
                 Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items.forEachIndexed { index, track ->
@@ -128,7 +130,7 @@ internal fun LivePlayerTools(state: LiveBannerState, tracks: LiveTracks, player:
             Text(
                 stringResource(R.string.live_tv_tools),
                 modifier = Modifier.focusRequester(titleFocus).focusable(enabled = !tracks.hasTools),
-                color = Color.White,
+                color = chrome.OverlayText,
                 style = MaterialTheme.typography.titleLarge,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -164,11 +166,8 @@ private fun ToolButton(
         modifier = Modifier.focusRequester(focus).focusProperties { canFocus = enabled }
             .onFocusChanged { if (it.isFocused) focused() },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color(0xFF273341), contentColor = Color.White,
-            focusedContainerColor = Color.White, focusedContentColor = Color.Black,
-            disabledContainerColor = Color.White.copy(alpha = .08f), disabledContentColor = Color.White.copy(alpha = .42f),
-        ),
+        colors = liveControlColors(Color(0xFF273341)),
+        border = liveControlBorder(RoundedCornerShape(14.dp)),
     ) {
         Row(Modifier.width(228.dp).height(64.dp).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

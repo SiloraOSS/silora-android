@@ -43,6 +43,7 @@ internal data class LiveGuideOptions(
     val playbackBuffer: LivePlaybackBuffer = LivePlaybackBuffer.Default,
     val adaptiveBuffering: Boolean = false,
     val forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
+    val confirmExit: Boolean = true,
 )
 
 internal class LiveTvExperiment(private val prefs: SharedPreferences) {
@@ -59,6 +60,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         val forwardSeconds = prefs.getInt(FORWARD_SKIP_SECONDS, defaults.forwardSkip.seconds)
         return LiveGuideOptions(
             showPreview = prefs.getBoolean(PREVIEW, defaults.showPreview),
+            confirmExit = prefs.getBoolean(CONFIRM_EXIT, defaults.confirmExit),
             showLogos = prefs.getBoolean(LOGOS, defaults.showLogos),
             showCatchUp = prefs.getBoolean(CATCH_UP, defaults.showCatchUp),
             twoLineNames = prefs.getBoolean(TWO_LINES, defaults.twoLineNames),
@@ -78,6 +80,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
     fun setGuide(options: LiveGuideOptions) {
         prefs.edit()
             .putBoolean(PREVIEW, options.showPreview)
+            .putBoolean(CONFIRM_EXIT, options.confirmExit)
             .putBoolean(LOGOS, options.showLogos)
             .putBoolean(CATCH_UP, options.showCatchUp)
             .putBoolean(TWO_LINES, options.twoLineNames)
@@ -100,6 +103,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
     private companion object {
         const val KEY = "live_tv"
         const val PREVIEW = "live_tv_guide_preview"
+        const val CONFIRM_EXIT = "live_tv_confirm_exit"
         const val LOGOS = "live_tv_guide_logos"
         const val CATCH_UP = "live_tv_guide_catch_up"
         const val TWO_LINES = "live_tv_guide_two_lines"

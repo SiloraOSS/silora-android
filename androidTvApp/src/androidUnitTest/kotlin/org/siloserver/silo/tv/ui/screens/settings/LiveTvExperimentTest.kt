@@ -27,6 +27,19 @@ import kotlin.test.assertTrue
 class LiveTvExperimentTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun confirmExitDefaultsOnAndPreservesExistingRewindPreference() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("live_tv_exit_test", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("live_tv_local_timeshift", true).apply()
+        val liveTv = LiveTvExperiment(prefs)
+        assertTrue(liveTv.guide.value.confirmExit)
+        liveTv.setGuide(liveTv.guide.value.copy(confirmExit = false))
+        val restored = LiveTvExperiment(prefs).guide.value
+        assertFalse(restored.confirmExit)
+        assertTrue(restored.localTimeshift)
+        assertFalse(restored.adaptiveBuffering)
+    }
+
     @Test fun forwardSkipDefaultsToThirtySecondsAndPersistsEveryOption() {
         val prefs = ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("live_tv_forward_skip_test", Context.MODE_PRIVATE)

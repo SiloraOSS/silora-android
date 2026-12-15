@@ -80,7 +80,7 @@ controller tests and signed-device checks in the
 In `TvMainShell`, share the signed-in, opt-in Live TV action between the profile
 menu and `TvTopMenuBar`. Place Live TV immediately after Home, before the first
 available library. Home stays the entry tab. Run `TvLiveTopMenuTest` and check
-that OK opens the guide, Back returns to the previous screen and a temporary
+that OK opens the guide, Leave returns to the previous screen and a temporary
 handoff session hides both entries.
 
 Keep paging in the focused `LiveGuide` grid, outside both editors. Rewind
@@ -101,7 +101,14 @@ free scrolling in `GuidePosition`. In `LiveGuide`, tap Left at Now for groups
 or hold it once to enter history. Cross Now in both directions, change rows
 and verify Back repins. In `TvLiveScreen`, tap Back after browsing several
 hours ahead with Right alone. Verify the grid returns to Now on the same row
-without retuning, then Back exits Live TV and releases the player. For catch-up entered
+without retuning. At Now a short Back press opens the default-on confirmation.
+Check both remote Back and system Back. Stay is focused first. Stay and Back
+keep the preview and guide selection. Leave releases playback and exits.
+Disabling **Confirm before leaving Live TV** restores immediate exit.
+Check `GuideNavigationHelp`, `LiveTvCacheReturnTest` and `LiveTvExperimentTest`.
+In `LiveGuide`, keep the ruler clock on local time as the date follows the
+browsed window. Check minute changes, 12/24-hour formats and both row heights.
+For catch-up entered
 from history, keep the original time and viewport in `replayReturn` across
 seeks and changing programs. Back restores free scroll on the tuned channel.
 Another tap repins at Now. Choosing Live or changing channels clears the saved
@@ -190,7 +197,9 @@ the Live TV route independently of Watch Party. Disabling Live TV preserves
 provider credentials and favorites. `LiveTvExperimentTest` exercises the
 settings row and persistence. Keep the Live TV category in `TvSettingsScreen`
 behind that toggle, including the category fallback. Run `TvSettingsCategoryTest`.
-Keep **Playback → Local timeshift** opt-in. `LiveTimeshift.kt` gives Media3
+Keep **Playback → Instant rewind** opt-in. Retain the existing
+`live_tv_local_timeshift` preference across the rename and keep it independent
+of adaptive buffering. `LiveTimeshift.kt` gives Media3
 a seekable TS reader over one live connection. Preserve the absolute byte
 positions, video timestamp index, decoder preroll and RAM cap shared with
 `tvPlaybackBudget`. Use `LiveTimeshiftTest` for wraparound, eviction, one
@@ -234,7 +243,7 @@ A TS duration probe can otherwise request a second stream at a byte offset.
 Check preview and full screen with a controlled feed. Verify one active
 request, the original startup deadline, fresh RAM timeshift data and no
 retries after switching channels or exiting. Leave archive recovery alone.
-Check the nine device-local `LiveGuideOptions` defaults and persistence after
+Check the device-local `LiveGuideOptions` defaults and persistence after
 relaunch. Verify Up from the first row wraps to the last and Down returns
 to the first in `LiveTvCacheReturnTest`. Disable looping and verify focus
 stays at each boundary. Repeat in Reorder Channels while browsing and while
@@ -426,6 +435,11 @@ run its assigned action. Press OK to show controls, then Up for details or
 Down for recent channels (tools if empty). See `LiveRecoveryPlayerTest`.
 With controls hidden, check OK, Left and Right on live TV and all directions
 and OK on replay. Each should focus Play/Pause without activating it.
+In `LiveChannelPlayer`, keep `ProvideTvPlayerChrome` around full-screen
+overlays. In `NowPlayingBanner` and `LivePlayerTools`, verify the active
+palette on icons, buttons, focus outlines, recent tiles and playback tools.
+Check the progress fill and seek marker on live and catch-up over light and
+dark video, including the stock style and themes with a custom progress fill.
 In `NowPlayingBanner`, read Play/Pause availability before the first focus
 request. Reserve automatic focus on Live for unavailable playback. Let the
 controls time out during replay, then open them and press OK to pause.

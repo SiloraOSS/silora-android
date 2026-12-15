@@ -71,6 +71,7 @@ import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
+import org.siloserver.silo.tv.ui.screens.player.ProvideTvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.player.TvRemoteShortcutPressHandler
 import org.siloserver.silo.tv.ui.screens.player.tvRemoteShortcutButton
 
@@ -821,7 +822,7 @@ internal fun LiveChannelPlayer(
             }
             Text(caption, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = .72f)).padding(horizontal = 5.dp))
-        } else {
+        } else ProvideTvPlayerChrome {
             // Buffering can start and stop during a seek. Keep it independent of the banner's layout and focus.
             val message = when {
                 !unavailable -> status
