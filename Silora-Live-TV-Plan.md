@@ -525,11 +525,17 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
-### Both skip buttons appeared disabled after extended catch-up
+### Both skip buttons disabled on a playing catch-up recording
 
-**Unconfirmed.** Matt started *Jimmy Kimmel Live!* on ABC East in catch-up. A couple of hours later, playback had continued into a later show as expected, possibly *Tamron Hall*. The player appeared to still be in catch-up, but both **Skip Back** and **Skip Forward** looked grayed out. Selecting **Live** and then **Play from Beginning** appeared to restore both controls. Matt was half asleep and is unsure of the exact sequence.
+**Original report, unconfirmed.** Matt started *Jimmy Kimmel Live!* on ABC East in catch-up. A couple of hours later, playback had continued into a later show as expected, possibly *Tamron Hall*. The player appeared to still be in catch-up, but both **Skip Back** and **Skip Forward** looked grayed out. Selecting **Live** and then **Start from beginning** appeared to restore both controls. Matt recalls at least two program changes but is unsure of the exact sequence.
 
-**Next check.** Let catch-up continue across several programs on one channel. Partway through each show, open the controls and confirm whether playback is still behind live. If both buttons are disabled, note the title, playback position and distance from live before trying **Live** followed by **Play from Beginning**.
+**Controlled reproduction on the bedroom SHIELD.** The signed IPTV test app played three one-minute MPEG-TS recordings in sequence. Both skips were enabled on the first two. When the local server omitted the HTTP `Content-Length` header on the third recording, the picture and elapsed time continued advancing. Both skips and **Start from beginning** were disabled. Pressing Right from Pause moved focus straight to **Live**. Selecting **Live** and then **Start from beginning** opened a seekable recording of the current show with both skips enabled. Repeating both transitions with the same third recording and its length supplied left all three controls enabled. The server recorded no overlapping media requests. The response headers from the original incident are unknown.
+
+**Confirmed on ABC East, bedroom SHIELD.** The installed signed IPTV test APK (SHA-256 prefix `884dcf2caf23`, 15-second skips) reproduced the symptom on *Live with Kelly and Mark*, listed December 14, 10:36–11:36 PM Pacific. Seek near the end of *Jimmy Kimmel Live!*, *Nightline* and *ABC World News Tonight* in turn and let each recording finish naturally. Both skips were enabled through the first two transitions. After the third, playback advanced with about 50 seconds buffered, but both skips and **Start from beginning** stayed disabled. Right moved directly from Pause to Live. Opening the same recording directly from the guide reproduced it without any transitions. The player reported an unknown duration on both attempts despite receiving a byte length and reading the end of the file.
+
+**Recovery and scope.** **Live** followed by **Start from beginning** restored the controls on the then-current broadcast, *The View*. Reopening the affected recording still failed. In a separate run, *Jeopardy!* advanced automatically to *Tamron Hall*, where both forward and backward skips worked. The guide listed five transitions from Kimmel to Tamron. The test used seeks and did not cover an uninterrupted overnight session or the transition from Kelly to Jeopardy.
+
+**Parked.** Only one provider recording showed this behavior. The cause is unknown. Revisit if both skips become disabled during playback of a different catch-up recording.
 
 ## Second-pass plan
 
