@@ -527,6 +527,12 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Listings briefly show “Loading…” during fast scrolling
+
+**Reported December 15.** Matt sees occasional loading messages while scrolling quickly through the guide. Scrolling itself feels smooth. Other IPTV apps on the same hardware usually have the listings visible by the time the rows appear. The cause is still open.
+
+**Check during 9D.** On the SHIELD and a lower-powered TV, hold Down through a large group, reverse with Up, then repeat over the same channels. Compare the first visit after launch with a repeat after the guide has loaded. Record how often rows show “Loading…” and how long it takes for titles to appear, including after scrolling stops. Distinguish listings that arrive late from channels with gaps in the provider schedule.
+
 ### Both skip buttons disabled on a playing catch-up recording
 
 **Original report, unconfirmed.** Matt started *Jimmy Kimmel Live!* on ABC East in catch-up. A couple of hours later, playback had continued into a later show as expected, possibly *Tamron Hall*. The player appeared to still be in catch-up, but both **Skip Back** and **Skip Forward** looked grayed out. Selecting **Live** and then **Start from beginning** appeared to restore both controls. Matt recalls at least two program changes but is unsure of the exact sequence.
@@ -554,6 +560,7 @@ These improvements can wait until after the first Live TV release. Add new “sa
 - [x] **Custom Live TV shortcuts.** When Live TV is enabled, open **Settings → Remote Shortcuts → Live TV playback** to assign long presses of Left, Right, Up, Down and OK / Select. The choices are Previous channel, Channel up, Channel down, Program details, Recently watched, Player tools, Play / pause and No action. The default for Hold Right is Previous channel. Short presses retain their usual action. Only apply shortcuts in full-screen live playback with the OSD hidden, once per hold. Save and reset these mappings independently of regular Silora playback for each profile on this TV.
 - [x] **Current time.** Show the TV’s local time beside the date above the channel names. Update it each minute. Keep the clock on the actual time while the date follows the day being browsed.
 - [x] **Page through channels.** In the guide grid, tap **Rewind** to move down one page or **Fast Forward** to move up one page. Jump by the number of complete rows on screen, once per press. Stop at the first or last channel on a partial page. A further tap wraps only when channel looping is on. Keep the guide time and preview unchanged. Leave the editors and full-screen controls alone.
+- [ ] **Faster guide loading while scrolling.** Use the [fast-scrolling observation](#listings-briefly-show-loading-during-fast-scrolling) to measure time to visible titles. Check memory and disk cache hits, XMLTV row decoding, provider response times and the time to draw each row. Aim to have listings ready as rows enter view. Test prioritizing rows in the direction of travel and keeping usable listings visible during refresh. Compare both directions and page jumps against the same baseline. Check memory use, provider request counts, preview continuity and catch-up eligibility.
 - [ ] **Genre colors.** Check which providers supply usable program categories. The guide index currently stores titles and descriptions without genres. Choose colors that keep titles, focus and elapsed shading legible across TV styles. Keep the standard appearance for programs with no genre.
 
 ### Startup, profiles and language
