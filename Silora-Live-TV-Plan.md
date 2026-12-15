@@ -576,7 +576,13 @@ Wait for a second affected recording before implementing or testing this proposa
 
 **Safeguards.** Limit this path to catch-up skips and restart. Leave healthy replays, live playback, Instant Rewind and adaptive buffering unchanged. Keep one media request active at a time. If the provider rejects or ignores the offset, or the player cannot reach the target, attempt to restore the prior position once and disable unsupported controls for that recording. Avoid retry loops and unexpected jumps to Live.
 
+**Still-airing recordings.** Matt observed that TiviMate sometimes took minutes or needed another attempt to start an airing show from the beginning. Seeking could trigger the same delay until the show ended. Opening the previous show, seeking to its last minute and letting playback cross the boundary worked around it. The issue later cleared up. Whether the provider or TiviMate changed, and whether the delay involved unknown duration, remains unclear.
+
+Preserve the 7J growing-recording safeguards. The provider may publish video behind the broadcast clock. Prefer a working buffered seek, start archive requests no later than the previous complete minute and bound the total wait across retries. Exercise a slow or stalled archive while the show is airing. Verify that Live and exit cancel pending work promptly.
+
 **Verification when resumed.** Use controlled MPEG-TS recordings on the bedroom SHIELD. Test unknown duration with and without native seeking, a normal recording and a rejected offset. Check actual landing times for rewind, all forward intervals and restart, including paused playback, minute boundaries, program transitions and the live edge. Confirm no overlapping requests and repeat against the affected provider recording if still available.
+
+For the same show, compare Start from beginning, repeated seeks and automatic continuation from the previous show's last minute while it airs. Repeat after it finishes. Record time to first frame, archive opens, HTTP request count and retries for each action. Check whether the delay occurs while opening the archive or while locating the requested position.
 
 ## Second-pass plan
 
