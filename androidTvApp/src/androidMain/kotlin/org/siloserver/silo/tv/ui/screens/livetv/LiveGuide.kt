@@ -87,6 +87,9 @@ import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 
+private const val GUIDE_ROW_MS = 158
+private const val GUIDE_TIME_MS = 179
+
 /** One action per physical press, even when focus changes before the key is released. */
 internal class GuidePress {
     var code: Int? = null
@@ -402,7 +405,7 @@ internal fun LiveGuide(
                 GuideRuler(rail, window, date, time, rulerHeight)
                 // Restore and wrap directly. Only animate movement within the same lineup.
                 val first = key(wrapCount, channels.size, visible) {
-                    animateFloatAsState(top.toFloat(), tween(150), label = "guide rows").value
+                    animateFloatAsState(top.toFloat(), tween(GUIDE_ROW_MS), label = "guide rows").value
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().height(height * visible).clipToBounds()) {
                     val start = floor(first).toInt().coerceIn(channels.indices)
@@ -411,7 +414,7 @@ internal fun LiveGuide(
                     val shape = RoundedCornerShape(6.dp)
                     if (editor != null) {
                         val focusRow = key(wrapCount, visible) {
-                            animateFloatAsState((index - top).toFloat(), tween(150), label = "editor focus").value
+                            animateFloatAsState((index - top).toFloat(), tween(GUIDE_ROW_MS), label = "editor focus").value
                         }
                         Box(Modifier.offset(y = height * focusRow).fillMaxWidth().height(height)
                             .background(colors.secondary.copy(alpha = if (moving) .26f else .12f), shape)
@@ -428,7 +431,7 @@ internal fun LiveGuide(
                             // Animate a swap in lineup coordinates, then apply the same
                             // scroll offset as every other row so a carried channel stays put.
                             val itemRow = if (editor is GuideEditor.Reorder) key(wrapCount) {
-                                animateFloatAsState(row.toFloat(), tween(150), label = "channel swap").value
+                                animateFloatAsState(row.toFloat(), tween(GUIDE_ROW_MS), label = "channel swap").value
                             } else row.toFloat()
                             Row(Modifier.offset(y = height * (itemRow - first)).fillMaxWidth().height(height),
                                 verticalAlignment = Alignment.CenterVertically) {
@@ -624,7 +627,7 @@ private fun animatedGuideWindow(target: Long): Long {
     LaunchedEffect(target) {
         val next = (target - origin).toFloat()
         if (kotlin.math.abs(next - offset.value) > GUIDE_SPAN * 2) offset.snapTo(next)
-        else offset.animateTo(next, tween(170))
+        else offset.animateTo(next, tween(GUIDE_TIME_MS))
     }
     return origin + offset.value.roundToLong()
 }
@@ -653,9 +656,9 @@ private fun GuideFocus(programs: List<GuideProgram>, position: GuidePosition, ro
     val start = selected?.start ?: programs.lastOrNull { it.end <= position.time }?.end ?: position.window
     val end = selected?.end ?: programs.firstOrNull { it.start > position.time }?.start ?: position.window + GUIDE_SPAN
     fun fraction(t: Long) = ((t - position.window).toFloat() / GUIDE_SPAN).coerceIn(0f, 1f)
-    val left by animateFloatAsState(fraction(start), tween(170), label = "focus start")
-    val right by animateFloatAsState(fraction(end), tween(170), label = "focus end")
-    val y by animateFloatAsState(row.toFloat(), tween(150), label = "focus channel")
+    val left by animateFloatAsState(fraction(start), tween(GUIDE_TIME_MS), label = "focus start")
+    val right by animateFloatAsState(fraction(end), tween(GUIDE_TIME_MS), label = "focus end")
+    val y by animateFloatAsState(row.toFloat(), tween(GUIDE_ROW_MS), label = "focus channel")
     val shape = RoundedCornerShape(5.dp)
     val color = MaterialTheme.colorScheme.onBackground
     Box(Modifier.offset(x = rail + width * left, y = height * y)

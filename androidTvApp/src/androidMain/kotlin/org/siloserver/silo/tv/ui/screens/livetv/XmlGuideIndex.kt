@@ -25,7 +25,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.xmlpull.v1.XmlPullParser
 
-/** An anonymous session file holds program text. Only offsets and provider identifiers stay in RAM. */
+/** An anonymous session file holds the guide. Keep a small working set of decoded rows per index. */
 internal class XmlGuideIndex(
     private val directory: File,
     private val ids: Map<Long, String>,
@@ -33,6 +33,9 @@ internal class XmlGuideIndex(
 ) : Closeable {
     private class Block(val offset: Int, var size: Int = 0)
     private val blocks = HashMap<String, MutableList<Block>>()
+    // One visible page and its neighbors. The UI can look up a row without
+    // taking the file lock while a background read is in progress.
+    private val rows = LruCache<String, List<GuideProgram>>(32)
     private fun anonymousFile() = File.createTempFile("live-guide-", ".tmp", directory).let { path ->
         val handle = RandomAccessFile(path, "rw")
         if (!path.delete()) {
@@ -176,8 +179,13 @@ internal class XmlGuideIndex(
         }
     }
 
+    fun cachedPrograms(streamId: Long, guideId: String? = null): List<GuideProgram>? =
+        (guideId ?: ids[streamId])?.let { rows.get(it) }
+
     @Synchronized fun programs(streamId: Long, guideId: String? = null): List<GuideProgram> {
-        val locations = blocks[guideId ?: ids[streamId]] ?: return emptyList()
+        val id = guideId ?: ids[streamId] ?: return emptyList()
+        rows.get(id)?.let { return it }
+        val locations = blocks[id] ?: return emptyList()
         if (!file.channel.isOpen) return emptyList()
         return buildList {
             for (block in locations) {
@@ -189,10 +197,11 @@ internal class XmlGuideIndex(
                     add(GuideProgram(input.readLong(), input.readLong(), input.readUTF(), input.readUTF()))
                 }
             }
-        }
+        }.also { rows.put(id, it) }
     }
 
     @Synchronized override fun close() {
+        rows.evictAll()
         try {
             titles?.close()
         } finally {

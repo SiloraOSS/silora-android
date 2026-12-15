@@ -36,10 +36,11 @@ internal fun GuideSchedules.listings(channel: LiveChannel, days: Int): GuideList
         val source = remember { listingChannel(channel) }
         val api by produceState(cached(source)) { observe(source) { value = it } }
         val guide = index
-        val xml by produceState(emptyList<GuideProgram>(), guide) {
-            value = withContext(Dispatchers.IO) {
-                guide?.programs(source.id, assigned?.guideId).orEmpty()
-            }
+        // The selected row moves between the grid and the header observer.
+        // Seed both from the same XMLTV row so focus changes keep its cells.
+        val cachedXml = remember(guide) { guide?.cachedPrograms(source.id, assigned?.guideId) }
+        val xml by produceState(cachedXml.orEmpty(), guide) {
+            value = cachedXml ?: guide?.loadRow(source.id, assigned?.guideId).orEmpty()
         }
         val archive = if (assigned != null && days > 0) {
             val native by produceState(cached(channel)) { observe(channel) { value = it } }
@@ -49,6 +50,15 @@ internal fun GuideSchedules.listings(channel: LiveChannel, days: Int): GuideList
             val programs = combinedPrograms(xml, api?.programs.orEmpty())
             GuideListings(if (assigned == null) programs else withChannelArchive(programs, archive?.programs.orEmpty()), api)
         }
+    }
+}
+
+private suspend fun XmlGuideIndex.loadRow(streamId: Long, guideId: String?) = withContext(Dispatchers.IO) {
+    try {
+        programs(streamId, guideId)
+    } catch (_: IOException) {
+        // A local index read must not prevent the provider schedule from loading.
+        emptyList()
     }
 }
 
@@ -170,6 +180,7 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
 
     suspend fun prefetch(target: LiveChannel, slots: Semaphore) {
         val channel = listingChannel(target)
+        index?.loadRow(channel.id, assignment(target)?.guideId)
         if (restore(channel)?.fresh(clockSeconds()) == true) return
         // A fast scroll should only read local files. Leave provider capacity
         // for newly visible rows and keep a pending read when it scrolls in.

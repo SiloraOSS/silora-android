@@ -296,7 +296,14 @@ on the TV. Test reset, cold restart, duplicate stream IDs and playlist
 removal with `LiveTvCacheReturnTest`, `GuidePositionTest`, `XmlGuideIndexTest`
 and `LiveTvStoreTest`.
 Match the full XMLTV feed by `epg_channel_id` for groups and favorites.
-Preserve the session-scoped `XmlGuideIndex` and its background reads. Run
+Preserve the session-scoped `XmlGuideIndex` and its background reads.
+`GuideSchedules.listings` seeds the focused and ordinary rows from the
+same bounded cache of decoded XMLTV programs, keyed by resolved guide ID.
+Keep provider archive permissions separate. In `LiveGuide`, keep vertical
+movement synchronized at 158 ms and horizontal movement at 179 ms.
+Record repeated Up and Down presses on XMLTV-only listings and check the
+third row and its neighbors frame by frame for a transient “No listing”.
+Run
 `XmlGuideIndexTest` for channel mapping and local-midnight boundaries.
 Render timestamps in the TV’s time zone. In `TvLiveScreen`, check that changing
 channels in full screen moves guide focus to the new channel at Now on return.

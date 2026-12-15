@@ -5,6 +5,8 @@ import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,12 +29,19 @@ class XmlGuideIndexTest {
                     </tv>
                 """.trimIndent()
                 index.build(xml.byteInputStream(), now)
+                assertNull(index.cachedPrograms(11L))
                 val local = index.programs(11L)
+                // Focus can move the row to a new observer before its first disk read.
+                assertSame(local, index.cachedPrograms(11L))
+                assertSame(local, index.cachedPrograms(13L))
+                assertNull(index.cachedPrograms(11L, "east"))
                 assertEquals(listOf("Overnight", "After midnight"), local.map { it.title })
                 assertEquals("Part one", local.first().description)
                 assertEquals(Instant.parse("2026-12-13T08:05:00Z").epochSecond, local.first().end)
                 assertEquals(local, index.programs(13L))
                 assertEquals("East feed", index.programs(12L).single().title)
+                assertEquals("East feed", index.cachedPrograms(11L, "east")?.single()?.title)
+                assertSame(local, index.cachedPrograms(11L))
                 assertEquals("East feed", index.programs(11L, "east").single().title)
                 assertEquals(local, index.programs(11L))
                 assertTrue(index.programs(14L).isEmpty())
