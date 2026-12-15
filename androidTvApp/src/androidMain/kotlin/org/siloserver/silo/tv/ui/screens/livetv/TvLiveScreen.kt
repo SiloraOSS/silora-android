@@ -1041,8 +1041,9 @@ private fun CategoryList(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         itemsIndexed(categories, key = { _, item -> item.key() }) { i, item ->
-            val label = item.title()
-            val description = if (item is Category.Favorites || item is Category.All) {
+            val allFavorites = item is Category.Favorites && item.playlist == null
+            val label = if (allFavorites) stringResource(R.string.live_tv_all_favorites) else item.title()
+            val description = if (!allFavorites && (item is Category.Favorites || item is Category.All)) {
                 val parent = categories.firstOrNull { it is Category.Header && it.playlist == item.playlist }
                 val scope = (parent as? Category.Header)?.name ?: stringResource(R.string.live_tv_all_playlists)
                 Modifier.semantics { contentDescription = "$label · $scope" }

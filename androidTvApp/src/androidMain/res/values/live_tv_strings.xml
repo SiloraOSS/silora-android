@@ -86,6 +86,7 @@
     <string name="live_tv_cancel">Cancel</string>
     <string name="live_tv_all_channels">All Channels</string>
     <string name="live_tv_all_playlists">All playlists</string>
+    <string name="live_tv_all_favorites">All Favorites</string>
     <string name="live_tv_favorites">Favorites</string>
     <string name="live_tv_empty_favorites">You have no favorite channels in your enabled playlists. Open a channel group, hold OK on a channel, and choose Add to Favorites.</string>
     <string name="live_tv_empty_playlist_favorites">You have no favorite channels in this playlist. Open a channel group, hold OK on a channel, and choose Add to Favorites.</string>

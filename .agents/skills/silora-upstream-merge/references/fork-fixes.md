@@ -307,7 +307,8 @@ Exercise `PlaylistManager` from Settings and the guide’s category sidebar. Che
 playlists in saved order, all disabled, duplicate logins, removal across profiles and
 sign-out in `LiveTvStoreTest` and `LiveTvCacheReturnTest`. A manual refresh
 in `PlaylistRefreshes` hands the XMLTV index to the matching guide visit.
-Check global and per-playlist Favorites and All Channels in the sidebar.
+Check that the sidebar shows **All Favorites** above the playlists and
+**Favorites** inside each expanded playlist. Check both All Channels views.
 With favorites in only one playlist, verify the other playlist’s empty
 message refers only to that playlist. Global Favorites should still show the
 saved channels. Each All Channels view has a 10,000-channel cap. Keep the full catalog

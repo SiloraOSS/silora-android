@@ -531,6 +531,12 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Favorites scope is unclear in the channel groups sidebar
+
+The top-level **Favorites** row includes favorites from all enabled playlists. Each expanded playlist has its own **Favorites** row. Both rows use the same visible label, although their accessibility descriptions identify the scope.
+
+**Fix.** The top-level sidebar row is labeled **All Favorites**. Each playlist still uses **Favorites**. The combined list opens directly from the top row.
+
 ### The tuning banner interrupts D-pad channel surfing
 
 **Reported December 15.** In full-screen live TV, pressing Up with the OSD hidden changes channels. The new channel immediately shows the player controls. Matt has to press Back or wait for the banner to disappear before Up changes channels again.
