@@ -41,6 +41,10 @@
     <string name="live_tv_guide_blurb">Choose how the guide looks and plays channels on this TV.</string>
     <string name="live_tv_show_preview">Show channel preview</string>
     <string name="live_tv_preview_footer">When off, OK opens a live channel full screen. Returning to the guide stops playback.</string>
+    <string name="live_tv_guide_inactivity">Guide inactivity timeout</string>
+    <string name="live_tv_guide_inactivity_ten_minutes">10 minutes</string>
+    <string name="live_tv_guide_inactivity_off">Off</string>
+    <string name="live_tv_guide_inactivity_footer">Expand the playing preview to full screen after the guide sits idle.</string>
     <string name="live_tv_show_logos">Show channel logos</string>
     <string name="live_tv_show_catch_up">Show catch-up indicators</string>
     <string name="live_tv_two_line_names">Two-line channel names</string>

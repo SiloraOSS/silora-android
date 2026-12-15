@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.screens.settings
 
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
 import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
+import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
@@ -3072,7 +3073,7 @@ internal fun TvSettingsConfirmDialog(
     )
 }
 
-private enum class LiveTvPicker { StartupScreen, StartupBuffer, MaximumBuffer, ForwardSkip }
+private enum class LiveTvPicker { StartupScreen, StartupBuffer, MaximumBuffer, ForwardSkip, GuideInactivity }
 
 @Composable
 private fun LiveTvSettingsPane(
@@ -3128,6 +3129,16 @@ private fun LiveTvSettingsPane(
             selectedId = guide.forwardSkip.name,
             onSelect = {
                 liveTv.setGuide(guide.copy(forwardSkip = LiveForwardSkip.valueOf(it)))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
+        LiveTvPicker.GuideInactivity -> TvSettingsPickerSheet(
+            title = stringResource(R.string.live_tv_guide_inactivity),
+            options = LiveGuideInactivityTimeout.entries.map { PickerOption(it.name, stringResource(it.label)) },
+            selectedId = guide.inactivityTimeout.name,
+            onSelect = {
+                liveTv.setGuide(guide.copy(inactivityTimeout = LiveGuideInactivityTimeout.valueOf(it)))
                 picker = null
             },
             onDismiss = { picker = null },
@@ -3195,6 +3206,12 @@ private fun LiveTvSettingsPane(
                     onCheckedChange = { liveTv.setGuide(guide.copy(showPreview = it)) },
                 )
                 SettingsFooterText(stringResource(R.string.live_tv_preview_footer))
+                SettingsValueRow(
+                    label = stringResource(R.string.live_tv_guide_inactivity),
+                    value = stringResource(guide.inactivityTimeout.label),
+                    onClick = { picker = LiveTvPicker.GuideInactivity },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_guide_inactivity_footer))
                 SettingsToggleRow(
                     label = stringResource(R.string.live_tv_confirm_exit),
                     checked = guide.confirmExit,

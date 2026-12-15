@@ -531,6 +531,12 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Return to full-screen playback after guide inactivity
+
+**Behavior.** Under **Settings → Live TV → Program Guide**, **Guide inactivity timeout** defaults to **10 minutes** and can be set to **Off**. When the foreground guide grid is idle and a preview is playing, expand that preview using the existing full-screen transition. Remote and pointer input reset the timer. A menu, editor or dialog starts a fresh countdown when the guide regains focus.
+
+**Preview off or unavailable.** The guide stays open at the current selection when there is no playing preview.
+
 ### Favorites scope is unclear in the channel groups sidebar
 
 The top-level **Favorites** row includes favorites from all enabled playlists. Each expanded playlist has its own **Favorites** row. Both rows use the same visible label, although their accessibility descriptions identify the scope.

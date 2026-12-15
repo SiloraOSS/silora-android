@@ -16,6 +16,7 @@ import org.robolectric.annotation.Config
 import org.siloserver.silo.common.watchparty.WatchPartyExperiment
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
 import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
+import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
@@ -63,6 +64,15 @@ class LiveTvExperimentTest {
             liveTv.setGuide(liveTv.guide.value.copy(forwardSkip = option))
             assertEquals(option, LiveTvExperiment(prefs).guide.value.forwardSkip)
         }
+    }
+
+    @Test fun guideInactivityDefaultsToTenMinutesAndCanBeTurnedOff() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("live_tv_guide_inactivity_test", Context.MODE_PRIVATE)
+        val liveTv = LiveTvExperiment(prefs)
+        assertEquals(600_000L, liveTv.guide.value.inactivityTimeout.durationMs)
+        liveTv.setGuide(liveTv.guide.value.copy(inactivityTimeout = LiveGuideInactivityTimeout.Off))
+        assertEquals(LiveGuideInactivityTimeout.Off, LiveTvExperiment(prefs).guide.value.inactivityTimeout)
     }
 
     @Test fun liveTvOptInPersistsIndependentlyOfWatchParty() {

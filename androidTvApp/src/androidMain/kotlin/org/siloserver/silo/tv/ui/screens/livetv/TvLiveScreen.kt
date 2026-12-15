@@ -49,6 +49,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -291,6 +294,7 @@ private fun LiveBrowser(
         replayReturn = null
     }
     val tunedChannel = tuned?.channel?.takeIf { fullscreen || guide.showPreview }
+    val guideInteraction = remember { mutableIntStateOf(0) }
     val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
     var history by remember(sources) { mutableStateOf(emptyList<LiveChannel>()) }
     val watched = remember(sources) { Channel<LiveChannel>(Channel.UNLIMITED) }
@@ -501,6 +505,11 @@ private fun LiveBrowser(
         }
     }
     var exitPrompt by remember { mutableStateOf(false) }
+    val inactivityTimer = if (guide.inactivityTimeout.durationMs > 0 && guide.showPreview &&
+        !fullscreen && hasGrid && !categoriesOpen && !searching && !helpOpen &&
+        !exitPrompt && !saveFailed && editor == null && !updating
+    ) GuideInactivityTimer(guide.inactivityTimeout.durationMs, guideInteraction, ::openFullscreen) else null
+
     fun back(shortPress: Boolean = true) {
         if (exitPrompt) {
             exitPrompt = false
@@ -530,7 +539,10 @@ private fun LiveBrowser(
             else -> onExit()
         }
     }
-    BackHandler { back() }
+    BackHandler {
+        if (!fullscreen) guideInteraction.intValue++
+        back()
+    }
     if (guide.showPreview && !lineup.isNullOrEmpty()) {
         LaunchedEffect(selected, lineup) {
             val current = tuned
@@ -583,7 +595,17 @@ private fun LiveBrowser(
         val child = measurable.measure(constraints.offset(horizontal = -slide.value.roundToPx()))
         layout(child.width, child.height) { child.placeRelative(0, 0) }
     }.padding(end = previewSpace)
-    Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+    Box(Modifier.fillMaxSize().pointerInput(guideInteraction) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Scroll || event.changes.any { it.pressed || it.previousPressed }) {
+                    guideInteraction.intValue++
+                }
+            }
+        }
+    }.onPreviewKeyEvent { event ->
+        if (!fullscreen) guideInteraction.intValue++
         val key = event.nativeKeyEvent
         if (key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
         if (searching) {
@@ -780,6 +802,7 @@ private fun LiveBrowser(
                 playbackBuffer = guide.playbackBuffer,
                 adaptiveBuffering = guide.adaptiveBuffering,
                 forwardSkip = guide.forwardSkip,
+                guideInactivityTimer = inactivityTimer,
                 replay = activeReplay,
                 onReplay = { request ->
                     // A schedule lookup may finish after a channel change or an explicit Live press.

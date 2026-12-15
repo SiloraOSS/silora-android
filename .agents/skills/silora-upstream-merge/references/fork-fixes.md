@@ -309,6 +309,11 @@ sign-out in `LiveTvStoreTest` and `LiveTvCacheReturnTest`. A manual refresh
 in `PlaylistRefreshes` hands the XMLTV index to the matching guide visit.
 Check that the sidebar shows **All Favorites** above the playlists and
 **Favorites** inside each expanded playlist. Check both All Channels views.
+Keep **Guide inactivity timeout** in Live TV guide settings. Verify the
+10-minute default and **Off** in `LiveTvExperimentTest`. In `TvLiveScreen`,
+expire only while the foreground grid has a playing preview. The timeout
+uses the existing full-screen transition and keeps the current player and
+stream. Check input resets and focus loss in `GuideInactivityTimerTest`.
 With favorites in only one playlist, verify the other playlist’s empty
 message refers only to that playlist. Global Favorites should still show the
 saved channels. Each All Channels view has a 10,000-channel cap. Keep the full catalog

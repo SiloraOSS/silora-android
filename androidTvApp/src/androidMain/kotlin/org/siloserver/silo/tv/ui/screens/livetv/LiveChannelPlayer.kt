@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -178,6 +179,7 @@ internal fun LiveChannelPlayer(
     onReplay: (ReplayRequest) -> Unit,
     onLive: () -> Unit,
     forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
+    guideInactivityTimer: GuideInactivityTimer? = null,
     liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction = { LiveTvShortcutAction.Default },
     searchOpen: Boolean = false,
     onSearch: () -> Unit = {},
@@ -199,6 +201,7 @@ internal fun LiveChannelPlayer(
     val banner = bannerState.panel
     val detailScroll = rememberScrollState()
     var rendered by remember(channel.key, replay) { mutableStateOf(false) }
+    var videoPlaying by remember(channel.key, replay) { mutableStateOf(false) }
     var tracks by remember(channel.key, replay) { mutableStateOf(LiveTracks(Tracks.EMPTY)) }
     var openingKey by remember(bannerState) { mutableIntStateOf(AndroidKeyEvent.KEYCODE_UNKNOWN) }
     var interaction by remember { mutableIntStateOf(0) }
@@ -218,6 +221,7 @@ internal fun LiveChannelPlayer(
         pauseDelay = 0L
         status = R.string.live_tv_tuning
         rendered = false
+        videoPlaying = false
         tracks = LiveTracks(Tracks.EMPTY)
         val trace = ChannelTrace.create(live = replay == null)
         var transport: ChannelTransport? = null
@@ -411,6 +415,7 @@ internal fun LiveChannelPlayer(
                 rendered = true
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                videoPlaying = isPlaying
                 if (replay == null) liveRecovery.playingChanged(isPlaying, SystemClock.elapsedRealtime())
                 if (!isPlaying) updateBufferSpeed(false)
                 if (isPlaying) trace?.sample("playing", engine)
@@ -641,6 +646,9 @@ internal fun LiveChannelPlayer(
     }
     val tuningLive = replay == null && (status == R.string.live_tv_tuning || status == R.string.live_tv_reconnecting_live)
     val showingVideo = rendered && !tuningLive
+    if (!fullscreen && showingVideo && videoPlaying) {
+        key(channel.key, replay) { guideInactivityTimer?.Countdown() }
+    }
     LaunchedEffect(fullscreen, channel.key, replay, showingVideo) {
         if (fullscreen && showingVideo) onWatched()
     }
