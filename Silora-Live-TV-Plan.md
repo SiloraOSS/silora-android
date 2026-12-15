@@ -540,6 +540,15 @@ These improvements can wait until after the first Live TV release. Add new “sa
 - [ ] **Parental controls.** Decide what a parent can restrict by profile, how to unlock it and whether restricted listings should be hidden. Cover the guide, preview, search, Favorites, Recents, catch-up and automatic tuning at startup.
 - [ ] **Translations.** Translate Silora’s Live TV menus, guide, player controls, help, settings and error messages. Check long labels and local date and time formats on a TV. Keep provider-supplied listings separate from the app’s translations.
 
+### Live playback settings
+
+- [ ] **Adaptive buffering.** Add an optional setting under **Settings → Live TV → Playback**, off by default. Start with the existing tuning delay and measure how many seconds of playable video are ahead. Use provider bursts to build a reserve. If the reserve stays low, try slowing playback slightly while preserving audio pitch. Return to normal speed when the reserve recovers. Avoid repeated speed changes as bursts arrive. Build the reserve on one stream within the TV’s memory budget, without replaying footage or requiring a manual rewind.
+- [ ] **Instant rewind.** Rename **Local timeshift** to **Instant rewind** in settings and help. Explain that it keeps recently watched video in RAM for quick 15-second rewinds. Preserve the saved preference and keep rewind independent of adaptive buffering.
+
+**December 14 upstairs SHIELD observation.** With a 3-second startup delay and 50-second maximum, seven samples averaged 14.4 seconds ahead. After one manual 15-second rewind, the next four minutes averaged 30.5, 30.3, 29.9 and 30.3 seconds ahead respectively. The viewer reported that a second rewind was disabled. The trace measured forward buffer only. The amount of rewind history available at that moment is unknown.
+
+**Verification.** Compare adaptive buffering on and off with the same burst pattern and tuning delay. Try a 30-second reserve as an initial experiment. Measure playable seconds ahead, stalls, delay behind live and time spent below normal speed. Check speech, sports and audio sync, including after a stall. Test with Instant rewind on and off. Check that the reserve can build even when rewind is unavailable. Verify that pause, manual rewind, Jump to live, channel changes and catch-up respect the viewer’s controls.
+
 ### Full-screen player tools
 
 - [ ] **Multiview.** Let viewers watch multiple live channels side by side and use the remote to choose which channel to hear or expand to full screen. Respect each subscription’s simultaneous connection limit and the TV’s decoding capacity. Keep single-connection subscriptions to one active stream.
