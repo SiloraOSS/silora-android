@@ -100,7 +100,7 @@ internal fun LiveNavigationSidebar(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Shortcut(
-            stringResource(R.string.live_tv_search), Icons.Filled.Search, expanded, onSearch,
+            stringResource(CommonR.string.topBar_search), Icons.Filled.Search, expanded, onSearch,
             Modifier.onPreviewKeyEvent {
                 it.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_UP
             },

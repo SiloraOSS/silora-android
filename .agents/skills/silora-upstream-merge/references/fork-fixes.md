@@ -232,8 +232,9 @@ and then the original guide cell without retuning. Dismiss the profile
 menu back to its shortcut. Open Settings with Live TV selected and check
 `LiveGuideVisit` reopens at Now on the tuned channel with the new layout.
 Check preview off, disabling Live TV, and player release on tab changes.
-Open Live TV Search above Live TV in `LiveNavigationSidebar`. Preserve the
-playing preview, keyboard and remote focus in `LiveSearchScreen`. Run
+Check that **Search** above Live TV in `LiveNavigationSidebar` opens
+`LiveSearchScreen` with the full **Live TV Search** title. Preserve the
+playing preview, keyboard and remote focus. Run
 `LiveSearchTest` and `XmlGuideIndexTest`. Check that `LiveSearchQuery` uses the
 uncapped enabled catalogs, follows assigned listings and keeps identically
 numbered streams in different playlists separate. Scan the session title

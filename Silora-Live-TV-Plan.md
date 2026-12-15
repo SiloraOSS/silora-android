@@ -124,7 +124,7 @@ The first preview test stopped at 30:00 of 30:00 with a playback error. The play
 
 ### 7. Guide and player experience
 
-**Roadmap.** The TV pilot includes 7A through 7K. Milestone 8 adds Live TV Search at the top of the navigation sidebar.
+**Roadmap.** The TV pilot includes 7A through 7K. Milestone 8 adds Search at the top of the navigation sidebar.
 
 #### 7A. Guide enhancements
 
@@ -233,7 +233,7 @@ Use Silora’s Material icons and the active profile’s theme.
 
 | Shortcut (top to bottom) | Action |
 | --- | --- |
-| Live TV Search (Milestone 8) | Search channel names and program titles across enabled playlists. |
+| Search (Milestone 8) | Search channel names and program titles across enabled playlists. |
 | Live TV | Close both sidebars and return to the highlighted guide cell. |
 | Home, Movies, Series, For You, Calendar | Open the corresponding Silora destination and release the IPTV stream. Show Movies and Series only when the active profile has matching libraries. |
 | Settings | Open Silora Settings with **Live TV** preselected. On return, apply changes and reopen the guide at Now on the tuned channel. Keep the highlighted row if nothing is tuned. |
@@ -433,7 +433,7 @@ Manage Favorites and Reorder Channels each kept six standard rows and their inst
 
 ### 8. Live TV search
 
-From Now, tap Left twice, then move Up from Live TV to **Live TV Search**. Keep the preview playing while searching. With preview disabled, searching should open no stream. Back from search returns to the highlighted guide cell.
+From Now, tap Left twice, then move Up from Live TV to **Search**. Press OK to open **Live TV Search**. Keep the preview playing while searching. With preview disabled, searching should open no stream. Back from search returns to the highlighted guide cell.
 
 Use one query for channel names and program titles. Search all enabled playlists or filter to one. Match all words regardless of case and show exact channel names first. Search the complete catalogs, including channels beyond the 10,000-row All Channels limit. Keep streams from different playlists distinct even when the provider IDs match.
 
