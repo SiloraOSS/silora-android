@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
@@ -165,7 +166,7 @@ internal fun LiveGuide(
     }
     val channelLabel = if (global && sources.size > 1) "${channel.name} · ${source.playlist.name}" else channel.name
     val history = source.days(channel)
-    val listings = source.schedules.listings(channel, history)
+    val listings = source.schedules.listings(channel, history, selection.time)
     val schedule = listings.api
     val selectedPrograms = listings.programs
     val program = selectedPrograms.firstOrNull { selection.time >= it.start && selection.time < it.end }
@@ -314,9 +315,10 @@ internal fun LiveGuide(
             for (row in nearbyRows) {
                 val nearby = channels[row]
                 key(nearby.key) {
-                    LaunchedEffect(sources) {
+                    val schedules = sources.getValue(nearby.playlist).schedules
+                    LaunchedEffect(schedules, schedules.index, schedules.assignment(nearby)) {
                         if (Math.floorMod(row - top, channels.size) >= page) {
-                            sources.getValue(nearby.playlist).schedules.prefetch(nearby, prefetchSlots)
+                            schedules.prefetch(nearby, prefetchSlots, selection.time)
                         }
                     }
                 }
@@ -442,13 +444,26 @@ internal fun LiveGuide(
                             .border(5.dp, colors.secondary.copy(alpha = .32f), shape)
                             .border(2.dp, colors.secondary, shape))
                     }
+                    val traceRows = remember { android.util.Log.isLoggable("SiloraGuide", android.util.Log.DEBUG) }
                     for (row in start until end) {
                         val item = channels[row]
                         key(item.key) {
                             val owner = sources.getValue(item.playlist)
                             val days = owner.days(item)
-                            val rowListings = if (row == index) listings else owner.schedules.listings(item, days)
+                            val rowListings = if (row == index) listings else owner.schedules.listings(item, days, selection.time)
                             val data = rowListings.api
+                            if (traceRows) {
+                                val ready = rowListings.programs.any { it.end > window && it.start < window + GUIDE_SPAN }
+                                val state = if (ready) "title" else if (data == null) "waiting" else "gap"
+                                DisposableEffect(state) {
+                                    val entered = android.os.SystemClock.elapsedRealtime()
+                                    android.util.Log.d("SiloraGuide", "row $row $state xml=${owner.schedules.index != null}")
+                                    onDispose {
+                                        val elapsed = android.os.SystemClock.elapsedRealtime() - entered
+                                        android.util.Log.d("SiloraGuide", "end $row $state ms=$elapsed")
+                                    }
+                                }
+                            }
                             // Animate a swap in lineup coordinates, then apply the same
                             // scroll offset as every other row so a carried channel stays put.
                             val itemRow = if (editor is GuideEditor.Reorder) key(rowJump) {

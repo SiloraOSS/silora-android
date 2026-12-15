@@ -594,6 +594,38 @@ class LiveTvCacheReturnTest {
         ui.runOnIdle { assertEquals(null, entry.value) }
     }
 
+    @Test fun startupTitlesCoverUnvisitedRowsWhileTheProviderIsOffline() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("guide-titles", 0), context.filesDir,
+            "server", "titles", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val login = ProviderLogin("https://test.invalid", "viewer", "example")
+        val channels = (1L..40L).map { LiveChannel(it, "Station $it", playlist = login.lineupKey()) }
+        val now = clockSeconds()
+        val titles = GuideTitleSnapshot.Builder(now)
+        val ids = channels.associate { it.id to "guide-${it.id}" }
+        for ((id, name) in ids) titles.add(name, now - 1800, now + 3600, "Bulletin $id")
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
+            store.dismissGuideHelp()
+            store.cacheAllChannels(login, channels)
+            store.cacheGuideTitles(login.lineupKey(), titles.encode(ids))
+            store.assignEpg(channels[24].key, EpgAssignment(37, "guide-37", "Station 37"))
+        }
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
+                XtreamProvider(it.address, it.username, it.password, http)
+            }
+        }
+        awaitText("Bulletin 1")
+        repeat(24) { press(Key.DirectionDown) }
+        ui.onNode(hasContentDescription("Station 25, Bulletin 37,", substring = true)).assertIsFocused()
+        press(Key.DirectionUp)
+        ui.onNode(hasContentDescription("Station 24, Bulletin 24,", substring = true)).assertIsFocused()
+        assertEquals(null, runBlocking { store.cachedSchedule(channels[23].key) })
+    }
+
     @Test fun coldStartScrollsThroughSavedFavoritesWithoutRequestingFreshRowsAgain() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("guide-restart", 0)

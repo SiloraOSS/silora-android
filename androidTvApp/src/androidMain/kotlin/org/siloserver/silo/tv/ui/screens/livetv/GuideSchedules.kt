@@ -30,24 +30,38 @@ internal data class GuideListings(val programs: List<GuideProgram>, val api: Gui
 // The guide and the banner must switch both feeds together. Keep native entries
 // cached under their own IDs so clearing a correction immediately restores them.
 @Composable
-internal fun GuideSchedules.listings(channel: LiveChannel, days: Int): GuideListings {
+internal fun GuideSchedules.listings(channel: LiveChannel, days: Int, browsingAt: Long? = null): GuideListings {
     val assigned = assignment(channel)
     return key(this, channel.key, assigned) {
         val source = remember { listingChannel(channel) }
-        val api by produceState(cached(source)) { observe(source) { value = it } }
         val guide = index
+        val snapshot = if (browsingAt != null && guide == null) titles else null
+        val id = assigned?.guideId ?: guideIds[source.id]
+        val saved = remember(snapshot, id) { snapshot?.programs(source.id, id, clockSeconds()).orEmpty() }
         // The selected row moves between the grid and the header observer.
         // Seed both from the same XMLTV row so focus changes keep its cells.
         val cachedXml = remember(guide) { guide?.cachedPrograms(source.id, assigned?.guideId) }
-        val xml by produceState(cachedXml.orEmpty(), guide) {
-            value = cachedXml ?: guide?.loadRow(source.id, assigned?.guideId).orEmpty()
+        // Retain the startup row until its replacement has actually been decoded.
+        val xml by produceState(cachedXml ?: saved, guide, saved) {
+            value = cachedXml ?: guide?.loadRow(source.id, assigned?.guideId) ?: saved
+        }
+        val api by produceState(cached(source)) {
+            // During rapid scrolling, rows with local titles can wait for the
+            // viewer to settle before asking the provider for details.
+            val covered = browsingAt != null && (cachedXml ?: saved).any { browsingAt in it.start until it.end }
+            observe(source, covered) { value = it }
         }
         val archive = if (assigned != null && days > 0) {
             val native by produceState(cached(channel)) { observe(channel) { value = it } }
             native
         } else null
-        remember(xml, api, archive) {
-            val programs = combinedPrograms(xml, api?.programs.orEmpty())
+        remember(xml, api, archive, guide) {
+            val native = api?.programs.orEmpty()
+            // A saved per-channel response can end before the current window.
+            // Keep newer titles after its last detailed listing.
+            val programs = if (guide == null && native.isNotEmpty() && xml.isNotEmpty()) {
+                native + xml.dropWhile { it.start < native.last().end }
+            } else combinedPrograms(xml, native)
             GuideListings(if (assigned == null) programs else withChannelArchive(programs, archive?.programs.orEmpty()), api)
         }
     }
@@ -123,10 +137,22 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
 
     var index by mutableStateOf<XmlGuideIndex?>(null)
         private set
+    var titles by mutableStateOf<GuideTitleSnapshot?>(null)
+        private set
+
+    suspend fun restoreTitles(playlist: String) {
+        val saved = store.cachedGuideTitles(playlist)
+        if (index == null && saved != null) {
+            titles = saved
+            if (Log.isLoggable("SiloraGuide", Log.DEBUG)) Log.d("SiloraGuide", "restored titles")
+        }
+    }
+
     var indexFailed by mutableStateOf(false)
         private set
 
     suspend fun maintainIndex(
+        playlist: String,
         directory: File,
         prepared: XmlGuideIndex?,
         xmlSlots: Semaphore,
@@ -134,6 +160,7 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
         onLineup: suspend (GuideLineup) -> Unit,
     ) {
         index = prepared
+        if (prepared != null) titles = null
         var needsXml = prepared == null
         var building: XmlGuideIndex? = null
         try {
@@ -149,12 +176,21 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
                     if (needsXml) xmlSlots.withPermit {
                         withContext(Dispatchers.IO) { building = lineup.newIndex(directory) }
                         val fresh = checkNotNull(building)
-                        provider.loadXmlGuide(fresh, clockSeconds())
+                        val snapshot = provider.loadXmlGuide(fresh, clockSeconds())
+                        // Seed the new index with the rows in use before handing
+                        // the grid over. A focus move can recreate a row at any time.
+                        val recent = titles?.recentIds().orEmpty()
+                        if (recent.isNotEmpty()) withContext(Dispatchers.IO) {
+                            for (id in recent) fresh.programs(id)
+                        }
                         val previous = index
                         index = fresh
+                        titles = null
                         indexFailed = false
                         building = null
                         previous?.close()
+                        store.cacheGuideTitles(playlist, snapshot)
+                        if (Log.isLoggable("SiloraGuide", Log.DEBUG)) Log.d("SiloraGuide", "saved titles bytes=${snapshot.size}")
                     }
                 } catch (_: IOException) {
                     indexFailed = true
@@ -178,9 +214,14 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
         return cached(channel) ?: saved.also { cache.put(channel.id, it) }
     }
 
-    suspend fun prefetch(target: LiveChannel, slots: Semaphore) {
+    suspend fun prefetch(target: LiveChannel, slots: Semaphore, browsingAt: Long = clockSeconds()) {
         val channel = listingChannel(target)
-        index?.loadRow(channel.id, assignment(target)?.guideId)
+        val id = assignment(target)?.guideId
+        val xml = index?.loadRow(channel.id, id) ?: titles?.let { snapshot ->
+            val guideId = id ?: guideIds[channel.id]
+            withContext(Dispatchers.Default) { snapshot.programs(channel.id, guideId, clockSeconds()) }
+        }
+        if (xml != null && xml.any { browsingAt in it.start until it.end }) return
         if (restore(channel)?.fresh(clockSeconds()) == true) return
         // A fast scroll should only read local files. Leave provider capacity
         // for newly visible rows and keep a pending read when it scrolls in.
@@ -188,11 +229,11 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
         slots.withPermit { refresh(channel) }
     }
 
-    suspend fun observe(channel: LiveChannel, update: (Entry) -> Unit) {
+    suspend fun observe(channel: LiveChannel, covered: Boolean = false, update: (Entry) -> Unit) {
         restore(channel)?.let(update)
+        if (covered) delay(350)
         while (true) {
-            val entry = refresh(channel)
-            update(entry)
+            val entry = refresh(channel, onReady = update)
             delay((entry.refreshed + entry.lifetime - clockSeconds()).coerceAtLeast(1L) * 1000)
         }
     }
@@ -212,11 +253,15 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
         return next.copy(title = listing.title, description = listing.description)
     }
 
-    private suspend fun refresh(channel: LiveChannel, force: Boolean = false): Entry =
+    private suspend fun refresh(
+        channel: LiveChannel,
+        force: Boolean = false,
+        onReady: (Entry) -> Unit = {},
+    ): Entry =
         checkNotNull(locks.get(channel.id)).withLock {
             val previous = cached(channel)
             val now = clockSeconds()
-            if (!force && previous != null && previous.fresh(now)) return previous
+            if (!force && previous != null && previous.fresh(now)) return previous.also(onReady)
             if (Log.isLoggable("SiloraGuide", Log.DEBUG)) Log.d("SiloraGuide", "requesting schedule")
             val entry = try {
                 Entry(provider.schedule(channel), now)
@@ -224,6 +269,8 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
                 Entry(previous?.programs.orEmpty(), now, failed = true)
             }
             cache.put(channel.id, entry)
+            // Show a completed schedule before waiting for the atomic disk write.
+            onReady(entry)
             if (!entry.failed) store.cacheSchedule(channel.key, entry)
             entry
         }

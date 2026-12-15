@@ -34,6 +34,10 @@ Milestone 8 covers Live TV Search and Milestone 9 covers pilot testing. See the 
 
 Load the visible channels first and prepare one screen above and below the grid. Limit background schedule requests to two at a time. Share each channel’s request with the preview and player. The full XMLTV guide still loads in the background for each Live TV session.
 
+After a successful XMLTV download, save up to 4 MiB of titles, airtimes and channel mappings per account and playlist. Use them for up to 24 hours while the next guide loads. For large feeds, shorten the time range to cover more channels. Keep the recently browsed rows ready as the new guide takes over. Manual guide refresh replaces the saved titles. Removing the playlist or account clears them.
+
+Skip speculative schedule requests for channels with local listings at the browsed time. Allow 350 ms for those rows to settle before fetching details. Show new results before waiting for disk writes. Preserve manual guide assignments and use only the tuned channel’s own provider data for catch-up eligibility.
+
 **Bedroom SHIELD check.** After a cold restart, the test profile’s one favorite, ABC East, restored its listing from disk. Opening Favorites and scrolling 24 rows through All Channels took 30 per-channel requests on the first visit and five on the second, with 26 disk restores. In a separate offline test with 30 saved favorites, scrolling to row 25 displayed the expected program with zero per-channel requests.
 
 ### 4. Guide interaction and playback continuity
@@ -529,7 +533,13 @@ Record unexpected behavior from everyday viewing here, even if it happened only 
 
 ### Listings briefly show “Loading…” during fast scrolling
 
-**Reported December 15.** Matt sees occasional loading messages while scrolling quickly through the guide. Scrolling itself feels smooth. Other IPTV apps on the same hardware usually have the listings visible by the time the rows appear. The cause is still open.
+**Reported December 15.** Matt sees occasional loading messages while scrolling quickly through the guide. Scrolling itself feels smooth. Other IPTV apps on the same hardware usually have the listings visible by the time the rows appear.
+
+**Bedroom SHIELD, December 15.** While the full XMLTV guide was downloading, rapid Down presses in US Entertainment outran individual channel requests. On the original build, 20 of the 40 rows captured at positions 11–50 entered the grid waiting for listings. The longest wait was 1.44 seconds. On the signed IPTV test build (SHA-256 prefix `2c00d9aca011`), a manual guide refresh cleared the old per-channel schedules and saved a fresh set of titles. After an app restart, all 40 of those rows had a title in the visible time window as they appeared. The first 45 Down presses, 45 Up presses and 15 Rewind page jumps showed no loading rows.
+
+**Beyond the first pages.** Continuing down to channel 222 and reversing showed one 256 ms wait. That channel still had no listing for the window after its schedule arrived. The saved titles covered the rest of the run while the full guide took about 49 seconds to load. First use, expired data and gaps in provider listings can still leave rows waiting for a response.
+
+**With the full guide loaded.** Two rounds of 90 Down and 90 Up presses showed no loading rows on either build. The original build started 240 individual schedule requests during those runs. The new build started six. Rewind and Fast Forward page jumps also showed no waits on the new build. The ABC East preview continued on one stream throughout scrolling.
 
 **Check during 9D.** On the SHIELD and a lower-powered TV, hold Down through a large group, reverse with Up, then repeat over the same channels. Compare the first visit after launch with a repeat after the guide has loaded. Record how often rows show “Loading…” and how long it takes for titles to appear, including after scrolling stops. Distinguish listings that arrive late from channels with gaps in the provider schedule.
 
@@ -560,7 +570,7 @@ These improvements can wait until after the first Live TV release. Add new “sa
 - [x] **Custom Live TV shortcuts.** When Live TV is enabled, open **Settings → Remote Shortcuts → Live TV playback** to assign long presses of Left, Right, Up, Down and OK / Select. The choices are Previous channel, Channel up, Channel down, Program details, Recently watched, Player tools, Play / pause and No action. The default for Hold Right is Previous channel. Short presses retain their usual action. Only apply shortcuts in full-screen live playback with the OSD hidden, once per hold. Save and reset these mappings independently of regular Silora playback for each profile on this TV.
 - [x] **Current time.** Show the TV’s local time beside the date above the channel names. Update it each minute. Keep the clock on the actual time while the date follows the day being browsed.
 - [x] **Page through channels.** In the guide grid, tap **Rewind** to move down one page or **Fast Forward** to move up one page. Jump by the number of complete rows on screen, once per press. Stop at the first or last channel on a partial page. A further tap wraps only when channel looping is on. Keep the guide time and preview unchanged. Leave the editors and full-screen controls alone.
-- [ ] **Faster guide loading while scrolling.** Use the [fast-scrolling observation](#listings-briefly-show-loading-during-fast-scrolling) to measure time to visible titles. Check memory and disk cache hits, XMLTV row decoding, provider response times and the time to draw each row. Aim to have listings ready as rows enter view. Test prioritizing rows in the direction of travel and keeping usable listings visible during refresh. Compare both directions and page jumps against the same baseline. Check memory use, provider request counts, preview continuity and catch-up eligibility.
+- [x] **Faster guide loading while scrolling.** Reuse saved XMLTV titles while the guide loads and prioritize requests for rows missing listings. See the [fast-scrolling observation](#listings-briefly-show-loading-during-fast-scrolling) for SHIELD results and remaining pilot checks.
 - [ ] **Genre colors.** Check which providers supply usable program categories. The guide index currently stores titles and descriptions without genres. Choose colors that keep titles, focus and elapsed shading legible across TV styles. Keep the standard appearance for programs with no genre.
 
 ### Startup, profiles and language

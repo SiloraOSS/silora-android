@@ -43,6 +43,23 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
 
     fun readSchedule(lineup: String, streamId: Long): Schedule? = readFile(lineup, "schedule-$streamId")
 
+    private fun guideTitles(lineup: String) = AtomicFile(File(directory(lineup), "schedule-titles.bin"))
+
+    fun readGuideTitles(lineup: String): ByteArray? = ServerScopedJsonAccess.withWriter(root, server) {
+        try {
+            guideTitles(lineup).openRead().use { input ->
+                if (input.channel.size() in 1..MAX_TITLE_BYTES) input.readBytes() else null
+            }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    fun writeGuideTitles(lineup: String, bytes: ByteArray) {
+        if (bytes.size > MAX_TITLE_BYTES) return
+        ServerScopedJsonAccess.withWriter(root, server) { save(guideTitles(lineup), bytes) }
+    }
+
     fun writeSchedule(lineup: String, streamId: Long, schedule: Schedule) {
         // Large archives still get a small preview while the full row reloads.
         val full = Json.encodeToString(schedule).toByteArray(Charsets.UTF_8)
@@ -124,6 +141,7 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
 
     companion object {
         private const val MAX_SCHEDULES = 256
+        const val MAX_TITLE_BYTES = 4 * 1024 * 1024
         private const val MAX_SCHEDULE_BYTES = 128 * 1024
         internal const val ROOT = "tv_live_lineups"
     }

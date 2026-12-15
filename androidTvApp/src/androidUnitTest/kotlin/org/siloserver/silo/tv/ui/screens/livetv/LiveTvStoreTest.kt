@@ -249,6 +249,30 @@ class LiveTvStoreTest {
         assertNull(reopened.cachedSchedule(news.key))
     }
 
+    @Test fun startupTitlesStayWithinTheirPlaylistAndAreRemovedWithItsSchedules() = runBlocking {
+        val first = store("a", "1", "first")
+        val playlist = LivePlaylist(login)
+        val other = LivePlaylist(login.copy(username = "other"))
+        first.savePlaylists(emptyList(), listOf(playlist, other))
+        val now = clockSeconds()
+        val titles = GuideTitleSnapshot.Builder(now).apply {
+            add("local", now - 60, now + 600, "Current bulletin")
+        }.encode(mapOf(channel.id to "local"))
+        first.cacheGuideTitles(source, titles)
+        val reopened = store("a", "1", "second")
+        val preview = checkNotNull(reopened.cachedGuideTitles(source))
+        assertEquals("Current bulletin", preview.programs(channel.id, null, now).single().title)
+        assertNull(reopened.cachedGuideTitles(other.key))
+        assertNull(store("a", "2", "first").cachedGuideTitles(source))
+        assertNull(store("b", "1", "first").cachedGuideTitles(source))
+        first.clearSchedules(playlist)
+        assertNull(reopened.cachedGuideTitles(source))
+        first.cacheGuideTitles(source, titles)
+        first.removePlaylist(listOf(playlist, other), playlist)
+        first.cacheGuideTitles(source, titles)
+        assertNull(reopened.cachedGuideTitles(source))
+    }
+
     @Test fun manualRefreshSuppliesOnlyTheChosenPlaylistAndKeepsItsLastGoodGuideOnFailure() = runBlocking {
         val store = store("a", "1", "first")
         val item = LivePlaylist(login)

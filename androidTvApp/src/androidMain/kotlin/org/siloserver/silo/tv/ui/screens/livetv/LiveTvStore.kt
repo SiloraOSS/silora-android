@@ -222,6 +222,15 @@ internal class LiveTvStore(
 
     suspend fun clearSchedules(playlist: LivePlaylist) = cacheAccess { cache.clearSchedules(playlist.key) }
 
+    suspend fun cachedGuideTitles(playlist: String): GuideTitleSnapshot? {
+        val bytes = cacheAccess { cache.readGuideTitles(playlist) } ?: return null
+        return withContext(Dispatchers.Default) { GuideTitleSnapshot.decode(bytes, clockSeconds()) }
+    }
+
+    suspend fun cacheGuideTitles(playlist: String, bytes: ByteArray) = cacheAccess {
+        if (readPlaylists().any { it.key == playlist }) cache.writeGuideTitles(playlist, bytes)
+    }
+
     suspend fun cachedChannels(login: ProviderLogin, group: LiveGroup? = null) = cacheAccess {
         val key = login.lineupKey()
         val rows = if (group == null) cache.readAllChannels(key) else cache.read(key, group.id)

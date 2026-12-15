@@ -80,12 +80,16 @@ internal fun PlaylistGuide.LoadGuide(
         }
     }
     // Start once when this provider is first used. Sidebars and focus alone never start playback.
+    LaunchedEffect(this) {
+        snapshotFlow(needed).first { it }
+        schedules.restoreTitles(key)
+    }
     LaunchedEffect(this, catalogAttempt) {
         snapshotFlow(needed).first { it }
         catalogProblem = null
         if (catalog == null) catalog = store.cachedChannels(login)
         loadLogos(store.cachedLogos(login))
-        schedules.maintainIndex(directory, refreshes.take(store.visitKey(login)), xmlSlots,
+        schedules.maintainIndex(key, directory, refreshes.take(store.visitKey(login)), xmlSlots,
             onLineupFailure = { catalogProblem = it }) { fresh ->
             catalogLoaded(fresh)
             store.cacheAllChannels(login, fresh.channels)

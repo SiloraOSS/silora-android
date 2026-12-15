@@ -314,7 +314,15 @@ background. `LiveColumn` supplies its matching content color.
 Preserve the group and Favorites entry points to `LiveGuide`. Load visible
 rows first, then prefetch one screen in each direction with two background
 requests. In `GuideSchedules`, share `get_simple_data_table` requests for
-each stream. Restore saved listings through `LiveTvStore` and
+each stream. Use `GuideTitleSnapshot` to fill the grid while XMLTV reloads.
+Store only times, titles and their mappings, capped at 4 MiB per playlist
+for 24 hours. Honor manual EPG assignments. A cached title alone must never
+authorize replay. Skip background requests when local titles cover the
+browsed time. Let visible rows with titles settle for 350 ms before fetching
+details. Check the first visit, restart, rapid reversals and page jumps
+with `SiloraGuide` logging. Verify title-only rows in `XmlGuideIndexTest`
+and `LiveTvCacheReturnTest`, plus account isolation in `LiveTvStoreTest`.
+Restore saved listings through `LiveTvStore` and
 `LiveTvLineupFiles` by server, account, playlist and stream. Check cold
 starts, stale listings, failed refreshes, playlist removal and repeated
 stream IDs in `LiveTvCacheReturnTest` and `LiveTvStoreTest`. To count disk

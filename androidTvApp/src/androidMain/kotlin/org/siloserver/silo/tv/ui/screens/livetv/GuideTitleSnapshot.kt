@@ -1,0 +1,149 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import android.util.LruCache
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.IOException
+import org.siloserver.silo.common.store.LiveTvLineupFiles.Companion.MAX_TITLE_BYTES
+
+// Keep only titles and times for the first day. Decode just the requested row
+// while the new session's full XMLTV index is being built.
+internal class GuideTitleSnapshot private constructor(
+    private val bytes: ByteArray,
+    private val offsets: Map<String, Int>,
+    private val streams: Map<Long, String>,
+) {
+    private val recent = LruCache<String, List<GuideProgram>>(32)
+
+    fun recentIds() = recent.snapshot().keys
+
+    fun programs(stream: Long, guideId: String?, now: Long): List<GuideProgram> {
+        val id = guideId ?: streams[stream] ?: return emptyList()
+        val offset = offsets[id] ?: return emptyList()
+        recent.get(id)?.let { return it.dropWhile { program -> program.end <= now } }
+        val input = DataInputStream(ByteArrayInputStream(bytes, offset, bytes.size - offset))
+        val length = input.readInt()
+        val stop = input.available() - length
+        return try {
+            val programs = buildList {
+                while (input.available() > stop && size < MAX_PROGRAMS) {
+                    val start = input.readLong()
+                    val end = input.readLong()
+                    val title = input.readUTF()
+                    if (end > now && start < end) add(GuideProgram(start, end, title, ""))
+                }
+            }
+            if (input.available() < stop) emptyList() else normalizedPrograms(programs).also { recent.put(id, it) }
+        } catch (_: IOException) {
+            emptyList()
+        }
+    }
+
+    class Builder(private val now: Long) {
+        private class Row : ByteArrayOutputStream() {
+            private val output = DataOutputStream(this)
+            private var programs = 0
+
+            fun append(start: Long, end: Long, title: String) {
+                if (programs >= MAX_PROGRAMS) return
+                output.writeLong(start)
+                output.writeLong(end)
+                output.writeUTF(title.take(240))
+                programs++
+            }
+
+            fun keepBefore(cutoff: Long) {
+                val input = DataInputStream(ByteArrayInputStream(toByteArray()))
+                reset()
+                programs = 0
+                while (input.available() > 0) {
+                    val start = input.readLong()
+                    val end = input.readLong()
+                    val title = input.readUTF()
+                    if (start < cutoff) append(start, end, title)
+                }
+            }
+        }
+        private val rows = linkedMapOf<String, Row>()
+        private var size = Long.SIZE_BYTES + Int.SIZE_BYTES
+        private var horizon = DAY
+
+        fun add(id: String, start: Long, end: Long, title: String) {
+            if (end <= now || start >= now + horizon || title.isBlank() || id.length > 512) return
+            // In a large feed keep nearer shows across the lineup before
+            // spending the budget on tomorrow's shows for the first channels.
+            while (size >= ROW_BUDGET && horizon > 3 * 3600L) {
+                horizon /= 2
+                for (row in rows.values) {
+                    val before = row.size()
+                    row.keepBefore(now + horizon)
+                    size -= before - row.size()
+                }
+            }
+            if (start >= now + horizon || size >= ROW_BUDGET || (rows.size >= MAX_ROWS && id !in rows)) return
+            val row = rows.getOrPut(id) { Row().also { size += 6 + id.length * 3 } }
+            val before = row.size()
+            row.append(start, end, title)
+            size += row.size() - before
+        }
+
+        fun encode(ids: Map<Long, String>): ByteArray {
+            val bytes = ByteArrayOutputStream()
+            val output = DataOutputStream(bytes)
+            output.writeLong(now)
+            output.writeInt(rows.values.count { it.size() > 0 })
+            val ordinals = HashMap<String, Int>()
+            for ((id, row) in rows) {
+                if (row.size() == 0) continue
+                ordinals[id] = ordinals.size
+                output.writeUTF(id)
+                output.writeInt(row.size())
+                row.writeTo(output)
+            }
+            for ((stream, id) in ids) {
+                val ordinal = ordinals[id] ?: continue
+                if (bytes.size() + 12 > MAX_TITLE_BYTES) break
+                output.writeLong(stream)
+                output.writeInt(ordinal)
+            }
+            return bytes.toByteArray()
+        }
+    }
+
+    companion object {
+        private const val DAY = 86_400L
+        private const val MAX_ROWS = 32_768
+        private const val MAX_PROGRAMS = 64
+        // Reserve space for stream mappings and the final bounded record.
+        private const val ROW_BUDGET = MAX_TITLE_BYTES - 512 * 1024
+
+        fun decode(bytes: ByteArray, now: Long): GuideTitleSnapshot? {
+            if (bytes.size > MAX_TITLE_BYTES) return null
+            val input = DataInputStream(ByteArrayInputStream(bytes))
+            try {
+                if (now - input.readLong() !in 0 until DAY) return null
+                val count = input.readInt()
+                if (count !in 1..MAX_ROWS) return null
+                val names = ArrayList<String>(count)
+                val offsets = HashMap<String, Int>(count)
+                repeat(count) {
+                    val id = input.readUTF()
+                    names.add(id)
+                    offsets[id] = bytes.size - input.available()
+                    val length = input.readInt()
+                    if (length !in 1..input.available() || input.skipBytes(length) != length) return null
+                }
+                val streams = HashMap<Long, String>()
+                while (input.available() > 0) {
+                    val stream = input.readLong()
+                    streams[stream] = names.getOrNull(input.readInt()) ?: return null
+                }
+                return GuideTitleSnapshot(bytes, offsets, streams)
+            } catch (_: IOException) {
+                return null
+            }
+        }
+    }
+}

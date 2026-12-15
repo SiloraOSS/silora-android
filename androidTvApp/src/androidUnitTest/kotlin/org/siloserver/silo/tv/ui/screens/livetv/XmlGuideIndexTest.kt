@@ -15,6 +15,28 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class XmlGuideIndexTest {
+    @Test fun largeSnapshotKeepsCurrentTitlesForChannelsLateInTheFeed() {
+        val now = 1_800_000_000L
+        val builder = GuideTitleSnapshot.Builder(now)
+        val ids = (1L..700L).associateWith { "station-$it" }
+        val longTitle = "t".repeat(240)
+        for ((stream, id) in ids) {
+            builder.add(id, now - 60, now + 300, "News $stream")
+            repeat(30) { slot ->
+                val start = now + 50_000L + slot * 900
+                builder.add(id, start, start + 900, longTitle)
+            }
+        }
+        val bytes = builder.encode(ids)
+        assertTrue(bytes.size <= 4 * 1024 * 1024)
+        val preview = checkNotNull(GuideTitleSnapshot.decode(bytes, now))
+        for (stream in listOf(1L, 400L, 700L)) {
+            assertEquals("News $stream", preview.programs(stream, null, now).single().title)
+            assertTrue(preview.programs(stream, null, now + 300).isEmpty())
+        }
+        assertEquals(setOf("station-1", "station-400", "station-700"), preview.recentIds())
+    }
+
     @Test fun joinsInterleavedProgramsByProviderIdAndNormalizesOffsets() {
         val dir = Files.createTempDirectory("guide-test").toFile()
         val now = Instant.parse("2026-12-13T07:45:00Z").epochSecond
@@ -28,7 +50,17 @@ class XmlGuideIndexTest {
                       <programme channel="local" start="20261213000500 -0800" stop="20261213013000 -0800"><title>After midnight</title></programme>
                     </tv>
                 """.trimIndent()
-                index.build(xml.byteInputStream(), now)
+                val saved = index.build(xml.byteInputStream(), now)
+                val preview = checkNotNull(GuideTitleSnapshot.decode(saved, now))
+                val titles = preview.programs(11L, null, now)
+                assertEquals(listOf("Overnight", "After midnight"), titles.map { it.title })
+                assertTrue(titles.all { it.description.isEmpty() && !it.hasArchive && it.archiveStart == null })
+                assertEquals(titles, preview.programs(13L, null, now))
+                assertEquals("East feed", preview.programs(11L, "east", now).single().title)
+                assertTrue(preview.programs(11L, "missing", now).isEmpty())
+                assertTrue(preview.programs(12L, null, now + 900).isEmpty())
+                assertNull(GuideTitleSnapshot.decode(saved, now + 86_400L))
+                assertNull(GuideTitleSnapshot.decode(saved.copyOf(saved.size - 1), now))
                 assertNull(index.cachedPrograms(11L))
                 val local = index.programs(11L)
                 // Focus can move the row to a new observer before its first disk read.

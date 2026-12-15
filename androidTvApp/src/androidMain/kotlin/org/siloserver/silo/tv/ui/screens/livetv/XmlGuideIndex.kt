@@ -52,7 +52,8 @@ internal class XmlGuideIndex(
     fun hasHistory(id: String) = id in history
     private var titleCount = 0
 
-    fun build(input: InputStream, now: Long) {
+    fun build(input: InputStream, now: Long): ByteArray {
+        val snapshot = GuideTitleSnapshot.Builder(now)
         val channels = ids.values.toHashSet()
         guideNames.addAll(channels)
         val ordinals = guideNames.withIndex().associate { it.value to it.index }
@@ -133,6 +134,7 @@ internal class XmlGuideIndex(
                     id = null
                     continue
                 }
+                snapshot.add(channel, start, end, title)
                 if (lastId != channel || block == null || block.size >= 256 * 1024) {
                     block = Block(output.size())
                     blocks.getOrPut(channel) { mutableListOf() }.add(block)
@@ -149,6 +151,7 @@ internal class XmlGuideIndex(
         }
         output.flush()
         search.flush()
+        return snapshot.encode(ids)
     }
 
     // The session owns the descriptor. Closing an old index during a refresh
@@ -182,8 +185,10 @@ internal class XmlGuideIndex(
     fun cachedPrograms(streamId: Long, guideId: String? = null): List<GuideProgram>? =
         (guideId ?: ids[streamId])?.let { rows.get(it) }
 
-    @Synchronized fun programs(streamId: Long, guideId: String? = null): List<GuideProgram> {
-        val id = guideId ?: ids[streamId] ?: return emptyList()
+    fun programs(streamId: Long, guideId: String? = null): List<GuideProgram> =
+        (guideId ?: ids[streamId])?.let { programs(it) }.orEmpty()
+
+    @Synchronized fun programs(id: String): List<GuideProgram> {
         rows.get(id)?.let { return it }
         val locations = blocks[id] ?: return emptyList()
         if (!file.channel.isOpen) return emptyList()

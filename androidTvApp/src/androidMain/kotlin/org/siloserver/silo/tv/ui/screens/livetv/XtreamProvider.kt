@@ -185,13 +185,12 @@ internal class XtreamProvider(
         }
     }
 
-    suspend fun loadXmlGuide(index: XmlGuideIndex, now: Long) {
+    suspend fun loadXmlGuide(index: XmlGuideIndex, now: Long): ByteArray =
         readResponse(apiUrl("xmltv.php").build()) { source ->
             val stream = if (source.rangeEquals(0, gzipSignature)) GZIPInputStream(source.inputStream())
                 else source.inputStream()
             index.build(stream, now)
         }
-    }
 
     private fun apiUrl(script: String = "player_api.php") = endpoint().addPathSegment(script)
         .addQueryParameter("username", username).addQueryParameter("password", password)
