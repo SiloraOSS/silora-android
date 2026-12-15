@@ -419,8 +419,13 @@ panel first, hides the banner, then returns to the guide. Check the remote
 and system dispatcher. In `LiveGuide`, measure each press from its own first
 down event. `LiveTvCacheReturnTest` covers a quick OK sharing downTime with
 a held arrow, delayed release delivery and an intentional hold.
-In full screen, tap each direction and OK with controls hidden on live TV
-and replay. Each opening press should focus Play/Pause without activating it.
+In full-screen live TV with the OSD hidden, verify that D-pad Up and Down
+in `LiveChannelPlayer` step through the tuned lineup like Channel +/−. Check
+short presses with and without assigned shortcuts. A custom hold must only
+run its assigned action. Press OK to show controls, then Up for details or
+Down for recent channels (tools if empty). See `LiveRecoveryPlayerTest`.
+With controls hidden, check OK, Left and Right on live TV and all directions
+and OK on replay. Each should focus Play/Pause without activating it.
 In `NowPlayingBanner`, read Play/Pause availability before the first focus
 request. Reserve automatic focus on Live for unavailable playback. Let the
 controls time out during replay, then open them and press OK to pause.

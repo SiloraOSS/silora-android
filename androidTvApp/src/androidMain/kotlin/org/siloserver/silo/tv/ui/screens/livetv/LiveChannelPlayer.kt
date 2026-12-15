@@ -677,7 +677,15 @@ internal fun LiveChannelPlayer(
         fullscreen && replay == null && windowInfo.isWindowFocused && bannerState.panel == LiveBanner.Hidden
     }
     val shortcutFor by rememberUpdatedState(liveShortcutFor)
-    val shortcutTap by rememberUpdatedState { bannerState.panel = LiveBanner.Controls }
+    // Buttons with a long-press shortcut defer the short press until release.
+    val shortPress by rememberUpdatedState<(Int) -> Unit> { code ->
+        val switchChannel = replay == null && bannerState.panel == LiveBanner.Hidden
+        when {
+            switchChannel && code == AndroidKeyEvent.KEYCODE_DPAD_UP -> onStep(1)
+            switchChannel && code == AndroidKeyEvent.KEYCODE_DPAD_DOWN -> onStep(-1)
+            else -> bannerState.panel = LiveBanner.Controls
+        }
+    }
     val shortcutHold by rememberUpdatedState<(LiveTvShortcutAction) -> Unit> { action ->
         interaction++
         when (action) {
@@ -704,7 +712,7 @@ internal fun LiveChannelPlayer(
             holdTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong(),
             isEligible = { shortcutEligible() },
             actionFor = { button -> shortcutFor(button).resolve(button) },
-            onTap = { shortcutTap() },
+            onTap = { shortPress(it) },
             onHold = { shortcutHold(it) },
             buttonFor = { if (it == AndroidKeyEvent.KEYCODE_BUTTON_A) TvRemoteButton.Select else tvRemoteShortcutButton(it) },
         )
@@ -743,7 +751,7 @@ internal fun LiveChannelPlayer(
                     if (openingKey == code) openingKey = AndroidKeyEvent.KEYCODE_UNKNOWN
                     if (panel == LiveBanner.Hidden || panel == LiveBanner.Info) {
                         openingKey = code
-                        bannerState.panel = LiveBanner.Controls
+                        shortPress(code)
                     }
                 }
                 if (openingKey == code) {

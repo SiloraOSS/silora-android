@@ -148,7 +148,9 @@ Open the on-screen display (OSD) with the standard playback controls below the p
 
 | Starting point | Remote action | Result |
 | --- | --- | --- |
-| OSD hidden | Tap any direction or OK | Focus Pause while playing or Play while paused, including during catch-up. The opening press performs no other action. |
+| OSD hidden during live TV | Press Up or Down | Switch one channel in the tuned lineup, just like Channel Up or Channel Down. |
+| OSD hidden during live TV | Press OK, Left or Right | Show the controls and focus Play/Pause without activating it. |
+| OSD hidden during catch-up or automatic tuning banner visible | Press any direction or OK | Focus Pause while playing or Play while paused without activating it. |
 | OSD hidden during live TV | Hold Right | Tune the previous channel live by default. Ignore repeats and the release of that press. |
 | Standard controls | Left, Right or OK | Move between enabled actions or activate the focused one. |
 | Standard controls | Up | Show program details for live TV. During a seekable replay, focus the progress bar first. |
@@ -529,7 +531,7 @@ These improvements can wait until after the first Live TV release. Add new “sa
 
 ### Guide and remote
 
-- [ ] **Change channels with the D-pad.** During full-screen live TV with the OSD hidden, tapping **Up** or **Down** works like the dedicated Channel Up or Channel Down button. Press **OK** once to show the controls without pausing or resuming playback. Keep the existing OSD navigation. From the standard controls, **Up** shows program details and **Down** opens recent channels or goes straight to player tools if the list is empty. Leave guide navigation, catch-up and long presses unchanged.
+- [x] **Change channels with the D-pad.** During full-screen live TV with the OSD hidden, pressing **Up** or **Down** works like the dedicated Channel Up or Channel Down button. Press **OK** once to show the controls without pausing or resuming playback. Keep the existing OSD navigation. From the standard controls, **Up** shows program details and **Down** opens recent channels or goes straight to player tools if the list is empty. Leave guide navigation, catch-up and long presses unchanged.
 - [x] **Custom Live TV shortcuts.** When Live TV is enabled, open **Settings → Remote Shortcuts → Live TV playback** to assign long presses of Left, Right, Up, Down and OK / Select. The choices are Previous channel, Channel up, Channel down, Program details, Recently watched, Player tools, Play / pause and No action. The default for Hold Right is Previous channel. Short presses retain their usual action. Only apply shortcuts in full-screen live playback with the OSD hidden, once per hold. Save and reset these mappings independently of regular Silora playback for each profile on this TV.
 - [ ] **Current time.** Show the TV’s local time beside the date above the channel names. Update it each minute. Keep the clock on the actual time while the date follows the day being browsed.
 - [x] **Page through channels.** In the guide grid, tap **Rewind** to move down one page or **Fast Forward** to move up one page. Jump by the number of complete rows on screen, once per press. Stop at the first or last channel on a partial page. A further tap wraps only when channel looping is on. Keep the guide time and preview unchanged. Leave the editors and full-screen controls alone.

@@ -49,7 +49,7 @@ class LiveRecoveryPlayerTest {
         checkRequests(timeshift = false, responses = listOf(503, 403), adaptive = true)
     }
 
-    @Test fun liveRemoteShortcutsOwnOnlyHoldsStartedWithControlsHidden() {
+    @Test fun liveRemoteSwitchesChannelsAndRunsShortcutsOnlyWithControlsHidden() {
         val release = CountDownLatch(1)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/live/") { exchange ->
@@ -67,6 +67,8 @@ class LiveRecoveryPlayerTest {
             val previous = LiveChannel(2, "Previous")
             val banner = LiveBannerState().apply { hide() }
             val recalled = mutableListOf<LiveChannel>()
+            val steps = mutableListOf<Int>()
+            val shortcuts = mutableMapOf<TvRemoteButton, LiveTvShortcutAction>()
             val visible = mutableStateOf(true)
             val focusedWindow = object : WindowInfo { override val isWindowFocused = true }
             val schedules = GuideSchedules(provider, store)
@@ -76,14 +78,12 @@ class LiveRecoveryPlayerTest {
                         provider, LiveChannel(1, "Test"), null, schedules, true, banner, listOf(previous),
                         {}, { recalled += it }, Modifier, 0, false, LiveBufferSize.Default,
                         LivePlaybackBuffer.Default, false, null, {}, {},
-                        liveShortcutFor = {
-                            if (it == TvRemoteButton.Select) LiveTvShortcutAction.ProgramDetails else LiveTvShortcutAction.Default
-                        },
-                        onStep = {},
+                        liveShortcutFor = { shortcuts[it] ?: LiveTvShortcutAction.Default },
+                        onStep = { steps += it },
                     )
                 }
             }
-            fun press(code: Int, held: Boolean) = ui.runOnIdle {
+            fun press(code: Int, held: Boolean = false) = ui.runOnIdle {
                 val start = SystemClock.uptimeMillis()
                 ui.activity.dispatchKeyEvent(KeyEvent(start, start, KeyEvent.ACTION_DOWN, code, 0))
                 if (held) ui.activity.dispatchKeyEvent(KeyEvent(start, start + 550, KeyEvent.ACTION_DOWN, code, 1))
@@ -92,6 +92,37 @@ class LiveRecoveryPlayerTest {
             }
             val select = KeyEvent.KEYCODE_DPAD_CENTER
             val right = KeyEvent.KEYCODE_DPAD_RIGHT
+            val up = KeyEvent.KEYCODE_DPAD_UP
+            val down = KeyEvent.KEYCODE_DPAD_DOWN
+            press(up)
+            press(down)
+            ui.runOnIdle {
+                assertEquals(listOf(1, -1), steps)
+                assertEquals(LiveBanner.Hidden, banner.panel)
+            }
+            press(select)
+            ui.runOnIdle { assertEquals(LiveBanner.Controls, banner.panel) }
+            press(up)
+            ui.runOnIdle { assertEquals(LiveBanner.Details, banner.panel) }
+            press(down)
+            press(down)
+            ui.runOnIdle {
+                assertEquals(LiveBanner.Recent, banner.panel)
+                assertEquals(listOf(1, -1), steps)
+                banner.hide()
+                shortcuts[TvRemoteButton.Up] = LiveTvShortcutAction.ProgramDetails
+                shortcuts[TvRemoteButton.Down] = LiveTvShortcutAction.None
+                shortcuts[TvRemoteButton.Select] = LiveTvShortcutAction.ProgramDetails
+            }
+            press(up)
+            press(down)
+            press(down, held = true)
+            press(up, held = true)
+            ui.runOnIdle {
+                assertEquals(listOf(1, -1, 1, -1), steps)
+                assertEquals(LiveBanner.Details, banner.panel)
+                banner.hide()
+            }
             press(right, held = true)
             ui.runOnIdle { assertEquals(listOf(previous), recalled) }
             press(select, held = false)

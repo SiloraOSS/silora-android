@@ -566,6 +566,7 @@ class LiveTvCacheReturnTest {
             store().cacheChannels(login, group, listOf(channel))
             store().cacheAllChannels(login, listOf(channel, LiveChannel(12, "News channel")))
             store().toggle(LiveChannel(11, "Favorite channel", playlist = login.lineupKey()))
+            store().toggle(LiveChannel(13, "Second favorite", playlist = login.lineupKey()))
             // Expired for refresh, but still covers the grid during a slow cold start.
             val now = clockSeconds()
             store().cacheSchedule(ChannelKey(login.lineupKey(), 11), GuideSchedules.Entry(
@@ -661,7 +662,17 @@ class LiveTvCacheReturnTest {
             awaitText(context.getString(R.string.live_tv_unavailable))
             press(Key.Back)
             preview.assertDoesNotExist()
-            for (key in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter)) {
+            // Channel changes follow the tuned Favorites lineup, even after browsing Sports.
+            press(Key.DirectionUp)
+            ui.onNode(hasText("Second favorite", substring = true)).assertIsDisplayed()
+            preview.assertDoesNotExist()
+            press(Key.Back)
+            press(Key.DirectionDown)
+            preview.assertIsDisplayed()
+            awaitText(context.getString(R.string.live_tv_unavailable))
+            press(Key.Back)
+            preview.assertDoesNotExist()
+            for (key in listOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter)) {
                 press(key)
                 preview.assertIsDisplayed()
                 press(Key.Back)
