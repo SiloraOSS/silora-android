@@ -195,12 +195,10 @@ internal fun NowPlayingBanner(
             goLive()
             return
         }
-        if (replay != null && forward && nowMs >= replay.end * 1000) {
-            val end = window.duration(engine.duration, engine.bufferedPosition).takeIf { it > 0 }
-                ?: (replay.end - replay.start) * 1000
-            if (target.positionMs >= end) {
+        if (replay != null && forward) {
+            target.nextProgramOffsetMs(nowMs)?.let { offset ->
                 skips.cancel()
-                onNextProgram(target.positionMs - end)
+                onNextProgram(offset)
                 return
             }
         }

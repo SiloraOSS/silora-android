@@ -17,22 +17,27 @@ import androidx.media3.extractor.ts.TsExtractor
 private const val MAX_SCAN_US = 120_000_000L
 
 @UnstableApi
-internal fun replayExtractors(growing: ReplayWindow?): ExtractorsFactory = ExtractorsFactory {
+internal fun replayExtractors(window: ReplayWindow, completed: GuideProgram?): ExtractorsFactory = ExtractorsFactory {
     DefaultExtractorsFactory().createExtractors().map {
-        if (it is TsExtractor) ReplayTsExtractor(it, growing) else it
+        if (it is TsExtractor) ReplayTsExtractor(it, window, completed) else it
     }.toTypedArray()
 }
 
 @UnstableApi
-internal class ReplayTsExtractor(extractor: Extractor, private val growing: ReplayWindow? = null) : ForwardingExtractor(extractor) {
+internal class ReplayTsExtractor(
+    extractor: Extractor,
+    private val window: ReplayWindow,
+    private val completed: GuideProgram?,
+) : ForwardingExtractor(extractor) {
     override fun init(output: ExtractorOutput) {
         super.init(object : ForwardingExtractorOutput(output) {
             override fun seekMap(map: SeekMap) {
-                // A fixed duration clamps seeks and makes Media3 flag playback
-                // as stuck a minute past the first snapshot, even with frames
-                // queued. Keep the seek map and let Media3 finalize it at EOF.
-                val extendable = growing != null && map.isSeekable && map.durationUs > 0
-                if (extendable) growing?.snapshotDuration(map.durationUs)
+                // A short TS estimate can clamp seeks and trip Media3's stuck
+                // playback check even on a completed recording. Keep its seek
+                // map and let EOF establish the length, just as for live growth.
+                val extendable = map.isSeekable && map.durationUs > 0 &&
+                    (completed == null || window.position(map.durationUs / 1000) < (completed.end - completed.start) * 1000)
+                if (extendable) window.snapshotDuration(map.durationUs)
                 super.seekMap(object : SeekMap by map {
                     override fun getDurationUs() = if (extendable) C.TIME_UNSET else map.durationUs
 

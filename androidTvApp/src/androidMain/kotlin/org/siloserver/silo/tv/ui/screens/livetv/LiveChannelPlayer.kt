@@ -254,7 +254,10 @@ internal fun LiveChannelPlayer(
             // Targets in the show's first minute also start at byte zero.
             // Avoid the same costly TS timestamp search there as in later minutes.
             val factory = when {
-                replay != null -> ProgressiveMediaSource.Factory(connection, replayExtractors(window.takeIf { growing != null }))
+                replay != null -> {
+                    val completed = replay.program.takeIf { growing == null }
+                    ProgressiveMediaSource.Factory(connection, replayExtractors(window, completed))
+                }
                 capacity > 0 -> {
                     val source = LiveTimeshift(connection.createDataSource(), scope, capacity)
                     timeshift = source.buffer

@@ -330,7 +330,7 @@ Make repeated rewinds responsive and keep an in-progress replay playing a few mi
 
 **Live stream interruptions.** Allow 20 seconds for a live MPEG-TS read. Keep the live playback buffer, connection timeout and archive settings unchanged. On MS NOW the upstairs SHIELD lost a connection about 10 seconds after the last burst of video. Playback paused for 1.5 seconds once the buffer drained. In the same interval the bedroom SHIELD with the longer timeout kept playing through two reads lasting 10.9 seconds each on one connection. A local test with a 12-second gap reproduced the old timeout and confirmed that cancelling a blocked read still works.
 
-**Still to check.** Measure the tradeoff between downloading up to two minutes of video and making repeated requests on slower connections. Check forward skipping when the reported duration is short, the fallback on other providers, clock changes and automatic recovery close to live.
+**Still to check.** Measure the tradeoff between downloading up to two minutes of video and making repeated requests on slower connections. Check the fallback on other providers, clock changes and automatic recovery close to live. See 9B for the short-duration skip fix.
 
 **Local rewind investigation.** A live MPEG-TS feed has no seekable timeline in the current player. Retaining decoded positions alone cannot make the first rewind local. Prototype a rolling store of the incoming stream with timestamps and keyframes. Start the rewind within retained video, use the provider archive for earlier material only when available and stop at the local limit otherwise. Test paused playback, a full store, memory pressure and deleting the buffer on exit before enabling this for viewers.
 
@@ -474,7 +474,13 @@ Record the build, device, original playback settings and starting group and chan
 
 Carry replay accuracy and growing recordings into 9B, account isolation and regular Silora playback into 9C, and pilot packaging and tester selection into 9D.
 
-**9B provider availability, December 14.** Matt reports that live TV works on the second provider and the provider confirms catch-up is still offline. Proceed with catch-up testing on the first provider. Mark the second provider’s replay checks as blocked by the outage and repeat them once service returns. This outage does not block 9A.
+#### 9B. Replay accuracy and growing recordings
+
+**Early skip fixed and retested, December 14.** Forward skips use the scheduled program boundary. Short MPEG-TS estimates allow the seek range to grow with buffered video. On the bedroom SHIELD the signed release passed paused skips and natural continuation on a controlled recording and ABC East. From 59:58.831 of a one-hour show, a 15-second skip opened the next replay paused at 00:13.831. [Results and reproduction steps](Silora-IPTV-Milestone-9B.md)
+
+The first provider passed the sampled restart, growing recording and return-to-live checks. The controlled feed passed archive eligibility, preview-off search and recovery from advertised recordings returning HTTP 404 or 410. The earlier NBC East schedule discrepancy did not recur in the Monday sample.
+
+**Blocked on provider two.** Matt reports that live TV works and the provider confirms catch-up is still offline. Repeat content alignment, completed replay, seeking, recording growth and return to live when service returns. This outage does not block 9A.
 
 ## First-release review
 

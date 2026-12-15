@@ -25,6 +25,13 @@ internal data class ReplayRequest(
         positionMs = if (forward) positionMs + LIVE_SKIP_MS else (positionMs - LIVE_SKIP_MS).coerceAtLeast(0L),
     )
 
+    // Skips use the program clock. A transport stream's estimated duration
+    // can be shorter than the video, especially after a minute-based seek.
+    fun nextProgramOffsetMs(nowMs: Long): Long? {
+        if (nowMs < program.end * 1000) return null
+        return (positionMs - (program.end - program.start) * 1000).takeIf { it >= 0L }
+    }
+
     // Only a playing, growing archive that ran out of video can automatically go live.
     fun ranIntoLive(nowMs: Long, playedMs: Long, playing: Boolean): Boolean =
         playing && playedMs > 0L && nowMs < program.end * 1000 && program.nearLive(nowMs, playedMs)

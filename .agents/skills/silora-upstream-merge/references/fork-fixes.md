@@ -143,6 +143,14 @@ program start once per open. Verify the next retry or distant seek tries
 the short URL again. Keep the guide, banner, skip buttons and
 recovery on the original program clock. Check the year rollover in
 `XtreamProviderTest` and the local seek bounds in `GuidePositionTest`.
+In `NowPlayingBanner`, keep the near-live check first. Use
+`ReplayRequest.nextProgramOffsetMs` for forward skips on the original
+schedule, even after a partial seek. A short TS estimate must not change
+programs early. In `ReplayTsExtractor`, compare the estimate plus the window
+offset with the scheduled length. Keep short seekable maps open until EOF
+so buffered video can extend the marker. Keep completed requests out of
+the growing range loader. Run `GuidePositionTest` and repeat the paused
+skip, marker and natural handoff checks in [9B](../../../../Silora-IPTV-Milestone-9B.md).
 Run `ReplayExtractorsTest` and verify `ReplayExtractors.kt` with the bundled
 Media3 version. A growing TS keeps its seek map, with the first snapshot's
 duration available to the banner and the final duration left open until EOF.

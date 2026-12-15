@@ -19,11 +19,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class ReplayExtractorsTest {
-    @Test fun shortScanKeepsTheStreamClockAndDelegatesLongerSeeks() = verifySeekMap(null)
+    private val show = GuideProgram(100, 700, "News", "", "2026-12-14:10-00")
 
-    @Test fun growingArchiveKeepsSeekingBeyondTheFirstResponseUntilActualEnd() = verifySeekMap(ReplayWindow())
+    @Test fun shortScanKeepsTheStreamClockAndDelegatesLongerSeeks() {
+        val lastFiveMinutes = ReplayWindow.forTarget(show, 300_000, show.end)
+        verifySeekMap(lastFiveMinutes, show, open = false)
+    }
 
-    private fun verifySeekMap(growing: ReplayWindow?) {
+    @Test fun growingArchiveKeepsSeekingBeyondTheFirstResponseUntilActualEnd() =
+        verifySeekMap(ReplayWindow(), null, open = true)
+
+    @Test fun shortCompletedArchiveAllowsSeekingIntoBufferedVideoPastEstimate() {
+        val window = ReplayWindow.forTarget(show, 240_000, show.end)
+        verifySeekMap(window, show, open = true)
+        val recorded = window.duration(C.TIME_UNSET, 351_000)
+        assertEquals(590_999L, show.seekLimit(recorded, show.end))
+        assertEquals(599_999L, show.seekLimit(window.duration(C.TIME_UNSET, 370_000), show.end))
+    }
+
+    private fun verifySeekMap(window: ReplayWindow, completed: GuideProgram?, open: Boolean) {
         val original = object : SeekMap {
             override fun isSeekable() = true
             override fun getDurationUs() = 300_000_000L
@@ -38,7 +52,7 @@ class ReplayExtractorsTest {
             override fun sniff(input: ExtractorInput) = true
             override fun read(input: ExtractorInput, seekPosition: PositionHolder) = Extractor.RESULT_END_OF_INPUT
             override fun release() = Unit
-        }, growing)
+        }, window, completed)
         lateinit var map: SeekMap
         extractor.init(object : ExtractorOutput by ExtractorOutput.PLACEHOLDER {
             override fun seekMap(seekMap: SeekMap) {
@@ -46,13 +60,13 @@ class ReplayExtractorsTest {
             }
         })
         assertEquals(true, map.isSeekable)
-        if (growing == null) {
+        if (!open) {
             assertEquals(original.durationUs, map.durationUs)
         } else {
             assertEquals(C.TIME_UNSET, map.durationUs)
-            assertEquals(300_000, growing.duration(map.durationUs))
-            assertEquals(400_000, growing.duration(map.durationUs, 400_000))
-            assertEquals(431_000, growing.duration(431_000))
+            assertEquals(window.startMs + 300_000, window.duration(map.durationUs))
+            assertEquals(window.startMs + 400_000, window.duration(map.durationUs, 400_000))
+            assertEquals(window.startMs + 431_000, window.duration(431_000))
         }
         for (timeUs in listOf(43_000_000L, 120_000_000L, 120_000_001L)) {
             val point = map.getSeekPoints(timeUs).first

@@ -110,6 +110,27 @@ class GuidePositionTest {
         assertEquals(next, current.copy(end = 199).nextReplay(listOf(next), 3, 450))
     }
 
+    @Test fun pausedSkipsCrossOnlyTheScheduledBoundaryAndCarryJustTheRemainder() {
+        val show = GuideProgram(100, 160, "First", "")
+        val inside = ReplayRequest(show, 35_552, paused = true).step(true)
+        assertNull(inside.nextProgramOffsetMs(300_000))
+        assertEquals(50_552L, inside.positionMs)
+        assertTrue(inside.paused)
+        assertEquals(5_552L, inside.step(true).nextProgramOffsetMs(300_000))
+        val exact = ReplayRequest(show, 45_000).step(true)
+        assertEquals(0L, exact.nextProgramOffsetMs(300_000))
+        assertNull(exact.nextProgramOffsetMs(159_999))
+    }
+
+    @Test fun forwardSkipUsesTheOriginalProgramClockAfterAMinuteSeek() {
+        val hour = GuideProgram(100, 3700, "News", "", "2026-12-14:10-00")
+        val window = ReplayWindow.forTarget(hour, 3_533_561, hour.end)
+        val target = ReplayRequest(hour, window.position(64_330)).step(true)
+        assertEquals(3_559_330L, target.positionMs)
+        assertNull(target.nextProgramOffsetMs(5_000_000))
+        assertEquals(10_000L, target.copy(positionMs = 3_595_000).step(true).nextProgramOffsetMs(5_000_000))
+    }
+
     @Test fun partialRecordingCanEndBeforeTheProgramEvenAfterTheBroadcastFinishes() {
         val replay = ReplayRequest(GuideProgram(100, 700, "Match", ""))
         assertTrue(replay.endedEarly(openedAt = 200, now = 300, playedMs = 100_000))
