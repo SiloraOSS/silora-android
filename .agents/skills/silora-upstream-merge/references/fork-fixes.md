@@ -459,9 +459,16 @@ bar must stay fixed. Check the reverse animation restores the focused control.
 Verify focus survives the round trip from a recent tile to
 `LivePlayerTools` and back. Check single and multiple caption tracks, Off,
 audio choice, unavailable tools and picker cancellation on the same player.
-With one audio track and no captions, Down from Recents must focus the Player
-tools heading with both actions dimmed. Check Up and Back restore the same
-tile. With no history, go directly between controls and tools.
+With one audio track and no captions, Down from Recents must focus Settings
+with both track actions dimmed. Check Up and Back restore the same tile.
+With no history, go directly between controls and tools.
+In `LivePlayerTools`, keep Settings and Search in the row beside CC and Audio.
+Open the existing Live TV Settings category, then verify Back restores the
+full-screen tune through `LiveGuideVisit`, including a paused catch-up position
+and preview disabled. Search overlays the same player and owns remote focus.
+Back reveals playback without another media request. Selecting a result uses
+the normal live or catch-up tune path. Run `LiveTvCacheReturnTest` and check
+both shortcuts with a physical remote on a TV.
 Up shows details for the tuned program. For seekable replay, Up first
 focuses the marker. Check `GuidePositionTest` for the seek bounds. Verify
 hold acceleration, cancellation, a single seek on OK and pause preservation.

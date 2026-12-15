@@ -179,12 +179,14 @@ Open the on-screen display (OSD) with the standard playback controls below the p
 - Move a revisited channel to the front. When a new channel takes the list over 20, drop the oldest entry. Hide the current channel from the row.
 - Use the same history for the row and the previous-channel shortcut. Both **always tune the live broadcast**, even if the viewer last watched that channel in catch-up. If there is no previous channel, leave playback unchanged.
 
-**Player tools.** Start with two actions for live TV and catch-up.
+**Player tools.** Use the same row for live TV and catch-up.
 
 - **Closed captions (CC).** Show whether captions are on. With one available caption track, OK toggles it on or off. With multiple tracks, offer **Off** and a choice of tracks.
 - **Audio.** When the stream offers multiple audio tracks, let viewers choose one. Mark the active track and show language or track names when available.
+- **Settings.** Open the Live TV category in Settings. Back returns to the same channel in full screen and resumes catch-up from its previous position.
+- **Search.** Open Live TV Search with playback continuing underneath. Back reveals the same player. Selecting a result opens that channel or catch-up program.
 
-**Track selection.** Refresh available tracks when the stream changes. Dim unavailable actions and skip them during navigation. If neither tool is available, focus the Player tools heading and show both actions as unavailable. Up or Back returns to the same recent channel, or to the controls when history is empty. Keep the picker open while the viewer chooses. After a selection, return focus to the same tool and preserve the channel, playback position and play/pause state.
+**Track selection.** Refresh available tracks when the stream changes. Dim unavailable actions and skip them during navigation. If neither track action is available, focus Settings. Up or Back returns to the same recent channel, or to the controls when history is empty. Keep the picker open while the viewer chooses. After a selection, return focus to the same tool and preserve the channel, playback position and play/pause state.
 
 **December 13 SHIELD check.** A preview of ABC West stayed out of history. After full-screen viewing, two separate holds of Right switched from West to East and back. Choosing East from West’s replay tuned East live. On a paused replay, Back canceled a 10-second move. Two Right taps and OK moved from 00:00 to 00:20 without resuming playback. Up opened the description and Back restored the marker.
 
@@ -577,8 +579,8 @@ On the final signed test APK, two runs of the same channel started in 3.002 seco
 
 - [ ] **Multiview.** Let viewers watch multiple live channels side by side and use the remote to choose which channel to hear or expand to full screen. Respect each subscription’s simultaneous connection limit and the TV’s decoding capacity. Keep single-connection subscriptions to one active stream.
 - [x] **Live TV OSD colors.** Use the active profile’s theme palette for the playback buttons, icons, focus highlights and progress bar. Check live and catch-up playback across TV themes. Make sure the focused control stays easy to spot over bright and dark video.
-- [ ] **Settings.** Add a gear beside CC and Audio. Reuse the 7D shortcut to open Settings with Live TV selected. Back returns to full-screen playback.
-- [ ] **Live TV Search shortcut.** Open Milestone 8 search from the player tools.
+- [x] **Settings.** Add a gear beside CC and Audio. Reuse the 7D shortcut to open Settings with Live TV selected. Back returns to full-screen playback.
+- [x] **Live TV Search shortcut.** Open Milestone 8 search from the player tools. Back closes Search and returns to the same player.
 - [ ] **Video tracks.** Offer track selection when a stream has multiple video tracks.
 - [ ] **Open in external player.** First determine whether Silora can hand off a stream without exposing provider credentials or opening a second connection.
 

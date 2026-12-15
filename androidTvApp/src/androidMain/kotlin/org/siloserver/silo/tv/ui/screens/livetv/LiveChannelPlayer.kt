@@ -179,6 +179,9 @@ internal fun LiveChannelPlayer(
     onLive: () -> Unit,
     forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
     liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction = { LiveTvShortcutAction.Default },
+    searchOpen: Boolean = false,
+    onSearch: () -> Unit = {},
+    onSettings: (ReplayRequest?) -> Unit = {},
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -641,17 +644,17 @@ internal fun LiveChannelPlayer(
     LaunchedEffect(fullscreen, channel.key, replay, showingVideo) {
         if (fullscreen && showingVideo) onWatched()
     }
-    LaunchedEffect(fullscreen, channel.key, replay, banner) {
+    LaunchedEffect(fullscreen, searchOpen, channel.key, replay, banner) {
         if (banner == LiveBanner.Details) detailScroll.scrollTo(0)
         if (!fullscreen) {
             if (!tuningLive) player?.play()
         }
-        else if (banner == LiveBanner.Hidden || banner == LiveBanner.Info ||
-            banner == LiveBanner.Seek || banner == LiveBanner.Details) focus.requestFocus()
+        else if (!searchOpen && (banner == LiveBanner.Hidden || banner == LiveBanner.Info ||
+            banner == LiveBanner.Seek || banner == LiveBanner.Details)) focus.requestFocus()
     }
     val unavailable = status == R.string.live_tv_unavailable || status == R.string.live_tv_replay_ended
-    LaunchedEffect(unavailable) {
-        if (fullscreen && unavailable && bannerState.panel == LiveBanner.Hidden) {
+    LaunchedEffect(unavailable, searchOpen) {
+        if (fullscreen && !searchOpen && unavailable && bannerState.panel == LiveBanner.Hidden) {
             bannerState.panel = LiveBanner.Info
         }
     }
@@ -675,7 +678,7 @@ internal fun LiveChannelPlayer(
     }
     val windowInfo = LocalWindowInfo.current
     val shortcutEligible by rememberUpdatedState {
-        fullscreen && replay == null && windowInfo.isWindowFocused && bannerState.panel == LiveBanner.Hidden
+        fullscreen && !searchOpen && replay == null && windowInfo.isWindowFocused && bannerState.panel == LiveBanner.Hidden
     }
     val shortcutFor by rememberUpdatedState(liveShortcutFor)
     // Buttons with a long-press shortcut defer the short press until release.
@@ -721,10 +724,10 @@ internal fun LiveChannelPlayer(
     LifecycleResumeEffect(shortcutPresses) {
         onPauseOrDispose { shortcutPresses.cancelPending() }
     }
-    LaunchedEffect(fullscreen, replay, bannerState, banner, windowInfo.isWindowFocused) {
+    LaunchedEffect(fullscreen, searchOpen, replay, bannerState, banner, windowInfo.isWindowFocused) {
         if (!shortcutEligible()) shortcutPresses.cancelPending()
     }
-    val remote = if (fullscreen) Modifier.onPreviewKeyEvent { event ->
+    val remote = if (fullscreen && !searchOpen) Modifier.onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
         if (shortcutPresses.dispatch(key.keyCode, key.action, key.repeatCount, key.downTime, key.eventTime, key.isCanceled)) {
             return@onPreviewKeyEvent true
@@ -822,7 +825,7 @@ internal fun LiveChannelPlayer(
             }
             Text(caption, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = .72f)).padding(horizontal = 5.dp))
-        } else ProvideTvPlayerChrome {
+        } else if (!searchOpen) ProvideTvPlayerChrome {
             // Buffering can start and stop during a seek. Keep it independent of the banner's layout and focus.
             val message = when {
                 !unavailable -> status
@@ -876,7 +879,14 @@ internal fun LiveChannelPlayer(
                 enter = fadeIn() + slideInVertically { it },
                 exit = fadeOut() + slideOutVertically { it },
             ) {
-                player?.let { LivePlayerTools(bannerState, tracks, it) }
+                player?.let { engine ->
+                    LivePlayerTools(bannerState, tracks, engine, onSearch) {
+                        val resume = replay?.program?.continueAt(
+                            window.position(engine.currentPosition), clockSeconds(), paused = !engine.playWhenReady,
+                        )
+                        onSettings(resume)
+                    }
+                }
             }
         }
     }

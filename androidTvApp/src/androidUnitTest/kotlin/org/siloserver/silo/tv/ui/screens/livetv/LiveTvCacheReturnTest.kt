@@ -25,7 +25,9 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import com.sun.net.httpserver.HttpServer
 import java.io.IOException
+import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -51,6 +53,74 @@ import kotlin.test.assertEquals
 @Config(application = Application::class, sdk = [35], qualifiers = "w960dp-h540dp-land-television-mdpi")
 class LiveTvCacheReturnTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun playerToolsReturnToFullscreenFromSearchAndSettingsWithPreviewOff() {
+        val requests = AtomicInteger()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/live/") { exchange ->
+            exchange.use {
+                requests.incrementAndGet()
+                it.sendResponseHeaders(403, -1)
+            }
+        }
+        server.start()
+        try {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store = LiveTvStore(context.getSharedPreferences("player-tools", 0), context.filesDir,
+                "server", "tools", "profile", DefaultIdentityTransitionBarrier(), 0)
+            val login = ProviderLogin("http://127.0.0.1:${server.address.port}", "viewer", "example")
+            runBlocking {
+                store.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
+                store.dismissGuideHelp()
+            }
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val url = chain.request().url
+                val body = when (url.queryParameter("action")) {
+                    "get_live_categories" -> "[]"
+                    "get_live_streams" -> """[{"stream_id":1,"name":"Test station"}]"""
+                    "get_simple_data_table" -> """{"epg_listings":[]}"""
+                    else -> if (url.encodedPath == "/xmltv.php") "<tv/>" else """{"user_info":{"auth":1}}"""
+                }
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK").body(body.toResponseBody()).build()
+            }.build()
+            val settingsOpen = mutableStateOf(false)
+            val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, { settingsOpen.value = true }, {})
+            ui.setContent {
+                if (settingsOpen.value) androidx.tv.material3.Text("Settings destination")
+                else TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
+                    XtreamProvider(it.address, it.username, it.password, http)
+                }
+            }
+            val unavailable = context.getString(R.string.live_tv_unavailable)
+            fun openTools() {
+                awaitText(unavailable)
+                press(Key.DirectionCenter)
+                press(Key.DirectionDown)
+                ui.onNodeWithText("Settings").assertIsFocused()
+            }
+            awaitText("Test station")
+            press(Key.DirectionCenter)
+            openTools()
+            press(Key.DirectionRight)
+            ui.onNodeWithText("Search").assertIsFocused()
+            press(Key.DirectionCenter)
+            awaitText("Live TV Search")
+            press(Key.Back)
+            ui.onNodeWithText("Live TV Search").assertDoesNotExist()
+            assertEquals(1, requests.get())
+
+            openTools()
+            press(Key.DirectionCenter)
+            awaitText("Settings destination")
+            ui.runOnIdle { settingsOpen.value = false }
+            awaitText(unavailable)
+            ui.onNodeWithText("All Channels").assertDoesNotExist()
+            assertEquals(2, requests.get())
+        } finally {
+            server.stop(0)
+        }
+    }
 
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test fun assigningSportsListingsToAFavoriteChangesOnlyItsGuideAndCanBeReset() {

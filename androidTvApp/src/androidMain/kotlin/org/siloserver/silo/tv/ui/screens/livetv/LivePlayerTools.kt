@@ -1,7 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,6 +8,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +35,7 @@ import androidx.tv.material3.*
 import java.util.Locale
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
+import org.siloserver.silo.common.R as CommonR
 
 internal data class LiveTrack(val group: Tracks.Group, val index: Int) {
     val selected get() = group.isTrackSelected(index)
@@ -51,7 +53,6 @@ internal class LiveTracks(private val tracks: Tracks) {
     }
     val audio = options(C.TRACK_TYPE_AUDIO)
     val captions = options(C.TRACK_TYPE_TEXT)
-    val hasTools get() = captions.isNotEmpty() || audio.size > 1
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -66,23 +67,34 @@ private fun Player.selectTrack(type: Int, track: LiveTrack?) {
 }
 
 @Composable
-internal fun LivePlayerTools(state: LiveBannerState, tracks: LiveTracks, player: Player) {
+internal fun LivePlayerTools(
+    state: LiveBannerState,
+    tracks: LiveTracks,
+    player: Player,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val chrome = TvPlayerChrome
     val captions = tracks.captions
     val audio = tracks.audio
     val captionOn = captions.any { it.selected }
-    val titleFocus = remember { FocusRequester() }
     val ccFocus = remember { FocusRequester() }
     val audioFocus = remember { FocusRequester() }
+    val settingsFocus = remember { FocusRequester() }
+    val searchFocus = remember { FocusRequester() }
+    var shortcutFocus by remember { mutableStateOf<FocusRequester?>(null) }
     val picking = state.panel == LiveBanner.Picker
     val cc = stringResource(R.string.live_tv_captions)
     val sound = stringResource(R.string.live_tv_audio)
     val off = stringResource(R.string.live_tv_track_off)
     LaunchedEffect(state.panel, tracks) {
         if (state.panel != LiveBanner.Tools) return@LaunchedEffect
-        if (!tracks.hasTools) titleFocus.requestFocus()
-        else if (captions.isEmpty() || (state.audioTool && audio.size > 1)) audioFocus.requestFocus()
-        else ccFocus.requestFocus()
+        val target = shortcutFocus ?: when {
+            audio.size > 1 && (state.audioTool || captions.isEmpty()) -> audioFocus
+            captions.isNotEmpty() -> ccFocus
+            else -> settingsFocus
+        }
+        target.requestFocus()
     }
     Column(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(
@@ -129,21 +141,36 @@ internal fun LivePlayerTools(state: LiveBannerState, tracks: LiveTracks, player:
         } else {
             Text(
                 stringResource(R.string.live_tv_tools),
-                modifier = Modifier.focusRequester(titleFocus).focusable(enabled = !tracks.hasTools),
                 color = chrome.OverlayText,
                 style = MaterialTheme.typography.titleLarge,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                ToolButton(Icons.Rounded.ClosedCaption, cc,
-                    if (captionOn) stringResource(R.string.live_tv_track_on) else off,
-                    captions.isNotEmpty(), ccFocus, { state.audioTool = false }) {
+            val unavailable = stringResource(R.string.live_tv_unavailable_track)
+            val audioValue = if (audio.size > 1) audio.firstOrNull { it.selected }?.label
+                ?: stringResource(R.string.live_tv_select_track) else unavailable
+            Row(Modifier.widthIn(max = 954.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                ToolButton(Modifier.weight(1f), Icons.Rounded.ClosedCaption, cc,
+                    captions.isNotEmpty(), ccFocus, {
+                        shortcutFocus = null
+                        state.audioTool = false
+                    }, value = when {
+                        captions.isEmpty() -> unavailable
+                        captionOn -> stringResource(R.string.live_tv_track_on)
+                        else -> off
+                    }) {
                     if (captions.size == 1) player.selectTrack(C.TRACK_TYPE_TEXT, captions.single().takeUnless { captionOn })
                     else state.panel = LiveBanner.Picker
                 }
-                ToolButton(Icons.AutoMirrored.Rounded.VolumeUp, sound, audio.firstOrNull { it.selected }?.label,
-                    audio.size > 1, audioFocus, { state.audioTool = true }) {
+                ToolButton(Modifier.weight(1f), Icons.AutoMirrored.Rounded.VolumeUp, sound,
+                    audio.size > 1, audioFocus, {
+                        shortcutFocus = null
+                        state.audioTool = true
+                    }, value = audioValue) {
                     state.panel = LiveBanner.Picker
                 }
+                ToolButton(Modifier.weight(1f), Icons.Rounded.Settings, stringResource(CommonR.string.menu_settings),
+                    true, settingsFocus, { shortcutFocus = settingsFocus }, action = onSettings)
+                ToolButton(Modifier.weight(1f), Icons.Rounded.Search, stringResource(CommonR.string.topBar_search),
+                    true, searchFocus, { shortcutFocus = searchFocus }, action = onSearch)
             }
         }
     }
@@ -152,31 +179,31 @@ internal fun LivePlayerTools(state: LiveBannerState, tracks: LiveTracks, player:
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun ToolButton(
+    modifier: Modifier,
     icon: ImageVector,
     label: String,
-    value: String?,
     enabled: Boolean,
     focus: FocusRequester,
     focused: () -> Unit,
+    value: String? = null,
     action: () -> Unit,
 ) {
     Surface(
         onClick = action,
         enabled = enabled,
-        modifier = Modifier.focusRequester(focus).focusProperties { canFocus = enabled }
+        modifier = modifier.focusRequester(focus).focusProperties { canFocus = enabled }
             .onFocusChanged { if (it.isFocused) focused() },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
         colors = liveControlColors(Color(0xFF273341)),
         border = liveControlBorder(RoundedCornerShape(14.dp)),
     ) {
-        Row(Modifier.width(228.dp).height(64.dp).padding(horizontal = 16.dp),
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
             Column {
-                Text(label, style = MaterialTheme.typography.titleMedium)
-                Text(if (enabled) value ?: stringResource(R.string.live_tv_select_track)
-                    else stringResource(R.string.live_tv_unavailable_track),
-                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

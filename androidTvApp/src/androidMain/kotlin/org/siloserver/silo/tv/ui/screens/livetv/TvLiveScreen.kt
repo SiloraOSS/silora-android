@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Button
@@ -216,6 +217,8 @@ private class LiveGuideVisit(first: String) : ViewModel() {
     val cursor = mutableStateOf(GuidePosition(clockSeconds()))
     val tuned = mutableStateOf<LiveTune?>(null)
     val replay = mutableStateOf<ReplayRequest?>(null)
+    val fullscreen = mutableStateOf(false)
+    val replayReturn = mutableStateOf<GuidePosition?>(null)
 }
 
 @Composable
@@ -268,8 +271,8 @@ private fun LiveBrowser(
     }
     var favorites by remember { mutableStateOf<Map<ChannelKey, String>?>(null) }
     var replay by visit.replay
-    var fullscreen by remember(sources) { mutableStateOf(false) }
-    var replayReturn by remember(visit) { mutableStateOf<GuidePosition?>(null) }
+    var fullscreen by visit.fullscreen
+    var replayReturn by visit.replayReturn
     fun openFullscreen() {
         // Freeze the guide time at entry. Seeking or continuing into the next recording
         // must not move the viewer's original place in history.
@@ -418,7 +421,7 @@ private fun LiveBrowser(
     // The navigation entry survives a trip to Settings. Re-anchor once on return,
     // never on a schedule refresh or while the viewer browses another row.
     LaunchedEffect(visit) {
-        if (returning) reopenGuide()
+        if (returning && !fullscreen) reopenGuide()
     }
     LaunchedEffect(guide.showPreview) {
         if (!guide.showPreview && !fullscreen) {
@@ -584,7 +587,7 @@ private fun LiveBrowser(
         true
     }) {
         if (searching) {
-            LiveSearchScreen(sources, previewSpace, guide.showLogos) { channel, program ->
+            LiveSearchScreen(sources, if (fullscreen) 0.dp else previewSpace, guide.showLogos) { channel, program ->
                 searching = false
                 val inGroup = lineup?.indexOfFirst { it.key == channel.key } ?: -1
                 tuned = if (inGroup >= 0) LiveTune(checkNotNull(lineup), inGroup, selected)
@@ -712,7 +715,10 @@ private fun LiveBrowser(
             )
         }
         tunedChannel?.let { channel ->
-            val video = if (fullscreen) Modifier.fillMaxSize() else Modifier.align(Alignment.TopEnd)
+            // Leave the full-screen player composed under Search so Back can
+            // reveal the same stream, even with the guide preview disabled.
+            val video = if (fullscreen) Modifier.fillMaxSize().zIndex(if (searching) -1f else 0f)
+            else Modifier.align(Alignment.TopEnd)
                 .padding(top = if (guide.standardPreview) StandardGuideTop else 24.dp, end = 48.dp)
                 .width(guide.previewWidth).aspectRatio(16f / 9f)
             val playing = sources.getValue(channel.playlist)
@@ -767,6 +773,15 @@ private fun LiveBrowser(
                 },
                 onLive = {
                     if (tuned?.channel?.key == channel.key && replay === activeReplay) clearReplay()
+                },
+                searchOpen = fullscreen && searching,
+                onSearch = {
+                    banner.hide()
+                    searching = true
+                },
+                onSettings = { resumeReplay ->
+                    replay = resumeReplay
+                    navigation.onSettings()
                 },
                 liveShortcutFor = liveShortcutFor,
             ) { direction ->
