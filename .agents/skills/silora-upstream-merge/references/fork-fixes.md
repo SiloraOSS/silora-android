@@ -504,6 +504,13 @@ including contextual limits on actions such as Next Episode. Follow
 `TvRemoteShortcutsStore.kt`, `TvRemoteShortcutPressHandler.kt`,
 `TvRemoteShortcutsSettingsPane.kt`, and player integration.
 
+When Live TV is enabled, keep a separate Live TV playback section and reset.
+`TvRemoteShortcutsStore` keeps these mappings beside the regular video mappings
+under distinct keys. In `LiveChannelPlayer`, apply assignments only during
+full-screen live playback with the OSD hidden. Hold Right defaults to Previous
+channel. Verify one action per hold, ordinary taps, visible OSD navigation, and
+profile and reset isolation in `TvProfileInputPreferencesTest`.
+
 Keep App/System search keyboard selection, System as the default, and optional
 automatic keyboard opening (default off). In `TvMainShell.kt` and
 `TvSearchScreen.kt`, consume each explicit Search entry request once so Back

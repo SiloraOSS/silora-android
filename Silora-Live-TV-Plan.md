@@ -140,7 +140,7 @@ The sidebar recording showed the grid sliding out and back with the preview fixe
 
 #### 7B. Now Playing, catch-up seeking and channel history
 
-Open the on-screen display (OSD) with the standard playback controls below the progress bar. Program details expand above the bar. Recent channels share the space used by the controls. During catch-up, let viewers move focus to the progress bar and seek within the show. In full-screen live TV, holding Right recalls the previous channel.
+Open the on-screen display (OSD) with the standard playback controls below the progress bar. Program details expand above the bar. Recent channels share the space used by the controls. During catch-up, let viewers move focus to the progress bar and seek within the show. In full-screen live TV, holding Right recalls the previous channel by default.
 
 **Playback status.** Show tuning and availability messages in the upper left of full-screen video. During restart or seeking, buffering leaves the progress bar and controls in place. If the banner is hidden, buffering keeps it hidden. The guide preview keeps its own caption.
 
@@ -149,7 +149,7 @@ Open the on-screen display (OSD) with the standard playback controls below the p
 | Starting point | Remote action | Result |
 | --- | --- | --- |
 | OSD hidden | Tap any direction or OK | Focus Pause while playing or Play while paused, including during catch-up. The opening press performs no other action. |
-| OSD hidden during live TV | Hold Right | Tune the previous channel live. Ignore repeats and the release of that press. |
+| OSD hidden during live TV | Hold Right | Tune the previous channel live by default. Ignore repeats and the release of that press. |
 | Standard controls | Left, Right or OK | Move between enabled actions or activate the focused one. |
 | Standard controls | Up | Show program details for live TV. During a seekable replay, focus the progress bar first. |
 | Replay progress bar | Up | Show program details. Down from details returns to the bar. |
@@ -530,7 +530,7 @@ These improvements can wait until after the first Live TV release. Add new “sa
 ### Guide and remote
 
 - [ ] **Change channels with the D-pad.** During full-screen live TV with the OSD hidden, tapping **Up** or **Down** works like the dedicated Channel Up or Channel Down button. Press **OK** once to show the controls without pausing or resuming playback. Keep the existing OSD navigation. From the standard controls, **Up** shows program details and **Down** opens recent channels or goes straight to player tools if the list is empty. Leave guide navigation, catch-up and long presses unchanged.
-- [ ] **Custom Live TV shortcuts.** Add a separate **Live TV playback** section under **Settings → Remote Shortcuts** for long presses of Left, Right, Up, Down and OK / Select. Save and reset these mappings independently of regular Silora playback for each profile on this TV. Keep **Hold Right → Previous channel** as the default during full-screen live playback with the OSD hidden. Switch only once per hold. Preserve short presses, guide navigation, OSD controls and catch-up seeking. Choose the remaining Live TV actions during design. Candidates include Recent channels, Program details and Jump to live.
+- [x] **Custom Live TV shortcuts.** When Live TV is enabled, open **Settings → Remote Shortcuts → Live TV playback** to assign long presses of Left, Right, Up, Down and OK / Select. The choices are Previous channel, Channel up, Channel down, Program details, Recently watched, Player tools, Play / pause and No action. The default for Hold Right is Previous channel. Short presses retain their usual action. Only apply shortcuts in full-screen live playback with the OSD hidden, once per hold. Save and reset these mappings independently of regular Silora playback for each profile on this TV.
 - [ ] **Current time.** Show the TV’s local time beside the date above the channel names. Update it each minute. Keep the clock on the actual time while the date follows the day being browsed.
 - [x] **Page through channels.** In the guide grid, tap **Rewind** to move down one page or **Fast Forward** to move up one page. Jump by the number of complete rows on screen, once per press. Stop at the first or last channel on a partial page. A further tap wraps only when channel looping is on. Keep the guide time and preview unchanged. Leave the editors and full-screen controls alone.
 - [ ] **Genre colors.** Check which providers supply usable program categories. The guide index currently stores titles and descriptions without genres. Choose colors that keep titles, focus and elapsed shading legible across TV styles. Keep the standard appearance for programs with no genre.

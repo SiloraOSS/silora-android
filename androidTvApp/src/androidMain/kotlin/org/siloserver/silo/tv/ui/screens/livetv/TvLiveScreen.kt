@@ -73,6 +73,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.launch
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
+import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
+import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
@@ -131,6 +133,7 @@ internal fun TvLiveScreen(
     navigation: LiveNavigation,
     guide: LiveGuideOptions = LiveGuideOptions(),
     onExit: () -> Unit,
+    liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction = { LiveTvShortcutAction.Default },
     openProvider: (ProviderLogin) -> XtreamProvider = ProviderLogin::provider,
 ) {
     var playlists by remember { mutableStateOf<List<LivePlaylist>?>(null) }
@@ -169,7 +172,7 @@ internal fun TvLiveScreen(
     }
     val saved = playlists
     if (sources.isNotEmpty()) {
-        LiveBrowser(store, sources, guide, navigation, onExit, onEdit = { managing = true })
+        LiveBrowser(store, sources, guide, navigation, onExit, liveShortcutFor, onEdit = { managing = true })
         return
     }
     LiveColumn(stringResource(R.string.live_tv)) {
@@ -222,6 +225,7 @@ private fun LiveBrowser(
     guide: LiveGuideOptions,
     navigation: LiveNavigation,
     onExit: () -> Unit,
+    liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction,
     onEdit: () -> Unit,
 ) {
     val visitKey = remember(sources) {
@@ -742,6 +746,7 @@ private fun LiveBrowser(
                 onLive = {
                     if (tuned?.channel?.key == channel.key && replay === activeReplay) clearReplay()
                 },
+                liveShortcutFor = liveShortcutFor,
             ) { direction ->
                 if (fullscreen) {
                     clearReplay()

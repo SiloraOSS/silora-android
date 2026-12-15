@@ -664,6 +664,7 @@ private fun SettingsSplitLayout(
             modifier = Modifier.width(245.dp),
         )
         SettingsDetailPane(
+            liveTvEnabled = liveTvEnabled,
             state = state,
             diagnosticsState = diagnosticsState,
             diagnosticsViewModel = diagnosticsViewModel,
@@ -986,6 +987,7 @@ private fun SettingsRailActionRow(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SettingsDetailPane(
+    liveTvEnabled: Boolean,
     state: TvSettingsViewModel.UiState,
     diagnosticsState: org.siloserver.silo.common.diagnostics.DiagnosticsUiState,
     diagnosticsViewModel: TvDiagnosticsViewModel,
@@ -1131,7 +1133,7 @@ private fun SettingsDetailPane(
                 modifier = listModifier,
             )
             TvSettingsCategory.RemoteShortcuts -> TvRemoteShortcutsSettingsPane(
-                listState, detailFocusRequester, modifier = listModifier,
+                listState, detailFocusRequester, liveTvEnabled, modifier = listModifier,
             )
             TvSettingsCategory.LiveTv -> LiveTvSettingsPane(
                 listState, detailFocusRequester, modifier = listModifier,

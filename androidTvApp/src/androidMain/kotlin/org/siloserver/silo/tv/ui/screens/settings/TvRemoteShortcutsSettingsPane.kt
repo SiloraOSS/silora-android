@@ -13,8 +13,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
+import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 import org.siloserver.silo.tv.data.preferences.TvRemoteShortcutAction
 import org.siloserver.silo.tv.data.preferences.TvRemoteShortcutsStore
@@ -24,11 +27,14 @@ import org.siloserver.silo.tv.ui.theme.Spacing
 internal fun TvRemoteShortcutsSettingsPane(
     listState: LazyListState,
     firstFocusRequester: FocusRequester,
+    liveTvEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val store: TvRemoteShortcutsStore = koinInject()
     val mappings by store.mappings.collectAsState(initial = store.currentMappings)
     var editingButton by remember { mutableStateOf<TvRemoteButton?>(null) }
+    var editingLiveButton by remember(liveTvEnabled) { mutableStateOf<TvRemoteButton?>(null) }
+    val live by store.liveMappings.collectAsState(initial = store.currentLiveMappings)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -49,14 +55,29 @@ internal fun TvRemoteShortcutsSettingsPane(
                 SettingsFooterText(
                     "Hold a button to use its shortcut while the playback controls are hidden. " +
                         "Short presses keep their usual action. Menus and dialogs keep their normal navigation. " +
-                        "These shortcuts are saved for this profile on this TV. Live TV uses its own controls.",
+                        "These shortcuts are saved for this profile on this TV.",
                 )
             }
         }
         item {
             SettingsGroup("Reset") {
-                SettingsActionRow(label = "Reset shortcuts", onClick = store::reset)
+                SettingsActionRow(label = "Reset video shortcuts", onClick = store::reset)
                 SettingsFooterText("Restore every button to Default behavior for this profile on this TV.")
+            }
+        }
+        if (liveTvEnabled) {
+            item {
+                SettingsGroup(stringResource(R.string.live_tv_shortcut_section)) {
+                    TvRemoteButton.entries.forEach { button ->
+                        SettingsValueRow(
+                            label = button.label,
+                            value = liveShortcutLabel(button, live.getValue(button)),
+                            onClick = { editingLiveButton = button },
+                        )
+                    }
+                    SettingsActionRow(label = stringResource(R.string.live_tv_shortcut_reset), onClick = store::resetLive)
+                    SettingsFooterText(stringResource(R.string.live_tv_shortcut_help))
+                }
             }
         }
     }
@@ -73,4 +94,24 @@ internal fun TvRemoteShortcutsSettingsPane(
             onDismiss = { editingButton = null },
         )
     }
+    editingLiveButton?.let { button ->
+        TvSettingsPickerSheet(
+            title = button.label,
+            options = LiveTvShortcutAction.entries.map { PickerOption(it.id, liveShortcutLabel(button, it)) },
+            selectedId = live.getValue(button).id,
+            onSelect = { id ->
+                store.setLiveAction(button, LiveTvShortcutAction.fromId(id))
+                editingLiveButton = null
+            },
+            onDismiss = { editingLiveButton = null },
+        )
+    }
 }
+
+@Composable
+private fun liveShortcutLabel(button: TvRemoteButton, action: LiveTvShortcutAction): String =
+    if (action == LiveTvShortcutAction.Default && button == TvRemoteButton.Right) {
+        stringResource(R.string.live_tv_shortcut_default_right)
+    } else {
+        stringResource(action.label)
+    }

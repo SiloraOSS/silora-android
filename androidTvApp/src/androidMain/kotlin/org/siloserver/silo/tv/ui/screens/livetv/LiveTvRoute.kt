@@ -15,6 +15,7 @@ import org.siloserver.silo.network.IdentityTransitionBarrier
 import org.siloserver.silo.network.ServerRegistry
 import org.siloserver.silo.network.TokenManager
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.data.preferences.TvRemoteShortcutsStore
 import org.siloserver.silo.tv.ui.shell.TvAccountState
 import org.siloserver.silo.tv.ui.shell.TvRootDestination
 
@@ -35,9 +36,10 @@ internal fun LiveTvRoute(navigation: LiveNavigation, onExit: () -> Unit) {
         LaunchedEffect(Unit) { onExit() }
         return
     }
+    val shortcuts: TvRemoteShortcutsStore = koinInject()
     LiveTvAccount(onExit) { store ->
         val guide by liveTv.guide.collectAsState()
-        TvLiveScreen(store, navigation, guide, onExit)
+        TvLiveScreen(store, navigation, guide, onExit, liveShortcutFor = shortcuts::liveActionFor)
     }
 }
 

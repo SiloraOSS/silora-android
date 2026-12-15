@@ -1,9 +1,11 @@
 package org.siloserver.silo.tv.data.preferences
 
 import android.content.SharedPreferences
+import androidx.annotation.StringRes
 import kotlinx.coroutines.flow.StateFlow
 import org.siloserver.silo.model.server.ServerEntry
 import org.siloserver.silo.model.server.AccountEntry
+import org.siloserver.silo.tv.R
 
 internal enum class TvRemoteButton(val id: String, val label: String) {
     Left("left", "Long press Left"),
@@ -36,6 +38,29 @@ internal enum class TvRemoteShortcutAction(val id: String, val label: String, va
     }
 }
 
+internal enum class LiveTvShortcutAction(val id: String, @StringRes val label: Int) {
+    Default("default", R.string.live_tv_shortcut_default),
+    None("none", R.string.live_tv_shortcut_none),
+    PreviousChannel("previous_channel", R.string.live_tv_shortcut_previous),
+    ChannelUp("channel_up", R.string.live_tv_shortcut_channel_up),
+    ChannelDown("channel_down", R.string.live_tv_shortcut_channel_down),
+    ProgramDetails("program_details", R.string.live_tv_program_details),
+    RecentChannels("recent_channels", R.string.live_tv_recent),
+    PlayerTools("player_tools", R.string.live_tv_tools),
+    PlayPause("play_pause", R.string.live_tv_shortcut_play_pause),
+    ;
+
+    fun resolve(button: TvRemoteButton): LiveTvShortcutAction? = when {
+        this != Default -> this
+        button == TvRemoteButton.Right -> PreviousChannel
+        else -> null
+    }
+
+    companion object {
+        fun fromId(id: String?): LiveTvShortcutAction = entries.firstOrNull { it.id == id } ?: Default
+    }
+}
+
 /** Remote mappings belong to the active server/account/profile on this TV. */
 internal class TvRemoteShortcutsStore(
     prefs: SharedPreferences,
@@ -53,6 +78,14 @@ internal class TvRemoteShortcutsStore(
     }
     val currentMappings get() = preferences.read(defaults, readMappings)
     val mappings = preferences.observe(defaults, readMappings)
+    private val liveDefaults = TvRemoteButton.entries.associateWith { LiveTvShortcutAction.Default }
+    private val readLiveMappings: (SharedPreferences, String) -> Map<TvRemoteButton, LiveTvShortcutAction> = { stored, prefix ->
+        TvRemoteButton.entries.associateWith { button ->
+            LiveTvShortcutAction.fromId(stored.getString(prefix + liveKey(button), null))
+        }
+    }
+    val currentLiveMappings get() = preferences.read(liveDefaults, readLiveMappings)
+    val liveMappings = preferences.observe(liveDefaults, readLiveMappings)
 
     fun actionFor(button: TvRemoteButton): TvRemoteShortcutAction = currentMappings.getValue(button)
 
@@ -64,7 +97,20 @@ internal class TvRemoteShortcutsStore(
         preferences.edit { prefix -> TvRemoteButton.entries.forEach { remove(prefix + it.id) } }
     }
 
+    fun liveActionFor(button: TvRemoteButton): LiveTvShortcutAction = preferences.read(LiveTvShortcutAction.Default) { stored, prefix ->
+        LiveTvShortcutAction.fromId(stored.getString(prefix + liveKey(button), null))
+    }
+
+    fun setLiveAction(button: TvRemoteButton, action: LiveTvShortcutAction) {
+        preferences.edit { prefix -> putString(prefix + liveKey(button), action.id) }
+    }
+
+    fun resetLive() {
+        preferences.edit { prefix -> TvRemoteButton.entries.forEach { remove(prefix + liveKey(it)) } }
+    }
+
     companion object {
         const val PREFS_NAME = "silo_tv_remote_shortcuts"
+        private fun liveKey(button: TvRemoteButton) = "live.${button.id}"
     }
 }

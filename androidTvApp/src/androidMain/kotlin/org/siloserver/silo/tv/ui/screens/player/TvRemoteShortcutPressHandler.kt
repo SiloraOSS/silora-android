@@ -6,7 +6,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
-import org.siloserver.silo.tv.data.preferences.TvRemoteShortcutAction
 
 internal fun tvRemoteShortcutButton(keyCode: Int): TvRemoteButton? = when (keyCode) {
     KeyEvent.KEYCODE_DPAD_LEFT -> TvRemoteButton.Left
@@ -22,21 +21,22 @@ internal fun tvRemoteShortcutButton(keyCode: Int): TvRemoteButton? = when (keyCo
  * without repeats; event timestamps cover releases delivered before the timer
  * gets CPU time. The normal tap is deferred until release, never run before a hold.
  */
-internal class TvRemoteShortcutPressHandler(
+internal class TvRemoteShortcutPressHandler<Action : Any>(
     private val scope: CoroutineScope,
     private val holdTimeoutMs: Long,
     private val isEligible: () -> Boolean,
-    private val actionFor: (TvRemoteButton) -> TvRemoteShortcutAction,
+    private val actionFor: (TvRemoteButton) -> Action?,
     private val onTap: (Int) -> Unit,
-    private val onHold: (TvRemoteShortcutAction) -> Unit,
+    private val onHold: (Action) -> Unit,
+    private val buttonFor: (Int) -> TvRemoteButton? = ::tvRemoteShortcutButton,
 ) {
-    private class Press(val downTime: Long, val action: TvRemoteShortcutAction) {
+    private class Press<Action>(val downTime: Long, val action: Action) {
         var job: Job? = null
         var fired = false
         var canceled = false
     }
 
-    private val presses = mutableMapOf<Int, Press>()
+    private val presses = mutableMapOf<Int, Press<Action>>()
 
     fun dispatch(
         keyCode: Int,
@@ -69,9 +69,8 @@ internal class TvRemoteShortcutPressHandler(
         // Another button ends a pending gesture without firing a delayed action.
         cancelPending()
         if (canceled || !isEligible()) return false
-        val button = tvRemoteShortcutButton(keyCode) ?: return false
-        val mapping = actionFor(button)
-        if (mapping == TvRemoteShortcutAction.Default) return false
+        val button = buttonFor(keyCode) ?: return false
+        val mapping = actionFor(button) ?: return false
         val press = Press(downTime, mapping)
         presses[keyCode] = press
         press.job = scope.launch {
@@ -82,7 +81,7 @@ internal class TvRemoteShortcutPressHandler(
         return true
     }
 
-    private fun fire(press: Press) {
+    private fun fire(press: Press<Action>) {
         if (press.canceled || press.fired) return
         press.fired = true
         onHold(press.action)

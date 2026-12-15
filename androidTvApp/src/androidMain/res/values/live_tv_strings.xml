@@ -133,6 +133,16 @@
     <string name="live_tv_guide_failed">Guide unavailable</string>
     <string name="live_tv_guide_untitled">Untitled program</string>
     <string name="live_tv_program_details">Show program details</string>
+    <string name="live_tv_shortcut_section">Live TV playback</string>
+    <string name="live_tv_shortcut_default">Default behavior</string>
+    <string name="live_tv_shortcut_default_right">Default · Previous channel</string>
+    <string name="live_tv_shortcut_none">No action</string>
+    <string name="live_tv_shortcut_previous">Previous channel</string>
+    <string name="live_tv_shortcut_channel_up">Channel up</string>
+    <string name="live_tv_shortcut_channel_down">Channel down</string>
+    <string name="live_tv_shortcut_play_pause">Play / pause</string>
+    <string name="live_tv_shortcut_reset">Reset Live TV shortcuts</string>
+    <string name="live_tv_shortcut_help">Hold a button during full-screen live playback with the controls hidden. Short presses keep their usual action. These shortcuts are saved for this profile on this TV.</string>
     <string name="live_tv_duration_minutes">%1$d min</string>
     <string name="live_tv_channel_catch_up">Channel supports catch-up</string>
     <string name="live_tv_play_catch_up">Play catch-up</string>

@@ -1691,7 +1691,7 @@ fun TvPlayerScreen(
                     !latestShowPartyPanel && !latestShowQuickSubtitlePicker && !showShortcutSleepPicker &&
                     bufferingPillFocusedAction == null
             },
-            actionFor = remoteShortcutsStore::actionFor,
+            actionFor = { button -> remoteShortcutsStore.actionFor(button).takeUnless { it == TvRemoteShortcutAction.Default } },
             onTap = { keyCode ->
                 // Replay a tap only after classification. Use a fresh, zero-length
                 // pair so the existing Left/Right hold-to-seek path stays a tap.

@@ -24,7 +24,7 @@ class TvRemoteShortcutPressHandlerTest {
             scope = scope,
             holdTimeoutMs = 500,
             isEligible = { eligible },
-            actionFor = { mapping },
+            actionFor = { mapping.takeUnless { it == TvRemoteShortcutAction.Default } },
             onTap = taps::add,
             onHold = { holds.add(it) },
         )

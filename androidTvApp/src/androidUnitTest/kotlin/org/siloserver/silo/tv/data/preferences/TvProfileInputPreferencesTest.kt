@@ -160,6 +160,45 @@ class TvProfileInputPreferencesTest {
         assertEquals(TvRemoteShortcutAction.PlayerStats, shortcuts.actionFor(TvRemoteButton.Select))
     }
 
+    @Test fun liveShortcutsKeepIndependentMappingsAndResetByAccountAndProfile() = runTest {
+        val accountA = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+        val accountB = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        val right = TvRemoteButton.Right
+        val firstProfile = profileA.copy(accountId = accountA)
+        activeServer.value = firstProfile
+        val shortcuts = shortcuts
+        val observed = mutableListOf<LiveTvShortcutAction>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            shortcuts.liveMappings.collect { observed += it.getValue(right) }
+        }
+        assertEquals(LiveTvShortcutAction.PreviousChannel, shortcuts.liveActionFor(right).resolve(right))
+        assertEquals(null, shortcuts.liveActionFor(TvRemoteButton.Up).resolve(TvRemoteButton.Up))
+        shortcuts.setAction(right, TvRemoteShortcutAction.PlayerStats)
+        shortcuts.setLiveAction(right, LiveTvShortcutAction.None)
+        shadowOf(Looper.getMainLooper()).idle()
+        runCurrent()
+        assertEquals(LiveTvShortcutAction.None, observed.last())
+        assertEquals(LiveTvShortcutAction.None, TvRemoteShortcutsStore(shortcutPrefs, activeServer).liveActionFor(right))
+
+        activeServer.value = profileB.copy(accountId = accountA)
+        shortcuts.setLiveAction(right, LiveTvShortcutAction.ProgramDetails)
+        activeServer.value = profileA.copy(accountId = accountB)
+        runCurrent()
+        assertEquals(LiveTvShortcutAction.Default, observed.last())
+        activeServer.value = firstProfile
+        shortcuts.reset()
+        assertEquals(LiveTvShortcutAction.None, shortcuts.liveActionFor(right))
+        shortcuts.setAction(right, TvRemoteShortcutAction.PlayPause)
+        shortcuts.resetLive()
+        assertEquals(LiveTvShortcutAction.PreviousChannel, shortcuts.liveActionFor(right).resolve(right))
+        assertEquals(TvRemoteShortcutAction.PlayPause, shortcuts.actionFor(right))
+
+        activeServer.value = profileB.copy(accountId = accountA)
+        assertEquals(LiveTvShortcutAction.ProgramDetails, shortcuts.liveActionFor(right))
+        activeServer.value = null
+        assertEquals(LiveTvShortcutAction.Default, shortcuts.liveActionFor(right))
+    }
+
     @Test fun noActiveProfileReturnsDefaultsAndIgnoresEdits() {
         val keyboard = keyboard
         val shortcuts = shortcuts

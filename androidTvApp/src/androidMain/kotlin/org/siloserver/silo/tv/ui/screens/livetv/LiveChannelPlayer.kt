@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.net.Uri
 import android.os.SystemClock
+import android.view.ViewConfiguration
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -24,14 +25,17 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -64,6 +68,10 @@ import okhttp3.OkHttpClient
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
+import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
+import org.siloserver.silo.tv.data.preferences.TvRemoteButton
+import org.siloserver.silo.tv.ui.screens.player.TvRemoteShortcutPressHandler
+import org.siloserver.silo.tv.ui.screens.player.tvRemoteShortcutButton
 
 // Media3 may log a failing MediaItem or DataSpec. Only the HTTP transport sees the real URL.
 private val channelUri: Uri = Uri.parse("https://live.invalid/channel.ts")
@@ -167,6 +175,7 @@ internal fun LiveChannelPlayer(
     replay: ReplayRequest?,
     onReplay: (ReplayRequest) -> Unit,
     onLive: () -> Unit,
+    liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction = { LiveTvShortcutAction.Default },
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -183,7 +192,6 @@ internal fun LiveChannelPlayer(
     var status by remember(channel.key, replay) { mutableStateOf<Int?>(R.string.live_tv_tuning) }
     val banner = bannerState.panel
     val detailScroll = rememberScrollState()
-    val previousPress = remember(bannerState) { GuidePress() }
     var rendered by remember(channel.key, replay) { mutableStateOf(false) }
     var tracks by remember(channel.key, replay) { mutableStateOf(LiveTracks(Tracks.EMPTY)) }
     var openingKey by remember(bannerState) { mutableIntStateOf(AndroidKeyEvent.KEYCODE_UNKNOWN) }
@@ -662,8 +670,54 @@ internal fun LiveChannelPlayer(
         val recorded = window.duration(engine.duration, engine.bufferedPosition)
         return replay?.program?.seekLimit(recorded, clockSeconds(), window.position(engine.currentPosition)) ?: 0L
     }
+    val windowInfo = LocalWindowInfo.current
+    val shortcutEligible by rememberUpdatedState {
+        fullscreen && replay == null && windowInfo.isWindowFocused && bannerState.panel == LiveBanner.Hidden
+    }
+    val shortcutFor by rememberUpdatedState(liveShortcutFor)
+    val shortcutTap by rememberUpdatedState { bannerState.panel = LiveBanner.Controls }
+    val shortcutHold by rememberUpdatedState<(LiveTvShortcutAction) -> Unit> { action ->
+        interaction++
+        when (action) {
+            LiveTvShortcutAction.Default, LiveTvShortcutAction.None -> Unit
+            LiveTvShortcutAction.PreviousChannel -> recent.firstOrNull()?.let(onRecall)
+            LiveTvShortcutAction.ChannelUp -> onStep(1)
+            LiveTvShortcutAction.ChannelDown -> onStep(-1)
+            LiveTvShortcutAction.ProgramDetails -> bannerState.panel = LiveBanner.Details
+            LiveTvShortcutAction.RecentChannels -> recent.firstOrNull()?.let {
+                bannerState.recentId = it.key
+                bannerState.panel = LiveBanner.Recent
+            }
+            LiveTvShortcutAction.PlayerTools -> if (player != null) bannerState.panel = LiveBanner.Tools
+            LiveTvShortcutAction.PlayPause -> player?.let { engine ->
+                if (!unavailable && !tuningLive && engine.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)) {
+                    if (engine.playWhenReady) engine.pause() else engine.play()
+                }
+            }
+        }
+    }
+    val shortcutPresses = remember(scope) {
+        TvRemoteShortcutPressHandler(
+            scope = scope,
+            holdTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong(),
+            isEligible = { shortcutEligible() },
+            actionFor = { button -> shortcutFor(button).resolve(button) },
+            onTap = { shortcutTap() },
+            onHold = { shortcutHold(it) },
+            buttonFor = { if (it == AndroidKeyEvent.KEYCODE_BUTTON_A) TvRemoteButton.Select else tvRemoteShortcutButton(it) },
+        )
+    }
+    LifecycleResumeEffect(shortcutPresses) {
+        onPauseOrDispose { shortcutPresses.cancelPending() }
+    }
+    LaunchedEffect(fullscreen, replay, bannerState, banner, windowInfo.isWindowFocused) {
+        if (!shortcutEligible()) shortcutPresses.cancelPending()
+    }
     val remote = if (fullscreen) Modifier.onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
+        if (shortcutPresses.dispatch(key.keyCode, key.action, key.repeatCount, key.downTime, key.eventTime, key.isCanceled)) {
+            return@onPreviewKeyEvent true
+        }
         val down = key.action == AndroidKeyEvent.ACTION_DOWN
         val first = down && key.repeatCount == 0
         val code = key.keyCode
@@ -682,13 +736,6 @@ internal fun LiveChannelPlayer(
                 if (down) interaction++
                 val panel = bannerState.panel
                 val right = code == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
-                if (first && !right) previousPress.cancel()
-                if (right && replay == null && (panel == LiveBanner.Hidden || previousPress.code == code)) {
-                    previousPress.handle(key, tap = { bannerState.panel = LiveBanner.Controls }, hold = {
-                        recent.firstOrNull()?.let(onRecall)
-                    })
-                    return@onPreviewKeyEvent true
-                }
                 // Consume the entire opening press, including repeats after focus moves.
                 if (first) {
                     if (openingKey == code) openingKey = AndroidKeyEvent.KEYCODE_UNKNOWN
@@ -734,7 +781,9 @@ internal fun LiveChannelPlayer(
             }
             else -> false
         }
-    }.focusRequester(focus).focusable() else Modifier
+    }.focusRequester(focus).onFocusChanged {
+        if (!it.hasFocus) shortcutPresses.cancelPending()
+    }.focusable() else Modifier
     Box(modifier.background(Color.Black).then(remote)) {
         AndroidView(
             factory = {

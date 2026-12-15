@@ -2,14 +2,21 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import org.junit.Rule
@@ -21,6 +28,8 @@ import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
+import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
+import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 
 // Count actual HTTP requests, including any retries hidden inside the media loader.
 @RunWith(RobolectricTestRunner::class)
@@ -38,6 +47,70 @@ class LiveRecoveryPlayerTest {
 
     @Test fun adaptiveBufferingStopsRetryingOnRejection() {
         checkRequests(timeshift = false, responses = listOf(503, 403), adaptive = true)
+    }
+
+    @Test fun liveRemoteShortcutsOwnOnlyHoldsStartedWithControlsHidden() {
+        val release = CountDownLatch(1)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/live/") { exchange ->
+            exchange.use {
+                release.await(25, TimeUnit.SECONDS)
+                it.sendResponseHeaders(403, -1)
+            }
+        }
+        server.start()
+        try {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store = LiveTvStore(context.getSharedPreferences("remote-player", 0), context.filesDir,
+                "server", "test", "profile", DefaultIdentityTransitionBarrier(), 0)
+            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test")
+            val previous = LiveChannel(2, "Previous")
+            val banner = LiveBannerState().apply { hide() }
+            val recalled = mutableListOf<LiveChannel>()
+            val visible = mutableStateOf(true)
+            val focusedWindow = object : WindowInfo { override val isWindowFocused = true }
+            val schedules = GuideSchedules(provider, store)
+            ui.setContent {
+                CompositionLocalProvider(LocalWindowInfo provides focusedWindow) {
+                    if (visible.value) LiveChannelPlayer(
+                        provider, LiveChannel(1, "Test"), null, schedules, true, banner, listOf(previous),
+                        {}, { recalled += it }, Modifier, 0, false, LiveBufferSize.Default,
+                        LivePlaybackBuffer.Default, false, null, {}, {},
+                        liveShortcutFor = {
+                            if (it == TvRemoteButton.Select) LiveTvShortcutAction.ProgramDetails else LiveTvShortcutAction.Default
+                        },
+                        onStep = {},
+                    )
+                }
+            }
+            fun press(code: Int, held: Boolean) = ui.runOnIdle {
+                val start = SystemClock.uptimeMillis()
+                ui.activity.dispatchKeyEvent(KeyEvent(start, start, KeyEvent.ACTION_DOWN, code, 0))
+                if (held) ui.activity.dispatchKeyEvent(KeyEvent(start, start + 550, KeyEvent.ACTION_DOWN, code, 1))
+                val end = start + if (held) 700 else 100
+                ui.activity.dispatchKeyEvent(KeyEvent(start, end, KeyEvent.ACTION_UP, code, 0))
+            }
+            val select = KeyEvent.KEYCODE_DPAD_CENTER
+            val right = KeyEvent.KEYCODE_DPAD_RIGHT
+            press(right, held = true)
+            ui.runOnIdle { assertEquals(listOf(previous), recalled) }
+            press(select, held = false)
+            ui.runOnIdle { assertEquals(LiveBanner.Controls, banner.panel) }
+            press(right, held = true)
+            ui.runOnIdle {
+                assertEquals(listOf(previous), recalled)
+                banner.hide()
+            }
+            press(select, held = true)
+            ui.runOnIdle {
+                assertEquals(LiveBanner.Details, banner.panel)
+                visible.value = false
+            }
+            ui.waitForIdle()
+        } finally {
+            release.countDown()
+            server.stop(0)
+        }
     }
 
     private fun checkRequests(timeshift: Boolean, responses: List<Int>, adaptive: Boolean = false) {
@@ -59,7 +132,7 @@ class LiveRecoveryPlayerTest {
                 if (visible.value) LiveChannelPlayer(
                     provider, LiveChannel(1, "Test"), null, schedules, false, banner, emptyList(),
                     {}, {}, Modifier, 0, timeshift, LiveBufferSize.Default, LivePlaybackBuffer.Default, adaptive,
-                    null, {}, {}, {},
+                    null, {}, {}, onStep = {},
                 )
             }
             val unavailable = context.getString(R.string.live_tv_preview_unavailable, "Test")
