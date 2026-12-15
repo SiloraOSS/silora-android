@@ -156,10 +156,11 @@ internal fun ReportGridMenuScroll(gridState: LazyGridState, onHiddenFraction: (F
 /**
  * Identifies which menu button currently holds focus. Library-type tabs share
  * the [Tab] case keyed by [TvLibraryTabType]; the remaining cases are the
- * fixed Home/Calendar tabs plus the Search icon and trailing profile avatar.
+ * fixed tabs, optional Live TV entry, Search icon and trailing profile avatar.
  */
 private sealed class TvTopMenuFocus {
     data object Home : TvTopMenuFocus()
+    data object LiveTv : TvTopMenuFocus()
     data class Tab(val type: TvLibraryTabType) : TvTopMenuFocus()
     data object ForYou : TvTopMenuFocus()
     data object Calendar : TvTopMenuFocus()
@@ -172,7 +173,7 @@ private sealed class TvTopMenuFocus {
  *
  * Layout (three zones):
  * - Leading: the Silo brand lockup image (see [TvSiloWordmark]).
- * - Center: Search icon · `Home` · one inverted-capsule tab per visible
+ * - Center: Search icon · `Home` · optional Live TV · one tab per visible
  *   library-type · `Calendar`, derived from [destinations] (the shell's
  *   `visibleRoots`), with an invisible search-size twin trailing the tabs so
  *   the tab group stays screen-centered (tvOS `tabCluster` parity).
@@ -204,6 +205,7 @@ fun TvTopMenuBar(
     onSelectRoot: (TvRootDestination) -> Unit,
     onSelectTab: (TvLibraryTabType) -> Unit = {},
     onSearchClick: () -> Unit,
+    onLiveTvClick: (() -> Unit)? = null,
     onProfileClick: () -> Unit,
     onProfileDwell: () -> Unit,
     onProfileBlur: () -> Unit,
@@ -237,6 +239,7 @@ fun TvTopMenuBar(
     modifier: Modifier = Modifier,
 ) {
     val homeFocusRequester = remember { FocusRequester() }
+    val liveTvFocusRequester = remember { FocusRequester() }
     val calendarFocusRequester = remember { FocusRequester() }
     val forYouFocusRequester = remember { FocusRequester() }
     val searchFocusRequester = remember { FocusRequester() }
@@ -290,6 +293,7 @@ fun TvTopMenuBar(
 
     fun requesterForFocus(focus: TvTopMenuFocus): FocusRequester = when (focus) {
         TvTopMenuFocus.Home -> homeFocusRequester
+        TvTopMenuFocus.LiveTv -> liveTvFocusRequester
         is TvTopMenuFocus.Tab -> tabFocusRequesters[focus.type] ?: homeFocusRequester
         TvTopMenuFocus.ForYou -> forYouFocusRequester
         TvTopMenuFocus.Calendar -> calendarFocusRequester
@@ -558,7 +562,7 @@ fun TvTopMenuBar(
 
         Spacer(modifier = Modifier.weight(1f))
 
-        // Center cluster: Search · Home · library-type tabs · Calendar.
+        // Center cluster: Search · Home · optional Live TV · library tabs · For You · Calendar.
         // tvOS parity (TVTopMenuBar.tabCluster): search sits just left of Home,
         // and an invisible same-size twin at the trailing end keeps the tab
         // group itself screen-centered.
@@ -583,9 +587,13 @@ fun TvTopMenuBar(
                 onClick = onSearchClick,
             )
 
+            // Leave room for the avatar when Music and Audiobooks are both present.
+            val allLibrariesVisible = destinations.count { it is TvRootDestination.LibraryType } == TvLibraryTabType.entries.size
+            val tabPadding = if (onLiveTvClick != null && allLibrariesVisible) 10.dp else TvSkyline.tabPaddingHorizontal
             destinations.forEach { destination ->
                 when (destination) {
                     TvRootDestination.Home -> TvTopMenuTab(
+                        horizontalPadding = tabPadding,
                         label = stringResource(CommonR.string.topBar_home),
                         isSelected = selectedRoot == TvRootDestination.Home,
                         isFocused = focusedButton == TvTopMenuFocus.Home,
@@ -605,6 +613,7 @@ fun TvTopMenuBar(
                         val type = destination.type
                         val panel = TvTopMenuPanel.Root(destination)
                         TvTopMenuTab(
+                            horizontalPadding = tabPadding,
                             label = stringResource(type.titleRes),
                             isSelected = selectedRoot == destination,
                             isFocused = focusedButton == TvTopMenuFocus.Tab(type),
@@ -629,6 +638,7 @@ fun TvTopMenuBar(
                     }
 
                     TvRootDestination.ForYou -> TvTopMenuTab(
+                        horizontalPadding = tabPadding,
                         label = stringResource(CommonR.string.topBar_forYou),
                         isSelected = selectedRoot == TvRootDestination.ForYou,
                         isFocused = focusedButton == TvTopMenuFocus.ForYou,
@@ -651,6 +661,7 @@ fun TvTopMenuBar(
                     )
 
                     TvRootDestination.Calendar -> TvTopMenuTab(
+                        horizontalPadding = tabPadding,
                         label = stringResource(CommonR.string.topBar_calendar),
                         isSelected = selectedRoot == TvRootDestination.Calendar,
                         isFocused = focusedButton == TvTopMenuFocus.Calendar,
@@ -664,6 +675,21 @@ fun TvTopMenuBar(
                             }
                         },
                         onClick = { onSelectRoot(TvRootDestination.Calendar) },
+                    )
+                }
+                if (destination == TvRootDestination.Home && onLiveTvClick != null) {
+                    TvTopMenuTab(
+                        horizontalPadding = tabPadding,
+                        label = stringResource(R.string.live_tv),
+                        isSelected = false,
+                        isFocused = focusedButton == TvTopMenuFocus.LiveTv,
+                        canFocus = canFocusButton(TvTopMenuFocus.LiveTv),
+                        focusRequester = liveTvFocusRequester,
+                        onFocusChanged = { hasFocus ->
+                            if (hasFocus) focusedButton = TvTopMenuFocus.LiveTv
+                            else if (focusedButton == TvTopMenuFocus.LiveTv) focusedButton = null
+                        },
+                        onClick = onLiveTvClick,
                     )
                 }
             }
@@ -743,6 +769,7 @@ private val TvSiloWordmarkHeight = 26.dp
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvTopMenuTab(
+    horizontalPadding: Dp,
     label: String,
     isSelected: Boolean,
     isFocused: Boolean,
@@ -810,7 +837,7 @@ private fun TvTopMenuTab(
             modifier = Modifier
                 .amberGlassControl(shape, visible = isFocused || isSelected)
                 .padding(
-                    horizontal = TvSkyline.tabPaddingHorizontal,
+                    horizontal = horizontalPadding,
                     vertical = TvSkyline.tabPaddingVertical,
                 )
                 .fillMaxHeight(),

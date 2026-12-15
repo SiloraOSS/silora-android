@@ -6,7 +6,7 @@ Project brief for Matt and Kyle. The product decisions below are agreed. The fir
 
 - **Access requires a Silo account.** Members reach Live TV through Silora’s existing Silo sign-in. They connect their IPTV subscription with a separate Xtream Codes provider address, username, and password.
 - **The TV connects directly to the IPTV provider.** The provider authenticates the subscription and supplies the channel lineup, program guide, and streams. The design requires no Silo Server changes.
-- **Live TV is opt-in on each TV.** Settings → Experimental → Live TV defaults off. Turning it on adds Live TV to the signed-in profile menu. Turning it off keeps the provider login and each profile’s favorites for the next visit.
+- **Live TV is opt-in on each TV.** Settings → Experimental → Live TV defaults off. Turning it on adds Live TV after Home in the top bar and in the signed-in profile menu. Turning it off keeps the provider login and each profile’s favorites for the next visit.
 - **Android TV comes first.** Qualify the TV release, improve the TV experience in the second pass, then build a touch interface for Android phones in the third pass.
 - **Share IPTV playlists across profiles on each TV.** Each Silo account can save multiple named Xtream Codes subscriptions. Silora encrypts the credentials on the TV. All profiles under that account share playlist names, order and enabled state. Signing out of the Silo account or removing its Silo server clears the saved Live TV data for the affected accounts on that TV.
 - **Each Silo profile has its own Live TV favorites and channel history.** Switching profiles switches both lists. Changing the provider password keeps both lists for the same lineup.
@@ -525,7 +525,7 @@ These improvements can wait until after the first Live TV release. Add new “sa
 
 ### Main navigation
 
-- [ ] **Live TV in the top bar.** Arrange the top bar from left to right as **Search → Home → Live TV → Movies → Series → For You → Calendar**. Keep Home as the default. Press OK on Live TV to open the guide. When Live TV is disabled, omit its tab.
+- [x] **Live TV in the top bar.** Arrange the top bar from left to right as **Search → Home → Live TV → Movies → Series → For You → Calendar**. Keep Home as the default. Press OK on Live TV to open the guide. When Live TV is disabled, omit its tab.
 
 ### Guide and remote
 

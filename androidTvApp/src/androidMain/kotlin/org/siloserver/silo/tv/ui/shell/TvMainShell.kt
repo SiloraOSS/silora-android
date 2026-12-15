@@ -134,6 +134,7 @@ import org.siloserver.silo.model.feature.RequestsFeatureStore
 import org.siloserver.silo.model.personal.UserLibrary
 import org.siloserver.silo.network.ApiResult
 import org.siloserver.silo.network.ServerRegistry
+import org.siloserver.silo.network.IdentityTransitionBarrier
 import org.siloserver.silo.network.TokenManager
 import org.siloserver.silo.network.accountsOn
 import org.siloserver.silo.model.server.ProfileMenuRow
@@ -270,8 +271,14 @@ fun TvMainShell(
     // while the already-visible Home instance held the populated rows.
     val homeViewModel: HomeViewModel = koinViewModel(key = "tv-main-home")
     val serverUrl = rememberProfileServerUrl()
-    // Settings → Experimental → Watch Party decides whether the entry shows.
     val liveTvEnabled by koinInject<LiveTvExperiment>().enabled.collectAsState()
+    val openAccount by serverRegistry.activeAccount.collectAsState()
+    val tokenManager: TokenManager = koinInject()
+    val generation by koinInject<IdentityTransitionBarrier>().generation.collectAsState()
+    // A temporary remote-playback session cannot open the saved account's guide.
+    val isHandoffSession by key(generation, openAccount?.localAccountId) {
+        produceState(true) { value = tokenManager.hasTemporaryScope() }
+    }
     val watchPartyExposure: WatchPartyExposure = koinInject()
     val watchPartyEnabled by watchPartyExposure.enabled.collectAsState()
     // Fork: the admin console shows for administrator accounts.
@@ -1069,6 +1076,13 @@ fun TvMainShell(
         action()
     }
 
+    val openLiveTv = if (liveTvEnabled && !isHandoffSession && openAccount?.needsSignIn == false) {
+        closeMenuAnd {
+            focusState.closePanel()
+            if (!inLiveTv) nestedNav.navigate(TvMainRoute.LiveTv.route) { launchSingleTop = true }
+        }
+    } else null
+
     // The profile menu's Sign Out asks first, as Settings and Who's Watching do.
     var showSignOutDialog by remember { mutableStateOf(false) }
     if (showSignOutDialog) {
@@ -1711,6 +1725,7 @@ fun TvMainShell(
 
         // Keep the menu and the active grid in step while scrolling.
         TvTopMenuBar(
+            onLiveTvClick = openLiveTv,
             selectedRoot = selectedRoot,
             destinations = visibleRoots,
             accountState = accountSnapshot,
@@ -1886,13 +1901,6 @@ fun TvMainShell(
         }
 
         if (focusState.profileMenuOpen) {
-            // The profile row follows the open account's cached list and
-            // limit, which the picker's loads and the launch and return
-            // refreshes keep current.
-            val openAccount by serverRegistry.activeAccount.collectAsState()
-            val tokenManager: TokenManager = koinInject()
-            // A remote-playback handoff session can neither switch nor add.
-            val isHandoffSession by produceState(false) { value = tokenManager.hasTemporaryScope() }
             // The guide owns its avatar and restores focus when the menu closes.
             val dismissMenu = if (inLiveTv) focusState::closeProfileMenuForContent else focusState::dismissProfileMenu
             BackHandler(enabled = inLiveTv, onBack = dismissMenu)
@@ -1918,11 +1926,7 @@ fun TvMainShell(
                 onRequests = openRequests,
                 showWatchParty = watchPartyEnabled,
                 onWatchParty = closeMenuAnd(onOpenWatchParty),
-                onLiveTv = if (liveTvEnabled && !isHandoffSession && openAccount?.needsSignIn == false) {
-                    closeMenuAnd {
-                        if (!inLiveTv) nestedNav.navigate(TvMainRoute.LiveTv.route) { launchSingleTop = true }
-                    }
-                } else null,
+                onLiveTv = openLiveTv,
                 showAdmin = adminVisible,
                 onAdmin = closeMenuAnd(onOpenAdmin),
                 onSettings = {

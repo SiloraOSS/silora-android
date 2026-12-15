@@ -77,6 +77,12 @@ controller tests and signed-device checks in the
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
+In `TvMainShell`, share the signed-in, opt-in Live TV action between the profile
+menu and `TvTopMenuBar`. Place Live TV immediately after Home, before the first
+available library. Home stays the entry tab. Run `TvLiveTopMenuTest` and check
+that OK opens the guide, Back returns to the previous screen and a temporary
+handoff session hides both entries.
+
 Keep paging in the focused `LiveGuide` grid, outside both editors. Rewind
 (key 89) moves down one visible page and Fast Forward (90) moves up.
 Ignore repeats, land on partial page boundaries before looping, and keep
