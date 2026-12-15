@@ -20,7 +20,7 @@ Matt tested OwnTV and confirmed that it works with the target provider. The Silo
 
 ## Proposed first release
 
-A signed-in member can connect a provider, browse the guide with a remote, save favorites, preview and tune live channels, and watch available catch-up programs. The pilot will establish which channels support reliable restart and seeking. Defer decisions on provider VOD, recording, and multiview until after the TV pilot.
+A signed-in member can connect a provider, browse the guide with a remote, save favorites, preview and tune live channels, and watch available catch-up programs. The pilot will establish which channels support reliable restart and seeking. Plan multiview for the second pass. Defer decisions on provider VOD and recording until after the TV pilot.
 
 Keep ideas that can wait for a later release in the [second-pass plan](#second-pass-plan). Milestone 8 covers Live TV Search and Milestone 9 covers pilot testing.
 
@@ -496,6 +496,7 @@ These improvements can wait until after the first Live TV release. Add new “sa
 
 ### Guide and remote
 
+- [ ] **Custom Live TV shortcuts.** Add a separate **Live TV playback** section under **Settings → Remote Shortcuts** for long presses of Left, Right, Up, Down and OK / Select. Save and reset these mappings independently of regular Silora playback for each profile on this TV. Keep **Hold Right → Previous channel** as the default during full-screen live playback with the OSD hidden. Switch only once per hold. Preserve short presses, guide navigation, OSD controls and catch-up seeking. Choose the remaining Live TV actions during design. Candidates include Recent channels, Program details and Jump to live.
 - [ ] **Current time.** Show the TV’s local time beside the date above the channel names. Update it each minute. Keep the clock on the actual time while the date follows the day being browsed.
 - [ ] **Page through channels.** Add an optional Live TV remote setting. In the guide, hold **Fast Forward** to move down one page of channels and hold **Rewind** to move up one page. Use the visible row count, preserve the time being browsed and leave the preview playing. Keep these shortcuts separate from full-screen playback controls.
 - [ ] **Genre colors.** Check which providers supply usable program categories. The guide index currently stores titles and descriptions without genres. Choose colors that keep titles, focus and elapsed shading legible across TV styles. Keep the standard appearance for programs with no genre.
@@ -508,6 +509,8 @@ These improvements can wait until after the first Live TV release. Add new “sa
 
 ### Full-screen player tools
 
+- [ ] **Multiview.** Let viewers watch multiple live channels side by side and use the remote to choose which channel to hear or expand to full screen. Respect each subscription’s simultaneous connection limit and the TV’s decoding capacity. Keep single-connection subscriptions to one active stream.
+- [ ] **Live TV OSD colors.** Use the active profile’s theme palette for the playback buttons, icons, focus highlights and progress bar. Check live and catch-up playback across TV themes. Make sure the focused control stays easy to spot over bright and dark video.
 - [ ] **Settings.** Add a gear beside CC and Audio. Reuse the 7D shortcut to open Settings with Live TV selected. Back returns to full-screen playback.
 - [ ] **Live TV Search shortcut.** Open Milestone 8 search from the player tools.
 - [ ] **Video tracks.** Offer track selection when a stream has multiple video tracks.
@@ -515,4 +518,4 @@ These improvements can wait until after the first Live TV release. Add new “sa
 
 ### Decisions to revisit after the pilot
 
-Decide separately whether to pursue provider VOD, recording, multiview or phone support. Revisit removable storage only if viewers need longer local rewind history than the RAM buffer in 7J.4 provides.
+Decide separately whether to pursue provider VOD, recording or phone support. Revisit removable storage only if viewers need longer local rewind history than the RAM buffer in 7J.4 provides.
