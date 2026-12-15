@@ -52,6 +52,7 @@ internal enum class LiveTvShortcutAction(val id: String, @StringRes val label: I
 
     fun resolve(button: TvRemoteButton): LiveTvShortcutAction? = when {
         this != Default -> this
+        button == TvRemoteButton.Left -> ProgramDetails
         button == TvRemoteButton.Right -> PreviousChannel
         else -> null
     }

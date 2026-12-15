@@ -148,7 +148,7 @@
     <string name="live_tv_program_details">Show program details</string>
     <string name="live_tv_shortcut_section">Live TV playback</string>
     <string name="live_tv_shortcut_default">Default behavior</string>
-    <string name="live_tv_shortcut_default_right">Default · Previous channel</string>
+    <string name="live_tv_shortcut_default_action">Default · %1$s</string>
     <string name="live_tv_shortcut_none">No action</string>
     <string name="live_tv_shortcut_previous">Previous channel</string>
     <string name="live_tv_shortcut_channel_up">Channel up</string>

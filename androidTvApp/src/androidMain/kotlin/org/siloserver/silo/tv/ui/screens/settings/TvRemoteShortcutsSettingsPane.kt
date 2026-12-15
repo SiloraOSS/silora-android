@@ -109,9 +109,12 @@ internal fun TvRemoteShortcutsSettingsPane(
 }
 
 @Composable
-private fun liveShortcutLabel(button: TvRemoteButton, action: LiveTvShortcutAction): String =
-    if (action == LiveTvShortcutAction.Default && button == TvRemoteButton.Right) {
-        stringResource(R.string.live_tv_shortcut_default_right)
-    } else {
-        stringResource(action.label)
+private fun liveShortcutLabel(button: TvRemoteButton, action: LiveTvShortcutAction): String {
+    if (action == LiveTvShortcutAction.Default) {
+        val defaultAction = action.resolve(button)
+        if (defaultAction != null) {
+            return stringResource(R.string.live_tv_shortcut_default_action, stringResource(defaultAction.label))
+        }
     }
+    return stringResource(action.label)
+}

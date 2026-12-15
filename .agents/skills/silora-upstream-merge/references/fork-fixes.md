@@ -457,8 +457,10 @@ panel first, hides the banner, then returns to the guide. Check the remote
 and system dispatcher. In `LiveGuide`, measure each press from its own first
 down event. `LiveTvCacheReturnTest` covers a quick OK sharing downTime with
 a held arrow, delayed release delivery and an intentional hold.
-In full-screen live TV, `NowPlayingBanner` shows a short description and
-omits the controls during `LiveBanner.Info`. Verify Up, Up, Down before the
+In full-screen live TV, `NowPlayingBanner` shows the time range and minutes
+remaining beside the channel name and up to three description lines during
+`LiveBanner.Info`. Keep the progress bar and controls in the full OSD.
+Verify Hold Left reopens Info, then press Up, Up, Down before the
 five-second timeout. In `LiveChannelPlayer`, both Hidden and Info allow
 stepping through the tuned lineup like Channel +/− during live playback. Check
 short presses with and without assigned shortcuts. A custom hold must only
@@ -575,8 +577,11 @@ When Live TV is enabled, keep a separate Live TV playback section and reset.
 `TvRemoteShortcutsStore` keeps these mappings beside the regular video mappings
 under distinct keys. In `LiveChannelPlayer`, apply assignments only during
 full-screen live playback with controls hidden, including the automatic
-information banner. Hold Right defaults to Previous
-channel. Verify one action per hold, ordinary taps, visible OSD navigation, and
+information banner. Hold Left defaults to Show program details. Keep the saved
+`program_details` action mapped to `LiveBanner.Info` on every button. OK then
+Up still opens `LiveBanner.Details`. Hold Right defaults to Previous channel.
+Check that the settings labels follow `LiveTvShortcutAction.resolve`.
+Verify one action per hold, ordinary taps, visible OSD navigation, and
 profile and reset isolation in `TvProfileInputPreferencesTest`.
 
 Keep App/System search keyboard selection, System as the default, and optional

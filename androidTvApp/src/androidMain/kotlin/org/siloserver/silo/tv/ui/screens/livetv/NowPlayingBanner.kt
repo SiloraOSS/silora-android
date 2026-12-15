@@ -235,8 +235,16 @@ internal fun NowPlayingBanner(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (logo != null) LiveChannelLogo(logo, Modifier.size(76.dp, 56.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (replay != null) stringResource(R.string.live_tv_replay_channel, channel.name) else channel.name,
-                    color = secondary, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(if (replay != null) stringResource(R.string.live_tv_replay_channel, channel.name) else channel.name,
+                        modifier = Modifier.weight(1f, fill = false), color = secondary,
+                        style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (infoOnly && current != null) {
+                        val remaining = stringResource(R.string.live_tv_minutes_left, (current.end - now + 59) / 60)
+                        Text("${time(current.start)} – ${time(current.end)} · $remaining", color = secondary,
+                            style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 val title = current?.title?.ifBlank { stringResource(R.string.live_tv_guide_untitled) }
                     ?: stringResource(if (api == null) R.string.live_tv_loading else R.string.live_tv_no_information)
                 Text(title, color = text, style = MaterialTheme.typography.headlineMedium, maxLines = if (expanded) 2 else 1, overflow = TextOverflow.Ellipsis)
@@ -254,8 +262,9 @@ internal fun NowPlayingBanner(
             ?: programs.firstOrNull { it.start == current?.start }?.description?.takeIf { it.isNotBlank() }
         if (infoOnly && description != null) {
             Text(description, color = text, style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
+        if (infoOnly) return@Column
         AnimatedVisibility(visible = expanded) {
             Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(description ?: stringResource(R.string.live_tv_no_description), color = text, style = MaterialTheme.typography.bodyLarge,
@@ -279,7 +288,6 @@ internal fun NowPlayingBanner(
                 Text(stringResource(R.string.live_tv_minutes_left, (it.end - now + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
             }
         }
-        if (infoOnly) return@Column
         PlayerDock(state, recent, onRecall) {
             Box(Modifier.weight(1f)) {
                 if (pending != null) {

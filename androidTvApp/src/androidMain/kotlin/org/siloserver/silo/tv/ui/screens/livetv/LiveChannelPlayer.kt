@@ -705,7 +705,7 @@ internal fun LiveChannelPlayer(
             LiveTvShortcutAction.PreviousChannel -> recent.firstOrNull()?.let(onRecall)
             LiveTvShortcutAction.ChannelUp -> onStep(1)
             LiveTvShortcutAction.ChannelDown -> onStep(-1)
-            LiveTvShortcutAction.ProgramDetails -> bannerState.panel = LiveBanner.Details
+            LiveTvShortcutAction.ProgramDetails -> bannerState.panel = LiveBanner.Info
             LiveTvShortcutAction.RecentChannels -> recent.firstOrNull()?.let {
                 bannerState.recentId = it.key
                 bannerState.panel = LiveBanner.Recent

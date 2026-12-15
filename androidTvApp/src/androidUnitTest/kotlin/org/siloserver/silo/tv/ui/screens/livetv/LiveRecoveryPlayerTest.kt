@@ -98,9 +98,19 @@ class LiveRecoveryPlayerTest {
                 ui.activity.dispatchKeyEvent(KeyEvent(start, end, KeyEvent.ACTION_UP, code, 0))
             }
             val select = KeyEvent.KEYCODE_DPAD_CENTER
+            val left = KeyEvent.KEYCODE_DPAD_LEFT
             val right = KeyEvent.KEYCODE_DPAD_RIGHT
             val up = KeyEvent.KEYCODE_DPAD_UP
             val down = KeyEvent.KEYCODE_DPAD_DOWN
+            val restart = hasContentDescription(context.getString(R.string.live_tv_restart))
+            press(left, held = true)
+            ui.runOnIdle { assertEquals(LiveBanner.Info, banner.panel) }
+            ui.onNode(restart).assertDoesNotExist()
+            press(left)
+            ui.runOnIdle {
+                assertEquals(LiveBanner.Controls, banner.panel)
+                banner.hide()
+            }
             press(up)
             press(up, held = true)
             press(down)
@@ -108,7 +118,6 @@ class LiveRecoveryPlayerTest {
                 assertEquals(listOf(1, 1, -1), steps)
                 assertEquals(LiveBanner.Info, banner.panel)
             }
-            val restart = hasContentDescription(context.getString(R.string.live_tv_restart))
             ui.onNode(restart).assertDoesNotExist()
             press(select)
             ui.onNode(restart).assertExists()
@@ -132,7 +141,7 @@ class LiveRecoveryPlayerTest {
             press(up, held = true)
             ui.runOnIdle {
                 assertEquals(listOf(1, -1), steps)
-                assertEquals(LiveBanner.Details, banner.panel)
+                assertEquals(LiveBanner.Info, banner.panel)
                 banner.hide()
             }
             press(right, held = true)
@@ -146,7 +155,7 @@ class LiveRecoveryPlayerTest {
             }
             press(select, held = true)
             ui.runOnIdle {
-                assertEquals(LiveBanner.Details, banner.panel)
+                assertEquals(LiveBanner.Info, banner.panel)
                 banner = LiveBannerState()
                 replay = ReplayRequest(GuideProgram(0, 3600, "Replay", "", "1970-01-01:00-00"))
             }

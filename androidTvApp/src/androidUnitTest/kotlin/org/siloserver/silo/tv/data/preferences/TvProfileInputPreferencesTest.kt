@@ -171,6 +171,10 @@ class TvProfileInputPreferencesTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             shortcuts.liveMappings.collect { observed += it.getValue(right) }
         }
+        val left = TvRemoteButton.Left
+        assertEquals(LiveTvShortcutAction.ProgramDetails, shortcuts.liveActionFor(left).resolve(left))
+        shortcuts.setLiveAction(left, LiveTvShortcutAction.None)
+        assertEquals(LiveTvShortcutAction.None, shortcuts.liveActionFor(left).resolve(left))
         assertEquals(LiveTvShortcutAction.PreviousChannel, shortcuts.liveActionFor(right).resolve(right))
         assertEquals(null, shortcuts.liveActionFor(TvRemoteButton.Up).resolve(TvRemoteButton.Up))
         shortcuts.setAction(right, TvRemoteShortcutAction.PlayerStats)
@@ -190,6 +194,7 @@ class TvProfileInputPreferencesTest {
         assertEquals(LiveTvShortcutAction.None, shortcuts.liveActionFor(right))
         shortcuts.setAction(right, TvRemoteShortcutAction.PlayPause)
         shortcuts.resetLive()
+        assertEquals(LiveTvShortcutAction.ProgramDetails, shortcuts.liveActionFor(left).resolve(left))
         assertEquals(LiveTvShortcutAction.PreviousChannel, shortcuts.liveActionFor(right).resolve(right))
         assertEquals(TvRemoteShortcutAction.PlayPause, shortcuts.actionFor(right))
 
