@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.network.AccountSignIn
 import org.siloserver.silo.network.AndroidServerRegistry
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.network.EncryptedTokenManagerImpl
@@ -429,6 +430,60 @@ class LiveTvStoreTest {
         assertEquals(emptyList(), store("a", "2", "first").recentChannels(sources))
         assertEquals(emptyList(), reopened.recentChannels(setOf(ProviderLogin(login.address, "other", "test").lineupKey())))
         assertEquals(emptyMap(), reopened.favorites(sources))
+    }
+
+    @Test fun signingOutOneSavedAccountPreservesTheOtherOnTheSameServer() = runBlocking {
+        val registry = AndroidServerRegistry(prefs, transitions)
+        val tokens = EncryptedTokenManagerImpl(prefs, registry, transitions)
+        val server = registry.addOrUpdate("https://silo.example")
+        suspend fun signIn(user: String) = tokens.replaceAccountSession(
+            serverId = server, accessToken = "access-$user", refreshToken = "refresh-$user", expiresIn = 3600,
+            profileId = "default", account = AccountSignIn(serverUserId = user, username = user),
+        )
+        fun open(account: String) = store(server, account, "default")
+        val purger = org.siloserver.silo.common.store.ServerScopedJsonStatePurger(
+            ApplicationProvider.getApplicationContext<Context>().filesDir,
+        )
+        val firstId = signIn("first")
+        val first = open(firstId)
+        val playlist = LivePlaylist(login, "First")
+        first.savePlaylists(emptyList(), listOf(playlist))
+        first.toggle(news)
+        first.recordChannel(news)
+        first.cacheAllChannels(login, listOf(channel))
+
+        // Deliberately reuse the profile ID, provider login and channel ID.
+        val secondId = signIn("second")
+        val second = open(secondId)
+        assertFailsWith<CancellationException> { first.recordChannel(news) }
+        assertEquals(emptyList(), second.playlists())
+        assertNull(second.cachedChannels(login))
+        second.savePlaylists(emptyList(), listOf(LivePlaylist(login, "Second")))
+        assertEquals(emptyMap(), second.favorites(sources))
+        assertEquals(emptyList(), second.recentChannels(sources))
+        second.cacheAllChannels(login, listOf(channel.copy(name = "Other")))
+
+        registry.switchToAccount(server, firstId)
+        assertEquals(listOf(playlist), open(firstId).playlists())
+        registry.switchToAccount(server, secondId)
+        tokens.signOutCurrentServer()
+        purger.deleteAccountsExcept(registry.accounts.value.map { it.localAccountId }.toSet())
+        assertEquals(listOf(firstId), registry.accounts.value.map { it.localAccountId })
+        assertEquals(emptyList(), open(secondId).playlists())
+        assertNull(open(secondId).cachedChannels(login))
+
+        registry.switchToAccount(server, firstId)
+        val retained = open(firstId)
+        assertEquals(listOf(playlist), retained.playlists())
+        assertEquals(mapOf(news.key to news.name), retained.favorites(sources))
+        assertEquals(listOf(news), retained.recentChannels(sources))
+        assertEquals(listOf(channel), retained.cachedChannels(login))
+
+        registry.remove(server)
+        purger.deleteAccountsExcept(registry.accounts.value.map { it.localAccountId }.toSet())
+        assertFailsWith<CancellationException> { retained.toggle(news) }
+        assertEquals(emptyList(), open(firstId).playlists())
+        assertNull(open(firstId).cachedChannels(login))
     }
 
     @Test fun signingOutRemovesAllProfileDataAndRejectsLateWrites() = runBlocking {

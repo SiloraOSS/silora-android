@@ -482,6 +482,10 @@ The first provider passed the sampled restart, growing recording and return-to-l
 
 **Blocked on provider two.** Matt reports that live TV works and the provider confirms catch-up is still offline. Repeat content alignment, completed replay, seeking, recording growth and return to live when service returns. This outage does not block 9A.
 
+#### 9C. Account isolation and regular Silora playback
+
+**Passed for the agreed scope, December 14.** Two profiles on the bedroom SHIELD shared playlists while retaining their own Favorites, Recents, channel order and guide selection. A movie and an episode both resumed, paused, sought and played after leaving Live TV. Returning to Live TV opened one stream. All 129 targeted automated tests passed, including two accounts on the same server, sign-out and server removal. The SHIELD stayed signed in to one test account. [Results and coverage limits](Silora-IPTV-Milestone-9C.md)
+
 ## First-release review
 
 Matt and Kyle still need to review the proposed first-release scope. The tuning and shared-TV results can inform the estimate for the remaining work.
