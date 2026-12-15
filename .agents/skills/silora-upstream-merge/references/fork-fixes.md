@@ -77,6 +77,13 @@ controller tests and signed-device checks in the
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
+In `LiveGuide`, keep OK bound to the cursor at activation. If a direction
+and OK arrive before recomposition, consume the pending press once on the
+matching channel and time. Discard it if the selection moves or the grid
+loses focus. Test `input keyevent 19 23` and `input keyevent 20 23` with
+preview on and off. Check rows with and without listings, future details,
+and replay eligibility on the selected channel. See [9A](../../../../Silora-IPTV-Milestone-9A.md).
+
 For guide history, preserve the distinction between following the clock and
 free scrolling in `GuidePosition`. In `LiveGuide`, tap Left at Now for groups
 or hold it once to enter history. Cross Now in both directions, change rows

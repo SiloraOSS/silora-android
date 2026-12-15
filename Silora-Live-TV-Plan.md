@@ -455,7 +455,9 @@ Include the remaining Milestone 5 checks for program alignment and expired archi
 
 #### 9A. Live playback reliability and stress testing
 
-**Planned.** Allow about two hours on the bedroom SHIELD, including one uninterrupted hour of viewing. Use the signed TV release test build, a dedicated profile and one available provider stream. Use a controlled feed for deliberate failures and rapid bursts. Keep the SHIELD reachable over ADB throughout.
+**Passed, December 14.** The bedroom SHIELD passed the hour of uninterrupted playback, controlled recovery and single-stream checks. After the guide fix, all 100 rapid direction and OK pairs selected the intended channel. The signed release retest also passed with preview off, future program details and catch-up. [Results and reproduction steps](Silora-IPTV-Milestone-9A.md)
+
+**Test procedure.** Allow about two hours on the bedroom SHIELD, including one uninterrupted hour of viewing. Use the signed TV release test build, a dedicated profile and one available provider stream. Use a controlled feed for deliberate failures and rapid bursts. Keep the SHIELD reachable over ADB throughout.
 
 Record the build, device, original playback settings and starting group and channel. Start with preview on, the default 3-second tuning delay, the 50-second maximum buffer and local timeshift off. Enable timing diagnostics temporarily. Record tune times, stalls, reconnects, memory and active media requests without logging credentials or provider URLs. Count concurrent video requests separately from guide, logo and search traffic. Use the controlled server’s open and close times to prove whether requests overlap.
 

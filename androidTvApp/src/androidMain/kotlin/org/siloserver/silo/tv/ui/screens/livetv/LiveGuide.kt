@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -144,8 +145,9 @@ internal fun LiveGuide(
     var now by remember { mutableLongStateOf(clockSeconds()) }
     // Only visible rows keep a refresh timer. Nearby rows share two background requests.
     val prefetchSlots = remember { Semaphore(2) }
-    val index = editor?.index ?: remember(channels, position.channelKey, position.channelIndex) {
-        position.indexIn(channels)
+    val selection = position
+    val index = editor?.index ?: remember(channels, selection.channelKey, selection.channelIndex) {
+        selection.indexIn(channels)
     }
     val channel = channels[index]
     val moving = editor is GuideEditor.Reorder && editor.moving
@@ -160,7 +162,7 @@ internal fun LiveGuide(
     val listings = source.schedules.listings(channel, history)
     val schedule = listings.api
     val selectedPrograms = listings.programs
-    val program = selectedPrograms.firstOrNull { position.time >= it.start && position.time < it.end }
+    val program = selectedPrograms.firstOrNull { selection.time >= it.start && selection.time < it.end }
     // A lineup refresh can remove the highlighted channel while a dialog is open.
     var details by remember(channel.key) { mutableStateOf<GuideProgram?>(null) }
     var menuOpen by remember(channel.key) { mutableStateOf(false) }
@@ -202,17 +204,36 @@ internal fun LiveGuide(
         if (details == null && !menuOpen && !assigning && !categoriesOpen && !helpOpen) grid.requestFocus()
     }
 
-    fun enter() {
+    fun activateSelection() {
         val instant = clockSeconds()
         when {
             program != null && program.start > instant -> details = program
             program != null && program.end <= instant -> {
                 if (program.canOpenArchive(history, instant)) tune(index, true, program) else details = program
             }
-            program == null && position.freeScroll && position.time < instant -> Unit
+            program == null && selection.freeScroll && selection.time < instant -> Unit
             else -> tune(index, false, null)
         }
     }
+
+    // A direction and OK can arrive in the same frame. Keep the row, listing and
+    // archive permissions together, even when the cursor has already moved on.
+    var pendingEnter by remember { mutableStateOf<GuidePosition?>(null) }
+    fun enter() {
+        val target = position
+        if (target == selection) activateSelection() else pendingEnter = target
+    }
+    pendingEnter?.let { target ->
+        SideEffect {
+            pendingEnter = null
+            if (target == selection && target == position && target.channelKey == channel.key &&
+                gridFocused && !categoriesOpen && !helpOpen && !updating && editor == null
+            ) {
+                activateSelection()
+            }
+        }
+    }
+
     fun jumpNow() {
         now = clockSeconds()
         position = position.pinned(now)
