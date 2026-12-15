@@ -567,6 +567,17 @@ The signed IPTV test build (SHA-256 prefix `7697b8a94dab`) showed no button flas
 
 **Parked.** Only one provider recording showed this behavior. The cause is unknown. Revisit if both skips become disabled during playback of a different catch-up recording.
 
+#### Proposed catch-up fallback (deferred)
+
+Wait for a second affected recording before implementing or testing this proposal. On recurrence, capture the reported duration, extractor estimate, playback and buffer positions, `isCurrentMediaItemSeekable` and availability of `COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM`. Compare direct opening with automatic continuation. Omit provider URLs and credentials. The Kelly and Mark test confirmed an unknown duration. It did not establish which seek capability was missing.
+
+1. **Estimate the recorded time from the EPG.** Keep the existing `ReplayWindow` duration and snapshot estimate when available. If both are missing, use the scheduled start through the earlier of the scheduled end and the current time. Treat this as an estimate only. Prefer measured timing when it becomes available and preserve existing end-of-recording and near-live behavior. Check seek capability independently. Silora already calculates skip targets from the program clock.
+2. **Reopen at the target time when native seeking is unavailable.** For an affected replay with a valid provider archive start, reuse `ReplayWindow.forTarget` and `openRecording`. Combine repeated presses, close the prior request, then request the provider-local minute containing the target. Verify that the player can discard the remaining seconds accurately even without a seek map. For example, a skip to 12:40 into a recording should open minute 12 and advance 40 seconds. Start from beginning can reopen at zero. Preserve pause state and the original program clock.
+
+**Safeguards.** Limit this path to catch-up skips and restart. Leave healthy replays, live playback, Instant Rewind and adaptive buffering unchanged. Keep one media request active at a time. If the provider rejects or ignores the offset, or the player cannot reach the target, attempt to restore the prior position once and disable unsupported controls for that recording. Avoid retry loops and unexpected jumps to Live.
+
+**Verification when resumed.** Use controlled MPEG-TS recordings on the bedroom SHIELD. Test unknown duration with and without native seeking, a normal recording and a rejected offset. Check actual landing times for rewind, all forward intervals and restart, including paused playback, minute boundaries, program transitions and the live edge. Confirm no overlapping requests and repeat against the affected provider recording if still available.
+
 ## Second-pass plan
 
 These improvements can wait until after the first Live TV release. Add new “save for later” ideas here. The groups below organize the work without setting a priority or release date.
