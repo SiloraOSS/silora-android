@@ -621,6 +621,10 @@ These improvements can wait until after the first Live TV release. Add new “sa
 
 On the final signed test APK, two runs of the same channel started in 3.002 seconds with 13.818 seconds queued. The server paused delivery from second 64 to second 82. Playback stalled for 1.377 seconds with the option off and continued through the gap with it on. Catch-up ran at normal speed. A dropped live feed drained and reconnected. With local timeshift on, preview, full screen, pause, a 15-second rewind and Live shared one connection. Across the controlled checks the server counted 14 media opens, 14 closes and a peak of one active request. Check speech, sports and lip sync on real provider streams during the pilot.
 
+### Catch-up playback
+
+- [ ] **Test preloading the next catch-up show.** Keep one provider stream by default. On a test subscription with a spare connection, briefly open the next recording near the end of the current show and measure the gap from the last frame to the first frame of the next show. Compare with the existing 7J transition for completed and still-airing recordings. Check whether preloading causes stalls in the current show. Fall back to the usual handoff if the next recording is unavailable or the provider rejects the extra connection.
+
 ### Full-screen player tools
 
 - [ ] **Multiview.** Let viewers watch multiple live channels side by side and use the remote to choose which channel to hear or expand to full screen. Respect each subscription’s simultaneous connection limit and the TV’s decoding capacity. Keep single-connection subscriptions to one active stream.
