@@ -36,7 +36,11 @@ class LiveRecoveryPlayerTest {
         checkRequests(timeshift = true, responses = listOf(503, 403))
     }
 
-    private fun checkRequests(timeshift: Boolean, responses: List<Int>) {
+    @Test fun adaptiveBufferingStopsRetryingOnRejection() {
+        checkRequests(timeshift = false, responses = listOf(503, 403), adaptive = true)
+    }
+
+    private fun checkRequests(timeshift: Boolean, responses: List<Int>, adaptive: Boolean = false) {
         val requests = AtomicInteger()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/live/") { exchange ->
@@ -54,7 +58,7 @@ class LiveRecoveryPlayerTest {
             ui.setContent {
                 if (visible.value) LiveChannelPlayer(
                     provider, LiveChannel(1, "Test"), null, schedules, false, banner, emptyList(),
-                    {}, {}, Modifier, 0, timeshift, LiveBufferSize.Default, LivePlaybackBuffer.Default,
+                    {}, {}, Modifier, 0, timeshift, LiveBufferSize.Default, LivePlaybackBuffer.Default, adaptive,
                     null, {}, {}, {},
                 )
             }

@@ -3140,6 +3140,12 @@ private fun LiveTvSettingsPane(
                     onClick = { picker = LiveBufferPicker.Maximum },
                 )
                 SettingsFooterText(stringResource(R.string.live_tv_buffer_footer))
+                SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_adaptive_buffering),
+                    checked = guide.adaptiveBuffering,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(adaptiveBuffering = it)) },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_adaptive_buffering_footer))
             }
         }
         item {

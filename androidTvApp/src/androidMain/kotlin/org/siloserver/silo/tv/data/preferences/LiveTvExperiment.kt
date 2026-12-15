@@ -35,6 +35,7 @@ internal data class LiveGuideOptions(
     val localTimeshift: Boolean = false,
     val bufferSize: LiveBufferSize = LiveBufferSize.Default,
     val playbackBuffer: LivePlaybackBuffer = LivePlaybackBuffer.Default,
+    val adaptiveBuffering: Boolean = false,
 )
 
 internal class LiveTvExperiment(private val prefs: SharedPreferences) {
@@ -55,6 +56,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             twoLineNames = prefs.getBoolean(TWO_LINES, defaults.twoLineNames),
             scrollNames = prefs.getBoolean(SCROLL, defaults.scrollNames),
             loopChannels = prefs.getBoolean(LOOP, defaults.loopChannels),
+            adaptiveBuffering = prefs.getBoolean(ADAPTIVE_BUFFERING, defaults.adaptiveBuffering),
             localTimeshift = prefs.getBoolean(TIMESHIFT, defaults.localTimeshift),
             bufferSize = LiveBufferSize.entries.firstOrNull { it.seconds == maximumSeconds }
                 ?: defaults.bufferSize,
@@ -71,6 +73,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(TWO_LINES, options.twoLineNames)
             .putBoolean(SCROLL, options.scrollNames)
             .putBoolean(LOOP, options.loopChannels)
+            .putBoolean(ADAPTIVE_BUFFERING, options.adaptiveBuffering)
             .putBoolean(TIMESHIFT, options.localTimeshift)
             .putInt(BUFFER_SECONDS, options.bufferSize.seconds)
             .putInt(PLAYBACK_SECONDS, options.playbackBuffer.seconds)
@@ -91,6 +94,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val TWO_LINES = "live_tv_guide_two_lines"
         const val SCROLL = "live_tv_guide_scroll"
         const val LOOP = "live_tv_guide_loop"
+        const val ADAPTIVE_BUFFERING = "live_tv_adaptive_buffering"
         const val TIMESHIFT = "live_tv_local_timeshift"
         const val BUFFER_SECONDS = "live_tv_buffer_seconds"
         const val PLAYBACK_SECONDS = "live_tv_playback_buffer_seconds"

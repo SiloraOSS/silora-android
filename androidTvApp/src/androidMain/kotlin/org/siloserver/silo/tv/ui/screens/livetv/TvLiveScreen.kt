@@ -729,6 +729,7 @@ private fun LiveBrowser(
                 localTimeshift = guide.localTimeshift,
                 bufferSize = guide.bufferSize,
                 playbackBuffer = guide.playbackBuffer,
+                adaptiveBuffering = guide.adaptiveBuffering,
                 replay = activeReplay,
                 onReplay = { request ->
                     // A schedule lookup may finish after a channel change or an explicit Live press.

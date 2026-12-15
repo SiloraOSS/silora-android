@@ -74,6 +74,7 @@ internal fun NowPlayingBanner(
     pauseDelay: Long,
     onReplay: (ReplayRequest) -> Unit,
     timeshift: TimeshiftBuffer?,
+    adaptiveBuffering: Boolean,
     onLocalSeek: (targetMs: Long, behindMs: Long) -> Unit,
     window: ReplayWindow,
     onSeek: (Long) -> Unit,
@@ -157,8 +158,11 @@ internal fun NowPlayingBanner(
         archiveRewindStep(delayMs, timeshift != null)
     } else LIVE_SKIP_MS
     val localForward = timeshift != null && (delayMs <= LIVE_SKIP_MS || localTarget(positionMs, LIVE_SKIP_MS) != null)
-    val canForward = pending != null || replaySeek || (available && (localForward || restartable != null) && delayMs > 0)
-    val canGoLive = replay != null || delayMs > 0 || pending != null
+    // Avoid showing “00:00 behind live” or offering a retune for the first
+    // few milliseconds of drift while the reserve builds.
+    val behindLive = if (adaptiveBuffering) delayMs >= 1_000L else delayMs > 0L
+    val canForward = pending != null || replaySeek || (available && (localForward || restartable != null) && behindLive)
+    val canGoLive = replay != null || behindLive || pending != null
     val canRestart = available && (restartable != null || replaySeek)
     fun seekLocal(delta: Long): Boolean {
         val engine = player ?: return false
@@ -270,7 +274,7 @@ internal fun NowPlayingBanner(
                         "−" + DateUtils.formatElapsedTime(behind.coerceAtLeast(0L) / 1000)
                     } else DateUtils.formatElapsedTime(pending.positionMs / 1000)
                     Text(target, color = text, style = MaterialTheme.typography.labelLarge)
-                } else if (timeshift != null && delayMs > 0L) {
+                } else if ((timeshift != null || adaptiveBuffering) && behindLive) {
                     Text(stringResource(R.string.live_tv_behind_live, DateUtils.formatElapsedTime(delayMs / 1000)),
                         color = text, style = MaterialTheme.typography.labelLarge)
                 } else current?.let {

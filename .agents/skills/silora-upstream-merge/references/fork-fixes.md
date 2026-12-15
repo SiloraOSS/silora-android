@@ -196,6 +196,16 @@ Compare 5 and 10 seconds with `SiloraLive` diagnostics. Check playing time,
 reserve, stalls and HTTP opens. Switching between preview and full screen
 must reuse the player. Check Tuning, Buffering and Seeking labels and verify
 that `SiloraReplay` uses the maximum independently of the live startup choice.
+Keep Adaptive buffering off by default in `LiveTvExperiment`. Check the
+`TvSettingsScreen` toggle and its persistence with `LiveTvExperimentTest`.
+Only opted-in live tunes run `AdaptiveLiveBuffer` in `LiveChannelPlayer`.
+After 10 seconds below 24 seconds ahead, use 0.97× until 30 seconds ahead
+(21 and 27 seconds for Small). Return to normal speed on pause, seek,
+stall or loader limit. Bound added delay to about 20 seconds per connection
+and account for it in `NowPlayingBanner`. Run `AdaptiveLiveBufferTest` and
+compare identical bursts on a TV with the option off and on. Check the
+program clock, Live, local rewind, preview transitions, reconnect, channel
+switch, catch-up at normal speed and one active media request at most.
 Keep live reconnects in `LiveChannelPlayer` and `LiveRecovery`. Disable
 Media3 loader retries on both live paths. Let queued video drain on a
 dropped read, then close the connection and reopen at the live edge.

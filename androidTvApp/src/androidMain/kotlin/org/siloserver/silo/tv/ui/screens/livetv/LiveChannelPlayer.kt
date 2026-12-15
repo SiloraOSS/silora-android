@@ -163,6 +163,7 @@ internal fun LiveChannelPlayer(
     localTimeshift: Boolean,
     bufferSize: LiveBufferSize,
     playbackBuffer: LivePlaybackBuffer,
+    adaptiveBuffering: Boolean,
     replay: ReplayRequest?,
     onReplay: (ReplayRequest) -> Unit,
     onLive: () -> Unit,
@@ -195,7 +196,8 @@ internal fun LiveChannelPlayer(
     var pausedAt by remember { mutableLongStateOf(0L) }
     var pauseDelay by remember { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
-    LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer) {
+    var followLive by remember(channel.key) { mutableStateOf(false) }
+    LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer, adaptiveBuffering) {
         var openedAt = clockSeconds()
         nextPositionMs = null
         pausedAt = 0L
@@ -222,10 +224,31 @@ internal fun LiveChannelPlayer(
         var resumeAtMs: Long? = null
         var bufferedSinceMs = 0L
 
+        var adaptive: AdaptiveLiveBuffer? = null
+        fun updateBufferSpeed(playingLive: Boolean) {
+            val buffer = adaptive ?: return
+            val now = SystemClock.elapsedRealtime()
+            val speed = buffer.speed
+            if (playingLive && !followLive && engine.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
+                buffer.sample(now, engine.totalBufferedDuration, engine.isLoading)
+            } else {
+                buffer.stop(now)
+            }
+            val extraDelay = buffer.takeDelayMs(now)
+            if (!followLive && extraDelay > 0L) pauseDelay += extraDelay
+            if (speed != buffer.speed) {
+                engine.setPlaybackSpeed(buffer.speed)
+                trace?.sample("adaptive speed=${buffer.speed}", engine)
+            }
+        }
+
         fun position() = window.position(engine.currentPosition)
         fun duration() = window.duration(engine.duration, engine.bufferedPosition)
         fun openRecording(target: Long, wholeRecording: Boolean = false) {
             transport?.cancel()
+            if (adaptiveBuffering && replay == null) {
+                adaptive = AdaptiveLiveBuffer(bufferSize.durationMs)
+            }
             openedAt = clockSeconds()
             bufferedSinceMs = target
             rendered = false
@@ -341,6 +364,8 @@ internal fun LiveChannelPlayer(
 
         fun recoverLive(temporary: Boolean) {
             val failed = transport ?: return
+            updateBufferSpeed(false)
+            adaptive = null
             transport = null
             failed.cancel()
             timeshift?.release()
@@ -373,6 +398,7 @@ internal fun LiveChannelPlayer(
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (replay == null) liveRecovery.playingChanged(isPlaying, SystemClock.elapsedRealtime())
+                if (!isPlaying) updateBufferSpeed(false)
                 if (isPlaying) trace?.sample("playing", engine)
             }
             override fun onTracksChanged(current: Tracks) {
@@ -386,6 +412,7 @@ internal fun LiveChannelPlayer(
                 // A new seek takes priority over a scheduled retry at the old position.
                 if (reason != Player.DISCONTINUITY_REASON_SEEK) return
                 if (replay == null) {
+                    updateBufferSpeed(false)
                     localSeek = engine.playbackState == Player.STATE_BUFFERING
                     if (timeshift != null) trace?.begin("local-seek", newPosition.positionMs)
                     return
@@ -536,6 +563,12 @@ internal fun LiveChannelPlayer(
         player = engine
         if (waitingForStart) startAfterDelay()
         else if (replay?.paused != true) engine.play()
+        val pacing = if (adaptive == null) null else scope.launch {
+            while (true) {
+                delay(1_000L)
+                updateBufferSpeed(engine.isPlaying)
+            }
+        }
         val sampling = if (trace == null) null else scope.launch {
             while (true) {
                 delay(5_000L)
@@ -545,6 +578,7 @@ internal fun LiveChannelPlayer(
         onPauseOrDispose {
             liveRecovery.cancel()
             startJob?.cancel()
+            pacing?.cancel()
             sampling?.cancel()
             trace?.finish()
             retry?.cancel()
@@ -757,7 +791,9 @@ internal fun LiveChannelPlayer(
                     channel, logo, schedules, player, estimatedFps, !unavailable && !tuningLive, playing, bannerState, detailScroll, recent, onRecall,
                     archiveDays, replay?.program, pausedAt, pauseDelay, onReplay,
                     timeshift = timeshift,
+                    adaptiveBuffering = adaptiveBuffering && replay == null,
                     onLocalSeek = { target, behind ->
+                        if (adaptiveBuffering && behind == 0L) followLive = true
                         pauseDelay = behind
                         if (pausedAt != 0L) pausedAt = if (behind == 0L) 0L else SystemClock.elapsedRealtime()
                         player?.seekTo(target)
@@ -766,6 +802,7 @@ internal fun LiveChannelPlayer(
                     onNextProgram = { nextPositionMs = it },
                 ) {
                     if (replay != null) onLive() else {
+                        if (adaptiveBuffering) followLive = true
                         // Dropping a paused live TS buffer requires a new live connection.
                         bannerState.panel = LiveBanner.Info
                         liveSession++
