@@ -40,6 +40,7 @@ internal enum class LiveBanner {
     Hidden, Info, Controls, Seek, Details, Recent, Tools, Picker;
 
     val showingTools get() = this == Tools || this == Picker
+    val passive get() = this == Hidden || this == Info
 }
 
 internal enum class LiveControl { Rewind, PlayPause, Forward, Restart, Live }
@@ -47,12 +48,16 @@ internal enum class LiveControl { Rewind, PlayPause, Forward, Restart, Live }
 // One per full-screen tune. Both Android Back and remote Back unwind this same state.
 internal class LiveBannerState {
     var panel by mutableStateOf(LiveBanner.Info)
+    // Keep the compact banner's height during its exit fade.
+    private var dismissedInfo = false
+    val showingInfo get() = panel == LiveBanner.Info || (panel == LiveBanner.Hidden && dismissedInfo)
     var seekTarget by mutableStateOf<Long?>(null)
     var recentId by mutableStateOf<ChannelKey?>(null)
     var control by mutableStateOf(LiveControl.PlayPause)
     var audioTool by mutableStateOf(false)
 
     fun hide() {
+        dismissedInfo = panel == LiveBanner.Info
         panel = LiveBanner.Hidden
         seekTarget = null
         recentId = null

@@ -136,6 +136,7 @@ internal fun NowPlayingBanner(
     }
     val panel = state.panel
     val expanded = panel == LiveBanner.Details
+    val infoOnly = replay == null && state.showingInfo
     val focus = remember { LiveControl.entries.associateWith { FocusRequester() } }
     fun control(id: LiveControl) = Modifier
         .focusProperties { if (state.panel != LiveBanner.Controls) canFocus = false }
@@ -228,7 +229,7 @@ internal fun NowPlayingBanner(
             0f to Color.Transparent, .1f to chrome.Scrim.copy(alpha = .70f),
             .5f to chrome.Scrim.copy(alpha = .84f), 1f to chrome.Scrim.copy(alpha = .95f),
         ))
-            .padding(start = 48.dp, end = 48.dp, top = 42.dp, bottom = 10.dp),
+            .padding(start = 48.dp, end = 48.dp, top = 42.dp, bottom = if (infoOnly) 28.dp else 10.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -249,12 +250,15 @@ internal fun NowPlayingBanner(
                     color = text, style = MaterialTheme.typography.labelMedium)
             }
         }
+        val description = current?.description?.takeIf { it.isNotBlank() }
+            ?: programs.firstOrNull { it.start == current?.start }?.description?.takeIf { it.isNotBlank() }
+        if (infoOnly && description != null) {
+            Text(description, color = text, style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
         AnimatedVisibility(visible = expanded) {
-            val description = current?.description?.takeIf { it.isNotBlank() }
-                ?: programs.firstOrNull { it.start == current?.start }?.description?.takeIf { it.isNotBlank() }
-                ?: stringResource(R.string.live_tv_no_description)
             Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(description, color = text, style = MaterialTheme.typography.bodyLarge,
+                Text(description ?: stringResource(R.string.live_tv_no_description), color = text, style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.heightIn(max = 165.dp).verticalScroll(detailScroll))
                 if (detailScroll.maxValue in 1 until Int.MAX_VALUE) {
                     Text(stringResource(R.string.live_tv_read_more), color = secondary, style = MaterialTheme.typography.labelMedium)
@@ -275,6 +279,7 @@ internal fun NowPlayingBanner(
                 Text(stringResource(R.string.live_tv_minutes_left, (it.end - now + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
             }
         }
+        if (infoOnly) return@Column
         PlayerDock(state, recent, onRecall) {
             Box(Modifier.weight(1f)) {
                 if (pending != null) {

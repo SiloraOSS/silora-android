@@ -649,7 +649,7 @@ internal fun LiveChannelPlayer(
         if (!fullscreen) {
             if (!tuningLive) player?.play()
         }
-        else if (!searchOpen && (banner == LiveBanner.Hidden || banner == LiveBanner.Info ||
+        else if (!searchOpen && (banner.passive ||
             banner == LiveBanner.Seek || banner == LiveBanner.Details)) focus.requestFocus()
     }
     val unavailable = status == R.string.live_tv_unavailable || status == R.string.live_tv_replay_ended
@@ -678,12 +678,12 @@ internal fun LiveChannelPlayer(
     }
     val windowInfo = LocalWindowInfo.current
     val shortcutEligible by rememberUpdatedState {
-        fullscreen && !searchOpen && replay == null && windowInfo.isWindowFocused && bannerState.panel == LiveBanner.Hidden
+        fullscreen && !searchOpen && replay == null && windowInfo.isWindowFocused && bannerState.panel.passive
     }
     val shortcutFor by rememberUpdatedState(liveShortcutFor)
     // Buttons with a long-press shortcut defer the short press until release.
     val shortPress by rememberUpdatedState<(Int) -> Unit> { code ->
-        val switchChannel = replay == null && bannerState.panel == LiveBanner.Hidden
+        val switchChannel = replay == null && bannerState.panel.passive
         when {
             switchChannel && code == AndroidKeyEvent.KEYCODE_DPAD_UP -> onStep(1)
             switchChannel && code == AndroidKeyEvent.KEYCODE_DPAD_DOWN -> onStep(-1)
@@ -753,7 +753,7 @@ internal fun LiveChannelPlayer(
                 // Consume the entire opening press, including repeats after focus moves.
                 if (first) {
                     if (openingKey == code) openingKey = AndroidKeyEvent.KEYCODE_UNKNOWN
-                    if (panel == LiveBanner.Hidden || panel == LiveBanner.Info) {
+                    if (panel.passive) {
                         openingKey = code
                         shortPress(code)
                     }
@@ -763,7 +763,7 @@ internal fun LiveChannelPlayer(
                     return@onPreviewKeyEvent true
                 }
                 when {
-                    panel == LiveBanner.Hidden || panel == LiveBanner.Info -> true
+                    panel.passive -> true
                     panel == LiveBanner.Picker -> false
                     code == AndroidKeyEvent.KEYCODE_DPAD_UP -> {
                         if (first) bannerState.up(window.position(player?.currentPosition ?: 0L), seekLimit())

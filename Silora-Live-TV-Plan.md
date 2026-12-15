@@ -152,10 +152,10 @@ Open the on-screen display (OSD) with the standard playback controls below the p
 
 | Starting point | Remote action | Result |
 | --- | --- | --- |
-| OSD hidden during live TV | Press Up or Down | Switch one channel in the tuned lineup, just like Channel Up or Channel Down. |
-| OSD hidden during live TV | Press OK, Left or Right | Show the controls and focus Play/Pause without activating it. |
-| OSD hidden during catch-up or automatic tuning banner visible | Press any direction or OK | Focus Pause while playing or Play while paused without activating it. |
-| OSD hidden during live TV | Hold Right | Tune the previous channel live by default. Ignore repeats and the release of that press. |
+| Live TV with the OSD hidden or tuning information visible | Press Up or Down | Switch one channel in the tuned lineup and refresh the information banner. |
+| Live TV with the OSD hidden or tuning information visible | Press OK, Left or Right | Show the controls and focus Play/Pause without activating it. |
+| Catch-up with the OSD hidden or automatic tuning banner visible | Press any direction or OK | Focus Pause while playing or Play while paused without activating it. |
+| Live TV with the OSD hidden or tuning information visible | Hold Right | Tune the previous channel live by default. Ignore repeats and the release of that press. |
 | Standard controls | Left, Right or OK | Move between enabled actions or activate the focused one. |
 | Standard controls | Up | Show program details for live TV. During a seekable replay, focus the progress bar first. |
 | Replay progress bar | Up | Show program details. Down from details returns to the bar. |
@@ -531,6 +531,16 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### The tuning banner interrupts D-pad channel surfing
+
+**Reported December 15.** In full-screen live TV, pressing Up with the OSD hidden changes channels. The new channel immediately shows the player controls. Matt has to press Back or wait for the banner to disappear before Up changes channels again.
+
+**Cause.** Each tune starts in `LiveBanner.Info`. This state showed the control row and treated the next direction as a request to open the interactive controls. Only `LiveBanner.Hidden` allowed Up and Down to change channels.
+
+**Fix.** The live tuning banner shows channel and program information with up to two lines of description and hides after five seconds of playback. Each new Up or Down press changes one channel and refreshes the banner. OK opens the full controls without pausing. From there Up opens program details and Down opens Recents or player tools.
+
+**Upstairs SHIELD, December 15.** Matt confirmed the channel-surfing fix on the signed IPTV test build (SHA-256 prefix `a7cd6a859a`). For regression checks, press Up, Up, Down before the banner times out, then press OK and verify normal OSD navigation. Check Back, timeout, held-key repeats, custom long presses and catch-up controls.
+
 ### Holding Left at Now overshoots the previous program
 
 **Reported December 15.** Matt holds D-pad Left at Now to select the show that just ended for catch-up. The guide enters history as expected, but by the time he releases Left, the selection can be several hours back. He then has to move forward a few programs to reach the one he wanted.
@@ -595,8 +605,8 @@ These improvements can wait until after the first Live TV release. Add new “sa
 ### Guide and remote
 
 - [x] **Confirm before leaving Live TV.** Add a **Confirm before leaving Live TV** setting under **Settings → Live TV**, on by default. When a short Back press would exit the guide at Now, ask **Leave Live TV?** Focus **Stay** by default. **Stay** or Back dismisses the prompt and preserves the guide selection and preview. **Leave** returns to the main Silora screen. Turning the setting off restores immediate exit. A short Back press still dismisses overlays, closes channel groups or returns to Now before it can trigger the prompt. Leave long presses unchanged.
-- [x] **Change channels with the D-pad.** During full-screen live TV with the OSD hidden, pressing **Up** or **Down** works like the dedicated Channel Up or Channel Down button. Press **OK** once to show the controls without pausing or resuming playback. Keep the existing OSD navigation. From the standard controls, **Up** shows program details and **Down** opens recent channels or goes straight to player tools if the list is empty. Leave guide navigation, catch-up and long presses unchanged.
-- [x] **Custom Live TV shortcuts.** When Live TV is enabled, open **Settings → Remote Shortcuts → Live TV playback** to assign long presses of Left, Right, Up, Down and OK / Select. The choices are Previous channel, Channel up, Channel down, Program details, Recently watched, Player tools, Play / pause and No action. The default for Hold Right is Previous channel. Short presses retain their usual action. Only apply shortcuts in full-screen live playback with the OSD hidden, once per hold. Save and reset these mappings independently of regular Silora playback for each profile on this TV.
+- [x] **Change channels with the D-pad.** During full-screen live TV with the controls hidden, pressing **Up** or **Down** works like the dedicated Channel Up or Channel Down button, including while tuning information is visible. Press **OK** once to show the controls without pausing or resuming playback. From the standard controls, **Up** shows program details and **Down** opens recent channels or goes straight to player tools if the list is empty.
+- [x] **Custom Live TV shortcuts.** When Live TV is enabled, open **Settings → Remote Shortcuts → Live TV playback** to assign long presses of Left, Right, Up, Down and OK / Select. The choices are Previous channel, Channel up, Channel down, Program details, Recently watched, Player tools, Play / pause and No action. The default for Hold Right is Previous channel. Short presses retain their usual action. Apply shortcuts once per hold in full-screen live playback with the controls hidden, including while tuning information is visible. Save and reset these mappings independently of regular Silora playback for each profile on this TV.
 - [x] **Current time.** Show the TV’s local time beside the date above the channel names. Update it each minute. Keep the clock on the actual time while the date follows the day being browsed.
 - [x] **Page through channels.** In the guide grid, tap **Rewind** to move down one page or **Fast Forward** to move up one page. Jump by the number of complete rows on screen, once per press. Stop at the first or last channel on a partial page. A further tap wraps only when channel looping is on. Keep the guide time and preview unchanged. Leave the editors and full-screen controls alone.
 - [x] **Faster guide loading while scrolling.** Reuse saved XMLTV titles while the guide loads and prioritize requests for rows missing listings. See the [fast-scrolling observation](#listings-briefly-show-loading-during-fast-scrolling) for SHIELD results and remaining pilot checks.

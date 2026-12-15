@@ -6,10 +6,13 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -65,7 +68,8 @@ class LiveRecoveryPlayerTest {
                 "server", "test", "profile", DefaultIdentityTransitionBarrier(), 0)
             val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test")
             val previous = LiveChannel(2, "Previous")
-            val banner = LiveBannerState().apply { hide() }
+            var banner by mutableStateOf(LiveBannerState().apply { hide() })
+            var replay by mutableStateOf<ReplayRequest?>(null)
             val recalled = mutableListOf<LiveChannel>()
             val steps = mutableListOf<Int>()
             val shortcuts = mutableMapOf<TvRemoteButton, LiveTvShortcutAction>()
@@ -77,9 +81,12 @@ class LiveRecoveryPlayerTest {
                     if (visible.value) LiveChannelPlayer(
                         provider, LiveChannel(1, "Test"), null, schedules, true, banner, listOf(previous),
                         {}, { recalled += it }, Modifier, 0, false, LiveBufferSize.Default,
-                        LivePlaybackBuffer.Default, false, null, {}, {},
+                        LivePlaybackBuffer.Default, false, replay, {}, {},
                         liveShortcutFor = { shortcuts[it] ?: LiveTvShortcutAction.Default },
-                        onStep = { steps += it },
+                        onStep = {
+                            steps += it
+                            banner = LiveBannerState()
+                        },
                     )
                 }
             }
@@ -95,12 +102,16 @@ class LiveRecoveryPlayerTest {
             val up = KeyEvent.KEYCODE_DPAD_UP
             val down = KeyEvent.KEYCODE_DPAD_DOWN
             press(up)
+            press(up, held = true)
             press(down)
             ui.runOnIdle {
-                assertEquals(listOf(1, -1), steps)
-                assertEquals(LiveBanner.Hidden, banner.panel)
+                assertEquals(listOf(1, 1, -1), steps)
+                assertEquals(LiveBanner.Info, banner.panel)
             }
+            val restart = hasContentDescription(context.getString(R.string.live_tv_restart))
+            ui.onNode(restart).assertDoesNotExist()
             press(select)
+            ui.onNode(restart).assertExists()
             ui.runOnIdle { assertEquals(LiveBanner.Controls, banner.panel) }
             press(up)
             ui.runOnIdle { assertEquals(LiveBanner.Details, banner.panel) }
@@ -108,7 +119,8 @@ class LiveRecoveryPlayerTest {
             press(down)
             ui.runOnIdle {
                 assertEquals(LiveBanner.Recent, banner.panel)
-                assertEquals(listOf(1, -1), steps)
+                assertEquals(listOf(1, 1, -1), steps)
+                steps.clear()
                 banner.hide()
                 shortcuts[TvRemoteButton.Up] = LiveTvShortcutAction.ProgramDetails
                 shortcuts[TvRemoteButton.Down] = LiveTvShortcutAction.None
@@ -119,7 +131,7 @@ class LiveRecoveryPlayerTest {
             press(down, held = true)
             press(up, held = true)
             ui.runOnIdle {
-                assertEquals(listOf(1, -1, 1, -1), steps)
+                assertEquals(listOf(1, -1), steps)
                 assertEquals(LiveBanner.Details, banner.panel)
                 banner.hide()
             }
@@ -135,6 +147,14 @@ class LiveRecoveryPlayerTest {
             press(select, held = true)
             ui.runOnIdle {
                 assertEquals(LiveBanner.Details, banner.panel)
+                banner = LiveBannerState()
+                replay = ReplayRequest(GuideProgram(0, 3600, "Replay", "", "1970-01-01:00-00"))
+            }
+            ui.onNode(restart).assertExists()
+            press(up)
+            ui.runOnIdle {
+                assertEquals(LiveBanner.Controls, banner.panel)
+                assertEquals(listOf(1, -1), steps)
                 visible.value = false
             }
             ui.waitForIdle()
