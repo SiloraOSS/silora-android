@@ -110,8 +110,10 @@ preview on and off. Check rows with and without listings, future details,
 and replay eligibility on the selected channel. See [9A](../../../../Silora-IPTV-Milestone-9A.md).
 
 For guide history, preserve the distinction between following the clock and
-free scrolling in `GuidePosition`. In `LiveGuide`, tap Left at Now for groups
-or hold it once to enter history. Cross Now in both directions, change rows
+free scrolling in `GuidePosition`. In `LiveGuide`, tap Left at Now for groups.
+The first hold enters history one listing back and ignores repeats until
+release. Check that a subsequent Left press and hold scroll normally.
+Cross Now in both directions, change rows
 and verify Back repins. In `TvLiveScreen`, tap Back after browsing several
 hours ahead with Right alone. Verify the grid returns to Now on the same row
 without retuning. At Now a short Back press opens the default-on confirmation.

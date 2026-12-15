@@ -262,6 +262,8 @@ class LiveTvCacheReturnTest {
                     """[{"stream_id":7,"name":"News","tv_archive":1,"tv_archive_duration":${if (east) 3 else 0}}]"""
                 url.queryParameter("action") == "get_simple_data_table" ->
                     """{"epg_listings":[
+                        {"start_timestamp":${now - 12600},"stop_timestamp":${now - 9000},"title":"$region oldest"},
+                        {"start_timestamp":${now - 9000},"stop_timestamp":${now - 5400},"title":"$region older"},
                         {"start_timestamp":${now - 5400},"stop_timestamp":${now - 1800},"title":"$region earlier",
                          "start":"2026-12-12 08:30:00","has_archive":1},
                         {"start_timestamp":${now - 1800},"stop_timestamp":${now + 1800},"title":"$region news"},
@@ -309,9 +311,32 @@ class LiveTvCacheReturnTest {
         press(Key.Back)
         awaitText("Eastern news")
         ui.onNode(hasContentDescription("News, Eastern news", substring = true)).assertIsFocused()
-        // Reopening after a past selection restores that time until the next tap of Back.
-        hold(Key.DirectionLeft)
         val earlier = ui.onNode(hasContentDescription("News, Eastern earlier", substring = true))
+        val left = KeyEvent.KEYCODE_DPAD_LEFT
+        fun dispatchLeft(action: Int, down: Long, elapsed: Long, repeats: Int) {
+            ui.runOnUiThread {
+                ui.activity.dispatchKeyEvent(KeyEvent(down, down + elapsed, action, left, repeats))
+            }
+        }
+        val down = SystemClock.uptimeMillis()
+        dispatchLeft(KeyEvent.ACTION_DOWN, down, 0, 0)
+        dispatchLeft(KeyEvent.ACTION_DOWN, down, 800, 1)
+        earlier.assertIsFocused()
+        dispatchLeft(KeyEvent.ACTION_DOWN, down, 900, 2)
+        dispatchLeft(KeyEvent.ACTION_DOWN, down, 1000, 3)
+        dispatchLeft(KeyEvent.ACTION_UP, down, 1100, 0)
+        earlier.assertIsFocused()
+
+        val nextDown = down + 1200
+        dispatchLeft(KeyEvent.ACTION_DOWN, nextDown, 0, 0)
+        ui.onNode(hasContentDescription("News, Eastern older", substring = true)).assertIsFocused()
+        dispatchLeft(KeyEvent.ACTION_DOWN, nextDown, 800, 1)
+        dispatchLeft(KeyEvent.ACTION_UP, nextDown, 900, 0)
+        ui.onNode(hasContentDescription("News, Eastern oldest", substring = true)).assertIsFocused()
+
+        // Reopening after a past selection restores that time until the next press of Back.
+        press(Key.Back)
+        hold(Key.DirectionLeft)
         earlier.assertIsFocused()
         press(Key.DirectionCenter)
         awaitText(context.getString(R.string.live_tv_no_replay))

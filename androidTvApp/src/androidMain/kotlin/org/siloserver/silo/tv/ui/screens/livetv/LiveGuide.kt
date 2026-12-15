@@ -175,9 +175,11 @@ internal fun LiveGuide(
     var menuOpen by remember(channel.key) { mutableStateOf(false) }
     var assigning by remember(channel.key) { mutableStateOf(false) }
     val press = remember { GuidePress() }
+    var ignoreHistoryEntryRepeats by remember { mutableStateOf(false) }
     fun handlePress(key: KeyEvent, tap: () -> Unit) {
         press.handle(key, tap) {
             if (key.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                ignoreHistoryEntryRepeats = key.action == KeyEvent.ACTION_DOWN
                 position = position.unpin(selectedPrograms, clockSeconds())
             } else {
                 menuOpen = true
@@ -395,6 +397,13 @@ internal fun LiveGuide(
                         KeyEvent.KEYCODE_BUTTON_A -> handlePress(key, ::enter)
                         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                             val right = key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                            if (!right && ignoreHistoryEntryRepeats) {
+                                // Only the hold that unlocked history is limited to one step.
+                                if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount > 0) {
+                                    return@onPreviewKeyEvent true
+                                }
+                                ignoreHistoryEntryRepeats = false
+                            }
                             if (!right && press.code == key.keyCode) {
                                 handlePress(key, openCategories)
                             } else if (key.action == KeyEvent.ACTION_DOWN) {

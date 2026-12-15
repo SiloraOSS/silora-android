@@ -74,7 +74,7 @@ The trial lineup advertised catch-up on 1,005 of 25,034 channels. Of these, 1,00
 | Open the guide | Start pinned at the current program. Right browses upcoming programs. Left from future listings moves back toward Now. |
 | Tap Left at the current program while pinned | Open the category sidebar. Right or Back dismisses it and restores the previous guide position. OK selects the highlighted category. |
 | Tap Left again from a channel category | Open the Silora navigation sidebar (Milestone 7D). Right or Back returns to the highlighted category. |
-| Hold Left at the current program while pinned | Unpin once and scroll into earlier listings. Wait for the short or long press before opening the sidebar. |
+| Hold Left at the current program while pinned | Unpin and move to the previous program once. Ignore repeats until Left is released. A short Left press still opens the sidebar. |
 | Press Left or Right in free scroll | Move freely through past and future listings, even across Now. A tap of Back repins the grid. |
 | Press Up or Down in free scroll | Change channels while preserving the time being browsed, including gaps in listings. |
 | Hold Back with a preview playing | Expand the live stream or replay in the corner without retuning. Keep its original channel list for full-screen channel changes, even when browsing another group. |
@@ -530,6 +530,12 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 ## Observations
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
+
+### Holding Left at Now overshoots the previous program
+
+**Reported December 15.** Matt holds D-pad Left at Now to select the show that just ended for catch-up. The guide enters history as expected, but by the time he releases Left, the selection can be several hours back. He then has to move forward a few programs to reach the one he wanted.
+
+**Confirmed comparison and fix.** Matt confirmed that TiviMate moves back one program on the initial hold. Silora now takes one step into history and ignores repeats from that hold until Left is released. The next Left press or hold scrolls through listings as usual.
 
 ### Channel groups flashes during guide entry
 
