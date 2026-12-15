@@ -67,6 +67,7 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
+import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
@@ -175,6 +176,7 @@ internal fun LiveChannelPlayer(
     replay: ReplayRequest?,
     onReplay: (ReplayRequest) -> Unit,
     onLive: () -> Unit,
+    forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
     liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction = { LiveTvShortcutAction.Default },
     onStep: (Int) -> Unit,
 ) {
@@ -841,6 +843,7 @@ internal fun LiveChannelPlayer(
                     archiveDays, replay?.program, pausedAt, pauseDelay, onReplay,
                     timeshift = timeshift,
                     adaptiveBuffering = adaptiveBuffering && replay == null,
+                    forwardSkip = forwardSkip,
                     onLocalSeek = { target, behind ->
                         if (adaptiveBuffering && behind == 0L) followLive = true
                         pauseDelay = behind

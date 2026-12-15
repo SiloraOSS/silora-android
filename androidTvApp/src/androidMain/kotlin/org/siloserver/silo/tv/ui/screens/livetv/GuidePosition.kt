@@ -2,15 +2,15 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import java.util.TimeZone
 
-internal const val LIVE_SKIP_MS = 15_000L
+internal const val LIVE_REWIND_STEP_MS = 15_000L
 internal const val LIVE_THRESHOLD_MS = 60_000L
-internal const val LIVE_REWIND_MS = LIVE_THRESHOLD_MS + LIVE_SKIP_MS
+internal const val LIVE_REWIND_MS = LIVE_THRESHOLD_MS + LIVE_REWIND_STEP_MS
 internal const val SKIP_DELAY_MS = 350L
 
 // Crossing from a short local delay into catch-up must clear the archive guard
 // without adding another full 75 seconds to the viewer's existing delay.
 internal fun archiveRewindStep(delayMs: Long, fromTimeshift: Boolean): Long = when {
-    delayMs >= LIVE_THRESHOLD_MS -> LIVE_SKIP_MS
+    delayMs >= LIVE_THRESHOLD_MS -> LIVE_REWIND_STEP_MS
     fromTimeshift -> LIVE_REWIND_MS - delayMs
     else -> LIVE_REWIND_MS
 }
@@ -21,9 +21,7 @@ internal data class ReplayRequest(
     val positionMs: Long = 0L,
     val paused: Boolean = false,
 ) {
-    fun step(forward: Boolean) = copy(
-        positionMs = if (forward) positionMs + LIVE_SKIP_MS else (positionMs - LIVE_SKIP_MS).coerceAtLeast(0L),
-    )
+    fun step(deltaMs: Long) = copy(positionMs = (positionMs + deltaMs).coerceAtLeast(0L))
 
     // Skips use the program clock. A transport stream's estimated duration
     // can be shorter than the video, especially after a minute-based seek.

@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -19,7 +20,7 @@ class GuidePositionTest {
         skips.submit(first, false) { opens += it }
         repeat(3) {
             delay(180)
-            skips.submit(checkNotNull(skips.pending).step(false), false) { opens += it }
+            skips.submit(checkNotNull(skips.pending).step(-LIVE_REWIND_STEP_MS), false) { opens += it }
         }
         delay(349)
         assertTrue(opens.isEmpty())
@@ -27,7 +28,7 @@ class GuidePositionTest {
         assertEquals(listOf(first.copy(positionMs = 780_000)), opens)
         assertNull(skips.pending)
         skips.submit(first, false) { opens += it }
-        skips.submit(first.step(false), true) { opens += it }
+        skips.submit(first.step(-LIVE_REWIND_STEP_MS), true) { opens += it }
         assertEquals(810_000L, opens.last().positionMs)
         skips.submit(first, false) { opens += it }
         skips.cancel()
@@ -52,7 +53,7 @@ class GuidePositionTest {
         val show = GuideProgram(100, 3700, "News", "")
         val replay = ReplayRequest(show, 825_000)
         assertFalse(show.nearLive(1_000_000, replay.positionMs))
-        assertTrue(show.nearLive(1_000_000, replay.step(true).positionMs))
+        assertTrue(show.nearLive(1_000_000, replay.step(15_000L).positionMs))
         assertTrue(replay.ranIntoLive(1_000_000, 840_000, playing = true))
         assertFalse(replay.ranIntoLive(1_000_001, 840_000, playing = true))
         assertFalse(replay.ranIntoLive(1_000_000, 845_000, playing = false))
@@ -112,23 +113,34 @@ class GuidePositionTest {
 
     @Test fun pausedSkipsCrossOnlyTheScheduledBoundaryAndCarryJustTheRemainder() {
         val show = GuideProgram(100, 160, "First", "")
-        val inside = ReplayRequest(show, 35_552, paused = true).step(true)
+        val inside = ReplayRequest(show, 35_552, paused = true).step(15_000L)
         assertNull(inside.nextProgramOffsetMs(300_000))
         assertEquals(50_552L, inside.positionMs)
         assertTrue(inside.paused)
-        assertEquals(5_552L, inside.step(true).nextProgramOffsetMs(300_000))
-        val exact = ReplayRequest(show, 45_000).step(true)
+        assertEquals(5_552L, inside.step(15_000L).nextProgramOffsetMs(300_000))
+        val exact = ReplayRequest(show, 45_000).step(15_000L)
         assertEquals(0L, exact.nextProgramOffsetMs(300_000))
         assertNull(exact.nextProgramOffsetMs(159_999))
+    }
+
+    @Test fun configuredForwardSkipsCarryTheRemainderAcrossTheProgramBoundary() {
+        val show = GuideProgram(100, 160, "First", "")
+        val paused = ReplayRequest(show, 50_000L, paused = true)
+        val expectedOffsets = listOf(5_000L, 20_000L, 50_000L)
+        for ((option, expected) in LiveForwardSkip.entries.zip(expectedOffsets)) {
+            val target = paused.step(option.durationMs)
+            assertEquals(expected, target.nextProgramOffsetMs(300_000))
+            assertTrue(target.paused)
+        }
     }
 
     @Test fun forwardSkipUsesTheOriginalProgramClockAfterAMinuteSeek() {
         val hour = GuideProgram(100, 3700, "News", "", "2026-12-14:10-00")
         val window = ReplayWindow.forTarget(hour, 3_533_561, hour.end)
-        val target = ReplayRequest(hour, window.position(64_330)).step(true)
+        val target = ReplayRequest(hour, window.position(64_330)).step(15_000L)
         assertEquals(3_559_330L, target.positionMs)
         assertNull(target.nextProgramOffsetMs(5_000_000))
-        assertEquals(10_000L, target.copy(positionMs = 3_595_000).step(true).nextProgramOffsetMs(5_000_000))
+        assertEquals(10_000L, target.copy(positionMs = 3_595_000).step(15_000L).nextProgramOffsetMs(5_000_000))
     }
 
     @Test fun partialRecordingCanEndBeforeTheProgramEvenAfterTheBroadcastFinishes() {

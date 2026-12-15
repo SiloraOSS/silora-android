@@ -15,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.watchparty.WatchPartyExperiment
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
+import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import kotlin.test.assertEquals
@@ -25,6 +26,18 @@ import kotlin.test.assertTrue
 @Config(application = Application::class, sdk = [35])
 class LiveTvExperimentTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun forwardSkipDefaultsToThirtySecondsAndPersistsEveryOption() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("live_tv_forward_skip_test", Context.MODE_PRIVATE)
+        val liveTv = LiveTvExperiment(prefs)
+        assertEquals(30, liveTv.guide.value.forwardSkip.seconds)
+        assertEquals(listOf(15, 30, 60), LiveForwardSkip.entries.map { it.seconds })
+        for (option in LiveForwardSkip.entries) {
+            liveTv.setGuide(liveTv.guide.value.copy(forwardSkip = option))
+            assertEquals(option, LiveTvExperiment(prefs).guide.value.forwardSkip)
+        }
+    }
 
     @Test fun liveTvOptInPersistsIndependentlyOfWatchParty() {
         val prefs = ApplicationProvider.getApplicationContext<Context>()

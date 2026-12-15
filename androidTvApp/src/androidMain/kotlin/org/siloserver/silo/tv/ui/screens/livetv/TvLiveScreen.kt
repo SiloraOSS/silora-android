@@ -734,6 +734,7 @@ private fun LiveBrowser(
                 bufferSize = guide.bufferSize,
                 playbackBuffer = guide.playbackBuffer,
                 adaptiveBuffering = guide.adaptiveBuffering,
+                forwardSkip = guide.forwardSkip,
                 replay = activeReplay,
                 onReplay = { request ->
                     // A schedule lookup may finish after a channel change or an explicit Live press.

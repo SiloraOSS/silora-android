@@ -155,6 +155,10 @@ program start once per open. Verify the next retry or distant seek tries
 the short URL again. Keep the guide, banner, skip buttons and
 recovery on the original program clock. Check the year rollover in
 `XtreamProviderTest` and the local seek bounds in `GuidePositionTest`.
+Keep **Skip forward interval** under Live TV Playback. `LiveTvExperiment`
+stores 15, 30 or 60 seconds on the TV and defaults to 30. In `NowPlayingBanner`,
+use this interval for the Forward label, local video and catch-up. Rewind keeps
+its own interval. Verify persistence in `LiveTvExperimentTest`.
 In `NowPlayingBanner`, keep the near-live check first. Use
 `ReplayRequest.nextProgramOffsetMs` for forward skips on the original
 schedule, even after a partial seek. A short TS estimate must not change
@@ -444,7 +448,7 @@ focuses the marker. Check `GuidePositionTest` for the seek bounds. Verify
 hold acceleration, cancellation, a single seek on OK and pause preservation.
 After a channel key press, check the new channel's archive days and listing.
 Test Start from beginning and Live. `GuideProgram.rewindLive` targets 75
-seconds behind the broadcast on the first press, then skips move 15 seconds.
+seconds behind the broadcast on the first press, then rewinds move 15 seconds.
 Check an eligible previous program at a boundary and the one-minute minimum
 age for restart. In `NowPlayingBanner`, `ReplaySkips` should combine four
 rapid taps into one two-minute rewind after 350 ms. Check immediate local

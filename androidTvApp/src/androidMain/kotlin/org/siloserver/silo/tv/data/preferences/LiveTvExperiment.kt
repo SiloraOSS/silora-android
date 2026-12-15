@@ -25,6 +25,12 @@ internal enum class LiveBufferSize(val seconds: Int, val label: Int) {
     val durationMs get() = seconds * 1000
 }
 
+internal enum class LiveForwardSkip(val seconds: Int) {
+    Fifteen(15), Thirty(30), Sixty(60);
+
+    val durationMs get() = seconds * 1_000L
+}
+
 internal data class LiveGuideOptions(
     val showPreview: Boolean = true,
     val showLogos: Boolean = true,
@@ -36,6 +42,7 @@ internal data class LiveGuideOptions(
     val bufferSize: LiveBufferSize = LiveBufferSize.Default,
     val playbackBuffer: LivePlaybackBuffer = LivePlaybackBuffer.Default,
     val adaptiveBuffering: Boolean = false,
+    val forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
 )
 
 internal class LiveTvExperiment(private val prefs: SharedPreferences) {
@@ -49,6 +56,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         val defaults = LiveGuideOptions()
         val playbackSeconds = prefs.getInt(PLAYBACK_SECONDS, defaults.playbackBuffer.seconds)
         val maximumSeconds = prefs.getInt(BUFFER_SECONDS, defaults.bufferSize.seconds)
+        val forwardSeconds = prefs.getInt(FORWARD_SKIP_SECONDS, defaults.forwardSkip.seconds)
         return LiveGuideOptions(
             showPreview = prefs.getBoolean(PREVIEW, defaults.showPreview),
             showLogos = prefs.getBoolean(LOGOS, defaults.showLogos),
@@ -62,6 +70,8 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
                 ?: defaults.bufferSize,
             playbackBuffer = LivePlaybackBuffer.entries.firstOrNull { it.seconds == playbackSeconds }
                 ?: defaults.playbackBuffer,
+            forwardSkip = LiveForwardSkip.entries.firstOrNull { it.seconds == forwardSeconds }
+                ?: defaults.forwardSkip,
         )
     }
 
@@ -77,6 +87,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(TIMESHIFT, options.localTimeshift)
             .putInt(BUFFER_SECONDS, options.bufferSize.seconds)
             .putInt(PLAYBACK_SECONDS, options.playbackBuffer.seconds)
+            .putInt(FORWARD_SKIP_SECONDS, options.forwardSkip.seconds)
             .apply()
         guideState.value = options
     }
@@ -98,5 +109,6 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val TIMESHIFT = "live_tv_local_timeshift"
         const val BUFFER_SECONDS = "live_tv_buffer_seconds"
         const val PLAYBACK_SECONDS = "live_tv_playback_buffer_seconds"
+        const val FORWARD_SKIP_SECONDS = "live_tv_forward_skip_seconds"
     }
 }

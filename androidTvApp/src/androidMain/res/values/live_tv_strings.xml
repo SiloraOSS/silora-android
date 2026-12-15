@@ -122,8 +122,9 @@
     <string name="live_tv_pause">Pause</string>
     <string name="live_tv_rewind">Back %1$d seconds</string>
     <string name="live_tv_rewind_live_duration">%1$ds</string>
-    <string name="live_tv_forward">Forward 15 seconds</string>
-    <string name="live_tv_skip_duration">15s</string>
+    <string name="live_tv_skip_forward_interval">Skip forward interval</string>
+    <string name="live_tv_forward">Forward %1$d seconds</string>
+    <string name="live_tv_skip_duration">%1$ds</string>
     <string name="live_tv_partial_lineup">Some playlists could not refresh. Showing available channels.</string>
     <string name="live_tv_cached">Showing the saved lineup. The provider could not refresh it.</string>
     <string name="live_tv_jump_now">Jump to Now</string>

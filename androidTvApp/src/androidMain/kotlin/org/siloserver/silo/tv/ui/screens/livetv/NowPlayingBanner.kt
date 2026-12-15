@@ -53,6 +53,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -75,6 +76,7 @@ internal fun NowPlayingBanner(
     onReplay: (ReplayRequest) -> Unit,
     timeshift: TimeshiftBuffer?,
     adaptiveBuffering: Boolean,
+    forwardSkip: LiveForwardSkip,
     onLocalSeek: (targetMs: Long, behindMs: Long) -> Unit,
     window: ReplayWindow,
     onSeek: (Long) -> Unit,
@@ -138,13 +140,13 @@ internal fun NowPlayingBanner(
     val pauseAvailable = available && canPause
     val scope = rememberCoroutineScope()
     val skips = remember(player, window) { ReplaySkips(scope) }
-    DisposableEffect(skips, panel, available, playing) {
+    DisposableEffect(skips, panel, available, playing, forwardSkip) {
         onDispose { skips.cancel() }
     }
     val pending = skips.pending
     fun localTarget(position: Long, delta: Long): Long? =
         (position + delta).takeIf { replay == null && seekable && timeshift?.contains(it) == true }
-    val localRewind = localTarget(positionMs, -LIVE_SKIP_MS) != null
+    val localRewind = localTarget(positionMs, -LIVE_REWIND_STEP_MS) != null
     val restartable = broadcast?.takeIf { replay == null && it.canOpenArchive(archiveDays, clockSeconds()) }
     fun rewindLive() = broadcast?.rewindLive(broadcasts.orEmpty(), archiveDays, System.currentTimeMillis(),
         delayMs, !playing, fromTimeshift = timeshift != null)
@@ -156,8 +158,9 @@ internal fun NowPlayingBanner(
     }
     val rewindStep = if (replay == null && pending == null && !localRewind && canRewind) {
         archiveRewindStep(delayMs, timeshift != null)
-    } else LIVE_SKIP_MS
-    val localForward = timeshift != null && (delayMs <= LIVE_SKIP_MS || localTarget(positionMs, LIVE_SKIP_MS) != null)
+    } else LIVE_REWIND_STEP_MS
+    val forwardStepMs = forwardSkip.durationMs
+    val localForward = timeshift != null && (delayMs <= forwardStepMs || localTarget(positionMs, forwardStepMs) != null)
     // Avoid showing “00:00 behind live” or offering a retune for the first
     // few milliseconds of drift while the reserve builds.
     val behindLive = if (adaptiveBuffering) delayMs >= 1_000L else delayMs > 0L
@@ -180,19 +183,20 @@ internal fun NowPlayingBanner(
         // A pending rewind hasn't left the live feed yet.
         if (replay != null || delayMs > 0) onLive()
     }
-    fun skip(forward: Boolean) {
+    fun skip(deltaMs: Long) {
         val engine = player ?: return
         val queued = skips.pending
+        val forward = deltaMs > 0
         if (queued == null && timeshift != null) {
-            if (forward && delayMs <= LIVE_SKIP_MS) return goLive()
-            if (seekLocal(if (forward) LIVE_SKIP_MS else -LIVE_SKIP_MS)) return
+            if (forward && delayMs <= deltaMs) return goLive()
+            if (seekLocal(deltaMs)) return
         }
         val nowMs = System.currentTimeMillis()
         val target = when {
-            queued != null -> queued.step(forward)
-            replay != null -> ReplayRequest(replay, window.position(engine.currentPosition), !playing).step(forward)
+            queued != null -> queued.step(deltaMs)
+            replay != null -> ReplayRequest(replay, window.position(engine.currentPosition), !playing).step(deltaMs)
             !forward -> rewindLive() ?: return
-            restartable != null -> ReplayRequest(restartable, nowMs - restartable.start * 1000 - delayMs, !playing).step(true)
+            restartable != null -> ReplayRequest(restartable, nowMs - restartable.start * 1000 - delayMs, !playing).step(deltaMs)
             else -> return
         }
         if (forward && target.program.nearLive(nowMs, target.positionMs)) {
@@ -283,14 +287,14 @@ internal fun NowPlayingBanner(
                     Text("$elapsed / $length", color = secondary, style = MaterialTheme.typography.labelLarge)
                 }
             }
-            val skipLabel = stringResource(R.string.live_tv_skip_duration)
+            val forwardLabel = stringResource(R.string.live_tv_skip_duration, forwardSkip.seconds)
             val rewindSeconds = (rewindStep + 999) / 1000
             BannerControl(
                 Icons.Rounded.FastRewind,
                 stringResource(R.string.live_tv_rewind, rewindSeconds),
                 canRewind, control(LiveControl.Rewind),
                 stringResource(R.string.live_tv_rewind_live_duration, rewindSeconds),
-            ) { skip(forward = false) }
+            ) { skip(-LIVE_REWIND_STEP_MS) }
             Spacer(Modifier.width(10.dp))
             BannerControl(
                 if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -302,8 +306,14 @@ internal fun NowPlayingBanner(
                 if (player?.playWhenReady == true) player.pause() else player?.play()
             }
             Spacer(Modifier.width(10.dp))
-            BannerControl(Icons.Rounded.FastForward, stringResource(R.string.live_tv_forward), canForward, control(LiveControl.Forward), skipLabel) {
-                skip(forward = true)
+            BannerControl(
+                Icons.Rounded.FastForward,
+                stringResource(R.string.live_tv_forward, forwardSkip.seconds),
+                canForward,
+                control(LiveControl.Forward),
+                forwardLabel,
+            ) {
+                skip(forwardStepMs)
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 BannerControl(
