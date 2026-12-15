@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +71,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.launch
@@ -176,13 +179,17 @@ internal fun TvLiveScreen(
         LiveBrowser(store, sources, guide, navigation, onExit, liveShortcutFor, onEdit = { managing = true })
         return
     }
+    val loadError = error
+    if (saved == null && loadError == null) {
+        GuideLoading()
+        return
+    }
     LiveColumn(stringResource(R.string.live_tv)) {
         when {
-            error != null && saved == null -> {
-                Text(stringResource(error!!))
+            saved == null -> {
+                Text(stringResource(checkNotNull(loadError)))
                 RetryButton { attempt++ }
             }
-            saved == null -> Text(stringResource(R.string.live_tv_loading))
             saved.isEmpty() -> ProviderForm(null) { playlist ->
                 val provider = openProvider(playlist.login)
                 val groups = provider.groups()
@@ -345,7 +352,7 @@ private fun LiveBrowser(
     }
     val selected = category
     if (selected == null) {
-        LiveColumn(stringResource(R.string.live_tv)) { Text(stringResource(R.string.live_tv_loading)) }
+        GuideLoading()
         return
     }
     val owner = sources[selected.playlist]
@@ -477,6 +484,7 @@ private fun LiveBrowser(
     }
     val cached = problem == R.string.live_tv_provider_error && !lineup.isNullOrEmpty()
     val blockingProblem = problem?.takeUnless { cached }
+    val loading = blockingProblem == null && (lineup == null || favorites == null)
     val hasGrid = blockingProblem == null && !lineup.isNullOrEmpty() && favorites != null
     val helpOpen = hasGrid && !fullscreen && !searching && !categoriesOpen && (helpRequested || helpDismissed == false)
     fun dismissHelp() {
@@ -564,6 +572,12 @@ private fun LiveBrowser(
         GuidePanel.Navigation -> CategorySidebarWidth + LiveNavigationWidth
     }
     val slide = animateDpAsState(sidebarWidth, tween(200), label = "guide sidebar")
+    fun Modifier.leftOpensGroups() = onPreviewKeyEvent {
+        val event = it.nativeKeyEvent
+        if (event.keyCode != KeyEvent.KEYCODE_DPAD_LEFT) return@onPreviewKeyEvent false
+        if (event.action == KeyEvent.ACTION_DOWN) panel = GuidePanel.Categories
+        true
+    }
     val previewSpace = if (guide.showPreview && (hasGrid || tunedChannel != null)) guide.previewWidth + 16.dp else 0.dp
     val header = Modifier.layout { measurable, constraints ->
         val child = measurable.measure(constraints.offset(horizontal = -slide.value.roundToPx()))
@@ -599,6 +613,16 @@ private fun LiveBrowser(
                 } else GuidePosition(now, channelKey = channel.key)
                 openFullscreen()
             }
+        } else if (!fullscreen && loading) {
+            val focus = remember { FocusRequester() }
+            GuideLoading(
+                Modifier.focusRequester(focus).leftOpensGroups().clickable(
+                    interactionSource = null,
+                    indication = null,
+                    onClickLabel = stringResource(R.string.live_tv_groups),
+                ) { panel = GuidePanel.Categories },
+            )
+            LaunchedEffect(categoriesOpen) { if (!categoriesOpen) focus.requestFocus() }
         } else if (!fullscreen) LiveColumn(
             title = if (hasGrid) null else selected.title(),
             standardPreview = hasGrid && guide.standardPreview,
@@ -613,7 +637,6 @@ private fun LiveBrowser(
             when {
                 blockingProblem != null || lineup.isNullOrEmpty() || favorites == null -> {
                     val message = blockingProblem ?: when {
-                        lineup == null || favorites == null -> R.string.live_tv_loading
                         selected is Category.Favorites && selected.playlist != null -> R.string.live_tv_empty_playlist_favorites
                         selected is Category.Favorites -> R.string.live_tv_empty_favorites
                         else -> R.string.live_tv_empty_channels
@@ -622,12 +645,7 @@ private fun LiveBrowser(
                     val focus = remember { FocusRequester() }
                     Button(
                         onClick = { if (blockingProblem != null) retry() else panel = GuidePanel.Categories },
-                        modifier = Modifier.focusRequester(focus).onPreviewKeyEvent {
-                            val event = it.nativeKeyEvent
-                            if (event.keyCode != KeyEvent.KEYCODE_DPAD_LEFT) return@onPreviewKeyEvent false
-                            if (event.action == KeyEvent.ACTION_DOWN) panel = GuidePanel.Categories
-                            true
-                        },
+                        modifier = Modifier.focusRequester(focus).leftOpensGroups(),
                     ) {
                         Text(stringResource(if (blockingProblem != null) R.string.live_tv_retry else R.string.live_tv_groups))
                     }
@@ -809,6 +827,23 @@ private fun LiveBrowser(
                 onSelect = ::select,
             )
         }
+    }
+}
+
+@Composable
+private fun GuideLoading(modifier: Modifier = Modifier) {
+    // Never draw the empty-group action while the saved lineup is being restored.
+    // Only the indicator waits. The grid replaces this as soon as it is ready.
+    var showProgress by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(600)
+        showProgress = true
+    }
+    Box(
+        modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (showProgress) CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
     }
 }
 

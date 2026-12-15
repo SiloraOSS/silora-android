@@ -531,6 +531,12 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Channel groups flashes during guide entry
+
+**Fixed December 15.** Frame-by-frame recordings on the bedroom SHIELD showed the empty-group button briefly taking focus while the guide restored the saved lineup. This happened both after profile selection with Live TV set as the startup screen and when opening Live TV from the top bar.
+
+The signed IPTV test build (SHA-256 prefix `7697b8a94dab`) showed no button flash on either path. The grid appears as soon as the lineup is ready. A spinner appears after 600 ms on slower loads. Left and OK still open groups while waiting for the lineup. Empty groups retain the button.
+
 ### Listings briefly show “Loading…” during fast scrolling
 
 **Reported December 15.** Matt sees occasional loading messages while scrolling quickly through the guide. Scrolling itself feels smooth. Other IPTV apps on the same hardware usually have the listings visible by the time the rows appear.

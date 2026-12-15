@@ -91,6 +91,11 @@ Reuse the regular guide route and check enabled playlists through
 profile selection, exiting to Home, warm resume, explicit links and Home
 fallback when Live TV or all playlists are disabled.
 
+In `TvLiveScreen`, use `GuideLoading` while restoring the lineup. Delay only
+the spinner. Reserve the Channel groups button for empty results and show
+errors immediately. Check manual and startup entry frame by frame. Run the
+slow-provider case in `LiveTvCacheReturnTest` to verify Left and OK open groups.
+
 Keep paging in the focused `LiveGuide` grid, outside both editors. Rewind
 (key 89) moves down one visible page and Fast Forward (90) moves up.
 Ignore repeats, land on partial page boundaries before looping, and keep

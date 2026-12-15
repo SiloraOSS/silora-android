@@ -680,6 +680,47 @@ class LiveTvCacheReturnTest {
         assertEquals(0, requests.get())
     }
 
+    @Test fun guideEntrySkipsTheGroupButtonButLeftStillOpensGroupsOnASlowLoad() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("guide-entry", 0), context.filesDir,
+            "server", "account", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val login = ProviderLogin("https://test.invalid", "viewer", "example")
+        runBlocking { store.savePlaylists(emptyList(), listOf(LivePlaylist(login))) }
+        val pending = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val http = OkHttpClient.Builder().addInterceptor {
+            if (it.request().url.queryParameter("action") == "get_live_streams") pending.countDown()
+            release.await(10, TimeUnit.SECONDS)
+            throw IOException("Test provider offline")
+        }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.mainClock.autoAdvance = false
+        try {
+            ui.setContent {
+                TvLiveScreen(store, navigation, onExit = {}) {
+                    XtreamProvider(it.address, it.username, it.password, http)
+                }
+            }
+            ui.waitUntil(5_000) {
+                ui.mainClock.advanceTimeByFrame()
+                pending.count == 0L
+            }
+            ui.onNodeWithText("Channel groups").assertDoesNotExist()
+            ui.onNodeWithText("Loading…").assertDoesNotExist()
+            ui.mainClock.advanceTimeBy(700)
+            ui.mainClock.autoAdvance = true
+            ui.onNodeWithText("Channel groups").assertDoesNotExist()
+            press(Key.DirectionLeft)
+            ui.onNodeWithText("Playlists").assertIsDisplayed()
+            press(Key.DirectionRight)
+            press(Key.DirectionCenter)
+            ui.onNodeWithText("Playlists").assertIsDisplayed()
+        } finally {
+            ui.mainClock.autoAdvance = true
+            release.countDown()
+        }
+    }
+
     @Test fun returnOpensGroupsAndFavoritesWhileProviderIsBlocked() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("lineup-test", 0)
