@@ -140,6 +140,8 @@
     <string name="live_tv_help_dismiss">OK · Got it</string>
     <string name="live_tv_help_vertical">↑ ↓</string>
     <string name="live_tv_help_channels">Browse channels</string>
+    <string name="live_tv_help_page_keys">RW / FF</string>
+    <string name="live_tv_help_page_channels">Page down / page up</string>
     <string name="live_tv_help_horizontal">← →</string>
     <string name="live_tv_help_programs">Browse programs</string>
     <string name="live_tv_help_ok">OK</string>

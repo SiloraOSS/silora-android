@@ -143,7 +143,7 @@ internal fun LiveGuide(
     var position by cursor
     val categoriesOpen = panel != GuidePanel.Grid
     val grid = remember { FocusRequester() }
-    var wrapCount by remember { mutableIntStateOf(0) }
+    var rowJump by remember { mutableIntStateOf(0) }
     var gridFocused by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(clockSeconds()) }
     // Only visible rows keep a refresh timer. Nearby rows share two background requests.
@@ -341,7 +341,7 @@ internal fun LiveGuide(
                                 !loop || channels.size == 1 ->
                                     return@onPreviewKeyEvent true
                                 else -> {
-                                    wrapCount++
+                                    rowJump++
                                     if (next < 0) channels.lastIndex else 0
                                 }
                             }
@@ -357,7 +357,7 @@ internal fun LiveGuide(
                                     if (key.repeatCount == 0) {
                                         val from = editor.index
                                         editor.horizontal(key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-                                        if (from != editor.index) wrapCount++
+                                        if (from != editor.index) rowJump++
                                     }
                                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                                 KeyEvent.KEYCODE_BUTTON_A -> if (key.repeatCount == 0) editor.select()
@@ -368,6 +368,24 @@ internal fun LiveGuide(
                         return@onPreviewKeyEvent true
                     }
                     when (key.keyCode) {
+                        KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                            if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
+                                press.cancel()
+                                val row = position.indexIn(channels)
+                                val down = key.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
+                                // Land on the end of a partial page before wrapping on a second tap.
+                                val target = when {
+                                    loop && down && row == channels.lastIndex -> 0
+                                    loop && !down && row == 0 -> channels.lastIndex
+                                    down -> (row + page).coerceAtMost(channels.lastIndex)
+                                    else -> (row - page).coerceAtLeast(0)
+                                }
+                                if (target != row) {
+                                    rowJump++
+                                    position = position.row(target, channels)
+                                }
+                            }
+                        }
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                         KeyEvent.KEYCODE_BUTTON_A -> handlePress(key, ::enter)
                         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -403,8 +421,8 @@ internal fun LiveGuide(
                     }
                 }.focusable()) {
                 GuideRuler(rail, window, date, time, rulerHeight)
-                // Restore and wrap directly. Only animate movement within the same lineup.
-                val first = key(wrapCount, channels.size, visible) {
+                // Snap on restore, wrap or page jumps. Animate individual row steps.
+                val first = key(rowJump, channels.size, visible) {
                     animateFloatAsState(top.toFloat(), tween(GUIDE_ROW_MS), label = "guide rows").value
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().height(height * visible).clipToBounds()) {
@@ -413,7 +431,7 @@ internal fun LiveGuide(
                     val colors = MaterialTheme.colorScheme
                     val shape = RoundedCornerShape(6.dp)
                     if (editor != null) {
-                        val focusRow = key(wrapCount, visible) {
+                        val focusRow = key(rowJump, visible) {
                             animateFloatAsState((index - top).toFloat(), tween(GUIDE_ROW_MS), label = "editor focus").value
                         }
                         Box(Modifier.offset(y = height * focusRow).fillMaxWidth().height(height)
@@ -430,7 +448,7 @@ internal fun LiveGuide(
                             val data = rowListings.api
                             // Animate a swap in lineup coordinates, then apply the same
                             // scroll offset as every other row so a carried channel stays put.
-                            val itemRow = if (editor is GuideEditor.Reorder) key(wrapCount) {
+                            val itemRow = if (editor is GuideEditor.Reorder) key(rowJump) {
                                 animateFloatAsState(row.toFloat(), tween(GUIDE_ROW_MS), label = "channel swap").value
                             } else row.toFloat()
                             Row(Modifier.offset(y = height * (itemRow - first)).fillMaxWidth().height(height),
@@ -482,7 +500,7 @@ internal fun LiveGuide(
                         }
                     }
                     if (editor == null && (gridFocused || categoriesOpen)) {
-                        key(wrapCount, channels.size, visible) {
+                        key(rowJump, channels.size, visible) {
                             GuideFocus(selectedPrograms, position, index - top, maxWidth - rail, rail, height, categoriesOpen)
                         }
                     }

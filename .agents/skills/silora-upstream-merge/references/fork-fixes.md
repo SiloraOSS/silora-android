@@ -77,6 +77,12 @@ controller tests and signed-device checks in the
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
+Keep paging in the focused `LiveGuide` grid, outside both editors. Rewind
+(key 89) moves down one visible page and Fast Forward (90) moves up.
+Ignore repeats, land on partial page boundaries before looping, and keep
+`GuideNavigationHelp` in sync. Run the paging case in `LiveTvCacheReturnTest`
+with preview on and off and check guide time, preview and focus after a jump.
+
 In `LiveGuide`, keep OK bound to the cursor at activation. If a direction
 and OK arrive before recomposition, consume the pending press once on the
 matching channel and time. Discard it if the selection moves or the grid

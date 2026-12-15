@@ -308,6 +308,76 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasContentDescription("Weather,", substring = true)).assertIsFocused()
     }
 
+    @Test fun remotePagesByVisibleRowsWithoutChangingThePreviewOrTheBrowsedTime() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("guide-pages", 0), context.filesDir,
+            "server", "account", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val playlist = LivePlaylist(ProviderLogin("https://test.invalid", "viewer", "example"))
+        val stations = (1L..18L).map { LiveChannel(it, "Station ${it.toString().padStart(2, '0')}", playlist = playlist.key) }
+        val now = clockSeconds()
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(playlist))
+            store.dismissGuideHelp()
+            store.cacheAllChannels(playlist.login, stations)
+            store.recordChannel(stations.first())
+            for (channel in stations) {
+                store.cacheSchedule(channel.key, GuideSchedules.Entry(listOf(
+                    GuideProgram(now - 900, now + 900, "Current", ""),
+                    GuideProgram(now + 900, now + 4500, "Later", ""),
+                ), now))
+            }
+        }
+        val options = mutableStateOf(LiveGuideOptions())
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, options.value, onExit = {}) {
+                XtreamProvider(it.address, it.username, it.password, http)
+            }
+        }
+        fun page(code: Int, expected: Int, held: Boolean = false) {
+            ui.runOnIdle {
+                val start = SystemClock.uptimeMillis()
+                ui.activity.dispatchKeyEvent(KeyEvent(start, start, KeyEvent.ACTION_DOWN, code, 0))
+                if (held) ui.activity.dispatchKeyEvent(KeyEvent(start, start + 600, KeyEvent.ACTION_DOWN, code, 1))
+                val end = start + if (held) 650 else 50
+                ui.activity.dispatchKeyEvent(KeyEvent(start, end, KeyEvent.ACTION_UP, code, 0))
+            }
+            val name = stations[expected - 1].name
+            val listing = hasContentDescription("$name, Later,", substring = true)
+            ui.waitUntil(5_000) { ui.onAllNodes(listing).fetchSemanticsNodes().isNotEmpty() }
+            ui.onNode(listing).assertIsFocused()
+        }
+        val stationName = stations.map { hasText(it.name) }.reduce { a, b -> a or b }
+        fun rows() = ui.onAllNodes(stationName).fetchSemanticsNodes().size
+        awaitText("Current")
+        press(Key.DirectionRight)
+        val rw = KeyEvent.KEYCODE_MEDIA_REWIND
+        val ff = KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+        val standard = rows()
+        assertTrue(standard > 2)
+        page(rw, 1 + standard, held = true)
+        ui.onNode(hasText(stations.first().name, substring = true)).assertIsDisplayed()
+        page(ff, 1)
+        page(ff, 18)
+        page(rw, 1)
+        ui.runOnIdle { options.value = options.value.copy(twoLineNames = true, loopChannels = false) }
+        page(ff, 1)
+        page(rw, 1 + rows())
+        page(ff, 1)
+        ui.runOnIdle { options.value = options.value.copy(twoLineNames = false, showPreview = false) }
+        val expanded = rows()
+        assertTrue(expanded > standard)
+        page(rw, 1 + expanded)
+        page(ff, 1)
+        ui.runOnIdle { options.value = options.value.copy(loopChannels = true) }
+        page(ff, 18)
+        press(Key.DirectionUp)
+        page(rw, 18)
+        ui.runOnIdle { options.value = options.value.copy(loopChannels = false) }
+        page(rw, 18)
+    }
+
     @Test fun allChannelsWrapsAtTenThousandWithoutTruncatingTheProviderCache() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("limit-test", 0)
