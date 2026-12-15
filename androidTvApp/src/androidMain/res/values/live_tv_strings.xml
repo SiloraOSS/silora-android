@@ -59,6 +59,9 @@
     <string name="live_tv_provider_error">The provider could not load the lineup. Check the address and connection, then try again.</string>
     <string name="live_tv_groups">Channel groups</string>
     <string name="live_tv_playlists">Playlists</string>
+    <string name="live_tv_startup_screen">Startup screen</string>
+    <string name="live_tv_startup_home">Silora Home</string>
+    <string name="live_tv_startup_guide">Live TV guide</string>
     <string name="live_tv_playlists_hint">All profiles share these playlists. Enabled playlists appear in the guide in this order.</string>
     <string name="live_tv_no_enabled">Enable a playlist to open the guide.</string>
     <string name="live_tv_add_playlist">Add playlist</string>

@@ -105,6 +105,8 @@ internal class LiveTvStore(
         transitions.generation.first { it != generation }
     }
 
+    suspend fun hasEnabledPlaylist(): Boolean = access { readPlaylists().any { it.enabled } }
+
     suspend fun playlists(): List<LivePlaylist> = access {
         val saved = readPlaylists()
         // Seed the two new global views once from the profile's old guide.

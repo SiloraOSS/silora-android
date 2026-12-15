@@ -31,6 +31,11 @@ internal enum class LiveForwardSkip(val seconds: Int) {
     val durationMs get() = seconds * 1_000L
 }
 
+internal enum class TvStartupScreen(val label: Int) {
+    Home(R.string.live_tv_startup_home),
+    Guide(R.string.live_tv_startup_guide),
+}
+
 internal data class LiveGuideOptions(
     val showPreview: Boolean = true,
     val showLogos: Boolean = true,
@@ -49,6 +54,17 @@ internal data class LiveGuideOptions(
 internal class LiveTvExperiment(private val prefs: SharedPreferences) {
     private val state = MutableStateFlow(prefs.getBoolean(KEY, false))
     val enabled = state.asStateFlow()
+
+    private val startupState = MutableStateFlow(
+        TvStartupScreen.entries.firstOrNull { it.name == prefs.getString(STARTUP_SCREEN, null) }
+            ?: TvStartupScreen.Home,
+    )
+    val startupScreen = startupState.asStateFlow()
+
+    fun setStartupScreen(screen: TvStartupScreen) {
+        prefs.edit().putString(STARTUP_SCREEN, screen.name).apply()
+        startupState.value = screen
+    }
 
     private val guideState = MutableStateFlow(readGuide())
     val guide = guideState.asStateFlow()
@@ -102,6 +118,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
 
     private companion object {
         const val KEY = "live_tv"
+        const val STARTUP_SCREEN = "live_tv_startup_screen"
         const val PREVIEW = "live_tv_guide_preview"
         const val CONFIRM_EXIT = "live_tv_confirm_exit"
         const val LOGOS = "live_tv_guide_logos"

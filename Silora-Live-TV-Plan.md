@@ -575,7 +575,7 @@ These improvements can wait until after the first Live TV release. Add new “sa
 
 ### Startup, profiles and language
 
-- [ ] **Startup screen.** Let viewers choose **Silora Home** or **Live TV guide** when launching the TV app. Respect sign-in and profile selection. When Live TV is enabled and available, reuse the normal guide entry behavior, including the saved group and last watched channel. Fall back to Home if Live TV is unavailable.
+- [x] **Startup screen.** Under **Settings → Live TV → Startup screen**, choose **Silora Home** (default) or **Live TV guide** for this TV. Apply the choice once on a fresh launch, after sign-in and profile selection. Use the normal guide entry, including the saved group and last watched channel. Start on Home when Live TV is off or the account has no enabled playlist. Opening a content link or resuming the app takes its usual route.
 - [ ] **Parental controls.** Decide what a parent can restrict by profile, how to unlock it and whether restricted listings should be hidden. Cover the guide, preview, search, Favorites, Recents, catch-up and automatic tuning at startup.
 - [ ] **Translations.** Translate Silora’s Live TV menus, guide, player controls, help, settings and error messages. Check long labels and local date and time formats on a TV. Keep provider-supplied listings separate from the app’s translations.
 

@@ -4,6 +4,7 @@ import org.siloserver.silo.tv.data.preferences.LiveBufferSize
 import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
 import org.siloserver.silo.tv.ui.screens.livetv.PlaylistManager
 import android.widget.Toast
@@ -3071,7 +3072,7 @@ internal fun TvSettingsConfirmDialog(
     )
 }
 
-private enum class LivePlaybackPicker { StartupBuffer, MaximumBuffer, ForwardSkip }
+private enum class LiveTvPicker { StartupScreen, StartupBuffer, MaximumBuffer, ForwardSkip }
 
 @Composable
 private fun LiveTvSettingsPane(
@@ -3081,10 +3082,21 @@ private fun LiveTvSettingsPane(
 ) {
     val liveTv = koinInject<LiveTvExperiment>()
     val guide by liveTv.guide.collectAsState()
+    val startupScreen by liveTv.startupScreen.collectAsState()
     var managing by remember { mutableStateOf(false) }
-    var picker by remember { mutableStateOf<LivePlaybackPicker?>(null) }
+    var picker by remember { mutableStateOf<LiveTvPicker?>(null) }
     when (picker) {
-        LivePlaybackPicker.StartupBuffer -> TvSettingsPickerSheet(
+        LiveTvPicker.StartupScreen -> TvSettingsPickerSheet(
+            title = stringResource(R.string.live_tv_startup_screen),
+            options = TvStartupScreen.entries.map { PickerOption(it.name, stringResource(it.label)) },
+            selectedId = startupScreen.name,
+            onSelect = {
+                liveTv.setStartupScreen(TvStartupScreen.valueOf(it))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
+        LiveTvPicker.StartupBuffer -> TvSettingsPickerSheet(
             title = stringResource(R.string.live_tv_playback_buffer),
             options = LivePlaybackBuffer.entries.map {
                 PickerOption(it.name, stringResource(it.label, it.seconds))
@@ -3096,7 +3108,7 @@ private fun LiveTvSettingsPane(
             },
             onDismiss = { picker = null },
         )
-        LivePlaybackPicker.MaximumBuffer -> TvSettingsPickerSheet(
+        LiveTvPicker.MaximumBuffer -> TvSettingsPickerSheet(
             title = stringResource(R.string.live_tv_buffer_size),
             options = LiveBufferSize.entries.map {
                 PickerOption(it.name, stringResource(it.label, it.seconds))
@@ -3108,7 +3120,7 @@ private fun LiveTvSettingsPane(
             },
             onDismiss = { picker = null },
         )
-        LivePlaybackPicker.ForwardSkip -> TvSettingsPickerSheet(
+        LiveTvPicker.ForwardSkip -> TvSettingsPickerSheet(
             title = stringResource(R.string.live_tv_skip_forward_interval),
             options = LiveForwardSkip.entries.map {
                 PickerOption(it.name, stringResource(R.string.live_tv_playback_seconds, it.seconds))
@@ -3136,11 +3148,18 @@ private fun LiveTvSettingsPane(
             )
         }
         item {
+            SettingsValueRow(
+                label = stringResource(R.string.live_tv_startup_screen),
+                value = stringResource(startupScreen.label),
+                onClick = { picker = LiveTvPicker.StartupScreen },
+            )
+        }
+        item {
             SettingsGroup(title = stringResource(R.string.live_tv_playback)) {
                 SettingsValueRow(
                     label = stringResource(R.string.live_tv_skip_forward_interval),
                     value = stringResource(R.string.live_tv_playback_seconds, guide.forwardSkip.seconds),
-                    onClick = { picker = LivePlaybackPicker.ForwardSkip },
+                    onClick = { picker = LiveTvPicker.ForwardSkip },
                 )
                 SettingsToggleRow(
                     label = stringResource(R.string.live_tv_timeshift),
@@ -3151,13 +3170,13 @@ private fun LiveTvSettingsPane(
                 SettingsValueRow(
                     label = stringResource(R.string.live_tv_playback_buffer),
                     value = stringResource(guide.playbackBuffer.label, guide.playbackBuffer.seconds),
-                    onClick = { picker = LivePlaybackPicker.StartupBuffer },
+                    onClick = { picker = LiveTvPicker.StartupBuffer },
                 )
                 SettingsFooterText(stringResource(R.string.live_tv_playback_buffer_footer))
                 SettingsValueRow(
                     label = stringResource(R.string.live_tv_buffer_size),
                     value = stringResource(guide.bufferSize.label, guide.bufferSize.seconds),
-                    onClick = { picker = LivePlaybackPicker.MaximumBuffer },
+                    onClick = { picker = LiveTvPicker.MaximumBuffer },
                 )
                 SettingsFooterText(stringResource(R.string.live_tv_buffer_footer))
                 SettingsToggleRow(

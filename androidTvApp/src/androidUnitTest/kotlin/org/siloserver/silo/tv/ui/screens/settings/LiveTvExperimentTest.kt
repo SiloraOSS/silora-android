@@ -18,6 +18,7 @@ import org.siloserver.silo.tv.data.preferences.LiveBufferSize
 import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -26,6 +27,18 @@ import kotlin.test.assertTrue
 @Config(application = Application::class, sdk = [35])
 class LiveTvExperimentTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun startupScreenDefaultsToHomeAndPersistsAcrossLaunches() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("live_tv_startup_test", Context.MODE_PRIVATE)
+        val liveTv = LiveTvExperiment(prefs)
+        assertEquals(TvStartupScreen.Home, liveTv.startupScreen.value)
+        liveTv.setStartupScreen(TvStartupScreen.Guide)
+        liveTv.setEnabled(false)
+        assertEquals(TvStartupScreen.Guide, LiveTvExperiment(prefs).startupScreen.value)
+        liveTv.setStartupScreen(TvStartupScreen.Home)
+        assertEquals(TvStartupScreen.Home, LiveTvExperiment(prefs).startupScreen.value)
+    }
 
     @Test fun confirmExitDefaultsOnAndPreservesExistingRewindPreference() {
         val prefs = ApplicationProvider.getApplicationContext<Context>()

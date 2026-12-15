@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -527,6 +528,9 @@ fun TvAppNavigation(
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
+    // The first authenticated Main can follow sign-in or a profile prompt.
+    // Keep the launch choice consumed across navigation and Activity restoration.
+    var startupScreenPending by rememberSaveable { mutableStateOf(true) }
     // The playback request [navigateToTvPlayback] last put on the stack, and
     // the entry it produced. Only used to collapse an immediate repeat.
     val lastPlaybackNavigation = remember { mutableStateOf<TvPlaybackNavigation?>(null) }
@@ -668,6 +672,7 @@ fun TvAppNavigation(
         siloCastReceiver.launchRequests.collect { launch ->
             // An expired launch, or one whose identity changed, never opens.
             if (!siloCastReceiver.confirmLaunch(launch.id)) return@collect
+            startupScreenPending = false
             val playback = launch.request.playback
             val destination = TvRoute.Player(
                 contentId = playback.contentId,
@@ -718,6 +723,7 @@ fun TvAppNavigation(
             profileLaunchPreferences.state,
         ) { uri, entry, _ -> uri to entry }.collect { (uri, entry) ->
             if (uri == null) return@collect
+            startupScreenPending = false
             if (uri != attemptUri) {
                 attemptUri = uri
                 attempts = 0
@@ -1399,6 +1405,13 @@ fun TvAppNavigation(
             val returnToManageServers =
                 mainEntry.savedStateHandle.get<Boolean>(RETURN_TO_MANAGE_SERVERS_KEY) == true
             TvMainShell(
+                startupScreenPending = startupScreenPending,
+                consumeStartupScreen = {
+                    val pending = startupScreenPending
+                    startupScreenPending = false
+                    pending && navController.currentBackStackEntry == mainEntry &&
+                        pendingDeepLink.value == null && !profileAwayTracker.selectionRequired.value
+                },
                 returnToManageServers = returnToManageServers,
                 onManageServersReturnFocusConsumed = {
                     mainEntry.savedStateHandle.remove<Boolean>(RETURN_TO_MANAGE_SERVERS_KEY)

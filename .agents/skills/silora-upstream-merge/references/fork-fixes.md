@@ -79,9 +79,17 @@ controller tests and signed-device checks in the
 
 In `TvMainShell`, share the signed-in, opt-in Live TV action between the profile
 menu and `TvTopMenuBar`. Place Live TV immediately after Home, before the first
-available library. Home stays the entry tab. Run `TvLiveTopMenuTest` and check
+available library. Home is the default startup screen. Run `TvLiveTopMenuTest` and check
 that OK opens the guide, Leave returns to the previous screen and a temporary
 handoff session hides both entries.
+
+Keep **Startup screen** under Live TV settings in `TvSettingsScreen` and save
+the device preference in `LiveTvExperiment`. In `TvAppNavigation` and
+`TvMainShell`, apply it once after the first authenticated Main entry.
+Reuse the regular guide route and check enabled playlists through
+`LiveTvAccount` and `LiveTvStore`. Verify the default, a cold launch through
+profile selection, exiting to Home, warm resume, explicit links and Home
+fallback when Live TV or all playlists are disabled.
 
 Keep paging in the focused `LiveGuide` grid, outside both editors. Rewind
 (key 89) moves down one visible page and Fast Forward (90) moves up.

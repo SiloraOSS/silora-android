@@ -1,6 +1,7 @@
 package org.siloserver.silo.tv.ui.shell
 
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.common.R as CommonR
@@ -171,7 +172,9 @@ import org.siloserver.silo.tv.ui.screens.requests.TvRequestDetailScreen
 import org.siloserver.silo.tv.ui.screens.requests.TvRequestsPage
 import org.siloserver.silo.tv.ui.screens.search.TvSearchScreen
 import org.siloserver.silo.tv.ui.screens.livetv.LiveNavigation
+import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvRoute
+import org.siloserver.silo.tv.ui.screens.livetv.LiveTvStorageFailure
 import org.siloserver.silo.tv.ui.screens.settings.TvSettingsScreen
 import org.siloserver.silo.tv.ui.theme.TvSkyline
 import org.siloserver.silo.tv.ui.util.visibleOnTv
@@ -205,6 +208,8 @@ private const val CONTENT_HANDOFF_ATTEMPTS = 3
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun TvMainShell(
+    startupScreenPending: Boolean = false,
+    consumeStartupScreen: () -> Boolean = { false },
     returnToManageServers: Boolean = false,
     onManageServersReturnFocusConsumed: () -> Unit = {},
     onManageServers: () -> Unit,
@@ -271,7 +276,9 @@ fun TvMainShell(
     // while the already-visible Home instance held the populated rows.
     val homeViewModel: HomeViewModel = koinViewModel(key = "tv-main-home")
     val serverUrl = rememberProfileServerUrl()
-    val liveTvEnabled by koinInject<LiveTvExperiment>().enabled.collectAsState()
+    val liveTv = koinInject<LiveTvExperiment>()
+    val liveTvEnabled by liveTv.enabled.collectAsState()
+    val startupScreen by liveTv.startupScreen.collectAsState()
     val openAccount by serverRegistry.activeAccount.collectAsState()
     val tokenManager: TokenManager = koinInject()
     val generation by koinInject<IdentityTransitionBarrier>().generation.collectAsState()
@@ -1082,6 +1089,32 @@ fun TvMainShell(
             if (!inLiveTv) nestedNav.navigate(TvMainRoute.LiveTv.route) { launchSingleTop = true }
         }
     } else null
+
+    if (startupScreenPending && currentEntry != null) {
+        if (startupScreen != TvStartupScreen.Guide || !liveTvEnabled || currentRoute != firstTvRoute()) {
+            LaunchedEffect(Unit) { consumeStartupScreen() }
+        } else if (!isHandoffSession) {
+            // Check local playlist setup under the same identity rules as manual
+            // guide entry. Opening the route itself runs the saved group and tune.
+            val finishStartup by rememberUpdatedState<(Boolean) -> Unit>({ hasPlaylist ->
+                if (consumeStartupScreen() && hasPlaylist &&
+                    nestedNav.currentDestination?.route == firstTvRoute() && !focusState.profileMenuOpen
+                ) {
+                    openLiveTv?.invoke()
+                }
+            })
+            LiveTvAccount(onExit = { finishStartup(false) }) { store ->
+                LaunchedEffect(store) {
+                    val available = try {
+                        store.hasEnabledPlaylist()
+                    } catch (_: LiveTvStorageFailure) {
+                        false
+                    }
+                    finishStartup(available)
+                }
+            }
+        }
+    }
 
     // The profile menu's Sign Out asks first, as Settings and Who's Watching do.
     var showSignOutDialog by remember { mutableStateOf(false) }
