@@ -7,7 +7,7 @@ Project brief for Matt and Kyle. The product decisions below are agreed. The fir
 - **Access requires a Silo account.** Members reach Live TV through Silora’s existing Silo sign-in. They connect their IPTV subscription with a separate Xtream Codes provider address, username, and password.
 - **The TV connects directly to the IPTV provider.** The provider authenticates the subscription and supplies the channel lineup, program guide, and streams. The design requires no Silo Server changes.
 - **Live TV is opt-in on each TV.** Settings → Experimental → Live TV defaults off. Turning it on adds Live TV to the signed-in profile menu. Turning it off keeps the provider login and each profile’s favorites for the next visit.
-- **Android TV comes first.** Revisit phone support after the TV experience is dependable.
+- **Android TV comes first.** Qualify the TV release, improve the TV experience in the second pass, then build a touch interface for Android phones in the third pass.
 - **Share IPTV playlists across profiles on each TV.** Each Silo account can save multiple named Xtream Codes subscriptions. Silora encrypts the credentials on the TV. All profiles under that account share playlist names, order and enabled state. Signing out of the Silo account or removing its Silo server clears the saved Live TV data for the affected accounts on that TV.
 - **Each Silo profile has its own Live TV favorites and channel history.** Switching profiles switches both lists. Changing the provider password keeps both lists for the same lineup.
 - **Live TV opens directly in the guide at Now.** Remember each profile’s selected group on this TV, including the distinction between global and playlist Favorites or All Channels. Highlighting a sidebar item leaves the selection alone. If the saved group is unavailable, open global Favorites for a favorite or the last watched channel’s own All Channels view. With neither a group nor watch history, prefer Favorites, then global All Channels.
@@ -22,7 +22,7 @@ Matt tested OwnTV and confirmed that it works with the target provider. The Silo
 
 A signed-in member can connect a provider, browse the guide with a remote, save favorites, preview and tune live channels, and watch available catch-up programs. The pilot will establish which channels support reliable restart and seeking. Plan multiview for the second pass. Defer decisions on provider VOD and recording until after the TV pilot.
 
-Keep ideas that can wait for a later release in the [second-pass plan](#second-pass-plan). Milestone 8 covers Live TV Search and Milestone 9 covers pilot testing.
+Milestone 8 covers Live TV Search and Milestone 9 covers pilot testing. See the [second-pass TV enhancements](#second-pass-plan) and [third-pass Android phone plan](#third-pass-plan) for work beyond the first release.
 
 ## Milestones
 
@@ -472,7 +472,7 @@ Record the build, device, original playback settings and starting group and chan
 
 **Decision.** Record each result as passed, failed or blocked, with reproduction steps for failures. Stop on overlapping streams, a crash, a persistent hang or retries continuing after exit. Fix and repeat affected checks before clearing 9A. Reproduce ambiguous provider failures against the controlled feed before attributing them to Silora. Restore the original settings, diagnostics and guide selection, exit Live TV and verify the connection closed.
 
-Carry replay accuracy and growing recordings into 9B, account isolation and regular Silora playback into 9C, and pilot packaging and tester selection into 9D.
+Carry replay accuracy and growing recordings into 9B, account isolation and regular Silora playback into 9C, and pilot packaging and tester selection into [9D](#9d-android-tv-pilot).
 
 #### 9B. Replay accuracy and growing recordings
 
@@ -486,9 +486,38 @@ The first provider passed the sampled restart, growing recording and return-to-l
 
 **Passed for the agreed scope, December 14.** Two profiles on the bedroom SHIELD shared playlists while retaining their own Favorites, Recents, channel order and guide selection. A movie and an episode both resumed, paused, sought and played after leaving Live TV. Returning to Live TV opened one stream. All 129 targeted automated tests passed, including two accounts on the same server, sign-out and server removal. The SHIELD stayed signed in to one test account. [Results and coverage limits](Silora-IPTV-Milestone-9C.md)
 
+#### 9D. Android TV pilot
+
+**Planned.** Find problems that the bedroom SHIELD and automated tests missed, especially installation, physical remote behavior and playback on lower-powered TVs. Start while provider two’s catch-up is unavailable. Test live TV there and leave its replay checks open in [9B](#9b-replay-accuracy-and-growing-recordings).
+
+**Prepare one candidate**
+
+1. Record the source commit and rerun the TV and shared checks from [9C](Silora-IPTV-Milestone-9C.md#automated-account-and-playback-checks). Build the signed, minified **universal Android TV test APK**. Verify both 32-bit ARM (`armeabi-v7a`) and 64-bit ARM (`arm64-v8a`) are present. An ARM64-only APK failed to install on an Onn box.
+2. Verify the test package `org.silora.app.iptvtest`, signing certificate, version and APK SHA-256. Give each candidate a distinct build label for reports. Check that it installs alongside regular Silora, updates the previous test build without losing settings and leaves the regular app untouched. Check the startup update prompt so testers can stay on the assigned build.
+3. Run the checklist below on the bedroom SHIELD before inviting testers. Use a controlled feed to verify one active media request at most during rapid tuning, recovery and exit. Confirm zero requests remain after exit. Repeat the affected 9A–9C checks if the candidate includes playback or account changes.
+
+**Choose testers and devices.** Matt and Kyle select a small private group with Silo access and their own IPTV subscriptions. Suggested starting group is three to five testers, including someone new to setup. Cover the SHIELD, a 32-bit Android TV device if available, and a lower-powered box such as an Onn. One device can cover multiple cases. Include Wi-Fi, physical remotes, both providers across the group and at least one working catch-up service. Record any coverage gaps.
+
+**Pilot handoff.** Give selected testers the universal APK, build label, instructions for identifying the test app, known provider limitations and a private way to report issues. Ask for a first-run report and a follow-up after normal viewing. Keep fixes tied to a specific build so testers know what to repeat.
+
+**Tester checklist.** Use one IPTV connection at a time. Stop other players using that subscription before opening the guide, including on other devices. Preview counts as playback. Use the test app for these checks.
+
+| Check | What to try and what to look for |
+| --- | --- |
+| First visit | Sign in to Silo. Enable **Settings → Experimental → Live TV**, open Live TV from the profile menu and add a playlist. Restart the app. The saved playlist and selected group should return without another login. |
+| Guide and remote | Try both row heights and long names. Press Up repeatedly, then Down, watching the third row for flicker. Quickly press Down then OK. The highlighted channel should open. Check Favorites, Recents and holding Right with the controls hidden to recall the previous channel. |
+| Search and preview | With preview on, tap Left twice from Now, then Up and OK to open **Search**. Compare titles, channel names and times with the guide. Try a channel with missing listings if available. Back should restore the guide cell. Repeat with preview off and confirm browsing starts no playback. |
+| Live playback | Watch through a program change. Switch channels, move between preview and full screen, then exit. Report stalls, slow tunes, audio from the previous channel or playback continuing after exit. |
+| Catch-up where available | Restart an in-progress show, pause, seek both ways and return to live. Play a completed recording near its end. Note whether the picture matches the listing and whether the next show starts early. Mark unavailable service as blocked. |
+| Regular Silora playback | Leave Live TV, resume a movie or episode, pause and seek. Return to Live TV. If two profiles are available, verify that playlists are shared and Favorites and Recents stay separate. |
+
+**Collect results.** Record pass, fail, blocked or untested for each check by build and device. For failures include device model, Android version, remote, connection type, provider alias, preview setting, local time and time zone, steps, expected and actual behavior, and whether it repeats. Omit credentials, provider URLs, account identifiers and raw logs. Redact screenshots before sharing. To leave the pilot, exit playback and return to regular Silora. Removing the test app clears its local data.
+
+**Decide whether to expand.** Pause rollout for exposed credentials, cross-account data, overlapping streams, playback that survives exit, crashes, persistent freezes, or broken setup or regular playback. Reproduce on the affected hardware, fix and repeat the failed check plus adjacent workflows on the replacement build. Keep provider outages distinct from app failures.
+
 ## First-release review
 
-Matt and Kyle still need to review the proposed first-release scope. The tuning and shared-TV results can inform the estimate for the remaining work.
+Matt and Kyle review the 9D results together. Record the candidate, devices tested, unresolved issues, provider limitations and the decision to expand, run another pilot build or hold. Recommend expansion when setup, guide navigation, live playback and return to regular Silora pass on the SHIELD and a lower-powered device, catch-up passes on a working provider and no blocking defects remain. Keep provider two’s catch-up explicitly unverified until 9B is complete. Record any accepted coverage gaps and the next check for each.
 
 ## Second-pass plan
 
@@ -522,4 +551,19 @@ These improvements can wait until after the first Live TV release. Add new “sa
 
 ### Decisions to revisit after the pilot
 
-Decide separately whether to pursue provider VOD, recording or phone support. Revisit removable storage only if viewers need longer local rewind history than the RAM buffer in 7J.4 provides.
+Decide separately whether to pursue provider VOD or recording. Revisit removable storage only if viewers need longer local rewind history than the RAM buffer in 7J.4 provides.
+
+## Third-pass plan
+
+**Android phone support.** Build a touch interface in `androidApp` after the TV work. Keep Silo sign-in and direct provider access. During the second pass, keep new provider and playback logic independent of TV controls where practical. Schedule the shared-code migration for 3A.
+
+| Milestone | Work and verification |
+| --- | --- |
+| 3A. Shared IPTV logic | Move reusable Xtream access, playlist storage, guide parsing, search, catch-up and playback recovery from `androidTvApp` into `android-shared` in small steps. Keep remote handling and TV screens in `androidTvApp`. After each move, verify existing TV data, tuning, replay and stream release before continuing. |
+| 3B. Phone setup | Add phone navigation, opt-in setup and playlist management. Verify encrypted device-local credentials, shared playlists within an account, profile isolation and cleanup on sign-out. |
+| 3C. Touch guide | Design channel browsing, groups, Favorites and program details for a small screen. Test vertical channel scrolling, horizontal time browsing, return to Now and restoring the selected listing after playback. |
+| 3D. Phone player | Add touch controls for tuning, pause, audio and subtitles in portrait and landscape. Keep one stream and the current channel through rotation and full-screen transitions. |
+| 3E. Catch-up and timeshift | Support restart, seeking, local rewind and return to live. Repeat the 9B recording boundary and recovery checks with touch controls. |
+| 3F. Search and channel management | Adapt channel and program search, playlist filters, Favorites editing, reordering and guide assignment. Verify keyboard dismissal and Back restore the correct screen and selection. |
+| 3G. Mobile lifecycle | Define picture-in-picture, background, screen lock and audio interruption behavior. Test Wi-Fi to mobile data changes, reconnects and closing the player. Verify no duplicate stream or audio after exit. |
+| 3H. Phone pilot | Test a signed phone build on different screen sizes and Android versions. Check account isolation and regular Silora playback, repeat TV regression checks on the shared code, then review phone beta feedback before wider release. |
