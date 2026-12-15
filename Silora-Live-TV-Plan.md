@@ -651,6 +651,7 @@ On the final signed test APK, two runs of the same channel started in 3.002 seco
 
 - [ ] **Multiview.** Let viewers watch multiple live channels side by side and use the remote to choose which channel to hear or expand to full screen. Respect each subscription’s simultaneous connection limit and the TV’s decoding capacity. Keep single-connection subscriptions to one active stream.
 - [x] **Live TV OSD colors.** Use the active profile’s theme palette for the playback buttons, icons, focus highlights and progress bar. Check live and catch-up playback across TV themes. Make sure the focused control stays easy to spot over bright and dark video.
+- [ ] **Audio format and OSD spacing.** Show the selected audio track’s format alongside resolution and frame rate when available. Try a compact format row that gives the program title the full width beside the channel logo. Review the current 48 dp side insets on both the controls and the tuning information banner. Use more of the screen while keeping text and focus indicators clear of the edges. Check long titles and audio track changes in live and catch-up playback.
 - [x] **Settings.** Add a gear beside CC and Audio. Reuse the 7D shortcut to open Settings with Live TV selected. Back returns to full-screen playback.
 - [x] **Live TV Search shortcut.** Open Milestone 8 search from the player tools. Back closes Search and returns to the same player.
 - [ ] **Video tracks.** Offer track selection when a stream has multiple video tracks.
