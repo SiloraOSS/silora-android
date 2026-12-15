@@ -521,6 +521,16 @@ The first provider passed the sampled restart, growing recording and return-to-l
 
 Matt and Kyle review the 9D results together. Record the candidate, devices tested, unresolved issues, provider limitations and the decision to expand, run another pilot build or hold. Recommend expansion when setup, guide navigation, live playback and return to regular Silora pass on the SHIELD and a lower-powered device, catch-up passes on a working provider and no blocking defects remain. Keep provider two’s catch-up explicitly unverified until 9B is complete. Record any accepted coverage gaps and the next check for each.
 
+## Observations
+
+Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
+
+### Both skip buttons appeared disabled after extended catch-up
+
+**Unconfirmed.** Matt started *Jimmy Kimmel Live!* on ABC East in catch-up. A couple of hours later, playback had continued into a later show as expected, possibly *Tamron Hall*. The player appeared to still be in catch-up, but both **Skip Back** and **Skip Forward** looked grayed out. Selecting **Live** and then **Play from Beginning** appeared to restore both controls. Matt was half asleep and is unsure of the exact sequence.
+
+**Next check.** Let catch-up continue across several programs on one channel. Partway through each show, open the controls and confirm whether playback is still behind live. If both buttons are disabled, note the title, playback position and distance from live before trying **Live** followed by **Play from Beginning**.
+
 ## Second-pass plan
 
 These improvements can wait until after the first Live TV release. Add new “save for later” ideas here. The groups below organize the work without setting a priority or release date.
