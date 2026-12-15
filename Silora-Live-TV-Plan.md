@@ -490,6 +490,10 @@ Matt and Kyle still need to review the proposed first-release scope. The tuning 
 
 These improvements can wait until after the first Live TV release. Add new “save for later” ideas here. The groups below organize the work without setting a priority or release date.
 
+### Main navigation
+
+- [ ] **Live TV in the top bar.** Arrange the top bar from left to right as **Search → Home → Live TV → Movies → Series → For You → Calendar**. Keep Home as the default. Press OK on Live TV to open the guide. When Live TV is disabled, omit its tab.
+
 ### Guide and remote
 
 - [ ] **Current time.** Show the TV’s local time beside the date above the channel names. Update it each minute. Keep the clock on the actual time while the date follows the day being browsed.
