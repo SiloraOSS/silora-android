@@ -296,6 +296,10 @@ internal fun LiveChannelPlayer(
         fun duration() = window.duration(engine.duration, engine.bufferedPosition)
         fun openRecording(target: Long, wholeRecording: Boolean = false) {
             transport?.cancel()
+            if (!provider.playable) {
+                status = R.string.live_tv_ht_plays_later
+                return
+            }
             if (useAdaptive) {
                 adaptive = AdaptiveLiveBuffer(bufferSize.durationMs)
             }

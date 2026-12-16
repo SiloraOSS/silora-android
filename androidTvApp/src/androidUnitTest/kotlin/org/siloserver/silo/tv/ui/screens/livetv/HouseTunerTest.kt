@@ -22,6 +22,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import kotlin.test.assertEquals
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -91,6 +93,56 @@ class HouseTunerTest {
         assertTrue(""""model":"SHIELD · Kyle"""" in body)
         assertEquals("Bearer device-token", requests[4].header("Authorization"))
         assertEquals(false, pairing.toString().contains("device-token"))
+    }
+
+    @Test fun lineupBecomesFavoritesThenListsThenCategories() {
+        val lineup = houseTunerLineup(Json.parseToJsonElement(HOUSE_TUNER_LINEUP).jsonObject)
+        assertEquals(7, lineup.version)
+        // Channel 99 is in a list but hidden from this lineup.
+        assertEquals(listOf(3L, 1L), lineup.favorites)
+        assertEquals(
+            listOf(
+                LiveGroup("fav:11", "Sports") to listOf(2L),
+                LiveGroup("fav:13", "Kids · Cartoons") to listOf(3L),
+                LiveGroup("fav:14", "Rogers · Evening") to emptyList(),
+                LiveGroup("cat:21", "Rogers · News") to listOf(1L, 2L),
+                LiveGroup("cat:31", "Free · Movies") to listOf(3L),
+            ),
+            lineup.groups,
+        )
+        assertEquals(ChannelLogo("https://logos.example/cbc.png"), lineup.byId.getValue(1).logo)
+        assertNull(lineup.byId.getValue(2).logo)
+    }
+
+    @Test fun sourceUsesThisProfilesPairingAndReloadsWhenTheLineupChanges() = runBlocking {
+        val unpaired = HouseTunerSource(login, null, HouseTunerClient(login, fake { 200 to HOUSE_TUNER_LINEUP }))
+        assertEquals(ProviderProblem.HOUSE_TUNER_UNPAIRED, assertFailsWith<ProviderFailure> { unpaired.groups() }.problem)
+        val pairing = HouseTunerPairing("device", "secret", "device-token", "Den")
+        val replies = ArrayDeque(listOf(
+            200 to HOUSE_TUNER_LINEUP,
+            200 to """{"version":7,"offer_update":null}""",
+            200 to """{"version":8,"offer_update":null}""",
+            200 to HOUSE_TUNER_LINEUP.replace(""""version": 7""", """"version": 8"""),
+            401 to """{"detail":{"reason":"revoked"}}""",
+        ))
+        val paths = mutableListOf<String>()
+        val source = HouseTunerSource(login, pairing, HouseTunerClient(login, fake { request ->
+            assertEquals("Bearer device-token", request.header("Authorization"))
+            paths += request.url.encodedPath
+            replies.removeFirst()
+        }))
+        assertEquals(listOf("Treehouse", "CBC"), source.favorites().map { it.name })
+        assertEquals(listOf("CBC", "TSN"), source.channels(LiveGroup("cat:21", "News")).map { it.name })
+        assertEquals(3, source.guideLineup().channels.size)
+        assertEquals(false, source.changed())
+        assertEquals(true, source.changed())
+        assertEquals(8, source.lineup().version)
+        assertEquals(ProviderProblem.HOUSE_TUNER_UNPAIRED, assertFailsWith<ProviderFailure> { source.changed() }.problem)
+        assertEquals(
+            listOf("/api/v1/lineup", "/api/v1/lineup/version", "/api/v1/lineup/version", "/api/v1/lineup", "/api/v1/lineup/version"),
+            paths,
+        )
+        assertEquals(false, source.playable)
     }
 
     @Test fun pairingsBelongToOneProfileAndLeaveWithTheirSource() = runBlocking {
@@ -173,3 +225,27 @@ AnQw0OrIJCJu8vCqab++K6UkqQ==
 -----END CERTIFICATE-----"""
     }
 }
+
+// A small House Tuner lineup: a main list, a list, a folder with a list, and two providers.
+internal const val HOUSE_TUNER_LINEUP = """
+{
+  "version": 7,
+  "favourites": [
+    {"id": 10, "name": "Favourites", "label": "Favourites", "source_id": null, "builtin": "favourites", "folder": false, "parent_id": null, "channel_ids": [3, 99, 1]},
+    {"id": 11, "name": "Sports", "label": "Sports", "source_id": null, "builtin": null, "folder": false, "parent_id": null, "channel_ids": [2]},
+    {"id": 12, "name": "Kids", "label": "Kids", "source_id": null, "builtin": null, "folder": true, "parent_id": null, "channel_ids": [3]},
+    {"id": 13, "name": "Cartoons", "label": "Cartoons", "source_id": null, "builtin": null, "folder": false, "parent_id": 12, "channel_ids": [3]},
+    {"id": 14, "name": "Evening", "label": "Rogers · Evening", "source_id": 2, "builtin": null, "folder": false, "parent_id": null, "channel_ids": []}
+  ],
+  "providers": [
+    {"id": 2, "name": "Rogers", "categories": [{"id": 21, "name": "News", "channel_ids": [1, 2]}]},
+    {"id": 3, "name": "Free", "categories": [{"id": 31, "name": "Movies", "channel_ids": [3]}]}
+  ],
+  "night_mode": {},
+  "channels": [
+    {"id": 1, "number": 2, "name": "CBC", "logo": "https://logos.example/cbc.png", "epg_id": "cbc", "catchup_days": 0, "source_id": 2},
+    {"id": 2, "number": 5, "name": "TSN", "logo": "", "epg_id": "", "catchup_days": 0, "source_id": 2},
+    {"id": 3, "number": 9, "name": "Treehouse", "logo": null, "epg_id": "", "catchup_days": 3, "source_id": 3, "night_mode": true}
+  ]
+}
+"""

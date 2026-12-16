@@ -247,6 +247,23 @@ internal class HouseTunerClient(
         return HouseTunerDevice(reply.text("name").orEmpty())
     }
 
+    /** The lineup this profile's House Tuner account sees: channels, providers and favourite lists. */
+    suspend fun lineup(pairing: HouseTunerPairing): HouseTunerLineup {
+        val reply = call(get("api/v1/lineup", pairing.token), LINEUP_LIMIT) as? JsonObject
+            ?: throw HouseTunerFailure(HouseTunerProblem.SERVER)
+        return try {
+            houseTunerLineup(reply)
+        } catch (_: RuntimeException) {
+            throw HouseTunerFailure(HouseTunerProblem.SERVER)
+        }
+    }
+
+    /** A cheap number that changes whenever [lineup] would. */
+    suspend fun lineupVersion(pairing: HouseTunerPairing): Long {
+        val reply = call(get("api/v1/lineup/version", pairing.token)) as? JsonObject
+        return reply?.text("version")?.toLongOrNull() ?: throw HouseTunerFailure(HouseTunerProblem.SERVER)
+    }
+
     private fun get(path: String, token: String? = null) = request(path, token).get().build()
 
     private fun post(path: String, body: JsonObject, token: String? = null) =
@@ -257,7 +274,7 @@ internal class HouseTunerClient(
         return Request.Builder().url(url).apply { if (token != null) header("Authorization", "Bearer $token") }
     }
 
-    private suspend fun call(request: Request): JsonElement {
+    private suspend fun call(request: Request, limit: Long = REPLY_LIMIT): JsonElement {
         val call = http.newCall(request)
         return suspendCancellableCoroutine { continuation ->
             continuation.invokeOnCancellation { call.cancel() }
@@ -271,7 +288,7 @@ internal class HouseTunerClient(
                 override fun onResponse(call: Call, response: Response) {
                     continuation.resumeWith(response.use {
                         try {
-                            Result.success(parse(it))
+                            Result.success(parse(it, limit))
                         } catch (failure: HouseTunerFailure) {
                             Result.failure(failure)
                         } catch (_: Exception) {
@@ -283,9 +300,9 @@ internal class HouseTunerClient(
         }
     }
 
-    private fun parse(response: Response): JsonElement {
+    private fun parse(response: Response, limit: Long): JsonElement {
         val body = response.body?.source()?.let {
-            if (it.request(4L * 1024 * 1024 + 1)) throw HouseTunerFailure(HouseTunerProblem.SERVER)
+            if (it.request(limit + 1)) throw HouseTunerFailure(HouseTunerProblem.SERVER)
             it.readUtf8()
         }.orEmpty()
         val element = try {
@@ -304,6 +321,11 @@ internal class HouseTunerClient(
         })
     }
 }
+
+private const val REPLY_LIMIT = 4L * 1024 * 1024
+
+// A household lineup can list tens of thousands of channels.
+private const val LINEUP_LIMIT = 48L * 1024 * 1024
 
 private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
 

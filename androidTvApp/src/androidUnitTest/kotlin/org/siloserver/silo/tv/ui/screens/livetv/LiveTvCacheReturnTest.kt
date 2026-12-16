@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -32,6 +33,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -178,6 +180,48 @@ class LiveTvCacheReturnTest {
         awaitText("Wrong listing")
         ui.onNode(hasContentDescription("${target.name}, Wrong listing", substring = true)).assertIsFocused()
         assertTrue(runBlocking { store.epgAssignments(provider.key).isEmpty() })
+    }
+
+    @Test fun houseTunerSourceBrowsesItsLineupInTheGuide() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("house-tuner-guide-test", 0)
+        val store = LiveTvStore(prefs, context.filesDir, "server", "account", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val source = LivePlaylist(HouseTunerLogin("https://192.168.1.20:8787", "certificate".encodeUtf8()), "Tuner")
+        runBlocking { store.addHouseTuner(emptyList(), source, HouseTunerPairing("device", "secret", "token", "Den")) }
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val body = if (chain.request().url.encodedPath.endsWith("/version")) """{"version":7}""" else HOUSE_TUNER_LINEUP
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {},
+                openHouseTuner = { login, pairing -> HouseTunerSource(login, pairing, HouseTunerClient(login, http)) })
+        }
+        fun choose(label: String) {
+            awaitText(label)
+            ui.onNodeWithText(label).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        awaitText("TSN")
+        // Favorites and order stay on the server, so the menu starts on the first action that works.
+        awaitText("No listing")
+        press(Key.DirectionCenter) // Dismiss the first-run Navigation Help.
+        hold(Key.DirectionCenter)
+        awaitText("Jump to Now")
+        ui.onNodeWithText("Jump to Now").assertIsFocused()
+        ui.onNodeWithText("Assign EPG").assertIsNotEnabled()
+        ui.onNodeWithText("Reorder Channels").assertIsNotEnabled()
+        ui.onNodeWithText("Manage Favorites").assertIsNotEnabled()
+        choose("Jump to Now")
+        press(Key.DirectionLeft)
+        awaitText("Sports")
+        awaitText("Kids · Cartoons")
+        // The server's main list is this source's Favorites, and feeds All Favorites.
+        choose("All Favorites")
+        awaitText("Treehouse")
+        ui.waitUntil(5_000) { ui.onAllNodes(hasText("TSN")).fetchSemanticsNodes().isEmpty() }
+        press(Key.DirectionCenter)
+        awaitText("House Tuner channels can’t play in this build yet.")
     }
 
     @Test fun houseTunerSourceOpensAndFocusesPairingAfterTheCheck() {

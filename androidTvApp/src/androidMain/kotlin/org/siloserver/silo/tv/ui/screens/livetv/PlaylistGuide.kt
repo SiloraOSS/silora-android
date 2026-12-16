@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 
@@ -27,6 +28,10 @@ internal class PlaylistGuide(
     var catalog by mutableStateOf<List<LiveChannel>?>(null)
     var catalogProblem by mutableStateOf<ProviderProblem?>(null)
     var catalogAttempt by mutableIntStateOf(0)
+    /** A House Tuner source's main Favourites list, in its order. Other sources keep favorites locally. */
+    var serverFavorites by mutableStateOf<Map<ChannelKey, String>?>(null)
+    /** Changes when a House Tuner source's lineup does, so open groups load again. */
+    var lineupGeneration by mutableIntStateOf(0)
     private var logos by mutableStateOf(emptyMap<Long, ChannelLogo>())
     private var days by mutableStateOf(emptyMap<Long, Int>())
 
@@ -67,16 +72,38 @@ internal fun PlaylistGuide.LoadGuide(
     needed: () -> Boolean,
 ) {
     val directory = LocalContext.current.cacheDir
+    val houseTuner = provider as? HouseTunerSource
     LaunchedEffect(this, groupsAttempt) {
         if (initialGroups != null && groupsAttempt == 0) return@LaunchedEffect
         groupsProblem = null
-        groups = store.cachedGroups(login)
+        // A House Tuner account's lists belong to this profile, so they stay out of the
+        // account-wide cache.
+        if (houseTuner == null) groups = store.cachedGroups(login)
         try {
             val fresh = provider.groups()
             groups = fresh
-            store.cacheGroups(login, fresh)
+            if (houseTuner == null) store.cacheGroups(login, fresh)
+            else serverFavorites = houseTuner.favorites().associate { ChannelKey(key, it.id) to it.name }
         } catch (failure: ProviderFailure) {
             groupsProblem = failure.problem
+            if (failure.problem != ProviderProblem.HOUSE_TUNER_UNREACHABLE) serverFavorites = null
+        }
+    }
+    // Changes on the House Tuner admin page reach an open guide within a minute.
+    LaunchedEffect(this) {
+        val source = houseTuner ?: return@LaunchedEffect
+        while (true) {
+            delay(60_000)
+            val changed = try {
+                source.changed()
+            } catch (_: ProviderFailure) {
+                false
+            }
+            if (changed) {
+                lineupGeneration++
+                groupsAttempt++
+                catalogAttempt++
+            }
         }
     }
     // Start once when this provider is first used. Sidebars and focus alone never start playback.

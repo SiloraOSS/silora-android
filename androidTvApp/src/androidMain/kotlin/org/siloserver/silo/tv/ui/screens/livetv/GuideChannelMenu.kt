@@ -58,10 +58,11 @@ internal fun GuideChannelMenu(
     category: String,
     favorite: Boolean,
     dismiss: () -> Unit,
-    toggle: () -> Unit,
-    manage: () -> Unit,
-    reorder: () -> Unit,
-    assign: () -> Unit,
+    // Null where the source keeps its own favorites and order (House Tuner, until milestone 7).
+    toggle: (() -> Unit)?,
+    manage: (() -> Unit)?,
+    reorder: (() -> Unit)?,
+    assign: (() -> Unit)?,
     details: (() -> Unit)?,
     jump: () -> Unit,
     restart: (() -> Unit)?,
@@ -102,16 +103,21 @@ internal fun GuideChannelMenu(
                     Text(category, color = colors.onSurfaceVariant.copy(alpha = .72f),
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                // Start on the first action that can take focus.
+                fun Modifier.startsHere(action: (() -> Unit)?, earlier: List<(() -> Unit)?>) =
+                    if (action != null && earlier.all { it == null }) focusRequester(first) else this
                 MenuAction(
                     if (favorite) R.string.live_tv_remove_favorite else R.string.live_tv_add_favorite,
                     if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    toggle, Modifier.focusRequester(first),
+                    toggle, Modifier.startsHere(toggle, emptyList()),
                 )
                 MenuAction(R.string.live_tv_manage_favorites, Icons.AutoMirrored.Filled.PlaylistAddCheck, manage)
                 MenuAction(R.string.live_tv_reorder, Icons.Filled.SwapVert, reorder)
-                MenuAction(R.string.live_tv_assign_epg, Icons.Filled.Search, assign)
-                MenuAction(R.string.live_tv_program_details, Icons.Filled.Info, details)
-                MenuAction(R.string.live_tv_jump_now, Icons.Filled.Schedule, jump)
+                MenuAction(R.string.live_tv_assign_epg, Icons.Filled.Search, assign, Modifier.startsHere(assign, listOf(toggle)))
+                MenuAction(R.string.live_tv_program_details, Icons.Filled.Info, details,
+                    Modifier.startsHere(details, listOf(toggle, assign)))
+                MenuAction(R.string.live_tv_jump_now, Icons.Filled.Schedule, jump,
+                    Modifier.startsHere(jump, listOf(toggle, assign, details)))
                 MenuAction(R.string.live_tv_restart, Icons.Filled.Replay, restart)
                 MenuAction(R.string.live_tv_navigation_help, Icons.AutoMirrored.Filled.HelpOutline, help)
             }

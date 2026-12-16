@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -141,6 +142,7 @@ internal fun TvLiveScreen(
     guide: LiveGuideOptions = LiveGuideOptions(),
     onExit: () -> Unit,
     liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction = { LiveTvShortcutAction.Default },
+    openHouseTuner: (HouseTunerLogin, HouseTunerPairing?) -> LiveSource = { login, pairing -> HouseTunerSource(login, pairing) },
     openProvider: (ProviderLogin) -> LiveSource = ProviderLogin::provider,
 ) {
     var playlists by remember { mutableStateOf<List<LivePlaylist>?>(null) }
@@ -155,10 +157,13 @@ internal fun TvLiveScreen(
             playlists = saved
             sources = buildMap {
                 for (item in saved.filter { it.enabled }) {
-                    // House Tuner sources join the guide once they can load their lineup (milestone 3).
-                    val login = item.login as? ProviderLogin ?: continue
                     try {
-                        val guide = PlaylistGuide(item, openProvider(login), store)
+                        val provider = when (val login = item.login) {
+                            is ProviderLogin -> openProvider(login)
+                            // Each profile reaches House Tuner through its own pairing, or asks to pair.
+                            is HouseTunerLogin -> openHouseTuner(login, store.houseTunerPairing(item.key))
+                        }
+                        val guide = PlaylistGuide(item, provider, store)
                         guide.schedules.loadAssignments(item.key)
                         put(item.key, guide)
                     } catch (failure: ProviderFailure) {
@@ -281,7 +286,18 @@ private fun LiveBrowser(
             }
         }
     }
-    var favorites by remember { mutableStateOf<Map<ChannelKey, String>?>(null) }
+    // This profile's favorites from Xtream sources, then each House Tuner account's own list in
+    // its server order. House Tuner favorites are read-only here until milestone 7.
+    var localFavorites by remember { mutableStateOf<Map<ChannelKey, String>?>(null) }
+    val localSources = remember(sources) { sources.filterValues { it.login !is HouseTunerLogin }.keys }
+    // Derived state, so callbacks that run later (such as each source's "needed" check) read it live.
+    val favorites by remember(sources) {
+        derivedStateOf {
+            localFavorites?.let { local ->
+                local + sources.values.flatMap { it.serverFavorites.orEmpty().entries }.associate { it.key to it.value }
+            }
+        }
+    }
     var replay by visit.replay
     var fullscreen by visit.fullscreen
     var replayReturn by visit.replayReturn
@@ -321,7 +337,7 @@ private fun LiveBrowser(
         }
         if (category == null) {
             val saved = try {
-                store.favorites(sources.keys).also { favorites = it }
+                store.favorites(localSources).also { localFavorites = it }
             } catch (_: LiveTvStorageFailure) {
                 emptyMap()
             }
@@ -372,18 +388,20 @@ private fun LiveBrowser(
     var error by remember(selected) { mutableStateOf<Int?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var updating by remember { mutableStateOf(false) }
-    LaunchedEffect(sources, selected, attempt) {
+    LaunchedEffect(sources, selected, attempt, owner?.lineupGeneration) {
         error = null
         try {
             if (helpDismissed == null) helpDismissed = store.guideHelpDismissed()
-            if (favorites == null) favorites = store.favorites(sources.keys)
+            if (localFavorites == null) localFavorites = store.favorites(localSources)
             order = store.channelOrder(selected.playlist, selected.localKey())
             if (selectedGroup != null && owner != null) {
-                channels = store.cachedChannels(owner.login, selectedGroup)?.map { it.copy(playlist = owner.key) }
+                // House Tuner lists belong to this profile's account: keep them out of the shared cache.
+                val shared = owner.login !is HouseTunerLogin
+                if (shared) channels = store.cachedChannels(owner.login, selectedGroup)?.map { it.copy(playlist = owner.key) }
                 val fresh = owner.provider.channels(selectedGroup)
                 channels = fresh.map { it.copy(playlist = owner.key) }
                 owner.groupLoaded(fresh)
-                store.cacheChannels(owner.login, selectedGroup, fresh)
+                if (shared) store.cacheChannels(owner.login, selectedGroup, fresh)
             }
         } catch (failure: ProviderFailure) {
             error = failure.problem.messageId()
@@ -442,16 +460,20 @@ private fun LiveBrowser(
             clearReplay()
         }
     }
+    // A House Tuner source's Favorites come with its groups, so they share its problem.
+    val favoritesProblem = (selected as? Category.Favorites)?.let { owner?.groupsProblem }
     val problem = error ?: if (selected is Category.All) {
         when {
             included.all { it.catalogProblem != null } -> included.first().catalogProblem?.messageId()
             included.any { it.catalogProblem != null } && !lineup.isNullOrEmpty() -> R.string.live_tv_provider_error
             else -> null
         }
-    } else null
+    } else favoritesProblem?.takeIf { owner?.login is HouseTunerLogin }?.messageId()
     fun retry() {
         if (selected is Category.All && error == null) {
             included.filter { it.catalogProblem != null }.forEach { it.catalogAttempt++ }
+        } else if (favoritesProblem != null && error == null) {
+            owner?.let { it.groupsAttempt++ }
         } else attempt++
     }
     fun saveChanges(change: suspend () -> Unit) {
@@ -702,7 +724,7 @@ private fun LiveBrowser(
                         toggle = { channel ->
                             saveChanges {
                                 store.toggle(channel)
-                                favorites = store.favorites(sources.keys)
+                                localFavorites = store.favorites(localSources)
                             }
                         },
                     )
@@ -746,7 +768,7 @@ private fun LiveBrowser(
                         dismiss()
                         saveChanges {
                             store.saveFavorites(draft)
-                            favorites = store.favorites(sources.keys)
+                            localFavorites = store.favorites(localSources)
                         }
                     }),
                     TvDialogAction(stringResource(R.string.live_tv_discard), onClick = {
@@ -913,6 +935,9 @@ internal fun ProviderProblem.messageId() = when (this) {
     ProviderProblem.LOGIN -> R.string.live_tv_bad_login
     ProviderProblem.FORMAT -> R.string.live_tv_bad_format
     ProviderProblem.PROVIDER -> R.string.live_tv_provider_error
+    ProviderProblem.HOUSE_TUNER_UNPAIRED -> R.string.live_tv_ht_pair_in_settings
+    ProviderProblem.HOUSE_TUNER_UNREACHABLE -> R.string.live_tv_ht_unreachable
+    ProviderProblem.HOUSE_TUNER_CERTIFICATE -> R.string.live_tv_ht_certificate_changed
 }
 
 @Composable

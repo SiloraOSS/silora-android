@@ -253,6 +253,8 @@
     <string name="live_tv_ht_waiting">Waiting for approval…</string>
     <string name="live_tv_ht_checking">Checking this profile’s pairing…</string>
     <string name="live_tv_ht_paired">This profile is paired as %1$s.</string>
+    <string name="live_tv_ht_pair_in_settings">This profile isn’t paired with this House Tuner server. Pair it in Settings → Live TV → Sources.</string>
+    <string name="live_tv_ht_plays_later">House Tuner channels can’t play in this build yet.</string>
     <string name="live_tv_ht_not_paired">This profile isn’t paired with this House Tuner server.</string>
     <string name="live_tv_ht_pairing_lost">This server no longer accepts this profile. Pair it again.</string>
     <string name="live_tv_ht_pair_profile">Pair this profile</string>

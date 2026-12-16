@@ -78,8 +78,8 @@ controller tests and signed-device checks in the
 ## Android TV IPTV prototype (`tv-iptv`)
 
 The guide, search, refresh and player reach a provider only through `LiveSource`
-(`LiveSource.kt`). `XtreamProvider` is its only implementation so far; House Tuner
-sources will be the second (`Silora-House-Tuner-Plan.md`). Keep new provider calls on
+(`LiveSource.kt`). `XtreamProvider` and `HouseTunerSource` implement it
+(`Silora-House-Tuner-Plan.md`). Keep new provider calls on
 the interface, and keep the Xtream login form and `ProviderLogin.provider()` on
 `XtreamProvider`. Settings and the guide sidebar call saved logins **Sources**; the
 `LiveTvCacheReturnTest` setup cases click those labels.
@@ -90,6 +90,14 @@ pairing (device ID, claim secret, token) is stored under `house_tuner.<source>.<
 with its source. Trust only the pinned certificate, byte for byte; never fall back to trusting any
 certificate. Run `HouseTunerTest`, then pair two profiles with a real server, revoke one on its admin
 page, and check that the source manager asks that profile to pair again.
+
+`HouseTunerSource` reads the whole lineup in one request with the profile's token and keeps it until
+`/lineup/version` changes (polled every minute by `PlaylistGuide.LoadGuide`). Its groups and group
+channels stay out of the account-wide lineup cache because House Tuner lists belong to the profile's
+House Tuner account; the main list becomes `serverFavorites`, merged after local favorites in
+`LiveBrowser`. Until playback lands, `LiveSource.playable` is false and the player shows a message
+instead of opening a stream. Run `HouseTunerTest` and the `houseTuner*` cases in
+`LiveTvCacheReturnTest`.
 
 In `TvMainShell`, share the signed-in, opt-in Live TV action between the profile
 menu and `TvTopMenuBar`. Place Live TV immediately after Home, before the first

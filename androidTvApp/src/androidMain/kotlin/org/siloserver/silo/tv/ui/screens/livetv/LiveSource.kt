@@ -24,7 +24,10 @@ internal data class GuideLineup(
     val channels: List<LiveChannel>,
 )
 
-internal enum class ProviderProblem { ADDRESS, LOGIN, FORMAT, PROVIDER }
+internal enum class ProviderProblem {
+    ADDRESS, LOGIN, FORMAT, PROVIDER,
+    HOUSE_TUNER_UNPAIRED, HOUSE_TUNER_UNREACHABLE, HOUSE_TUNER_CERTIFICATE,
+}
 
 internal class ProviderFailure(val problem: ProviderProblem) : IOException(problem.name)
 
@@ -37,6 +40,9 @@ internal class ProviderFailure(val problem: ProviderProblem) : IOException(probl
  * diagnostics.
  */
 internal interface LiveSource {
+    /** Whether [streamUrl] and [replayUrl] work yet. House Tuner playback arrives in milestone 5. */
+    val playable: Boolean get() = true
+
     /** The source's channel groups. Also confirms the source still accepts this TV. */
     suspend fun groups(): List<LiveGroup>
 
