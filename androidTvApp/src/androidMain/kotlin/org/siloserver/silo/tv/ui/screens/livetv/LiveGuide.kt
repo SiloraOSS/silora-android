@@ -291,7 +291,7 @@ internal fun LiveGuide(
             modifier = Modifier.fillMaxWidth().padding(top = if (options.showPreview) 8.dp else 0.dp),
             style = MaterialTheme.typography.bodyMedium, overflow = TextOverflow.Ellipsis)
     }
-    val rail = (if (options.twoLineNames) 196.dp else 174.dp) + (if (editor != null) 33.dp else 0.dp)
+    val rail = (if (options.twoLineNames) 212.dp else 190.dp) + (if (editor != null) 33.dp else 0.dp)
     val window = animatedGuideWindow(position.window)
     val rulerHeight = if (options.standardPreview) 26.dp else 32.dp
     val height = if (options.twoLineNames) 56.dp else 43.dp

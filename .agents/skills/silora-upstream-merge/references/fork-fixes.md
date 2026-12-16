@@ -302,9 +302,11 @@ of focus targets. With preview off, browsing groups must not start a player. OK 
 a current listing opens full screen, and Back from playback releases the
 stream. In `LiveGuide`, hiding logos should reclaim the name column space.
 Hiding clocks and arrows must leave replay eligibility intact. Check every
-combination of two-line names and scrolling. Keep the focus outline and
-program cells aligned at both row heights. Record a focused long name,
-then change rows and open the sidebar to verify scrolling stops.
+combination of two-line names and scrolling. In `LiveGuide`, reserve 190 dp
+for the channel name and logo column with single-line names and 212 dp with
+two-line names. Keep the focus outline and program cells aligned at both row
+heights. Record a focused long name, then change rows and open the sidebar to
+verify scrolling stops.
 Use the normal signed TV build. Preserve the signed-in account and profile
 guard in `LiveTvRoute` inside `TvMainShell`. Keep the old outer route in
 `TvAppNavigation` for saved stacks. The shell must let the guide handle
