@@ -253,8 +253,23 @@ positions, video timestamp index, decoder preroll and RAM cap shared with
 open across seeks and fallback. On a TV check 15-second skips while playing
 and paused, a non-archive channel, Live, preview continuity and an older
 archive seek. Count HTTP opens with `SiloraLive` and `SiloraReplay`. Release
-the ring on exit and never persist media. Verify the original 75-second
-rewind after switching it off.
+the ring on exit. Verify the original 75-second rewind after switching it off.
+Preserve Off as the default and migrate enabled TVs to Memory without writing
+video to disk. In `LiveRewindSettings.kt`, check picker cancellation, persistent
+tree grants, replacement and forgetting the folder. Keep the picker handler in
+`MainTvActivity` above navigation so it survives the profile prompt when
+returning from DocumentsUI. `RewindFolder.kt` probes local Android storage.
+The SHIELD rejects writes after unlink. Encrypt blocks with an in-memory
+per-tune key, unlink completed segments and retain the read descriptors
+until eviction. Close all files on release and recover interrupted writes by
+exact document reference. Keep the 512 MiB reserve. `RewindStorage.kt` serializes IO
+outside the RAM lock and bounds retained segments per tune. Keep folder
+URIs and exception messages out of logs. Run `RewindStorageTest` for 30, 60 and
+120 minute limits, rotation, older reads and fallback on drive failure.
+On TV, verify actual disk reads beyond RAM, paused seeks, return to live,
+cleanup on exit, relaunch with the saved folder, and USB removal. A missing
+drive must never silently select internal storage. Leave HLS and catch-up
+on their own playback paths.
 Keep experimental HLS off by default in `LiveTvExperiment` and `TvSettingsScreen`.
 `XtreamProvider.streamUrl` selects .m3u8 only for opted-in live playback.
 `LiveHls` bounds and masks playlist addresses, follows relative paths after

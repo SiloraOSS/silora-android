@@ -22,15 +22,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-private const val BLOCK = 64 * 1024
+internal const val REWIND_BLOCK = 64 * 1024
 private const val MIB = 1024 * 1024
-private const val PREROLL_US = 5_000_000L
+internal const val PREROLL_US = 5_000_000L
 private const val HISTORY_US = 90_000_000L
 
 // Share the existing device budget with the player. Keep at least 24 MiB for
 // decoding ahead. On constrained TVs leave the usual live path untouched.
 internal fun timeshiftBytes(budget: Int): Int =
-    minOf(budget / 2, budget - 24 * MIB, 96 * MIB).coerceAtLeast(0) / BLOCK * BLOCK
+    minOf(budget / 2, budget - 24 * MIB, 96 * MIB).coerceAtLeast(0) / REWIND_BLOCK * REWIND_BLOCK
 
 /**
  * One writer per tune. Media3 closes and reopens the reader on each TS seek.
@@ -41,8 +41,9 @@ internal class LiveTimeshift(
     private val upstream: DataSource,
     private val scope: CoroutineScope,
     capacity: Int,
+    storage: RewindStorage? = null,
 ) : DataSource by upstream {
-    val buffer = TimeshiftBuffer(capacity)
+    val buffer = TimeshiftBuffer(capacity, storage)
     private var started = false
     private var position = 0L
 
@@ -50,8 +51,9 @@ internal class LiveTimeshift(
         position = dataSpec.position
         if (!started) {
             started = true
+            buffer.startStorage(scope)
             scope.launch(Dispatchers.IO) {
-                val packet = ByteArray(BLOCK)
+                val packet = ByteArray(REWIND_BLOCK)
                 try {
                     upstream.open(dataSpec)
                     while (true) {
@@ -87,12 +89,14 @@ internal class LiveTimeshift(
 }
 
 @UnstableApi
-internal class TimeshiftBuffer(capacity: Int) : SeekMap {
+internal class TimeshiftBuffer(capacity: Int, private val storage: RewindStorage? = null) : SeekMap {
     private val lock = Object()
-    private val blocks = arrayOfNulls<ByteArray>(capacity / BLOCK)
+    private val blocks = arrayOfNulls<ByteArray>(capacity / REWIND_BLOCK)
     private val points = ArrayDeque<SeekPoint>()
     private var end = 0L
-    private val first get() = (end - blocks.size.toLong() * BLOCK).coerceAtLeast(0L)
+    private val first get() = storage?.first(memoryFirst) ?: memoryFirst
+    private val historyUs get() = if (storage?.active == true) storage.historyUs else HISTORY_US
+    private val memoryFirst get() = (end - blocks.size.toLong() * REWIND_BLOCK).coerceAtLeast(0L)
     private var finished = false
     private var failed = false
     @Volatile var expired = false
@@ -102,45 +106,74 @@ internal class TimeshiftBuffer(capacity: Int) : SeekMap {
         require(blocks.isNotEmpty())
     }
 
+    fun startStorage(scope: CoroutineScope) {
+        storage?.start(scope) { position, out ->
+            synchronized(lock) {
+                // Never copy a block that the writer has started overwriting.
+                if (position < memoryFirst) throw IOException()
+                if (position + REWIND_BLOCK > end) return@synchronized false
+                val index = ((position / REWIND_BLOCK) % blocks.size).toInt()
+                blocks[index]?.copyInto(out) != null
+            }
+        }
+    }
+
     fun append(bytes: ByteArray, count: Int): Boolean = synchronized(lock) {
         if (finished) return false
+        val previous = end
         var copied = 0
         while (copied < count) {
-            val index = ((end / BLOCK) % blocks.size).toInt()
-            val block = blocks[index] ?: ByteArray(BLOCK).also { blocks[index] = it }
-            val offset = (end % BLOCK).toInt()
-            val size = minOf(BLOCK - offset, count - copied)
+            val index = ((end / REWIND_BLOCK) % blocks.size).toInt()
+            val block = blocks[index] ?: ByteArray(REWIND_BLOCK).also { blocks[index] = it }
+            val offset = (end % REWIND_BLOCK).toInt()
+            val size = minOf(REWIND_BLOCK - offset, count - copied)
             bytes.copyInto(block, offset, copied, copied + size)
             copied += size
             end += size
         }
+        if (storage != null && previous / REWIND_BLOCK != end / REWIND_BLOCK) storage.signal()
         lock.notifyAll()
         true
     }
 
-    fun read(position: Long, out: ByteArray, offset: Int, length: Int): Int = synchronized(lock) {
+    fun read(position: Long, out: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
-        while (position == end && !finished) {
-            try {
-                lock.wait()
-            } catch (_: InterruptedException) {
-                // Loader cancellation on a seek must leave the writer alone.
-                throw InterruptedIOException()
+        synchronized(lock) {
+            while (position == end && !finished) {
+                try {
+                    lock.wait()
+                } catch (_: InterruptedException) {
+                    // Loader cancellation on a seek must leave the writer alone.
+                    throw InterruptedIOException()
+                }
+            }
+            if (position >= end) {
+                if (failed) throw IOException("Live stream ended unexpectedly")
+                return C.RESULT_END_OF_INPUT
+            }
+            if (position < first) expiredWindow()
+            if (position >= memoryFirst) {
+                val block = blocks[((position / REWIND_BLOCK) % blocks.size).toInt()] ?: throw InterruptedIOException()
+                val from = (position % REWIND_BLOCK).toInt()
+                val size = minOf(length.toLong(), (REWIND_BLOCK - from).toLong(), end - position).toInt()
+                block.copyInto(out, offset, from, from + size)
+                return size
             }
         }
-        if (position < first) {
-            expired = true
-            throw IOException("Live rewind window expired")
+        // Never hold the RAM lock while waiting for the folder.
+        try {
+            if (storage != null) return storage.read(position, out, offset, length)
+        } catch (e: InterruptedIOException) {
+            throw e
+        } catch (_: IOException) {
+            // Resume live as for a pause that outlasted the available history.
         }
-        if (position >= end) {
-            if (failed) throw IOException("Live stream ended unexpectedly")
-            return C.RESULT_END_OF_INPUT
-        }
-        val block = blocks[((position / BLOCK) % blocks.size).toInt()] ?: throw InterruptedIOException()
-        val from = (position % BLOCK).toInt()
-        val size = minOf(length.toLong(), (BLOCK - from).toLong(), end - position).toInt()
-        block.copyInto(out, offset, from, from + size)
-        size
+        expiredWindow()
+    }
+
+    private fun expiredWindow(): Nothing {
+        expired = true
+        throw IOException("Live rewind window expired")
     }
 
     fun finish(failed: Boolean = false) = synchronized(lock) {
@@ -150,6 +183,7 @@ internal class TimeshiftBuffer(capacity: Int) : SeekMap {
     }
 
     fun release() = synchronized(lock) {
+        storage?.stop()
         finish()
         blocks.fill(null)
         points.clear()
@@ -158,39 +192,48 @@ internal class TimeshiftBuffer(capacity: Int) : SeekMap {
     // Sample timestamps, rather than download time or average bitrate, track
     // bursty feeds. Never index the same packets again during a local rewind.
     fun sample(timeUs: Long, position: Long) = synchronized(lock) {
+        val first = this.first
         if (finished || timeUs < 0 || position < first) return
         val last = points.lastOrNull()
         if (last != null && (timeUs < last.timeUs + 500_000 || position <= last.position)) return
         points.addLast(SeekPoint(timeUs, position))
-        while (points.first().timeUs < timeUs - HISTORY_US - PREROLL_US || points.first().position < first) {
+        // Keep one sample at or before the oldest decoder preroll. Otherwise
+        // uneven sample spacing can force a seek back to the start of a long file.
+        val cutoff = timeUs - historyUs - PREROLL_US
+        while (points.first().position < first || (points.size > 1 && points[1].timeUs <= cutoff)) {
             points.removeFirst()
         }
     }
 
     // Use the same packet retention and decoder preroll limits as anchor().
-    fun historyMs(positionMs: Long): Long = synchronized(lock) {
+    fun historyMs(positionMs: Long, behindMs: Long = 0L): Long = synchronized(lock) {
         if (finished || points.isEmpty()) return 0L
+        val first = this.first
         val earliest = if (first == 0L) 0L else {
             val retained = points.firstOrNull { it.position >= first } ?: return 0L
             retained.timeUs + PREROLL_US
         }
-        val start = maxOf(earliest, points.last().timeUs - HISTORY_US)
-        (minOf(positionMs, points.last().timeUs / 1000) - start / 1000).coerceAtLeast(0L)
+        val start = maxOf(earliest, points.last().timeUs - historyUs)
+        val indexed = minOf(positionMs, points.last().timeUs / 1000) - start / 1000
+        // When paused, the media index can stop advancing while the disk
+        // writer continues. Count the time already spent behind live.
+        val remaining = if (storage?.active == true) historyUs / 1000 - behindMs else indexed
+        minOf(indexed, remaining).coerceAtLeast(0L)
     }
 
     // Start parsing before the target so the decoder can find a keyframe.
     // The extractor keeps its original timestamp origin across these seeks.
     private fun anchor(timeUs: Long): SeekPoint? {
         val newest = points.lastOrNull() ?: return null
-        if (timeUs !in (newest.timeUs - HISTORY_US)..newest.timeUs || timeUs < 0) return null
+        if (timeUs !in (newest.timeUs - historyUs)..newest.timeUs || timeUs < 0) return null
         val wanted = timeUs - PREROLL_US
         val point = points.lastOrNull { it.timeUs <= wanted }
         if (point == null && first == 0L) return SeekPoint.START
         return point?.takeIf { it.position >= first }
     }
 
-    fun contains(targetMs: Long): Boolean = synchronized(lock) {
-        !finished && anchor(targetMs * 1000) != null
+    fun contains(targetMs: Long, behindMs: Long = 0L): Boolean = synchronized(lock) {
+        !finished && (storage?.active != true || behindMs <= historyUs / 1000) && anchor(targetMs * 1000) != null
     }
 
     override fun isSeekable() = true

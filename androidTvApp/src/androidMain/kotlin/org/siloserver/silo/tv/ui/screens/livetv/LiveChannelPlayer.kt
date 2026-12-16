@@ -3,6 +3,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import android.net.Uri
 import android.os.SystemClock
 import android.view.ViewConfiguration
+import android.widget.Toast
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -215,6 +216,9 @@ internal fun LiveChannelPlayer(
     onReplay: (ReplayRequest) -> Unit,
     onLive: () -> Unit,
     liveHls: Boolean = false,
+    storageRewind: Boolean = false,
+    rewindFolder: String? = null,
+    rewindMinutes: Int = 30,
     preloadNextReplay: Boolean = false,
     forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
     showAudioCodec: Boolean = false,
@@ -257,6 +261,8 @@ internal fun LiveChannelPlayer(
     var pauseDelay by remember { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
     var followLive by remember(channel.key) { mutableStateOf(false) }
+    val useStorage = localTimeshift && storageRewind && replay == null
+    var storageFailed by remember(channel.key, useStorage, rewindFolder, rewindMinutes) { mutableStateOf(false) }
     val requestHls = liveHls && replay == null
     var usingHls by remember(channel.key, requestHls) { mutableStateOf(requestHls) }
     val useAdaptive = replay == null && adaptiveBuffering
@@ -269,7 +275,7 @@ internal fun LiveChannelPlayer(
         onPauseOrDispose { preloader.cancel("exit") }
     }
     LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer,
-        useAdaptive, requestHls, preloader) {
+        useAdaptive, requestHls, preloader, useStorage, rewindFolder, rewindMinutes) {
         usingHls = requestHls
         var openedAt = clockSeconds()
         nextPositionMs = null
@@ -405,10 +411,30 @@ internal fun LiveChannelPlayer(
                 val connection = ChannelTransport(liveHttp, provider.streamUrl(channel), trace, null, live = true)
                 transport = connection
                 val factory = if (capacity > 0) {
-                    val source = LiveTimeshift(connection.createDataSource(), scope, capacity)
+                    val storage = if (!useStorage || storageFailed) null else RewindStorage(
+                        minutes = rewindMinutes,
+                        open = { RewindFolder.open(context, rewindFolder.orEmpty()) },
+                        onFailure = {
+                            scope.launch {
+                                if (transport === connection && player === engine) {
+                                    storageFailed = true
+                                    Toast.makeText(context, R.string.live_tv_storage_rewind_fallback, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
+                        trace = trace,
+                    )
+                    if (storage != null) trace?.rewind("memoryBytes=$capacity")
+                    val source = LiveTimeshift(connection.createDataSource(), scope, capacity, storage)
                     timeshift = source.buffer
                     ProgressiveMediaSource.Factory(DataSource.Factory { source }, source.extractors())
-                } else ProgressiveMediaSource.Factory(connection)
+                } else {
+                    if (useStorage && !storageFailed) {
+                        storageFailed = true
+                        Toast.makeText(context, R.string.live_tv_storage_rewind_unavailable, Toast.LENGTH_LONG).show()
+                    }
+                    ProgressiveMediaSource.Factory(connection)
+                }
                 factory.setLoadErrorHandlingPolicy(LiveLoadErrors).createMediaSource(item)
             }
             engine.setMediaSource(media, window.local(target))

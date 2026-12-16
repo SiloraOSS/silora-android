@@ -163,6 +163,10 @@ internal class ChannelTrace private constructor(private val tag: String, private
         priority?.let { Log.println(it, tag, message()) }
     }
 
+    fun rewind(event: String) {
+        log { "rewind $event" }
+    }
+
     fun preload(event: String) {
         log { "preload $event" }
     }

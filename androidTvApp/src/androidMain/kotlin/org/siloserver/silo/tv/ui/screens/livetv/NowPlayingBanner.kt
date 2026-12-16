@@ -174,7 +174,7 @@ internal fun NowPlayingBanner(
         val target = position + delta
         // HLS exposes a moving seekable window. Never feed its segments to the TS ring.
         if (hlsRewind) return target.takeIf { it in 0L until durationMs }
-        return target.takeIf { timeshift?.contains(it) == true }
+        return target.takeIf { timeshift?.contains(it, delayMs - delta) == true }
     }
     val localRewind = localTarget(positionMs, -LIVE_REWIND_STEP_MS) != null
     val restartable = broadcast?.takeIf { replay == null && it.canOpenArchive(archiveDays, clockSeconds()) }

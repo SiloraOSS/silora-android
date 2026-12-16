@@ -90,7 +90,7 @@ internal fun LiveNerdStatistics(
         Statistic(R.string.live_tv_stats_ahead, seconds(player.totalBufferedDuration), highlight = true)
         trace.averageAheadMs?.let { Statistic(R.string.live_tv_stats_average, seconds(it)) }
         Statistic(R.string.live_tv_stats_max, "${bufferSize.seconds} s")
-        timeshift?.let { Statistic(R.string.live_tv_timeshift, seconds(it.historyMs(player.currentPosition))) }
+        timeshift?.let { Statistic(R.string.live_tv_timeshift, seconds(it.historyMs(player.currentPosition, behind))) }
         Statistic(R.string.live_tv_stats_delay, DateUtils.formatElapsedTime(behind.coerceAtLeast(0L) / 1000))
         Statistic(R.string.live_tv_stats_speed, "%.3f×".format(locale, player.playbackParameters.speed))
         SectionRule()

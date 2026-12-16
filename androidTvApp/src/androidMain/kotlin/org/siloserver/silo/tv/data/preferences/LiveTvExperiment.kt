@@ -49,6 +49,8 @@ internal enum class LiveGuideInactivityTimeout(val minutes: Int, val label: Int)
     val durationMs get() = minutes * 60_000L
 }
 
+internal val RewindHistoryMinutes = listOf(30, 60, 120)
+
 internal data class LiveGuideOptions(
     val showPreview: Boolean = true,
     val showLogos: Boolean = true,
@@ -60,6 +62,9 @@ internal data class LiveGuideOptions(
     val loopChannels: Boolean = true,
     val liveHls: Boolean = false,
     val localTimeshift: Boolean = false,
+    val storageRewind: Boolean = false,
+    val rewindFolder: String? = null,
+    val rewindMinutes: Int = 30,
     val bufferSize: LiveBufferSize = LiveBufferSize.Default,
     val playbackBuffer: LivePlaybackBuffer = LivePlaybackBuffer.Default,
     val adaptiveBuffering: Boolean = false,
@@ -113,6 +118,10 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             preloadNextReplay = prefs.getBoolean(PRELOAD_NEXT_REPLAY, defaults.preloadNextReplay),
             liveHls = prefs.getBoolean(LIVE_HLS, defaults.liveHls),
             localTimeshift = prefs.getBoolean(TIMESHIFT, defaults.localTimeshift),
+            storageRewind = prefs.getBoolean(STORAGE_REWIND, defaults.storageRewind),
+            rewindFolder = prefs.getString(REWIND_FOLDER, null),
+            rewindMinutes = prefs.getInt(REWIND_MINUTES, defaults.rewindMinutes)
+                .takeIf { it in RewindHistoryMinutes } ?: defaults.rewindMinutes,
             bufferSize = LiveBufferSize.entries.firstOrNull { it.seconds == maximumSeconds }
                 ?: defaults.bufferSize,
             playbackBuffer = LivePlaybackBuffer.entries.firstOrNull { it.savedValue == playbackValue }
@@ -142,6 +151,9 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(PRELOAD_NEXT_REPLAY, options.preloadNextReplay)
             .putBoolean(LIVE_HLS, options.liveHls)
             .putBoolean(TIMESHIFT, options.localTimeshift)
+            .putBoolean(STORAGE_REWIND, options.storageRewind)
+            .putString(REWIND_FOLDER, options.rewindFolder)
+            .putInt(REWIND_MINUTES, options.rewindMinutes)
             .putInt(BUFFER_SECONDS, options.bufferSize.seconds)
             .putInt(PLAYBACK_SECONDS, options.playbackBuffer.savedValue)
             .putInt(FORWARD_SKIP_SECONDS, options.forwardSkip.seconds)
@@ -174,6 +186,9 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val PRELOAD_NEXT_REPLAY = "live_tv_preload_next_replay"
         const val LIVE_HLS = "live_tv_hls"
         const val TIMESHIFT = "live_tv_local_timeshift"
+        const val STORAGE_REWIND = "live_tv_storage_rewind"
+        const val REWIND_FOLDER = "live_tv_rewind_folder"
+        const val REWIND_MINUTES = "live_tv_rewind_minutes"
         const val BUFFER_SECONDS = "live_tv_buffer_seconds"
         const val PLAYBACK_SECONDS = "live_tv_playback_buffer_seconds"
         const val FORWARD_SKIP_SECONDS = "live_tv_forward_skip_seconds"

@@ -3084,6 +3084,7 @@ private fun LiveTvSettingsPane(
     val liveTv = koinInject<LiveTvExperiment>()
     val guide by liveTv.guide.collectAsState()
     val startupScreen by liveTv.startupScreen.collectAsState()
+    val chooseRewindFolder = LocalRewindFolderPicker.current
     var managing by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<LiveTvPicker?>(null) }
     when (picker) {
@@ -3184,14 +3185,7 @@ private fun LiveTvSettingsPane(
                     onCheckedChange = { liveTv.setGuide(guide.copy(liveHls = it)) },
                 )
                 SettingsFooterText(stringResource(R.string.live_tv_hls_footer))
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_timeshift),
-                    checked = guide.localTimeshift,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(localTimeshift = it)) },
-                )
-                SettingsFooterText(stringResource(
-                    if (guide.liveHls) R.string.live_tv_hls_rewind_footer else R.string.live_tv_timeshift_footer,
-                ))
+                LiveRewindRows(guide, liveTv, chooseRewindFolder)
                 SettingsValueRow(
                     label = stringResource(R.string.live_tv_playback_buffer),
                     value = stringResource(guide.playbackBuffer.label, guide.playbackBuffer.seconds),

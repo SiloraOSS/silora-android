@@ -3,6 +3,9 @@ package org.siloserver.silo.tv.ui.screens.settings
 import android.app.Application
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -19,9 +22,11 @@ import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.data.preferences.RewindHistoryMinutes
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -51,8 +56,56 @@ class LiveTvExperimentTest {
         val restored = LiveTvExperiment(prefs).guide.value
         assertFalse(restored.confirmExit)
         assertTrue(restored.localTimeshift)
+        assertFalse(restored.storageRewind)
+        assertNull(restored.rewindFolder)
         assertFalse(restored.adaptiveBuffering)
         assertFalse(restored.preloadNextReplay)
+    }
+
+    @Test fun storageRewindDefaultsOffAndPersistsOnlySupportedHistoryLengths() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("live_tv_storage_rewind_test", Context.MODE_PRIVATE)
+        val liveTv = LiveTvExperiment(prefs)
+        val defaults = liveTv.guide.value
+        assertFalse(defaults.localTimeshift)
+        assertFalse(defaults.storageRewind)
+        assertNull(defaults.rewindFolder)
+        assertEquals(30, defaults.rewindMinutes)
+        assertEquals(listOf(30, 60, 120), RewindHistoryMinutes)
+        val folder = "content://com.android.externalstorage.documents/tree/primary%3ARewind"
+        val storage = defaults.copy(localTimeshift = true, storageRewind = true, rewindFolder = folder)
+        for (minutes in RewindHistoryMinutes) {
+            val choice = storage.copy(rewindMinutes = minutes)
+            liveTv.setGuide(choice)
+            assertEquals(choice, LiveTvExperiment(prefs).guide.value)
+        }
+        prefs.edit().putInt("live_tv_rewind_minutes", 15).apply()
+        assertEquals(30, LiveTvExperiment(prefs).guide.value.rewindMinutes)
+        val memory = storage.copy(storageRewind = false)
+        liveTv.setGuide(memory)
+        assertEquals(memory, LiveTvExperiment(prefs).guide.value)
+        liveTv.setGuide(memory.copy(rewindFolder = null))
+        assertNull(LiveTvExperiment(prefs).guide.value.rewindFolder)
+    }
+
+    @Test fun choosingStorageWithoutReturningAFolderLeavesLegacyMemoryEnabled() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("live_tv_rewind_cancel_test", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("live_tv_local_timeshift", true).apply()
+        val liveTv = LiveTvExperiment(prefs)
+        var pickerOpened = false
+        ui.setContent {
+            val guide by liveTv.guide.collectAsState()
+            Column { LiveRewindRows(guide, liveTv) { pickerOpened = true } }
+        }
+        ui.onNodeWithText("Instant rewind").performSemanticsAction(SemanticsActions.OnClick)
+        ui.onNodeWithText("Storage").performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitForIdle()
+        assertTrue(pickerOpened)
+        val restored = LiveTvExperiment(prefs).guide.value
+        assertTrue(restored.localTimeshift)
+        assertFalse(restored.storageRewind)
+        assertNull(restored.rewindFolder)
     }
 
     @Test fun forwardSkipDefaultsToThirtySecondsAndPersistsEveryOption() {

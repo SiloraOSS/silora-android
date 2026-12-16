@@ -82,6 +82,7 @@ import org.siloserver.silo.tv.ui.theme.SiloTvTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import org.siloserver.silo.tv.ui.screens.settings.ProvideRewindFolderPicker
 import org.siloserver.silo.tv.ui.screens.settings.TvUpdateDialogs
 import org.siloserver.silo.updates.SiloraUpdates
 import kotlinx.coroutines.flow.Flow
@@ -231,10 +232,12 @@ class MainTvActivity : ComponentActivity() {
                         // then reveals a finished screen — no spinner, no
                         // image fade-up — mirroring tvOS "paint Home fully on
                         // first frame after startup splash".
-                        TvAppNavigation(
-                            startDestination = resolvedRoute,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        ProvideRewindFolderPicker {
+                            TvAppNavigation(
+                                startDestination = resolvedRoute,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                     TvUpdateDialogs(updates, ready = !splashVisible && !profileCoverVisible, launch = updateLaunch)
                     if (profileCoverVisible && !splashVisible) {
