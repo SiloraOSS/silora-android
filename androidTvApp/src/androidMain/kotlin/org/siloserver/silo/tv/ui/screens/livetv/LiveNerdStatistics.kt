@@ -97,23 +97,12 @@ internal fun LiveNerdStatistics(
         Statistic(R.string.live_tv_stats_delivery,
             listOfNotNull(stringResource(R.string.live_tv_stats_direct), "HLS".takeIf { trace.hls }, container).joinToString(" · "))
         video?.let {
-            val codec = when (it.sampleMimeType) {
-                MimeTypes.VIDEO_H264 -> "H.264"
-                MimeTypes.VIDEO_H265 -> "HEVC"
-                MimeTypes.VIDEO_MPEG2 -> "MPEG-2"
-                MimeTypes.VIDEO_MP4V -> "MPEG-4"
-                MimeTypes.VIDEO_AV1 -> "AV1"
-                MimeTypes.VIDEO_VP9 -> "VP9"
-                MimeTypes.VIDEO_DOLBY_VISION -> "Dolby Vision"
-                else -> null
-            }
-            val size = if (it.width > 0 && it.height > 0) "${it.width}×${it.height}" else null
             val fps = when {
                 it.frameRate.isFinite() && it.frameRate > 0 -> "%.2f fps".format(locale, it.frameRate)
                 estimatedFps.isFinite() && estimatedFps > 0 -> "≈%.2f fps".format(locale, estimatedFps)
                 else -> null
             }
-            val label = listOfNotNull(codec, size, fps).joinToString(" · ")
+            val label = listOfNotNull(it.liveVideoCodec(), it.liveVideoSize, fps).joinToString(" · ")
             if (label.isNotEmpty()) Statistic(R.string.live_tv_stats_video, label)
             if (it.averageBitrate > 0) Statistic(R.string.live_tv_stats_bitrate,
                 "%.2f Mbps".format(locale, it.averageBitrate / 1_000_000.0))

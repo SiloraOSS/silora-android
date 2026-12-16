@@ -569,8 +569,14 @@ bar must stay fixed. Check the reverse animation restores the focused control.
 Verify focus survives the round trip from a recent tile to
 `LivePlayerTools` and back. Check single and multiple caption tracks, Off,
 audio choice, unavailable tools and picker cancellation on the same player.
-With one audio track and no captions, Down from Recents must focus Settings
-with both track actions dimmed. Check Up and Back restore the same tile.
+Show Video only for two or more supported video tracks. In `LivePlayerTools`,
+preserve Media3 group and index across filtered tracks. Check the explicit
+override to distinguish a fixed track from adaptive selection. Auto clears
+the video override and keeps video enabled. Run `LivePlayerToolsTest` and
+check a multi-track stream on TV for focus, audio, captions and playback
+continuity with Nerd statistics enabled and disabled. With one audio track,
+one video track and no captions, Down from Recents must focus Settings with
+CC and Audio dimmed. Check Up and Back restore the same tile.
 With no history, go directly between controls and tools.
 In `LivePlayerTools`, keep Settings and Search in the row beside CC and Audio.
 Open the existing Live TV Settings category, then verify Back restores the

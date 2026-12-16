@@ -190,10 +190,11 @@ Open the on-screen display (OSD) with the standard playback controls below the p
 
 - **Closed captions (CC).** Show whether captions are on. With one available caption track, OK toggles it on or off. With multiple tracks, offer **Off** and a choice of tracks.
 - **Audio.** When the stream offers multiple audio tracks, let viewers choose one. Mark the active track and show language or track names when available.
+- **Video.** Show this tool beside Audio when the player reports at least two supported video tracks. Offer **Auto** and numbered choices with resolution, frame rate, codec, bitrate and track name when available. Auto restores the player’s normal video selection. A manual choice applies to the current player only.
 - **Settings.** Open the Live TV category in Settings. Back returns to the same channel in full screen and resumes catch-up from its previous position.
 - **Search.** Open Live TV Search with playback continuing underneath. Back reveals the same player. Selecting a result opens that channel or catch-up program.
 
-**Track selection.** Refresh available tracks when the stream changes. Dim unavailable actions and skip them during navigation. If neither track action is available, focus Settings. Up or Back returns to the same recent channel, or to the controls when history is empty. Keep the picker open while the viewer chooses. After a selection, return focus to the same tool and preserve the channel, playback position and play/pause state.
+**Track selection.** Refresh available tracks when the stream changes. Dim unavailable caption and audio actions and skip them during navigation. If no track actions are available, focus Settings. Up or Back returns to the same recent channel, or to the controls when history is empty. Keep the picker open while the viewer chooses. After a selection, return focus to the same tool and preserve the channel, playback position and play/pause state.
 
 **December 13 SHIELD check.** A preview of ABC West stayed out of history. After full-screen viewing, two separate holds of Right switched from West to East and back. Choosing East from West’s replay tuned East live. On a paused replay, Back canceled a 10-second move. Two Right taps and OK moved from 00:00 to 00:20 without resuming playback. Up opened the description and Back restored the marker.
 
@@ -732,7 +733,7 @@ Each pair lists two runs on the same programs. We used SurfaceFlinger presentati
   - **SHIELD check pending.** Test both switches independently, including disabled behavior, focus on return, pause, track changes, reconnects and live-to-catch-up transitions. Verify a single stream and no retune on opening or closing the panel.
 - [x] **Settings.** Add a gear beside CC and Audio. Reuse the 7D shortcut to open Settings with Live TV selected. Back returns to full-screen playback.
 - [x] **Live TV Search shortcut.** Open Milestone 8 search from the player tools. Back closes Search and returns to the same player.
-- [ ] **Video tracks.** Offer track selection when a stream has multiple video tracks.
+- [x] **Video tracks.** Choose a supported video track or Auto from Player tools during live TV or catch-up. Preserve audio, captions and play/pause state. During the pilot, check switching on a real multi-track stream, including a return to Auto and remote focus with Nerd statistics enabled.
 - [ ] **Open in external player.** First determine whether Silora can hand off a stream without exposing provider credentials or opening a second connection.
 
 ### Decisions to revisit after the pilot

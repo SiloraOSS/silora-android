@@ -54,7 +54,7 @@ internal class LiveBannerState {
     var seekTarget by mutableStateOf<Long?>(null)
     var recentId by mutableStateOf<ChannelKey?>(null)
     var control by mutableStateOf(LiveControl.PlayPause)
-    var audioTool by mutableStateOf(false)
+    var trackTool by mutableStateOf(LiveTrackTool.Captions)
 
     fun hide() {
         dismissedInfo = panel == LiveBanner.Info

@@ -212,6 +212,8 @@
     <string name="live_tv_tools">Player tools</string>
     <string name="live_tv_captions">Closed captions</string>
     <string name="live_tv_audio">Audio</string>
+    <string name="live_tv_video_auto">Auto</string>
+    <string name="live_tv_video_bitrate">%1$.2f Mbps</string>
     <string name="live_tv_track_on">On</string>
     <string name="live_tv_track_off">Off</string>
     <string name="live_tv_select_track">Select track</string>
