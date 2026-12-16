@@ -293,7 +293,7 @@ internal fun LiveGuide(
             modifier = Modifier.fillMaxWidth().padding(top = if (options.showPreview) 8.dp else 0.dp),
             style = MaterialTheme.typography.bodyMedium, overflow = TextOverflow.Ellipsis)
     }
-    val rail = (if (options.twoLineNames) 242.dp else 220.dp) + (if (editor != null) 33.dp else 0.dp)
+    val rail = (if (options.twoLineNames) 252.dp else 230.dp) + (if (editor != null) 33.dp else 0.dp)
     val numberStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", textAlign = TextAlign.End)
     // Size once for the whole group so logos stay aligned when scrolling past 9, 99, etc.
     val numberWidth = if (options.showChannelNumbers) {

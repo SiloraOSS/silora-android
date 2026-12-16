@@ -312,8 +312,8 @@ Never use provider IDs or viewport positions. Check persistence in
 10,000 in `LiveTvCacheReturnTest`. Keep numbers aligned before the logo
 or name and return their space to the name when disabled.
 Hiding clocks and arrows must leave replay eligibility intact. Check every
-combination of two-line names and scrolling. In `LiveGuide`, reserve 220 dp
-for the channel name and logo column with single-line names and 242 dp with
+combination of two-line names and scrolling. In `LiveGuide`, reserve 230 dp
+for the channel name and logo column with single-line names and 252 dp with
 two-line names. Fit guide logos inside 42 × 30 dp without stretching them.
 Check wide and square logos beside channel numbers and long names.
 In `TvLiveScreen`, keep 12 dp guide side margins with preview
