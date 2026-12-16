@@ -96,7 +96,10 @@ page, and check that the source manager asks that profile to pair again.
 channels stay out of the account-wide lineup cache because House Tuner lists belong to the profile's
 House Tuner account; the main list becomes `serverFavorites`, merged after local favorites in
 `LiveBrowser`. Until playback lands, `LiveSource.playable` is false and the player shows a message
-instead of opening a stream. Run `HouseTunerTest` and the `houseTuner*` cases in
+instead of opening a stream. House Tuner has no XMLTV feed for clients: its XML index stays
+empty and listings come from `schedule()`, which batches rows asked for within 60 ms into
+`/epg/grid` requests of up to 150 channels. `LiveSource.searchPrograms` lets Live TV Search use
+`/epg/search`. Run `HouseTunerTest`, `LiveSearchTest` and the `houseTuner*` cases in
 `LiveTvCacheReturnTest`.
 
 In `TvMainShell`, share the signed-in, opt-in Live TV action between the profile

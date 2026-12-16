@@ -189,7 +189,12 @@ class LiveTvCacheReturnTest {
         val source = LivePlaylist(HouseTunerLogin("https://192.168.1.20:8787", "certificate".encodeUtf8()), "Tuner")
         runBlocking { store.addHouseTuner(emptyList(), source, HouseTunerPairing("device", "secret", "token", "Den")) }
         val http = OkHttpClient.Builder().addInterceptor { chain ->
-            val body = if (chain.request().url.encodedPath.endsWith("/version")) """{"version":7}""" else HOUSE_TUNER_LINEUP
+            val now = clockSeconds()
+            val body = when (chain.request().url.encodedPath) {
+                "/api/v1/lineup/version" -> """{"version":7}"""
+                "/api/v1/epg/grid" -> """{"channels":{"2":[{"start":${now - 600},"stop":${now + 1800},"title":"SportsCentre"}]}}"""
+                else -> HOUSE_TUNER_LINEUP
+            }
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("")
                 .body(body.toResponseBody("application/json".toMediaType())).build()
         }.build()
@@ -204,7 +209,8 @@ class LiveTvCacheReturnTest {
         }
         awaitText("TSN")
         // Favorites and order stay on the server, so the menu starts on the first action that works.
-        awaitText("No listing")
+        // Listings come from House Tuner's guide.
+        awaitText("SportsCentre")
         press(Key.DirectionCenter) // Dismiss the first-run Navigation Help.
         hold(Key.DirectionCenter)
         awaitText("Jump to Now")

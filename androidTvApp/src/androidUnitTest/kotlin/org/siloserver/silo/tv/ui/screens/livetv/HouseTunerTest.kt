@@ -22,6 +22,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import kotlin.test.assertEquals
+import okhttp3.HttpUrl
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.assertFailsWith
@@ -143,6 +147,40 @@ class HouseTunerTest {
             paths,
         )
         assertEquals(false, source.playable)
+    }
+
+    @Test fun visibleRowsShareOneGuideRequestAndSearchSkipsHiddenChannels() = runBlocking {
+        val pairing = HouseTunerPairing("device", "secret", "device-token", "Den")
+        val requests = mutableListOf<HttpUrl>()
+        val source = HouseTunerSource(login, pairing, HouseTunerClient(login, fake { request ->
+            requests += request.url
+            when (request.url.encodedPath) {
+                "/api/v1/lineup" -> 200 to HOUSE_TUNER_LINEUP
+                "/api/v1/epg/grid" -> 200 to """{"now":0,"channels":{
+                    "1":[{"start":1000,"stop":2800,"title":"The National","subtitle":"Election night","description":"Results."}],
+                    "2":[{"start":1000,"stop":1000,"title":"Broken"}]}}"""
+                "/api/v1/epg/search" -> 200 to """{"now":0,"results":[
+                    {"channel_id":1,"start":1000,"stop":2800,"title":"The National"},
+                    {"channel_id":99,"start":1000,"stop":2800,"title":"The National"}]}"""
+                else -> 404 to "{}"
+            }
+        }))
+        val channels = source.lineup().channels
+        val rows = coroutineScope { channels.map { async { source.schedule(it) } }.awaitAll() }
+        assertEquals(listOf(GuideProgram(1000, 2800, "The National", "Election night\nResults.")), rows[0])
+        // A listing that ends as it starts is dropped, and a channel without a guide has none.
+        assertEquals(emptyList(), rows[1])
+        assertEquals(emptyList(), rows[2])
+        val grids = requests.filter { it.encodedPath == "/api/v1/epg/grid" }
+        assertEquals(1, grids.size)
+        assertEquals(setOf("1", "2", "3"), grids.single().queryParameter("channels")!!.split(",").toSet())
+        val start = grids.single().queryParameter("start")!!.toLong()
+        assertEquals(26 * 3600L, grids.single().queryParameter("end")!!.toLong() - start)
+
+        assertEquals(listOf(1L), source.searchPrograms(" national ").map { it.first })
+        source.searchPrograms("national")
+        assertEquals(1, requests.count { it.encodedPath == "/api/v1/epg/search" })
+        assertEquals("national", requests.last().queryParameter("q"))
     }
 
     @Test fun pairingsBelongToOneProfileAndLeaveWithTheirSource() = runBlocking {

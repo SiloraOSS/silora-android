@@ -1,6 +1,11 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -73,6 +78,12 @@ private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.content
 private fun JsonObject.number(key: String) = (get(key) as? JsonPrimitive)?.longOrNull
 private fun JsonObject.flag(key: String) = (get(key) as? JsonPrimitive)?.booleanOrNull == true
 
+// Long enough for the rows composed in one frame to join a batch.
+private const val BATCH_WAIT_MS = 60L
+// House Tuner returns at most 26 hours at a time. Start a few hours back for browsing history.
+private const val GUIDE_PAST_SECONDS = 3 * 3600L
+private const val GUIDE_WINDOW_SECONDS = 26 * 3600L
+
 internal fun HouseTunerProblem.providerProblem() = when (this) {
     HouseTunerProblem.UNPAIRED, HouseTunerProblem.REVOKED, HouseTunerProblem.CLAIM_MISMATCH ->
         ProviderProblem.HOUSE_TUNER_UNPAIRED
@@ -86,7 +97,7 @@ internal fun HouseTunerProblem.providerProblem() = when (this) {
  * null when the profile hasn't paired). The whole lineup comes in one request and is kept until
  * [changed] reports a new version.
  *
- * Program listings arrive in milestone 4 and playback in milestone 5 (Silora-House-Tuner-Plan.md).
+ * Playback arrives in milestone 5 (Silora-House-Tuner-Plan.md).
  */
 internal class HouseTunerSource(
     login: HouseTunerLogin,
@@ -95,6 +106,10 @@ internal class HouseTunerSource(
 ) : LiveSource {
     private val lock = Mutex()
     private var current: HouseTunerLineup? = null
+    private val batchLock = Mutex()
+    private val pending = mutableMapOf<Long, CompletableDeferred<List<GuideProgram>>>()
+    // Batches outlive the row that started them, so a scrolled-away row can't strand the others.
+    private val batches = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override val playable get() = false
 
@@ -120,14 +135,54 @@ internal class HouseTunerSource(
         return lineup.channels(lineup.groups.firstOrNull { it.first.id == group.id }?.second.orEmpty())
     }
 
-    override suspend fun schedule(channel: LiveChannel) = emptyList<GuideProgram>()
+    /**
+     * One channel's listings, from a few hours ago to a day ahead. Rows that ask at about the same
+     * time share one guide request, as the guide asks for each visible row on its own.
+     */
+    override suspend fun schedule(channel: LiveChannel): List<GuideProgram> {
+        val request = batchLock.withLock {
+            pending.getOrPut(channel.id) {
+                CompletableDeferred<List<GuideProgram>>().also { if (pending.isEmpty()) batches.launch { sendBatch() } }
+            }
+        }
+        return request.await()
+    }
+
+    private suspend fun sendBatch() {
+        delay(BATCH_WAIT_MS)
+        val batch = batchLock.withLock { pending.toMap().also { pending.clear() } }
+        val now = clockSeconds()
+        val start = now - now % 1800 - GUIDE_PAST_SECONDS
+        val end = start + GUIDE_WINDOW_SECONDS
+        for (chunk in batch.keys.chunked(GRID_CHANNELS)) {
+            try {
+                val rows = server { client.grid(it, chunk, start, end) }
+                for (id in chunk) batch.getValue(id).complete(rows[id].orEmpty())
+            } catch (failure: ProviderFailure) {
+                for (id in chunk) batch.getValue(id).completeExceptionally(failure)
+            }
+        }
+    }
+
+    override suspend fun searchPrograms(text: String): List<Pair<Long, GuideProgram>> {
+        val query = text.trim()
+        if (query.length < 2) return emptyList()
+        // Search reruns a query as listings arrive. Ask the server once a minute at most.
+        lastSearch?.let { (saved, at, results) -> if (saved == query && clockSeconds() - at in 0 until 60) return results }
+        val included = lineup().byId
+        return server { client.search(it, query) }.filter { it.first in included }
+            .also { lastSearch = Triple(query, clockSeconds(), it) }
+    }
+
+    @Volatile
+    private var lastSearch: Triple<String, Long, List<Pair<Long, GuideProgram>>>? = null
 
     override suspend fun guideLineup(): GuideLineup {
         val channels = lineup().channels
         return GuideLineup(emptyMap(), channels.mapNotNull { channel -> channel.logo?.let { channel.id to it } }.toMap(), channels)
     }
 
-    // An empty guide, so the grid shows channel rows without listings.
+    // House Tuner has no XMLTV feed for clients: listings come from [schedule], so the index stays empty.
     override suspend fun loadXmlGuide(index: XmlGuideIndex, now: Long): ByteArray =
         withContext(Dispatchers.IO) { index.build("<tv></tv>".byteInputStream(), now) }
 

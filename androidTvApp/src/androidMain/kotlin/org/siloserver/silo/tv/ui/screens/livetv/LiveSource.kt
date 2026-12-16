@@ -51,6 +51,12 @@ internal interface LiveSource {
     /** One channel's schedule, including past programs that can replay. */
     suspend fun schedule(channel: LiveChannel): List<GuideProgram>
 
+    /**
+     * Programs whose titles match [text], by channel ID, for sources that search their own guide.
+     * Others return nothing and are searched through their XMLTV index.
+     */
+    suspend fun searchPrograms(text: String): List<Pair<Long, GuideProgram>> = emptyList()
+
     /** Every channel with its guide ID and logo, for the full guide and search. */
     suspend fun guideLineup(): GuideLineup
 

@@ -74,6 +74,27 @@ class LiveSearchTest {
         }
     }
 
+    @Test fun findsListingsFromASourceWithItsOwnGuideSearch() = runBlocking {
+        val store = LiveTvStore(context.getSharedPreferences("search-own-guide", 0), context.filesDir,
+            "server", "search", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val playlist = LivePlaylist(ProviderLogin("https://own.invalid", "viewer", "example"))
+        val channels = listOf(LiveChannel(1, "CBC"), LiveChannel(2, "TSN"))
+        val xtream: LiveSource = (playlist.login as ProviderLogin).provider()
+        val searching = object : LiveSource by xtream {
+            override suspend fun searchPrograms(text: String) = listOf(
+                1L to GuideProgram(now - 60, now + 1800, "The National", ""),
+                2L to GuideProgram(now + 3600, now + 5400, "National Hockey Night", ""),
+                // Not in this lineup, so it can't be shown.
+                9L to GuideProgram(now - 60, now + 1800, "The National", ""),
+            )
+        }
+        val source = PlaylistGuide(playlist, searching, store).apply { catalogLoaded(GuideLineup(emptyMap(), emptyMap(), channels)) }
+        val result = LiveSearchQuery("national").programs(listOf(SearchPlaylist(source, source.catalog, null, false)), now, 100, emptyMap())
+        assertEquals(listOf(1L), result.pages.getValue(SearchSection.Now).hits.map { it.channel.id })
+        assertEquals(playlist.key, result.pages.getValue(SearchSection.Now).hits.single().channel.playlist)
+        assertEquals("National Hockey Night", result.pages.getValue(SearchSection.Upcoming).hits.single().program?.title)
+    }
+
     @Test fun titleScanSkipsUnrelatedBlocksAndCanBeRepeatedWithDifferentWords() = runBlocking {
         val xml = buildString {
             append("<tv>")

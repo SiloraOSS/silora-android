@@ -264,13 +264,41 @@ internal class HouseTunerClient(
         return reply?.text("version")?.toLongOrNull() ?: throw HouseTunerFailure(HouseTunerProblem.SERVER)
     }
 
-    private fun get(path: String, token: String? = null) = request(path, token).get().build()
+    /**
+     * Listings overlapping [start, end) for up to [GRID_CHANNELS] channels, by channel ID.
+     * Channels without a guide are left out.
+     */
+    suspend fun grid(pairing: HouseTunerPairing, channels: Collection<Long>, start: Long, end: Long): Map<Long, List<GuideProgram>> {
+        require(channels.size <= GRID_CHANNELS)
+        val query = mapOf("channels" to channels.joinToString(","), "start" to "$start", "end" to "$end")
+        val reply = call(get("api/v1/epg/grid", pairing.token, query)) as? JsonObject
+            ?: throw HouseTunerFailure(HouseTunerProblem.SERVER)
+        val rows = reply["channels"] as? JsonObject ?: return emptyMap()
+        return rows.mapNotNull { (id, programs) ->
+            id.toLongOrNull()?.let { it to (programs as? JsonArray).orEmpty().mapNotNull { program -> houseTunerProgram(program) } }
+        }.toMap()
+    }
+
+    /** Programs whose titles have every word of [text], with their channel IDs, soonest first. */
+    suspend fun search(pairing: HouseTunerPairing, text: String): List<Pair<Long, GuideProgram>> {
+        val reply = call(get("api/v1/epg/search", pairing.token, mapOf("q" to text.take(100), "limit" to "100"))) as? JsonObject
+            ?: throw HouseTunerFailure(HouseTunerProblem.SERVER)
+        return (reply["results"] as? JsonArray).orEmpty().mapNotNull { result ->
+            val channel = ((result as? JsonObject)?.get("channel_id") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+            val program = houseTunerProgram(result)
+            if (channel == null || program == null) null else channel to program
+        }
+    }
+
+    private fun get(path: String, token: String? = null, query: Map<String, String> = emptyMap()) =
+        request(path, token, query).get().build()
 
     private fun post(path: String, body: JsonObject, token: String? = null) =
         request(path, token).post(Json.encodeToString(body).toRequestBody(json)).build()
 
-    private fun request(path: String, token: String?): Request.Builder {
-        val url = base.newBuilder().encodedPath("/$path").build()
+    private fun request(path: String, token: String?, query: Map<String, String> = emptyMap()): Request.Builder {
+        val url = base.newBuilder().encodedPath("/$path")
+            .apply { for ((name, value) in query) addQueryParameter(name, value) }.build()
         return Request.Builder().url(url).apply { if (token != null) header("Authorization", "Bearer $token") }
     }
 
@@ -323,6 +351,19 @@ internal class HouseTunerClient(
 }
 
 private const val REPLY_LIMIT = 4L * 1024 * 1024
+
+/** The most channels House Tuner returns listings for in one guide request. */
+internal const val GRID_CHANNELS = 150
+
+/** A House Tuner program. The subtitle (an episode title) leads the description. */
+internal fun houseTunerProgram(element: JsonElement): GuideProgram? {
+    val program = element as? JsonObject ?: return null
+    val start = program.text("start")?.toLongOrNull() ?: return null
+    val end = program.text("stop")?.toLongOrNull() ?: return null
+    if (end <= start) return null
+    val details = listOfNotNull(program.text("subtitle"), program.text("description")).filter { it.isNotBlank() }
+    return GuideProgram(start, end, program.text("title").orEmpty(), details.joinToString("\n"))
+}
 
 // A household lineup can list tens of thousands of channels.
 private const val LINEUP_LIMIT = 48L * 1024 * 1024

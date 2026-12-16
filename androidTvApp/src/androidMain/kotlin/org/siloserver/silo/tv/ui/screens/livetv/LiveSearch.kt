@@ -27,7 +27,7 @@ internal data class SearchPlaylist(
 )
 
 internal class LiveSearchQuery(text: String) {
-    private val term = text.trim()
+    val term = text.trim()
     private val words = term.split(Regex("""\s+"""))
     val mask = words.fold(0L) { bits, word -> bits or titleMask(word) }
     fun matches(title: String) = term.isNotEmpty() && words.all { title.contains(it, ignoreCase = true) }
@@ -154,6 +154,17 @@ internal suspend fun LiveSearchQuery.programs(
             if (guideId != null) byGuideId.getOrPut(guideId) { mutableListOf() }.add(channel)
             if (days > 0 && verified == null && cached[row.id]?.fresh(now) != true &&
                 (guideId == null || index?.hasHistory(guideId) != true)) missingHistory.add(channel)
+        }
+        // Sources with their own guide search (House Tuner) find programs on channels not yet browsed.
+        try {
+            val rows = catalog.orEmpty().associateBy { it.id }
+            for ((id, program) in source.provider.searchPrograms(term)) {
+                val row = rows[id] ?: continue
+                val channel = row.copy(playlist = source.key)
+                if (matches(program.title) && channel.key !in checked) collector.add(channel, program, source.days(channel))
+            }
+        } catch (_: ProviderFailure) {
+            incomplete = true
         }
         try {
             index?.searchTitles(this@programs) { id, start, end, title ->
