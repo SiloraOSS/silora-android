@@ -524,7 +524,11 @@ and preview disabled. Search overlays the same player and owns remote focus.
 Back reveals playback without another media request. Selecting a result uses
 the normal live or catch-up tune path. Run `LiveTvCacheReturnTest` and check
 both shortcuts with a physical remote on a TV.
-Up shows details for the tuned program. For seekable replay, Up first
+Up shows details for the tuned program. In `NowPlayingBanner`, keep the
+gap above the description inside its `AnimatedVisibility` content. On live
+video press OK, Up, wait, then Down. Check that the format badges settle
+without a final jump and that Play/Pause regains focus.
+For seekable replay, Up first
 focuses the marker. Check `GuidePositionTest` for the seek bounds. Verify
 hold acceleration, cancellation, a single seek on OK and pause preservation.
 After a channel key press, check the new channel's archive days and listing.

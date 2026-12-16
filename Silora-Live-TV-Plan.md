@@ -532,6 +532,10 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Format badges jump as program details close
+
+**Fixed and verified on the bedroom SHIELD, December 15.** During full-screen live TV, press OK, then Up, wait for the description, then press Down. The 7 dp gap above the description disappeared after the text finished shrinking. Moving that gap inside the animation reduced the final badge movement from 15 pixels to 1 pixel in both 1080p screen recordings of the ABC East retest. The badges settled at the same height and focus returned to Pause.
+
 ### Return to full-screen playback after guide inactivity
 
 **Behavior.** Under **Settings → Live TV → Program Guide**, **Guide inactivity timeout** defaults to **10 minutes** and can be set to **Off**. When the foreground guide grid is idle and a preview is playing, expand that preview using the existing full-screen transition. Remote and pointer input reset the timer. A menu, editor or dialog starts a fresh countdown when the guide regains focus.

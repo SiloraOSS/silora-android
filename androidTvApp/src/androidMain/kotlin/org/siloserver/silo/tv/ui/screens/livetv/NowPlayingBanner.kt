@@ -238,13 +238,13 @@ internal fun NowPlayingBanner(
     val text = chrome.OverlayText
     val secondary = chrome.palette?.mutedText ?: text.copy(alpha = .82f)
     val accent = if (chrome.palette != null) chrome.Progress else MaterialTheme.colorScheme.primary
+    val sectionGap = 7.dp
     Column(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(
             0f to Color.Transparent, .1f to chrome.Scrim.copy(alpha = .70f),
             .5f to chrome.Scrim.copy(alpha = .84f), 1f to chrome.Scrim.copy(alpha = .95f),
         ))
             .padding(start = 28.dp, end = 28.dp, top = 36.dp, bottom = if (infoOnly) 22.dp else 10.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (logo != null) LiveChannelLogo(logo, Modifier.size(76.dp, 56.dp))
@@ -272,12 +272,17 @@ internal fun NowPlayingBanner(
         val description = current?.description?.takeIf { it.isNotBlank() }
             ?: programs.firstOrNull { it.start == current?.start }?.description?.takeIf { it.isNotBlank() }
         if (infoOnly && description != null) {
+            Spacer(Modifier.height(sectionGap))
             Text(description, color = text, style = MaterialTheme.typography.bodyLarge,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         if (infoOnly) return@Column
+        // A gap from the parent Column would disappear in one frame after the exit animation.
         AnimatedVisibility(visible = expanded) {
-            Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                Modifier.padding(top = sectionGap + 6.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(description ?: stringResource(R.string.live_tv_no_description), color = text, style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.heightIn(max = 165.dp).verticalScroll(detailScroll))
                 if (detailScroll.maxValue in 1 until Int.MAX_VALUE) {
@@ -286,9 +291,12 @@ internal fun NowPlayingBanner(
             }
         }
         current?.let {
+            Spacer(Modifier.height(sectionGap))
             val marker = state.seekTarget
             if (panel == LiveBanner.Seek && marker != null) {
-                SeekBar(it, marker, it.seekLimit(durationMs, clockSeconds(), positionMs), accent)
+                Column(verticalArrangement = Arrangement.spacedBy(sectionGap)) {
+                    SeekBar(it, marker, it.seekLimit(durationMs, clockSeconds(), positionMs), accent)
+                }
             } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("${time(it.start)} – ${time(it.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
                 val aimed = pending?.takeIf { skip -> skip.program == it }?.positionMs
@@ -299,6 +307,7 @@ internal fun NowPlayingBanner(
                 Text(stringResource(R.string.live_tv_minutes_left, (it.end - now + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
             }
         }
+        Spacer(Modifier.height(sectionGap))
         PlayerDock(state, recent, onRecall) {
             Box(Modifier.weight(1f)) {
                 if (pending != null) {
