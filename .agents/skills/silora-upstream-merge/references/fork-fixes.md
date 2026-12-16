@@ -77,6 +77,13 @@ controller tests and signed-device checks in the
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
+The two-channel MV1 experiment in `scripts/multiview/README.md` uses local
+MPEG-TS feeds and a separate test package. Keep its manifest and source set
+exclusive to builds with `-I scripts/multiview/mv1.gradle`. After Media3,
+transport or build changes, check that the probe can still add and expand a
+second picture without retuning the survivor, that only one audio renderer is
+active, and that both requests close on exit. Normal TV builds exclude MV1.
+
 In `TvMainShell`, share the signed-in, opt-in Live TV action between the profile
 menu and `TvTopMenuBar`. Place Live TV immediately after Home, before the first
 available library. Home is the default startup screen. Run `TvLiveTopMenuTest` and check

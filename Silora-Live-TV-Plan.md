@@ -736,7 +736,7 @@ Each pair lists two runs on the same programs. We used SurfaceFlinger presentati
 
 ### Full-screen player tools
 
-- [ ] **Multiview.** Let viewers watch multiple live channels side by side and use the remote to choose which channel to hear or expand to full screen. Respect each subscription’s simultaneous connection limit and the TV’s decoding capacity. Keep single-connection subscriptions to one active stream.
+- [ ] **[Multiview](#multiview-milestones).** Watch live channels side by side and use the remote to choose which channel to hear or expand to full screen. Respect each subscription’s simultaneous connection limit and the TV’s decoding capacity. Keep single-connection subscriptions to one active stream.
 - [x] **Live TV OSD colors.** Use the active profile’s theme palette for the playback buttons, icons, focus highlights and progress bar. Check live and catch-up playback across TV themes. Make sure the focused control stays easy to spot over bright and dark video.
 - [x] **Audio format and OSD spacing.** Both the compact info banner and full controls use 28 dp side margins. Right-align resolution, frame rate and audio beside Up Next. Shorten long Up Next listings with an ellipsis and keep the current program title at full width beside the logo. Keep the badges on the right during catch-up or when the next listing is missing. Omit unavailable badges and collapse the row when empty. **Settings → Live TV → Playback → Show codec in audio badge** defaults off per TV. The speaker badge shows 5.1 or Stereo. Turn on the setting to include the codec, such as DD 5.1, DD+ 5.1 or AAC Stereo. Check live and catch-up track changes on the SHIELD during the pilot.
 - [x] **Nerd statistics.** Turn it on under **Settings → Live TV → Diagnostics** to add a button beside Search in Player tools. The translucent panel stays open over live TV or catch-up until Back returns focus to the button. It uses the current stream and refreshes once a second while visible.
@@ -748,6 +748,57 @@ Each pair lists two runs on the same programs. We used SurfaceFlinger presentati
 - [x] **Live TV Search shortcut.** Open Milestone 8 search from the player tools. Back closes Search and returns to the same player.
 - [x] **Video tracks.** Choose a supported video track or Auto from Player tools during live TV or catch-up. Preserve audio, captions and play/pause state. During the pilot, check switching on a real multi-track stream, including a return to Auto and remote focus with Nerd statistics enabled.
 - [ ] **Open in external player.** First determine whether Silora can hand off a stream without exposing provider credentials or opening a second connection.
+
+### Multiview milestones
+
+Start with two live MPEG-TS channels on Android TV. Normal guide preview and full-screen viewing continue to use one stream. Only an explicit choice to add a channel can start another. Keep catch-up, recording and HLS outside the first version. The December 15 HLS experiment showed that closing sockets could leave sessions visible on the provider panel.
+
+#### MV1. Prove two players on the bedroom SHIELD
+
+- Use an isolated test build with two controlled local MPEG-TS feeds and no provider login. Start one channel full screen, add the second beside it, switch sound repeatedly, expand either one and exit. Reuse the original player and its video surface across layout changes. Keep the picture aspect ratio and show the selected channel.
+- Start the second player with audio tracks disabled. Give one controller ownership of sound and remote input. Move sound by releasing the previous audio track before enabling the next. Check AAC stereo, AC-3 5.1 and mixed pairs. Record the actual output path because the two-player catch-up experiment changed passthrough to PCM and stalled the first show.
+- Count active media requests and total opens at the local server. Measure rendered frames, dropped frames, audio changes, stalls, errors and memory. Check what happens when the second feed fails and when the viewer presses Back or Home.
+- **Local exit criteria.** Both pictures advance, one channel is audible at a time, an audio switch never retunes video, and expanding a tile preserves its connection. Peak at two streams, return to one on collapse and zero on exit. Failures must leave the original usable. Document any limits before integrating. A real-provider check with two connections requires separate approval.
+
+**Local results, December 16, 2026.** The [isolated MV1 probe](scripts/multiview/README.md) ran two real-time H.264 feeds on the bedroom SHIELD using separate NVIDIA hardware decoders. A was 1080p30 and B was 720p60. Adding B preserved A's playback and audio path. Each run opened one request per feed, peaked at two, returned to one on collapse and reached zero on Home. Back kept A, OK expanded B, and dropping the selected B feed restored A's passthrough without retuning. No IPTV account or provider connection was used.
+
+The release build used the default three-second startup delay and a 96 MiB load-control budget per player. Each pair had seven deliberate audio switches. Media3 reported one enabled audio renderer at most. The table measures time from selection to audio position advancing. SurfaceFlinger gaps measure consecutive presented frames on the picture gaining sound, excluding startup.
+
+| Audio pair | Median switch | Slowest switch | Longest display gap |
+| --- | ---: | ---: | ---: |
+| AAC stereo on both | 228 ms | 252 ms | 200 ms |
+| AC-3 5.1 passthrough on both | 500 ms | 1,408 ms | 400 ms |
+| AC-3 decoded to 5.1 PCM on both | 337 ms | 379 ms | 267 ms |
+| AC-3 passthrough and AAC stereo, feed failure run | 314 ms | 500 ms | Unmeasured |
+| AC-3 passthrough and AAC stereo, repeat | 347 ms | 475 ms | 417 ms |
+
+After the seven switches in the repeat, two bursts of seven rapid Left/Right presses settled on the final selection each time. Home closed both feeds directly from split view. Process memory (PSS) sampled at 69 MiB with A alone, 86 MiB after adding B and 95 MiB after rapid switching. These short runs do not establish a long-term memory limit. The PCM pair dropped 11 video frames across both players. The other release runs reported none. The selected B feed failure took 364 ms from its end event to A's audio advancing, after B's buffered data drained.
+
+**Decision.** Two pictures are feasible. The brief pause on the picture gaining sound (up to 417 ms here) is acceptable. Revisit it if it gets worse. PCM shortened the worst Dolby handoff in this sample but still hitched, so keep passthrough available. Do not change single-channel audio. Check audible output and lip sync with a viewer. The callback times do not measure the receiver or speakers.
+
+#### MV2. Enforce connection and playback limits
+
+- Track active and starting requests per subscription across preview, full screen, recovery and multiview. Use the existing lineup identity and channel key. Reject duplicate channels. Reserve a slot before opening, close before replacing, and release it on error, cancellation or disposal. Never count a muted tile as free.
+- Check Xtream account limits and reported active usage before adding a channel. Account for the existing stream once. Counts can lag and other devices can start watching. Honor known single-connection or full accounts. Default unknown limits to one unless the viewer configures a verified per-playlist limit. Never override a known lower provider cap.
+- Share a device memory budget and limit simultaneous video decoders. Start with two tiles at most. Preserve the original session, including its rewind history where possible. Keep additional tiles free of Instant rewind, adaptive buffering and preloading. Avoid a second audio focus owner. If resources run out, close the added tile, explain why and keep the survivor playing.
+- **Exit criteria.** Exercise one, two, full, missing and stale limits with controlled responses. Verify cancellation during tuning, bounded retries and replacement without a third request. Confirm ordinary playback still has its original buffer and audio behavior.
+
+#### MV3. Ship the two-channel controls
+
+- Add **Multiview** beside Search and Settings in full-screen live Player tools. Offer the current group, Favorites and Recents in a channel picker with no preview or autoplay. Start with one playlist. Cancel returns to the original channel without changing guide position or history.
+- Show two equal, uncropped pictures with a theme-colored outline and speaker marker. Left and Right move focus and sound. OK opens actions to change, remove or expand a channel. Hold OK expands directly. Back dismisses a picker or actions first, then returns to the original channel. Expanding a tile releases the other one. Keep the active channel’s normal controls and guide return behavior after expansion.
+- **Exit criteria.** Verify D-pad presses and holds, audio focus, guide preview on and off, session history, disabled actions and a failed second tune. Keep ordinary channel surfing, shortcuts, captions and player tools unchanged outside multiview.
+
+#### MV4. Add layouts and playlists
+
+- Offer two-channel picture-in-picture, one large picture with two smaller ones and a four-channel grid. Qualify each layout independently on the device. Cap the menu by decoder capacity, memory and available subscriptions. Start with local feeds for each new size.
+- Add channels from other enabled playlists with separate subscription budgets. Show the source when names overlap. Prevent duplicate subscriptions from bypassing limits. Allow directional navigation between neighboring pictures, layout changes and swapping positions without opening more streams.
+- **Exit criteria.** Check mixed resolutions and frame rates, focus after removing a tile and fallback to fewer pictures when the TV cannot sustain the layout. Never test four connections on a three-connection line.
+
+#### MV5. Qualify reliability and recovery
+
+- Run a one-hour session per supported layout, repeat entry and exit, replace channels rapidly and inject a slow, stalled or rejected feed. Check long-term memory, temperature, frame drops, lip sync, passthrough, audio handoff and request counts. Verify cleanup on Home, sleep, profile change, sign-out and playlist removal.
+- Recheck single-channel playback, preview continuity, Instant rewind, adaptive buffering, track selection, search and catch-up after exiting. Test a lower-memory TV as well as the SHIELD. Record device, build, stream formats, measured limits and unresolved issues here. Verify provider accounting separately with permission and within the line’s available connections.
 
 ### Decisions to revisit after the pilot
 

@@ -1,0 +1,15 @@
+// Opt-in only. Keep MV1 out of every normal TV build and its output directory.
+beforeProject { p ->
+    if (p.path != ':androidTvApp') return
+    def probe = p.rootProject.file('scripts/multiview')
+    p.layout.buildDirectory.set(p.rootProject.layout.buildDirectory.dir('multiview'))
+    p.pluginManager.withPlugin('com.android.application') {
+        p.androidComponents.finalizeDsl { android ->
+            android.defaultConfig.applicationId = 'org.silora.app.mv1'
+            android.sourceSets.main.manifest.srcFile(new File(probe, 'AndroidManifest.xml'))
+        }
+    }
+    p.afterEvaluate {
+        p.kotlin.sourceSets.getByName('androidMain').kotlin.srcDir(new File(probe, 'src'))
+    }
+}
