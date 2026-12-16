@@ -532,6 +532,18 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### HLS channel changes can leave several sessions visible in the reseller panel
+
+**Upstairs SHIELD, December 15, 2026.** Matt tuned one live channel and pressed D-pad Down three times in full screen. The reseller panel showed four active connections on a line limited to three. He reported looping and jumps until a connection dropped off.
+
+**Device evidence.** The available logs show Media3 releasing the previous player before initializing the next on the captured switches. Silora cancels outstanding HLS requests during that cleanup. At 7:45:55 PM Pacific, one HLS tune received three HTTP 403 responses before playback started 6.75 seconds into the tune. The logs have gaps and give no reason for the refusals. The provider may count an old HLS session until it expires after the last playlist or segment request.
+
+**Bedroom SHIELD experiment, December 15.** Giving each HLS tune a private OkHttp pool and closing its sockets did not clear the previous channels from the reseller panel promptly. The first build crashed closing a TLS socket on the UI thread. The corrected signed test build ran cleanup on OkHttp’s executor. Starting at 8:04:51 PM Pacific, ABC East → ABC West → CBS East played over HLS with two full-screen D-pad Up presses. On both switches the old pool went from three sockets to zero before the next tune began. The final pool reached zero on exit at 8:05:29 PM. All three tunes played without stalls or retries. Matt still saw old channels active in the panel.
+
+**Decision.** We reverted the private connection pools because closing every socket still left old channels visible in the panel. HLS remains experimental and opt-in. MPEG-TS is the default.
+
+**Open question.** The provider may retain sessions until an inactivity timeout or delay updating the panel. The test did not establish when entries expire or whether every displayed entry counts toward the line limit.
+
 ### Adaptive buffering requests a slowdown but playback stays at normal speed
 
 **Upstairs SHIELD, December 15.** Matt saw the FPS badge change from 59.78 to 59.93 shortly after switching from CNN to MS NOW. The badge uses stream metadata or frame presentation timestamps. The playback trace omits channel names, so the exact channel is unconfirmed.
