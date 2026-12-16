@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,7 +43,16 @@ import org.siloserver.silo.tv.ui.components.TvDialogDefaults
 
 internal class DuplicatePlaylist : Exception()
 
-private enum class PlaylistPage { List, Actions, Edit, Remove }
+private enum class PlaylistPage { List, Kind, HouseTunerAdd, HouseTunerPair, Actions, Edit, Remove }
+
+/** What the Actions page knows about the current profile's House Tuner pairing. */
+private sealed interface PairingStatus {
+    data object Checking : PairingStatus
+    data object NotPaired : PairingStatus
+    data class Paired(val name: String) : PairingStatus
+    /** [paired]: this profile still has a saved pairing, though it couldn't be checked. */
+    data class Problem(val message: Int, val paired: Boolean) : PairingStatus
+}
 
 @Composable
 internal fun PlaylistManager(
@@ -55,6 +65,7 @@ internal fun PlaylistManager(
     var message by remember { mutableStateOf<Int?>(null) }
     var operation by remember { mutableStateOf<Job?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf<PairingStatus>(PairingStatus.Checking) }
     val scope = rememberCoroutineScope()
     val directory = LocalContext.current.cacheDir
     val refreshes = playlistRefreshes()
@@ -63,6 +74,8 @@ internal fun PlaylistManager(
     val busy = operation?.isActive == true
 
     fun show(next: PlaylistPage) {
+        // Start each visit to Actions unchecked, so focus begins on a button that is always there.
+        if (next == PlaylistPage.Actions) pairing = PairingStatus.Checking
         page = next
         message = null
     }
@@ -74,9 +87,10 @@ internal fun PlaylistManager(
         }
         when (page) {
             PlaylistPage.List -> onDismiss()
-            PlaylistPage.Actions -> show(PlaylistPage.List)
-            PlaylistPage.Remove -> show(PlaylistPage.Actions)
-            PlaylistPage.Edit -> show(if (current == null) PlaylistPage.List else PlaylistPage.Actions)
+            PlaylistPage.Actions, PlaylistPage.Kind -> show(PlaylistPage.List)
+            PlaylistPage.HouseTunerAdd -> show(PlaylistPage.Kind)
+            PlaylistPage.Remove, PlaylistPage.HouseTunerPair -> show(PlaylistPage.Actions)
+            PlaylistPage.Edit -> show(if (current == null) PlaylistPage.Kind else PlaylistPage.Actions)
         }
     }
 
@@ -118,12 +132,37 @@ internal fun PlaylistManager(
     }
 
     LaunchedEffect(store) { load() }
+    val houseTuner = current?.login as? HouseTunerLogin
+    LaunchedEffect(page, current) {
+        if (page != PlaylistPage.Actions || houseTuner == null) return@LaunchedEffect
+        val source = requireNotNull(current).key
+        pairing = PairingStatus.Checking
+        pairing = try {
+            val saved = store.houseTunerPairing(source)
+            if (saved == null) PairingStatus.NotPaired else try {
+                PairingStatus.Paired(HouseTunerClient(houseTuner).me(saved).name.ifBlank { saved.name })
+            } catch (failure: HouseTunerFailure) {
+                when (failure.problem) {
+                    // The admin revoked this device or the server forgot it: pair again.
+                    HouseTunerProblem.UNPAIRED, HouseTunerProblem.REVOKED -> {
+                        store.forgetPairing(source)
+                        PairingStatus.Problem(R.string.live_tv_ht_pairing_lost, paired = false)
+                    }
+                    else -> PairingStatus.Problem(failure.problem.messageId(), paired = true)
+                }
+            }
+        } catch (_: LiveTvStorageFailure) {
+            PairingStatus.Problem(R.string.live_tv_storage_error, paired = false)
+        }
+    }
     val colors = MaterialTheme.colorScheme
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim).padding(24.dp), contentAlignment = Alignment.Center) {
             CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
                 key(page, playlists != null) {
                     val first = remember { FocusRequester() }
+                    val pairFocus = remember { FocusRequester() }
+                    var toggleFocused by remember { mutableStateOf(false) }
                     Column(
                         Modifier.width(468.dp).background(colors.surfaceVariant, TvDialogDefaults.Shape)
                             .verticalScroll(rememberScrollState()).padding(24.dp),
@@ -131,6 +170,7 @@ internal fun PlaylistManager(
                     ) {
                         val title = when (page) {
                             PlaylistPage.List -> stringResource(R.string.live_tv_playlists)
+                            PlaylistPage.Kind, PlaylistPage.HouseTunerAdd -> stringResource(R.string.live_tv_add_playlist)
                             PlaylistPage.Edit -> stringResource(if (current == null) R.string.live_tv_add_playlist else R.string.live_tv_edit_playlist)
                             else -> requireNotNull(current).name
                         }
@@ -139,7 +179,7 @@ internal fun PlaylistManager(
                         message?.let { Text(stringResource(it)) }
                         when (page) {
                             PlaylistPage.List -> if (playlists == null) {
-                                if (message != null) PlaylistButton(R.string.live_tv_retry, first, ::load)
+                                if (message != null) PlaylistButton(R.string.live_tv_retry, first, onClick = ::load)
                             } else {
                                 Text(stringResource(R.string.live_tv_playlists_hint), style = MaterialTheme.typography.bodyMedium)
                                 items.forEachIndexed { index, item ->
@@ -156,13 +196,57 @@ internal fun PlaylistManager(
                                 }
                                 PlaylistButton(R.string.live_tv_add_playlist, first.takeIf { current == null }) {
                                     selected = -1
-                                    show(PlaylistPage.Edit)
+                                    show(PlaylistPage.Kind)
                                 }
+                            }
+                            PlaylistPage.Kind -> SourceKindChoice(R.string.live_tv_choose_kind) { kind ->
+                                show(if (kind == SourceKind.Xtream) PlaylistPage.Edit else PlaylistPage.HouseTunerAdd)
+                            }
+                            PlaylistPage.HouseTunerAdd -> HouseTunerAdd(store, items, onExisting = { index ->
+                                // Already a source: pair this profile with it, or show that it's paired.
+                                selected = index
+                                runAction {
+                                    val paired = store.houseTunerPairing(items[index].key) != null
+                                    show(if (paired) PlaylistPage.Actions else PlaylistPage.HouseTunerPair)
+                                }
+                            }) { changed ->
+                                update(changed, changed.lastIndex)
+                            }
+                            PlaylistPage.HouseTunerPair -> HouseTunerPair(store, requireNotNull(houseTuner)) { paired ->
+                                store.savePairing(requireNotNull(current).key, paired)
+                                show(PlaylistPage.Actions)
                             }
                             PlaylistPage.Actions -> {
                                 val item = requireNotNull(current)
-                                PlaylistButton(R.string.live_tv_edit_playlist, first) { if (!busy) show(PlaylistPage.Edit) }
-                                PlaylistButton(if (item.enabled) R.string.live_tv_disable else R.string.live_tv_enable) {
+                                if (houseTuner == null) {
+                                    PlaylistButton(R.string.live_tv_edit_playlist, first) { if (!busy) show(PlaylistPage.Edit) }
+                                } else {
+                                    when (val status = pairing) {
+                                        PairingStatus.Checking -> Text(stringResource(R.string.live_tv_ht_checking))
+                                        PairingStatus.NotPaired -> Text(stringResource(R.string.live_tv_ht_not_paired))
+                                        is PairingStatus.Paired -> Text(stringResource(R.string.live_tv_ht_paired, status.name))
+                                        is PairingStatus.Problem -> Text(stringResource(status.message))
+                                    }
+                                    Text(stringResource(R.string.live_tv_ht_check_code, houseTuner.checkCode),
+                                        style = MaterialTheme.typography.bodyMedium)
+                                    val paired = pairing is PairingStatus.Paired || (pairing as? PairingStatus.Problem)?.paired == true
+                                    if (pairing != PairingStatus.Checking) {
+                                        if (paired) PlaylistButton(R.string.live_tv_ht_unpair_profile, pairFocus) {
+                                            runAction {
+                                                store.forgetPairing(item.key)
+                                                pairing = PairingStatus.NotPaired
+                                                message = R.string.live_tv_ht_unpaired
+                                            }
+                                        } else PlaylistButton(R.string.live_tv_ht_pair_profile, pairFocus) {
+                                            if (!busy) show(PlaylistPage.HouseTunerPair)
+                                        }
+                                    }
+                                }
+                                // A House Tuner page opens on this button while the pairing is checked, then
+                                // moves to Pair or Unpair unless the viewer has already moved on.
+                                PlaylistButton(if (item.enabled) R.string.live_tv_disable else R.string.live_tv_enable,
+                                    first.takeIf { houseTuner != null },
+                                    Modifier.onFocusChanged { toggleFocused = it.isFocused }) {
                                     runAction {
                                         val changed = items.toMutableList()
                                         changed[selected] = item.copy(enabled = !item.enabled)
@@ -170,7 +254,7 @@ internal fun PlaylistManager(
                                         update(changed, selected)
                                     }
                                 }
-                                if (item.enabled) PlaylistButton(R.string.live_tv_refresh_playlist) {
+                                if (item.enabled && houseTuner == null) PlaylistButton(R.string.live_tv_refresh_playlist) {
                                     runAction {
                                         refreshing = true
                                         refreshes.refresh(store, item, directory)
@@ -185,7 +269,9 @@ internal fun PlaylistManager(
                                 if (items.withIndex().any { (i, other) -> i != selected && other.key == item.key }) {
                                     throw DuplicatePlaylist()
                                 }
-                                val groups = if (current?.login != item.login) item.login.provider().groups() else null
+                                // ProviderForm only makes Xtream logins.
+                                val login = item.login as ProviderLogin
+                                val groups = if (current?.login != login) login.provider().groups() else null
                                 val changed = items.toMutableList()
                                 val index = if (current == null) items.size else selected
                                 if (current == null) changed.add(item) else changed[index] = item
@@ -196,7 +282,8 @@ internal fun PlaylistManager(
                             PlaylistPage.Remove -> {
                                 val item = requireNotNull(current)
                                 Text(stringResource(R.string.live_tv_remove_confirm))
-                                PlaylistButton(R.string.live_tv_cancel, first, ::back)
+                                if (houseTuner != null) Text(stringResource(R.string.live_tv_ht_remove_note))
+                                PlaylistButton(R.string.live_tv_cancel, first, onClick = ::back)
                                 PlaylistButton(R.string.live_tv_remove_playlist) {
                                     runAction {
                                         val changed = store.removePlaylist(items, item)
@@ -207,7 +294,15 @@ internal fun PlaylistManager(
                             }
                         }
                     }
-                    if (page != PlaylistPage.Edit && (playlists != null || message != null)) {
+                    // Once the pairing check ends, move from the enable button to Pair or Unpair,
+                    // unless the viewer has already moved. Keep this effect unconditional: a
+                    // conditional one here shifts the dialog's saved scroll state.
+                    LaunchedEffect(page, pairing) {
+                        val checked = page == PlaylistPage.Actions && houseTuner != null && pairing != PairingStatus.Checking
+                        if (checked && toggleFocused) pairFocus.requestFocus()
+                    }
+                    val ownsFocus = page == PlaylistPage.List || page == PlaylistPage.Actions || page == PlaylistPage.Remove
+                    if (ownsFocus && (playlists != null || message != null)) {
                         LaunchedEffect(first) { first.requestFocus() }
                     }
                 }
@@ -217,8 +312,8 @@ internal fun PlaylistManager(
 }
 
 @Composable
-private fun PlaylistButton(label: Int, focus: FocusRequester? = null, onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = Modifier.fillMaxWidth().then(focus?.let { Modifier.focusRequester(it) } ?: Modifier)) {
+private fun PlaylistButton(label: Int, focus: FocusRequester? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(onClick = onClick, modifier = modifier.fillMaxWidth().then(focus?.let { Modifier.focusRequester(it) } ?: Modifier)) {
         Text(stringResource(label))
     }
 }

@@ -63,7 +63,9 @@ internal fun LiveTvAccount(onExit: () -> Unit, content: @Composable (LiveTvStore
                     identity.serverId == active.serverId && identity.accountId == active.localAccountId &&
                     identity.credentialGenerationId == null && !tokenManager.getAccessToken().isNullOrBlank()
                 ) {
-                    store = LiveTvStore(prefs, context.filesDir, active.serverId, active.localAccountId, profile, transitions, generation)
+                    val profileName = active.cachedProfiles.firstOrNull { it.id == profile }?.name ?: active.username
+                    store = LiveTvStore(prefs, context.filesDir, active.serverId, active.localAccountId, profile, transitions,
+                        generation, profileName)
                     true
                 } else false
             }

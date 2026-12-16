@@ -84,6 +84,13 @@ the interface, and keep the Xtream login form and `ProviderLogin.provider()` on
 `XtreamProvider`. Settings and the guide sidebar call saved logins **Sources**; the
 `LiveTvCacheReturnTest` setup cases click those labels.
 
+House Tuner sources (`HouseTuner.kt`, `HouseTunerSetup.kt`) store the server address and its
+certificate in the account's source list; the lineup key is a hash of the certificate. Each profile's
+pairing (device ID, claim secret, token) is stored under `house_tuner.<source>.<profile>` and removed
+with its source. Trust only the pinned certificate, byte for byte; never fall back to trusting any
+certificate. Run `HouseTunerTest`, then pair two profiles with a real server, revoke one on its admin
+page, and check that the source manager asks that profile to pair again.
+
 In `TvMainShell`, share the signed-in, opt-in Live TV action between the profile
 menu and `TvTopMenuBar`. Place Live TV immediately after Home, before the first
 available library. Home is the default startup screen. Run `TvLiveTopMenuTest` and check

@@ -33,7 +33,9 @@ internal class PlaylistRefreshes : ViewModel() {
         store: LiveTvStore,
         playlist: LivePlaylist,
         directory: File,
-        provider: LiveSource = playlist.login.provider(),
+        // House Tuner sources refresh through their server (Silora-House-Tuner-Plan.md, milestone 3).
+        provider: LiveSource = (playlist.login as? ProviderLogin)?.provider()
+            ?: throw ProviderFailure(ProviderProblem.PROVIDER),
     ) {
         val login = playlist.login
         val groups = provider.groups()

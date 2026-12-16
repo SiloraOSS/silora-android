@@ -25,7 +25,7 @@ class LiveSearchTest {
             "server", "search", "profile", DefaultIdentityTransitionBarrier(), 0)
         val playlist = LivePlaylist(ProviderLogin("https://$name.invalid", "viewer", "example"))
         store.savePlaylists(emptyList(), listOf(playlist))
-        return PlaylistGuide(playlist, playlist.login.provider(), store).apply { catalogLoaded(lineup) }
+        return PlaylistGuide(playlist, (playlist.login as ProviderLogin).provider(), store).apply { catalogLoaded(lineup) }
     }
 
     @Test fun searchesBeyondTheGuideLimitAndPreservesPlaylistIdentity() = runBlocking {

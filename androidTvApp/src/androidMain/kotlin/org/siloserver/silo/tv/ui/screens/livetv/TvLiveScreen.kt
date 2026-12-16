@@ -155,8 +155,10 @@ internal fun TvLiveScreen(
             playlists = saved
             sources = buildMap {
                 for (item in saved.filter { it.enabled }) {
+                    // House Tuner sources join the guide once they can load their lineup (milestone 3).
+                    val login = item.login as? ProviderLogin ?: continue
                     try {
-                        val guide = PlaylistGuide(item, openProvider(item.login), store)
+                        val guide = PlaylistGuide(item, openProvider(login), store)
                         guide.schedules.loadAssignments(item.key)
                         put(item.key, guide)
                     } catch (failure: ProviderFailure) {
@@ -193,8 +195,8 @@ internal fun TvLiveScreen(
                 Text(stringResource(checkNotNull(loadError)))
                 RetryButton { attempt++ }
             }
-            saved.isEmpty() -> ProviderForm(null) { playlist ->
-                val provider = openProvider(playlist.login)
+            saved.isEmpty() -> FirstSource(store, onHouseTuner = { attempt++ }) { playlist ->
+                val provider = openProvider(playlist.login as ProviderLogin)
                 val groups = provider.groups()
                 store.savePlaylists(saved, listOf(playlist))
                 store.cacheGroups(playlist.login, groups)
@@ -915,7 +917,7 @@ internal fun ProviderProblem.messageId() = when (this) {
 
 @Composable
 internal fun ProviderForm(playlist: LivePlaylist?, connect: suspend (LivePlaylist) -> Unit) {
-    val saved = playlist?.login
+    val saved = playlist?.login as? ProviderLogin
     var name by remember { mutableStateOf(playlist?.name.orEmpty()) }
     val nameFocus = remember { FocusRequester() }
     var address by remember { mutableStateOf(saved?.address.orEmpty()) }

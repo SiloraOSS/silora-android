@@ -36,6 +36,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.ByteString.Companion.encodeUtf8
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -177,6 +178,21 @@ class LiveTvCacheReturnTest {
         awaitText("Wrong listing")
         ui.onNode(hasContentDescription("${target.name}, Wrong listing", substring = true)).assertIsFocused()
         assertTrue(runBlocking { store.epgAssignments(provider.key).isEmpty() })
+    }
+
+    @Test fun houseTunerSourceOpensAndFocusesPairingAfterTheCheck() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("house-tuner-manager-test", 0)
+        val store = LiveTvStore(prefs, context.filesDir, "server", "account", "profile", DefaultIdentityTransitionBarrier(), 0)
+        // Nothing listens on port 1, so the pairing check fails at once and keeps the saved pairing.
+        val source = LivePlaylist(HouseTunerLogin("https://127.0.0.1:1", "certificate".encodeUtf8()), "Tuner")
+        runBlocking { store.addHouseTuner(emptyList(), source, HouseTunerPairing("device", "secret", "token", "Den")) }
+        ui.setContent { PlaylistManager(store, onDismiss = {}) }
+        awaitText("Tuner")
+        ui.onNodeWithText("Tuner").performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Unpair this profile")
+        ui.waitUntil(5_000) { ui.onAllNodes(hasText("Unpair this profile") and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        awaitText("Can’t reach this House Tuner server. Check the address and that the server is running.")
     }
 
     @Test fun playlistManagerSwitchesTheGuideAndCanRecoverWhenAllAreDisabled() {

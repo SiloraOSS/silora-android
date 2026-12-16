@@ -11,26 +11,37 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.encodeUtf8
 import org.siloserver.silo.network.AndroidServerRegistry.Companion.accountScopedKey
 import org.siloserver.silo.network.IdentityTransitionBarrier
 
-internal data class ProviderLogin(val address: String, val username: String, val password: String) {
+/** How a saved source is reached: an Xtream Codes login ([ProviderLogin]) or a House Tuner server. */
+internal sealed interface SourceLogin {
+    /** Identifies the source's lineup. Stream IDs, favorites and caches are keyed by it. */
+    fun lineupKey(): String
+
+    fun defaultName(): String
+}
+
+internal data class ProviderLogin(val address: String, val username: String, val password: String) : SourceLogin {
     override fun toString() = "ProviderLogin(redacted)"
 
     fun provider() = XtreamProvider(address, username, password)
 
+    override fun defaultName(): String = address.toHttpUrl().host
+
     // Stream ids belong to a lineup. A password rotation keeps favorites, while a
     // different endpoint or subscription can reuse those same numeric ids.
-    fun lineupKey(): String {
+    override fun lineupKey(): String {
         val endpoint = address.trim().toHttpUrl().toString().trimEnd('/').removeSuffix("/player_api.php")
         return Json.encodeToString(listOf(endpoint, username)).encodeUtf8().sha256().hex()
     }
 }
 
 internal data class LivePlaylist(
-    val login: ProviderLogin,
-    val name: String = login.address.toHttpUrl().host,
+    val login: SourceLogin,
+    val name: String = login.defaultName(),
     val enabled: Boolean = true,
 ) {
     val key = login.lineupKey()
@@ -40,6 +51,8 @@ internal data class LivePlaylist(
 internal class LiveTvStorageFailure : IOException("Live TV settings unavailable")
 
 internal const val LIVE_HISTORY_LIMIT = 20
+
+private const val HOUSE_TUNER_KIND = "house_tuner"
 
 internal data class EpgAssignment(val streamId: Long, val guideId: String?, val name: String)
 
@@ -52,6 +65,8 @@ internal class LiveTvStore(
     private val profileId: String,
     private val transitions: IdentityTransitionBarrier,
     private val generation: Long,
+    /** The Silo profile's name, so a House Tuner admin can tell this profile's device apart. */
+    val profileName: String? = null,
 ) {
     private val prefix = accountScopedKey(serverId, accountId, "live_tv.v1.")
     private val cache = LiveTvLineupFiles(filesDir, serverId, accountId)
@@ -99,7 +114,7 @@ internal class LiveTvStore(
         updated
     }
 
-    fun visitKey(login: ProviderLogin) = "${prefix}visit.${login.lineupKey()}.$profileId.$generation"
+    fun visitKey(login: SourceLogin) = "${prefix}visit.${login.lineupKey()}.$profileId.$generation"
 
     suspend fun awaitIdentityChange() {
         transitions.generation.first { it != generation }
@@ -127,11 +142,13 @@ internal class LiveTvStore(
     private fun readPlaylists(): List<LivePlaylist> {
         preferences.getString(playlistsKey, null)?.let { json ->
             return Json.decodeFromString<List<Map<String, String>>>(json).map { item ->
-                LivePlaylist(
-                    ProviderLogin(item.getValue("address"), item.getValue("username"), item.getValue("password")),
-                    item.getValue("name"),
-                    item.getValue("enabled").toBooleanStrict(),
-                )
+                val login = when (item["kind"]) {
+                    null -> ProviderLogin(item.getValue("address"), item.getValue("username"), item.getValue("password"))
+                    HOUSE_TUNER_KIND -> HouseTunerLogin(item.getValue("server"),
+                        requireNotNull(item.getValue("certificate").decodeBase64()))
+                    else -> throw IllegalStateException("Unknown Live TV source")
+                }
+                LivePlaylist(login, item.getValue("name"), item.getValue("enabled").toBooleanStrict())
             }
         }
         val legacy = preferences.getString(loginKey, null) ?: return emptyList()
@@ -160,17 +177,21 @@ internal class LiveTvStore(
         updated
     }
 
-    private fun writePlaylists(playlists: List<LivePlaylist>, removed: String? = null) {
-        val rows = playlists.map {
-            mapOf(
-                "address" to it.login.address, "username" to it.login.username, "password" to it.login.password,
-                "name" to it.name, "enabled" to it.enabled.toString(),
-            )
+    private fun encodePlaylist(playlist: LivePlaylist): Map<String, String> {
+        val login = when (val login = playlist.login) {
+            is ProviderLogin -> mapOf("address" to login.address, "username" to login.username, "password" to login.password)
+            is HouseTunerLogin -> mapOf(
+                "kind" to HOUSE_TUNER_KIND, "server" to login.server, "certificate" to login.certificate.base64())
         }
+        return login + mapOf("name" to playlist.name, "enabled" to playlist.enabled.toString())
+    }
+
+    private fun writePlaylists(playlists: List<LivePlaylist>, removed: String? = null) {
+        val rows = playlists.map { encodePlaylist(it) }
         val edit = preferences.edit().putString(playlistsKey, Json.encodeToString(rows)).remove(loginKey)
         if (removed != null) {
             edit.remove(epgPrefix + removed)
-            val scopes = listOf("favorites", "history", "order").map { "$prefix$it.$removed." }
+            val scopes = listOf("favorites", "history", "order", "house_tuner").map { "$prefix$it.$removed." }
             for (key in preferences.all.keys) {
                 if (scopes.any { key.startsWith(it) }) edit.remove(key)
                 if (key.startsWith(categoryPrefix) && preferences.getString(key, null)?.startsWith("$removed:") == true) {
@@ -198,11 +219,11 @@ internal class LiveTvStore(
         null
     }
 
-    suspend fun cachedGroups(login: ProviderLogin) = cacheAccess {
+    suspend fun cachedGroups(login: SourceLogin) = cacheAccess {
         cache.read(login.lineupKey(), null)?.map { LiveGroup(it.key, it.value) }
     }
 
-    suspend fun cacheGroups(login: ProviderLogin, groups: List<LiveGroup>) = cacheAccess {
+    suspend fun cacheGroups(login: SourceLogin, groups: List<LiveGroup>) = cacheAccess {
         cache.write(login.lineupKey(), null, groups.associate { it.id to it.name })
     }
 
@@ -233,7 +254,7 @@ internal class LiveTvStore(
         if (readPlaylists().any { it.key == playlist }) cache.writeGuideTitles(playlist, bytes)
     }
 
-    suspend fun cachedChannels(login: ProviderLogin, group: LiveGroup? = null) = cacheAccess {
+    suspend fun cachedChannels(login: SourceLogin, group: LiveGroup? = null) = cacheAccess {
         val key = login.lineupKey()
         val rows = if (group == null) cache.readAllChannels(key) else cache.read(key, group.id)
         rows?.mapNotNull { (id, name) ->
@@ -241,7 +262,7 @@ internal class LiveTvStore(
         }
     }
 
-    suspend fun cacheChannels(login: ProviderLogin, group: LiveGroup, channels: List<LiveChannel>) = cacheAccess {
+    suspend fun cacheChannels(login: SourceLogin, group: LiveGroup, channels: List<LiveChannel>) = cacheAccess {
         val key = login.lineupKey()
         cache.write(key, group.id, channels.associate { it.id.toString() to it.name })
         // A group refresh may succeed even when the full catalog is unavailable.
@@ -257,20 +278,54 @@ internal class LiveTvStore(
         }
     }
 
-    suspend fun cachedLogos(login: ProviderLogin) = cacheAccess {
+    suspend fun cachedLogos(login: SourceLogin) = cacheAccess {
         cache.readLogos(login.lineupKey()).orEmpty().mapNotNull { (id, url) ->
             id.toLongOrNull()?.let { it to ChannelLogo(url) }
         }.toMap()
     }.orEmpty()
 
-    suspend fun cacheAllChannels(login: ProviderLogin, channels: List<LiveChannel>) = cacheAccess {
+    suspend fun cacheAllChannels(login: SourceLogin, channels: List<LiveChannel>) = cacheAccess {
         cache.writeAllChannels(login.lineupKey(), channels.associate { it.id.toString() to it.name })
     }
 
-    suspend fun cacheLogos(login: ProviderLogin, logos: Map<Long, ChannelLogo>) = cacheAccess {
+    suspend fun cacheLogos(login: SourceLogin, logos: Map<Long, ChannelLogo>) = cacheAccess {
         cache.writeLogos(login.lineupKey(), logos.entries.mapNotNull { (id, logo) ->
             if (logo.reusable) id.toString() to logo.url else null
         }.toMap())
+    }
+
+    // Each Silo profile pairs as its own House Tuner device, under the source it belongs to.
+    private fun pairingKey(source: String) = prefix + "house_tuner.$source.$profileId"
+
+    suspend fun houseTunerPairing(source: String): HouseTunerPairing? = access {
+        val json = preferences.getString(pairingKey(source), null) ?: return@access null
+        val fields = Json.decodeFromString<List<String>>(json)
+        require(fields.size == 4)
+        HouseTunerPairing(fields[0], fields[1], fields[2], fields[3])
+    }
+
+    private fun pairingValue(pairing: HouseTunerPairing) =
+        Json.encodeToString(listOf(pairing.deviceId, pairing.claimSecret, pairing.token, pairing.name))
+
+    /** Adds a House Tuner source with the current profile's pairing, in one write. */
+    suspend fun addHouseTuner(previous: List<LivePlaylist>, source: LivePlaylist, pairing: HouseTunerPairing) = access {
+        if (readPlaylists() != previous || previous.any { it.key == source.key }) throw LiveTvStorageFailure()
+        require(source.login is HouseTunerLogin && source.name.isNotBlank())
+        val updated = previous + source
+        val rows = Json.encodeToString(updated.map { encodePlaylist(it) })
+        val edit = preferences.edit().putString(playlistsKey, rows).remove(loginKey)
+            .putString(pairingKey(source.key), pairingValue(pairing))
+        if (!edit.commit()) throw LiveTvStorageFailure()
+        updated
+    }
+
+    suspend fun savePairing(source: String, pairing: HouseTunerPairing) = access {
+        if (readPlaylists().none { it.key == source && it.login is HouseTunerLogin }) throw LiveTvStorageFailure()
+        if (!preferences.edit().putString(pairingKey(source), pairingValue(pairing)).commit()) throw LiveTvStorageFailure()
+    }
+
+    suspend fun forgetPairing(source: String) = access {
+        if (!preferences.edit().remove(pairingKey(source)).commit()) throw LiveTvStorageFailure()
     }
 
     private fun favoritesKey(playlist: String) = prefix + "favorites.$playlist.$profileId"

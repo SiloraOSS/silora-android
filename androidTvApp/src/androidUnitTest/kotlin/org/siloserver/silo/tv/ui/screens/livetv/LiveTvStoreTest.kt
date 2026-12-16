@@ -349,7 +349,7 @@ class LiveTvStoreTest {
         val second = store("a", "1", "second")
         assertEquals(false, second.guideHelpDismissed())
         assertEquals(true, store("a", "1", "default").guideHelpDismissed())
-        assertEquals(login.password, second.playlists().firstOrNull()?.login?.password)
+        assertEquals(login.password, (second.playlists().firstOrNull()?.login as? ProviderLogin)?.password)
         assertEquals(emptyMap(), second.favorites(sources))
         second.toggle(LiveChannel(30L, "Sports", playlist = source))
 
@@ -410,7 +410,7 @@ class LiveTvStoreTest {
         store.toggle(news)
         val updated = ProviderLogin("https://provider.example/player_api.php", "member", "updated")
         store.savePlaylists(emptyList(), listOf(LivePlaylist(updated)))
-        assertEquals(updated.password, store.playlists().firstOrNull()?.login?.password)
+        assertEquals(updated.password, (store.playlists().firstOrNull()?.login as? ProviderLogin)?.password)
         assertEquals(mapOf(news.key to "News"), store.favorites(setOf(updated.lineupKey())))
         assertEquals(emptyMap(), store.favorites(setOf(ProviderLogin(login.address, "other", "test").lineupKey())))
         assertEquals(emptyMap(), store.favorites(setOf(ProviderLogin("https://other.example", "member", "test").lineupKey())))
