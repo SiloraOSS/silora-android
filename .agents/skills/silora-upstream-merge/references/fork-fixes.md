@@ -154,6 +154,18 @@ MPEG-TS client only. Test a 12-second pause between bursts while video
 is buffered and cancel a blocked read on exit. For a device check, enable
 `log.tag.SiloraLive` at DEBUG before tuning. Compare `ChannelTrace` read
 waits, opens, buffered time and playback state, then restore the tag.
+Keep the independent **Nerd statistics** and **Debug logging** switches
+off by default in `LiveTvExperiment`. Pass them through `TvLiveScreen` to
+`LiveChannelPlayer`. The first adds a `LivePlayerTools` shortcut and
+`LiveNerdStatistics` overlay. Back returns to that button. Verify one
+request sequence, no pause, visible-only refresh and no logcat output
+from statistics alone. Debug logging enables both trace tags at INFO.
+Preserve the existing per-tag DEBUG overrides. Capture only safe error
+categories and HTTP status codes in `ChannelTransport` before redaction.
+Keep counters across retries and reset them on a new tune. Run
+`LiveRecoveryTest`, `LiveRecoveryPlayerTest`, `LiveTimeshiftTest` and
+`LiveTvExperimentTest`. Verify live and catch-up on a TV with both
+settings independently enabled and disabled.
 In `ReplayPlayback.kt`, keep `replayLoadControl` exclusive to catch-up.
 Reuse `PlaybackBufferPolicy` for the memory budget and reserve forward
 playback before retaining up to two minutes for short rewinds. Check

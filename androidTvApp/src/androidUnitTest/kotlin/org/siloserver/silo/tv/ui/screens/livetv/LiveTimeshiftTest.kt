@@ -69,6 +69,7 @@ class LiveTimeshiftTest {
         buffer.append(bytes, 1234)
         assertFalse(buffer.contains(5_000))
         assertTrue(buffer.contains(15_000))
+        assertEquals(5_000L, buffer.historyMs(20_000))
         assertEquals(25_000L, buffer.getSeekPoints(15_000_000).first.position)
         assertFailsWith<IOException> { buffer.read(0, ByteArray(100), 0, 100) }
         assertTrue(buffer.expired)
@@ -85,6 +86,8 @@ class LiveTimeshiftTest {
         assertFalse(buffer.contains(29_999))
         assertTrue(buffer.contains(30_000))
         assertFalse(buffer.contains(121_000))
+        assertEquals(90_000L, buffer.historyMs(120_000))
+        assertEquals(75_000L, buffer.historyMs(105_000))
     }
 
     @Test fun crossingIntoAnArchiveHonorsTheLiveGuardAndPausedState() {

@@ -167,6 +167,17 @@ internal class TimeshiftBuffer(capacity: Int) : SeekMap {
         }
     }
 
+    // Use the same packet retention and decoder preroll limits as anchor().
+    fun historyMs(positionMs: Long): Long = synchronized(lock) {
+        if (finished || points.isEmpty()) return 0L
+        val earliest = if (first == 0L) 0L else {
+            val retained = points.firstOrNull { it.position >= first } ?: return 0L
+            retained.timeUs + PREROLL_US
+        }
+        val start = maxOf(earliest, points.last().timeUs - HISTORY_US)
+        (minOf(positionMs, points.last().timeUs / 1000) - start / 1000).coerceAtLeast(0L)
+    }
+
     // Start parsing before the target so the decoder can find a keyframe.
     // The extractor keeps its original timestamp origin across these seeks.
     private fun anchor(timeUs: Long): SeekPoint? {

@@ -207,4 +207,29 @@
     <string name="live_tv_select_track">Select track</string>
     <string name="live_tv_unavailable_track">Unavailable</string>
     <string name="live_tv_track_number">Track %1$d</string>
+
+    <string name="live_tv_diagnostics">Diagnostics</string>
+    <string name="live_tv_nerd_statistics">Nerd statistics</string>
+    <string name="live_tv_nerd_statistics_footer">Adds a button to Player tools to show buffer, stream and reconnect details during live TV and catch-up.</string>
+    <string name="live_tv_debug_logging">Debug logging</string>
+    <string name="live_tv_debug_logging_footer">Write live TV and catch-up playback events to the Android system log (logcat). Turn off when you finish troubleshooting.</string>
+    <string name="live_tv_stats_playing">Playing</string>
+    <string name="live_tv_stats_paused">Paused</string>
+    <string name="live_tv_stats_unavailable">Unavailable</string>
+    <string name="live_tv_stats_ahead">Buffered ahead</string>
+    <string name="live_tv_stats_max">Maximum buffer</string>
+    <string name="live_tv_stats_delay">Behind live (est.)</string>
+    <string name="live_tv_stats_speed">Playback speed</string>
+    <string name="live_tv_stats_delivery">Delivery</string>
+    <string name="live_tv_stats_direct">Direct</string>
+    <string name="live_tv_stats_video">Video</string>
+    <string name="live_tv_stats_dropped">Dropped frames</string>
+    <string name="live_tv_stats_bitrate">Video bitrate</string>
+    <string name="live_tv_stats_download">Receive rate (est.)</string>
+    <string name="live_tv_stats_first_frame">First frame</string>
+    <string name="live_tv_stats_retries">Reconnects</string>
+    <string name="live_tv_stats_stalls">Stalls</string>
+    <string name="live_tv_stats_longest">Longest read</string>
+    <string name="live_tv_stats_failure">Last failure</string>
+    <string name="live_tv_stats_channels">%1$d ch</string>
 </resources>

@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Search
@@ -72,6 +73,7 @@ internal fun LivePlayerTools(
     tracks: LiveTracks,
     player: Player,
     onSearch: () -> Unit,
+    nerdStatistics: Boolean,
     onSettings: () -> Unit,
 ) {
     val chrome = TvPlayerChrome
@@ -82,12 +84,14 @@ internal fun LivePlayerTools(
     val audioFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
+    val statsFocus = remember { FocusRequester() }
     var shortcutFocus by remember { mutableStateOf<FocusRequester?>(null) }
     val picking = state.panel == LiveBanner.Picker
     val cc = stringResource(R.string.live_tv_captions)
     val sound = stringResource(R.string.live_tv_audio)
     val off = stringResource(R.string.live_tv_track_off)
-    LaunchedEffect(state.panel, tracks) {
+    LaunchedEffect(state.panel, tracks, nerdStatistics) {
+        if (!nerdStatistics && shortcutFocus == statsFocus) shortcutFocus = searchFocus
         if (state.panel != LiveBanner.Tools) return@LaunchedEffect
         val target = shortcutFocus ?: when {
             audio.size > 1 && (state.audioTool || captions.isEmpty()) -> audioFocus
@@ -96,6 +100,8 @@ internal fun LivePlayerTools(
         }
         target.requestFocus()
     }
+    // Retain the shortcut focus while the overlay replaces the tools row.
+    if (state.panel == LiveBanner.Statistics) return
     Column(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(
             0f to Color.Transparent, .3f to chrome.Scrim.copy(alpha = .7f), 1f to chrome.Scrim.copy(alpha = .94f),
@@ -147,8 +153,11 @@ internal fun LivePlayerTools(
             val unavailable = stringResource(R.string.live_tv_unavailable_track)
             val audioValue = if (audio.size > 1) audio.firstOrNull { it.selected }?.label
                 ?: stringResource(R.string.live_tv_select_track) else unavailable
-            Row(Modifier.widthIn(max = 954.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                ToolButton(Modifier.weight(1f), Icons.Rounded.ClosedCaption, cc,
+            Row(
+                Modifier.widthIn(max = 954.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(if (nerdStatistics) 10.dp else 14.dp),
+            ) {
+                ToolButton(Modifier.weight(if (nerdStatistics) 1.35f else 1f), Icons.Rounded.ClosedCaption, cc,
                     captions.isNotEmpty(), ccFocus, {
                         shortcutFocus = null
                         state.audioTool = false
@@ -171,6 +180,12 @@ internal fun LivePlayerTools(
                     true, settingsFocus, { shortcutFocus = settingsFocus }, action = onSettings)
                 ToolButton(Modifier.weight(1f), Icons.Rounded.Search, stringResource(CommonR.string.topBar_search),
                     true, searchFocus, { shortcutFocus = searchFocus }, action = onSearch)
+                if (nerdStatistics) {
+                    ToolButton(Modifier.weight(1f), Icons.Rounded.BarChart, stringResource(R.string.live_tv_nerd_statistics),
+                        true, statsFocus, { shortcutFocus = statsFocus }) {
+                        state.panel = LiveBanner.Statistics
+                    }
+                }
             }
         }
     }
@@ -201,7 +216,8 @@ private fun ToolButton(
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
             Column {
-                Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, style = MaterialTheme.typography.titleMedium,
+                    maxLines = if (value == null) 2 else 1, overflow = TextOverflow.Ellipsis)
                 if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

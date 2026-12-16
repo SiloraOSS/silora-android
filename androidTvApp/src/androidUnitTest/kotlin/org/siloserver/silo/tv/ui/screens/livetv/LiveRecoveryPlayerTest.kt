@@ -12,9 +12,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
@@ -46,6 +48,10 @@ class LiveRecoveryPlayerTest {
 
     @Test fun timeshiftRetriesTemporaryFailureThenStopsOnRejection() {
         checkRequests(timeshift = true, responses = listOf(503, 403))
+    }
+
+    @Test fun statsShowLastFailureAndReturnToToolsWithoutRetuning() {
+        checkRequests(timeshift = false, responses = listOf(503, 403), stats = true)
     }
 
     @Test fun adaptiveBufferingStopsRetryingOnRejection() {
@@ -173,7 +179,12 @@ class LiveRecoveryPlayerTest {
         }
     }
 
-    private fun checkRequests(timeshift: Boolean, responses: List<Int>, adaptive: Boolean = false) {
+    private fun checkRequests(
+        timeshift: Boolean,
+        responses: List<Int>,
+        adaptive: Boolean = false,
+        stats: Boolean = false,
+    ) {
         val requests = AtomicInteger()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/live/") { exchange ->
@@ -187,18 +198,45 @@ class LiveRecoveryPlayerTest {
             val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test")
             val schedules = GuideSchedules(provider, store)
             val banner = LiveBannerState()
+            var fullscreen by mutableStateOf(false)
             val visible = mutableStateOf(true)
             ui.setContent {
                 if (visible.value) LiveChannelPlayer(
-                    provider, LiveChannel(1, "Test"), null, schedules, false, banner, emptyList(),
+                    provider, LiveChannel(1, "Test"), null, schedules, fullscreen, banner, emptyList(),
                     {}, {}, Modifier, 0, timeshift, LiveBufferSize.Default, LivePlaybackBuffer.Default, adaptive,
-                    null, {}, {}, onStep = {},
+                    null, {}, {}, nerdStatistics = stats, onStep = {},
                 )
             }
             val unavailable = context.getString(R.string.live_tv_preview_unavailable, "Test")
             ui.waitUntil(10_000) {
                 ui.mainClock.advanceTimeBy(250)
                 ui.onAllNodes(hasText(unavailable)).fetchSemanticsNodes().isNotEmpty()
+            }
+            ui.runOnIdle {
+                fullscreen = true
+                banner.panel = LiveBanner.Tools
+            }
+            val button = ui.onNodeWithText(context.getString(R.string.live_tv_nerd_statistics))
+            if (stats) {
+                ui.runOnIdle {
+                    repeat(2) {
+                        ui.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+                        ui.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT))
+                    }
+                }
+                button.assertIsFocused()
+                ui.runOnIdle {
+                    ui.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+                    ui.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+                }
+                ui.runOnIdle { assertEquals(LiveBanner.Statistics, banner.panel) }
+                ui.onNodeWithText(context.getString(R.string.live_tv_stats_ahead)).assertExists()
+                ui.onNodeWithText("HTTP 403").assertExists()
+                ui.onNodeWithText("1").assertExists()
+                ui.runOnIdle { banner.back() }
+                button.assertIsFocused()
+            } else {
+                button.assertDoesNotExist()
             }
             ui.mainClock.advanceTimeBy(20_000)
             ui.waitForIdle()

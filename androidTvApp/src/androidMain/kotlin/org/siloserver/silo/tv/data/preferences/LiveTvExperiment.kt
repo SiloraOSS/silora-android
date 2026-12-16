@@ -58,6 +58,8 @@ internal data class LiveGuideOptions(
     val confirmExit: Boolean = true,
     val inactivityTimeout: LiveGuideInactivityTimeout = LiveGuideInactivityTimeout.TenMinutes,
     val showAudioCodec: Boolean = false,
+    val debugLogging: Boolean = false,
+    val nerdStatistics: Boolean = false,
 )
 
 internal class LiveTvExperiment(private val prefs: SharedPreferences) {
@@ -89,6 +91,8 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             confirmExit = prefs.getBoolean(CONFIRM_EXIT, defaults.confirmExit),
             showLogos = prefs.getBoolean(LOGOS, defaults.showLogos),
             showAudioCodec = prefs.getBoolean(SHOW_AUDIO_CODEC, defaults.showAudioCodec),
+            debugLogging = prefs.getBoolean(DEBUG_LOGGING, defaults.debugLogging),
+            nerdStatistics = prefs.getBoolean(NERD_STATISTICS, defaults.nerdStatistics),
             showCatchUp = prefs.getBoolean(CATCH_UP, defaults.showCatchUp),
             twoLineNames = prefs.getBoolean(TWO_LINES, defaults.twoLineNames),
             scrollNames = prefs.getBoolean(SCROLL, defaults.scrollNames),
@@ -112,6 +116,8 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(CONFIRM_EXIT, options.confirmExit)
             .putBoolean(LOGOS, options.showLogos)
             .putBoolean(SHOW_AUDIO_CODEC, options.showAudioCodec)
+            .putBoolean(DEBUG_LOGGING, options.debugLogging)
+            .putBoolean(NERD_STATISTICS, options.nerdStatistics)
             .putBoolean(CATCH_UP, options.showCatchUp)
             .putBoolean(TWO_LINES, options.twoLineNames)
             .putBoolean(SCROLL, options.scrollNames)
@@ -138,6 +144,8 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val CONFIRM_EXIT = "live_tv_confirm_exit"
         const val LOGOS = "live_tv_guide_logos"
         const val SHOW_AUDIO_CODEC = "live_tv_show_audio_codec"
+        const val DEBUG_LOGGING = "live_tv_debug_logging"
+        const val NERD_STATISTICS = "live_tv_nerd_statistics"
         const val CATCH_UP = "live_tv_guide_catch_up"
         const val TWO_LINES = "live_tv_guide_two_lines"
         const val SCROLL = "live_tv_guide_scroll"

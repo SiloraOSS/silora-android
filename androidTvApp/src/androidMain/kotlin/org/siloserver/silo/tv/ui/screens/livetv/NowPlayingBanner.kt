@@ -383,7 +383,7 @@ internal fun NowPlayingBanner(
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
-private fun Format.liveAudioLabel(resources: Resources, showCodec: Boolean): String? {
+internal fun Format.liveAudioLabel(resources: Resources, showCodec: Boolean): String? {
     val layout = audioChannelLayoutLabel(channelCount, resources)
     if (!showCodec) return layout
     val mime = sampleMimeType?.takeUnless { it == MimeTypes.AUDIO_UNKNOWN || it.isBlank() }

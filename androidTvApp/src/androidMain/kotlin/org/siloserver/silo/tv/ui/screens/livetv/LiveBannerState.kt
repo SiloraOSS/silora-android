@@ -37,9 +37,9 @@ internal class ReplaySkips(private val scope: CoroutineScope) {
 }
 
 internal enum class LiveBanner {
-    Hidden, Info, Controls, Seek, Details, Recent, Tools, Picker;
+    Hidden, Info, Controls, Seek, Details, Recent, Tools, Picker, Statistics;
 
-    val showingTools get() = this == Tools || this == Picker
+    val showingTools get() = this == Tools || this == Picker || this == Statistics
     val passive get() = this == Hidden || this == Info
 }
 
@@ -66,7 +66,7 @@ internal class LiveBannerState {
 
     fun back() {
         when (panel) {
-            LiveBanner.Picker -> panel = LiveBanner.Tools
+            LiveBanner.Picker, LiveBanner.Statistics -> panel = LiveBanner.Tools
             LiveBanner.Tools -> panel = if (recentId != null) LiveBanner.Recent else LiveBanner.Controls
             LiveBanner.Recent -> {
                 recentId = null

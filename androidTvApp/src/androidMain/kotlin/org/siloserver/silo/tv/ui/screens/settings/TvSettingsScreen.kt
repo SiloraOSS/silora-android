@@ -3205,6 +3205,22 @@ private fun LiveTvSettingsPane(
             }
         }
         item {
+            SettingsGroup(title = stringResource(R.string.live_tv_diagnostics)) {
+                SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_nerd_statistics),
+                    checked = guide.nerdStatistics,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(nerdStatistics = it)) },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_nerd_statistics_footer))
+                SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_debug_logging),
+                    checked = guide.debugLogging,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(debugLogging = it)) },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_debug_logging_footer))
+            }
+        }
+        item {
             SettingsGroup(title = stringResource(R.string.live_tv_guide_settings)) {
                 SettingsToggleRow(
                     label = stringResource(R.string.live_tv_show_preview),

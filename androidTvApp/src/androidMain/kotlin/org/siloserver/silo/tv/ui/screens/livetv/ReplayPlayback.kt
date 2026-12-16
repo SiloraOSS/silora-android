@@ -5,11 +5,17 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import javax.net.ssl.SSLException
 import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
 import org.siloserver.silo.common.player.PlaybackBufferPolicy
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
@@ -116,29 +122,87 @@ internal class ReplayRecovery {
     }
 }
 
-// Opt in for a TV test with log.tag.SiloraReplay or log.tag.SiloraLive at DEBUG. Only record timing,
-// byte counts and player state. Never include URLs, headers or exception text.
-internal class ChannelTrace private constructor(private val tag: String) {
+// One per player session, including reconnects. Only the loader writes the
+// volatile read counters. Never retain provider exceptions, headers or URLs.
+internal class ChannelTrace private constructor(private val tag: String, private val priority: Int?) {
+    val logging get() = priority != null
     var window = ReplayWindow()
-    private var started = SystemClock.elapsedRealtime()
+    private val tunedAt = SystemClock.elapsedRealtime()
+    private var started = tunedAt
     private var action = "open"
     private var stallStart: Long? = null
-    private var stallCount = 0
+    var stallCount = 0
+        private set
     private var stalledMs = 0L
+    var retries = 0
+        private set
+    var firstFrameMs: Long? = null
+        private set
+    @Volatile var lastFailure: String? = null
+        private set
+    @Volatile var hasTsPackets = false
+        private set
+    @Volatile var bytesRead = 0L
+        private set
+    @Volatile var longestReadMs = 0L
+        private set
+    @Volatile private var opens = 0
     private var samples = 0
     private var totalAheadMs = 0L
     private var minimumAheadMs = Long.MAX_VALUE
     private var maximumAheadMs = 0L
-    @Volatile private var opens = 0
-    @Volatile private var longestReadMs = 0L
+
+    private inline fun log(message: () -> String) {
+        priority?.let { Log.println(it, tag, message()) }
+    }
+
+    fun firstFrame() {
+        if (firstFrameMs != null) return
+        firstFrameMs = SystemClock.elapsedRealtime() - tunedAt
+        log { "first frame elapsedMs=$firstFrameMs retries=$retries" }
+    }
+
+    fun retry() {
+        retries++
+        log { "reconnect attempt=$retries" }
+    }
+
+    @UnstableApi
+    fun transportFailure(error: IOException) {
+        for (cause in generateSequence<Throwable>(error) { it.cause }) {
+            val reason = when (cause) {
+                is HttpDataSource.InvalidResponseCodeException -> "HTTP ${cause.responseCode}"
+                is HttpDataSource.InvalidContentTypeException -> "Content type"
+                is HttpDataSource.CleartextNotPermittedException -> "Cleartext HTTP"
+                is SocketTimeoutException -> "Timeout"
+                is UnknownHostException -> "DNS"
+                is ConnectException -> "Connection failed"
+                is SSLException -> "TLS"
+                else -> continue
+            }
+            return failure(reason)
+        }
+        failure("Network I/O")
+    }
+
+    fun streamEnded() = failure("Unexpected end of stream")
+    fun playerError(code: Int) = failure("Media3 $code")
+
+    private fun failure(reason: String) {
+        lastFailure = reason
+        log { "failure reason=$reason" }
+    }
 
     @UnstableApi
     fun configuration(size: LiveBufferSize, playbackBuffer: LivePlaybackBuffer?) {
         val startupMs = playbackBuffer?.let { it.seconds * 1000 } ?: DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS
-        Log.d(tag, "buffer targetMs=${size.durationMs} startupMs=$startupMs")
+        log { "buffer targetMs=${size.durationMs} startupMs=$startupMs" }
     }
 
+    fun stallDurationMs(now: Long) = stalledMs + (stallStart?.let { (now - it).coerceAtLeast(0L) } ?: 0L)
+
     fun startStall() {
+        if (stallStart != null) return
         stallStart = SystemClock.elapsedRealtime()
         stallCount++
     }
@@ -148,36 +212,39 @@ internal class ChannelTrace private constructor(private val tag: String) {
         val elapsed = SystemClock.elapsedRealtime() - start
         stalledMs += elapsed
         stallStart = null
-        Log.d(tag, "stall elapsedMs=$elapsed")
+        log { "stall elapsedMs=$elapsed" }
     }
 
     fun finish() {
         endStall()
-        Log.d(tag, "summary opens=$opens stalls=$stallCount stalledMs=$stalledMs longestReadMs=$longestReadMs " +
-            "samples=$samples minAheadMs=${if (samples == 0) 0 else minimumAheadMs} " +
-            "avgAheadMs=${totalAheadMs / samples.coerceAtLeast(1)} maxAheadMs=$maximumAheadMs")
+        log {
+            "summary opens=$opens retries=$retries stalls=$stallCount stalledMs=$stalledMs longestReadMs=$longestReadMs " +
+                "samples=$samples minAheadMs=${if (samples == 0) 0 else minimumAheadMs} " +
+                "avgAheadMs=${totalAheadMs / samples.coerceAtLeast(1)} maxAheadMs=$maximumAheadMs"
+        }
     }
 
     fun request(position: Long, length: Long, elapsed: Long) {
         opens++
-        Log.d(tag, "open offset=$position length=$length elapsedMs=$elapsed")
+        log { "open offset=$position length=$length elapsedMs=$elapsed" }
     }
 
     fun extended(bytes: Long) {
-        Log.d(tag, "extended bytes=$bytes")
+        log { "extended bytes=$bytes" }
     }
 
     fun stopped(reason: String) {
-        Log.d(tag, "extension stopped reason=$reason")
+        log { "extension stopped reason=$reason" }
     }
 
     fun begin(event: String, target: Long) {
         started = SystemClock.elapsedRealtime()
         action = event
-        Log.d(tag, "$event targetMs=$target")
+        log { "$event targetMs=$target" }
     }
 
     fun sample(event: String, player: ExoPlayer) {
+        if (!logging) return
         if (event == "sample" && player.isPlaying) {
             val ahead = player.totalBufferedDuration
             minimumAheadMs = minOf(minimumAheadMs, ahead)
@@ -185,24 +252,38 @@ internal class ChannelTrace private constructor(private val tag: String) {
             totalAheadMs += ahead
             samples++
         }
-        Log.d(tag, "$event positionMs=${window.position(player.currentPosition)} aheadMs=${player.totalBufferedDuration}" +
-            " durationMs=${window.duration(player.duration, player.bufferedPosition)} since=$action elapsedMs=${SystemClock.elapsedRealtime() - started}")
+        log {
+            "$event positionMs=${window.position(player.currentPosition)} aheadMs=${player.totalBufferedDuration}" +
+                " durationMs=${window.duration(player.duration, player.bufferedPosition)} since=$action elapsedMs=${SystemClock.elapsedRealtime() - started}"
+        }
     }
 
-    fun readWait(elapsed: Long) {
+    // Some TS tracks have no container MIME. Check sync bytes in the existing
+    // read buffer without storing packets or probing the provider separately.
+    fun inspectContainer(buffer: ByteArray, offset: Int, count: Int) {
+        if (hasTsPackets || bytesRead >= 64 * 1024) return
+        hasTsPackets = (0 until minOf(188, count - 3 * 188)).any { start ->
+            (0..3).all { buffer[offset + start + it * 188] == 0x47.toByte() }
+        }
+    }
+
+    fun readWait(elapsed: Long, bytes: Int, failed: Boolean = false) {
+        if (bytes > 0) bytesRead += bytes
         if (elapsed > longestReadMs) longestReadMs = elapsed
-        if (elapsed >= 5_000) Log.d(tag, "read resumed elapsedMs=$elapsed")
-    }
-
-    fun readFailure(elapsed: Long, error: java.io.IOException) {
-        val timeout = error.cause is java.net.SocketTimeoutException || error is java.net.SocketTimeoutException
-        Log.d(tag, "read failed timeout=$timeout elapsedMs=$elapsed")
+        if (failed) log { "read failed elapsedMs=$elapsed" }
+        else if (elapsed >= 5_000) log { "read resumed elapsedMs=$elapsed" }
     }
 
     companion object {
-        fun create(live: Boolean): ChannelTrace? {
+        fun create(live: Boolean, debugLogging: Boolean, nerdStatistics: Boolean): ChannelTrace? {
             val tag = if (live) "SiloraLive" else "SiloraReplay"
-            return if (Log.isLoggable(tag, Log.DEBUG)) ChannelTrace(tag) else null
+            val priority = when {
+                debugLogging -> Log.INFO
+                Log.isLoggable(tag, Log.DEBUG) -> Log.DEBUG
+                nerdStatistics -> null
+                else -> return null
+            }
+            return ChannelTrace(tag, priority)
         }
     }
 }
