@@ -19,6 +19,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
+/** One tag for the guide's debug logging (`adb shell setprop log.tag.SiloraGuide DEBUG`). */
+internal const val GUIDE_LOG_TAG = "SiloraGuide"
+
 internal const val REFRESH_SECONDS = 15 * 60L
 internal fun clockSeconds() = System.currentTimeMillis() / 1000
 
@@ -144,7 +147,7 @@ internal class GuideSchedules(private val provider: LiveSource, private val stor
         val saved = store.cachedGuideTitles(playlist)
         if (index == null && saved != null) {
             titles = saved
-            if (Log.isLoggable("SiloraGuide", Log.DEBUG)) Log.d("SiloraGuide", "restored titles")
+            if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "restored titles")
         }
     }
 
@@ -190,7 +193,7 @@ internal class GuideSchedules(private val provider: LiveSource, private val stor
                         building = null
                         previous?.close()
                         store.cacheGuideTitles(playlist, snapshot)
-                        if (Log.isLoggable("SiloraGuide", Log.DEBUG)) Log.d("SiloraGuide", "saved titles bytes=${snapshot.size}")
+                        if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "saved titles bytes=${snapshot.size}")
                     }
                 } catch (_: IOException) {
                     indexFailed = true
@@ -210,7 +213,7 @@ internal class GuideSchedules(private val provider: LiveSource, private val stor
     private suspend fun restore(channel: LiveChannel): Entry? {
         cached(channel)?.let { return it }
         val saved = store.cachedSchedule(channel.key) ?: return null
-        if (Log.isLoggable("SiloraGuide", Log.DEBUG)) Log.d("SiloraGuide", "restored schedule")
+        if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "restored schedule")
         return cached(channel) ?: saved.also { cache.put(channel.id, it) }
     }
 
@@ -262,7 +265,7 @@ internal class GuideSchedules(private val provider: LiveSource, private val stor
             val previous = cached(channel)
             val now = clockSeconds()
             if (!force && previous != null && previous.fresh(now)) return previous.also(onReady)
-            if (Log.isLoggable("SiloraGuide", Log.DEBUG)) Log.d("SiloraGuide", "requesting schedule")
+            if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "requesting schedule")
             val entry = try {
                 Entry(provider.schedule(channel), now)
             } catch (_: ProviderFailure) {

@@ -193,9 +193,9 @@ private fun SearchResults(
         channels = SearchPage(query.channels(playlists))
         val channelMs = android.os.SystemClock.elapsedRealtime() - start
         results = query.programs(playlists, now, limit, checked.toMap())
-        if (Log.isLoggable("SiloraGuide", Log.DEBUG)) {
+        if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) {
             val total = android.os.SystemClock.elapsedRealtime() - start
-            Log.d("SiloraGuide", "search rows=${playlists.sumOf { it.catalog?.size ?: 0 }} channelsMs=$channelMs totalMs=$total")
+            Log.d(GUIDE_LOG_TAG, "search rows=${playlists.sumOf { it.catalog?.size ?: 0 }} channelsMs=$channelMs totalMs=$total")
         }
         loading = false
         // Most matches need no provider request. Verify a few archive candidates
