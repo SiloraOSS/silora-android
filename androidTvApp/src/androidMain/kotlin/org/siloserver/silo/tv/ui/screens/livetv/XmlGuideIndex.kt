@@ -25,6 +25,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.xmlpull.v1.XmlPullParser
 
+// Past listings still come from Xtream. Retain only the XMLTV tags needed
+// to color matching archive cells, without creating new replay candidates.
+internal data class XmlGuideRow(
+    val programs: List<GuideProgram>,
+    val pastGenres: Map<Long, GuideGenre> = emptyMap(),
+)
+
 /** An anonymous session file holds the guide. Keep a small working set of decoded rows per index. */
 internal class XmlGuideIndex(
     private val directory: File,
@@ -35,7 +42,7 @@ internal class XmlGuideIndex(
     private val blocks = HashMap<String, MutableList<Block>>()
     // One visible page and its neighbors. The UI can look up a row without
     // taking the file lock while a background read is in progress.
-    private val rows = LruCache<String, List<GuideProgram>>(32)
+    private val rows = LruCache<String, XmlGuideRow>(32)
     private fun anonymousFile() = File.createTempFile("live-guide-", ".tmp", directory).let { path ->
         val handle = RandomAccessFile(path, "rw")
         if (!path.delete()) {
@@ -100,6 +107,9 @@ internal class XmlGuideIndex(
         var end = 0L
         var title = ""
         var description = ""
+        var genre: GuideGenre? = null
+        var programDepth = 0
+        val categories = HashMap<String, Int>()
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             if (parser.eventType == XmlPullParser.START_TAG) {
                 when (parser.name) {
@@ -112,9 +122,24 @@ internal class XmlGuideIndex(
                         }
                         title = ""
                         description = ""
+                        genre = null
+                        programDepth = parser.depth
                     }
                     "title" -> if (id != null && title.isEmpty()) title = parser.nextText()
                     "desc" -> if (id != null && end > now && description.isEmpty()) description = parser.nextText()
+                    "category", "genre" -> if (id != null && parser.depth == programDepth + 1) {
+                        // Only immediate program tags count. Ignore nested metadata
+                        // and cap the dictionary even for feeds with unique tags.
+                        if (parser.next() == XmlPullParser.TEXT) {
+                            val tag = parser.text
+                            if (tag.length <= 256) {
+                                val code = categories[tag] ?: (GuideGenre.parse(tag)?.id ?: 0).also {
+                                    if (categories.size < 512) categories[tag] = it
+                                }
+                                genre = genre.including(GuideGenre.fromId(code))
+                            }
+                        }
+                    }
                 }
             } else if (parser.eventType == XmlPullParser.END_TAG && parser.name == "programme") {
                 val channel = id ?: continue
@@ -131,20 +156,27 @@ internal class XmlGuideIndex(
                 }
                 if (end <= now) {
                     history.add(channel)
-                    id = null
-                    continue
+                    if (genre == null) {
+                        id = null
+                        continue
+                    }
                 }
-                snapshot.add(channel, start, end, title)
                 if (lastId != channel || block == null || block.size >= 256 * 1024) {
                     block = Block(output.size())
                     blocks.getOrPut(channel) { mutableListOf() }.add(block)
                     lastId = channel
                 }
-                output.writeLong(start)
-                output.writeLong(end)
-                // Modified UTF-8 needs at most three bytes per UTF-16 code unit.
-                output.writeUTF(title.take(20_000))
-                output.writeUTF(description.take(20_000))
+                // Start timestamps are positive. A negative one marks a history
+                // tag with no title, description or timing authority.
+                output.writeLong(if (end <= now) -start else start)
+                output.writeByte(genre?.id ?: 0)
+                if (end > now) {
+                    snapshot.add(channel, start, end, title, genre)
+                    output.writeLong(end)
+                    // Modified UTF-8 needs at most three bytes per UTF-16 code unit.
+                    output.writeUTF(title.take(20_000))
+                    output.writeUTF(description.take(20_000))
+                }
                 block.size = output.size() - block.offset
                 id = null
             }
@@ -182,27 +214,42 @@ internal class XmlGuideIndex(
         }
     }
 
-    fun cachedPrograms(streamId: Long, guideId: String? = null): List<GuideProgram>? =
+    fun cachedRow(streamId: Long, guideId: String? = null): XmlGuideRow? =
         (guideId ?: ids[streamId])?.let { rows.get(it) }
 
-    fun programs(streamId: Long, guideId: String? = null): List<GuideProgram> =
-        (guideId ?: ids[streamId])?.let { programs(it) }.orEmpty()
+    fun cachedPrograms(streamId: Long, guideId: String? = null) = cachedRow(streamId, guideId)?.programs
 
-    @Synchronized fun programs(id: String): List<GuideProgram> {
+    fun programs(streamId: Long, guideId: String? = null): List<GuideProgram> =
+        row(streamId, guideId).programs
+
+    fun programs(id: String): List<GuideProgram> = row(id).programs
+
+    fun row(streamId: Long, guideId: String? = null): XmlGuideRow =
+        (guideId ?: ids[streamId])?.let { row(it) } ?: XmlGuideRow(emptyList())
+
+    @Synchronized private fun row(id: String): XmlGuideRow {
         rows.get(id)?.let { return it }
-        val locations = blocks[id] ?: return emptyList()
-        if (!file.channel.isOpen) return emptyList()
-        return buildList {
+        val locations = blocks[id] ?: return XmlGuideRow(emptyList())
+        if (!file.channel.isOpen) return XmlGuideRow(emptyList())
+        val pastGenres = mutableMapOf<Long, GuideGenre>()
+        val programs = buildList {
             for (block in locations) {
                 file.seek(block.offset.toLong())
                 val bytes = ByteArray(block.size)
                 file.readFully(bytes)
                 val input = DataInputStream(ByteArrayInputStream(bytes))
                 while (input.available() > 0) {
-                    add(GuideProgram(input.readLong(), input.readLong(), input.readUTF(), input.readUTF()))
+                    val start = input.readLong()
+                    val genre = GuideGenre.fromId(input.readUnsignedByte())
+                    if (start < 0L) {
+                        if (genre != null) pastGenres[-start] = genre
+                    } else {
+                        add(GuideProgram(start, input.readLong(), input.readUTF(), input.readUTF(), genre = genre))
+                    }
                 }
             }
-        }.also { rows.put(id, it) }
+        }
+        return XmlGuideRow(programs, pastGenres).also { rows.put(id, it) }
     }
 
     @Synchronized override fun close() {

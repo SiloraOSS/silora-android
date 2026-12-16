@@ -256,6 +256,18 @@ class LiveTvStoreTest {
         assertNull(reopened.cachedSchedule(news.key))
     }
 
+    @Test fun cachedSchedulePreservesIndividualProgramGenresAndUntaggedListings() = runBlocking {
+        val first = store("a", "1", "first")
+        first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
+        val now = clockSeconds()
+        val entry = GuideSchedules.Entry(listOf(
+            GuideProgram(now - 600, now + 900, "Match", "", genre = GuideGenre.Sports),
+            GuideProgram(now + 900, now + 1800, "Untyped", ""),
+        ), now)
+        first.cacheSchedule(news.key, entry)
+        assertEquals(entry, store("a", "1", "second").cachedSchedule(news.key))
+    }
+
     @Test fun startupTitlesStayWithinTheirPlaylistAndAreRemovedWithItsSchedules() = runBlocking {
         val first = store("a", "1", "first")
         val playlist = LivePlaylist(login)

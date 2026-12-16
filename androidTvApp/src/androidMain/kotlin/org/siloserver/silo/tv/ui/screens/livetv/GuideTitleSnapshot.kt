@@ -8,12 +8,13 @@ import java.io.DataOutputStream
 import java.io.IOException
 import org.siloserver.silo.common.store.LiveTvLineupFiles.Companion.MAX_TITLE_BYTES
 
-// Keep only titles and times for the first day. Decode just the requested row
+// Keep titles, times and one genre byte for the first day. Decode just the requested row
 // while the new session's full XMLTV index is being built.
 internal class GuideTitleSnapshot private constructor(
     private val bytes: ByteArray,
     private val offsets: Map<String, Int>,
     private val streams: Map<Long, String>,
+    private val hasGenres: Boolean,
 ) {
     private val recent = LruCache<String, List<GuideProgram>>(32)
 
@@ -32,7 +33,8 @@ internal class GuideTitleSnapshot private constructor(
                     val start = input.readLong()
                     val end = input.readLong()
                     val title = input.readUTF()
-                    if (end > now && start < end) add(GuideProgram(start, end, title, ""))
+                    val genre = if (hasGenres) GuideGenre.fromId(input.readUnsignedByte()) else null
+                    if (end > now && start < end) add(GuideProgram(start, end, title, "", genre = genre))
                 }
             }
             if (input.available() < stop) emptyList() else normalizedPrograms(programs).also { recent.put(id, it) }
@@ -46,11 +48,12 @@ internal class GuideTitleSnapshot private constructor(
             private val output = DataOutputStream(this)
             private var programs = 0
 
-            fun append(start: Long, end: Long, title: String) {
+            fun append(start: Long, end: Long, title: String, genreId: Int) {
                 if (programs >= MAX_PROGRAMS) return
                 output.writeLong(start)
                 output.writeLong(end)
                 output.writeUTF(title.take(240))
+                output.writeByte(genreId)
                 programs++
             }
 
@@ -62,7 +65,8 @@ internal class GuideTitleSnapshot private constructor(
                     val start = input.readLong()
                     val end = input.readLong()
                     val title = input.readUTF()
-                    if (start < cutoff) append(start, end, title)
+                    val genreId = input.readUnsignedByte()
+                    if (start < cutoff) append(start, end, title, genreId)
                 }
             }
         }
@@ -70,7 +74,7 @@ internal class GuideTitleSnapshot private constructor(
         private var size = Long.SIZE_BYTES + Int.SIZE_BYTES
         private var horizon = DAY
 
-        fun add(id: String, start: Long, end: Long, title: String) {
+        fun add(id: String, start: Long, end: Long, title: String, genre: GuideGenre? = null) {
             if (end <= now || start >= now + horizon || title.isBlank() || id.length > 512) return
             // In a large feed keep nearer shows across the lineup before
             // spending the budget on tomorrow's shows for the first channels.
@@ -85,7 +89,7 @@ internal class GuideTitleSnapshot private constructor(
             if (start >= now + horizon || size >= ROW_BUDGET || (rows.size >= MAX_ROWS && id !in rows)) return
             val row = rows.getOrPut(id) { Row().also { size += 6 + id.length * 3 } }
             val before = row.size()
-            row.append(start, end, title)
+            row.append(start, end, title, genre?.id ?: 0)
             size += row.size() - before
         }
 
@@ -93,7 +97,8 @@ internal class GuideTitleSnapshot private constructor(
             val bytes = ByteArrayOutputStream()
             val output = DataOutputStream(bytes)
             output.writeLong(now)
-            output.writeInt(rows.values.count { it.size() > 0 })
+            // A negative row count distinguishes these records from older title-only snapshots.
+            output.writeInt(-rows.values.count { it.size() > 0 })
             val ordinals = HashMap<String, Int>()
             for ((id, row) in rows) {
                 if (row.size() == 0) continue
@@ -124,7 +129,9 @@ internal class GuideTitleSnapshot private constructor(
             val input = DataInputStream(ByteArrayInputStream(bytes))
             try {
                 if (now - input.readLong() !in 0 until DAY) return null
-                val count = input.readInt()
+                val encodedCount = input.readInt()
+                val hasGenres = encodedCount < 0
+                val count = if (hasGenres) -encodedCount else encodedCount
                 if (count !in 1..MAX_ROWS) return null
                 val names = ArrayList<String>(count)
                 val offsets = HashMap<String, Int>(count)
@@ -140,7 +147,7 @@ internal class GuideTitleSnapshot private constructor(
                     val stream = input.readLong()
                     streams[stream] = names.getOrNull(input.readInt()) ?: return null
                 }
-                return GuideTitleSnapshot(bytes, offsets, streams)
+                return GuideTitleSnapshot(bytes, offsets, streams, hasGenres)
             } catch (_: IOException) {
                 return null
             }

@@ -38,10 +38,10 @@ internal fun GuideSchedules.listings(channel: LiveChannel, days: Int, browsingAt
         val guide = index
         val snapshot = if (browsingAt != null && guide == null) titles else null
         val id = assigned?.guideId ?: guideIds[source.id]
-        val saved = remember(snapshot, id) { snapshot?.programs(source.id, id, clockSeconds()).orEmpty() }
+        val saved = remember(snapshot, id) { XmlGuideRow(snapshot?.programs(source.id, id, clockSeconds()).orEmpty()) }
         // The selected row moves between the grid and the header observer.
         // Seed both from the same XMLTV row so focus changes keep its cells.
-        val cachedXml = remember(guide) { guide?.cachedPrograms(source.id, assigned?.guideId) }
+        val cachedXml = remember(guide) { guide?.cachedRow(source.id, assigned?.guideId) }
         // Retain the startup row until its replacement has actually been decoded.
         val xml by produceState(cachedXml ?: saved, guide, saved) {
             value = cachedXml ?: guide?.loadRow(source.id, assigned?.guideId) ?: saved
@@ -49,7 +49,7 @@ internal fun GuideSchedules.listings(channel: LiveChannel, days: Int, browsingAt
         val api by produceState(cached(source)) {
             // During rapid scrolling, rows with local titles can wait for the
             // viewer to settle before asking the provider for details.
-            val covered = browsingAt != null && (cachedXml ?: saved).any { browsingAt in it.start until it.end }
+            val covered = browsingAt != null && (cachedXml ?: saved).programs.any { browsingAt in it.start until it.end }
             observe(source, covered) { value = it }
         }
         val archive = if (assigned != null && days > 0) {
@@ -57,12 +57,7 @@ internal fun GuideSchedules.listings(channel: LiveChannel, days: Int, browsingAt
             native
         } else null
         remember(xml, api, archive, guide) {
-            val native = api?.programs.orEmpty()
-            // A saved per-channel response can end before the current window.
-            // Keep newer titles after its last detailed listing.
-            val programs = if (guide == null && native.isNotEmpty() && xml.isNotEmpty()) {
-                native + xml.dropWhile { it.start < native.last().end }
-            } else combinedPrograms(xml, native)
+            val programs = xml.mergeSchedule(api?.programs.orEmpty(), startup = guide == null)
             GuideListings(if (assigned == null) programs else withChannelArchive(programs, archive?.programs.orEmpty()), api)
         }
     }
@@ -70,25 +65,44 @@ internal fun GuideSchedules.listings(channel: LiveChannel, days: Int, browsingAt
 
 private suspend fun XmlGuideIndex.loadRow(streamId: Long, guideId: String?) = withContext(Dispatchers.IO) {
     try {
-        programs(streamId, guideId)
+        row(streamId, guideId)
     } catch (_: IOException) {
         // A local index read must not prevent the provider schedule from loading.
-        emptyList()
+        XmlGuideRow(emptyList())
     }
+}
+
+internal fun XmlGuideRow.mergeSchedule(api: List<GuideProgram>, startup: Boolean): List<GuideProgram> {
+    // The startup snapshot has no descriptions. Preserve the detailed schedule
+    // and its original times, including its priority over overlapping titles.
+    val useTitles = startup && api.isNotEmpty() && programs.isNotEmpty()
+    val genres = if (useTitles) programs.associate { it.start to it.genre } else pastGenres
+    val detailed = if (genres.isEmpty()) api else api.map { listing ->
+        val genre = genres[listing.start]
+        if (genre == null || genre == listing.genre) listing else listing.copy(genre = genre)
+    }
+    return if (useTitles) detailed + programs.dropWhile { it.start < detailed.last().end }
+    else combinedPrograms(programs, detailed)
 }
 
 internal fun combinedPrograms(xml: List<GuideProgram>, api: List<GuideProgram>): List<GuideProgram> {
     if (xml.isEmpty()) return api
-    return normalizedPrograms(withChannelArchive(xml, api) + api)
+    return normalizedPrograms(withChannelArchive(xml, api, sameSource = true) + api)
 }
 
 // A different stream may have a longer archive, a different clock or no
 // archive at all. Only matching starts on the tuned channel authorize catch-up.
-internal fun withChannelArchive(listings: List<GuideProgram>, channel: List<GuideProgram>): List<GuideProgram> {
+internal fun withChannelArchive(
+    listings: List<GuideProgram>,
+    channel: List<GuideProgram>,
+    sameSource: Boolean = false,
+): List<GuideProgram> {
     val byStart = channel.associateBy { it.start }
     return listings.map { program ->
         val row = byStart[program.start]
-        program.copy(archiveStart = row?.archiveStart, hasArchive = row?.hasArchive == true)
+        // An assigned EPG must not inherit the original channel's genre.
+        program.copy(archiveStart = row?.archiveStart, hasArchive = row?.hasArchive == true,
+            genre = if (sameSource) program.genre ?: row?.genre else program.genre)
     }
 }
 
@@ -218,7 +232,7 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
     suspend fun prefetch(target: LiveChannel, slots: Semaphore, browsingAt: Long = clockSeconds()) {
         val channel = listingChannel(target)
         val id = assignment(target)?.guideId
-        val xml = index?.loadRow(channel.id, id) ?: titles?.let { snapshot ->
+        val xml = index?.loadRow(channel.id, id)?.programs ?: titles?.let { snapshot ->
             val guideId = id ?: guideIds[channel.id]
             withContext(Dispatchers.Default) { snapshot.programs(channel.id, guideId, clockSeconds()) }
         }

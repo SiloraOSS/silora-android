@@ -210,14 +210,16 @@ internal class LiveTvStore(
         val saved = cache.readSchedule(key.playlist, key.id) ?: return@cacheAccess null
         if (clockSeconds() - saved.refreshed !in 0 until 86_400L) return@cacheAccess null
         GuideSchedules.Entry(saved.programs.map {
-            GuideProgram(it.start, it.end, it.title, it.description, it.archiveStart, it.hasArchive)
+            GuideProgram(it.start, it.end, it.title, it.description, it.archiveStart, it.hasArchive,
+                genre = GuideGenre.fromId(it.genreId ?: 0))
         }, saved.refreshed, partial = saved.partial)
     }
 
     suspend fun cacheSchedule(key: ChannelKey, entry: GuideSchedules.Entry) = cacheAccess {
         if (readPlaylists().none { it.key == key.playlist }) return@cacheAccess
         val programs = entry.programs.map {
-            LiveTvLineupFiles.Program(it.start, it.end, it.title, it.description, it.archiveStart, it.hasArchive)
+            LiveTvLineupFiles.Program(it.start, it.end, it.title, it.description, it.archiveStart, it.hasArchive,
+                genreId = it.genre?.id)
         }
         cache.writeSchedule(key.playlist, key.id, LiveTvLineupFiles.Schedule(entry.refreshed, programs))
     }

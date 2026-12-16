@@ -39,6 +39,7 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
         val description: String,
         val archiveStart: String?,
         val hasArchive: Boolean,
+        val genreId: Int? = null,
     )
 
     fun readSchedule(lineup: String, streamId: Long): Schedule? = readFile(lineup, "schedule-$streamId")

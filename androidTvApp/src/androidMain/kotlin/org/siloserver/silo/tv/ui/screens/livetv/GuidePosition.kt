@@ -53,6 +53,7 @@ internal data class GuideProgram(
     val description: String,
     val archiveStart: String? = null,
     val hasArchive: Boolean = false,
+    val genre: GuideGenre? = null,
 ) {
     // Some Xtream panels set has_archive only after the broadcast ends.
     fun canReplay(days: Int, now: Long): Boolean =

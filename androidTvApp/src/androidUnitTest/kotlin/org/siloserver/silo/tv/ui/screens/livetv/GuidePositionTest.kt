@@ -83,7 +83,8 @@ class GuidePositionTest {
     @Test fun assignedListingsOnlyUseArchiveFlagsAndLocalTimesFromTheTunedChannel() {
         val source = GuideProgram(100, 200, "Game", "", "donor", true)
         val next = source.copy(start = 200, end = 300, title = "Highlights")
-        val target = source.copy(title = "Wrong title", archiveStart = "target", hasArchive = false)
+        val target = source.copy(title = "Wrong title", archiveStart = "target", hasArchive = false,
+            genre = GuideGenre.Movies)
         val result = withChannelArchive(listOf(source, next), listOf(target))
         assertEquals(source.copy(archiveStart = "target", hasArchive = false), result.first())
         assertEquals(next.copy(archiveStart = null, hasArchive = false), result.last())

@@ -1,6 +1,8 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.app.Application
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.Test
@@ -15,13 +17,69 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class XmlGuideIndexTest {
+    @Test fun consecutiveShowsOnOneStationUseProgramTagsInTheIndexAndStartupCache() {
+        val dir = Files.createTempDirectory("guide-genres").toFile()
+        val now = Instant.parse("2026-12-13T08:00:00Z").epochSecond
+        val xml = """
+            <tv>
+              <channel id="local"><category>Movies</category></channel>
+              <programme channel="local" start="20261213070000" stop="20261213080000"><title>Earlier</title><category>Music</category></programme>
+              <programme channel="local" start="20261213080000" stop="20261213090000"><title>Game</title><category>Series</category><category lang="en">Sports event</category></programme>
+              <programme channel="local" start="20261213090000" stop="20261213100000"><title>Bulletin</title><category>NEWS</category><category>Series</category></programme>
+              <programme channel="local" start="20261213100000" stop="20261213110000"><title>Sports News</title><category>Other</category></programme>
+              <programme channel="local" start="20261213110000" stop="20261213120000"><title>Unknown</title></programme>
+            </tv>
+        """.trimIndent()
+        try {
+            XmlGuideIndex(dir, mapOf(1L to "local"), historyDays = 1).use { index ->
+                val bytes = index.build(xml.byteInputStream(), now)
+                val saved = checkNotNull(GuideTitleSnapshot.decode(bytes, now))
+                val current = index.row(1)
+                val expected = listOf(GuideGenre.Sports, GuideGenre.News, null, null)
+                assertEquals(expected, current.programs.map { it.genre })
+                assertEquals(expected, saved.programs(1, null, now).map { it.genre })
+                val api = listOf(
+                    GuideProgram(now - 3600, now, "Earlier", "", "local-time", true),
+                    GuideProgram(now, now + 3600, "Game", "Detailed", genre = GuideGenre.Entertainment),
+                    GuideProgram(now + 7200, now + 10800, "Other", "", genre = GuideGenre.Documentary),
+                )
+                val full = current.mergeSchedule(api, startup = false)
+                assertEquals(api.first().copy(genre = GuideGenre.Music), full.first())
+                assertEquals(GuideGenre.Sports, full[1].genre)
+                assertEquals(GuideGenre.Documentary, full[3].genre)
+                val startup = XmlGuideRow(saved.programs(1, null, now)).mergeSchedule(api.take(2), startup = true)
+                assertEquals(api[1].copy(genre = GuideGenre.Sports), startup[1])
+                assertEquals(GuideGenre.News, startup[2].genre)
+            }
+        } finally {
+            dir.delete()
+        }
+    }
+
+    @Test fun oldSnapshotsStillSupplyNeutralTitles() {
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use {
+            it.writeLong(100)
+            it.writeInt(1)
+            it.writeUTF("local")
+            it.writeInt(22) // Two timestamps, UTF length and four title bytes.
+            it.writeLong(100)
+            it.writeLong(200)
+            it.writeUTF("News")
+            it.writeLong(1)
+            it.writeInt(0)
+        }
+        val snapshot = checkNotNull(GuideTitleSnapshot.decode(bytes.toByteArray(), 100))
+        assertEquals(GuideProgram(100, 200, "News", ""), snapshot.programs(1L, null, 100).single())
+    }
+
     @Test fun largeSnapshotKeepsCurrentTitlesForChannelsLateInTheFeed() {
         val now = 1_800_000_000L
         val builder = GuideTitleSnapshot.Builder(now)
         val ids = (1L..700L).associateWith { "station-$it" }
         val longTitle = "t".repeat(240)
         for ((stream, id) in ids) {
-            builder.add(id, now - 60, now + 300, "News $stream")
+            builder.add(id, now - 60, now + 300, "News $stream", GuideGenre.News)
             repeat(30) { slot ->
                 val start = now + 50_000L + slot * 900
                 builder.add(id, start, start + 900, longTitle)
@@ -32,6 +90,7 @@ class XmlGuideIndexTest {
         val preview = checkNotNull(GuideTitleSnapshot.decode(bytes, now))
         for (stream in listOf(1L, 400L, 700L)) {
             assertEquals("News $stream", preview.programs(stream, null, now).single().title)
+            assertEquals(GuideGenre.News, preview.programs(stream, null, now).single().genre)
             assertTrue(preview.programs(stream, null, now + 300).isEmpty())
         }
         assertEquals(setOf("station-1", "station-400", "station-700"), preview.recentIds())

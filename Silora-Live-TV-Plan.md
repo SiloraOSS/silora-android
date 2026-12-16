@@ -34,7 +34,7 @@ Milestone 8 covers Live TV Search and Milestone 9 covers pilot testing. See the 
 
 Load the visible channels first and prepare one screen above and below the grid. Limit background schedule requests to two at a time. Share each channel’s request with the preview and player. The full XMLTV guide still loads in the background for each Live TV session.
 
-After a successful XMLTV download, save up to 4 MiB of titles, airtimes and channel mappings per account and playlist. Use them for up to 24 hours while the next guide loads. For large feeds, shorten the time range to cover more channels. Keep the recently browsed rows ready as the new guide takes over. Manual guide refresh replaces the saved titles. Removing the playlist or account clears them.
+After a successful XMLTV download, save up to 4 MiB of titles, airtimes, genre IDs and channel mappings per account and playlist. Use them for up to 24 hours while the next guide loads. For large feeds, shorten the time range to cover more channels. Keep the recently browsed rows ready as the new guide takes over. Manual guide refresh replaces the saved titles. Removing the playlist or account clears them.
 
 Skip speculative schedule requests for channels with local listings at the browsed time. Allow 350 ms for those rows to settle before fetching details. Show new results before waiting for disk writes. Preserve manual guide assignments and use only the tuned channel’s own provider data for catch-up eligibility.
 
@@ -217,6 +217,7 @@ Enable Live TV in Experimental to see **Settings → Live TV → Program Guide**
 | Show channel preview | On | When off, open live channels directly in full screen. Browsing the guide uses no player connection. |
 | Show channel logos | On | Show provider logos in the channel column and program details. Turning logos off gives the name more room. Full-screen artwork stays visible. |
 | Show channel numbers | Off | Show each channel’s position before its logo or name. Start at 1 in each group, including Favorites and All Channels. Numbers follow custom ordering and ignore provider numbers. |
+| Genre colors | Off | Tint each program using its guide tags. Untagged or unrecognized shows and gaps keep their usual backgrounds. |
 | Show catch-up indicators | On | Show the channel clocks and program replay arrows. Hiding the icons keeps replay available. |
 | Two-line channel names | Off | Widen the channel column slightly and increase row height so names can wrap to two lines and program cells stay aligned. |
 | Scroll long channel names | Off | After a short delay, scroll only the focused channel’s name if it still does not fit. Stop when focus leaves the row. |
@@ -668,7 +669,10 @@ These improvements can wait until after the first Live TV release. Add new “sa
 - [x] **Current time.** Show the TV’s local time beside the date above the channel names. Update it each minute. Keep the clock on the actual time while the date follows the day being browsed.
 - [x] **Page through channels.** In the guide grid, tap **Rewind** to move down one page or **Fast Forward** to move up one page. Jump by the number of complete rows on screen, once per press. Stop at the first or last channel on a partial page. A further tap wraps only when channel looping is on. Keep the guide time and preview unchanged. Leave the editors and full-screen controls alone.
 - [x] **Faster guide loading while scrolling.** Reuse saved XMLTV titles while the guide loads and prioritize requests for rows missing listings. See the [fast-scrolling observation](#listings-briefly-show-loading-during-fast-scrolling) for SHIELD results and remaining pilot checks.
-- [ ] **Genre colors.** Check which providers supply usable program categories. The guide index currently stores titles and descriptions without genres. Choose colors that keep titles, focus and elapsed shading legible across TV styles. Keep the standard appearance for programs with no genre.
+- [x] **Genre colors.** Opt in under **Settings → Live TV → Program Guide** on each TV. Color individual programs by their XMLTV categories. Use explicit Xtream program tags when XMLTV has no recognized category. Leave missing genres neutral, even in a themed channel group. Multiple tags favor specific genres over Series. Preserve the focus outline, Now line, elapsed shading and catch-up arrows.
+  - Sports are green, news blue, movies purple, children’s programs amber, documentaries teal, music pink and general entertainment slate. A manual EPG assignment supplies the displayed genres. Only the tuned channel can authorize replay.
+  - **December 16, bedroom SHIELD.** With preview off, a temporary diagnostic build counted 299,921 of 317,870 matched XMLTV listings with category tags. The eight sampled Xtream schedules had no separate genre fields. The count includes tags outside the color mapping. These results describe one feed.
+  - **Signed IPTV test APK `f275d273842b`.** Verified the switch started off on upgrade. Older saved titles stayed neutral until XMLTV refreshed. With colors on, NBC West showed blue news, teal *Dateline* and blue news in sequence. A live soccer match was green, movies were purple and untagged listings stayed neutral. The guide kept its focus outline, elapsed shading and Now line. A cold restart restored the colors while the full guide reloaded. Preview was disabled for these checks.
 
 ### Startup, profiles and language
 

@@ -76,6 +76,21 @@ class LiveTvExperimentTest {
         assertEquals(LiveGuideInactivityTimeout.Off, LiveTvExperiment(prefs).guide.value.inactivityTimeout)
     }
 
+    @Test fun genreColorsDefaultOffAndPersistIndependentlyOfChannelNumbers() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("live_tv_genre_colors_test", Context.MODE_PRIVATE)
+        val liveTv = LiveTvExperiment(prefs)
+        liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = true))
+        assertFalse(liveTv.guide.value.genreColors)
+        liveTv.setGuide(liveTv.guide.value.copy(genreColors = true))
+        val restored = LiveTvExperiment(prefs)
+        assertTrue(restored.guide.value.genreColors)
+        restored.setGuide(restored.guide.value.copy(genreColors = false))
+        val guide = LiveTvExperiment(prefs).guide.value
+        assertFalse(guide.genreColors)
+        assertTrue(guide.showChannelNumbers)
+    }
+
     @Test fun liveTvOptInPersistsIndependentlyOfWatchParty() {
         val prefs = ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences(WatchPartyExperiment.PREFS_NAME, Context.MODE_PRIVATE)

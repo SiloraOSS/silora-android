@@ -399,7 +399,7 @@ Preserve the group and Favorites entry points to `LiveGuide`. Load visible
 rows first, then prefetch one screen in each direction with two background
 requests. In `GuideSchedules`, share `get_simple_data_table` requests for
 each stream. Use `GuideTitleSnapshot` to fill the grid while XMLTV reloads.
-Store only times, titles and their mappings, capped at 4 MiB per playlist
+Store times, titles, genre IDs and mappings, capped at 4 MiB per playlist
 for 24 hours. Honor manual EPG assignments. A cached title alone must never
 authorize replay. Skip background requests when local titles cover the
 browsed time. Let visible rows with titles settle for 350 ms before fetching
@@ -422,6 +422,16 @@ Keep assignments in `LiveTvStore` per account and playlist across profiles
 on the TV. Test reset, cold restart, duplicate stream IDs and playlist
 removal with `LiveTvCacheReturnTest`, `GuidePositionTest`, `XmlGuideIndexTest`
 and `LiveTvStoreTest`.
+Keep **Genre colors** off by default in `LiveTvExperiment` and the Program
+Guide settings. `GuideGenre` IDs are persisted. Read previous title snapshots
+without genre bytes and per-stream JSON without genre IDs. In `XmlGuideIndex`
+match repeated program categories and keep past tags separate from listings.
+In `GuideSchedules` preserve genres by start time across cache refresh and
+manual assignments. Use only program metadata from XMLTV or Xtream, never the
+playlist group or another channel's archive tags. Verify `LiveGuide` colors on
+adjacent sports and news cells, neutral gaps and unknown tags, focus, elapsed
+shading and rapid scrolling. Run `XmlGuideIndexTest`, `XtreamProviderTest`,
+`GuidePositionTest`, `LiveTvStoreTest` and `LiveTvExperimentTest`.
 Match the full XMLTV feed by `epg_channel_id` for groups and favorites.
 Preserve the session-scoped `XmlGuideIndex` and its background reads.
 `GuideSchedules.listings` seeds the focused and ordinary rows from the

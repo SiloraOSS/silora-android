@@ -64,6 +64,25 @@ private fun archiveStart(panelStart: String): String? {
 
 private fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
 
+// Only inspect the listing itself. The playlist's category_id describes a
+// channel group, which can contain many different types of program.
+private val genreFields = listOf("genre", "genres", "category", "categories")
+
+private fun JsonObject.programGenre(): GuideGenre? {
+    var result: GuideGenre? = null
+    fun match(element: JsonElement) {
+        val text = (element as? JsonPrimitive)?.contentOrNull ?: return
+        if (text.length !in 2..256) return
+        val genre = GuideGenre.parse(text) ?: GuideGenre.parse(guideText(text))
+        result = result.including(genre)
+    }
+    for (field in genreFields) {
+        val value = get(field) ?: continue
+        if (value is JsonArray) value.forEach(::match) else match(value)
+    }
+    return result
+}
+
 internal fun liveTvHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .addInterceptor { chain ->
         val request = chain.request().newBuilder()
@@ -131,7 +150,7 @@ internal class XtreamProvider(
             val end = row.field("stop_timestamp")?.toLongOrNull() ?: return@mapNotNull null
             if (start <= 0 || end <= start) return@mapNotNull null
             GuideProgram(start, end, guideText(row.field("title")), guideText(row.field("description")),
-                row.field("start")?.let(::archiveStart), row.field("has_archive") == "1")
+                row.field("start")?.let(::archiveStart), row.field("has_archive") == "1", row.programGenre())
         }
         normalizedPrograms(programs)
     }

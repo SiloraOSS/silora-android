@@ -539,7 +539,7 @@ internal fun LiveGuide(
                                         )
                                     }
                                 }
-                                GuideTrack(rowListings.programs, window, now, days, options.showCatchUp,
+                                GuideTrack(rowListings.programs, window, now, days, options.showCatchUp, options.genreColors,
                                     when {
                                         data == null -> loading
                                         data.failed -> unavailable
@@ -783,6 +783,7 @@ private fun GuideTrack(
     now: Long,
     days: Int,
     showCatchUp: Boolean,
+    genreColors: Boolean,
     fallback: String,
     untitled: String,
 ) {
@@ -800,7 +801,8 @@ private fun GuideTrack(
             cursor = minOf(end, p.end)
             val title = p.title.ifBlank { untitled }
             val replayable = showCatchUp && p.end <= now && p.canOpenArchive(days, now)
-            GuideCell(x(start), x(cursor), nowX, if (replayable) "↶  $title" else title, false)
+            GuideCell(x(start), x(cursor), nowX, if (replayable) "↶  $title" else title, false,
+                if (genreColors) p.genre else null)
         }
         if (cursor < end) GuideCell(x(cursor), width, nowX, fallback, true)
         if (now in window until end) {
@@ -809,11 +811,27 @@ private fun GuideTrack(
     }
 }
 
+// Keep the hue under both the elapsed overlay and the moving focus outline.
+internal fun GuideGenre.cellColor(light: Boolean): Color = when (this) {
+    GuideGenre.Sports -> Color(0xFF045331)
+    GuideGenre.News -> Color(0xFF064A89)
+    GuideGenre.Movies -> Color(0xFF593183)
+    GuideGenre.Children -> Color(0xFF703907)
+    GuideGenre.Documentary -> Color(0xFF044D57)
+    GuideGenre.Music -> Color(0xFF752148)
+    GuideGenre.Entertainment -> Color(0xFF38405D)
+}.copy(alpha = if (light) .28f else .80f)
+
 @Composable
-private fun GuideCell(left: Dp, right: Dp, nowX: Dp, title: String, gap: Boolean) {
+private fun GuideCell(left: Dp, right: Dp, nowX: Dp, title: String, gap: Boolean, genre: GuideGenre? = null) {
     val colors = MaterialTheme.colorScheme
-    val surface = colors.onBackground.copy(alpha = if (gap) .055f else .13f)
-    val elapsed = Color.White.copy(alpha = if (colors.background.luminance() > .5f) .62f else .16f)
+    val light = colors.background.luminance() > .5f
+    val surface = genre?.cellColor(light) ?: colors.onBackground.copy(alpha = if (gap) .055f else .13f)
+    val elapsed = Color.White.copy(alpha = when {
+        light -> .62f
+        genre != null -> .13f
+        else -> .16f
+    })
     Box(Modifier.offset(x = left).width((right - left - 2.dp).coerceAtLeast(0.dp)).fillMaxHeight()
         .clip(RoundedCornerShape(5.dp)).background(surface).drawBehind {
             val shaded = (nowX - left).toPx().coerceIn(0f, size.width)

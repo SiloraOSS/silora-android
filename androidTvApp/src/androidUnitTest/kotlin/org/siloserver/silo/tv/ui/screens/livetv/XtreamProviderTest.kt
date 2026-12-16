@@ -24,6 +24,20 @@ class XtreamProviderTest {
         return XtreamProvider("https://test.invalid:8443/panel/player_api.php", "u+ser", "p/a ss&?", http)
     }
 
+    @Test fun programTagsCanVaryWithinASportsGroupAndUnlabeledShowsStayNeutral() = runBlocking {
+        val provider = provider("""{"epg_listings":[
+            {"start_timestamp":100,"stop_timestamp":200,"genres":["Series","Documentary"]},
+            {"start_timestamp":200,"stop_timestamp":300,"category":"Live | Soccer"},
+            {"start_timestamp":300,"stop_timestamp":400,"genre":"TmV3cw=="},
+            {"start_timestamp":400,"stop_timestamp":500,"category_id":"Sports","title":"Football"},
+            {"start_timestamp":500,"stop_timestamp":600,"genre":{"invalid":true}}
+        ]}""")
+        val listings = provider.schedule(LiveChannel(1, "ESPN", groupId = "Sports"))
+        assertEquals(listOf(GuideGenre.Documentary, GuideGenre.Sports, GuideGenre.News, null, null),
+            listings.map { it.genre })
+        assertEquals(1, requests.size)
+    }
+
     @Test fun browsesOneGroupAndEncodesCredentials() = runBlocking {
         val provider = provider(
             """{"user_info":{"auth":1,"status":"Active","allowed_output_formats":["ts","m3u8"]}}""",

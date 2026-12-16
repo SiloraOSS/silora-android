@@ -3265,6 +3265,12 @@ private fun LiveTvSettingsPane(
                 )
                 SettingsFooterText(stringResource(R.string.live_tv_channel_numbers_footer))
                 SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_genre_colors),
+                    checked = guide.genreColors,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(genreColors = it)) },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_genre_colors_footer))
+                SettingsToggleRow(
                     label = stringResource(R.string.live_tv_show_catch_up),
                     checked = guide.showCatchUp,
                     onCheckedChange = { liveTv.setGuide(guide.copy(showCatchUp = it)) },
