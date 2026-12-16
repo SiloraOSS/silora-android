@@ -20,12 +20,16 @@
     <string name="live_tv_search_back">Back to search</string>
     <string name="live_tv_search_filter">Filter by playlist</string>
     <string name="live_tv_playback">Playback</string>
+    <string name="live_tv_hls">Use HLS for live channels (experimental)</string>
+    <string name="live_tv_hls_footer">Try HLS for a larger live buffer. Silora falls back to MPEG-TS if HLS fails. Catch-up always uses MPEG-TS.</string>
+    <string name="live_tv_hls_rewind_footer">Rewind in 15-second steps within the provider’s live HLS window. Available history varies by channel.</string>
+    <string name="live_tv_playback_smart">Smart</string>
     <string name="live_tv_playback_buffer">Playback buffer</string>
     <string name="live_tv_playback_none">No buffer</string>
     <string name="live_tv_playback_second">%1$d second</string>
     <string name="live_tv_playback_default">%1$d seconds (default)</string>
     <string name="live_tv_playback_seconds">%1$d seconds</string>
-    <string name="live_tv_playback_buffer_footer">How long to wait when tuning a live channel. Video loads during the wait. A slow stream may take longer to start.</string>
+    <string name="live_tv_playback_buffer_footer">Smart waits up to 4 seconds or starts sooner with 16 seconds of video queued. A slow stream may take longer to start.</string>
     <string name="live_tv_adaptive_buffering">Adaptive buffering</string>
     <string name="live_tv_adaptive_buffering_footer">Slightly slows live TV when the buffer runs low to help prevent stalls. Playback can fall up to 20 seconds further behind live.</string>
     <string name="live_tv_buffer_size">Maximum buffer size</string>

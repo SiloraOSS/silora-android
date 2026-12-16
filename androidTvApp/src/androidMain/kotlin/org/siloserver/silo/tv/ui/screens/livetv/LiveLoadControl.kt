@@ -7,14 +7,22 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 
-// Preparation counts toward the selected wait. Keep loading even when the
-// decoder is ready, but leave playWhenReady off until this timer expires.
-internal suspend fun LivePlaybackBuffer.awaitStart(tunedAtMs: Long) {
+// Preparation and retries count toward the same deadline. Smart can start
+// early if a burst fills the queue. Media3 still controls decoder readiness.
+internal suspend fun LivePlaybackBuffer.awaitStart(tunedAtMs: Long, bufferedMs: () -> Long = { 0L }): Boolean {
     val remaining = tunedAtMs + seconds * 1_000L - SystemClock.elapsedRealtime()
+    if (this == LivePlaybackBuffer.Smart) {
+        return withTimeoutOrNull(remaining) {
+            while (bufferedMs() < 16_000L) delay(100L)
+            true
+        } ?: false
+    }
     if (remaining > 0) delay(remaining)
+    return false
 }
 
 @UnstableApi

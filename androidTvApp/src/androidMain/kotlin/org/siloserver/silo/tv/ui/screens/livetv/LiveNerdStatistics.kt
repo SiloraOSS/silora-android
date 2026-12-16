@@ -94,7 +94,7 @@ internal fun LiveNerdStatistics(
         Statistic(R.string.live_tv_stats_speed, "%.3f×".format(locale, player.playbackParameters.speed))
         SectionRule()
         Statistic(R.string.live_tv_stats_delivery,
-            listOfNotNull(stringResource(R.string.live_tv_stats_direct), container).joinToString(" · "))
+            listOfNotNull(stringResource(R.string.live_tv_stats_direct), "HLS".takeIf { trace.hls }, container).joinToString(" · "))
         video?.let {
             val codec = when (it.sampleMimeType) {
                 MimeTypes.VIDEO_H264 -> "H.264"

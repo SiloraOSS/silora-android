@@ -800,6 +800,7 @@ private fun LiveBrowser(
                 localTimeshift = guide.localTimeshift,
                 bufferSize = guide.bufferSize,
                 playbackBuffer = guide.playbackBuffer,
+                liveHls = guide.liveHls,
                 adaptiveBuffering = guide.adaptiveBuffering,
                 forwardSkip = guide.forwardSkip,
                 showAudioCodec = guide.showAudioCodec,

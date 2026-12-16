@@ -39,7 +39,7 @@ class LiveLoadControlTest {
     )
 
     @Test fun selectedDelayStartsAtTuneAndCountsTimeAlreadySpentPreparing() = runTest {
-        assertEquals(listOf(0, 1, 2, 3, 5, 10, 15, 20), LivePlaybackBuffer.entries.map { it.seconds })
+        assertEquals(listOf(0, 1, 2, 3, 4, 5, 10, 15, 20), LivePlaybackBuffer.entries.filterNot { it == LivePlaybackBuffer.Smart }.map { it.seconds })
         for (option in LivePlaybackBuffer.entries) {
             val before = testScheduler.currentTime
             option.awaitStart(SystemClock.elapsedRealtime() - 400)
@@ -50,13 +50,25 @@ class LiveLoadControlTest {
         assertEquals(before, testScheduler.currentTime)
     }
 
+    @Test fun smartStartsAtSixteenSecondsOrTheOriginalFourSecondDeadline() = runTest {
+        val smart = LivePlaybackBuffer.Smart
+        assertTrue(smart.awaitStart(SystemClock.elapsedRealtime()) {
+            if (testScheduler.currentTime < 1_800L) 15_999L else 16_000L
+        })
+        assertEquals(1_800L, testScheduler.currentTime)
+        assertFalse(smart.awaitStart(SystemClock.elapsedRealtime() - 3_500L) { 12_000L })
+        assertEquals(2_300L, testScheduler.currentTime)
+        assertFalse(LivePlaybackBuffer.Four.awaitStart(SystemClock.elapsedRealtime()) { 18_000L })
+        assertEquals(6_300L, testScheduler.currentTime)
+    }
+
     @Test fun leavingATuneCancelsItsWaitAndTheNextTuneGetsItsOwnClock() = runTest {
         val starts = mutableListOf<Long>()
         fun tune(buffer: LivePlaybackBuffer) = launch {
             buffer.awaitStart(SystemClock.elapsedRealtime())
             starts.add(testScheduler.currentTime)
         }
-        val first = tune(LivePlaybackBuffer.Ten)
+        val first = tune(LivePlaybackBuffer.Smart)
         delay(2_000)
         assertTrue(starts.isEmpty())
         first.cancel()

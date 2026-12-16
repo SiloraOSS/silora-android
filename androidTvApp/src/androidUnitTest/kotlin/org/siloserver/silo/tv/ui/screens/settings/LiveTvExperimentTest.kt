@@ -96,6 +96,9 @@ class LiveTvExperimentTest {
         assertFalse(liveTv.guide.value.adaptiveBuffering)
         liveTv.setGuide(liveTv.guide.value.copy(adaptiveBuffering = true, showAudioCodec = true))
         assertTrue(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
+        assertFalse(liveTv.guide.value.liveHls)
+        liveTv.setGuide(liveTv.guide.value.copy(liveHls = true))
+        assertTrue(LiveTvExperiment(prefs).guide.value.liveHls)
         assertEquals(3, liveTv.guide.value.playbackBuffer.seconds)
         assertEquals(LiveBufferSize.Default, liveTv.guide.value.bufferSize)
         for (size in LiveBufferSize.entries) {

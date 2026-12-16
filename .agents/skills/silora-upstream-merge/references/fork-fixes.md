@@ -235,12 +235,24 @@ and paused, a non-archive channel, Live, preview continuity and an older
 archive seek. Count HTTP opens with `SiloraLive` and `SiloraReplay`. Release
 the ring on exit and never persist media. Verify the original 75-second
 rewind after switching it off.
+Keep experimental HLS off by default in `LiveTvExperiment` and `TvSettingsScreen`.
+`XtreamProvider.streamUrl` selects .m3u8 only for opted-in live playback.
+`LiveHls` bounds and masks playlist addresses, follows relative paths after
+redirects and cancels the tune's requests together. Check `LiveHlsTest` and
+`LiveRecoveryPlayerTest` for URL privacy and fallback to one direct TS stream.
+Check playback beyond several playlist refreshes, direct audio, preview handoff,
+HLS window rewind in `NowPlayingBanner`, archive restart and return to live.
+Keep the MPEG-TS ring and all replay URLs separate from the HLS window.
 Check `LivePlaybackBuffer` and `LiveBufferSize` in `LiveTvExperiment`.
-`LiveLoadControlTest` covers the eight live startup choices (3 seconds by
+`LiveLoadControlTest` covers the nine fixed live startup choices (3 seconds by
 default), the memory limit and all four maximums for live and catch-up.
 Keep `LiveLoadControl` scoped to a single tune. In `LiveChannelPlayer`,
-prepare immediately and keep playback paused until `awaitStart` reaches
-the elapsed-time deadline. A full buffer must never shorten that wait.
+prepare immediately. Smart releases on 16 seconds
+queued or 4 seconds elapsed from tune start, including preparation and retries.
+Keep its stored value distinct from fixed 4 seconds. Fixed delays wait until
+`awaitStart` reaches the elapsed-time deadline. A full buffer must never
+shorten that wait. Verify `smart-ready` and `smart-deadline` against the first
+`playing` event. Compare startup and sustained reserve separately.
 Cancel on retune or disposal. Keep the frame hidden and Recents unchanged
 until playable. Preserve local seek and rebuffer thresholds, RAM limits
 and `replayLoadControl` startup.

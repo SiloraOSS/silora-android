@@ -377,7 +377,7 @@ On December 14, two growing MS NOW recordings ran out about 56 and 93 seconds be
 
 **7J.5. Choose how long to wait before live playback.** Keep channel changes responsive and let viewers trade a longer tune for a bigger reserve. A delay of 10 to 110 seconds behind the broadcast is acceptable. Keep playback at normal speed by default. See [Adaptive buffering](#live-playback-settings) for the opt-in exception.
 
-- In **Settings → Live TV → Playback**, replace Adaptive live delay with **Playback buffer**. Offer **No buffer** and **1, 2, 3 (default), 5, 10, 15 or 20 seconds**. Save this choice on the TV. The setting measures elapsed time from the start of a new live tune.
+- In **Settings → Live TV → Playback**, replace Adaptive live delay with **Playback buffer**. Offer **No buffer** and **1, 2, 3 (default), 4, 5, 10, 15 or 20 seconds**. Save this choice on the TV. The setting measures elapsed time from the start of a new live tune. **Smart** ends the wait early if 16 seconds of playable video are queued and caps the wait at 4 seconds.
 - Connect immediately and load video during the wait. Hold picture and sound until the clock reaches the selected delay and the stream is playable. For example, at 5 seconds a feed ready at 2 seconds waits 3 more seconds, while a feed ready at 7 seconds starts at 7 seconds. **No buffer** adds no wait. Keep the memory limit even when the buffer fills early.
 - Apply the setting to preview and full screen. Keep the same player and timer when moving between them. Cancel the wait on a new tune, archive playback, failure or exit. Keep the first frame covered while tuning. Preserve the usual behavior for pause, local seeks, recovery after a stall and catch-up.
 - Keep **Maximum buffer size** separate for live and catch-up. Offer **Small (30 seconds)**, **Default (50 seconds)**, **Large (70 seconds)** and **Extra Large (90 seconds)**. The forward buffer depends on available video, bitrate and the device memory budget. Instant rewind remains independent.
@@ -532,6 +532,14 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Adaptive buffering requests a slowdown but playback stays at normal speed
+
+**Upstairs SHIELD, December 15.** Matt saw the FPS badge change from 59.78 to 59.93 shortly after switching from CNN to MS NOW. The badge uses stream metadata or frame presentation timestamps. The playback trace omits channel names, so the exact channel is unconfirmed.
+
+**Confirmed on the last long tune before the update.** Silora requested 0.97× about ten seconds into playback. The playhead advanced 69.994 seconds in 70.006 seconds. After a 913 ms stall, Silora requested 0.97× again. The playhead advanced 165.014 seconds in 165.017 seconds, with an average of 11.2 seconds buffered ahead. The adaptive delay estimate credits the requested slowdown even when playback continues at 1.00×.
+
+**Likely cause to test.** The SHIELD logged AC-3 passthrough at tune time. Media3’s default software speed adjustment requires PCM. Compare the same feed with passthrough and decoded audio, measuring playback position against elapsed time. Check the speed and behind-live estimates in Nerd statistics and verify surround sound and lip sync before changing the audio path.
+
 ### Format badges jump as program details close
 
 **Fixed and verified on the bedroom SHIELD, December 15.** During full-screen live TV, press OK, then Up, wait for the description, then press Down. The 7 dp gap above the description disappeared after the text finished shrinking. Moving that gap inside the animation reduced the final badge movement from 15 pixels to 1 pixel in both 1080p screen recordings of the ABC East retest. The badges settled at the same height and focus returned to Pause.
@@ -638,6 +646,13 @@ These improvements can wait until after the first Live TV release. Add new “sa
 ### Live playback settings
 
 - [x] **Skip forward interval.** Under **Settings → Live TV → Playback**, choose 15, 30 or 60 seconds for the OSD Forward button. Default to 30 seconds on each TV. Use the chosen interval for local timeshift and catch-up. Keep the existing return-to-live and recording boundary behavior.
+
+- [x] **Experimental HLS for live channels.** Default to MPEG-TS per TV. When enabled, open the provider’s live playlist about 30 seconds behind its edge where possible. Let Smart or the selected startup wait apply. Keep one player through preview and full screen. With Instant rewind on, seek within the HLS window. On HLS failure, cancel its requests before switching to MPEG-TS for that tune. Keep catch-up on its original MPEG-TS route and use the selected live transport when returning to Live.
+  - **Bedroom SHIELD, December 15, 2026.** On ABC East, the signed IPTV test release opened HLS with Smart in 4.003 seconds at the deadline, with 11.1 seconds queued. At five seconds the reserve was 28.6 seconds. Across the first 19 samples before rewind, the average was 23.7 seconds (14.1–30.1), with no stalls or retries. Expanding the preview kept the player. A 15-second rewind worked, Start from beginning opened MPEG-TS catch-up, and Live returned to HLS in 2.83 seconds with 25.1 seconds queued. An earlier pass also verified a 30-second forward seek in catch-up.
+  - **Limits.** This channel played AAC stereo over HLS and DD 5.1 over direct MPEG-TS and catch-up. Compare other feeds before generalizing. On an earlier build, playlist movement briefly left playback outside the rewind window. The player kept playing and offered archive rewind. After retaining redirected playlist addresses, this did not recur in the short retest. Test longer sessions and more channels before changing defaults.
+- [x] **Smart playback buffer.** Choose Smart for 16 seconds queued or 4 seconds elapsed, whichever comes first. The stream still has to be playable. The fixed 4-second choice always waits out the timer. Keep 3 seconds as the default.
+  - On the same TV with direct MPEG-TS, Smart started in 2.998 seconds with 17.7 seconds queued. The fixed 4-second choice started in 4.001 seconds with 15.3 seconds queued. These were different tunes with different provider bursts.
+  - We removed the separate startup reserve setting after testing on the bedroom SHIELD on December 15, 2026. Waiting for 25 seconds of playable video on ABC East took 11.7–13.5 seconds across three tunes. The reserve averaged 26.0 seconds during the first 13 samples per tune, but the delay made channel changes too slow.
 
 - [x] **Adaptive buffering.** Opt in on each TV under **Settings → Live TV → Playback**. The original tuning delay still applies. During live playback, if less than 24 seconds of video stays queued for 10 seconds, play at 0.97× with normal pitch until the reserve reaches 30 seconds. With the Small maximum use 21 and 27 seconds to leave loading headroom. Return to normal speed when loading stops, the viewer pauses or seeks, or playback stalls. Limit extra delay to about 20 seconds per connection. The Live button lets the viewer opt out of further slowdown on that channel until switching away. Catch-up uses its usual speed.
 - [x] **Instant rewind.** Rename **Local timeshift** to **Instant rewind** in settings and help. Explain that it keeps recently watched video in RAM for quick 15-second rewinds. Preserve the saved preference and keep rewind independent of adaptive buffering.

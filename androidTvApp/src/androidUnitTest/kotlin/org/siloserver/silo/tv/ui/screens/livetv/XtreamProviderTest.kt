@@ -43,6 +43,8 @@ class XtreamProviderTest {
         }
         val url = provider.streamUrl(channels.last())
         assertEquals(8443, url.port)
+        val hls = provider.streamUrl(channels.last(), hls = true)
+        assertEquals(listOf("panel", "live", "u+ser", "p/a ss&?", "102.m3u8"), hls.pathSegments)
         assertEquals(listOf("panel", "live", "u+ser", "p/a ss&?", "102.ts"), url.pathSegments)
     }
 

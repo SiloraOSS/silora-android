@@ -42,6 +42,10 @@ import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 class LiveRecoveryPlayerTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun hlsFailureFallsBackOnceToTheDirectStream() {
+        checkRequests(timeshift = false, responses = listOf(403), hls = true)
+    }
+
     @Test fun persistentOutageStopsAfterSixRequests() {
         checkRequests(timeshift = false, responses = List(6) { 503 })
     }
@@ -184,11 +188,20 @@ class LiveRecoveryPlayerTest {
         responses: List<Int>,
         adaptive: Boolean = false,
         stats: Boolean = false,
+        hls: Boolean = false,
     ) {
+        val manifests = AtomicInteger()
         val requests = AtomicInteger()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/live/") { exchange ->
-            exchange.use { it.sendResponseHeaders(responses.getOrElse(requests.getAndIncrement()) { 403 }, -1) }
+            exchange.use {
+                if (it.requestURI.path.endsWith(".m3u8")) {
+                    manifests.incrementAndGet()
+                    it.sendResponseHeaders(404, -1)
+                } else {
+                    it.sendResponseHeaders(responses.getOrElse(requests.getAndIncrement()) { 403 }, -1)
+                }
+            }
         }
         server.start()
         try {
@@ -204,7 +217,7 @@ class LiveRecoveryPlayerTest {
                 if (visible.value) LiveChannelPlayer(
                     provider, LiveChannel(1, "Test"), null, schedules, fullscreen, banner, emptyList(),
                     {}, {}, Modifier, 0, timeshift, LiveBufferSize.Default, LivePlaybackBuffer.Default, adaptive,
-                    null, {}, {}, nerdStatistics = stats, onStep = {},
+                    null, {}, {}, liveHls = hls, nerdStatistics = stats, onStep = {},
                 )
             }
             val unavailable = context.getString(R.string.live_tv_preview_unavailable, "Test")
@@ -240,6 +253,7 @@ class LiveRecoveryPlayerTest {
             }
             ui.mainClock.advanceTimeBy(20_000)
             ui.waitForIdle()
+            assertEquals(hls, manifests.get() > 0)
             assertEquals(responses.size, requests.get())
             visible.value = false
             ui.waitForIdle()

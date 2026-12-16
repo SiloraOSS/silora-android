@@ -86,6 +86,7 @@ internal fun NowPlayingBanner(
     pauseDelay: Long,
     onReplay: (ReplayRequest) -> Unit,
     timeshift: TimeshiftBuffer?,
+    hlsRewind: Boolean,
     adaptiveBuffering: Boolean,
     forwardSkip: LiveForwardSkip,
     showAudioCodec: Boolean,
@@ -163,12 +164,18 @@ internal fun NowPlayingBanner(
         onDispose { skips.cancel() }
     }
     val pending = skips.pending
-    fun localTarget(position: Long, delta: Long): Long? =
-        (position + delta).takeIf { replay == null && seekable && timeshift?.contains(it) == true }
+    val rewindEnabled = timeshift != null || hlsRewind
+    fun localTarget(position: Long, delta: Long): Long? {
+        if (replay != null || !seekable) return null
+        val target = position + delta
+        // HLS exposes a moving seekable window. Never feed its segments to the TS ring.
+        if (hlsRewind) return target.takeIf { it in 0L until durationMs }
+        return target.takeIf { timeshift?.contains(it) == true }
+    }
     val localRewind = localTarget(positionMs, -LIVE_REWIND_STEP_MS) != null
     val restartable = broadcast?.takeIf { replay == null && it.canOpenArchive(archiveDays, clockSeconds()) }
     fun rewindLive() = broadcast?.rewindLive(broadcasts.orEmpty(), archiveDays, System.currentTimeMillis(),
-        delayMs, !playing, fromTimeshift = timeshift != null)
+        delayMs, !playing, fromTimeshift = rewindEnabled)
     val replaySeek = available && replay != null && seekable
     val canRewind = when {
         pending != null -> pending.positionMs > 0
@@ -176,10 +183,10 @@ internal fun NowPlayingBanner(
         else -> available && (localRewind || rewindLive() != null)
     }
     val rewindStep = if (replay == null && pending == null && !localRewind && canRewind) {
-        archiveRewindStep(delayMs, timeshift != null)
+        archiveRewindStep(delayMs, rewindEnabled)
     } else LIVE_REWIND_STEP_MS
     val forwardStepMs = forwardSkip.durationMs
-    val localForward = timeshift != null && (delayMs <= forwardStepMs || localTarget(positionMs, forwardStepMs) != null)
+    val localForward = rewindEnabled && (delayMs <= forwardStepMs || localTarget(positionMs, forwardStepMs) != null)
     // Avoid showing “00:00 behind live” or offering a retune for the first
     // few milliseconds of drift while the reserve builds.
     val behindLive = if (adaptiveBuffering) delayMs >= 1_000L else delayMs > 0L
@@ -206,7 +213,7 @@ internal fun NowPlayingBanner(
         val engine = player ?: return
         val queued = skips.pending
         val forward = deltaMs > 0
-        if (queued == null && timeshift != null) {
+        if (queued == null && rewindEnabled) {
             if (forward && delayMs <= deltaMs) return goLive()
             if (seekLocal(deltaMs)) return
         }
@@ -316,7 +323,7 @@ internal fun NowPlayingBanner(
                         "−" + DateUtils.formatElapsedTime(behind.coerceAtLeast(0L) / 1000)
                     } else DateUtils.formatElapsedTime(pending.positionMs / 1000)
                     Text(target, color = text, style = MaterialTheme.typography.labelLarge)
-                } else if ((timeshift != null || adaptiveBuffering) && behindLive) {
+                } else if ((rewindEnabled || adaptiveBuffering) && behindLive) {
                     Text(stringResource(R.string.live_tv_behind_live, DateUtils.formatElapsedTime(delayMs / 1000)),
                         color = text, style = MaterialTheme.typography.labelLarge)
                 } else current?.let {

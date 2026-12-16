@@ -126,6 +126,7 @@ internal class ReplayRecovery {
 // volatile read counters. Never retain provider exceptions, headers or URLs.
 internal class ChannelTrace private constructor(private val tag: String, private val priority: Int?) {
     val logging get() = priority != null
+    var hls = false
     var window = ReplayWindow()
     private val tunedAt = SystemClock.elapsedRealtime()
     private var started = tunedAt
@@ -195,6 +196,10 @@ internal class ChannelTrace private constructor(private val tag: String, private
 
     @UnstableApi
     fun configuration(size: LiveBufferSize, playbackBuffer: LivePlaybackBuffer?) {
+        if (playbackBuffer == LivePlaybackBuffer.Smart) {
+            log { "buffer targetMs=${size.durationMs} smartTargetMs=16000 startupMs=4000" }
+            return
+        }
         val startupMs = playbackBuffer?.let { it.seconds * 1000 } ?: DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS
         log { "buffer targetMs=${size.durationMs} startupMs=$startupMs" }
     }

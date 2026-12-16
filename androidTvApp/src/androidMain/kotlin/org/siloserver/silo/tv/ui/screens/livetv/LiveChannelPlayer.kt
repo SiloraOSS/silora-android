@@ -87,10 +87,10 @@ internal class ChannelTransport(
     private val growingUntil: Long?,
     private val live: Boolean = false,
     private val refreshUrl: ((Long) -> HttpUrl)? = null,
-) : DataSource.Factory {
+) : DataSource.Factory, PlaybackTransport {
     private var active: Call? = null
     @Volatile private var closed = false
-    @Volatile var reportedFailure = false
+    @Volatile override var reportedFailure = false
         private set
 
     private fun reportFailure(error: IOException) {
@@ -99,10 +99,10 @@ internal class ChannelTransport(
         reportedFailure = true
     }
 
-    @Volatile var retryableFailure: Boolean? = null
+    @Volatile override var retryableFailure: Boolean? = null
         private set
 
-    @Synchronized fun cancel() {
+    @Synchronized override fun cancel() {
         closed = true
         active?.cancel()
         active = null
@@ -199,6 +199,7 @@ internal fun LiveChannelPlayer(
     replay: ReplayRequest?,
     onReplay: (ReplayRequest) -> Unit,
     onLive: () -> Unit,
+    liveHls: Boolean = false,
     forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
     showAudioCodec: Boolean = false,
     nerdStatistics: Boolean = false,
@@ -239,7 +240,11 @@ internal fun LiveChannelPlayer(
     var pauseDelay by remember { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
     var followLive by remember(channel.key) { mutableStateOf(false) }
-    LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer, adaptiveBuffering) {
+    val requestHls = liveHls && replay == null
+    var usingHls by remember(channel.key, requestHls) { mutableStateOf(requestHls) }
+    val useAdaptive = replay == null && adaptiveBuffering
+    LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer, useAdaptive, requestHls) {
+        usingHls = requestHls
         var openedAt = clockSeconds()
         nextPositionMs = null
         pausedAt = 0L
@@ -250,9 +255,10 @@ internal fun LiveChannelPlayer(
         tracks = LiveTracks(Tracks.EMPTY)
         val trace = ChannelTrace.create(live = replay == null, debugLogging = debugLogging, nerdStatistics = nerdStatistics)
         activeTrace = trace
-        var transport: ChannelTransport? = null
+        var transport: PlaybackTransport? = null
         val item = MediaItem.fromUri(channelUri)
         val budget = tvPlaybackBudget(context)
+        // Budget for the TS ring even if it is only needed on HLS fallback.
         val capacity = if (localTimeshift && replay == null) timeshiftBytes(budget) else 0
         val loadControl = if (replay != null) replayLoadControl(budget, bufferSize)
             else LiveLoadControl(bufferSize, budget - capacity)
@@ -290,7 +296,7 @@ internal fun LiveChannelPlayer(
         fun duration() = window.duration(engine.duration, engine.bufferedPosition)
         fun openRecording(target: Long, wholeRecording: Boolean = false) {
             transport?.cancel()
-            if (adaptiveBuffering && replay == null) {
+            if (useAdaptive) {
                 adaptive = AdaptiveLiveBuffer(bufferSize.durationMs)
             }
             openedAt = clockSeconds()
@@ -305,6 +311,17 @@ internal fun LiveChannelPlayer(
                     (window.startMs > 0L || replay.program.end > openedAt)
             }
             trace?.window = window
+            if (usingHls) {
+                val hls = LiveHls(liveHttp, provider.streamUrl(channel, hls = true), trace)
+                transport = hls
+                trace?.hls = true
+                trace?.sample("live-hls", engine)
+                // Use the playlist's live start position, never window position zero.
+                engine.setMediaSource(hls.source())
+                engine.prepare()
+                return
+            }
+            trace?.hls = false
             val url = if (replay == null) provider.streamUrl(channel)
                 else provider.replayUrl(channel, window.recording(replay.program, openedAt))
             val client = if (replay == null) liveHttp else http
@@ -400,7 +417,10 @@ internal fun LiveChannelPlayer(
 
         fun startAfterDelay() {
             startJob = scope.launch {
-                playbackBuffer.awaitStart(tunedAtMs)
+                val reached = playbackBuffer.awaitStart(tunedAtMs) { engine.totalBufferedDuration }
+                if (playbackBuffer == LivePlaybackBuffer.Smart) {
+                    trace?.sample(if (reached) "smart-ready" else "smart-deadline", engine)
+                }
                 if (player !== engine || engine.playerError != null) return@launch
                 waitingForStart = false
                 if (engine.playbackState == Player.STATE_READY) status = null
@@ -417,7 +437,13 @@ internal fun LiveChannelPlayer(
             timeshift?.release()
             timeshift = null
             trace?.endStall()
-            val waitMs = if (!temporary) null else liveRecovery.schedule(SystemClock.elapsedRealtime()) {
+            // Once per tune, release the HLS loaders before retrying as a direct TS.
+            val fallbackToTs = usingHls
+            if (fallbackToTs) {
+                usingHls = false
+                trace?.sample("fallback-mpeg-ts", engine)
+            }
+            val waitMs = if (!temporary && !fallbackToTs) null else liveRecovery.schedule(SystemClock.elapsedRealtime()) {
                 if (player !== engine) return@schedule
                 liveReady = false
                 localSeek = false
@@ -463,7 +489,7 @@ internal fun LiveChannelPlayer(
                 if (replay == null) {
                     updateBufferSpeed(false)
                     localSeek = engine.playbackState == Player.STATE_BUFFERING
-                    if (timeshift != null) trace?.begin("local-seek", newPosition.positionMs)
+                    if (timeshift != null || usingHls) trace?.begin("local-seek", newPosition.positionMs)
                     return
                 }
                 replaySeeking = engine.playbackState == Player.STATE_BUFFERING
@@ -905,11 +931,12 @@ internal fun LiveChannelPlayer(
                     channel, logo, schedules, player, estimatedFps, !unavailable && !tuningLive, playing, bannerState, detailScroll, recent, onRecall,
                     archiveDays, replay?.program, pausedAt, pauseDelay, onReplay,
                     timeshift = timeshift,
-                    adaptiveBuffering = adaptiveBuffering && replay == null,
+                    hlsRewind = usingHls && localTimeshift,
+                    adaptiveBuffering = useAdaptive,
                     forwardSkip = forwardSkip,
                     showAudioCodec = showAudioCodec,
                     onLocalSeek = { target, behind ->
-                        if (adaptiveBuffering && behind == 0L) followLive = true
+                        if (useAdaptive && behind == 0L) followLive = true
                         pauseDelay = behind
                         if (pausedAt != 0L) pausedAt = if (behind == 0L) 0L else SystemClock.elapsedRealtime()
                         player?.seekTo(target)
@@ -918,7 +945,7 @@ internal fun LiveChannelPlayer(
                     onNextProgram = { nextPositionMs = it },
                 ) {
                     if (replay != null) onLive() else {
-                        if (adaptiveBuffering) followLive = true
+                        if (useAdaptive) followLive = true
                         // Dropping a paused live TS buffer requires a new live connection.
                         bannerState.panel = LiveBanner.Info
                         liveSession++

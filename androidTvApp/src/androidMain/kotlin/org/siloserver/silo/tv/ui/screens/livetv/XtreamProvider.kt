@@ -195,9 +195,9 @@ internal class XtreamProvider(
     private fun apiUrl(script: String = "player_api.php") = endpoint().addPathSegment(script)
         .addQueryParameter("username", username).addQueryParameter("password", password)
 
-    fun streamUrl(channel: LiveChannel): HttpUrl = endpoint()
+    fun streamUrl(channel: LiveChannel, hls: Boolean = false): HttpUrl = endpoint()
         .addPathSegment("live").addPathSegment(username).addPathSegment(password)
-        .addPathSegment("${channel.id}.ts").build()
+        .addPathSegment(if (hls) "${channel.id}.m3u8" else "${channel.id}.ts").build()
 
     fun replayUrl(channel: LiveChannel, program: GuideProgram): HttpUrl {
         val minutes = (program.end - program.start + 59) / 60
