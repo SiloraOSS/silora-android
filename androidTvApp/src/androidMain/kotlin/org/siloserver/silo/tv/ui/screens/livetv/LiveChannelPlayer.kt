@@ -222,6 +222,7 @@ internal fun LiveChannelPlayer(
     var activeTrace by remember { mutableStateOf<ChannelTrace?>(null) }
     var window by remember(channel.key, replay) { mutableStateOf(ReplayWindow()) }
     var seekReplay by remember { mutableStateOf<(Long) -> Unit>({}) }
+    var reconnectReplay by remember(channel.key, replay) { mutableStateOf<(() -> Unit)?>(null) }
     var bufferedSeek by remember { mutableStateOf<(Long) -> Boolean>({ false }) }
     var status by remember(channel.key, replay) { mutableStateOf<Int?>(R.string.live_tv_tuning) }
     val banner = bannerState.panel
@@ -295,6 +296,7 @@ internal fun LiveChannelPlayer(
         fun position() = window.position(engine.currentPosition)
         fun duration() = window.duration(engine.duration, engine.bufferedPosition)
         fun openRecording(target: Long, wholeRecording: Boolean = false) {
+            reconnectReplay = null
             transport?.cancel()
             if (useAdaptive) {
                 adaptive = AdaptiveLiveBuffer(bufferSize.durationMs)
@@ -366,6 +368,23 @@ internal fun LiveChannelPlayer(
             return true
         }
 
+        fun offerReconnect(positionMs: Long) {
+            if (replay == null || positionMs <= 0L || replay.reachedEnd(clockSeconds(), positionMs)) return
+            // Capture the program position before a failed source loses its timeline.
+            // A normal seek to the current position would be ignored.
+            reconnectReplay = reconnect@{
+                if (player !== engine || reconnectReplay == null || nextPositionMs != null) return@reconnect
+                retry?.cancel()
+                seekCheck?.cancel()
+                seekTargetMs = null
+                recovery = ReplayRecovery()
+                trace?.begin("manual-reconnect", positionMs)
+                trace?.retry()
+                status = R.string.live_tv_reconnecting
+                openRecording(positionMs)
+            }
+        }
+
         fun reopenRecording(positionMs: Long) {
             if (retry?.isActive == true || nextPositionMs != null) return
             seekCheck?.cancel()
@@ -374,6 +393,7 @@ internal fun LiveChannelPlayer(
             if (waitMs == null) {
                 trace?.sample("exhausted", engine)
                 status = R.string.live_tv_replay_ended
+                offerReconnect(positionMs)
                 return
             }
             trace?.begin("retry${recovery.attempts} waitMs=$waitMs", positionMs)
@@ -542,6 +562,7 @@ internal fun LiveChannelPlayer(
                         }
                         status = when {
                             status == R.string.live_tv_reconnecting_live -> status
+                            status == R.string.live_tv_reconnecting -> status
                             recovery.attempts > 0 && resumeAtMs != null -> R.string.live_tv_reconnecting
                             localSeek -> R.string.live_tv_seeking
                             liveReady && !waitingForStart -> {
@@ -570,7 +591,10 @@ internal fun LiveChannelPlayer(
                                 if (transport?.reportedFailure != true) trace?.streamEnded()
                                 if (engine.isCurrentMediaItemSeekable && engine.currentPosition > 0) {
                                     reopenRecording(position())
-                                } else status = R.string.live_tv_replay_ended
+                                } else {
+                                    status = R.string.live_tv_replay_ended
+                                    offerReconnect(position())
+                                }
                             }
                             else -> nextPositionMs = 0L
                         }
@@ -606,7 +630,10 @@ internal fun LiveChannelPlayer(
                     rendered && replay.reachedEnd(clockSeconds(), target) -> nextPositionMs = 0L
                     resumeAtMs != null || (replay.program.end > openedAt && target > 0L && rendered) ->
                         reopenRecording(target)
-                    else -> status = R.string.live_tv_unavailable
+                    else -> {
+                        status = R.string.live_tv_unavailable
+                        offerReconnect(target)
+                    }
                 }
                 rendered = false
             }
@@ -670,6 +697,7 @@ internal fun LiveChannelPlayer(
             seekCheck?.cancel()
             engine.removeListener(listener)
             seekReplay = {}
+            reconnectReplay = null
             bufferedSeek = { false }
             transport?.cancel()
             timeshift?.release()
@@ -730,8 +758,12 @@ internal fun LiveChannelPlayer(
         if (!nerdStatistics && banner == LiveBanner.Statistics) bannerState.back()
     }
     val unavailable = status == R.string.live_tv_unavailable || status == R.string.live_tv_replay_ended
-    LaunchedEffect(unavailable, searchOpen) {
-        if (fullscreen && !searchOpen && unavailable && bannerState.panel == LiveBanner.Hidden) {
+    // Open controls once per interruption so Back can still dismiss them.
+    LaunchedEffect(unavailable, reconnectReplay, fullscreen, searchOpen, bannerState) {
+        if (!fullscreen || searchOpen || !unavailable) return@LaunchedEffect
+        if (reconnectReplay != null && bannerState.panel.passive) {
+            bannerState.panel = LiveBanner.Controls
+        } else if (bannerState.panel == LiveBanner.Hidden) {
             bannerState.panel = LiveBanner.Info
         }
     }
@@ -907,6 +939,7 @@ internal fun LiveChannelPlayer(
             val message = when {
                 !unavailable -> status
                 banner == LiveBanner.Hidden || banner.showingTools -> null
+                reconnectReplay != null -> R.string.live_tv_replay_interrupted
                 status == R.string.live_tv_replay_ended -> status
                 replay != null -> R.string.live_tv_no_replay
                 else -> R.string.live_tv_unavailable
@@ -942,6 +975,7 @@ internal fun LiveChannelPlayer(
                         player?.seekTo(target)
                     },
                     window = window, onSeek = seekReplay, bufferedSeek = bufferedSeek,
+                    onReconnect = reconnectReplay,
                     onNextProgram = { nextPositionMs = it },
                 ) {
                     if (replay != null) onLive() else {

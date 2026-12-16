@@ -44,6 +44,61 @@ import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 class LiveRecoveryPlayerTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun reconnectIsFocusedAfterFailedArchiveFallbackAndOneOkReopensTheSavedMinute() {
+        val paths = ConcurrentLinkedQueue<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/timeshift/") { exchange ->
+            exchange.use {
+                paths.add(it.requestURI.path)
+                it.sendResponseHeaders(404, -1)
+            }
+        }
+        server.start()
+        try {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store = LiveTvStore(context.getSharedPreferences("replay-reconnect", 0), context.filesDir,
+                "server", "test", "profile", DefaultIdentityTransitionBarrier(), 0)
+            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test")
+            val schedules = GuideSchedules(provider, store)
+            val program = GuideProgram(0, 3600, "Replay", "", "1970-01-01:00-00", hasArchive = true)
+            val replay = ReplayRequest(program, 1_074_622L)
+            val banner = LiveBannerState().apply { hide() }
+            val visible = mutableStateOf(true)
+            ui.setContent {
+                if (visible.value) LiveChannelPlayer(
+                    provider, LiveChannel(1, "Test"), null, schedules, true, banner, emptyList(),
+                    {}, {}, Modifier, 1, false, LiveBufferSize.Default, LivePlaybackBuffer.Default,
+                    false, replay, { error("Changed program") }, { error("Switched to live") }, onStep = {},
+                )
+            }
+            val reconnect = hasContentDescription(context.getString(R.string.live_tv_reconnect))
+            fun pressOk() = ui.runOnIdle {
+                ui.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+                ui.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+            }
+            ui.waitUntil(15_000) {
+                ui.mainClock.advanceTimeBy(250)
+                ui.onAllNodes(reconnect).fetchSemanticsNodes().isNotEmpty()
+            }
+            val minute = "/timeshift/test/test/43/1970-01-01:00-17/1.ts"
+            assertEquals(minute, paths.first())
+            assertEquals("/timeshift/test/test/60/1970-01-01:00-00/1.ts", paths.last())
+            val previous = paths.size
+            ui.waitForIdle()
+            assertEquals(LiveBanner.Controls, banner.panel)
+            ui.onNode(reconnect).assertIsFocused()
+            ui.onNode(hasContentDescription(context.getString(R.string.live_tv_restart))).assertDoesNotExist()
+            assertEquals(previous, paths.size)
+            pressOk()
+            ui.waitUntil(5_000) { paths.size > previous }
+            assertEquals(minute, paths.elementAt(previous))
+            visible.value = false
+            ui.waitForIdle()
+        } finally {
+            server.stop(0)
+        }
+    }
+
     @Test fun hlsFailureFallsBackOnceToTheDirectStream() {
         checkRequests(timeshift = false, responses = listOf(403), hls = true)
     }

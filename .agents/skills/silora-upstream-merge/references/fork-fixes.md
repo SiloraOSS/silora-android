@@ -149,6 +149,12 @@ Never use a network error alone to go live. Check the threshold while paused.
 Check `ReplayRecovery` for bounded retries and large seek errors after
 buffering. Verify pause preservation and cancellation on a new seek, Live,
 a channel change or leaving Live TV. Use one stream on the TV.
+After a terminal mid-program catch-up failure, `LiveChannelPlayer` offers
+Reconnect in the Start from beginning slot in `NowPlayingBanner`. Verify
+the controls open with Reconnect focused and one OK press reopens the same
+archive at the saved program position even when duration is unknown.
+Check `LiveRecoveryPlayerTest` for the failed whole-program fallback.
+Preserve normal end-of-program continuation and the separate Live action.
 In `LiveChannelPlayer`, keep the 20-second read timeout on the live
 MPEG-TS client only. Test a 12-second pause between bursts while video
 is buffered and cancel a blocked read on exit. For a device check, enable

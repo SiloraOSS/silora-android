@@ -112,6 +112,8 @@ With local timeshift off, the first rewind on a supported live broadcast targets
 
 **Continuous catch-up.** When a replay ends, play the next recorded program on the same channel and playlist. Update the title, times and progress for each program. Keep the banner hidden if it was hidden. This works in full screen and in the guide preview, even while browsing a different group. If a forward skip crosses the boundary, carry the remaining seconds into the next program and preserve pause.
 
+**Manual catch-up reconnect.** If recovery stops partway through a recording, replace **Start from beginning** with **Reconnect**. When watching full screen, automatically show the controls with **Reconnect** highlighted. Press **OK** once to reopen the same recording at the saved program position even if the player has lost the duration. Keep **Live** available and restore **Start from beginning** when normal playback resumes.
+
 Use the tuned channel’s Xtream schedule and archive permissions. If playback of a growing recording ends early or a read fails, reopen the same archive at the saved position, subject to the 7J live threshold. Give the provider time to publish more video. Stop retrying if playback cannot progress. Cancel a pending retry when the viewer chooses Live, changes channels or leaves Live TV. If the next program is missing, expired or unavailable, stay in catch-up and offer **Live** or a return to the guide.
 
 **December 12 SHIELD check.** Remote events sent through ADB distinguished an OK tap from a hold. Up and Down switched between ABC East and West, and the banner followed the tuned channel. With ABC East replay paused, forward moved the counter from 00:08 to 00:23 and rewind returned it to 00:08. **Live** resumed ABC East from replay. Pausing the live broadcast also enabled **Live**, which dropped the paused buffer and resumed the same channel at the live edge. On Anchorage KYUR, both skips and restart were dim and Left and Right kept focus on Pause.
@@ -531,6 +533,10 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 ## Observations
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
+
+### Catch-up stopped after repeated timeouts
+
+**Upstairs SHIELD, December 15, 2026.** Matt saw playback stop and Nerd statistics reported a timeout. The player trace showed an empty buffer at 17:54.622, repeated timeouts and a failed whole-recording fallback with unknown duration. The manual Reconnect action lets the viewer retry from the saved position after automatic recovery stops.
 
 ### HLS channel changes can leave several sessions visible in the reseller panel
 

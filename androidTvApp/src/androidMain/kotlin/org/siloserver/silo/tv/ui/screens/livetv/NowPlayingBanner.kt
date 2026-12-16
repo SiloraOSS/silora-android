@@ -93,6 +93,7 @@ internal fun NowPlayingBanner(
     onLocalSeek: (targetMs: Long, behindMs: Long) -> Unit,
     window: ReplayWindow,
     onSeek: (Long) -> Unit,
+    onReconnect: (() -> Unit)?,
     bufferedSeek: (Long) -> Boolean,
     onNextProgram: (Long) -> Unit,
     onLive: () -> Unit,
@@ -192,7 +193,7 @@ internal fun NowPlayingBanner(
     val behindLive = if (adaptiveBuffering) delayMs >= 1_000L else delayMs > 0L
     val canForward = pending != null || replaySeek || (available && (localForward || restartable != null) && behindLive)
     val canGoLive = replay != null || behindLive || pending != null
-    val canRestart = available && (restartable != null || replaySeek)
+    val canRestart = onReconnect != null || (available && (restartable != null || replaySeek))
     fun seekLocal(delta: Long): Boolean {
         val engine = player ?: return false
         val target = localTarget(engine.currentPosition, delta) ?: return false
@@ -361,13 +362,21 @@ internal fun NowPlayingBanner(
                 skip(forwardStepMs)
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                val restartLabel = stringResource(if (onReconnect != null) R.string.live_tv_reconnect else R.string.live_tv_restart)
                 BannerControl(
-                    Icons.Rounded.Replay, stringResource(R.string.live_tv_restart),
+                    if (onReconnect != null) Icons.Rounded.Refresh else Icons.Rounded.Replay, restartLabel,
                     canRestart, control(LiveControl.Restart),
-                    caption = stringResource(R.string.live_tv_restart),
+                    caption = restartLabel,
                 ) {
                     skips.cancel()
-                    if (restartable != null) onReplay(ReplayRequest(restartable)) else onSeek(0L)
+                    when {
+                        onReconnect != null -> {
+                            state.control = LiveControl.PlayPause
+                            onReconnect()
+                        }
+                        restartable != null -> onReplay(ReplayRequest(restartable))
+                        else -> onSeek(0L)
+                    }
                 }
                 Spacer(Modifier.width(10.dp))
                 BannerControl(
@@ -383,9 +392,10 @@ internal fun NowPlayingBanner(
                 LiveControl.Restart -> canRestart
                 LiveControl.Live -> canGoLive
             }
-            LaunchedEffect(panel, enabled, pauseAvailable, canGoLive, available) {
+            LaunchedEffect(panel, enabled, pauseAvailable, canGoLive, available, onReconnect) {
                 if (panel == LiveBanner.Controls) {
                     val target = when {
+                        onReconnect != null -> LiveControl.Restart
                         enabled -> state.control
                         pauseAvailable -> LiveControl.PlayPause
                         !available && canGoLive -> LiveControl.Live
