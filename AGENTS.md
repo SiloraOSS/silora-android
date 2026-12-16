@@ -65,6 +65,12 @@ For behavior users notice, check Apple, Android, Roku and Web. Track gaps
 Before changing a visible surface, check [device coverage](CONTRIBUTING.md#show-visible-changes)
 so you can capture the original behavior.
 
+When a new visual Silora feature is finished, save a representative full-resolution
+device screenshot under `~/Pictures/Silora Showcase/` by platform and feature.
+Use clear filenames with the date and feature. Review the image for personal
+information, credentials and debug overlays before adding it. Keep prototype
+captures in a separate `Prototypes/` folder and all gallery media outside Git.
+
 ## Pull requests
 
 Never create a pull request unless the developer explicitly asks for one.
