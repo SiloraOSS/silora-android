@@ -23,6 +23,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import org.siloserver.silo.tv.BuildConfig
 import kotlin.coroutines.resumeWithException
 
 internal data class LiveGroup(val id: String, val name: String)
@@ -63,12 +64,21 @@ private fun archiveStart(panelStart: String): String? {
 
 private fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
 
+internal fun liveTvHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .addInterceptor { chain ->
+        val request = chain.request().newBuilder()
+            .header("User-Agent", "Silora TV/${BuildConfig.VERSION_NAME}")
+            .build()
+        chain.proceed(request)
+    }
+    .build()
+
 /** A route-local provider session. Never pass provider credentials to the Silo HTTP client. */
 internal class XtreamProvider(
     address: String,
     private val username: String,
     private val password: String,
-    private val http: OkHttpClient = OkHttpClient(),
+    private val http: OkHttpClient = liveTvHttpClient(),
 ) {
     private val base = address.trim().toHttpUrlOrNull()?.takeIf {
         it.username.isEmpty() && it.password.isEmpty() && it.query == null && it.fragment == null

@@ -215,7 +215,7 @@ internal fun LiveChannelPlayer(
     // Live TS can arrive in six-second bursts. One late burst can outlast
     // OkHttp's ten-second read timeout even with plenty of playable video.
     // A failed unbounded read makes Media3 drain its queue and tune again.
-    val http = remember { OkHttpClient() }
+    val http = remember { liveTvHttpClient() }
     val liveHttp = remember { http.newBuilder().readTimeout(20, TimeUnit.SECONDS).build() }
     val focus = remember { FocusRequester() }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }

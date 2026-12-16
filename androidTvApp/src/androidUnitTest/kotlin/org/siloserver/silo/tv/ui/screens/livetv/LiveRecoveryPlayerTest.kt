@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -30,6 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
+import org.siloserver.silo.tv.BuildConfig
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
@@ -192,9 +194,11 @@ class LiveRecoveryPlayerTest {
     ) {
         val manifests = AtomicInteger()
         val requests = AtomicInteger()
+        val userAgents = ConcurrentLinkedQueue<String>()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/live/") { exchange ->
             exchange.use {
+                userAgents.add(it.requestHeaders.getFirst("User-Agent").orEmpty())
                 if (it.requestURI.path.endsWith(".m3u8")) {
                     manifests.incrementAndGet()
                     it.sendResponseHeaders(404, -1)
@@ -255,6 +259,7 @@ class LiveRecoveryPlayerTest {
             ui.waitForIdle()
             assertEquals(hls, manifests.get() > 0)
             assertEquals(responses.size, requests.get())
+            assertEquals(setOf("Silora TV/${BuildConfig.VERSION_NAME}"), userAgents.toSet())
             visible.value = false
             ui.waitForIdle()
         } finally {

@@ -243,6 +243,9 @@ redirects and cancels the tune's requests together. Check `LiveHlsTest` and
 Check playback beyond several playlist refreshes, direct audio, preview handoff,
 HLS window rewind in `NowPlayingBanner`, archive restart and return to live.
 Keep the MPEG-TS ring and all replay URLs separate from the HLS window.
+Keep the versioned `Silora TV/<version>` User-Agent in `liveTvHttpClient` for
+`XtreamProvider` API and guide requests and `LiveChannelPlayer` live and
+catch-up requests. `LiveRecoveryPlayerTest` checks it on both HLS and MPEG-TS.
 Check `LivePlaybackBuffer` and `LiveBufferSize` in `LiveTvExperiment`.
 `LiveLoadControlTest` covers the nine fixed live startup choices (3 seconds by
 default), the memory limit and all four maximums for live and catch-up.
