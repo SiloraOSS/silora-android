@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import android.content.res.Resources
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.text.format.DateUtils
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,12 +37,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -58,6 +63,8 @@ import kotlinx.coroutines.delay
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
+import org.siloserver.silo.tv.ui.screens.player.audioChannelLayoutLabel
+import org.siloserver.silo.tv.ui.screens.player.audioFormatShortName
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -81,6 +88,7 @@ internal fun NowPlayingBanner(
     timeshift: TimeshiftBuffer?,
     adaptiveBuffering: Boolean,
     forwardSkip: LiveForwardSkip,
+    showAudioCodec: Boolean,
     onLocalSeek: (targetMs: Long, behindMs: Long) -> Unit,
     window: ReplayWindow,
     onSeek: (Long) -> Unit,
@@ -90,7 +98,8 @@ internal fun NowPlayingBanner(
 ) = key(channel.key, replay) {
     val (programs, api) = schedules.listings(channel, archiveDays)
     var now by remember { mutableLongStateOf(replay?.start ?: clockSeconds()) }
-    var format by remember(player) { mutableStateOf(player?.videoFormat) }
+    var videoFormat by remember(player) { mutableStateOf(player?.videoFormat) }
+    var audioFormat by remember(player) { mutableStateOf(player?.audioFormat) }
     var positionMs by remember(player) { mutableLongStateOf(0L) }
     var durationMs by remember(player) { mutableLongStateOf(0L) }
     var seekable by remember(player) { mutableStateOf(false) }
@@ -109,7 +118,8 @@ internal fun NowPlayingBanner(
                 ?.takeIf { it > 0 }?.let { durationMs = it }
             now = if (replay == null) (System.currentTimeMillis() - delayMs) / 1000
                 else (replay.start + positionMs / 1000).coerceIn(replay.start, replay.end)
-            format = player?.videoFormat
+            videoFormat = player?.videoFormat
+            audioFormat = player?.audioFormat
             canPause = canPlayPause()
             seekable = player?.isCurrentMediaItemSeekable == true &&
                 player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
@@ -127,11 +137,15 @@ internal fun NowPlayingBanner(
     val times = remember(context, Locale.getDefault(), DateFormat.is24HourFormat(context)) { DateFormat.getTimeFormat(context) }
     fun time(seconds: Long) = times.format(Date(seconds * 1000))
     val frameRate = remember(Locale.getDefault()) { NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 } }
-    val metadata = buildList {
-        format?.let {
+    val resources = LocalResources.current
+    val audioLabel = remember(audioFormat, resources, showAudioCodec) {
+        audioFormat?.liveAudioLabel(resources, showAudioCodec)
+    }
+    val videoLabels = buildList {
+        videoFormat?.let {
             if (it.width > 0 && it.height > 0) add("${it.width}×${it.height}")
-            if (it.frameRate > 0f) add(stringResource(R.string.live_tv_fps, frameRate.format(it.frameRate)))
-            else if (estimatedFps > 0f) add(stringResource(R.string.live_tv_estimated_fps, frameRate.format(estimatedFps)))
+            if (it.frameRate.isFinite() && it.frameRate > 0f) add(stringResource(R.string.live_tv_fps, frameRate.format(it.frameRate)))
+            else if (estimatedFps.isFinite() && estimatedFps > 0f) add(stringResource(R.string.live_tv_estimated_fps, frameRate.format(estimatedFps)))
         }
     }
     val panel = state.panel
@@ -229,7 +243,7 @@ internal fun NowPlayingBanner(
             0f to Color.Transparent, .1f to chrome.Scrim.copy(alpha = .70f),
             .5f to chrome.Scrim.copy(alpha = .84f), 1f to chrome.Scrim.copy(alpha = .95f),
         ))
-            .padding(start = 48.dp, end = 48.dp, top = 42.dp, bottom = if (infoOnly) 28.dp else 10.dp),
+            .padding(start = 28.dp, end = 28.dp, top = 36.dp, bottom = if (infoOnly) 22.dp else 10.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -248,14 +262,11 @@ internal fun NowPlayingBanner(
                 val title = current?.title?.ifBlank { stringResource(R.string.live_tv_guide_untitled) }
                     ?: stringResource(if (api == null) R.string.live_tv_loading else R.string.live_tv_no_information)
                 Text(title, color = text, style = MaterialTheme.typography.headlineMedium, maxLines = if (expanded) 2 else 1, overflow = TextOverflow.Ellipsis)
-                next?.let {
-                    Text(stringResource(R.string.live_tv_up_next, time(it.start), it.title.ifBlank { stringResource(R.string.live_tv_guide_untitled) }),
-                        color = secondary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val upNext = next?.let {
+                    val nextTitle = it.title.ifBlank { stringResource(R.string.live_tv_guide_untitled) }
+                    stringResource(R.string.live_tv_up_next, time(it.start), nextTitle)
                 }
-            }
-            metadata.forEach { label ->
-                Text(label, Modifier.background(text.copy(alpha = .16f), RoundedCornerShape(4.dp)).padding(horizontal = 7.dp, vertical = 3.dp),
-                    color = text, style = MaterialTheme.typography.labelMedium)
+                ProgramMetadataRow(upNext, videoLabels, audioLabel, text, secondary)
             }
         }
         val description = current?.description?.takeIf { it.isNotBlank() }
@@ -368,6 +379,75 @@ internal fun NowPlayingBanner(
                 }
             }
         }
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun Format.liveAudioLabel(resources: Resources, showCodec: Boolean): String? {
+    val layout = audioChannelLayoutLabel(channelCount, resources)
+    if (!showCodec) return layout
+    val mime = sampleMimeType?.takeUnless { it == MimeTypes.AUDIO_UNKNOWN || it.isBlank() }
+        ?: MimeTypes.getAudioMediaMimeType(codecs) ?: return null
+    val codec = when (mime) {
+        MimeTypes.AUDIO_AC3 -> "DD"
+        MimeTypes.AUDIO_E_AC3 -> "DD+"
+        MimeTypes.AUDIO_E_AC3_JOC -> "Atmos"
+        MimeTypes.AUDIO_AC4 -> "AC-4"
+        MimeTypes.AUDIO_MPEG_L1 -> "MP1"
+        MimeTypes.AUDIO_MPEG_L2 -> "MP2"
+        MimeTypes.AUDIO_DTS_EXPRESS -> "DTS Express"
+        MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_MPEG, MimeTypes.AUDIO_TRUEHD,
+        MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_UHD_P2,
+        MimeTypes.AUDIO_OPUS, MimeTypes.AUDIO_VORBIS, MimeTypes.AUDIO_FLAC,
+        MimeTypes.AUDIO_ALAC, MimeTypes.AUDIO_RAW, MimeTypes.AUDIO_WAV -> audioFormatShortName(mime) ?: return null
+        else -> return null
+    }
+    return if (layout == null) codec else "$codec $layout"
+}
+
+@Composable
+private fun ProgramMetadataRow(
+    upNext: String?,
+    videoLabels: List<String>,
+    audioLabel: String?,
+    text: Color,
+    secondary: Color,
+) {
+    val hasBadges = videoLabels.isNotEmpty() || audioLabel != null
+    if (upNext == null && !hasBadges) return
+    Row(
+        // Keep the title steady as format information arrives during tuning.
+        Modifier.fillMaxWidth().heightIn(min = 26.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (upNext != null) {
+            Text(
+                upNext, modifier = Modifier.weight(1f), color = secondary,
+                style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (hasBadges) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                videoLabels.forEach { FormatBadge(it, text) }
+                audioLabel?.let { FormatBadge(it, text, audio = true) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormatBadge(label: String, color: Color, audio: Boolean = false) {
+    Row(
+        Modifier.background(color.copy(alpha = .18f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (audio) {
+            Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(18.dp), tint = color)
+        }
+        Text(label, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

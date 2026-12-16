@@ -802,6 +802,7 @@ private fun LiveBrowser(
                 playbackBuffer = guide.playbackBuffer,
                 adaptiveBuffering = guide.adaptiveBuffering,
                 forwardSkip = guide.forwardSkip,
+                showAudioCodec = guide.showAudioCodec,
                 guideInactivityTimer = inactivityTimer,
                 replay = activeReplay,
                 onReplay = { request ->

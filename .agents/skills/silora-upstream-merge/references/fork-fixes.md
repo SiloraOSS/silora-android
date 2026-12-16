@@ -460,6 +460,16 @@ a held arrow, delayed release delivery and an intentional hold.
 In full-screen live TV, `NowPlayingBanner` shows the time range and minutes
 remaining beside the channel name and up to three description lines during
 `LiveBanner.Info`. Keep the progress bar and controls in the full OSD.
+Keep 28 dp side margins in `NowPlayingBanner`. Align badges on the right
+beside Up Next in both panels. Check long listings with and without logos,
+catch-up without Up Next and each missing badge. Hide the row only when it
+has neither a listing nor any badges. Preserve Play/Pause focus and Recents.
+Verify **Show codec in audio badge** defaults off in Live TV Playback and
+persists through `LiveTvExperiment`. Pass `showAudioCodec` through
+`TvLiveScreen` and `LiveChannelPlayer` to `liveAudioLabel`. Switch tracks
+and check DD 5.1, DD+ 5.1 and AAC Stereo on both live and catch-up. With
+the setting off, keep the speaker icon and layout, hiding the audio badge
+when channel count is unknown. Check `LiveTvExperimentTest` on upgrades.
 Verify Hold Left reopens Info, then press Up, Up, Down before the
 five-second timeout. In `LiveChannelPlayer`, both Hidden and Info allow
 stepping through the tuned lineup like Channel +/− during live playback. Check

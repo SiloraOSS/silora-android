@@ -57,6 +57,7 @@ internal data class LiveGuideOptions(
     val forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
     val confirmExit: Boolean = true,
     val inactivityTimeout: LiveGuideInactivityTimeout = LiveGuideInactivityTimeout.TenMinutes,
+    val showAudioCodec: Boolean = false,
 )
 
 internal class LiveTvExperiment(private val prefs: SharedPreferences) {
@@ -87,6 +88,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             showPreview = prefs.getBoolean(PREVIEW, defaults.showPreview),
             confirmExit = prefs.getBoolean(CONFIRM_EXIT, defaults.confirmExit),
             showLogos = prefs.getBoolean(LOGOS, defaults.showLogos),
+            showAudioCodec = prefs.getBoolean(SHOW_AUDIO_CODEC, defaults.showAudioCodec),
             showCatchUp = prefs.getBoolean(CATCH_UP, defaults.showCatchUp),
             twoLineNames = prefs.getBoolean(TWO_LINES, defaults.twoLineNames),
             scrollNames = prefs.getBoolean(SCROLL, defaults.scrollNames),
@@ -109,6 +111,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(PREVIEW, options.showPreview)
             .putBoolean(CONFIRM_EXIT, options.confirmExit)
             .putBoolean(LOGOS, options.showLogos)
+            .putBoolean(SHOW_AUDIO_CODEC, options.showAudioCodec)
             .putBoolean(CATCH_UP, options.showCatchUp)
             .putBoolean(TWO_LINES, options.twoLineNames)
             .putBoolean(SCROLL, options.scrollNames)
@@ -134,6 +137,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val PREVIEW = "live_tv_guide_preview"
         const val CONFIRM_EXIT = "live_tv_confirm_exit"
         const val LOGOS = "live_tv_guide_logos"
+        const val SHOW_AUDIO_CODEC = "live_tv_show_audio_codec"
         const val CATCH_UP = "live_tv_guide_catch_up"
         const val TWO_LINES = "live_tv_guide_two_lines"
         const val SCROLL = "live_tv_guide_scroll"

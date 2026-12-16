@@ -3173,6 +3173,12 @@ private fun LiveTvSettingsPane(
                     onClick = { picker = LiveTvPicker.ForwardSkip },
                 )
                 SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_show_audio_codec),
+                    checked = guide.showAudioCodec,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(showAudioCodec = it)) },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_show_audio_codec_footer))
+                SettingsToggleRow(
                     label = stringResource(R.string.live_tv_timeshift),
                     checked = guide.localTimeshift,
                     onCheckedChange = { liveTv.setGuide(guide.copy(localTimeshift = it)) },

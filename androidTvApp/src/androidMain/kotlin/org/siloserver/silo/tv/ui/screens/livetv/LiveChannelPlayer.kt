@@ -179,6 +179,7 @@ internal fun LiveChannelPlayer(
     onReplay: (ReplayRequest) -> Unit,
     onLive: () -> Unit,
     forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
+    showAudioCodec: Boolean = false,
     guideInactivityTimer: GuideInactivityTimer? = null,
     liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction = { LiveTvShortcutAction.Default },
     searchOpen: Boolean = false,
@@ -864,6 +865,7 @@ internal fun LiveChannelPlayer(
                     timeshift = timeshift,
                     adaptiveBuffering = adaptiveBuffering && replay == null,
                     forwardSkip = forwardSkip,
+                    showAudioCodec = showAudioCodec,
                     onLocalSeek = { target, behind ->
                         if (adaptiveBuffering && behind == 0L) followLive = true
                         pauseDelay = behind

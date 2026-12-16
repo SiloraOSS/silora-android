@@ -83,9 +83,10 @@ class LiveTvExperimentTest {
         val liveTv = LiveTvExperiment(prefs)
         assertFalse(liveTv.enabled.value)
         assertTrue(liveTv.guide.value.loopChannels)
+        assertFalse(liveTv.guide.value.showAudioCodec)
         assertFalse(liveTv.guide.value.localTimeshift)
         assertFalse(liveTv.guide.value.adaptiveBuffering)
-        liveTv.setGuide(liveTv.guide.value.copy(adaptiveBuffering = true))
+        liveTv.setGuide(liveTv.guide.value.copy(adaptiveBuffering = true, showAudioCodec = true))
         assertTrue(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         assertEquals(3, liveTv.guide.value.playbackBuffer.seconds)
         assertEquals(LiveBufferSize.Default, liveTv.guide.value.bufferSize)
@@ -95,6 +96,7 @@ class LiveTvExperimentTest {
                 val saved = LiveTvExperiment(prefs).guide.value
                 assertEquals(size, saved.bufferSize)
                 assertEquals(startup, saved.playbackBuffer)
+                assertTrue(saved.showAudioCodec)
                 assertFalse(saved.localTimeshift)
             }
         }
@@ -103,6 +105,8 @@ class LiveTvExperimentTest {
         assertFalse(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         assertTrue(LiveTvExperiment(prefs).guide.value.localTimeshift)
         assertFalse(LiveTvExperiment(prefs).guide.value.loopChannels)
+        liveTv.setGuide(liveTv.guide.value.copy(showAudioCodec = false))
+        assertFalse(LiveTvExperiment(prefs).guide.value.showAudioCodec)
 
         ui.setContent { TvExperimentalSettingsGroup(watchParty, liveTv) }
         val toggle = ui.onNodeWithText("Live TV")
