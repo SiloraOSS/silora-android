@@ -9,7 +9,11 @@ import java.net.Socket
 import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Base64
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
@@ -299,10 +303,21 @@ internal class HouseTunerClient(
     }
 
     /** Asks for a stream slot on [channel]'s provider. [takeover] names a lease to take over. */
-    suspend fun tune(pairing: HouseTunerPairing, channel: Long, takeover: String? = null): HouseTunerStream {
+    suspend fun tune(
+        pairing: HouseTunerPairing,
+        channel: Long,
+        takeover: String? = null,
+        catchup: GuideProgram? = null,
+    ): HouseTunerStream {
         val body = buildJsonObject {
             put("channel_id", channel)
             if (takeover != null) put("takeover_lease_id", takeover)
+            // Catch-up: this stretch of a past or airing program, from its own start time.
+            if (catchup != null) {
+                put("catchup_start", catchup.start)
+                put("catchup_end", catchup.end)
+                put("catchup_title", catchup.title.take(200))
+            }
         }
         val reply = call(post("api/v1/streams/tune", body, pairing.token)) as? JsonObject
             ?: throw HouseTunerFailure(HouseTunerProblem.SERVER)
@@ -427,6 +442,8 @@ internal data class HouseTunerStream(
     override fun toString() = "HouseTunerStream(redacted)"
 }
 
+private val HOUSE_TUNER_MINUTE = DateTimeFormatter.ofPattern("uuuu-MM-dd:HH-mm", Locale.ROOT)
+
 /** The most channels House Tuner returns listings for in one guide request. */
 internal const val GRID_CHANNELS = 150
 
@@ -437,7 +454,9 @@ internal fun houseTunerProgram(element: JsonElement): GuideProgram? {
     val end = program.text("stop")?.toLongOrNull() ?: return null
     if (end <= start) return null
     val details = listOfNotNull(program.text("subtitle"), program.text("description")).filter { it.isNotBlank() }
-    return GuideProgram(start, end, program.text("title").orEmpty(), details.joinToString("\n"))
+    // House Tuner replays by start time. The guide uses this minute string to seek within a show.
+    val minute = Instant.ofEpochSecond(start).atOffset(ZoneOffset.UTC).format(HOUSE_TUNER_MINUTE)
+    return GuideProgram(start, end, program.text("title").orEmpty(), details.joinToString("\n"), minute, hasArchive = true)
 }
 
 // A household lineup can list tens of thousands of channels.

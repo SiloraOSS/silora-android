@@ -43,6 +43,7 @@ internal fun houseTunerLineup(json: JsonObject): HouseTunerLineup {
             id = channel.number("id")!!,
             name = channel.text("name").orEmpty(),
             logo = channel.text("logo")?.takeIf { it.isNotBlank() }?.let { ChannelLogo(it) },
+            archiveDays = channel.number("catchup_days")?.toInt()?.coerceAtLeast(0) ?: 0,
         )
     }
     val included = channels.mapTo(HashSet()) { it.id }
@@ -102,6 +103,7 @@ internal fun HouseTunerFailure.tuneRefusal(): LiveRefusal {
         reason == "lower_priority" -> LiveRefusal.LowerPriority(text("device"))
         reason == "provider_down" -> LiveRefusal.ProviderDown(text("source"))
         reason == "standby" -> LiveRefusal.ServerBusy
+        reason == "catchup" -> LiveRefusal.NoReplay(text("message").ifBlank { null })
         reason == "taken_over" -> LiveRefusal.TakenOver(text("by"))
         reason == "stopped" -> LiveRefusal.Stopped(text("by"), text("message").ifBlank { null })
         else -> LiveRefusal.Failed
@@ -246,10 +248,14 @@ internal class HouseTunerSource(
 
     override val streamsBySession get() = true
 
-    override suspend fun openLive(channel: LiveChannel, takeover: String?): LiveSession {
+    override suspend fun openLive(channel: LiveChannel, takeover: String?): LiveSession = open(channel, takeover, null)
+
+    override suspend fun openReplay(channel: LiveChannel, program: GuideProgram): LiveSession = open(channel, null, program)
+
+    private suspend fun open(channel: LiveChannel, takeover: String?, catchup: GuideProgram?): LiveSession {
         val saved = pairing ?: throw LiveRefused(LiveRefusal.Unpaired)
         val stream = try {
-            client.tune(saved, channel.id, takeover)
+            client.tune(saved, channel.id, takeover, catchup)
         } catch (failure: HouseTunerFailure) {
             throw LiveRefused(failure.tuneRefusal())
         }

@@ -22,6 +22,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import kotlin.test.assertEquals
+import java.io.IOException
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import okhttp3.HttpUrl
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
@@ -116,6 +122,7 @@ class HouseTunerTest {
         )
         assertEquals(ChannelLogo("https://logos.example/cbc.png"), lineup.byId.getValue(1).logo)
         assertNull(lineup.byId.getValue(2).logo)
+        assertEquals(listOf(0, 0, 3), lineup.channels.map { it.archiveDays })
     }
 
     @Test fun sourceUsesThisProfilesPairingAndReloadsWhenTheLineupChanges() = runBlocking {
@@ -166,7 +173,8 @@ class HouseTunerTest {
         }))
         val channels = source.lineup().channels
         val rows = coroutineScope { channels.map { async { source.schedule(it) } }.awaitAll() }
-        assertEquals(listOf(GuideProgram(1000, 2800, "The National", "Election night\nResults.")), rows[0])
+        // House Tuner replays by start time; the minute string lets the guide seek within a show.
+        assertEquals(listOf(GuideProgram(1000, 2800, "The National", "Election night\nResults.", "1970-01-01:00-16", true)), rows[0])
         // A listing that ends as it starts is dropped, and a channel without a guide has none.
         assertEquals(emptyList(), rows[1])
         assertEquals(emptyList(), rows[2])
@@ -243,6 +251,44 @@ class HouseTunerTest {
         player.newCall(Request.Builder().url("https://cdn.example/segment.ts").build()).execute().close()
         assertEquals("Bearer device-token", seen[0].header("Authorization"))
         assertNull(seen[1].header("Authorization"))
+    }
+
+    @Test fun replaysTuneTheStretchToPlayAndGiveBackEachLease() = runBlocking {
+        val pairing = HouseTunerPairing("device", "secret", "device-token", "Den")
+        val tunes = ArrayDeque(listOf(
+            400 to """{"detail":{"reason":"catchup","message":"This channel keeps only 3 days"}}""",
+            200 to """{"lease_id":"R1","url":"https://192.168.1.20:8787/api/v1/streams/R1/catchup.ts","proxied":true,"user_agent":"","heartbeat_s":30}""",
+            200 to """{"lease_id":"R2","url":"https://192.168.1.20:8787/api/v1/streams/R2/catchup.ts","proxied":true,"user_agent":"","heartbeat_s":30}""",
+            200 to """{"lease_id":"R3","url":"http://provider.example/index-1000-1800.m3u8","proxied":false,"user_agent":"","heartbeat_s":30}""",
+        ))
+        val requests = mutableListOf<Request>()
+        val source = HouseTunerSource(login, pairing, HouseTunerClient(login, fake { request ->
+            synchronized(requests) { requests += request }
+            if (request.url.encodedPath == "/api/v1/streams/tune") tunes.removeFirst() else 200 to """{"ok":true}"""
+        }))
+        val channel = LiveChannel(3, "Treehouse", archiveDays = 3)
+        val show = GuideProgram(1000, 2800, "Paw Patrol", "", "1970-01-01:00-16", true)
+        assertEquals(LiveRefusal.NoReplay("This channel keeps only 3 days"),
+            assertFailsWith<LiveRefused> { source.openReplay(channel, show) }.refusal)
+        val endings = mutableListOf<LiveRefusal>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val replays = ReplaySessions(source, channel, scope) { synchronized(endings) { endings += it } }
+        val first = withContext(Dispatchers.IO) { replays.open(show.copy(start = 1600)) }
+        assertEquals("/api/v1/streams/R1/catchup.ts", first.url.encodedPath)
+        withContext(Dispatchers.IO) { replays.open(show) }
+        // A provider's HLS catch-up can't play as a replay here.
+        assertFailsWith<IOException> { withContext(Dispatchers.IO) { replays.open(show) } }
+        replays.release()
+        Thread.sleep(300)
+        scope.cancel()
+        val sent = synchronized(requests) { requests.toList() }
+        val bodies = sent.filter { it.url.encodedPath == "/api/v1/streams/tune" }
+            .map { Buffer().also { buffer -> it.body!!.writeTo(buffer) }.readUtf8() }
+        assertTrue(""""catchup_start":1600""" in bodies[1] && """"catchup_end":2800""" in bodies[1])
+        assertTrue(""""catchup_title":"Paw Patrol"""" in bodies[1])
+        assertEquals(setOf("/api/v1/streams/R1", "/api/v1/streams/R2", "/api/v1/streams/R3"),
+            sent.filter { it.method == "DELETE" }.map { it.url.encodedPath }.toSet())
+        assertEquals(listOf<LiveRefusal>(LiveRefusal.NoReplay(null)), synchronized(endings) { endings.toList() })
     }
 
     @Test fun pairingsBelongToOneProfileAndLeaveWithTheirSource() = runBlocking {

@@ -63,6 +63,9 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import kotlinx.coroutines.runBlocking
 import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -78,17 +81,69 @@ import org.siloserver.silo.tv.ui.screens.player.tvRemoteShortcutButton
 
 // Media3 may log a failing MediaItem or DataSpec. Only the HTTP transport sees the real URL.
 private val channelUri: Uri = Uri.parse("https://live.invalid/channel.ts")
+private val channelUrl: HttpUrl = channelUri.toString().toHttpUrl()
 
 @UnstableApi
+/**
+ * Replays from a source that grants streams (House Tuner): one lease per requested stretch,
+ * kept alive while it plays. [open] blocks, so call it from a loader thread.
+ */
+internal class ReplaySessions(
+    private val provider: LiveSource,
+    private val channel: LiveChannel,
+    private val scope: CoroutineScope,
+    private val ended: (LiveRefusal) -> Unit,
+) {
+    private var current: LiveSession? = null
+    private var beating: Job? = null
+    @Volatile private var closed = false
+
+    fun open(recording: GuideProgram): LiveSession {
+        val next = try {
+            runBlocking { checkNotNull(provider.openReplay(channel, recording)) }
+        } catch (refused: LiveRefused) {
+            scope.launch { ended(refused.refusal) }
+            throw IOException("Replay refused")
+        }
+        // Replays play as MPEG-TS. A provider's HLS catch-up can't play here.
+        if (next.hls) {
+            next.release()
+            scope.launch { ended(LiveRefusal.NoReplay(null)) }
+            throw IOException("Replay is HLS")
+        }
+        synchronized(this) {
+            if (closed) {
+                next.release()
+                throw IOException("Replay closed")
+            }
+            beating?.cancel()
+            current?.release()
+            current = next
+            beating = scope.launch { next.keepAlive()?.let(ended) }
+        }
+        return next
+    }
+
+    @Synchronized fun release() {
+        closed = true
+        beating?.cancel()
+        current?.release()
+        current = null
+    }
+}
+
 internal class ChannelTransport(
-    private val http: OkHttpClient,
-    private val url: HttpUrl,
+    @Volatile private var http: OkHttpClient,
+    private val url: HttpUrl?,
     private val trace: ChannelTrace?,
     private val growingUntil: Long?,
     private val live: Boolean = false,
+    /** Opens a session for this stretch on first use (House Tuner replays). Replaces [url] and [http]. */
+    private val resolve: (() -> LiveSession)? = null,
     private val refreshUrl: ((Long) -> HttpUrl)? = null,
 ) : DataSource.Factory, PlaybackTransport {
     private var active: Call? = null
+    @Volatile private var resolved: LiveSession? = null
     @Volatile private var closed = false
     @Volatile override var reportedFailure = false
         private set
@@ -109,7 +164,7 @@ internal class ChannelTransport(
     }
 
     override fun createDataSource(): DataSource {
-        var address = url
+        var address = url ?: channelUrl
         val data = OkHttpDataSource.Factory { request ->
             synchronized(this) {
                 http.newCall(request.newBuilder().url(address).build()).also {
@@ -124,7 +179,9 @@ internal class ChannelTransport(
             override fun getUri() = channelUri
             override fun getResponseHeaders(): Map<String, List<String>> = emptyMap()
             override fun open(dataSpec: DataSpec) = protectAddress {
-                address = url
+                // One session per transport: Media3 reopens the same stretch to seek within it.
+                val session = resolve?.let { open -> resolved ?: open().also { resolved = it; http = it.client } }
+                address = session?.url ?: checkNotNull(url)
                 val start = SystemClock.elapsedRealtime()
                 var length = -1L
                 try {
@@ -274,6 +331,12 @@ internal fun LiveChannelPlayer(
             else LiveLoadControl(bufferSize, budget - capacity)
         val historyMs = loadControl.getBackBufferDurationUs(PlayerId.UNSET) / 1000L
         val engine = ExoPlayer.Builder(context).setLoadControl(loadControl).build()
+        val replays = if (replay != null && provider.streamsBySession) ReplaySessions(provider, channel, scope) { ended ->
+            refusal = ended
+            transport?.cancel()
+            engine.stop()
+            status = R.string.live_tv_unavailable
+        } else null
         trace?.configuration(bufferSize, playbackBuffer.takeIf { replay == null })
         engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
@@ -335,17 +398,23 @@ internal fun LiveChannelPlayer(
                 return
             }
             trace?.hls = false
-            val url = if (replay == null) live?.url ?: provider.streamUrl(channel)
-                else provider.replayUrl(channel, window.recording(replay.program, openedAt))
+            val recording = replay?.let { window.recording(it.program, openedAt) }
+            val url = when {
+                recording == null -> live?.url ?: provider.streamUrl(channel)
+                replays != null -> null
+                else -> provider.replayUrl(channel, recording)
+            }
+            // Session replays tune when Media3 first opens the stretch, on its loader thread.
+            val resolve = if (recording != null && replays != null) ({ replays.open(recording) }) else null
             val client = if (replay == null) live?.client ?: liveHttp else http
             val growing = replay?.program?.takeIf { it.end > openedAt }
-            val connection = if (growing == null) ChannelTransport(client, url, trace, null, live = replay == null)
-            else ChannelTransport(client, url, trace, growing.end) { previous ->
+            val connection = if (growing == null) ChannelTransport(client, url, trace, null, live = replay == null, resolve = resolve)
+            else ChannelTransport(client, url, trace, growing.end, resolve = resolve) { previous ->
                 val now = clockSeconds()
                 // Allow for the recorder lagging the clock when the last response opened.
                 val from = (previous - growing.start - 30L) * 1000
-                val fresh = ReplayWindow.forTarget(growing, from, now)
-                provider.replayUrl(channel, fresh.recording(growing, now))
+                val fresh = ReplayWindow.forTarget(growing, from, now).recording(growing, now)
+                replays?.open(fresh)?.url ?: provider.replayUrl(channel, fresh)
             }
             transport = connection
             // Targets in the show's first minute also start at byte zero.
@@ -712,6 +781,7 @@ internal fun LiveChannelPlayer(
             }
         }
         onPauseOrDispose {
+            replays?.release()
             sessionJob?.cancel()
             session?.release()
             session = null
@@ -982,7 +1052,7 @@ internal fun LiveChannelPlayer(
                 else -> R.string.live_tv_unavailable
             }
             // A refused or ended session stream says why; a stream that opened elsewhere says so briefly.
-            val refused = refusal?.takeIf { message == R.string.live_tv_unavailable }?.text()
+            val refused = refusal?.takeIf { message != null && unavailable }?.text()
             val shown = refused ?: message?.let { stringResource(it) } ?: notice?.text()
             if (shown != null) {
                 Text(

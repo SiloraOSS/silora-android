@@ -54,6 +54,8 @@ internal sealed interface LiveRefusal {
     data object CertificateChanged : LiveRefusal
     data class TakenOver(val device: String) : LiveRefusal
     data class Stopped(val device: String, val message: String?) : LiveRefusal
+    /** The source can't replay this program; [message] is its reason, if it gave one. */
+    data class NoReplay(val message: String?) : LiveRefusal
     data object Failed : LiveRefusal
 }
 
@@ -93,7 +95,10 @@ internal interface LiveSource {
      */
     suspend fun openLive(channel: LiveChannel, takeover: String? = null): LiveSession? = null
 
-    /** Whether live streams open through [openLive] rather than [streamUrl]. */
+    /** Opens [program] (already cut to the stretch to play) as a session. Null: use [replayUrl]. */
+    suspend fun openReplay(channel: LiveChannel, program: GuideProgram): LiveSession? = null
+
+    /** Whether live streams and replays open through sessions rather than [streamUrl] and [replayUrl]. */
     val streamsBySession: Boolean get() = false
 
     /** The source's channel groups. Also confirms the source still accepts this TV. */

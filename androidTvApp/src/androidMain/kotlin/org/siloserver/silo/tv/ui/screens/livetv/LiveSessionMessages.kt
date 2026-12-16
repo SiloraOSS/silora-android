@@ -20,6 +20,7 @@ internal fun LiveRefusal.text(): String = when (this) {
     is LiveRefusal.TakenOver -> stringResource(R.string.live_tv_stream_taken_over, device)
     is LiveRefusal.Stopped -> listOfNotNull(stringResource(R.string.live_tv_stream_stopped, device), message)
         .joinToString(" ")
+    is LiveRefusal.NoReplay -> message ?: stringResource(R.string.live_tv_no_replay)
     LiveRefusal.Failed -> stringResource(R.string.live_tv_unavailable)
 }
 

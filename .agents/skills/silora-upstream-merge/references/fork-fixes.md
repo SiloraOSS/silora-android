@@ -99,7 +99,11 @@ House Tuner account; the main list becomes `serverFavorites`, merged after local
 `LiveSource.openLive`, which returns a `LiveSession` (URL, client, notice, `keepAlive`, `release`).
 `LiveChannelPlayer` tunes in a coroutine, keeps the lease alive, re-tunes quietly when it lapses and
 releases it in `onPauseOrDispose`; Xtream still opens synchronously from `streamUrl`. The stream
-client adds the profile's token as its first interceptor and only for the House Tuner host. House Tuner has no XMLTV feed for clients: its XML index stays
+client adds the profile's token as its first interceptor and only for the House Tuner host. Replays
+from such sources go through `ReplaySessions`: `ChannelTransport` takes a `resolve` that tunes
+`openReplay` once per transport on Media3's loader thread (blocking), and growing recordings re-tune
+from `refreshUrl`. House Tuner programs carry a UTC minute in `archiveStart` only so `ReplayWindow`
+can seek by minute; the tune itself sends epoch `catchup_start`/`catchup_end`. House Tuner has no XMLTV feed for clients: its XML index stays
 empty and listings come from `schedule()`, which batches rows asked for within 60 ms into
 `/epg/grid` requests of up to 150 channels. `LiveSource.searchPrograms` lets Live TV Search use
 `/epg/search`. Run `HouseTunerTest`, `LiveSearchTest` and the `houseTuner*` cases in
