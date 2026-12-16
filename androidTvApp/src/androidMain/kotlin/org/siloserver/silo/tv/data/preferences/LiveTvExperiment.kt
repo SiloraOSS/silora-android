@@ -52,6 +52,7 @@ internal enum class LiveGuideInactivityTimeout(val minutes: Int, val label: Int)
 internal data class LiveGuideOptions(
     val showPreview: Boolean = true,
     val showLogos: Boolean = true,
+    val showChannelNumbers: Boolean = false,
     val showCatchUp: Boolean = true,
     val twoLineNames: Boolean = false,
     val scrollNames: Boolean = false,
@@ -97,6 +98,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             showPreview = prefs.getBoolean(PREVIEW, defaults.showPreview),
             confirmExit = prefs.getBoolean(CONFIRM_EXIT, defaults.confirmExit),
             showLogos = prefs.getBoolean(LOGOS, defaults.showLogos),
+            showChannelNumbers = prefs.getBoolean(CHANNEL_NUMBERS, defaults.showChannelNumbers),
             showAudioCodec = prefs.getBoolean(SHOW_AUDIO_CODEC, defaults.showAudioCodec),
             debugLogging = prefs.getBoolean(DEBUG_LOGGING, defaults.debugLogging),
             nerdStatistics = prefs.getBoolean(NERD_STATISTICS, defaults.nerdStatistics),
@@ -123,6 +125,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(PREVIEW, options.showPreview)
             .putBoolean(CONFIRM_EXIT, options.confirmExit)
             .putBoolean(LOGOS, options.showLogos)
+            .putBoolean(CHANNEL_NUMBERS, options.showChannelNumbers)
             .putBoolean(SHOW_AUDIO_CODEC, options.showAudioCodec)
             .putBoolean(DEBUG_LOGGING, options.debugLogging)
             .putBoolean(NERD_STATISTICS, options.nerdStatistics)
@@ -152,6 +155,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val PREVIEW = "live_tv_guide_preview"
         const val CONFIRM_EXIT = "live_tv_confirm_exit"
         const val LOGOS = "live_tv_guide_logos"
+        const val CHANNEL_NUMBERS = "live_tv_guide_channel_numbers"
         const val SHOW_AUDIO_CODEC = "live_tv_show_audio_codec"
         const val DEBUG_LOGGING = "live_tv_debug_logging"
         const val NERD_STATISTICS = "live_tv_nerd_statistics"

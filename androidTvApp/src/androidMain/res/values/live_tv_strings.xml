@@ -50,6 +50,8 @@
     <string name="live_tv_guide_inactivity_off">Off</string>
     <string name="live_tv_guide_inactivity_footer">Expand the playing preview to full screen after the guide sits idle.</string>
     <string name="live_tv_show_logos">Show channel logos</string>
+    <string name="live_tv_show_channel_numbers">Show channel numbers</string>
+    <string name="live_tv_channel_numbers_footer">Number channels from 1 in each group. Numbers follow your channel order.</string>
     <string name="live_tv_show_catch_up">Show catch-up indicators</string>
     <string name="live_tv_two_line_names">Two-line channel names</string>
     <string name="live_tv_scroll_names">Scroll long channel names</string>

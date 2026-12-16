@@ -66,12 +66,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -292,6 +294,16 @@ internal fun LiveGuide(
             style = MaterialTheme.typography.bodyMedium, overflow = TextOverflow.Ellipsis)
     }
     val rail = (if (options.twoLineNames) 242.dp else 220.dp) + (if (editor != null) 33.dp else 0.dp)
+    val numberStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", textAlign = TextAlign.End)
+    // Size once for the whole group so logos stay aligned when scrolling past 9, 99, etc.
+    val numberWidth = if (options.showChannelNumbers) {
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        remember(channels.size, measurer, density, numberStyle) {
+            val sample = "8".repeat(channels.size.toString().length)
+            with(density) { measurer.measure(sample, numberStyle).size.width.toDp() }
+        }
+    } else null
     val window = animatedGuideWindow(position.window)
     val rulerHeight = if (options.standardPreview) 26.dp else 32.dp
     val height = if (options.twoLineNames) 56.dp else 43.dp
@@ -422,7 +434,8 @@ internal fun LiveGuide(
                     }
                     true
                 }.semantics {
-                    contentDescription = "${channel.name}, $label, ${date(position.time)}, ${time(position.time)}"
+                    val name = if (options.showChannelNumbers) "${index + 1} ${channel.name}" else channel.name
+                    contentDescription = "$name, $label, ${date(position.time)}, ${time(position.time)}"
                     onClick {
                         if (!updating) {
                             if (editor == null) enter() else editor.select()
@@ -495,6 +508,15 @@ internal fun LiveGuide(
                                         Box(Modifier.width(33.dp), contentAlignment = Alignment.Center) {
                                             if (picked) Icon(Icons.Filled.SwapVert, null, tint = colors.onSecondary)
                                         }
+                                    }
+                                    if (numberWidth != null) {
+                                        Text(
+                                            (row + 1).toString(),
+                                            modifier = Modifier.padding(end = if (options.showLogos) 6.dp else 0.dp).width(numberWidth),
+                                            style = numberStyle,
+                                            color = if (picked) colors.onSecondary else colors.onBackground.copy(alpha = .82f),
+                                            maxLines = 1,
+                                        )
                                     }
                                     if (options.showLogos) Box(Modifier.size(42.dp, 30.dp), contentAlignment = Alignment.Center) {
                                         val logo = owner.logo(item)

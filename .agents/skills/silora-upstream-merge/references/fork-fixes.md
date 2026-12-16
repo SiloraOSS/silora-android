@@ -305,11 +305,17 @@ Keep Jump to Now in the menu and the header free
 of focus targets. With preview off, browsing groups must not start a player. OK on
 a current listing opens full screen, and Back from playback releases the
 stream. In `LiveGuide`, hiding logos should reclaim the name column space.
+Keep **Show channel numbers** off by default in `LiveTvExperiment`. Use
+the one-based row in the ordered group, including the reorder draft.
+Never use provider IDs or viewport positions. Check persistence in
+`LiveTvExperimentTest` and group changes, reordering and wrapping to
+10,000 in `LiveTvCacheReturnTest`. Keep numbers aligned before the logo
+or name and return their space to the name when disabled.
 Hiding clocks and arrows must leave replay eligibility intact. Check every
 combination of two-line names and scrolling. In `LiveGuide`, reserve 220 dp
 for the channel name and logo column with single-line names and 242 dp with
 two-line names. Fit guide logos inside 42 × 30 dp without stretching them.
-Check wide and square logos beside long names.
+Check wide and square logos beside channel numbers and long names.
 In `TvLiveScreen`, keep 12 dp guide side margins with preview
 on or off. Check that the preview aligns with the right edge of the grid
 and returns to the 48 dp Search margin when Search opens. Keep the focus

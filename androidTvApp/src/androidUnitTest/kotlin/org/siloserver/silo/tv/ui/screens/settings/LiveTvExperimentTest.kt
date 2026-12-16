@@ -83,6 +83,9 @@ class LiveTvExperimentTest {
         val liveTv = LiveTvExperiment(prefs)
         assertFalse(liveTv.enabled.value)
         assertTrue(liveTv.guide.value.loopChannels)
+        assertFalse(liveTv.guide.value.showChannelNumbers)
+        liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = true))
+        assertTrue(LiveTvExperiment(prefs).guide.value.showChannelNumbers)
         assertFalse(liveTv.guide.value.showAudioCodec)
         assertFalse(liveTv.guide.value.nerdStatistics)
         assertFalse(liveTv.guide.value.debugLogging)
@@ -116,7 +119,8 @@ class LiveTvExperimentTest {
         assertFalse(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         assertTrue(LiveTvExperiment(prefs).guide.value.localTimeshift)
         assertFalse(LiveTvExperiment(prefs).guide.value.loopChannels)
-        liveTv.setGuide(liveTv.guide.value.copy(showAudioCodec = false))
+        liveTv.setGuide(liveTv.guide.value.copy(showAudioCodec = false, showChannelNumbers = false))
+        assertFalse(LiveTvExperiment(prefs).guide.value.showChannelNumbers)
         assertFalse(LiveTvExperiment(prefs).guide.value.showAudioCodec)
 
         ui.setContent { TvExperimentalSettingsGroup(watchParty, liveTv) }

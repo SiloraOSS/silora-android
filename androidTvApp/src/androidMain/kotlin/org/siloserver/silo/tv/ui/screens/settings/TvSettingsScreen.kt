@@ -3253,6 +3253,12 @@ private fun LiveTvSettingsPane(
                     onCheckedChange = { liveTv.setGuide(guide.copy(showLogos = it)) },
                 )
                 SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_show_channel_numbers),
+                    checked = guide.showChannelNumbers,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(showChannelNumbers = it)) },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_channel_numbers_footer))
+                SettingsToggleRow(
                     label = stringResource(R.string.live_tv_show_catch_up),
                     checked = guide.showCatchUp,
                     onCheckedChange = { liveTv.setGuide(guide.copy(showCatchUp = it)) },

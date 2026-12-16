@@ -496,14 +496,16 @@ class LiveTvCacheReturnTest {
         val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
         ui.setContent {
-            TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
+            TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false, showChannelNumbers = true), onExit = {}) {
                 XtreamProvider(it.address, it.username, it.password, http)
             }
         }
         awaitText("Station 1")
+        ui.onNodeWithText("1").assertIsDisplayed()
         press(Key.DirectionUp)
         awaitText("Station 10000")
-        ui.onNode(hasContentDescription("Station 10000,", substring = true)).assertIsFocused()
+        ui.onNodeWithText("10000").assertIsDisplayed()
+        ui.onNode(hasContentDescription("10000 Station 10000,", substring = true)).assertIsFocused()
         assertEquals(10_001, runBlocking { store.cachedChannels(login)?.size })
     }
 
@@ -791,9 +793,26 @@ class LiveTvCacheReturnTest {
             ui.onNodeWithText("Navigation Help").assertDoesNotExist()
             awaitText("Saved broadcast")
             ui.waitUntil(5_000) { runBlocking { store().guideHelpDismissed() } }
+            ui.onNodeWithText("1").assertDoesNotExist()
+            ui.runOnIdle { guide.value = guide.value.copy(showChannelNumbers = true) }
+            ui.onNode(hasContentDescription("1 Favorite channel,", substring = true)).assertIsFocused()
+            ui.onNodeWithText("2").assertIsDisplayed()
+            hold(Key.DirectionCenter)
+            ui.onNodeWithText("Reorder Channels").performSemanticsAction(SemanticsActions.OnClick)
+            press(Key.DirectionCenter)
+            press(Key.DirectionDown)
+            ui.onNode(hasContentDescription("2 Favorite channel,", substring = true)).assertIsFocused()
+            press(Key.DirectionUp)
+            press(Key.DirectionCenter)
+            press(Key.Back)
+            ui.onNode(hasContentDescription("1 Favorite channel,", substring = true)).assertIsFocused()
             press(Key.DirectionLeft)
             ui.onNodeWithText("Sports").performSemanticsAction(SemanticsActions.OnClick)
             awaitText("Match channel")
+            ui.onNode(hasContentDescription("1 Match channel,", substring = true)).assertIsFocused()
+            ui.onNodeWithText("2").assertDoesNotExist()
+            ui.runOnIdle { guide.value = guide.value.copy(showChannelNumbers = false) }
+            ui.onNodeWithText("1").assertDoesNotExist()
             release.countDown()
             awaitText("Showing the saved lineup. The provider could not refresh it.")
             ui.onNodeWithText("Match channel").assertIsDisplayed()
