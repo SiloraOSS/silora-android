@@ -466,7 +466,7 @@ internal fun LiveGuide(
                             .border(5.dp, colors.secondary.copy(alpha = .32f), shape)
                             .border(2.dp, colors.secondary, shape))
                     }
-                    val traceRows = remember { android.util.Log.isLoggable("SiloraGuide", android.util.Log.DEBUG) }
+                    val traceRows = remember { android.util.Log.isLoggable(GUIDE_LOG_TAG, android.util.Log.DEBUG) }
                     for (row in start until end) {
                         val item = channels[row]
                         key(item.key) {
@@ -479,10 +479,10 @@ internal fun LiveGuide(
                                 val state = if (ready) "title" else if (data == null) "waiting" else "gap"
                                 DisposableEffect(state) {
                                     val entered = android.os.SystemClock.elapsedRealtime()
-                                    android.util.Log.d("SiloraGuide", "row $row $state xml=${owner.schedules.index != null}")
+                                    android.util.Log.d(GUIDE_LOG_TAG, "row $row $state xml=${owner.schedules.index != null}")
                                     onDispose {
                                         val elapsed = android.os.SystemClock.elapsedRealtime() - entered
-                                        android.util.Log.d("SiloraGuide", "end $row $state ms=$elapsed")
+                                        android.util.Log.d(GUIDE_LOG_TAG, "end $row $state ms=$elapsed")
                                     }
                                 }
                             }
