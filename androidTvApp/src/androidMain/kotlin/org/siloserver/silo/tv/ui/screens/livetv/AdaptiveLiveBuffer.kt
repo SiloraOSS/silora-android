@@ -1,54 +1,80 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import kotlin.math.abs
+
+private const val WINDOW_SAMPLES = 30
 private const val SLOWDOWN_PERCENT = 3
+private const val MAX_DELAY_MS = 20_000L
 
-/**
- * Per live connection. Watch playable video ahead, independently of the startup
- * timer and rewind history. A low point between bursts shouldn't change speed.
- */
+/** One live connection, sampled once a second while playing. */
 internal class AdaptiveLiveBuffer(maximumMs: Int) {
-    // Leave headroom for the loader to stop at the small (30 s) maximum.
-    private val targetMs = minOf(30_000, maximumMs - 3_000)
-    private var lowSinceMs: Long? = null
-    private var slowedSinceMs: Long? = null
-    private var slowedMs = 0L
-    private var accountedMs = 0L
+    private data class Reading(val timeMs: Long, val positionMs: Long, val aheadMs: Long)
 
-    val speed: Float get() = if (slowedSinceMs == null) 1f else (100 - SLOWDOWN_PERCENT) / 100f
+    private val ceilingMs = maximumMs - 3_000L
+    private val recent = ArrayDeque<Reading>(WINDOW_SAMPLES)
+    private var slowdownStart: Reading? = null
+    private var slowdownTimeMs = 0L
+    private var creditedMs = 0L
+    private var pendingMs = 0L
+    private var speedIgnored = false
 
-    // Only count time deliberately spent at reduced speed. Pauses and local
-    // seeks have their own offsets in the live program clock.
-    fun takeDelayMs(nowMs: Long): Long {
-        val total = addedDelayMs(nowMs)
-        val delta = total - accountedMs
-        accountedMs = total
-        return delta
+    val speed: Float get() = if (slowdownStart == null) 1f else (100 - SLOWDOWN_PERCENT) / 100f
+    val averageAheadMs: Long?
+        get() = if (recent.size == WINDOW_SAMPLES) recent.sumOf { it.aheadMs } / WINDOW_SAMPLES else null
+
+    fun takeDelayMs(): Long = pendingMs.also { pendingMs = 0L }
+
+    // Pauses and local seeks have their own offsets in the live program clock.
+    fun stop() {
+        recent.clear()
+        slowdownStart = null
+        creditedMs = 0L
     }
 
-    private fun addedDelayMs(nowMs: Long): Long {
-        val activeMs = slowedSinceMs?.let { nowMs - it } ?: 0L
-        return (slowedMs + activeMs) * SLOWDOWN_PERCENT / 100
+    fun sample(nowMs: Long, aheadMs: Long, loading: Boolean, positionMs: Long) {
+        if (speedIgnored || !loading || aheadMs >= ceilingMs || atLimit()) return stop()
+
+        val current = Reading(nowMs, positionMs, aheadMs)
+        recent.lastOrNull()?.let { previous ->
+            val elapsedMs = nowMs - previous.timeMs
+            val playedMs = positionMs - previous.positionMs
+            // A discontinuity or a suspended sampler invalidates both measurements.
+            if (elapsedMs !in 1..2_500L || abs(playedMs - elapsedMs) > 300L) return stop()
+            slowdownStart?.let { start ->
+                slowdownTimeMs += elapsedMs
+                measureDelay(start, current)
+                if (speedIgnored || atLimit()) return stop()
+            }
+        }
+
+        if (recent.size == WINDOW_SAMPLES) recent.removeFirst()
+        recent.addLast(current)
+        val mean = averageAheadMs ?: return
+        if (slowdownStart == null && mean < 20_000L) {
+            slowdownStart = current
+        } else if (slowdownStart != null && mean >= 22_500L) {
+            slowdownStart = null
+            creditedMs = 0L
+        }
     }
 
-    fun stop(nowMs: Long) {
-        slowedSinceMs?.let { slowedMs += nowMs - it }
-        slowedSinceMs = null
-        lowSinceMs = null
-    }
+    private fun atLimit() = slowdownTimeMs * SLOWDOWN_PERCENT / 100 >= MAX_DELAY_MS
 
-    fun sample(nowMs: Long, aheadMs: Long, loading: Boolean) {
-        // A memory-limited loader may stop well below the time target. Also
-        // bound total drift if the provider simply cannot keep up.
-        if (!loading || aheadMs >= targetMs || addedDelayMs(nowMs) >= 20_000L) {
-            stop(nowMs)
+    // An encoded audio path can keep playing at 1x despite a 0.97x request.
+    // Compare cumulative progress rather than adding noisy frame-to-frame deltas.
+    private fun measureDelay(start: Reading, current: Reading) {
+        val elapsedMs = current.timeMs - start.timeMs
+        if (elapsedMs < 10_000L) return
+        val expectedMs = elapsedMs * SLOWDOWN_PERCENT / 100
+        val measuredMs = elapsedMs - (current.positionMs - start.positionMs)
+        if (measuredMs < expectedMs / 2) {
+            speedIgnored = true
             return
         }
-        if (slowedSinceMs != null) return
-        val since = lowSinceMs
-        when {
-            aheadMs >= targetMs - 6_000 -> lowSinceMs = null
-            since == null -> lowSinceMs = nowMs
-            nowMs - since >= 10_000L -> slowedSinceMs = nowMs
+        val confirmedMs = minOf(measuredMs, expectedMs)
+        if (confirmedMs > creditedMs) {
+            pendingMs += confirmedMs - creditedMs
+            creditedMs = confirmedMs
         }
     }
 }

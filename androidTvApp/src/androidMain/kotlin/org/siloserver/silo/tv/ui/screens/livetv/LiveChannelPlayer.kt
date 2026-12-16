@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.C
+import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
@@ -264,7 +265,10 @@ internal fun LiveChannelPlayer(
         val loadControl = if (replay != null) replayLoadControl(budget, bufferSize)
             else LiveLoadControl(bufferSize, budget - capacity)
         val historyMs = loadControl.getBackBufferDurationUs(PlayerId.UNSET) / 1000L
-        val engine = ExoPlayer.Builder(context).setLoadControl(loadControl).build()
+        val adaptiveAudio = if (useAdaptive) AdaptiveLiveAudio(context) else null
+        val builder = if (adaptiveAudio != null) ExoPlayer.Builder(context, adaptiveAudio) else ExoPlayer.Builder(context)
+        val engine = builder.setLoadControl(loadControl).build()
+        val audio = if (useAdaptive || trace != null) LiveAudioMonitor(trace).also { engine.addAnalyticsListener(it) } else null
         trace?.configuration(bufferSize, playbackBuffer.takeIf { replay == null })
         engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
@@ -276,16 +280,24 @@ internal fun LiveChannelPlayer(
         var bufferedSinceMs = 0L
 
         var adaptive: AdaptiveLiveBuffer? = null
+        val hlsWindow = if (useAdaptive && requestHls) Timeline.Window() else null
         fun updateBufferSpeed(playingLive: Boolean) {
             val buffer = adaptive ?: return
             val now = SystemClock.elapsedRealtime()
             val speed = buffer.speed
-            if (playingLive && !followLive && engine.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
-                buffer.sample(now, engine.totalBufferedDuration, engine.isLoading)
+            if (playingLive && !followLive && audio?.canChangeSpeed == true &&
+                engine.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)
+            ) {
+                // HLS currentPosition moves backwards when its playlist drops old segments.
+                val offset = if (usingHls && hlsWindow != null && !engine.currentTimeline.isEmpty) {
+                    engine.currentTimeline.getWindow(engine.currentMediaItemIndex, hlsWindow).positionInFirstPeriodMs
+                } else 0L
+                buffer.sample(now, engine.totalBufferedDuration, engine.isLoading, engine.currentPosition + offset)
             } else {
-                buffer.stop(now)
+                buffer.stop()
             }
-            val extraDelay = buffer.takeDelayMs(now)
+            trace?.averageAheadMs = buffer.averageAheadMs
+            val extraDelay = buffer.takeDelayMs()
             if (!followLive && extraDelay > 0L) pauseDelay += extraDelay
             if (speed != buffer.speed) {
                 engine.setPlaybackSpeed(buffer.speed)
@@ -619,6 +631,10 @@ internal fun LiveChannelPlayer(
                 val target = resumeAtMs ?: seekTargetMs ?: position()
                 when {
                     replay == null && timeshift?.expired == true -> liveSession++
+                    adaptiveAudio?.retryWithoutDecode(error) == true -> {
+                        trace?.sample("fallback-audio", engine)
+                        recoverLive(true)
+                    }
                     replay == null -> recoverLive(transport?.retryableFailure ?: when (error.errorCode) {
                         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
                         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,

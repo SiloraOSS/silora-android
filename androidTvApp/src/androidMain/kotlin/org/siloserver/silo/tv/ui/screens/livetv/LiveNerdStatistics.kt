@@ -88,6 +88,7 @@ internal fun LiveNerdStatistics(
         }
         Spacer(Modifier.height(4.dp))
         Statistic(R.string.live_tv_stats_ahead, seconds(player.totalBufferedDuration), highlight = true)
+        trace.averageAheadMs?.let { Statistic(R.string.live_tv_stats_average, seconds(it)) }
         Statistic(R.string.live_tv_stats_max, "${bufferSize.seconds} s")
         timeshift?.let { Statistic(R.string.live_tv_timeshift, seconds(it.historyMs(player.currentPosition))) }
         Statistic(R.string.live_tv_stats_delay, DateUtils.formatElapsedTime(behind.coerceAtLeast(0L) / 1000))
@@ -123,6 +124,7 @@ internal fun LiveNerdStatistics(
             val label = listOfNotNull(format, channels).joinToString(" · ")
             if (label.isNotEmpty()) Statistic(R.string.live_tv_audio, label)
         }
+        trace.audioOutput?.let { Statistic(R.string.live_tv_stats_output, it) }
         receiveMbps?.let { Statistic(R.string.live_tv_stats_download, "%.2f Mbps".format(locale, it)) }
         player.videoDecoderCounters?.let {
             it.ensureUpdated()

@@ -272,10 +272,14 @@ that `SiloraReplay` uses the maximum independently of the live startup choice.
 Keep Adaptive buffering off by default in `LiveTvExperiment`. Check the
 `TvSettingsScreen` toggle and its persistence with `LiveTvExperimentTest`.
 Only opted-in live tunes run `AdaptiveLiveBuffer` in `LiveChannelPlayer`.
-After 10 seconds below 24 seconds ahead, use 0.97× until 30 seconds ahead
-(21 and 27 seconds for Small). Return to normal speed on pause, seek,
-stall or loader limit. Bound added delay to about 20 seconds per connection
-and account for it in `NowPlayingBanner`. Run `AdaptiveLiveBufferTest` and
+Use 0.97× when the 30-sample mean falls below 20 seconds, returning to 1×
+at 22.5 seconds, on pause, seek, stall or loader limit. Keep the three-second
+headroom and roughly 20-second delay cap. Check playhead progress before
+crediting delay in `NowPlayingBanner`. Keep `AdaptiveLiveAudio.kt` separate
+from library playback. Select decoded DD/DD+ only for supported PCM layouts
+at tune time. Verify six-channel PCM via AudioFlinger, the output and average
+in Nerd statistics, and normal passthrough with adaptive off and in catch-up.
+Run `AdaptiveLiveBufferTest` and
 compare identical bursts on a TV with the option off and on. Check the
 program clock, Live, local rewind, preview transitions, reconnect, channel
 switch, catch-up at normal speed and one active media request at most.

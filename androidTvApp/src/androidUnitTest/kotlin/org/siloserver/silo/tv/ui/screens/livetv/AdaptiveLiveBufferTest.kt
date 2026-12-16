@@ -1,51 +1,114 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.junit.Test
 
 class AdaptiveLiveBufferTest {
     private val buffer = AdaptiveLiveBuffer(50_000)
 
-    @Test fun ignoresTransientLowsAndUsesSeparateStartAndStopThresholds() {
-        buffer.sample(0, 12_000, true)
-        buffer.sample(9_000, 25_000, true)
-        buffer.sample(10_000, 14_000, true)
-        buffer.sample(19_999, 23_000, true)
-        assertEquals(1f, buffer.speed)
-        buffer.sample(20_000, 23_000, true)
-        assertEquals(0.97f, buffer.speed)
-        buffer.sample(21_000, 29_999, true)
-        assertEquals(0.97f, buffer.speed)
-        buffer.sample(22_000, 30_000, true)
-        buffer.sample(23_000, 25_000, true)
-        assertEquals(1f, buffer.speed)
-        assertEquals(60L, buffer.takeDelayMs(23_000))
+    @Test fun settlesInTargetRangeOnBurstyRealtimeFeeds() {
+        for (period in listOf(4, 6, 10, 12)) {
+            val target = AdaptiveLiveBuffer(50_000)
+            var position = 0L
+            var finalMinuteMs = 0L
+            for (second in 0 until 600) {
+                // Batch arrivals average 15s ahead at 1x. The player can only
+                // gain more by consuming the same stream slightly slower.
+                val now = second * 1_000L
+                val available = 15_000L + (period - 1) * 500L + (second / period) * period * 1_000L
+                val ahead = available - position
+                target.sample(now, ahead, true, position)
+                if (second >= 540) finalMinuteMs += ahead
+                position += if (target.speed == 0.97f) 970L else 1_000L
+            }
+            assertEquals(1f, target.speed)
+            assertTrue(finalMinuteMs / 60 in 20_000L..25_000L)
+            assertEquals(600_000L - position, target.takeDelayMs())
+        }
     }
 
-    @Test fun onlyCountsActiveSlowdownAndRequiresFreshLowReadingsAfterInterruptions() {
-        buffer.sample(0, 14_000, true)
-        buffer.sample(10_000, 14_000, true)
-        assertEquals(30L, buffer.takeDelayMs(11_000))
-        buffer.stop(11_500)
-        assertEquals(15L, buffer.takeDelayMs(60_000))
-        buffer.sample(60_000, 10_000, true)
+    @Test fun waitsForFullWindowAndIgnoresIsolatedBurstsInBothDirections() {
+        for (second in 1L..29) buffer.sample(second * 1_000, 20_000, true, second * 1_000)
+        assertNull(buffer.averageAheadMs)
         assertEquals(1f, buffer.speed)
-        buffer.sample(70_000, 10_000, true)
+        buffer.sample(30_000, 20_000, true, 30_000)
+        assertEquals(20_000L, buffer.averageAheadMs)
+        assertEquals(1f, buffer.speed)
+
+        buffer.sample(31_000, 17_000, true, 31_000)
         assertEquals(0.97f, buffer.speed)
-        buffer.sample(71_000, 10_000, false)
+        buffer.sample(32_000, 38_000, true, 31_970)
+        assertEquals(20_500L, buffer.averageAheadMs)
+        assertEquals(0.97f, buffer.speed)
+        for (second in 1L..10) {
+            buffer.sample(32_000 + second * 1_000, 26_000, true, 31_970 + second * 970)
+        }
+        assertEquals(22_500L, buffer.averageAheadMs)
         assertEquals(1f, buffer.speed)
-        assertEquals(30L, buffer.takeDelayMs(72_000))
+        assertEquals(330L, buffer.takeDelayMs())
+        assertEquals(0L, buffer.takeDelayMs())
+        buffer.sample(43_000, 10_000, true, 42_670)
+        assertEquals(1f, buffer.speed)
     }
 
-    @Test fun smallBufferLeavesHeadroomAndAStarvedFeedCannotDriftIndefinitely() {
+    @Test fun ignoresClockJitterAndStopsRequestingIneffectiveSlowdown() {
+        startSlowdown()
+        for (second in 1L..90) {
+            val now = 30_000L + second * 1_000
+            buffer.sample(now, 14_000, true, now - (second % 3) * 20)
+        }
+        assertEquals(1f, buffer.speed)
+        assertEquals(0L, buffer.takeDelayMs())
+    }
+
+    @Test fun countsMeasuredProgressOnceAndRequiresFreshReadingsAfterPause() {
+        startSlowdown()
+        for (second in 1L..10) {
+            buffer.sample(30_000 + second * 1_000, 16_000, true, 30_000 + second * 975)
+        }
+        assertEquals(250L, buffer.takeDelayMs())
+        buffer.stop()
+        assertEquals(1f, buffer.speed)
+        assertNull(buffer.averageAheadMs)
+        buffer.sample(60_000, 10_000, true, 40_000)
+        assertEquals(0L, buffer.takeDelayMs())
+        assertEquals(1f, buffer.speed)
+    }
+
+    @Test fun resetsOnDiscontinuityLoadingStopOrSamplingGap() {
+        startSlowdown()
+        buffer.sample(31_000, 10_000, true, 16_000)
+        assertEquals(1f, buffer.speed)
+        assertNull(buffer.averageAheadMs)
+        startSlowdown()
+        buffer.sample(31_000, 10_000, false, 30_970)
+        assertEquals(1f, buffer.speed)
+        assertNull(buffer.averageAheadMs)
+        startSlowdown()
+        buffer.sample(50_000, 10_000, true, 49_400)
+        assertEquals(1f, buffer.speed)
+        assertNull(buffer.averageAheadMs)
+        assertEquals(0L, buffer.takeDelayMs())
+    }
+
+    @Test fun keepsHeadroomAndBoundsAddedDelayOnAStarvedFeed() {
         val small = AdaptiveLiveBuffer(30_000)
-        small.sample(0, 18_000, true)
-        small.sample(10_000, 18_000, true)
-        assertEquals(0.97f, small.speed)
-        small.sample(11_000, 27_000, true)
+        startSlowdown(small)
+        small.sample(31_000, 27_000, true, 30_970)
         assertEquals(1f, small.speed)
-        for (second in 0..800) buffer.sample(second * 1_000L, 8_000, true)
+
+        startSlowdown()
+        for (second in 1L..800) {
+            buffer.sample(30_000 + second * 1_000, 8_000, true, 30_000 + second * 970)
+        }
         assertEquals(1f, buffer.speed)
-        assertEquals(20_010L, buffer.takeDelayMs(800_000))
+        assertEquals(20_010L, buffer.takeDelayMs())
+    }
+
+    private fun startSlowdown(target: AdaptiveLiveBuffer = buffer) {
+        for (second in 1L..30) target.sample(second * 1_000, 14_000, true, second * 1_000)
+        assertEquals(0.97f, target.speed)
     }
 }

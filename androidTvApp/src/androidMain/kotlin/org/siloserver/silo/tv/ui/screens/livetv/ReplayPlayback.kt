@@ -126,6 +126,12 @@ internal class ReplayRecovery {
 // volatile read counters. Never retain provider exceptions, headers or URLs.
 internal class ChannelTrace private constructor(private val tag: String, private val priority: Int?) {
     val logging get() = priority != null
+    var averageAheadMs: Long? = null
+    var audioOutput: String? = null
+        set(value) {
+            field = value
+            if (value != null) log { "audioOutput=$value" }
+        }
     var hls = false
     var window = ReplayWindow()
     private val tunedAt = SystemClock.elapsedRealtime()
@@ -259,7 +265,8 @@ internal class ChannelTrace private constructor(private val tag: String, private
         }
         log {
             "$event positionMs=${window.position(player.currentPosition)} aheadMs=${player.totalBufferedDuration}" +
-                " durationMs=${window.duration(player.duration, player.bufferedPosition)} since=$action elapsedMs=${SystemClock.elapsedRealtime() - started}"
+                " durationMs=${window.duration(player.duration, player.bufferedPosition)} since=$action elapsedMs=${SystemClock.elapsedRealtime() - started}" +
+                (averageAheadMs?.let { " averageAheadMs=$it" } ?: "")
         }
     }
 
