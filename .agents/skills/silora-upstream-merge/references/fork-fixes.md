@@ -95,8 +95,11 @@ page, and check that the source manager asks that profile to pair again.
 `/lineup/version` changes (polled every minute by `PlaylistGuide.LoadGuide`). Its groups and group
 channels stay out of the account-wide lineup cache because House Tuner lists belong to the profile's
 House Tuner account; the main list becomes `serverFavorites`, merged after local favorites in
-`LiveBrowser`. Until playback lands, `LiveSource.playable` is false and the player shows a message
-instead of opening a stream. House Tuner has no XMLTV feed for clients: its XML index stays
+`LiveBrowser`. Sources with `streamsBySession` (House Tuner) open live streams through
+`LiveSource.openLive`, which returns a `LiveSession` (URL, client, notice, `keepAlive`, `release`).
+`LiveChannelPlayer` tunes in a coroutine, keeps the lease alive, re-tunes quietly when it lapses and
+releases it in `onPauseOrDispose`; Xtream still opens synchronously from `streamUrl`. The stream
+client adds the profile's token as its first interceptor and only for the House Tuner host. House Tuner has no XMLTV feed for clients: its XML index stays
 empty and listings come from `schedule()`, which batches rows asked for within 60 ms into
 `/epg/grid` requests of up to 150 channels. `LiveSource.searchPrograms` lets Live TV Search use
 `/epg/search`. Run `HouseTunerTest`, `LiveSearchTest` and the `houseTuner*` cases in

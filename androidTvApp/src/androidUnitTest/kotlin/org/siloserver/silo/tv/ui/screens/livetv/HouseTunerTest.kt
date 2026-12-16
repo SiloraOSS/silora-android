@@ -146,7 +146,6 @@ class HouseTunerTest {
             listOf("/api/v1/lineup", "/api/v1/lineup/version", "/api/v1/lineup/version", "/api/v1/lineup", "/api/v1/lineup/version"),
             paths,
         )
-        assertEquals(false, source.playable)
     }
 
     @Test fun visibleRowsShareOneGuideRequestAndSearchSkipsHiddenChannels() = runBlocking {
@@ -181,6 +180,69 @@ class HouseTunerTest {
         source.searchPrograms("national")
         assertEquals(1, requests.count { it.encodedPath == "/api/v1/epg/search" })
         assertEquals("national", requests.last().queryParameter("q"))
+    }
+
+    @Test fun streamsAreLeasedKeptAliveAndGivenBack() = runBlocking {
+        val pairing = HouseTunerPairing("device", "secret", "device-token", "Den")
+        val tunes = ArrayDeque(listOf(
+            409 to """{"detail":{"reason":"full","source":"Rogers","max_streams":1,
+                "in_use":[{"lease_id":"L9","device":"Kitchen","channel":"TSN","can_take_over":true}]}}""",
+            403 to """{"detail":{"reason":"lower_priority","device":"Kitchen"}}""",
+            503 to """{"detail":{"reason":"provider_down","source":"Rogers","message":"down"}}""",
+            200 to """{"lease_id":"L1","url":"https://192.168.1.20:8787/api/v1/streams/L1/live.ts","proxied":true,
+                "user_agent":"VLC/3.0","heartbeat_s":1,"took_over":"Kitchen","fallback":null}""",
+            200 to """{"lease_id":"L2","url":"http://provider.example/live/1.ts","proxied":false,
+                "user_agent":"VLC/3.0","heartbeat_s":1,"took_over":null,
+                "fallback":{"source":"Free","from_source":"Rogers","channel":"CBC East","why":"full"}}""",
+        ))
+        val beats = ArrayDeque(listOf(
+            200 to """{"ok":true}""",
+            500 to "{}",
+            410 to """{"detail":{"reason":"taken_over","by":"Kitchen"}}""",
+            410 to """{"detail":{"reason":"expired","by":""}}""",
+        ))
+        val requests = mutableListOf<Request>()
+        val source = HouseTunerSource(login, pairing, HouseTunerClient(login, fake { request ->
+            synchronized(requests) { requests += request }
+            when {
+                request.url.encodedPath == "/api/v1/streams/tune" -> tunes.removeFirst()
+                request.url.encodedPath.endsWith("/heartbeat") -> beats.removeFirst()
+                request.method == "DELETE" -> 200 to """{"ok":true}"""
+                else -> 404 to "{}"
+            }
+        }))
+        val channel = LiveChannel(1, "CBC")
+        assertTrue(source.streamsBySession)
+        val full = assertFailsWith<LiveRefused> { source.openLive(channel) }.refusal
+        assertEquals(LiveRefusal.Full("Rogers", listOf(StreamInUse("L9", "Kitchen", "TSN", true))), full)
+        assertEquals(LiveRefusal.LowerPriority("Kitchen"), assertFailsWith<LiveRefused> { source.openLive(channel, "L9") }.refusal)
+        assertEquals(LiveRefusal.ProviderDown("Rogers"), assertFailsWith<LiveRefused> { source.openLive(channel) }.refusal)
+        val body = Buffer().also { requests[1].body!!.writeTo(it) }.readUtf8()
+        assertTrue(""""takeover_lease_id":"L9"""" in body)
+
+        val proxied = source.openLive(channel)
+        assertEquals(LiveNotice.TookOver("Kitchen"), proxied.notice)
+        assertEquals(false, proxied.hls)
+        // One beat, one missed beat, then another TV takes the stream.
+        assertEquals(LiveRefusal.TakenOver("Kitchen"), proxied.keepAlive())
+        proxied.release()
+        proxied.release()
+        val direct = source.openLive(channel)
+        assertEquals(LiveNotice.Fallback("CBC East", "Free", "Rogers", down = false), direct.notice)
+        // A lapsed lease tunes again quietly.
+        assertEquals(null, direct.keepAlive())
+        direct.release()
+        Thread.sleep(200)
+        val deletes = synchronized(requests) { requests.filter { it.method == "DELETE" }.map { it.url.encodedPath } }
+        assertEquals(listOf("/api/v1/streams/L1", "/api/v1/streams/L2"), deletes)
+
+        // The token goes to this server only, never to a provider a playlist links to.
+        val seen = mutableListOf<Request>()
+        val player = HouseTunerClient(login, fake { seen += it; 200 to "{}" }).streamClient(pairing)
+        player.newCall(Request.Builder().url("https://192.168.1.20:8787/api/v1/streams/L1/live.ts").build()).execute().close()
+        player.newCall(Request.Builder().url("https://cdn.example/segment.ts").build()).execute().close()
+        assertEquals("Bearer device-token", seen[0].header("Authorization"))
+        assertNull(seen[1].header("Authorization"))
     }
 
     @Test fun pairingsBelongToOneProfileAndLeaveWithTheirSource() = runBlocking {

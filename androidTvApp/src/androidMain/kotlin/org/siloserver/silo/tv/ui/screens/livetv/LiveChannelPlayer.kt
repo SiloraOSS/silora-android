@@ -242,9 +242,19 @@ internal fun LiveChannelPlayer(
     var followLive by remember(channel.key) { mutableStateOf(false) }
     val requestHls = liveHls && replay == null
     var usingHls by remember(channel.key, requestHls) { mutableStateOf(requestHls) }
+    // Sources with stream sessions (House Tuner): why a stream was refused or ended, what to tell
+    // the viewer about one that opened, and a requested takeover of another TV's stream.
+    var refusal by remember(channel.key, replay) { mutableStateOf<LiveRefusal?>(null) }
+    var notice by remember(channel.key) { mutableStateOf<LiveNotice?>(null) }
+    var takeoverAttempt by remember(channel.key) { mutableIntStateOf(0) }
+    val takeoverLease = remember(channel.key) { arrayOfNulls<String>(1) }
     val useAdaptive = replay == null && adaptiveBuffering
-    LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer, useAdaptive, requestHls) {
+    LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer, useAdaptive, requestHls,
+        takeoverAttempt) {
         usingHls = requestHls
+        refusal = null
+        var session: LiveSession? = null
+        var sessionJob: Job? = null
         var openedAt = clockSeconds()
         nextPositionMs = null
         pausedAt = 0L
@@ -296,10 +306,9 @@ internal fun LiveChannelPlayer(
         fun duration() = window.duration(engine.duration, engine.bufferedPosition)
         fun openRecording(target: Long, wholeRecording: Boolean = false) {
             transport?.cancel()
-            if (!provider.playable) {
-                status = R.string.live_tv_ht_plays_later
-                return
-            }
+            val live = session.takeIf { replay == null }
+            // A retry after the stream ended waits for the next tune.
+            if (replay == null && provider.streamsBySession && live == null) return
             if (useAdaptive) {
                 adaptive = AdaptiveLiveBuffer(bufferSize.durationMs)
             }
@@ -316,7 +325,7 @@ internal fun LiveChannelPlayer(
             }
             trace?.window = window
             if (usingHls) {
-                val hls = LiveHls(liveHttp, provider.streamUrl(channel, hls = true), trace)
+                val hls = LiveHls(live?.client ?: liveHttp, live?.url ?: provider.streamUrl(channel, hls = true), trace)
                 transport = hls
                 trace?.hls = true
                 trace?.sample("live-hls", engine)
@@ -326,9 +335,9 @@ internal fun LiveChannelPlayer(
                 return
             }
             trace?.hls = false
-            val url = if (replay == null) provider.streamUrl(channel)
+            val url = if (replay == null) live?.url ?: provider.streamUrl(channel)
                 else provider.replayUrl(channel, window.recording(replay.program, openedAt))
-            val client = if (replay == null) liveHttp else http
+            val client = if (replay == null) live?.client ?: liveHttp else http
             val growing = replay?.program?.takeIf { it.end > openedAt }
             val connection = if (growing == null) ChannelTransport(client, url, trace, null, live = replay == null)
             else ChannelTransport(client, url, trace, growing.end) { previous ->
@@ -442,7 +451,8 @@ internal fun LiveChannelPlayer(
             timeshift = null
             trace?.endStall()
             // Once per tune, release the HLS loaders before retrying as a direct TS.
-            val fallbackToTs = usingHls
+            // A session's URL is one or the other, so it retries as it is.
+            val fallbackToTs = usingHls && session == null
             if (fallbackToTs) {
                 usingHls = false
                 trace?.sample("fallback-mpeg-ts", engine)
@@ -625,7 +635,45 @@ internal fun LiveChannelPlayer(
         val initialTarget = replay?.positionMs ?: 0L
         tunedAtMs = SystemClock.elapsedRealtime()
         trace?.begin("initial", initialTarget)
-        openRecording(initialTarget)
+        if (replay == null && provider.streamsBySession) sessionJob = scope.launch {
+            // Tune through the source first when it grants streams (House Tuner). Keep the
+            // stream alive while it plays, and tune again quietly when it lapses.
+            var takeover = takeoverLease[0].also { takeoverLease[0] = null }
+            while (true) {
+                val opened = try {
+                    checkNotNull(provider.openLive(channel, takeover))
+                } catch (refused: LiveRefused) {
+                    refusal = refused.refusal
+                    status = R.string.live_tv_unavailable
+                    return@launch
+                }
+                takeover = null
+                if (player !== engine) {
+                    opened.release()
+                    return@launch
+                }
+                session = opened
+                notice = opened.notice
+                usingHls = opened.hls
+                openRecording(initialTarget)
+                val ended = try {
+                    opened.keepAlive()
+                } finally {
+                    opened.release()
+                }
+                session = null
+                transport?.cancel()
+                transport = null
+                engine.stop()
+                if (ended != null) {
+                    refusal = ended
+                    status = R.string.live_tv_unavailable
+                    return@launch
+                }
+                trace?.begin("renew", 0L)
+                status = R.string.live_tv_tuning
+            }
+        } else openRecording(initialTarget)
         bufferedSeek = { target ->
             // Media3 discards samples before a requested start during preparation.
             // The history budget alone cannot prove those samples were retained.
@@ -664,6 +712,9 @@ internal fun LiveChannelPlayer(
             }
         }
         onPauseOrDispose {
+            sessionJob?.cancel()
+            session?.release()
+            session = null
             liveRecovery.cancel()
             startJob?.cancel()
             pacing?.cancel()
@@ -734,6 +785,21 @@ internal fun LiveChannelPlayer(
         if (!nerdStatistics && banner == LiveBanner.Statistics) bannerState.back()
     }
     val unavailable = status == R.string.live_tv_unavailable || status == R.string.live_tv_replay_ended
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            delay(6_000L)
+            notice = null
+        }
+    }
+    // A full provider offers to take over another TV's stream, once per refusal.
+    val full = refusal as? LiveRefusal.Full
+    var takeoverDeclined by remember(refusal) { mutableStateOf(false) }
+    if (fullscreen && !searchOpen && full != null && full.inUse.any { it.canTakeOver } && !takeoverDeclined) {
+        LiveTakeoverDialog(full, takeOver = { lease ->
+            takeoverLease[0] = lease
+            takeoverAttempt++
+        }, dismiss = { takeoverDeclined = true })
+    }
     LaunchedEffect(unavailable, searchOpen) {
         if (fullscreen && !searchOpen && unavailable && bannerState.panel == LiveBanner.Hidden) {
             bannerState.panel = LiveBanner.Info
@@ -897,7 +963,7 @@ internal fun LiveChannelPlayer(
         if (!fullscreen) {
             val caption = when (status) {
                 R.string.live_tv_unavailable, R.string.live_tv_replay_ended ->
-                    stringResource(R.string.live_tv_preview_unavailable, channel.name)
+                    refusal?.text() ?: stringResource(R.string.live_tv_preview_unavailable, channel.name)
                 R.string.live_tv_tuning, R.string.live_tv_reconnecting ->
                     stringResource(R.string.live_tv_preview_tuning, channel.name)
                 R.string.live_tv_buffering -> stringResource(R.string.live_tv_preview_buffering, channel.name)
@@ -915,9 +981,12 @@ internal fun LiveChannelPlayer(
                 replay != null -> R.string.live_tv_no_replay
                 else -> R.string.live_tv_unavailable
             }
-            if (message != null) {
+            // A refused or ended session stream says why; a stream that opened elsewhere says so briefly.
+            val refused = refusal?.takeIf { message == R.string.live_tv_unavailable }?.text()
+            val shown = refused ?: message?.let { stringResource(it) } ?: notice?.text()
+            if (shown != null) {
                 Text(
-                    text = stringResource(message),
+                    text = shown,
                     color = Color.White,
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.align(Alignment.TopStart).padding(horizontal = 48.dp, vertical = 28.dp)

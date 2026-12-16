@@ -29,12 +29,14 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
+import okhttp3.Interceptor
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -109,7 +111,13 @@ internal enum class HouseTunerProblem {
     SERVER,
 }
 
-internal class HouseTunerFailure(val problem: HouseTunerProblem) : IOException(problem.name)
+/** [reason] and [detail] are the server's own error, kept for replies the caller explains (streams). */
+internal class HouseTunerFailure(
+    val problem: HouseTunerProblem,
+    val status: Int = 0,
+    val reason: String? = null,
+    val detail: JsonObject? = null,
+) : IOException(problem.name)
 
 private class CertificateChanged : CertificateException("House Tuner certificate changed")
 
@@ -290,6 +298,59 @@ internal class HouseTunerClient(
         }
     }
 
+    /** Asks for a stream slot on [channel]'s provider. [takeover] names a lease to take over. */
+    suspend fun tune(pairing: HouseTunerPairing, channel: Long, takeover: String? = null): HouseTunerStream {
+        val body = buildJsonObject {
+            put("channel_id", channel)
+            if (takeover != null) put("takeover_lease_id", takeover)
+        }
+        val reply = call(post("api/v1/streams/tune", body, pairing.token)) as? JsonObject
+            ?: throw HouseTunerFailure(HouseTunerProblem.SERVER)
+        val fallback = reply["fallback"] as? JsonObject
+        return HouseTunerStream(
+            leaseId = reply.text("lease_id") ?: throw HouseTunerFailure(HouseTunerProblem.SERVER),
+            url = reply.text("url")?.toHttpUrlOrNull() ?: throw HouseTunerFailure(HouseTunerProblem.SERVER),
+            proxied = (reply["proxied"] as? JsonPrimitive)?.booleanOrNull == true,
+            userAgent = reply.text("user_agent").orEmpty(),
+            heartbeatSeconds = reply.text("heartbeat_s")?.toLongOrNull()?.coerceIn(1, 60) ?: 10,
+            tookOver = reply.text("took_over"),
+            fallback = fallback?.let {
+                LiveNotice.Fallback(it.text("channel").orEmpty(), it.text("source").orEmpty(),
+                    it.text("from_source").orEmpty(), down = it.text("why") == "down")
+            },
+        )
+    }
+
+    /** Keeps [lease] alive. Fails with the server's reason when it has ended. */
+    suspend fun heartbeat(pairing: HouseTunerPairing, lease: String) {
+        call(post("api/v1/streams/$lease/heartbeat", buildJsonObject {
+            put("device_time_ms", System.currentTimeMillis())
+        }, pairing.token))
+    }
+
+    /** Frees [lease] without waiting for the reply: the TV may be leaving Live TV. */
+    fun release(pairing: HouseTunerPairing, lease: String) {
+        http.newCall(request("api/v1/streams/$lease", pairing.token).delete().build()).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = Unit
+            override fun onResponse(call: Call, response: Response) = response.close()
+        })
+    }
+
+    /** Plays a URL on this server: the pinned connection, with this profile's token. */
+    fun streamClient(pairing: HouseTunerPairing): OkHttpClient = http.newBuilder()
+        .readTimeout(20, TimeUnit.SECONDS)
+        .apply {
+            // First, so every other step sees the request as sent. Only this server gets the
+            // token, even if a playlist links elsewhere.
+            interceptors().add(0, Interceptor { chain ->
+                val request = chain.request()
+                chain.proceed(if (request.url.host == base.host && request.url.port == base.port) {
+                    request.newBuilder().header("Authorization", "Bearer ${pairing.token}").build()
+                } else request)
+            })
+        }
+        .build()
+
     private fun get(path: String, token: String? = null, query: Map<String, String> = emptyMap()) =
         request(path, token, query).get().build()
 
@@ -340,17 +401,31 @@ internal class HouseTunerClient(
         }
         if (response.isSuccessful) return element ?: throw HouseTunerFailure(HouseTunerProblem.NOT_HOUSE_TUNER)
         // FastAPI errors: {"detail": {"reason": ...}}
-        val reason = ((element as? JsonObject)?.get("detail") as? JsonObject)?.text("reason")
+        val detail = (element as? JsonObject)?.get("detail") as? JsonObject
+        val reason = detail?.text("reason")
         throw HouseTunerFailure(when {
             response.code == 401 && reason == "revoked" -> HouseTunerProblem.REVOKED
             response.code == 401 -> HouseTunerProblem.UNPAIRED
             reason == "claim_mismatch" -> HouseTunerProblem.CLAIM_MISMATCH
             else -> HouseTunerProblem.SERVER
-        })
+        }, response.code, reason, detail)
     }
 }
 
 private const val REPLY_LIMIT = 4L * 1024 * 1024
+
+/** A stream slot House Tuner granted, and where to play it. */
+internal data class HouseTunerStream(
+    val leaseId: String,
+    val url: HttpUrl,
+    val proxied: Boolean,
+    val userAgent: String,
+    val heartbeatSeconds: Long,
+    val tookOver: String?,
+    val fallback: LiveNotice.Fallback?,
+) {
+    override fun toString() = "HouseTunerStream(redacted)"
+}
 
 /** The most channels House Tuner returns listings for in one guide request. */
 internal const val GRID_CHANNELS = 150

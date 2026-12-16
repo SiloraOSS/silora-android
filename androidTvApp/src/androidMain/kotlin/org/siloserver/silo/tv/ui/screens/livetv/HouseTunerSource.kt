@@ -1,5 +1,8 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import okhttp3.OkHttpClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +87,63 @@ private const val BATCH_WAIT_MS = 60L
 private const val GUIDE_PAST_SECONDS = 3 * 3600L
 private const val GUIDE_WINDOW_SECONDS = 26 * 3600L
 
+/** A tune or heartbeat the server refused, as the player explains it. */
+internal fun HouseTunerFailure.tuneRefusal(): LiveRefusal {
+    fun text(key: String) = (detail?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+    return when {
+        problem == HouseTunerProblem.UNPAIRED || problem == HouseTunerProblem.REVOKED -> LiveRefusal.Unpaired
+        problem == HouseTunerProblem.CERTIFICATE_CHANGED -> LiveRefusal.CertificateChanged
+        problem == HouseTunerProblem.UNREACHABLE -> LiveRefusal.Unreachable
+        reason == "full" -> LiveRefusal.Full(text("source"), (detail?.get("in_use") as? JsonArray).orEmpty().mapNotNull {
+            val use = it as? JsonObject ?: return@mapNotNull null
+            StreamInUse(use.text("lease_id") ?: return@mapNotNull null, use.text("device").orEmpty(),
+                use.text("channel").orEmpty(), use.flag("can_take_over"))
+        })
+        reason == "lower_priority" -> LiveRefusal.LowerPriority(text("device"))
+        reason == "provider_down" -> LiveRefusal.ProviderDown(text("source"))
+        reason == "standby" -> LiveRefusal.ServerBusy
+        reason == "taken_over" -> LiveRefusal.TakenOver(text("by"))
+        reason == "stopped" -> LiveRefusal.Stopped(text("by"), text("message").ifBlank { null })
+        else -> LiveRefusal.Failed
+    }
+}
+
+/** One House Tuner stream slot: heartbeats keep it, and leaving the channel gives it back. */
+private class HouseTunerSession(
+    private val server: HouseTunerClient,
+    private val pairing: HouseTunerPairing,
+    private val stream: HouseTunerStream,
+    override val client: OkHttpClient,
+) : LiveSession {
+    private val released = AtomicBoolean(false)
+    override val url get() = stream.url
+    override val hls get() = stream.url.encodedPath.endsWith(".m3u8", ignoreCase = true)
+    override val notice: LiveNotice? = stream.fallback ?: stream.tookOver?.let { LiveNotice.TookOver(it) }
+
+    override suspend fun keepAlive(): LiveRefusal? {
+        while (true) {
+            delay(stream.heartbeatSeconds * 1000)
+            try {
+                server.heartbeat(pairing, stream.leaseId)
+            } catch (failure: HouseTunerFailure) {
+                when {
+                    // Lapsed or forgotten (a server restart): tune again without a word.
+                    failure.status == 404 || failure.reason == "expired" || failure.reason == "replaced" -> return null
+                    failure.status == 410 || failure.problem == HouseTunerProblem.UNPAIRED ||
+                        failure.problem == HouseTunerProblem.REVOKED ||
+                        failure.problem == HouseTunerProblem.CERTIFICATE_CHANGED -> return failure.tuneRefusal()
+                    // A missed beat: the stream may still play. The server says if the lease lapses.
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    override fun release() {
+        if (released.compareAndSet(false, true)) server.release(pairing, stream.leaseId)
+    }
+}
+
 internal fun HouseTunerProblem.providerProblem() = when (this) {
     HouseTunerProblem.UNPAIRED, HouseTunerProblem.REVOKED, HouseTunerProblem.CLAIM_MISMATCH ->
         ProviderProblem.HOUSE_TUNER_UNPAIRED
@@ -97,7 +157,7 @@ internal fun HouseTunerProblem.providerProblem() = when (this) {
  * null when the profile hasn't paired). The whole lineup comes in one request and is kept until
  * [changed] reports a new version.
  *
- * Playback arrives in milestone 5 (Silora-House-Tuner-Plan.md).
+ * Streams open through [openLive]: House Tuner leases one of the provider's slots per TV.
  */
 internal class HouseTunerSource(
     login: HouseTunerLogin,
@@ -110,8 +170,6 @@ internal class HouseTunerSource(
     private val pending = mutableMapOf<Long, CompletableDeferred<List<GuideProgram>>>()
     // Batches outlive the row that started them, so a scrolled-away row can't strand the others.
     private val batches = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    override val playable get() = false
 
     suspend fun lineup(): HouseTunerLineup = lock.withLock {
         current ?: server { client.lineup(it) }.also { current = it }
@@ -186,6 +244,28 @@ internal class HouseTunerSource(
     override suspend fun loadXmlGuide(index: XmlGuideIndex, now: Long): ByteArray =
         withContext(Dispatchers.IO) { index.build("<tv></tv>".byteInputStream(), now) }
 
+    override val streamsBySession get() = true
+
+    override suspend fun openLive(channel: LiveChannel, takeover: String?): LiveSession {
+        val saved = pairing ?: throw LiveRefused(LiveRefusal.Unpaired)
+        val stream = try {
+            client.tune(saved, channel.id, takeover)
+        } catch (failure: HouseTunerFailure) {
+            throw LiveRefused(failure.tuneRefusal())
+        }
+        val player = if (stream.proxied) client.streamClient(saved) else liveTvHttpClient().newBuilder()
+            .readTimeout(20, TimeUnit.SECONDS)
+            // Some providers accept only their own player's User-Agent. The server knows which.
+            .apply {
+                if (stream.userAgent.isNotBlank()) addInterceptor { chain ->
+                    chain.proceed(chain.request().newBuilder().header("User-Agent", stream.userAgent).build())
+                }
+            }
+            .build()
+        return HouseTunerSession(client, saved, stream, player)
+    }
+
+    // Live streams open through [openLive]; there is no URL to build.
     override fun streamUrl(channel: LiveChannel, hls: Boolean): HttpUrl = throw ProviderFailure(ProviderProblem.PROVIDER)
 
     override fun replayUrl(channel: LiveChannel, program: GuideProgram): HttpUrl =

@@ -188,14 +188,25 @@ class LiveTvCacheReturnTest {
         val store = LiveTvStore(prefs, context.filesDir, "server", "account", "profile", DefaultIdentityTransitionBarrier(), 0)
         val source = LivePlaylist(HouseTunerLogin("https://192.168.1.20:8787", "certificate".encodeUtf8()), "Tuner")
         runBlocking { store.addHouseTuner(emptyList(), source, HouseTunerPairing("device", "secret", "token", "Den")) }
+        val tunes = ArrayDeque(listOf(
+            """{"detail":{"reason":"full","source":"Rogers","in_use":[{"lease_id":"L9","device":"Kitchen","channel":"TSN","can_take_over":true}]}}""",
+            """{"detail":{"reason":"lower_priority","device":"Kitchen"}}""",
+        ))
+        val tuneCodes = ArrayDeque(listOf(409, 403))
+        val tuneBodies = mutableListOf<String>()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val now = clockSeconds()
             val body = when (chain.request().url.encodedPath) {
                 "/api/v1/lineup/version" -> """{"version":7}"""
                 "/api/v1/epg/grid" -> """{"channels":{"2":[{"start":${now - 600},"stop":${now + 1800},"title":"SportsCentre"}]}}"""
+                "/api/v1/streams/tune" -> tunes.removeFirst()
                 else -> HOUSE_TUNER_LINEUP
             }
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("")
+            val code = if (chain.request().url.encodedPath == "/api/v1/streams/tune") tuneCodes.removeFirst() else 200
+            synchronized(tuneBodies) {
+                chain.request().body?.let { tuneBodies += okio.Buffer().also { buffer -> it.writeTo(buffer) }.readUtf8() }
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("")
                 .body(body.toResponseBody("application/json".toMediaType())).build()
         }.build()
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
@@ -226,8 +237,13 @@ class LiveTvCacheReturnTest {
         choose("All Favorites")
         awaitText("Treehouse")
         ui.waitUntil(5_000) { ui.onAllNodes(hasText("TSN")).fetchSemanticsNodes().isEmpty() }
+        // A full provider offers to take over another TV's stream. This TV then lacks priority.
         press(Key.DirectionCenter)
-        awaitText("House Tuner channels can’t play in this build yet.")
+        awaitText("All of Rogers’s streams are in use.")
+        ui.onNode(hasText("Kitchen is watching TSN.", substring = true)).assertExists()
+        choose("Take over from Kitchen")
+        awaitText("Kitchen has priority on this provider.")
+        assertTrue(synchronized(tuneBodies) { tuneBodies.any { """"takeover_lease_id":"L9"""" in it } })
     }
 
     @Test fun houseTunerSourceOpensAndFocusesPairingAfterTheCheck() {
