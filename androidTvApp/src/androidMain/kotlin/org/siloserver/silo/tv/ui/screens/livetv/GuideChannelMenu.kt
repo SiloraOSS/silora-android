@@ -58,7 +58,7 @@ internal fun GuideChannelMenu(
     category: String,
     favorite: Boolean,
     dismiss: () -> Unit,
-    // Null where the source keeps its own favorites and order (House Tuner, until milestone 7).
+    // Null where the action doesn't apply: House Tuner keeps order and its other lists on the server.
     toggle: (() -> Unit)?,
     manage: (() -> Unit)?,
     reorder: (() -> Unit)?,

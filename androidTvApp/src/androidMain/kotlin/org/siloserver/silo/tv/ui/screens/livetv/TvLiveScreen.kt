@@ -292,7 +292,7 @@ private fun LiveBrowser(
         }
     }
     // This profile's favorites from Xtream sources, then each House Tuner account's own list in
-    // its server order. House Tuner favorites are read-only here until milestone 7.
+    // its server order. House Tuner changes go to the server (PlaylistGuide.toggleServerFavorite).
     var localFavorites by remember { mutableStateOf<Map<ChannelKey, String>?>(null) }
     val localSources = remember(sources) { sources.filterValues { it.login !is HouseTunerLogin }.keys }
     // Derived state, so callbacks that run later (such as each source's "needed" check) read it live.

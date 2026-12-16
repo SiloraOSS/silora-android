@@ -565,7 +565,7 @@ internal fun LiveGuide(
                 menuOpen = false
                 startEdit(GuideEditor.Reorder(channels, index))
             }),
-            // House Tuner has no XML guide to search until milestone 4.
+            // House Tuner has no XMLTV feed to search for another channel's listings.
             assign = if (serverLists) null else ({
                 menuOpen = false
                 assigning = true

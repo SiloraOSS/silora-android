@@ -156,6 +156,8 @@ Silora releases it as well. The preview and full-screen player keep sharing one 
 8. **Qualify on the SHIELD** against a House Tuner server with one Xtream provider in direct mode
    and one in proxy mode: pairing, two profiles with different accounts, surfing, a full provider
    with takeover, fallback, catch-up, revoke, server restart, and Xtream playlists unaffected.
+   Qualified on December 16 on a SHIELD against a House Tuner server on the same network: every
+   item above passed, along with favourites editing, Night Mode and Send to TV.
 
 Later, if wanted: server-side pause, Sports and a backup server.
 

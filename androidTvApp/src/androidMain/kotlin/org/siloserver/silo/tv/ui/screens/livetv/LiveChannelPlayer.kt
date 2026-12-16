@@ -88,7 +88,6 @@ import org.siloserver.silo.tv.ui.screens.player.tvRemoteShortcutButton
 private val channelUri: Uri = Uri.parse("https://live.invalid/channel.ts")
 private val channelUrl: HttpUrl = channelUri.toString().toHttpUrl()
 
-@UnstableApi
 /**
  * Replays from a source that grants streams (House Tuner): one lease per requested stretch,
  * kept alive while it plays. [open] blocks, so call it from a loader thread.
@@ -137,6 +136,7 @@ internal class ReplaySessions(
     }
 }
 
+@UnstableApi
 internal class ChannelTransport(
     @Volatile private var http: OkHttpClient,
     private val url: HttpUrl?,
