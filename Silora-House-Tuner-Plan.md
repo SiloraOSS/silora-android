@@ -148,18 +148,20 @@ Silora releases it as well. The preview and full-screen player keep sharing one 
 5. **Play.** Add `LiveStreamSession` and open streams through it. Tune, heartbeat, release, direct and proxied streams, every reply in
    [Stream handling](#stream-handling), takeover dialog, fallback notice.
 6. **Catch-up and start over.**
-7. **Favourites editing, Night Mode, Send to TV and server-moved detection.**
+7. **Favourites editing, Night Mode and Send to TV.**
    - Apply the lineup's per-channel `night_mode` flag and settings with Silora's Night Mode audio
      processing.
    - **Send to TV:** while Live TV is open, long-poll `/devices/listen` with the current profile's pairing
      and tune the channel sent from a phone or the web player, taking over its stream.
-   - **Server moved:** when no request has succeeded for 60 s, scan the network (at most once
-     every 5 minutes) for a server with the pinned certificate, update its address and stay paired.
 8. **Qualify on the SHIELD** against a House Tuner server with one Xtream provider in direct mode
    and one in proxy mode: pairing, two profiles with different accounts, surfing, a full provider
    with takeover, fallback, catch-up, revoke, server restart, and Xtream playlists unaffected.
 
 Later, if wanted: server-side pause, Sports and a backup server.
+
+Dropped (December 16): server-moved detection. A server that changes address stays unreachable
+until its source is removed and added again at the new address, and each profile pairs again.
+Give the server a fixed address (a DHCP reservation) to avoid this.
 
 ## Data, privacy and sign-out
 
