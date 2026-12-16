@@ -291,7 +291,7 @@ internal fun LiveGuide(
             modifier = Modifier.fillMaxWidth().padding(top = if (options.showPreview) 8.dp else 0.dp),
             style = MaterialTheme.typography.bodyMedium, overflow = TextOverflow.Ellipsis)
     }
-    val rail = (if (options.twoLineNames) 212.dp else 190.dp) + (if (editor != null) 33.dp else 0.dp)
+    val rail = (if (options.twoLineNames) 242.dp else 220.dp) + (if (editor != null) 33.dp else 0.dp)
     val window = animatedGuideWindow(position.window)
     val rulerHeight = if (options.standardPreview) 26.dp else 32.dp
     val height = if (options.twoLineNames) 56.dp else 43.dp
@@ -496,7 +496,7 @@ internal fun LiveGuide(
                                             if (picked) Icon(Icons.Filled.SwapVert, null, tint = colors.onSecondary)
                                         }
                                     }
-                                    if (options.showLogos) Box(Modifier.size(36.dp, 28.dp), contentAlignment = Alignment.Center) {
+                                    if (options.showLogos) Box(Modifier.size(42.dp, 30.dp), contentAlignment = Alignment.Center) {
                                         val logo = owner.logo(item)
                                         if (logo != null) LiveChannelLogo(logo, Modifier.fillMaxSize())
                                     }

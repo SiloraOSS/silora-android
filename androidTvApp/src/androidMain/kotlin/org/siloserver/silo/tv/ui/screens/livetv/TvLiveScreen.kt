@@ -94,6 +94,8 @@ internal val LiveGuideOptions.standardPreview: Boolean
     get() = showPreview && !twoLineNames
 
 private val StandardGuideTop = 19.dp
+private val GuideEdge = 12.dp
+private val LiveSideMargin = 48.dp
 private val CategorySidebarWidth = 262.dp
 internal const val ALL_CHANNELS_LIMIT = 10_000
 
@@ -590,6 +592,7 @@ private fun LiveBrowser(
         if (event.action == KeyEvent.ACTION_DOWN) panel = GuidePanel.Categories
         true
     }
+    val sideMargin = if (!searching && (hasGrid || loading)) GuideEdge else LiveSideMargin
     val previewSpace = if (guide.showPreview && (hasGrid || tunedChannel != null)) guide.previewWidth + 16.dp else 0.dp
     val header = Modifier.layout { measurable, constraints ->
         val child = measurable.measure(constraints.offset(horizontal = -slide.value.roundToPx()))
@@ -648,6 +651,7 @@ private fun LiveBrowser(
         } else if (!fullscreen) LiveColumn(
             title = if (hasGrid) null else selected.title(),
             standardPreview = hasGrid && guide.standardPreview,
+            sideMargin = sideMargin,
             modifier = Modifier.offset { IntOffset(slide.value.roundToPx(), 0) }
                 .padding(end = if (hasGrid) 0.dp else previewSpace),
         ) {
@@ -759,7 +763,7 @@ private fun LiveBrowser(
             // reveal the same stream, even with the guide preview disabled.
             val video = if (fullscreen) Modifier.fillMaxSize().zIndex(if (searching) -1f else 0f)
             else Modifier.align(Alignment.TopEnd)
-                .padding(top = if (guide.standardPreview) StandardGuideTop else 24.dp, end = 48.dp)
+                .padding(top = if (guide.standardPreview) StandardGuideTop else 24.dp, end = sideMargin)
                 .width(guide.previewWidth).aspectRatio(16f / 9f)
             val playing = sources.getValue(channel.playlist)
             // Only decorate the player labels. Persist the original name so renames take effect.
@@ -879,10 +883,11 @@ private fun LiveColumn(
     title: String?,
     modifier: Modifier = Modifier,
     standardPreview: Boolean = false,
+    sideMargin: Dp = LiveSideMargin,
     content: @Composable () -> Unit,
 ) {
-    val margins = if (standardPreview) Modifier.padding(start = 48.dp, end = 48.dp, top = StandardGuideTop, bottom = 12.dp)
-        else Modifier.padding(horizontal = 48.dp, vertical = 28.dp)
+    val margins = if (standardPreview) Modifier.padding(start = sideMargin, end = sideMargin, top = StandardGuideTop, bottom = GuideEdge)
+        else Modifier.padding(horizontal = sideMargin, vertical = 28.dp)
     Column(
         modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).then(margins),
         verticalArrangement = Arrangement.spacedBy(if (standardPreview) 9.dp else 10.dp),
