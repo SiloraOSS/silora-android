@@ -134,7 +134,7 @@ internal class ChannelTrace private constructor(private val tag: String, private
         }
     var hls = false
     var window = ReplayWindow()
-    private val tunedAt = SystemClock.elapsedRealtime()
+    private var tunedAt = SystemClock.elapsedRealtime()
     private var started = tunedAt
     private var action = "open"
     private var stallStart: Long? = null
@@ -161,6 +161,16 @@ internal class ChannelTrace private constructor(private val tag: String, private
 
     private inline fun log(message: () -> String) {
         priority?.let { Log.println(it, tag, message()) }
+    }
+
+    fun preload(event: String) {
+        log { "preload $event" }
+    }
+
+    fun handoff() {
+        // Keep request and format diagnostics, but time startup from the visible transition.
+        tunedAt = SystemClock.elapsedRealtime()
+        preload("handoff")
     }
 
     fun firstFrame() {

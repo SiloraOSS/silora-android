@@ -52,6 +52,7 @@ class LiveTvExperimentTest {
         assertFalse(restored.confirmExit)
         assertTrue(restored.localTimeshift)
         assertFalse(restored.adaptiveBuffering)
+        assertFalse(restored.preloadNextReplay)
     }
 
     @Test fun forwardSkipDefaultsToThirtySecondsAndPersistsEveryOption() {
@@ -97,6 +98,10 @@ class LiveTvExperimentTest {
         assertTrue(LiveTvExperiment(prefs).guide.value.debugLogging)
         assertFalse(liveTv.guide.value.localTimeshift)
         assertFalse(liveTv.guide.value.adaptiveBuffering)
+        assertFalse(liveTv.guide.value.preloadNextReplay)
+        liveTv.setGuide(liveTv.guide.value.copy(preloadNextReplay = true))
+        assertTrue(LiveTvExperiment(prefs).guide.value.preloadNextReplay)
+        assertFalse(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         liveTv.setGuide(liveTv.guide.value.copy(adaptiveBuffering = true, showAudioCodec = true))
         assertTrue(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         assertFalse(liveTv.guide.value.liveHls)
@@ -118,6 +123,9 @@ class LiveTvExperimentTest {
         liveTv.setGuide(liveTv.guide.value.copy(loopChannels = false, localTimeshift = true, adaptiveBuffering = false))
         assertFalse(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         assertTrue(LiveTvExperiment(prefs).guide.value.localTimeshift)
+        assertTrue(LiveTvExperiment(prefs).guide.value.preloadNextReplay)
+        liveTv.setGuide(liveTv.guide.value.copy(preloadNextReplay = false))
+        assertFalse(LiveTvExperiment(prefs).guide.value.preloadNextReplay)
         assertFalse(LiveTvExperiment(prefs).guide.value.loopChannels)
         liveTv.setGuide(liveTv.guide.value.copy(showAudioCodec = false, showChannelNumbers = false))
         assertFalse(LiveTvExperiment(prefs).guide.value.showChannelNumbers)

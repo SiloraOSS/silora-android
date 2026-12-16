@@ -10,6 +10,25 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class GuidePositionTest {
+    @Test fun preloadRequiresAnEligibleUnchangedArchiveAtTheNaturalBoundary() {
+        val show = GuideProgram(100, 3700, "News", "", "2026-12-14:06-00", hasArchive = true)
+        val next = ReplayRequest(show)
+        fun matches(request: ReplayRequest, now: Long = 200, days: Int = 3) =
+            show.matchesPreload(request, openedAt = 190, now = now, days = days)
+        assertTrue(matches(next))
+        assertTrue(matches(next.copy(program = show.copy(title = "New listing"))))
+        assertFalse(matches(next.copy(paused = true)))
+        assertFalse(matches(next.step(1)))
+        assertFalse(matches(next, days = 0))
+        assertFalse(matches(next, now = 159))
+        assertFalse(matches(next, now = show.end))
+        assertFalse(matches(next.copy(program = show.copy(start = 99))))
+        assertFalse(matches(next.copy(program = show.copy(end = 3701))))
+        assertFalse(matches(next.copy(program = show.copy(archiveStart = "2026-12-14:07-00"))))
+        assertTrue(show.matchesPreload(next, 3800, 3810, 3))
+        assertFalse(show.matchesPreload(next.copy(program = show.copy(hasArchive = false)), 3800, 3810, 3))
+    }
+
     @Test fun rapidRewindAnchorsToBroadcastTimeAndOpensOnlyTheFinalRequest() = runTest {
         val show = GuideProgram(100, 3700, "News", "", "2026-12-14:06-00")
         val now = 1_000_000L

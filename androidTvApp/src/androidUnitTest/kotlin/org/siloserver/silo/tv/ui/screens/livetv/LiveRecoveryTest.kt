@@ -79,6 +79,43 @@ class LiveRecoveryTest {
         return ChannelTransport(http, "https://example.invalid/private".toHttpUrl(), trace, null, live)
     }
 
+    @Test fun preloadWaitsForEndOfInputAndCloseAndIgnoresProbes() {
+        val bytes = ByteArray(32)
+        for (request in listOf(spec, spec.subrange(2), spec.subrange(0, 3))) {
+            val connection = transport(200, live = false)
+            val source = connection.createDataSource()
+            source.open(request)
+            assertTrue(source.read(bytes, 0, bytes.size) > 0)
+            assertEquals(C.RESULT_END_OF_INPUT, source.read(bytes, 0, bytes.size))
+            assertFalse(connection.fullyRead)
+            source.close()
+            assertEquals(request === spec, connection.fullyRead)
+        }
+        val partial = transport(200, live = false)
+        val source = partial.createDataSource()
+        source.open(spec)
+        source.read(bytes, 0, 2)
+        source.close()
+        assertFalse(partial.fullyRead)
+    }
+
+    @Test fun preloadBudgetCoversMultipleRequestsAndStopsApplyingAtHandoff() {
+        val limit = ReplayPreloadLimit(10)
+        fun read() {
+            val source = limit.wrap(transport(200, live = false).createDataSource())
+            source.open(spec)
+            try {
+                assertEquals(7, source.read(ByteArray(32), 0, 32))
+            } finally {
+                source.close()
+            }
+        }
+        read()
+        assertFailsWith<IOException> { read() }
+        limit.adopt()
+        read()
+    }
+
     @Test fun statsSurviveSuccessfulReconnectWithoutWritingLogsOrRetainingProviderData() {
         ShadowLog.setLoggable("SiloraLive", android.util.Log.INFO)
         assertNull(ChannelTrace.create(live = true, debugLogging = false, nerdStatistics = false))

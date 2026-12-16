@@ -224,6 +224,20 @@ remaining skip time across the boundary. A playback error can count as
 completion only after video rendered and playback reached the end of an
 aired program. See `GuidePositionTest`.
 
+Keep **Preload next catch-up show** off by default in `LiveTvExperiment` and
+`TvSettingsScreen`. In `LiveChannelPlayer`, only schedule it after a complete
+archive has reached EOF and closed its main response. Ignore the TS tail probe,
+partial reads and growing snapshots. Keep the existing `GuideSchedules.nextReplay`
+and 60-second guard. In `ReplayPreload.kt`, use the same `ReplayMedia` for both
+paths. Prepare data in memory with Media3's `DefaultPreloadManager`. A second
+paused player interrupted passthrough on SHIELD. Build the compatible player
+only after releasing the old player. Verify natural handoff, retained diagnostics,
+retry policy after adoption, and cleanup on rejection, timeout, pause, seek,
+channel change and exit. Run `LiveTvExperimentTest`, `GuidePositionTest` and
+`LiveRecoveryTest`. Use `SiloraReplay` to check for preload start, ready and
+handoff in order, no repeat open at the boundary and no preload events when
+disabled. Recheck completed and still-airing shows after Media3 updates.
+
 Keep the device-local **Settings → Experimental → Live TV** toggle off by
 default in every build. `LiveTvExperiment` controls both the profile menu and
 the Live TV route independently of Watch Party. Disabling Live TV preserves

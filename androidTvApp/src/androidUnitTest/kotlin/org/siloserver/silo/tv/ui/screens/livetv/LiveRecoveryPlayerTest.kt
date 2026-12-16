@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -17,20 +18,27 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.time.Duration
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.tv.BuildConfig
 import org.siloserver.silo.tv.R
@@ -44,6 +52,44 @@ import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 @Config(application = Application::class, sdk = [35], qualifiers = "w960dp-h540dp-land-television-mdpi")
 class LiveRecoveryPlayerTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test fun rejectedPreloadMakesOneRequestAndLeavesNormalHandoffAvailable() {
+        val requests = AtomicInteger()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/timeshift/") { exchange ->
+            exchange.use {
+                requests.incrementAndGet()
+                it.sendResponseHeaders(503, -1)
+            }
+        }
+        server.start()
+        val loader = ReplayPreloader(ui.activity.lifecycleScope)
+        try {
+            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test")
+            val now = clockSeconds()
+            val next = GuideProgram(now - 7200, now - 3600, "Next", "", "2026-12-16:09-00", true)
+            val trace = checkNotNull(ChannelTrace.create(live = false, debugLogging = true, nerdStatistics = false))
+            val media = ReplayMedia(liveTvHttpClient(), provider, LiveChannel(1, "Test"), next, ReplayWindow(), now,
+                trace, MediaItem.fromUri("https://live.invalid/channel.ts"), ReplayPreloadLimit(1024 * 1024))
+            ui.runOnIdle { loader.prepare(ui.activity, media, tvPlaybackBudget(ui.activity), LiveBufferSize.Default) }
+            ui.waitUntil(5_000) {
+                // Media3 polls preload failures on its own Android looper.
+                if (trace.lastFailure != null) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(110))
+                ShadowLog.getLogsForTag("SiloraReplay").any { it.msg == "preload failed" }
+            }
+            ui.runOnIdle {
+                val request = ReplayRequest(next)
+                loader.continueWith(request, 1)
+                assertNull(loader.take(request))
+            }
+            assertEquals("HTTP 503", trace.lastFailure)
+            assertEquals(1, requests.get())
+        } finally {
+            ui.runOnIdle { loader.cancel("exit") }
+            server.stop(0)
+        }
+    }
 
     @Test fun reconnectIsFocusedAfterFailedArchiveFallbackAndOneOkReopensTheSavedMinute() {
         val paths = ConcurrentLinkedQueue<String>()

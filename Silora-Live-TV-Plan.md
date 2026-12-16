@@ -697,7 +697,28 @@ On the final signed test APK, two runs of the same channel started in 3.002 seco
 
 ### Catch-up playback
 
-- [ ] **Test preloading the next catch-up show.** Keep one provider stream by default. On a test subscription with a spare connection, briefly open the next recording near the end of the current show and measure the gap from the last frame to the first frame of the next show. Compare with the existing 7J transition for completed and still-airing recordings. Check whether preloading causes stalls in the current show. Fall back to the usual handoff if the next recording is unavailable or the provider rejects the extra connection.
+- [x] **Preload next catch-up show.** Opt in on each TV under **Settings → Live TV → Playback**. Off by default. Keep the standard single-stream 7J handoff when disabled. When enabled, load the beginning of the next eligible show into RAM only after the current completed recording has finished downloading. Keep one media request at a time and one player decoding. Use the same rules in the guide preview and full screen.
+
+**December 16, bedroom SHIELD.** Tested MS NOW with the installed signed IPTV test APK and two isolated builds from `4e3adde99`. Let the 8–9 AM and 9–11 AM recordings end naturally after seeking near the end. The 9 AM show had finished and the 11 AM show was still airing. The installed APK took 3.55 s and 4.02 s respectively to display the next show. The first frame then held for another 0.57 s and 0.83 s.
+
+**Two players.** Preparing a paused second player with no video surface disrupted the current show both times. Audio switched from passthrough to stereo PCM and Media3 reported stalls of 277 ms and 373 ms. The prototype canceled the preload and used the ordinary 7J handoff. The first download had already finished in both runs. Avoid this approach even when the subscription has a spare connection.
+
+**Preload data only.** With about 7.5 s of buffered video left, the prototype required end of input and zero active media requests. It checked the adjacent show’s archive permission and the 60-second live threshold. Media3’s `DefaultPreloadManager` then queued the next recording in memory with a 2.75 s target. The player took the prepared source only at the natural transition. The prototype set a 9 s deadline for unused preloads.
+
+| Next show | Standard 7J gap | Data-only gap | Time to steady motion with preload |
+| --- | ---: | ---: | ---: |
+| Completed | 3,337 and 3,253 ms | 334 and 434 ms | 801 and 901 ms |
+| Still airing | 3,537 and 4,004 ms | 417 and 434 ms | 1,268 and 1,285 ms |
+
+Each pair lists two runs on the same programs. We used SurfaceFlinger presentation timestamps to measure the gap from the old show’s last displayed frame to the next show’s first, excluding the initial seek. Time to steady motion also includes the first frame’s hold. All four data-only runs preserved passthrough, reported zero stalls in the current show and reused the prepared source without another media request at the boundary. The bedroom player recorded at most one active media request at a time. Provider session accounting was not measured.
+
+**Fallback and exit.** A locally simulated HTTP 403 on preload and a deliberately unready source both left the current show playing. The standard handoff started the next recording from zero after 3.17 s and 4.00 s respectively. Pressing Home with a ready preload released it and returned the active request count to zero.
+
+**Implementation.** Keep the 7.5 s lead, 2.75 s target and 9 s deadline. Limit speculative reads to the smaller of 8 MiB and one eighth of the TV playback budget. Release queued data on interruption, seek, channel change or exit. Use the queued recording only for a natural transition to the same eligible archive at offset zero. If it is late, rejected or no longer matches the schedule, use the normal handoff. If the prepared source fails before its first frame, retry once through the normal playback path.
+
+**December 16, signed release with the setting.** On the bedroom SHIELD the switch started off and persisted across a restart. On MS NOW, the completed show appeared after 317 ms and the still-airing show after 501 ms. Steady motion resumed after 768 ms and 1,368 ms respectively. Both handoffs kept passthrough, with zero stalls in the outgoing show and no new media request at the boundary. Pause, a backward seek and a channel change each discarded the preload. With the switch off after a restart, the same still-airing show took 3,120 ms to appear and 3,971 ms to reach steady motion. All three media opens occurred after the prior show ended.
+
+**Pilot checks.** Verify provider session counts, longer viewing across multiple boundaries, other channels, lower-memory TVs and audio continuity. The experiment covered a still-airing show well behind live. Keep the first minute of a broadcast protected by the existing live threshold.
 
 ### Full-screen player tools
 

@@ -62,6 +62,7 @@ internal data class LiveGuideOptions(
     val bufferSize: LiveBufferSize = LiveBufferSize.Default,
     val playbackBuffer: LivePlaybackBuffer = LivePlaybackBuffer.Default,
     val adaptiveBuffering: Boolean = false,
+    val preloadNextReplay: Boolean = false,
     val forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
     val confirmExit: Boolean = true,
     val inactivityTimeout: LiveGuideInactivityTimeout = LiveGuideInactivityTimeout.TenMinutes,
@@ -107,6 +108,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             scrollNames = prefs.getBoolean(SCROLL, defaults.scrollNames),
             loopChannels = prefs.getBoolean(LOOP, defaults.loopChannels),
             adaptiveBuffering = prefs.getBoolean(ADAPTIVE_BUFFERING, defaults.adaptiveBuffering),
+            preloadNextReplay = prefs.getBoolean(PRELOAD_NEXT_REPLAY, defaults.preloadNextReplay),
             liveHls = prefs.getBoolean(LIVE_HLS, defaults.liveHls),
             localTimeshift = prefs.getBoolean(TIMESHIFT, defaults.localTimeshift),
             bufferSize = LiveBufferSize.entries.firstOrNull { it.seconds == maximumSeconds }
@@ -134,6 +136,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(SCROLL, options.scrollNames)
             .putBoolean(LOOP, options.loopChannels)
             .putBoolean(ADAPTIVE_BUFFERING, options.adaptiveBuffering)
+            .putBoolean(PRELOAD_NEXT_REPLAY, options.preloadNextReplay)
             .putBoolean(LIVE_HLS, options.liveHls)
             .putBoolean(TIMESHIFT, options.localTimeshift)
             .putInt(BUFFER_SECONDS, options.bufferSize.seconds)
@@ -164,6 +167,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val SCROLL = "live_tv_guide_scroll"
         const val LOOP = "live_tv_guide_loop"
         const val ADAPTIVE_BUFFERING = "live_tv_adaptive_buffering"
+        const val PRELOAD_NEXT_REPLAY = "live_tv_preload_next_replay"
         const val LIVE_HLS = "live_tv_hls"
         const val TIMESHIFT = "live_tv_local_timeshift"
         const val BUFFER_SECONDS = "live_tv_buffer_seconds"

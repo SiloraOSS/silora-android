@@ -3210,6 +3210,12 @@ private fun LiveTvSettingsPane(
                     onCheckedChange = { liveTv.setGuide(guide.copy(adaptiveBuffering = it)) },
                 )
                 SettingsFooterText(stringResource(R.string.live_tv_adaptive_buffering_footer))
+                SettingsToggleRow(
+                    label = stringResource(R.string.live_tv_preload_next_replay),
+                    checked = guide.preloadNextReplay,
+                    onCheckedChange = { liveTv.setGuide(guide.copy(preloadNextReplay = it)) },
+                )
+                SettingsFooterText(stringResource(R.string.live_tv_preload_next_replay_footer))
             }
         }
         item {
