@@ -215,6 +215,7 @@ Enable Live TV in Experimental to see **Settings → Live TV → Program Guide**
 | --- | --- | --- |
 | Show channel preview | On | When off, open live channels directly in full screen. Browsing the guide uses no player connection. |
 | Show channel logos | On | Show provider logos in the channel column and program details. Turning logos off gives the name more room. Full-screen artwork stays visible. |
+| Show channel numbers | Off | Show each channel’s position before its logo or name. Start at 1 in each group, including Favorites and All Channels. Numbers follow custom ordering and ignore provider numbers. |
 | Show catch-up indicators | On | Show the channel clocks and program replay arrows. Hiding the icons keeps replay available. |
 | Two-line channel names | Off | Widen the channel column slightly and increase row height so names can wrap to two lines and program cells stay aligned. |
 | Scroll long channel names | Off | After a short delay, scroll only the focused channel’s name if it still does not fit. Stop when focus leaves the row. |
@@ -659,6 +660,7 @@ These improvements can wait until after the first Live TV release. Add new “sa
 
 ### Guide and remote
 
+- [x] **Show channel numbers.** The Program Guide setting defaults off. Number channels by their position in the current group, starting at 1. Reordering updates the numbers immediately. Keep the number column aligned while scrolling and give the space back to channel names when off.
 - [x] **Confirm before leaving Live TV.** Add a **Confirm before leaving Live TV** setting under **Settings → Live TV**, on by default. When a short Back press would exit the guide at Now, ask **Leave Live TV?** Focus **Stay** by default. **Stay** or Back dismisses the prompt and preserves the guide selection and preview. **Leave** returns to the main Silora screen. Turning the setting off restores immediate exit. A short Back press still dismisses overlays, closes channel groups or returns to Now before it can trigger the prompt. Leave long presses unchanged.
 - [x] **Change channels with the D-pad.** During full-screen live TV with the controls hidden, pressing **Up** or **Down** works like the dedicated Channel Up or Channel Down button, including while tuning information is visible. Press **OK** once to show the controls without pausing or resuming playback. From the standard controls, **Up** shows program details and **Down** opens recent channels or goes straight to player tools if the list is empty.
 - [x] **Custom Live TV shortcuts.** When Live TV is enabled, open **Settings → Remote Shortcuts → Live TV playback** to assign long presses of Left, Right, Up, Down and OK / Select. The choices are Previous channel, Channel up, Channel down, Show program details, Recently watched, Player tools, Play / pause and No action. Hold Left defaults to Show program details, which opens the compact information banner on any assigned button. Hold Right defaults to Previous channel. Short presses retain their usual action. Apply shortcuts once per hold in full-screen live playback with the controls hidden, including while tuning information is visible. Save and reset these mappings independently of regular Silora playback for each profile on this TV.
@@ -730,3 +732,8 @@ Decide separately whether to pursue provider VOD or recording. Revisit removable
 | 3F. Search and channel management | Adapt channel and program search, playlist filters, Favorites editing, reordering and guide assignment. Verify keyboard dismissal and Back restore the correct screen and selection. |
 | 3G. Mobile lifecycle | Define picture-in-picture, background, screen lock and audio interruption behavior. Test Wi-Fi to mobile data changes, reconnects and closing the player. Verify no duplicate stream or audio after exit. |
 | 3H. Phone pilot | Test a signed phone build on different screen sizes and Android versions. Check account isolation and regular Silora playback, repeat TV regression checks on the shared code, then review phone beta feedback before wider release. |
+
+### Channel name editor (TV and phone, 3F)
+
+- [ ] Let viewers set separate semicolon-delimited lists of prefixes and suffixes to hide per playlist. Leave both empty by default. Match only at the corresponding end of the name, preserve spaces in each rule and ignore empty entries. For example, `US ;` displays `US MS NOW` as `MS NOW` and leaves `USA Network` intact.
+- [ ] Apply the display name consistently in the guide, Favorites, Search, Recents and player. Keep the original name searchable and preserve provider data, channel IDs, favorites and EPG assignments. Clearing the rules restores the original labels.
