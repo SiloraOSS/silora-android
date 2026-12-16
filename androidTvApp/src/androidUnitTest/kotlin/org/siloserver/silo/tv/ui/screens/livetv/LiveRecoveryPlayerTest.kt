@@ -25,6 +25,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -186,8 +187,20 @@ class LiveRecoveryPlayerTest {
                 assertEquals(LiveBanner.Info, banner.panel)
             }
             ui.onNode(restart).assertDoesNotExist()
-            press(select)
+            val channelName = ui.onNodeWithText("Test")
+            val compactTop = channelName.fetchSemanticsNode().boundsInRoot.top
+            ui.mainClock.autoAdvance = false
+            val transitionTop = try {
+                press(select)
+                ui.mainClock.advanceTimeBy(112)
+                channelName.fetchSemanticsNode().boundsInRoot.top
+            } finally {
+                ui.mainClock.autoAdvance = true
+            }
             ui.onNode(restart).assertExists()
+            val controlsTop = channelName.fetchSemanticsNode().boundsInRoot.top
+            assertTrue(transitionTop < compactTop && transitionTop > controlsTop,
+                "Channel header should move between compact and full positions")
             ui.runOnIdle { assertEquals(LiveBanner.Controls, banner.panel) }
             press(up)
             ui.runOnIdle { assertEquals(LiveBanner.Details, banner.panel) }

@@ -495,6 +495,10 @@ a held arrow, delayed release delivery and an intentional hold.
 In full-screen live TV, `NowPlayingBanner` shows the time range and minutes
 remaining beside the channel name and up to three description lines during
 `LiveBanner.Info`. Keep the progress bar and controls in the full OSD.
+Keep the shared program header mounted during the animated switch from Info
+to the controls. `LiveRecoveryPlayerTest` checks the header position partway
+through the transition after one OK press. Confirm Play/Pause receives focus
+without toggling playback on the TV.
 Keep 28 dp side margins in `NowPlayingBanner`. Align badges on the right
 beside Up Next in both panels. Check long listings with and without logos,
 catch-up without Up Next and each missing badge. Hide the row only when it

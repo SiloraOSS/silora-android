@@ -534,6 +534,12 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Compact info panel jumps to the full player controls
+
+**Reported.** During full-screen live playback, change channels to show the compact info panel, or open it with Hold Left. Press **OK** while it is visible. The full player controls appear abruptly.
+
+**Change.** The player keeps the channel logo, title and format badges in the same header. It animates the panel height and fades the compact description into the full controls. One **OK** press opens the controls under the existing focus rules.
+
 ### Catch-up stopped after repeated timeouts
 
 **Upstairs SHIELD, December 15, 2026.** Matt saw playback stop and Nerd statistics reported a timeout. The player trace showed an empty buffer at 17:54.622, repeated timeouts and a failed whole-recording fallback with unknown duration. The manual Reconnect action lets the viewer retry from the saved position after automatic recovery stops.

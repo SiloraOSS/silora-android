@@ -4,12 +4,15 @@ import android.content.res.Resources
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -247,12 +250,13 @@ internal fun NowPlayingBanner(
     val secondary = chrome.palette?.mutedText ?: text.copy(alpha = .82f)
     val accent = if (chrome.palette != null) chrome.Progress else MaterialTheme.colorScheme.primary
     val sectionGap = 7.dp
+    val panelTransitionMs = 220
     Column(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(
             0f to Color.Transparent, .1f to chrome.Scrim.copy(alpha = .70f),
             .5f to chrome.Scrim.copy(alpha = .84f), 1f to chrome.Scrim.copy(alpha = .95f),
         ))
-            .padding(start = 28.dp, end = 28.dp, top = 36.dp, bottom = if (infoOnly) 22.dp else 10.dp),
+            .padding(start = 28.dp, end = 28.dp, top = 36.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (logo != null) LiveChannelLogo(logo, Modifier.size(76.dp, 56.dp))
@@ -261,7 +265,11 @@ internal fun NowPlayingBanner(
                     Text(if (replay != null) stringResource(R.string.live_tv_replay_channel, channel.name) else channel.name,
                         modifier = Modifier.weight(1f, fill = false), color = secondary,
                         style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (infoOnly && current != null) {
+                    if (current != null) AnimatedVisibility(
+                        visible = infoOnly,
+                        enter = fadeIn(tween(panelTransitionMs)),
+                        exit = fadeOut(tween(panelTransitionMs)),
+                    ) {
                         val remaining = stringResource(R.string.live_tv_minutes_left, (current.end - now + 59) / 60)
                         Text("${time(current.start)} – ${time(current.end)} · $remaining", color = secondary,
                             style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -279,129 +287,146 @@ internal fun NowPlayingBanner(
         }
         val description = current?.description?.takeIf { it.isNotBlank() }
             ?: programs.firstOrNull { it.start == current?.start }?.description?.takeIf { it.isNotBlank() }
-        if (infoOnly && description != null) {
-            Spacer(Modifier.height(sectionGap))
-            Text(description, color = text, style = MaterialTheme.typography.bodyLarge,
-                maxLines = 3, overflow = TextOverflow.Ellipsis)
-        }
-        if (infoOnly) return@Column
-        // A gap from the parent Column would disappear in one frame after the exit animation.
-        AnimatedVisibility(visible = expanded) {
+        // Keep the shared header mounted while the body changes height under it.
+        AnimatedContent(
+            targetState = infoOnly,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = {
+                (fadeIn(tween(panelTransitionMs)) togetherWith fadeOut(tween(panelTransitionMs)))
+                    .using(SizeTransform { _, _ -> tween(panelTransitionMs) })
+            },
+            label = "Live TV info and controls",
+        ) { compact ->
             Column(
-                Modifier.padding(top = sectionGap + 6.dp, bottom = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.fillMaxWidth().padding(bottom = if (compact) 22.dp else 10.dp),
             ) {
-                Text(description ?: stringResource(R.string.live_tv_no_description), color = text, style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.heightIn(max = 165.dp).verticalScroll(detailScroll))
-                if (detailScroll.maxValue in 1 until Int.MAX_VALUE) {
-                    Text(stringResource(R.string.live_tv_read_more), color = secondary, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
-        current?.let {
-            Spacer(Modifier.height(sectionGap))
-            val marker = state.seekTarget
-            if (panel == LiveBanner.Seek && marker != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(sectionGap)) {
-                    SeekBar(it, marker, it.seekLimit(durationMs, clockSeconds(), positionMs), accent)
-                }
-            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("${time(it.start)} – ${time(it.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
-                val aimed = pending?.takeIf { skip -> skip.program == it }?.positionMs
-                val fraction = it.progressAt(aimed ?: if (replay == null) (now - it.start) * 1000L else positionMs)
-                Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(text.copy(alpha = .28f))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
-                }
-                Text(stringResource(R.string.live_tv_minutes_left, (it.end - now + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        Spacer(Modifier.height(sectionGap))
-        PlayerDock(state, recent, onRecall) {
-            Box(Modifier.weight(1f)) {
-                if (pending != null) {
-                    val target = if (replay == null) {
-                        val behind = System.currentTimeMillis() - pending.program.start * 1000 - pending.positionMs
-                        "−" + DateUtils.formatElapsedTime(behind.coerceAtLeast(0L) / 1000)
-                    } else DateUtils.formatElapsedTime(pending.positionMs / 1000)
-                    Text(target, color = text, style = MaterialTheme.typography.labelLarge)
-                } else if ((rewindEnabled || adaptiveBuffering) && behindLive) {
-                    Text(stringResource(R.string.live_tv_behind_live, DateUtils.formatElapsedTime(delayMs / 1000)),
-                        color = text, style = MaterialTheme.typography.labelLarge)
-                } else current?.let {
-                    val elapsed = DateUtils.formatElapsedTime((now - it.start).coerceAtLeast(0))
-                    val length = DateUtils.formatElapsedTime(it.end - it.start)
-                    Text("$elapsed / $length", color = secondary, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-            val forwardLabel = stringResource(R.string.live_tv_skip_duration, forwardSkip.seconds)
-            val rewindSeconds = (rewindStep + 999) / 1000
-            BannerControl(
-                Icons.Rounded.FastRewind,
-                stringResource(R.string.live_tv_rewind, rewindSeconds),
-                canRewind, control(LiveControl.Rewind),
-                stringResource(R.string.live_tv_rewind_live_duration, rewindSeconds),
-            ) { skip(-LIVE_REWIND_STEP_MS) }
-            Spacer(Modifier.width(10.dp))
-            BannerControl(
-                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                stringResource(if (playing) R.string.live_tv_pause else R.string.live_tv_play),
-                pauseAvailable,
-                control(LiveControl.PlayPause),
-            ) {
-                skips.cancel()
-                if (player?.playWhenReady == true) player.pause() else player?.play()
-            }
-            Spacer(Modifier.width(10.dp))
-            BannerControl(
-                Icons.Rounded.FastForward,
-                stringResource(R.string.live_tv_forward, forwardSkip.seconds),
-                canForward,
-                control(LiveControl.Forward),
-                forwardLabel,
-            ) {
-                skip(forwardStepMs)
-            }
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                val restartLabel = stringResource(if (onReconnect != null) R.string.live_tv_reconnect else R.string.live_tv_restart)
-                BannerControl(
-                    if (onReconnect != null) Icons.Rounded.Refresh else Icons.Rounded.Replay, restartLabel,
-                    canRestart, control(LiveControl.Restart),
-                    caption = restartLabel,
-                ) {
-                    skips.cancel()
-                    when {
-                        onReconnect != null -> {
-                            state.control = LiveControl.PlayPause
-                            onReconnect()
+                if (compact) {
+                    if (description != null) {
+                        Spacer(Modifier.height(sectionGap))
+                        Text(description, color = text, style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                } else {
+                    // A gap from the parent Column would disappear in one frame after the exit animation.
+                    AnimatedVisibility(visible = expanded) {
+                        Column(
+                            Modifier.padding(top = sectionGap + 6.dp, bottom = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(description ?: stringResource(R.string.live_tv_no_description), color = text, style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.heightIn(max = 165.dp).verticalScroll(detailScroll))
+                            if (detailScroll.maxValue in 1 until Int.MAX_VALUE) {
+                                Text(stringResource(R.string.live_tv_read_more), color = secondary, style = MaterialTheme.typography.labelMedium)
+                            }
                         }
-                        restartable != null -> onReplay(ReplayRequest(restartable))
-                        else -> onSeek(0L)
                     }
-                }
-                Spacer(Modifier.width(10.dp))
-                BannerControl(
-                    Icons.Rounded.FiberManualRecord, stringResource(R.string.live_tv_return_live), canGoLive,
-                    control(LiveControl.Live),
-                    caption = stringResource(R.string.live_tv_return_live), live = true, onClick = ::goLive,
-                )
-            }
-            val enabled = when (state.control) {
-                LiveControl.PlayPause -> pauseAvailable
-                LiveControl.Rewind -> canRewind
-                LiveControl.Forward -> canForward
-                LiveControl.Restart -> canRestart
-                LiveControl.Live -> canGoLive
-            }
-            LaunchedEffect(panel, enabled, pauseAvailable, canGoLive, available, onReconnect) {
-                if (panel == LiveBanner.Controls) {
-                    val target = when {
-                        onReconnect != null -> LiveControl.Restart
-                        enabled -> state.control
-                        pauseAvailable -> LiveControl.PlayPause
-                        !available && canGoLive -> LiveControl.Live
-                        else -> null
+                    current?.let {
+                        Spacer(Modifier.height(sectionGap))
+                        val marker = state.seekTarget
+                        if (panel == LiveBanner.Seek && marker != null) {
+                            Column(verticalArrangement = Arrangement.spacedBy(sectionGap)) {
+                                SeekBar(it, marker, it.seekLimit(durationMs, clockSeconds(), positionMs), accent)
+                            }
+                        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("${time(it.start)} – ${time(it.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
+                            val aimed = pending?.takeIf { skip -> skip.program == it }?.positionMs
+                            val fraction = it.progressAt(aimed ?: if (replay == null) (now - it.start) * 1000L else positionMs)
+                            Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(text.copy(alpha = .28f))) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
+                            }
+                            Text(stringResource(R.string.live_tv_minutes_left, (it.end - now + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
+                        }
                     }
-                    target?.let { focus.getValue(it).requestFocus() }
+                    Spacer(Modifier.height(sectionGap))
+                    PlayerDock(state, recent, onRecall) {
+                        Box(Modifier.weight(1f)) {
+                            if (pending != null) {
+                                val target = if (replay == null) {
+                                    val behind = System.currentTimeMillis() - pending.program.start * 1000 - pending.positionMs
+                                    "−" + DateUtils.formatElapsedTime(behind.coerceAtLeast(0L) / 1000)
+                                } else DateUtils.formatElapsedTime(pending.positionMs / 1000)
+                                Text(target, color = text, style = MaterialTheme.typography.labelLarge)
+                            } else if ((rewindEnabled || adaptiveBuffering) && behindLive) {
+                                Text(stringResource(R.string.live_tv_behind_live, DateUtils.formatElapsedTime(delayMs / 1000)),
+                                    color = text, style = MaterialTheme.typography.labelLarge)
+                            } else current?.let {
+                                val elapsed = DateUtils.formatElapsedTime((now - it.start).coerceAtLeast(0))
+                                val length = DateUtils.formatElapsedTime(it.end - it.start)
+                                Text("$elapsed / $length", color = secondary, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                        val forwardLabel = stringResource(R.string.live_tv_skip_duration, forwardSkip.seconds)
+                        val rewindSeconds = (rewindStep + 999) / 1000
+                        BannerControl(
+                            Icons.Rounded.FastRewind,
+                            stringResource(R.string.live_tv_rewind, rewindSeconds),
+                            canRewind, control(LiveControl.Rewind),
+                            stringResource(R.string.live_tv_rewind_live_duration, rewindSeconds),
+                        ) { skip(-LIVE_REWIND_STEP_MS) }
+                        Spacer(Modifier.width(10.dp))
+                        BannerControl(
+                            if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            stringResource(if (playing) R.string.live_tv_pause else R.string.live_tv_play),
+                            pauseAvailable,
+                            control(LiveControl.PlayPause),
+                        ) {
+                            skips.cancel()
+                            if (player?.playWhenReady == true) player.pause() else player?.play()
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        BannerControl(
+                            Icons.Rounded.FastForward,
+                            stringResource(R.string.live_tv_forward, forwardSkip.seconds),
+                            canForward,
+                            control(LiveControl.Forward),
+                            forwardLabel,
+                        ) {
+                            skip(forwardStepMs)
+                        }
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            val restartLabel = stringResource(if (onReconnect != null) R.string.live_tv_reconnect else R.string.live_tv_restart)
+                            BannerControl(
+                                if (onReconnect != null) Icons.Rounded.Refresh else Icons.Rounded.Replay, restartLabel,
+                                canRestart, control(LiveControl.Restart),
+                                caption = restartLabel,
+                            ) {
+                                skips.cancel()
+                                when {
+                                    onReconnect != null -> {
+                                        state.control = LiveControl.PlayPause
+                                        onReconnect()
+                                    }
+                                    restartable != null -> onReplay(ReplayRequest(restartable))
+                                    else -> onSeek(0L)
+                                }
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            BannerControl(
+                                Icons.Rounded.FiberManualRecord, stringResource(R.string.live_tv_return_live), canGoLive,
+                                control(LiveControl.Live),
+                                caption = stringResource(R.string.live_tv_return_live), live = true, onClick = ::goLive,
+                            )
+                        }
+                        val enabled = when (state.control) {
+                            LiveControl.PlayPause -> pauseAvailable
+                            LiveControl.Rewind -> canRewind
+                            LiveControl.Forward -> canForward
+                            LiveControl.Restart -> canRestart
+                            LiveControl.Live -> canGoLive
+                        }
+                        LaunchedEffect(panel, enabled, pauseAvailable, canGoLive, available, onReconnect) {
+                            if (panel == LiveBanner.Controls) {
+                                val target = when {
+                                    onReconnect != null -> LiveControl.Restart
+                                    enabled -> state.control
+                                    pauseAvailable -> LiveControl.PlayPause
+                                    !available && canGoLive -> LiveControl.Live
+                                    else -> null
+                                }
+                                target?.let { focus.getValue(it).requestFocus() }
+                            }
+                        }
+                    }
                 }
             }
         }
