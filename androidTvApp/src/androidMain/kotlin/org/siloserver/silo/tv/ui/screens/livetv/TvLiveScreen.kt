@@ -141,7 +141,7 @@ internal fun TvLiveScreen(
     guide: LiveGuideOptions = LiveGuideOptions(),
     onExit: () -> Unit,
     liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction = { LiveTvShortcutAction.Default },
-    openProvider: (ProviderLogin) -> XtreamProvider = ProviderLogin::provider,
+    openProvider: (ProviderLogin) -> LiveSource = ProviderLogin::provider,
 ) {
     var playlists by remember { mutableStateOf<List<LivePlaylist>?>(null) }
     var sources by remember { mutableStateOf(emptyMap<String, PlaylistGuide>()) }

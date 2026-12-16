@@ -181,7 +181,7 @@ internal class ChannelTransport(
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun LiveChannelPlayer(
-    provider: XtreamProvider,
+    provider: LiveSource,
     channel: LiveChannel,
     logo: ChannelLogo?,
     schedules: GuideSchedules,

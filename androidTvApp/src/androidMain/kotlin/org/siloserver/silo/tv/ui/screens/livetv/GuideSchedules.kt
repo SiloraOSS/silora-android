@@ -91,7 +91,7 @@ internal fun withChannelArchive(listings: List<GuideProgram>, channel: List<Guid
     }
 }
 
-internal class GuideSchedules(private val provider: XtreamProvider, private val store: LiveTvStore) {
+internal class GuideSchedules(private val provider: LiveSource, private val store: LiveTvStore) {
     data class Entry(
         val programs: List<GuideProgram>,
         val refreshed: Long,

@@ -14,7 +14,7 @@ import kotlinx.coroutines.sync.Semaphore
 /** All provider-native IDs, artwork and schedule caches stay inside their owning playlist. */
 internal class PlaylistGuide(
     val playlist: LivePlaylist,
-    val provider: XtreamProvider,
+    val provider: LiveSource,
     store: LiveTvStore,
     val initialGroups: List<LiveGroup>? = null,
 ) {

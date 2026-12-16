@@ -26,31 +26,6 @@ import okhttp3.Response
 import org.siloserver.silo.tv.BuildConfig
 import kotlin.coroutines.resumeWithException
 
-internal data class LiveGroup(val id: String, val name: String)
-internal data class ChannelLogo(val url: String, val reusable: Boolean = true)
-// Provider stream IDs are unique only within one subscription.
-internal data class ChannelKey(val playlist: String, val id: Long) : java.io.Serializable
-
-internal data class LiveChannel(
-    val id: Long,
-    val name: String,
-    val logo: ChannelLogo? = null,
-    val archiveDays: Int = 0,
-    val playlist: String = "",
-    val groupId: String? = null,
-) {
-    val key = ChannelKey(playlist, id)
-}
-internal data class GuideLineup(
-    val guideIds: Map<Long, String>,
-    val logos: Map<Long, ChannelLogo>,
-    val channels: List<LiveChannel>,
-)
-
-internal enum class ProviderProblem { ADDRESS, LOGIN, FORMAT, PROVIDER }
-
-internal class ProviderFailure(val problem: ProviderProblem) : IOException(problem.name)
-
 private fun archiveDays(enabled: String?, days: String?): Int =
     if (enabled == "1") days?.toIntOrNull()?.coerceAtLeast(0) ?: 0 else 0
 
@@ -79,7 +54,7 @@ internal class XtreamProvider(
     private val username: String,
     private val password: String,
     private val http: OkHttpClient = liveTvHttpClient(),
-) {
+) : LiveSource {
     private val base = address.trim().toHttpUrlOrNull()?.takeIf {
         it.username.isEmpty() && it.password.isEmpty() && it.query == null && it.fragment == null
     } ?: throw ProviderFailure(ProviderProblem.ADDRESS)
@@ -95,7 +70,7 @@ internal class XtreamProvider(
         if (base.pathSegments.last() == "player_api.php") removePathSegment(base.pathSegments.lastIndex)
     }
 
-    suspend fun groups(): List<LiveGroup> {
+    override suspend fun groups(): List<LiveGroup> {
         val account = (request() as? JsonObject)?.get("user_info") as? JsonObject
             ?: throw ProviderFailure(ProviderProblem.LOGIN)
         val status = account.field("status")
@@ -112,7 +87,7 @@ internal class XtreamProvider(
         }.distinctBy { it.id }
     }
 
-    suspend fun channels(group: LiveGroup): List<LiveChannel> =
+    override suspend fun channels(group: LiveGroup): List<LiveChannel> =
         rows("get_live_streams", group.id).mapNotNull { row ->
             val id = row.field("stream_id")?.toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
             row.field("name")?.let {
@@ -121,7 +96,7 @@ internal class XtreamProvider(
             }
         }.distinctBy { it.id }
 
-    suspend fun schedule(channel: LiveChannel): List<GuideProgram> = withContext(Dispatchers.Default) {
+    override suspend fun schedule(channel: LiveChannel): List<GuideProgram> = withContext(Dispatchers.Default) {
         val response = request("get_simple_data_table", streamId = channel.id)
         val rows = (response as? JsonObject)?.get("epg_listings") as? JsonArray
             ?: if (response is JsonArray && response.isEmpty()) return@withContext emptyList()
@@ -147,7 +122,7 @@ internal class XtreamProvider(
         return ChannelLogo(url.toString(), reusable)
     }
 
-    suspend fun guideLineup(): GuideLineup {
+    override suspend fun guideLineup(): GuideLineup {
         val url = apiUrl().addQueryParameter("action", "get_live_streams").build()
         return readResponse(url) { source ->
             val reader = JsonReader(source.inputStream().reader(Charsets.UTF_8))
@@ -195,7 +170,7 @@ internal class XtreamProvider(
         }
     }
 
-    suspend fun loadXmlGuide(index: XmlGuideIndex, now: Long): ByteArray =
+    override suspend fun loadXmlGuide(index: XmlGuideIndex, now: Long): ByteArray =
         readResponse(apiUrl("xmltv.php").build()) { source ->
             val stream = if (source.rangeEquals(0, gzipSignature)) GZIPInputStream(source.inputStream())
                 else source.inputStream()
@@ -205,11 +180,11 @@ internal class XtreamProvider(
     private fun apiUrl(script: String = "player_api.php") = endpoint().addPathSegment(script)
         .addQueryParameter("username", username).addQueryParameter("password", password)
 
-    fun streamUrl(channel: LiveChannel, hls: Boolean = false): HttpUrl = endpoint()
+    override fun streamUrl(channel: LiveChannel, hls: Boolean): HttpUrl = endpoint()
         .addPathSegment("live").addPathSegment(username).addPathSegment(password)
         .addPathSegment(if (hls) "${channel.id}.m3u8" else "${channel.id}.ts").build()
 
-    fun replayUrl(channel: LiveChannel, program: GuideProgram): HttpUrl {
+    override fun replayUrl(channel: LiveChannel, program: GuideProgram): HttpUrl {
         val minutes = (program.end - program.start + 59) / 60
         return endpoint().addPathSegment("timeshift").addPathSegment(username).addPathSegment(password)
             .addPathSegment(minutes.toString()).addPathSegment(requireNotNull(program.archiveStart))

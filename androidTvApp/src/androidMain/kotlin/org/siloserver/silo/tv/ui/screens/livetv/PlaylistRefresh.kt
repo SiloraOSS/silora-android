@@ -33,7 +33,7 @@ internal class PlaylistRefreshes : ViewModel() {
         store: LiveTvStore,
         playlist: LivePlaylist,
         directory: File,
-        provider: XtreamProvider = playlist.login.provider(),
+        provider: LiveSource = playlist.login.provider(),
     ) {
         val login = playlist.login
         val groups = provider.groups()

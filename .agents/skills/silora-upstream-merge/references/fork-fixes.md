@@ -77,6 +77,13 @@ controller tests and signed-device checks in the
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
+The guide, search, refresh and player reach a provider only through `LiveSource`
+(`LiveSource.kt`). `XtreamProvider` is its only implementation so far; House Tuner
+sources will be the second (`Silora-House-Tuner-Plan.md`). Keep new provider calls on
+the interface, and keep the Xtream login form and `ProviderLogin.provider()` on
+`XtreamProvider`. Settings and the guide sidebar call saved logins **Sources**; the
+`LiveTvCacheReturnTest` setup cases click those labels.
+
 In `TvMainShell`, share the signed-in, opt-in Live TV action between the profile
 menu and `TvTopMenuBar`. Place Live TV immediately after Home, before the first
 available library. Home is the default startup screen. Run `TvLiveTopMenuTest` and check
