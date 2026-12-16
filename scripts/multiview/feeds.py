@@ -2,6 +2,8 @@
 """Loopback-only, real-time MPEG-TS test feeds for Silora TV multiview."""
 
 import argparse
+import json
+import select
 import signal
 import socket
 import subprocess
@@ -9,6 +11,19 @@ import time
 from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock
+from urllib.parse import parse_qs, urlsplit
+
+
+# Simulate another device watching or stale provider state independently of
+# the actual request counts. An absent number omits that field from user_info.
+SCENARIOS = {
+    "two": (2, 1), "full": (2, 2), "single": (1, 0), "three": (3, 2),
+    "unknown": (None, None), "missing-active": (2, None), "stale-low": (2, 0),
+    "slow": (2, 1), "rejected": (2, 1), "auth-fail": (2, 1), "server-error": (2, 1),
+    "slow-tune": (2, 1), "fail-tune": (2, 1),
+}
+CHANNELS = {"/a.ts": "a", "/b.ts": "b", "/live/local/local/1.ts": "a",
+            "/live/local/local/2.ts": "b", "/live/local/local/3.ts": "c"}
 
 
 def encoder(channel, codec):
@@ -41,7 +56,8 @@ class Feeds(ThreadingHTTPServer):
 
     def __init__(self, args):
         super().__init__(("127.0.0.1", args.port), Request)
-        self.codecs = {"a": args.a, "b": args.b}
+        self.codecs = {"a": args.a, "b": args.b, "c": args.b}
+        self.scenario = args.scenario
         self.lock = Lock()
         self.active = {}
         self.opens = self.peak = 0
@@ -65,28 +81,82 @@ class Request(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def account(self):
+        if parse_qs(urlsplit(self.path).query, keep_blank_values=True) != {
+            "username": ["local"], "password": ["local"]
+        }:
+            self.send_error(403)
+            return
+        with self.server.lock:
+            scenario = self.server.scenario
+        print(f"{time.monotonic():.3f} account scenario={scenario}", flush=True)
+        if scenario == "server-error":
+            self.send_error(503)
+            return
+        # These GETs have no body. A readable socket during the delay means
+        # the client left, so do not start more work for a cancelled request.
+        if scenario == "slow" and select.select([self.connection], [], [], 7)[0]:
+            return
+        limit, active = SCENARIOS[scenario]
+        info = {"auth": int(scenario != "auth-fail"), "allowed_output_formats": ["ts"],
+                "status": "Expired" if scenario == "rejected" else "Active"}
+        if limit is not None:
+            info["max_connections"] = str(limit)
+        if active is not None:
+            info["active_cons"] = str(active)
+        body = json.dumps({"user_info": info}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
-        if self.path == "/drop-b":
-            self.server.drop("b")
+        if self.path.startswith("/player_api.php?"):
+            self.account()
+            return
+        if self.path.startswith("/scenario/"):
+            name = self.path[len("/scenario/"):]
+            if name not in SCENARIOS:
+                self.send_error(404)
+                return
+            with self.server.lock:
+                self.server.scenario = name
+            print(f"{time.monotonic():.3f} scenario={name}", flush=True)
             self.send_response(204)
             self.end_headers()
             return
-        if self.path not in ("/a.ts", "/b.ts"):
+        if self.path in ("/drop-a", "/drop-b"):
+            self.server.drop(self.path[-1])
+            self.send_response(204)
+            self.end_headers()
+            return
+        channel = CHANNELS.get(self.path)
+        if channel is None:
             self.send_error(404)
             return
-        if self.headers.get("Range", "bytes=0-") != "bytes=0-":
-            self.send_error(416)
-            return
         server = self.server
-        channel = self.path[1]
         with server.lock:
+            scenario = server.scenario if self.path.startswith("/live/") else "two"
             server.opens += 1
             number = server.opens
             server.active[number] = (channel, self.connection)
             server.peak = max(server.peak, len(server.active))
             server.event("open", number, channel)
-        started, sent = time.monotonic(), 0
+        started, sent, status = time.monotonic(), 0, 200
         try:
+            if self.headers.get("Range", "bytes=0-") != "bytes=0-":
+                status = 416
+                self.send_error(status)
+                return
+            if channel != "a" and scenario == "fail-tune":
+                status = 503
+                self.send_error(status)
+                return
+            if channel == "b" and scenario == "slow-tune" and select.select([self.connection], [], [], 3)[0]:
+                status = "cancelled"
+                return
             self.send_response(200)
             self.send_header("Content-Type", "video/mp2t")
             self.send_header("Cache-Control", "no-store")
@@ -103,12 +173,14 @@ class Request(BaseHTTPRequestHandler):
         finally:
             with server.lock:
                 del server.active[number]
-                server.event("close", number, channel, f" seconds={time.monotonic() - started:.3f} bytes={sent}")
+                server.event("close", number, channel,
+                             f" seconds={time.monotonic() - started:.3f} bytes={sent} status={status}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=18761)
+    parser.add_argument("--scenario", choices=SCENARIOS, default="two")
     parser.add_argument("--a", choices=("aac", "ac3"), default="ac3")
     parser.add_argument("--b", choices=("aac", "ac3"), default="aac")
     signal.signal(signal.SIGTERM, signal.default_int_handler)

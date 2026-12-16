@@ -1,6 +1,15 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.CacheControl
+import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -10,18 +19,84 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class XtreamProviderTest {
     private val requests = mutableListOf<HttpUrl>()
+    private val cacheControls = mutableListOf<CacheControl>()
     private fun provider(vararg bodies: String): XtreamProvider {
         val responses = bodies.iterator()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             requests += request.url
+            cacheControls += request.cacheControl
             Response.Builder().protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .request(request).body(responses.next().toResponseBody()).build()
         }.build()
         return XtreamProvider("https://test.invalid:8443/panel/player_api.php", "u+ser", "p/a ss&?", http)
+    }
+
+    @Test fun missingCountsCannotOverrideAnEarlierSingleConnectionLimit() = runBlocking {
+        val provider = provider(
+            """{"user_info":{"auth":1,"max_connections":"1","active_cons":"1"}}""",
+            """{"user_info":{"auth":1}}""",
+            """{"user_info":{"auth":1,"max_connections":"3","active_cons":"2"}}""",
+        )
+        assertEquals(XtreamConnections(1, 1), provider.connections(3))
+        assertEquals(XtreamConnections(1, null), provider.connections(3))
+        assertEquals(XtreamConnections(3, 2), provider.connections(3))
+    }
+
+    @Test fun connectionChecksRefreshOnlyTheAccountAndKeepZeroActiveDistinctFromUnknown() = runBlocking {
+        val provider = provider(
+            """{"user_info":{"auth":1,"status":"Active","max_connections":"3","active_cons":0}}""",
+            """{"user_info":{"auth":"1","max_connections":2,"active_cons":"2"}}""",
+            """{"user_info":{"auth":1,"max_connections":"0","active_cons":" 1 "}}""",
+            """{"user_info":{"auth":1,"max_connections":1}}""",
+            """{"user_info":{"auth":1,"max_connections":"unlimited","active_cons":-1}}""",
+            """{"user_info":{"auth":1,"max_connections":-1,"active_cons":"99999999999"}}""",
+        )
+        assertEquals(XtreamConnections(3, 0), provider.connections())
+        assertEquals(XtreamConnections(2, 2), provider.connections())
+        assertEquals(XtreamConnections(null, 1), provider.connections())
+        assertEquals(XtreamConnections(1, null), provider.connections())
+        repeat(2) { assertEquals(XtreamConnections(null, null), provider.connections()) }
+        assertEquals(6, requests.size)
+        assertTrue(requests.all { it.encodedPath == "/panel/player_api.php" && it.queryParameter("action") == null })
+        assertTrue(cacheControls.all { it.noCache && it.noStore })
+    }
+
+    @Test fun connectionChecksRejectUnusableAccountsAndSanitizeFailures() = runBlocking {
+        val provider = provider(
+            """{"user_info":{"auth":0,"max_connections":3}}""",
+            """{"user_info":{"auth":1,"status":"Expired","max_connections":3}}""",
+            """{"user_info":{"auth":1,"allowed_output_formats":["m3u8"]}}""",
+            "p/a ss&? invalid",
+        )
+        for (problem in listOf(ProviderProblem.LOGIN, ProviderProblem.LOGIN, ProviderProblem.FORMAT, ProviderProblem.PROVIDER)) {
+            val failure = assertFailsWith<ProviderFailure> { provider.connections() }
+            assertEquals(problem, failure.problem)
+            assertFalse(failure.stackTraceToString().contains("p/a ss&?"))
+            assertEquals(null, failure.cause)
+        }
+    }
+
+    @Test fun leavingMultiviewCancelsAnInFlightAccountCheck() = runBlocking {
+        val started = CompletableDeferred<Call>()
+        val release = CountDownLatch(1)
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            started.complete(chain.call())
+            release.await(5, TimeUnit.SECONDS)
+            throw IOException("cancelled")
+        }.build()
+        val check = async { XtreamProvider("https://test.invalid", "user", "pass", http).connections() }
+        try {
+            val call = withTimeout(3_000L) { started.await() }
+            check.cancelAndJoin()
+            assertTrue(call.isCanceled())
+        } finally {
+            release.countDown()
+        }
     }
 
     @Test fun programTagsCanVaryWithinASportsGroupAndUnlabeledShowsStayNeutral() = runBlocking {

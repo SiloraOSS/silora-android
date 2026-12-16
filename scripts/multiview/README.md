@@ -1,6 +1,6 @@
-# MV1 on Android TV
+# Local multiview checks on Android TV
 
-This is a local two-channel feasibility test. The Gradle init script builds the TV module with a separate manifest, source directory, output directory and application ID. Normal builds do not include this activity. It has no launcher tile, playlist access, sign-in or URL input. The only media URLs point at the two loopback feeds. The probe reuses Silora’s Media3 transport, live load control, error policy, default startup delay and TV memory budget.
+This is a local two-channel feasibility test. The Gradle init script builds the TV module with a separate manifest, source directory, output directory and application ID. Normal builds exclude both activities. The probe app has no launcher tile, saved IPTV playlist access, sign-in or URL input. The only media URLs point at the loopback fixture. The probe reuses Silora’s Media3 transport, live load control, error policy, default startup delay and TV memory budget.
 
 ## Run the probe
 
@@ -45,3 +45,32 @@ Remove the temporary reverse mapping and only the test package created above.
 adb reverse --remove tcp:18761
 adb uninstall org.silora.app.mv1
 ```
+
+## MV2 connection checks
+
+Use the same isolated APK, port and cleanup steps above. The second activity uses the production `LiveChannelPlayer`, a synthetic playlist, a fresh local account check on each add, and a muted extra player. Keep the host running. In another shell with the same `ANDROID_SERIAL`, launch the second activity.
+
+```sh
+adb shell am start -W -n org.silora.app.mv1/org.siloserver.silo.tv.ui.screens.livetv.MultiviewLimitsProbe
+adb logcat -b main --pid="$(adb shell pidof org.silora.app.mv1)" -v monotonic -s SiloraMV2:I SiloraLive:I
+```
+
+Wait for `playing 1`. Use `adb shell input keyevent KEYCODE_2` to add B. These digit bindings exist only in the probe.
+
+| Digit | Action |
+| --- | --- |
+| 1, 2, 3 | Request A, B or C as an additional channel |
+| 4 | Try another playlist |
+| 5, 6 | Replace the extra with C or B |
+| 0 | Remove the extra or cancel its pending check |
+| 8 | Retune the primary between A and C |
+| 9 | Switch between preview and full screen |
+
+The primary starts with memory rewind enabled, a 50-second buffer target, a three-second startup delay and adaptive buffering off. For separate runs, force-stop the probe and append `--ez rewind false`, `--ez adaptive true` or `--ei verified 3` to the start command. The last flag simulates an explicit per-playlist confirmation for this run only.
+
+Change the simulated account with `curl --noproxy '*' http://127.0.0.1:18761/scenario/full`. Replace `full` with any scenario below. The reported counts are deliberately independent of actual open sockets. Check the host's `open` and `close` events for overlap and retries.
+
+- With `two`, `three` or `stale-low`, add B, request duplicates and try adding C. Replace B with C and then B. Confirm one audio track, no retune of A and a peak of two media requests. Change to `full` before replacing again. The second slot should empty and stay closed.
+- With `single`, `full`, `auth-fail`, `rejected` or `server-error`, only A should open. With `unknown` or `missing-active`, require explicit verification. Check that a previously known single-connection limit still wins if the next response omits it.
+- With `slow`, remove or retune during the account check. Separately let it time out. With `slow-tune`, cancel B during the three-second header delay. With `fail-tune`, check one failed request and no automatic retries. Restore `two` before adding again.
+- While both are playing, request `/drop-a` or `/drop-b` on the same host. Check that a lost B leaves A alone and a lost A closes B before recovery. Try preview, a primary retune and Home. Check that released requests drain, no third request overlaps and Home returns the host to zero.

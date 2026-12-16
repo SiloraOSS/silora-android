@@ -10,12 +10,14 @@ import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.CacheControl
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -27,6 +29,7 @@ import org.siloserver.silo.tv.BuildConfig
 import kotlin.coroutines.resumeWithException
 
 internal data class LiveGroup(val id: String, val name: String)
+internal data class XtreamConnections(val limit: Int?, val active: Int?)
 internal data class ChannelLogo(val url: String, val reusable: Boolean = true)
 // Provider stream IDs are unique only within one subscription.
 internal data class ChannelKey(val playlist: String, val id: Long) : java.io.Serializable
@@ -114,8 +117,12 @@ internal class XtreamProvider(
         if (base.pathSegments.last() == "player_api.php") removePathSegment(base.pathSegments.lastIndex)
     }
 
-    suspend fun groups(): List<LiveGroup> {
-        val account = (request() as? JsonObject)?.get("user_info") as? JsonObject
+    // Preserve a known lower cap for this provider session when a later
+    // response omits max_connections. Never reuse a previous active count.
+    @Volatile private var knownLimit: Int? = null
+
+    private fun checkedAccount(response: JsonElement): JsonObject {
+        val account = (response as? JsonObject)?.get("user_info") as? JsonObject
             ?: throw ProviderFailure(ProviderProblem.LOGIN)
         val status = account.field("status")
         if (account.field("auth") != "1" || (status != null && !status.equals("active", true))) {
@@ -125,6 +132,27 @@ internal class XtreamProvider(
         if (!formats.isNullOrEmpty() && formats.none { (it as? JsonPrimitive)?.content == "ts" }) {
             throw ProviderFailure(ProviderProblem.FORMAT)
         }
+        account.maximum()?.let { knownLimit = it }
+        return account
+    }
+
+    private fun JsonObject.maximum() =
+        field("max_connections")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+
+    // Fetch only on an explicit request for another stream. A missing or zero
+    // maximum does not establish that a second connection is available.
+    suspend fun connections(verified: Int? = null): XtreamConnections = withTimeoutOrNull(5_000L) {
+        readResponse(apiUrl().build(), fresh = true) { source ->
+            val account = checkedAccount(source.json(64L * 1024))
+            XtreamConnections(
+                limit = account.maximum() ?: knownLimit?.takeIf { verified != null },
+                active = account.field("active_cons")?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
+            )
+        }
+    } ?: throw ProviderFailure(ProviderProblem.PROVIDER)
+
+    suspend fun groups(): List<LiveGroup> {
+        checkedAccount(request())
         return rows("get_live_categories").mapNotNull { row ->
             val id = row.field("category_id") ?: return@mapNotNull null
             row.field("category_name")?.let { LiveGroup(id, it) }
@@ -244,14 +272,18 @@ internal class XtreamProvider(
         if (action != null) url.addQueryParameter("action", action)
         if (group != null) url.addQueryParameter("category_id", group)
         if (streamId != null) url.addQueryParameter("stream_id", streamId.toString())
-        return readResponse(url.build()) { source ->
-            if (source.request(12L * 1024 * 1024 + 1)) throw ProviderFailure(ProviderProblem.PROVIDER)
-            Json.parseToJsonElement(source.readUtf8())
-        }
+        return readResponse(url.build()) { it.json(12L * 1024 * 1024) }
     }
 
-    private suspend fun <T> readResponse(url: HttpUrl, parse: (BufferedSource) -> T): T {
-        val call = http.newCall(Request.Builder().url(url).build())
+    private fun BufferedSource.json(maxBytes: Long): JsonElement {
+        if (request(maxBytes + 1)) throw ProviderFailure(ProviderProblem.PROVIDER)
+        return Json.parseToJsonElement(readUtf8())
+    }
+
+    private suspend fun <T> readResponse(url: HttpUrl, fresh: Boolean = false, parse: (BufferedSource) -> T): T {
+        val request = Request.Builder().url(url)
+        if (fresh) request.cacheControl(CacheControl.Builder().noCache().noStore().build())
+        val call = http.newCall(request.build())
         return suspendCancellableCoroutine { continuation ->
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {

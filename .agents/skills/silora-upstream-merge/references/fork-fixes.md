@@ -82,7 +82,19 @@ MPEG-TS feeds and a separate test package. Keep its manifest and source set
 exclusive to builds with `-I scripts/multiview/mv1.gradle`. After Media3,
 transport or build changes, check that the probe can still add and expand a
 second picture without retuning the survivor, that only one audio renderer is
-active, and that both requests close on exit. Normal TV builds exclude MV1.
+active, and that both requests close on exit. Normal TV builds exclude both probe activities.
+
+MV2 uses the real `LiveChannelPlayer` for preview and full-screen tests. Keep
+one `LiveMultiview` owner across both and through bounded primary recovery.
+Only an explicit add checks `XtreamProvider.connections`. Count the original
+once, reserve the extra while checking and recheck after releasing a tile.
+Preserve the verified cap on same-lineup edits only. The extra `LiveTile`
+shares the remaining `LiveLoadControl` budget after rewind and has no audio
+focus or retry loop. Check immediate secondary replacement, primary retune,
+Home during preparation, a full account and a stale reply in the local MV2
+probe. Verify `LiveMultiviewTest`, `LiveLoadControlTest`, `XtreamProviderTest`,
+`LiveTvStoreTest` and `LiveRecoveryPlayerTest` after playback or storage changes.
+Do not expose the probe's controls or fixture in the normal app.
 
 In `TvMainShell`, share the signed-in, opt-in Live TV action between the profile
 menu and `TvTopMenuBar`. Place Live TV immediately after Home, before the first

@@ -15,6 +15,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,6 +101,77 @@ class LiveLoadControlTest {
         assertFalse(control.shouldContinueLoading(params(3_000)))
         allocator.release(allocation)
         control.onReleased(PlayerId.UNSET)
+    }
+
+    @Test fun multiviewLeavesRewindIntactAndRejectsInsufficientDeviceResources() {
+        val remaining = budget - timeshiftBytes(budget)
+        val control = LiveLoadControl(LiveBufferSize.Default, remaining)
+        assertNull(control.reserveTile(lowMemory = true, decoderInstances = 2))
+        for (instances in listOf(null, -1, 0, 1)) {
+            assertNull(control.reserveTile(lowMemory = false, decoderInstances = instances))
+        }
+        assertNull(LiveLoadControl(LiveBufferSize.Default, remaining - 1).reserveTile(false, 2))
+        val tile = assertNotNull(control.reserveTile(false, 2))
+        assertEquals(24 * 1024 * 1024, tile.primaryBytes)
+        assertEquals(budget, tile.primaryBytes + tile.secondaryBytes + timeshiftBytes(budget))
+        assertNull(control.reserveTile(false, 2))
+        assertNull(tile.loadControl.reserveTile(false, 2))
+        tile.close()
+
+        val next = assertNotNull(control.reserveTile(false, 2))
+        tile.close()
+        assertNull(control.reserveTile(false, 2))
+        next.close()
+    }
+
+    @Test fun splitRespectsQueuedSamplesAndRestoresTheSurvivingPlayerWithoutReprepare() {
+        val segment = C.DEFAULT_BUFFER_SEGMENT_SIZE
+        val half = 24 * 1024 * 1024
+        val primary = LiveLoadControl(LiveBufferSize.Large, 2 * half + 2 * segment)
+        primary.onPrepared(PlayerId.UNSET)
+        val pool = primary.getAllocator(PlayerId.UNSET)
+        val queued = List(half / segment + 2) { pool.allocate() }
+        val excess = pool.allocate()
+        assertNull(primary.reserveTile(false, 2))
+        pool.release(excess)
+        val tile = assertNotNull(primary.reserveTile(false, 2))
+        assertEquals(half + 2 * segment, tile.primaryBytes)
+        assertEquals(half, tile.secondaryBytes)
+        assertFalse(primary.shouldContinueLoading(params(3_000)))
+        assertTrue(primary.shouldStartPlayback(params(500, 1)))
+        val secondary = tile.loadControl
+        secondary.onPrepared(PlayerId.UNSET)
+        assertFalse(secondary.shouldContinueLoading(params(30_000)))
+        assertTrue(secondary.shouldContinueLoading(params(5_000)))
+        secondary.onReleased(PlayerId.UNSET)
+        tile.close()
+        assertTrue(primary.shouldContinueLoading(params(69_999)))
+        assertFalse(primary.shouldContinueLoading(params(70_000)))
+        assertFalse(primary.shouldStartPlayback(params(500, 1)))
+        queued.forEach { pool.release(it) }
+        primary.onReleased(PlayerId.UNSET)
+    }
+
+    @Test fun promotedSecondTileCanGrowAgainWithoutReopeningTheStream() {
+        val primary = LiveLoadControl(LiveBufferSize.Default, budget / 2)
+        primary.onPrepared(PlayerId.UNSET)
+        val tile = assertNotNull(primary.reserveTile(false, 2))
+        val secondary = tile.loadControl
+        secondary.onPrepared(PlayerId.UNSET)
+        assertFalse(secondary.shouldStartPlayback(params(50)))
+        assertTrue(secondary.shouldStartPlayback(params(1_000)))
+        val pool = secondary.getAllocator(PlayerId.UNSET)
+        val queued = List(tile.secondaryBytes / C.DEFAULT_BUFFER_SEGMENT_SIZE) { pool.allocate() }
+        assertFalse(secondary.shouldContinueLoading(params(3_000)))
+        primary.onReleased(PlayerId.UNSET)
+        tile.close()
+        assertTrue(secondary.shouldContinueLoading(params(3_000)))
+        val next = assertNotNull(secondary.reserveTile(false, 2))
+        tile.close()
+        assertFalse(secondary.shouldContinueLoading(params(3_000)))
+        next.close()
+        queued.forEach { pool.release(it) }
+        secondary.onReleased(PlayerId.UNSET)
     }
 
     @Test fun allFourMaximumsWorkIndependentlyOfLiveAndCatchUpStartup() {

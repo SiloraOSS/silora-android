@@ -67,6 +67,43 @@ class LiveTvStoreTest {
         assertEquals(false, renamed.toString().contains(changed.password))
     }
 
+    @Test fun verifiedConnectionsFollowTheSubscriptionAcrossEdits() = runBlocking {
+        val first = store("a", "1", "first")
+        val second = store("a", "1", "second")
+        val original = LivePlaylist(login, enabled = false, verifiedConnections = 3)
+        val other = LivePlaylist(login.copy(username = "other"))
+        val both = listOf(original, other)
+        first.savePlaylists(emptyList(), both)
+        assertEquals(both, second.playlists())
+        assertEquals(emptyList(), store("a", "2", "first").playlists())
+        val rotated = login.copy(address = login.address + "/player_api.php", password = "new")
+        val edited = LivePlaylist.fromForm(rotated, " Renamed ", original)
+        assertEquals(LivePlaylist(rotated, "Renamed", enabled = false, verifiedConnections = 3), edited)
+        val reordered = listOf(other, edited)
+        second.savePlaylists(both, reordered)
+        assertEquals(reordered, first.playlists())
+        assertNull(LivePlaylist.fromForm(login.copy(username = "changed"), "", edited).verifiedConnections)
+        val replaced = LivePlaylist.fromForm(login.copy(address = "https://new.example"), "", edited)
+        assertNull(replaced.verifiedConnections)
+        first.savePlaylists(reordered, listOf(other, replaced))
+        assertEquals(listOf(other, replaced), second.playlists())
+    }
+
+    @Test fun aMissingOrMalformedConnectionLimitNeverGrantsExtraStreams() = runBlocking {
+        val key = AndroidServerRegistry.accountScopedKey("a", "1", "live_tv.v1.playlists")
+        val first = store("a", "1", "first")
+        val playlist = LivePlaylist(login)
+        first.savePlaylists(emptyList(), listOf(playlist))
+        val legacy = requireNotNull(prefs.getString(key, null))
+        assertEquals(false, legacy.contains("verifiedConnections"))
+        assertEquals(listOf(playlist), first.playlists())
+        for (value in listOf("\"0\"", "\"-1\"", "\"bad\"", "\"2147483648\"", "null", "2", "[]")) {
+            val malformed = legacy.replace("}]", ",\"verifiedConnections\":$value}]")
+            prefs.edit().putString(key, malformed).commit()
+            assertEquals(listOf(playlist), first.playlists())
+        }
+    }
+
     @Test fun playlistEditsAreAccountScopedAndRemovalOnlyClearsTheChosenLineup() = runBlocking {
         val first = store("a", "1", "first")
         val second = store("a", "1", "second")

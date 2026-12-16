@@ -794,6 +794,7 @@ private fun LiveBrowser(
                     }
                 },
                 provider = playing.provider,
+                verifiedConnections = playing.playlist.verifiedConnections,
                 channel = playerLabel(channel),
                 logo = playing.logo(channel),
                 schedules = playing.schedules,
@@ -963,8 +964,7 @@ internal fun ProviderForm(playlist: LivePlaylist?, connect: suspend (LivePlaylis
                             try {
                                 val login = ProviderLogin(address.trim(), username, password.ifEmpty { checkNotNull(saved).password })
                                 login.provider() // Validate the address before deriving the lineup key.
-                                val updated = LivePlaylist(login, enabled = playlist?.enabled ?: true)
-                                connect(updated.copy(name = name.trim().ifBlank { updated.name }))
+                                connect(LivePlaylist.fromForm(login, name, playlist))
                             } catch (_: DuplicatePlaylist) {
                                 problem = R.string.live_tv_duplicate
                             } catch (failure: ProviderFailure) {

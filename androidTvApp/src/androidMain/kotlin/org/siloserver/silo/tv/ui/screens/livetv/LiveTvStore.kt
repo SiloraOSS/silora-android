@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okio.ByteString.Companion.encodeUtf8
 import org.siloserver.silo.network.AndroidServerRegistry.Companion.accountScopedKey
@@ -32,9 +34,25 @@ internal data class LivePlaylist(
     val login: ProviderLogin,
     val name: String = login.address.toHttpUrl().host,
     val enabled: Boolean = true,
+    // Only an explicit viewer confirmation belongs here. Provider counts can change.
+    val verifiedConnections: Int? = null,
 ) {
+    init {
+        require(verifiedConnections == null || verifiedConnections > 0)
+    }
+
     val key = login.lineupKey()
     override fun toString() = "LivePlaylist(redacted)"
+
+    companion object {
+        fun fromForm(login: ProviderLogin, name: String, previous: LivePlaylist?): LivePlaylist {
+            val updated = LivePlaylist(login, enabled = previous?.enabled ?: true)
+            return updated.copy(
+                name = name.trim().ifBlank { updated.name },
+                verifiedConnections = previous?.takeIf { it.key == updated.key }?.verifiedConnections,
+            )
+        }
+    }
 }
 
 internal class LiveTvStorageFailure : IOException("Live TV settings unavailable")
@@ -126,11 +144,14 @@ internal class LiveTvStore(
 
     private fun readPlaylists(): List<LivePlaylist> {
         preferences.getString(playlistsKey, null)?.let { json ->
-            return Json.decodeFromString<List<Map<String, String>>>(json).map { item ->
+            return Json.decodeFromString<List<JsonObject>>(json).map { item ->
+                fun field(key: String) = (item[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                fun required(key: String) = requireNotNull(field(key))
                 LivePlaylist(
-                    ProviderLogin(item.getValue("address"), item.getValue("username"), item.getValue("password")),
-                    item.getValue("name"),
-                    item.getValue("enabled").toBooleanStrict(),
+                    ProviderLogin(required("address"), required("username"), required("password")),
+                    required("name"),
+                    required("enabled").toBooleanStrict(),
+                    verifiedConnections = field("verifiedConnections")?.toIntOrNull()?.takeIf { it > 0 },
                 )
             }
         }
@@ -161,11 +182,15 @@ internal class LiveTvStore(
     }
 
     private fun writePlaylists(playlists: List<LivePlaylist>, removed: String? = null) {
-        val rows = playlists.map {
-            mapOf(
-                "address" to it.login.address, "username" to it.login.username, "password" to it.login.password,
-                "name" to it.name, "enabled" to it.enabled.toString(),
-            )
+        val rows = playlists.map { playlist ->
+            buildMap {
+                put("address", playlist.login.address)
+                put("username", playlist.login.username)
+                put("password", playlist.login.password)
+                put("name", playlist.name)
+                put("enabled", playlist.enabled.toString())
+                playlist.verifiedConnections?.let { put("verifiedConnections", it.toString()) }
+            }
         }
         val edit = preferences.edit().putString(playlistsKey, Json.encodeToString(rows)).remove(loginKey)
         if (removed != null) {
