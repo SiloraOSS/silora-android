@@ -1,5 +1,10 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import android.content.Context
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import org.siloserver.silo.common.player.audio.PassthroughSuppressingAudioSink
+import org.siloserver.silo.common.player.audio.AudioNormalizationController
 import android.net.Uri
 import android.os.SystemClock
 import android.view.ViewConfiguration
@@ -266,6 +271,7 @@ internal fun LiveChannelPlayer(
     searchOpen: Boolean = false,
     onSearch: () -> Unit = {},
     onSettings: (ReplayRequest?) -> Unit = {},
+    sent: LiveSent? = null,
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -305,9 +311,11 @@ internal fun LiveChannelPlayer(
     var notice by remember(channel.key) { mutableStateOf<LiveNotice?>(null) }
     var takeoverAttempt by remember(channel.key) { mutableIntStateOf(0) }
     val takeoverLease = remember(channel.key) { arrayOfNulls<String>(1) }
+    // A channel sent to this TV starts again here, taking over the sender's stream.
+    val sentHere = sent?.takeIf { it.channel == channel.key && replay == null }
     val useAdaptive = replay == null && adaptiveBuffering
     LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer, useAdaptive, requestHls,
-        takeoverAttempt) {
+        takeoverAttempt, sentHere) {
         usingHls = requestHls
         refusal = null
         var session: LiveSession? = null
@@ -330,7 +338,17 @@ internal fun LiveChannelPlayer(
         val loadControl = if (replay != null) replayLoadControl(budget, bufferSize)
             else LiveLoadControl(bufferSize, budget - capacity)
         val historyMs = loadControl.getBackBufferDurationUs(PlayerId.UNSET) / 1000L
-        val engine = ExoPlayer.Builder(context).setLoadControl(loadControl).build()
+        // House Tuner can ask for Night Mode on a channel. It needs decoded audio, so it turns off passthrough.
+        val night = provider.nightMode(channel)?.let { parameters ->
+            AudioNormalizationController().apply {
+                setParameters(parameters)
+                setEnabled(true)
+            }
+        }
+        val engine = (if (night == null) ExoPlayer.Builder(context) else ExoPlayer.Builder(context, nightModeRenderers(context, night)))
+            .setLoadControl(loadControl).build()
+        night?.bind(engine)
+        if (night != null) trace?.sample("night-mode", engine)
         val replays = if (replay != null && provider.streamsBySession) ReplaySessions(provider, channel, scope) { ended ->
             refusal = ended
             transport?.cancel()
@@ -707,7 +725,7 @@ internal fun LiveChannelPlayer(
         if (replay == null && provider.streamsBySession) sessionJob = scope.launch {
             // Tune through the source first when it grants streams (House Tuner). Keep the
             // stream alive while it plays, and tune again quietly when it lapses.
-            var takeover = takeoverLease[0].also { takeoverLease[0] = null }
+            var takeover = takeoverLease[0].also { takeoverLease[0] = null } ?: sentHere?.takeover()
             while (true) {
                 val opened = try {
                     checkNotNull(provider.openLive(channel, takeover))
@@ -799,6 +817,7 @@ internal fun LiveChannelPlayer(
             transport?.cancel()
             timeshift?.release()
             timeshift = null
+            night?.unbind(engine)
             engine.release()
             player = null
         }
@@ -1120,4 +1139,14 @@ internal fun LiveChannelPlayer(
             }
         }
     }
+}
+
+/** Decodes audio to PCM so Night Mode's compressor and limiter apply, then plays as usual. */
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun nightModeRenderers(context: Context, night: AudioNormalizationController) = object : DefaultRenderersFactory(context) {
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+        PassthroughSuppressingAudioSink(
+            checkNotNull(super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)),
+            forceDecode = night::requiresPcm,
+        )
 }

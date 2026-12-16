@@ -1,5 +1,9 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
@@ -262,6 +266,7 @@ private fun LiveBrowser(
     val categoriesOpen = panel != GuidePanel.Grid
     val scope = rememberCoroutineScope()
     var saveFailed by remember { mutableStateOf(false) }
+    var favoriteFailed by remember { mutableStateOf(false) }
     fun select(item: Category) {
         when (item) {
             Category.Playlists -> onEdit()
@@ -490,6 +495,20 @@ private fun LiveBrowser(
             }
         }
     }
+    // House Tuner keeps an account's favorites on the server.
+    fun changeServerFavorite(source: PlaylistGuide, channel: LiveChannel) {
+        if (updating) return
+        updating = true
+        scope.launch {
+            try {
+                source.toggleServerFavorite(channel)
+            } catch (_: ProviderFailure) {
+                favoriteFailed = true
+            } finally {
+                updating = false
+            }
+        }
+    }
     fun finishEdit(draft: GuideEditor) {
         when (draft) {
             is GuideEditor.Favorites -> {
@@ -529,6 +548,46 @@ private fun LiveBrowser(
         }
     }
     var exitPrompt by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf<LiveSent?>(null) }
+    // Send to TV: play the channel full screen, taking over the sender's stream.
+    val playSent = rememberUpdatedState { source: PlaylistGuide, channel: LiveChannel, send: HouseTunerSend ->
+        val target = channel.copy(playlist = source.key)
+        searching = false
+        exitPrompt = false
+        editor = null
+        val inGroup = lineup?.indexOfFirst { it.key == target.key } ?: -1
+        tuned = if (inGroup >= 0) LiveTune(checkNotNull(lineup), inGroup, selected) else LiveTune(listOf(target), 0, null)
+        clearReplay()
+        cursor.value = GuidePosition(clockSeconds(), channelKey = target.key)
+        sent = LiveSent(target.key, send.takeover)
+        openFullscreen()
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(sources) {
+        // Each paired House Tuner source listens while Live TV is in front.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            for (guide in sources.values) {
+                val source = guide.provider as? HouseTunerSource ?: continue
+                if (!source.paired) continue
+                launch {
+                    while (true) {
+                        val send = try {
+                            source.listen()
+                        } catch (_: ProviderFailure) {
+                            delay(15_000)
+                            null
+                        } ?: continue
+                        val channel = try {
+                            source.lineup().byId[send.channel]
+                        } catch (_: ProviderFailure) {
+                            null
+                        } ?: continue
+                        playSent.value(guide, channel, send)
+                    }
+                }
+            }
+        }
+    }
     val inactivityTimer = if (guide.inactivityTimeout.durationMs > 0 && guide.showPreview &&
         !fullscreen && hasGrid && !categoriesOpen && !searching && !helpOpen &&
         !exitPrompt && !saveFailed && editor == null && !updating
@@ -722,7 +781,9 @@ private fun LiveBrowser(
                             if (!guide.showPreview || inPreview || expand) openFullscreen()
                         },
                         toggle = { channel ->
-                            saveChanges {
+                            val owner = sources.getValue(channel.playlist)
+                            if (owner.provider is HouseTunerSource) changeServerFavorite(owner, channel)
+                            else saveChanges {
                                 store.toggle(channel)
                                 localFavorites = store.favorites(localSources)
                             }
@@ -744,6 +805,16 @@ private fun LiveBrowser(
                         onExit()
                     }),
                 ),
+            )
+        }
+        if (favoriteFailed) {
+            val dismiss = { favoriteFailed = false }
+            TvDialog(
+                title = stringResource(R.string.live_tv),
+                message = stringResource(R.string.live_tv_ht_favorite_failed),
+                onDismissRequest = dismiss,
+                modifier = Modifier.dismissGuideDialogOnBack(dismiss),
+                actions = listOf(TvDialogAction(stringResource(R.string.live_tv_guide_close), onClick = dismiss)),
             )
         }
         if (saveFailed) {
@@ -831,6 +902,7 @@ private fun LiveBrowser(
                 nerdStatistics = guide.nerdStatistics,
                 debugLogging = guide.debugLogging,
                 guideInactivityTimer = inactivityTimer,
+                sent = sent,
                 replay = activeReplay,
                 onReplay = { request ->
                     // A schedule lookup may finish after a channel change or an explicit Live press.

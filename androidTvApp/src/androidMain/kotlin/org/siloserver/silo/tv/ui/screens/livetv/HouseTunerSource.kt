@@ -17,6 +17,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.floatOrNull
+import org.siloserver.silo.common.player.audio.NightModeParameters
 import kotlinx.serialization.json.longOrNull
 import okhttp3.HttpUrl
 
@@ -30,6 +32,11 @@ internal class HouseTunerLineup(
     val channels: List<LiveChannel>,
     val favorites: List<Long>,
     val groups: List<Pair<LiveGroup, List<Long>>>,
+    /** The main Favourites list's ID, for adding and removing channels. Null if the account has none. */
+    val favoritesList: Long? = null,
+    /** Channels House Tuner plays with Night Mode, and the compressor and limiter it asks for. */
+    val nightMode: Set<Long> = emptySet(),
+    val nightModeParameters: NightModeParameters = NightModeParameters.DEFAULT,
 ) {
     val byId: Map<Long, LiveChannel> = channels.associateBy { it.id }
 
@@ -53,11 +60,13 @@ internal fun houseTunerLineup(json: JsonObject): HouseTunerLineup {
     // A folder holds lists, not channels. Its lists show under its name.
     val folders = lists.filter { it.flag("folder") }.associateBy { it.number("id") }
     var favorites: List<Long>? = null
+    var favoritesList: Long? = null
     val groups = buildList {
         for (list in lists) {
             if (list.flag("folder")) continue
             if (favorites == null && list.text("builtin") != null) {
                 favorites = list.ids()
+                favoritesList = list.number("id")
                 continue
             }
             val label = list.text("label") ?: list.text("name").orEmpty()
@@ -74,7 +83,27 @@ internal fun houseTunerLineup(json: JsonObject): HouseTunerLineup {
             }
         }
     }
-    return HouseTunerLineup(json.number("version") ?: 0L, channels, favorites.orEmpty(), groups)
+    val nightMode = json.objects("channels").filter { it.flag("night_mode") }.mapNotNullTo(HashSet()) { it.number("id") }
+    return HouseTunerLineup(json.number("version") ?: 0L, channels, favorites.orEmpty(), groups, favoritesList,
+        nightMode, (json["night_mode"] as? JsonObject)?.let(::houseTunerNightMode) ?: NightModeParameters.DEFAULT)
+}
+
+/** House Tuner's Night Mode values are Silora's own, by their snake_case names. */
+private fun houseTunerNightMode(json: JsonObject): NightModeParameters {
+    fun value(key: String, default: Float) = (json[key] as? JsonPrimitive)?.floatOrNull ?: default
+    val base = NightModeParameters.DEFAULT
+    return NightModeParameters(
+        compressorThresholdDb = value("compressor_threshold_db", base.compressorThresholdDb),
+        compressorRatio = value("compressor_ratio", base.compressorRatio),
+        compressorKneeDb = value("compressor_knee_db", base.compressorKneeDb),
+        compressorAttackMs = value("compressor_attack_ms", base.compressorAttackMs),
+        compressorReleaseMs = value("compressor_release_ms", base.compressorReleaseMs),
+        compressorMakeupGainDb = value("compressor_makeup_gain_db", base.compressorMakeupGainDb),
+        limiterThresholdDb = value("limiter_threshold_db", base.limiterThresholdDb),
+        limiterRatio = value("limiter_ratio", base.limiterRatio),
+        limiterAttackMs = value("limiter_attack_ms", base.limiterAttackMs),
+        limiterReleaseMs = value("limiter_release_ms", base.limiterReleaseMs),
+    ).normalized()
 }
 
 private fun JsonObject.objects(key: String) = (get(key) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
@@ -167,7 +196,7 @@ internal class HouseTunerSource(
     private val client: HouseTunerClient = HouseTunerClient(login),
 ) : LiveSource {
     private val lock = Mutex()
-    private var current: HouseTunerLineup? = null
+    @Volatile private var current: HouseTunerLineup? = null
     private val batchLock = Mutex()
     private val pending = mutableMapOf<Long, CompletableDeferred<List<GuideProgram>>>()
     // Batches outlive the row that started them, so a scrolled-away row can't strand the others.
@@ -187,6 +216,24 @@ internal class HouseTunerSource(
 
     /** The account's main Favourites list, in its own order. */
     suspend fun favorites(): List<LiveChannel> = lineup().let { it.channels(it.favorites) }
+
+    /**
+     * Adds [channel] to the account's main Favourites list, or takes it off. The next read loads
+     * the lineup again, with the change and its new version.
+     */
+    suspend fun setFavorite(channel: LiveChannel, on: Boolean) {
+        val list = lineup().favoritesList ?: throw ProviderFailure(ProviderProblem.PROVIDER)
+        server { client.setFavorite(it, list, channel.id, on) }
+        lock.withLock { current = null }
+    }
+
+    val paired get() = pairing != null
+
+    /** Waits for a channel sent to this TV, as [HouseTunerClient.listen]. */
+    suspend fun listen(): HouseTunerSend? = server { client.listen(it) }
+
+    override fun nightMode(channel: LiveChannel): NightModeParameters? =
+        current?.takeIf { channel.id in it.nightMode }?.nightModeParameters
 
     override suspend fun groups() = lineup().groups.map { it.first }
 

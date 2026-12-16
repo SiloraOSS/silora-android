@@ -336,6 +336,31 @@ internal class HouseTunerClient(
         )
     }
 
+    /** Adds [channel] to the account's favourites list [list], or takes it off. */
+    suspend fun setFavorite(pairing: HouseTunerPairing, list: Long, channel: Long, on: Boolean) {
+        val request = request("api/v1/favourites/$list/channels/$channel", pairing.token)
+        call((if (on) request.put(ByteArray(0).toRequestBody()) else request.delete()).build())
+    }
+
+    /**
+     * Send to TV: waits up to 25 s for a channel sent to this profile's pairing from a phone or the
+     * web player. Null when none came; ask again.
+     */
+    suspend fun listen(pairing: HouseTunerPairing): HouseTunerSend? {
+        val reply = call(get("api/v1/devices/listen", pairing.token), client = listening) as? JsonObject
+            ?: throw HouseTunerFailure(HouseTunerProblem.SERVER)
+        val command = reply["command"] as? JsonObject ?: return null
+        if (command.text("type") != "play") return null
+        return HouseTunerSend(
+            channel = command.text("channel_id")?.toLongOrNull() ?: return null,
+            takeover = command.text("takeover_lease_id")?.takeIf { it.isNotBlank() },
+            from = command.text("from").orEmpty(),
+        )
+    }
+
+    // The server holds a listen request open for up to 25 seconds.
+    private val listening by lazy { http.newBuilder().readTimeout(40, TimeUnit.SECONDS).build() }
+
     /** Keeps [lease] alive. Fails with the server's reason when it has ended. */
     suspend fun heartbeat(pairing: HouseTunerPairing, lease: String) {
         call(post("api/v1/streams/$lease/heartbeat", buildJsonObject {
@@ -378,8 +403,8 @@ internal class HouseTunerClient(
         return Request.Builder().url(url).apply { if (token != null) header("Authorization", "Bearer $token") }
     }
 
-    private suspend fun call(request: Request, limit: Long = REPLY_LIMIT): JsonElement {
-        val call = http.newCall(request)
+    private suspend fun call(request: Request, limit: Long = REPLY_LIMIT, client: OkHttpClient = http): JsonElement {
+        val call = client.newCall(request)
         return suspendCancellableCoroutine { continuation ->
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -428,6 +453,9 @@ internal class HouseTunerClient(
 }
 
 private const val REPLY_LIMIT = 4L * 1024 * 1024
+
+/** A channel sent to this TV: play it, taking over [takeover] (the sender's own stream). */
+internal data class HouseTunerSend(val channel: Long, val takeover: String?, val from: String)
 
 /** A stream slot House Tuner granted, and where to play it. */
 internal data class HouseTunerStream(

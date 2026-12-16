@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import org.siloserver.silo.common.player.audio.NightModeParameters
 import java.io.IOException
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -19,6 +20,12 @@ internal data class LiveChannel(
 ) {
     val key = ChannelKey(playlist, id)
 }
+/** A channel sent to this TV from a phone or the web player. Each send is its own. */
+internal class LiveSent(val channel: ChannelKey, private var takeover: String?) {
+    /** The sender's stream to take over, once: a later tune of the same send asks normally. */
+    @Synchronized fun takeover(): String? = takeover.also { takeover = null }
+}
+
 internal data class GuideLineup(
     val guideIds: Map<Long, String>,
     val logos: Map<Long, ChannelLogo>,
@@ -94,6 +101,9 @@ internal interface LiveSource {
      * Fails with [LiveRefused] when the source says no.
      */
     suspend fun openLive(channel: LiveChannel, takeover: String? = null): LiveSession? = null
+
+    /** Night Mode settings the source asks for on [channel], or null to play it as it is. */
+    fun nightMode(channel: LiveChannel): NightModeParameters? = null
 
     /** Opens [program] (already cut to the stretch to play) as a session. Null: use [replayUrl]. */
     suspend fun openReplay(channel: LiveChannel, program: GuideProgram): LiveSession? = null

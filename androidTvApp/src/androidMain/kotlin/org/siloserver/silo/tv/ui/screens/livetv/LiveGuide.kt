@@ -542,7 +542,7 @@ internal fun LiveGuide(
         // Keep the listing the viewer held OK on, even at a program boundary.
         val listing = remember { program }
         val restartable = listing != null && listing.end > now && listing.canOpenArchive(history, now)
-        // House Tuner keeps favorites and order on the server.
+        // House Tuner keeps favorites and order on the server: the menu adds and removes, nothing more.
         val serverLists = source.login is HouseTunerLogin
         GuideChannelMenu(
             channel = channelLabel,
@@ -553,10 +553,10 @@ internal fun LiveGuide(
                 openHelp()
             },
             dismiss = { menuOpen = false },
-            toggle = if (serverLists) null else ({
+            toggle = {
                 menuOpen = false
                 toggle(channel)
-            }),
+            },
             manage = if (serverLists) null else ({
                 menuOpen = false
                 startEdit(GuideEditor.Favorites(channels, index, favorites.keys))

@@ -253,6 +253,7 @@
     <string name="live_tv_ht_waiting">Waiting for approval…</string>
     <string name="live_tv_ht_checking">Checking this profile’s pairing…</string>
     <string name="live_tv_ht_paired">This profile is paired as %1$s.</string>
+    <string name="live_tv_ht_favorite_failed">House Tuner couldn’t change Favorites. Check that the server is running, then try again.</string>
     <string name="live_tv_ht_pair_in_settings">This profile isn’t paired with this House Tuner server. Pair it in Settings → Live TV → Sources.</string>
     <string name="live_tv_stream_full">All of %1$s’s streams are in use.</string>
     <string name="live_tv_stream_in_use">%1$s is watching %2$s.</string>

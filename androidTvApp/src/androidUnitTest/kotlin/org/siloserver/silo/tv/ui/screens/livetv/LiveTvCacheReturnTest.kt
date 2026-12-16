@@ -192,19 +192,36 @@ class LiveTvCacheReturnTest {
             """{"detail":{"reason":"full","source":"Rogers","in_use":[{"lease_id":"L9","device":"Kitchen","channel":"TSN","can_take_over":true}]}}""",
             """{"detail":{"reason":"lower_priority","device":"Kitchen"}}""",
         ))
-        val tuneCodes = ArrayDeque(listOf(409, 403))
+        tunes += """{"detail":{"reason":"lower_priority","device":"Kitchen"}}"""
+        val tuneCodes = ArrayDeque(listOf(409, 403, 403))
         val tuneBodies = mutableListOf<String>()
+        val favorites = mutableListOf<String>()
+        // Send to TV: the next listen request receives this, once.
+        val send = java.util.concurrent.atomic.AtomicReference<String?>(null)
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val now = clockSeconds()
-            val body = when (chain.request().url.encodedPath) {
-                "/api/v1/lineup/version" -> """{"version":7}"""
-                "/api/v1/epg/grid" -> """{"channels":{"2":[{"start":${now - 600},"stop":${now + 1800},"title":"SportsCentre"}]}}"""
-                "/api/v1/streams/tune" -> tunes.removeFirst()
+            val request = chain.request()
+            val body = when {
+                request.url.encodedPath == "/api/v1/lineup/version" -> """{"version":7}"""
+                request.url.encodedPath == "/api/v1/epg/grid" ->
+                    """{"channels":{"2":[{"start":${now - 600},"stop":${now + 1800},"title":"SportsCentre"}]}}"""
+                request.url.encodedPath == "/api/v1/streams/tune" -> tunes.removeFirst()
+                request.url.encodedPath == "/api/v1/devices/listen" -> {
+                    val command = send.getAndSet(null) ?: Thread.sleep(100).let { "null" }
+                    """{"command":$command}"""
+                }
+                request.url.encodedPath.startsWith("/api/v1/favourites/") -> {
+                    synchronized(favorites) { favorites += "${request.method} ${request.url.encodedPath}" }
+                    """{"version":8}"""
+                }
+                // The server's list no longer has CBC.
+                synchronized(favorites) { favorites.isNotEmpty() } ->
+                    HOUSE_TUNER_LINEUP.replace(""""channel_ids": [3, 99, 1]""", """"channel_ids": [3, 99]""")
                 else -> HOUSE_TUNER_LINEUP
             }
-            val code = if (chain.request().url.encodedPath == "/api/v1/streams/tune") tuneCodes.removeFirst() else 200
+            val code = if (request.url.encodedPath == "/api/v1/streams/tune") tuneCodes.removeFirst() else 200
             synchronized(tuneBodies) {
-                chain.request().body?.let { tuneBodies += okio.Buffer().also { buffer -> it.writeTo(buffer) }.readUtf8() }
+                if (request.method == "POST") request.body?.let { tuneBodies += okio.Buffer().also { buffer -> it.writeTo(buffer) }.readUtf8() }
             }
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("")
                 .body(body.toResponseBody("application/json".toMediaType())).build()
@@ -219,24 +236,25 @@ class LiveTvCacheReturnTest {
             ui.onNodeWithText(label).performSemanticsAction(SemanticsActions.OnClick)
         }
         awaitText("TSN")
-        // Favorites and order stay on the server, so the menu starts on the first action that works.
         // Listings come from House Tuner's guide.
         awaitText("SportsCentre")
         press(Key.DirectionCenter) // Dismiss the first-run Navigation Help.
         hold(Key.DirectionCenter)
-        awaitText("Jump to Now")
-        ui.onNodeWithText("Jump to Now").assertIsFocused()
+        // The menu changes the server's Favourites list. Order and the other lists stay on the server.
+        awaitText("Remove from Favorites")
+        ui.onNodeWithText("Remove from Favorites").assertIsFocused()
         ui.onNodeWithText("Assign EPG").assertIsNotEnabled()
         ui.onNodeWithText("Reorder Channels").assertIsNotEnabled()
         ui.onNodeWithText("Manage Favorites").assertIsNotEnabled()
-        choose("Jump to Now")
+        choose("Remove from Favorites")
+        ui.waitUntil(5_000) { synchronized(favorites) { favorites.toList() } == listOf("DELETE /api/v1/favourites/10/channels/1") }
         press(Key.DirectionLeft)
         awaitText("Sports")
         awaitText("Kids · Cartoons")
         // The server's main list is this source's Favorites, and feeds All Favorites.
         choose("All Favorites")
         awaitText("Treehouse")
-        ui.waitUntil(5_000) { ui.onAllNodes(hasText("TSN")).fetchSemanticsNodes().isEmpty() }
+        ui.waitUntil(5_000) { ui.onAllNodes(hasText("CBC")).fetchSemanticsNodes().isEmpty() }
         // A full provider offers to take over another TV's stream. This TV then lacks priority.
         press(Key.DirectionCenter)
         awaitText("All of Rogers’s streams are in use.")
@@ -244,6 +262,11 @@ class LiveTvCacheReturnTest {
         choose("Take over from Kitchen")
         awaitText("Kitchen has priority on this provider.")
         assertTrue(synchronized(tuneBodies) { tuneBodies.any { """"takeover_lease_id":"L9"""" in it } })
+        // A channel sent from a phone plays here, taking over the phone's stream.
+        send.set("""{"type":"play","channel_id":1,"takeover_lease_id":"L5","from":"Phone"}""")
+        ui.waitUntil(10_000) {
+            synchronized(tuneBodies) { tuneBodies.any { """"channel_id":1""" in it && """"takeover_lease_id":"L5"""" in it } }
+        }
     }
 
     @Test fun houseTunerSourceOpensAndFocusesPairingAfterTheCheck() {

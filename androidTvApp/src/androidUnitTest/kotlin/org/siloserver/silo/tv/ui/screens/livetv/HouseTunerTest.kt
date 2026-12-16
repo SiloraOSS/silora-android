@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import org.siloserver.silo.common.player.audio.NightModeParameters
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -123,6 +124,51 @@ class HouseTunerTest {
         assertEquals(ChannelLogo("https://logos.example/cbc.png"), lineup.byId.getValue(1).logo)
         assertNull(lineup.byId.getValue(2).logo)
         assertEquals(listOf(0, 0, 3), lineup.channels.map { it.archiveDays })
+        assertEquals(10L, lineup.favoritesList)
+        // Night Mode is the server's values on Silora's own steps, for flagged channels only.
+        assertEquals(setOf(3L), lineup.nightMode)
+        assertEquals(NightModeParameters(compressorRatio = 6f, limiterThresholdDb = -4f), lineup.nightModeParameters)
+    }
+
+    @Test fun favoritesChangeOnTheServerAndSentChannelsArrive() = runBlocking {
+        val pairing = HouseTunerPairing("device", "secret", "device-token", "Den")
+        val listens = ArrayDeque(listOf(
+            """{"command":null}""",
+            """{"command":{"type":"play","channel_id":3,"takeover_lease_id":"L4","from":"Kyle’s phone"}}""",
+            """{"command":{"type":"wake"}}""",
+        ))
+        val requests = mutableListOf<Request>()
+        val source = HouseTunerSource(login, pairing, HouseTunerClient(login, fake { request ->
+            requests += request
+            when (request.url.encodedPath) {
+                "/api/v1/lineup" -> 200 to HOUSE_TUNER_LINEUP
+                "/api/v1/devices/listen" -> 200 to listens.removeFirst()
+                else -> 200 to """{"version":8}"""
+            }
+        }))
+        val treehouse = LiveChannel(3, "Treehouse")
+        assertNull(source.nightMode(treehouse))
+        source.lineup()
+        assertEquals(NightModeParameters(compressorRatio = 6f, limiterThresholdDb = -4f), source.nightMode(treehouse))
+        assertNull(source.nightMode(LiveChannel(1, "CBC")))
+
+        source.setFavorite(LiveChannel(2, "TSN"), on = true)
+        source.setFavorite(treehouse, on = false)
+        assertNull(source.nightMode(treehouse))
+        source.lineup()
+        assertEquals(
+            // Each change drops the loaded lineup, so the next read brings the server's version.
+            listOf("GET /api/v1/lineup", "PUT /api/v1/favourites/10/channels/2", "GET /api/v1/lineup",
+                "DELETE /api/v1/favourites/10/channels/3", "GET /api/v1/lineup"),
+            requests.map { "${it.method} ${it.url.encodedPath}" },
+        )
+
+        assertTrue(source.paired)
+        assertNull(source.listen())
+        assertEquals(HouseTunerSend(3, "L4", "Kyle’s phone"), source.listen())
+        // Commands this TV doesn't know are skipped.
+        assertNull(source.listen())
+        assertEquals("Bearer device-token", requests.last().header("Authorization"))
     }
 
     @Test fun sourceUsesThisProfilesPairingAndReloadsWhenTheLineupChanges() = runBlocking {
@@ -387,7 +433,7 @@ internal const val HOUSE_TUNER_LINEUP = """
     {"id": 2, "name": "Rogers", "categories": [{"id": 21, "name": "News", "channel_ids": [1, 2]}]},
     {"id": 3, "name": "Free", "categories": [{"id": 31, "name": "Movies", "channel_ids": [3]}]}
   ],
-  "night_mode": {},
+  "night_mode": {"compressor_ratio": 6, "limiter_threshold_db": -4.2, "unknown": 1},
   "channels": [
     {"id": 1, "number": 2, "name": "CBC", "logo": "https://logos.example/cbc.png", "epg_id": "cbc", "catchup_days": 0, "source_id": 2},
     {"id": 2, "number": 5, "name": "TSN", "logo": "", "epg_id": "", "catchup_days": 0, "source_id": 2},

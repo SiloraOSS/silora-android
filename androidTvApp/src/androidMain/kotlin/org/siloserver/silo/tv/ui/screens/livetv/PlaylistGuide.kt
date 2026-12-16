@@ -35,6 +35,21 @@ internal class PlaylistGuide(
     private var logos by mutableStateOf(emptyMap<Long, ChannelLogo>())
     private var days by mutableStateOf(emptyMap<Long, Int>())
 
+    /**
+     * Adds [channel] to this House Tuner account's main Favourites list, or takes it off, then
+     * loads the lists again in the server's order.
+     */
+    suspend fun toggleServerFavorite(channel: LiveChannel) {
+        val source = provider as HouseTunerSource
+        val saved = serverFavorites.orEmpty()
+        val on = channel.key !in saved
+        source.setFavorite(channel, on)
+        // Show the change at once; the reload below brings the server's order.
+        serverFavorites = if (on) saved + (channel.key to channel.name) else saved - channel.key
+        lineupGeneration++
+        groupsAttempt++
+    }
+
     fun logo(channel: LiveChannel) = channel.logo ?: logos[channel.id]
     fun days(channel: LiveChannel) = days[channel.id] ?: 0
 

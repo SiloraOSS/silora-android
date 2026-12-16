@@ -103,7 +103,12 @@ client adds the profile's token as its first interceptor and only for the House 
 from such sources go through `ReplaySessions`: `ChannelTransport` takes a `resolve` that tunes
 `openReplay` once per transport on Media3's loader thread (blocking), and growing recordings re-tune
 from `refreshUrl`. House Tuner programs carry a UTC minute in `archiveStart` only so `ReplayWindow`
-can seek by minute; the tune itself sends epoch `catchup_start`/`catchup_end`. House Tuner has no XMLTV feed for clients: its XML index stays
+can seek by minute; the tune itself sends epoch `catchup_start`/`catchup_end`. Favourite toggles for House
+Tuner channels go through `PlaylistGuide.toggleServerFavorite` (PUT/DELETE on the main list) rather
+than `LiveTvStore.toggle`. `LiveSource.nightMode` makes `LiveChannelPlayer` build its engine with an
+`AudioNormalizationController` and a `PassthroughSuppressingAudioSink` renderers factory; check both
+still exist after merging Night Mode changes. Send to TV is a `repeatOnLifecycle(RESUMED)` listen loop
+in `TvLiveScreen` that passes a `LiveSent` (one-shot takeover lease) to the player. House Tuner has no XMLTV feed for clients: its XML index stays
 empty and listings come from `schedule()`, which batches rows asked for within 60 ms into
 `/epg/grid` requests of up to 150 channels. `LiveSource.searchPrograms` lets Live TV Search use
 `/epg/search`. Run `HouseTunerTest`, `LiveSearchTest` and the `houseTuner*` cases in
