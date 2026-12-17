@@ -638,7 +638,12 @@ focused pill and its border remain rounded on the right. Keep the central
 transport controls centered.
 Keep `LiveChannelPlayer` and `NowPlayingBanner` on the same guide rows.
 Up from the controls focuses the seekbar when available. A second Up
-opens details. In `LiveBannerState` preserve the selected show and marker
+opens details. In `NowPlayingBanner`, keep one `ProgramProgress` between
+the schedule and remaining time. Show the marker and target without
+resizing the row. Keep the seek hint inside the fixed-height `PlayerDock`.
+Check OK, Up, Up, Down, Down in `LiveRecoveryPlayerTest` and on a TV.
+The track and labels should stay put as the description opens and closes.
+In `LiveBannerState` preserve the selected show and marker
 until OK, Down or Back. In `ProgramSeekRange`, map the full scheduled show
 to the track and stop at Live. Prefer `TimeshiftBuffer.seekablePositions`
 over eligible same-channel archives and enforce the one-minute guard. Recheck

@@ -335,26 +335,21 @@ internal fun NowPlayingBanner(
                             }
                         }
                     }
-                    current?.let {
+                    current?.let { program ->
                         Spacer(Modifier.height(sectionGap))
-                        val marker = state.seekTarget
-                        if (panel == LiveBanner.Seek && marker != null) {
-                            Column(verticalArrangement = Arrangement.spacedBy(sectionGap)) {
-                                val range = state.seekProgram?.let(programRange)
-                                SeekBar(
-                                    it, range?.let(state::liveMarker) ?: marker,
-                                    range?.last ?: it.seekLimit(durationMs, clockSeconds(), positionMs),
-                                    accent, range?.first ?: 0L, range?.airing == true,
-                                )
-                            }
-                        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("${time(it.start)} – ${time(it.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
-                            val aimed = pending?.takeIf { skip -> skip.program == it }?.positionMs
-                            val fraction = it.progressAt(aimed ?: if (replay == null) (now - it.start) * 1000L else positionMs)
-                            Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(text.copy(alpha = .28f))) {
-                                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
-                            }
-                            Text(stringResource(R.string.live_tv_minutes_left, (it.end - now + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
+                        val target = state.seekTarget?.takeIf { panel == LiveBanner.Seek }
+                        val range = if (target != null) state.seekProgram?.let(programRange) else null
+                        val aimed = pending?.takeIf { it.program == program }?.positionMs
+                        val playback = if (replay == null) (now - program.start) * 1000L else positionMs
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("${time(program.start)} – ${time(program.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
+                            ProgramProgress(
+                                program, range?.let(state::liveMarker) ?: target ?: aimed ?: playback,
+                                accent, Modifier.weight(1f),
+                                limit = if (target == null) null else range?.last ?: program.seekLimit(durationMs, clockSeconds(), positionMs),
+                                first = range?.first ?: 0L, airing = range?.airing == true,
+                            )
+                            Text(stringResource(R.string.live_tv_minutes_left, (program.end - now + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                     Spacer(Modifier.height(sectionGap))
@@ -557,6 +552,11 @@ private fun PlayerDock(
     val enter = fadeIn(tween(190, delayMillis = 50))
     val exit = fadeOut(tween(170))
     Box(Modifier.fillMaxWidth().height(RecentTileSize + DockPadding * 2).clipToBounds()) {
+        if (panel == LiveBanner.Seek) {
+            Text(stringResource(R.string.live_tv_seek_hint), Modifier.align(Alignment.BottomCenter),
+                style = MaterialTheme.typography.labelMedium, color = TvPlayerChrome.OverlayText,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         AnimatedVisibility(
             visible = showing && panel != LiveBanner.Recent,
             enter = enter + slideInVertically(tween(DockSlideMillis)) { -it },
@@ -575,38 +575,43 @@ private fun PlayerDock(
 }
 
 @Composable
-private fun SeekBar(
-    program: GuideProgram, position: Long, limit: Long, accent: Color, first: Long, airing: Boolean,
+private fun ProgramProgress(
+    program: GuideProgram, position: Long, accent: Color, modifier: Modifier,
+    limit: Long?, first: Long, airing: Boolean,
 ) {
     val chrome = TvPlayerChrome
-    val fraction = program.progressAt(position)
-    BoxWithConstraints(Modifier.fillMaxWidth().height(54.dp)) {
+    // Keep the same track between the time labels. The thumb and its readout
+    // use the space above the controls without resizing the row or the banner.
+    BoxWithConstraints(modifier.height(16.dp), contentAlignment = Alignment.CenterStart) {
         val start = maxWidth * program.progressAt(first)
-        val end = maxWidth * program.progressAt(limit)
-        val marker = maxWidth * fraction
-        val x = (marker - 8.dp).coerceIn(0.dp, maxWidth - 16.dp)
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).fillMaxWidth()
-            .height(6.dp).clip(CircleShape).background(chrome.OverlayText.copy(alpha = .14f))) {
-            Box(Modifier.offset(x = start).fillMaxHeight().width((end - start).coerceAtLeast(0.dp))
-                .background(chrome.OverlayText.copy(alpha = .32f)))
-            Box(Modifier.offset(x = start).fillMaxHeight().width((marker - start).coerceAtLeast(0.dp))
-                .background(accent))
+        val end = if (limit == null) maxWidth else maxWidth * program.progressAt(limit)
+        val unavailable = maxWidth - end
+        val marker = maxWidth * program.progressAt(position)
+        val track = chrome.OverlayText.copy(alpha = .28f)
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)) {
+            Box(Modifier.fillMaxHeight().width(end).background(track))
+            Box(Modifier.fillMaxHeight().width(marker).background(accent))
+            if (start > 0.dp) Box(Modifier.fillMaxHeight().width(start).background(chrome.Scrim.copy(alpha = .65f)))
+            if (unavailable > 0.dp) Box(Modifier.offset(x = end).fillMaxHeight().width(unavailable)
+                .background(chrome.OverlayText.copy(alpha = .14f)))
         }
-        if (airing) {
-            Box(Modifier.align(Alignment.BottomStart).offset(x = (end - 2.dp).coerceAtLeast(0.dp))
-                .size(4.dp, 16.dp).background(Color(0xfffa5656), CircleShape))
-        }
+        if (limit == null) return@BoxWithConstraints
         val atLive = airing && position == limit
-        Box(Modifier.align(Alignment.BottomStart).offset(x = x).size(16.dp)
-            .background(if (atLive) Color(0xfffa5656) else chrome.Highlight, CircleShape))
-        Box(Modifier.offset(x = (x - 34.dp).coerceIn(0.dp, maxWidth - 84.dp)).width(84.dp)
-            .background(chrome.FocusFill, RoundedCornerShape(8.dp)).padding(vertical = 4.dp),
+        val liveColor = Color(0xfffa5656)
+        if (airing && !atLive) {
+            Box(Modifier.offset(x = end - 2.dp).size(4.dp, 16.dp).background(liveColor, CircleShape))
+        }
+        Box(Modifier.offset(x = marker - 8.dp).size(16.dp)
+            .background(if (atLive) liveColor else chrome.Highlight, CircleShape))
+        val chipWidth = minOf(84.dp, maxWidth)
+        val chipLeft = (marker - chipWidth / 2).coerceIn(0.dp, maxWidth - chipWidth)
+        Box(Modifier.offset(x = chipLeft, y = 24.dp).width(chipWidth).requiredHeight(24.dp)
+            .background(chrome.FocusFill, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center) {
             Text(if (atLive) stringResource(R.string.live_tv_return_live) else DateUtils.formatElapsedTime(position / 1000),
-                style = MaterialTheme.typography.labelLarge, color = chrome.Ink)
+                style = MaterialTheme.typography.labelLarge, color = chrome.Ink, maxLines = 1)
         }
     }
-    Text(stringResource(R.string.live_tv_seek_hint), style = MaterialTheme.typography.labelMedium, color = chrome.OverlayText)
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)

@@ -294,8 +294,24 @@ class LiveRecoveryPlayerTest {
             ui.runOnIdle {
                 assertEquals(LiveBanner.Controls, banner.panel)
                 assertEquals(listOf(1, -1), steps)
-                visible.value = false
             }
+            // The stalled test stream has no duration. Supply the one-hour seek
+            // range and check the timeline stays anchored as focus moves.
+            val remaining = ui.onNodeWithText(context.getString(R.string.live_tv_minutes_left, 60))
+            val original = remaining.fetchSemanticsNode().boundsInRoot
+            ui.runOnIdle { banner.up(0, 3_600_000) }
+            ui.onNodeWithText(context.getString(R.string.live_tv_seek_hint)).assertExists()
+            assertEquals(original, remaining.fetchSemanticsNode().boundsInRoot)
+            press(up)
+            ui.runOnIdle { assertEquals(LiveBanner.Details, banner.panel) }
+            assertEquals(original, remaining.fetchSemanticsNode().boundsInRoot)
+            press(down)
+            ui.runOnIdle { assertEquals(LiveBanner.Seek, banner.panel) }
+            assertEquals(original, remaining.fetchSemanticsNode().boundsInRoot)
+            press(down)
+            ui.runOnIdle { assertEquals(LiveBanner.Controls, banner.panel) }
+            assertEquals(original, remaining.fetchSemanticsNode().boundsInRoot)
+            ui.runOnIdle { visible.value = false }
             ui.waitForIdle()
         } finally {
             release.countDown()
