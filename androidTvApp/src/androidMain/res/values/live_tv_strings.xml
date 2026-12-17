@@ -79,6 +79,12 @@
     <string name="live_tv_channel_numbers_footer">Number channels from 1 in each group. Numbers follow your channel order.</string>
     <string name="live_tv_genre_colors">Genre colors</string>
     <string name="live_tv_genre_colors_footer">Color each program by genre. Programs with an unknown genre keep the usual guide color.</string>
+    <string name="live_tv_genre_color_strength">Genre color strength</string>
+    <string name="live_tv_genre_strength_hint">Press Left or Right to adjust. Press Back to cancel.</string>
+    <string name="live_tv_genre_news">News</string>
+    <string name="live_tv_genre_sports">Sports</string>
+    <string name="live_tv_genre_movies">Movies</string>
+    <string name="live_tv_genre_kids">Kids</string>
     <string name="live_tv_show_catch_up">Show catch-up indicators</string>
     <string name="live_tv_two_line_names">Two-line channel names</string>
     <string name="live_tv_scroll_names">Scroll long channel names</string>

@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.ColorScheme
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -539,7 +540,8 @@ internal fun LiveGuide(
                                         )
                                     }
                                 }
-                                GuideTrack(rowListings.programs, window, now, days, options.showCatchUp, options.genreColors,
+                                GuideTrack(rowListings.programs, window, now, days, options.showCatchUp,
+                                    if (options.genreColors) options.genreColorStrength else 0,
                                     when {
                                         data == null -> loading
                                         data.failed -> unavailable
@@ -783,7 +785,7 @@ private fun GuideTrack(
     now: Long,
     days: Int,
     showCatchUp: Boolean,
-    genreColors: Boolean,
+    genreStrength: Int,
     fallback: String,
     untitled: String,
 ) {
@@ -802,7 +804,7 @@ private fun GuideTrack(
             val title = p.title.ifBlank { untitled }
             val replayable = showCatchUp && p.end <= now && p.canOpenArchive(days, now)
             GuideCell(x(start), x(cursor), nowX, if (replayable) "↶  $title" else title, false,
-                if (genreColors) p.genre else null)
+                p.genre, genreStrength)
         }
         if (cursor < end) GuideCell(x(cursor), width, nowX, fallback, true)
         if (now in window until end) {
@@ -812,7 +814,7 @@ private fun GuideTrack(
 }
 
 // Keep the hue under both the elapsed overlay and the moving focus outline.
-internal fun GuideGenre.cellColor(light: Boolean): Color = when (this) {
+private fun GuideGenre.cellColor(light: Boolean): Color = when (this) {
     GuideGenre.Sports -> Color(0xFF045331)
     GuideGenre.News -> Color(0xFF064A89)
     GuideGenre.Movies -> Color(0xFF593183)
@@ -822,14 +824,42 @@ internal fun GuideGenre.cellColor(light: Boolean): Color = when (this) {
     GuideGenre.Entertainment -> Color(0xFF38405D)
 }.copy(alpha = if (light) .28f else .80f)
 
+internal fun ColorScheme.guideProgramColor(
+    genre: GuideGenre?,
+    strength: Int,
+    light: Boolean = background.luminance() > .5f,
+): Color {
+    val neutral = onBackground.copy(alpha = .13f)
+    if (genre == null || strength <= 0) return neutral
+    val tint = genre.cellColor(light)
+    if (strength >= 100) return tint
+
+    // Blend the two translucent fills in proportion to their opacity so 50%
+    // is halfway between the visible neutral and full-strength cells.
+    val fraction = strength / 100f
+    val a = neutral.alpha * (1f - fraction)
+    val b = tint.alpha * fraction
+    val alpha = a + b
+    return Color(
+        red = (neutral.red * a + tint.red * b) / alpha,
+        green = (neutral.green * a + tint.green * b) / alpha,
+        blue = (neutral.blue * a + tint.blue * b) / alpha,
+        alpha = alpha,
+    )
+}
+
 @Composable
-private fun GuideCell(left: Dp, right: Dp, nowX: Dp, title: String, gap: Boolean, genre: GuideGenre? = null) {
+private fun GuideCell(
+    left: Dp, right: Dp, nowX: Dp, title: String, gap: Boolean,
+    genre: GuideGenre? = null, genreStrength: Int = 0,
+) {
     val colors = MaterialTheme.colorScheme
     val light = colors.background.luminance() > .5f
-    val surface = genre?.cellColor(light) ?: colors.onBackground.copy(alpha = if (gap) .055f else .13f)
+    val surface = if (gap) colors.onBackground.copy(alpha = .055f)
+        else colors.guideProgramColor(genre, genreStrength, light)
     val elapsed = Color.White.copy(alpha = when {
         light -> .62f
-        genre != null -> .13f
+        genre != null -> .16f - .03f * (genreStrength / 100f)
         else -> .16f
     })
     Box(Modifier.offset(x = left).width((right - left - 2.dp).coerceAtLeast(0.dp)).fillMaxHeight()

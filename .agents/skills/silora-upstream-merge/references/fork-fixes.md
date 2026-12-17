@@ -486,7 +486,13 @@ on the TV. Test reset, cold restart, duplicate stream IDs and playlist
 removal with `LiveTvCacheReturnTest`, `GuidePositionTest`, `XmlGuideIndexTest`
 and `LiveTvStoreTest`.
 Keep **Genre colors** off by default in `LiveTvExperiment` and the Program
-Guide settings. `GuideGenre` IDs are persisted. Read previous title snapshots
+Guide settings. When enabled, show **Genre color strength** on that TV.
+Use 50% for new and upgraded installs without a saved value. Keep the
+choice when disabled. In `TvSettingsScreen.GenreStrengthDialog`, test 5%
+Left/Right steps, OK to save and Back to cancel. Use the same
+`guideProgramColor` in the samples and `LiveGuide`. Check neutral at 0%,
+the original palette at 100% and light and dark themes.
+`GuideGenre` IDs are persisted. Read previous title snapshots
 without genre bytes and per-stream JSON without genre IDs. In `XmlGuideIndex`
 match repeated program categories and keep past tags separate from listings.
 In `GuideSchedules` preserve genres by start time across cache refresh and

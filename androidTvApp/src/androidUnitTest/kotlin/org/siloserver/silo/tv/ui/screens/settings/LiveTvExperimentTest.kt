@@ -133,14 +133,17 @@ class LiveTvExperimentTest {
         val prefs = ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("live_tv_genre_colors_test", Context.MODE_PRIVATE)
         val liveTv = LiveTvExperiment(prefs)
+        assertEquals(50, liveTv.guide.value.genreColorStrength)
         liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = true))
         assertFalse(liveTv.guide.value.genreColors)
-        liveTv.setGuide(liveTv.guide.value.copy(genreColors = true))
+        liveTv.setGuide(liveTv.guide.value.copy(genreColors = true, genreColorStrength = 65))
         val restored = LiveTvExperiment(prefs)
         assertTrue(restored.guide.value.genreColors)
+        assertEquals(65, restored.guide.value.genreColorStrength)
         restored.setGuide(restored.guide.value.copy(genreColors = false))
         val guide = LiveTvExperiment(prefs).guide.value
         assertFalse(guide.genreColors)
+        assertEquals(65, guide.genreColorStrength)
         assertTrue(guide.showChannelNumbers)
     }
 
