@@ -214,6 +214,7 @@ class Feeds(ThreadingHTTPServer):
         self.scenario = args.scenario
         self.lock = Lock()
         self.active = {}
+        self.stalled = set()
         self.opens = self.peak = 0
 
     def event(self, action, number, channel, detail=""):
@@ -311,6 +312,14 @@ class Request(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
+        if self.path in ("/stall-a", "/stall-b", "/stall-c", "/stall-d"):
+            with self.server.lock:
+                for number, (name, _, _) in self.server.active.items():
+                    if name == self.path[-1]:
+                        self.server.stalled.add(number)
+            self.send_response(204)
+            self.end_headers()
+            return
         channel = CHANNELS.get(self.path)
         if channel is None:
             self.send_error(404)
@@ -345,14 +354,24 @@ class Request(BaseHTTPRequestHandler):
             with subprocess.Popen(command, stdout=subprocess.PIPE) as proc:
                 try:
                     while packet := proc.stdout.read(188 * 64):
+                        with server.lock:
+                            if number in server.stalled:
+                                server.event("stall", number, channel, f" bytes={sent}")
+                                break
                         self.wfile.write(packet)
                         sent += len(packet)
+                    else:
+                        return
                 finally:
                     proc.kill()
+            # Hold the body open without sending any more bytes. These GETs
+            # have no body, so readability signals a disconnect or /drop.
+            select.select([self.connection], [], [])
         except (ConnectionError, TimeoutError):
             pass
         finally:
             with server.lock:
+                server.stalled.discard(number)
                 del server.active[number]
                 server.event("close", number, channel,
                              f" seconds={time.monotonic() - started:.3f} bytes={sent} status={status}")

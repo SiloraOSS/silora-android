@@ -853,8 +853,41 @@ A duplicate playlist marked both playing channels unavailable. With the simulate
 
 #### MV5. Qualify reliability and recovery
 
-- Run a one-hour session per supported layout, repeat entry and exit, replace channels rapidly and inject a slow, stalled or rejected feed. Check long-term memory, temperature, frame drops, lip sync, passthrough, audio handoff and request counts. Verify cleanup on Home, sleep, profile change, sign-out and playlist removal.
-- Recheck single-channel playback, preview continuity, Instant rewind, adaptive buffering, track selection, search and catch-up after exiting. Test a lower-memory TV as well as the SHIELD. Record device, build, stream formats, measured limits and unresolved issues here. Verify provider accounting separately with permission and within the line’s available connections.
+Run MV5A and MV5C before the four endurance sessions. Keep the one-stream default. Use local feeds for fault injection and high stream counts. Verify provider accounting separately with permission and within the line’s available connections.
+
+##### MV5A. Stress, failure recovery and cleanup
+
+**Bedroom SHIELD, December 16, 2026.** Signed release probe at `4af6fa4db`, 1.2.0 (3), using local H.264 MPEG-TS at 1080p30 with AC-3 5.1 and 720p60 or 720p30 with AAC stereo. No provider logins.
+
+- The original channel kept its request through a [stalled second feed](scripts/multiview/README.md#mv5-stalled-playback), HTTP 503 and cancellation during a three-second delay. The stalled request closed after 20.0 seconds with its byte count unchanged. A fresh delayed tune succeeded. Eight rapid replacement commands followed by four paced replacements stayed within two open requests. Dropping the original closed the extra before the original reopened and resumed.
+- Switched between side by side and inset, swapped pictures and grew to three and four. Short process memory samples measured 186 MiB PSS with two pictures and 223 MiB with four. After 16 rapid D-pad moves the grid had one started Android audio track. Dropping the selected fourth feed left three requests and one audio track with an error dialog. Sleep closed all three and stopped audio. Wake reopened only the original in full screen.
+- After wake, we repeated the same sequence three times. Each time we added a channel, switched sound and pressed Back. The original request stayed open throughout. Home from a fourth pair closed both requests and left zero started audio tracks.
+- Temporary tests with synthetic accounts exercised profile change, sign-out and the playlist manager before removal. Each released three idle Media3 players and their transports, canceled a fourth pending check and restored the original buffer budget. These tests used a simulated Android environment without live decoding or changes to saved accounts on the SHIELD.
+
+##### MV5C. Regression, provider and device checks
+
+**Bedroom SHIELD, December 16, 2026.** Same signed local probe as MV5A with Instant Rewind, adaptive buffering and guide preview enabled.
+
+- Back from a pair kept the original AC-3 feed. Instant Rewind moved back 15 seconds, Live returned to the current picture, and the original request continued through the guide preview and back to full screen.
+- A temporary fixture supplied a fourth channel with 720p and 360p H.264 video at 24 fps, two AAC audio tracks and an archive. Holding OK expanded it without reopening the stream. Adaptive buffering resumed at 0.97×, reset during a track change and resumed again for 42 seconds before the next change. Long-term buffer performance remains for MV5B.
+- Changing from English stereo to Spanish mono changed PCM output from two channels to one. Selecting 360p changed the picture and returning to Auto restored 720p. Live TV Search found Coast Travel for `Coast`. Back returned to playback. Neither track selection nor Search opened another media request.
+- The first archive attempt used cached listings from the live-only fixture and showed replay unavailable. After clearing only the isolated probe and repeating the promotion with fresh listings, holding Left at Now offered the previous program. Catch-up played, skipped forward 30 seconds and returned to Live. The live player released before the replay player started. The loopback server briefly counted three HTTP handlers during the transition, including a range read at the end of the file. This count includes requests finishing after player release. It does not establish a provider connection count. Home left no open requests or started audio.
+- The TV debug build, debug lint and all 1,652 TV unit tests passed. The tests cover low-memory and insufficient decoder limits. A physical lower-memory TV and actual decoder reclamation remain unverified. The Google TV Streamer check was deferred.
+
+**Provider check, December 16, 2026.** A signed IPTV test build from the same revision with temporary counters played ABC West in the guide, then full screen. Adding ABC East brought the bedroom total to two players for about 39 seconds. Both pictures advanced and Android reported one started audio track at each sound-switch check. Back released the extra player. The original returned to guide preview without a new player. Leaving Live TV released it and left zero started audio tracks.
+
+**Still open.** The provider accepted the second stream. Background account requests timed out during playback and after exit. We ran without the reseller panel, so the provider's active count and time to release a slot remain unknown. Keep counting local reservations even when provider data is missing or stale. Check panel counts separately when an observer is available.
+
+The local generator, ADB reverse mapping and probe were removed. The original bedroom IPTV test APK was restored and verified by SHA-256.
+
+##### MV5B. Endurance runs saved for last
+
+- [ ] Side by side, one hour.
+- [ ] Picture in picture, one hour.
+- [ ] Three channels, one hour.
+- [ ] Four-channel grid, one hour.
+
+For each run record memory over time, temperature, frame drops, lip sync, passthrough, audio handoff, request counts and final cleanup. Short checks in MV5A and MV5C do not count toward these sessions.
 
 ### Decisions to revisit after the pilot
 

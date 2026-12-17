@@ -114,3 +114,15 @@ Horizons and Harbor reuse all four channel IDs. Both call the first channel Trai
 - Where the TV allows, add Harbor 1 for three pictures, then Harbor 2 for a grid with all four scenes. Move between neighbors, swap positions and remove the selected picture. Expand a Harbor picture and return to its guide row. Check that only its original request survives with preview enabled.
 - Verify the same stream on Horizons Mirror is disabled while playing Horizons. Run `curl --noproxy '*' http://127.0.0.1:18761/scenario/single` before reopening the guide to limit both aliases together. A second Horizons channel must stay blocked, while Harbor remains independently available.
 - Use `/drop-a`, `/drop-b`, `/drop-c` or `/drop-d` on the same host to disconnect a feed by letter across playlists. After Home, check zero open requests and follow the cleanup steps above.
+
+## MV5 stalled playback
+
+Start the MV4 generator without `--showcase` so the clocks are visible. Play Horizons 1 and 2 together. Once both clocks advance, run this on the host.
+
+```sh
+curl --noproxy '*' http://127.0.0.1:18761/stall-b
+```
+
+The generator stops sending B but holds the socket open. Check for a `stall` event with the current B request ID. Allow queued video to drain. Record the time to failure and whether A keeps moving and retains or regains sound. Check for a `close` with the same ID and byte count, and note any retries. A new tune gets a healthy feed. Press Home and verify zero open requests.
+
+Use `/stall-a` through `/stall-d` to stall all **currently open** requests for that letter across playlists. For example, Horizons 2 and Harbor 3 both use B. A successful HTTP response alone does not confirm a match. If the client never disconnects, use `/drop-b` for cleanup and record that closure as forced.
