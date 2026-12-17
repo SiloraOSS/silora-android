@@ -8,11 +8,11 @@ private const val MAX_DELAY_MS = 20_000L
 
 /** One live connection, sampled once a second while playing. */
 internal class AdaptiveLiveBuffer(maximumMs: Int) {
-    private data class Reading(val timeMs: Long, val positionMs: Long, val aheadMs: Long)
+    private data class BufferSample(val timeMs: Long, val positionMs: Long, val aheadMs: Long)
 
     private val ceilingMs = maximumMs - 3_000L
-    private val recent = ArrayDeque<Reading>(WINDOW_SAMPLES)
-    private var slowdownStart: Reading? = null
+    private val recent = ArrayDeque<BufferSample>(WINDOW_SAMPLES)
+    private var slowdownStart: BufferSample? = null
     private var slowdownTimeMs = 0L
     private var creditedMs = 0L
     private var pendingMs = 0L
@@ -34,7 +34,7 @@ internal class AdaptiveLiveBuffer(maximumMs: Int) {
     fun sample(nowMs: Long, aheadMs: Long, loading: Boolean, positionMs: Long) {
         if (speedIgnored || !loading || aheadMs >= ceilingMs || atLimit()) return stop()
 
-        val current = Reading(nowMs, positionMs, aheadMs)
+        val current = BufferSample(nowMs, positionMs, aheadMs)
         recent.lastOrNull()?.let { previous ->
             val elapsedMs = nowMs - previous.timeMs
             val playedMs = positionMs - previous.positionMs
@@ -62,7 +62,7 @@ internal class AdaptiveLiveBuffer(maximumMs: Int) {
 
     // An encoded audio path can keep playing at 1x despite a 0.97x request.
     // Compare cumulative progress rather than adding noisy frame-to-frame deltas.
-    private fun measureDelay(start: Reading, current: Reading) {
+    private fun measureDelay(start: BufferSample, current: BufferSample) {
         val elapsedMs = current.timeMs - start.timeMs
         if (elapsedMs < 10_000L) return
         val expectedMs = elapsedMs * SLOWDOWN_PERCENT / 100
