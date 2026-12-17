@@ -287,7 +287,7 @@ the Live TV route independently of Watch Party. Disabling Live TV preserves
 provider credentials and favorites. `LiveTvExperimentTest` exercises the
 settings row and persistence. Keep the Live TV category in `TvSettingsScreen`
 behind that toggle, including the category fallback. Run `TvSettingsCategoryTest`.
-Keep **Playback → Instant rewind** opt-in. Retain the existing
+Keep **Playback → Timeshift** opt-in. Retain the existing
 `live_tv_local_timeshift` preference across the rename and keep it independent
 of adaptive buffering. `LiveTimeshift.kt` gives Media3
 a seekable TS reader over one live connection. Preserve the absolute byte

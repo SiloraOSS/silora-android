@@ -37,7 +37,7 @@ private inline fun <T> storageIo(block: () -> T): T = try {
     if (Log.isLoggable(STORAGE_TAG, Log.DEBUG)) {
         Log.d(STORAGE_TAG, "rewind storage error type=${e.javaClass.simpleName}")
     }
-    throw IOException("Instant rewind storage unavailable")
+    throw IOException("Timeshift storage unavailable")
 }
 
 private fun availableBytes(handle: ParcelFileDescriptor): Long {

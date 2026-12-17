@@ -22,7 +22,7 @@
     <string name="live_tv_playback">Playback</string>
     <string name="live_tv_transport_method">Transport method</string>
     <string name="live_tv_transport_mpeg_ts">MPEG-TS</string>
-    <string name="live_tv_transport_mpeg_ts_detail">Default for live channels. Supports Instant Rewind and multiview. Catch-up always uses MPEG-TS.</string>
+    <string name="live_tv_transport_mpeg_ts_detail">Default for live channels. Supports Timeshift and multiview. Catch-up always uses MPEG-TS.</string>
     <string name="live_tv_transport_hls">HLS (experimental)</string>
     <string name="live_tv_transport_hls_detail">Silora tries MPEG-TS if HLS fails. Some providers keep HLS connections open after a channel change.</string>
     <string name="live_tv_playback_smart">Smart</string>
@@ -43,7 +43,7 @@
     <string name="live_tv_buffer_extra_large">Extra Large · %1$d seconds</string>
     <string name="live_tv_buffer_footer">How far to load ahead for live TV and catch-up. The stream and available memory can limit this.</string>
     <string name="live_tv_playback_and_guide">Playback and guide</string>
-    <string name="live_tv_timeshift">Instant rewind</string>
+    <string name="live_tv_timeshift">Timeshift</string>
     <string name="live_tv_timeshift_footer">Skip back 15 seconds or press Up from the player controls to seek within a listed program. MPEG-TS history clears when you change channels or leave Live TV. HLS uses the provider’s rewind window.</string>
     <string name="live_tv_rewind_off">Off</string>
     <string name="live_tv_rewind_memory">Memory</string>
@@ -56,18 +56,18 @@
     <string name="live_tv_rewind_folder_label">%1$s · %2$s</string>
     <string name="live_tv_rewind_choose_folder">Choose folder</string>
     <string name="live_tv_rewind_checking">Checking folder…</string>
-    <string name="live_tv_rewind_forget">Forget rewind folder</string>
-    <string name="live_tv_rewind_history">Maximum rewind history</string>
+    <string name="live_tv_rewind_forget">Forget Timeshift folder</string>
+    <string name="live_tv_rewind_history">Maximum Timeshift history</string>
     <plurals name="live_tv_rewind_minutes">
         <item quantity="one">%1$d minute</item>
         <item quantity="other">%1$d minutes</item>
     </plurals>
     <string name="live_tv_rewind_storage_footer">Free space can limit history. If the folder or USB drive is unavailable, Silora uses memory when possible.</string>
     <string name="live_tv_rewind_picker_missing">This TV can’t open the Android folder picker.</string>
-    <string name="live_tv_rewind_folder_saved">Instant rewind storage enabled.</string>
+    <string name="live_tv_rewind_folder_saved">Timeshift storage enabled.</string>
     <string name="live_tv_rewind_folder_error">Choose a writable folder on internal or USB storage with enough free space.</string>
-    <string name="live_tv_storage_rewind_fallback">Storage unavailable. Instant rewind is using memory.</string>
-    <string name="live_tv_storage_rewind_unavailable">Instant rewind unavailable. Continuing live TV.</string>
+    <string name="live_tv_storage_rewind_fallback">Storage unavailable. Timeshift is using memory.</string>
+    <string name="live_tv_storage_rewind_unavailable">Timeshift unavailable. Continuing live TV.</string>
     <string name="live_tv_behind_live">%1$s behind live</string>
     <string name="live_tv_guide_blurb">Choose how the guide looks and plays channels on this TV.</string>
     <string name="live_tv_show_preview">Show channel preview</string>

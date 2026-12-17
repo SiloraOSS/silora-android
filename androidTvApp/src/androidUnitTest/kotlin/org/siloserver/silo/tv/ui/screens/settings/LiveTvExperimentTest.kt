@@ -98,7 +98,7 @@ class LiveTvExperimentTest {
             val guide by liveTv.guide.collectAsState()
             Column { LiveRewindRows(guide, liveTv) { pickerOpened = true } }
         }
-        ui.onNodeWithText("Instant rewind").performSemanticsAction(SemanticsActions.OnClick)
+        ui.onNodeWithText("Timeshift").performSemanticsAction(SemanticsActions.OnClick)
         ui.onNodeWithText("Storage").performSemanticsAction(SemanticsActions.OnClick)
         ui.waitForIdle()
         assertTrue(pickerOpened)
