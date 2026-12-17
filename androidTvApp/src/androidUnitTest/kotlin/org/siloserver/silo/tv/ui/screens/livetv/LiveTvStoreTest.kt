@@ -373,17 +373,29 @@ class LiveTvStoreTest {
         val provider = XtreamProvider(login.address, login.username, login.password, client)
         val refreshes = PlaylistRefreshes()
         val directory = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        val empty = checkNotNull(store.updateTimes(item.key))
+        assertNull(empty.channelsMillis)
+        assertNull(empty.guideMillis)
         refreshes.refresh(store, item, directory, provider)
+        val saved = checkNotNull(store.updateTimes(item.key))
+        checkNotNull(saved.channelsMillis)
+        checkNotNull(saved.guideMillis)
+        assertEquals(saved, store("a", "1", "second").updateTimes(item.key))
+        assertEquals(empty, store("a", "2", "first").updateTimes(item.key))
+        assertEquals(empty, store.updateTimes(other.key))
         assertEquals(listOf(LiveGroup("1", "Local")), store.cachedGroups(login))
         assertEquals(listOf(channel), store.cachedChannels(login))
         assertNull(store.cachedChannels(other.login))
         assertNull(refreshes.take(store.visitKey(other.login)))
         reject = true
         assertFailsWith<ProviderFailure> { refreshes.refresh(store, item, directory, provider) }
+        assertEquals(saved, store.updateTimes(item.key))
         checkNotNull(refreshes.take(store.visitKey(login))).use { index ->
             assertEquals("Evening News", index.programs(channel.id).single().title)
         }
         assertNull(refreshes.take(store.visitKey(login)))
+        store.removePlaylist(listOf(item, other), item)
+        assertEquals(empty, store.updateTimes(item.key))
     }
 
     @Test fun allChannelsUsesProviderOrderAndKeepsUnlistedStreams() = runBlocking {

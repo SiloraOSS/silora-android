@@ -171,7 +171,7 @@ internal fun TvLiveScreen(
         }
     }
     if (managing) {
-        PlaylistManager(store) {
+        PlaylistManager(store, openProvider) {
             playlists = null
             sources = emptyMap()
             managing = false

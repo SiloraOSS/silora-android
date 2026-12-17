@@ -42,11 +42,12 @@ import org.siloserver.silo.tv.ui.components.TvDialogDefaults
 
 internal class DuplicatePlaylist : Exception()
 
-private enum class PlaylistPage { List, Actions, Edit, Remove }
+private enum class PlaylistPage { List, Details, Edit, Remove }
 
 @Composable
 internal fun PlaylistManager(
     store: LiveTvStore,
+    openProvider: (ProviderLogin) -> XtreamProvider = ProviderLogin::provider,
     onDismiss: () -> Unit,
 ) {
     var playlists by remember { mutableStateOf<List<LivePlaylist>?>(null) }
@@ -74,9 +75,9 @@ internal fun PlaylistManager(
         }
         when (page) {
             PlaylistPage.List -> onDismiss()
-            PlaylistPage.Actions -> show(PlaylistPage.List)
-            PlaylistPage.Remove -> show(PlaylistPage.Actions)
-            PlaylistPage.Edit -> show(if (current == null) PlaylistPage.List else PlaylistPage.Actions)
+            PlaylistPage.Details -> show(PlaylistPage.List)
+            PlaylistPage.Remove -> show(PlaylistPage.Details)
+            PlaylistPage.Edit -> show(if (current == null) PlaylistPage.List else PlaylistPage.Details)
         }
     }
 
@@ -120,6 +121,36 @@ internal fun PlaylistManager(
     LaunchedEffect(store) { load() }
     val colors = MaterialTheme.colorScheme
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        if (page == PlaylistPage.Details) {
+            val item = requireNotNull(current)
+            PlaylistDetails(
+                store = store,
+                playlist = item,
+                refreshing = refreshing,
+                message = message,
+                checkSubscription = { openProvider(item.login).subscription() },
+                onEdit = { if (!busy) show(PlaylistPage.Edit) },
+                onEnable = { enabled ->
+                    runAction {
+                        val changed = items.toMutableList()
+                        changed[selected] = item.copy(enabled = enabled)
+                        store.savePlaylists(items, changed)
+                        playlists = changed
+                    }
+                },
+                onRefresh = {
+                    runAction {
+                        refreshing = true
+                        refreshes.refresh(store, item, directory, openProvider(item.login))
+                        message = R.string.live_tv_refreshed
+                    }
+                },
+                onMoveUp = if (selected > 0) ({ move(selected - 1) }) else null,
+                onMoveDown = if (selected < items.lastIndex) ({ move(selected + 1) }) else null,
+                onRemove = { if (!busy) show(PlaylistPage.Remove) },
+            )
+            return@Dialog
+        }
         Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim).padding(24.dp), contentAlignment = Alignment.Center) {
             CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
                 key(page, playlists != null) {
@@ -135,7 +166,7 @@ internal fun PlaylistManager(
                             else -> requireNotNull(current).name
                         }
                         Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (busy) Text(stringResource(if (refreshing) R.string.live_tv_refreshing else R.string.live_tv_loading))
+                        if (busy) Text(stringResource(R.string.live_tv_loading))
                         message?.let { Text(stringResource(it)) }
                         when (page) {
                             PlaylistPage.List -> if (playlists == null) {
@@ -144,7 +175,7 @@ internal fun PlaylistManager(
                                 Text(stringResource(R.string.live_tv_playlists_hint), style = MaterialTheme.typography.bodyMedium)
                                 items.forEachIndexed { index, item ->
                                     Button(
-                                        onClick = { selected = index; show(PlaylistPage.Actions) },
+                                        onClick = { selected = index; show(PlaylistPage.Details) },
                                         modifier = Modifier.fillMaxWidth().then(if (index == selected) Modifier.focusRequester(first) else Modifier),
                                     ) {
                                         Text(item.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -159,33 +190,12 @@ internal fun PlaylistManager(
                                     show(PlaylistPage.Edit)
                                 }
                             }
-                            PlaylistPage.Actions -> {
-                                val item = requireNotNull(current)
-                                PlaylistButton(R.string.live_tv_edit_playlist, first) { if (!busy) show(PlaylistPage.Edit) }
-                                PlaylistButton(if (item.enabled) R.string.live_tv_disable else R.string.live_tv_enable) {
-                                    runAction {
-                                        val changed = items.toMutableList()
-                                        changed[selected] = item.copy(enabled = !item.enabled)
-                                        store.savePlaylists(items, changed)
-                                        update(changed, selected)
-                                    }
-                                }
-                                if (item.enabled) PlaylistButton(R.string.live_tv_refresh_playlist) {
-                                    runAction {
-                                        refreshing = true
-                                        refreshes.refresh(store, item, directory)
-                                        message = R.string.live_tv_refreshed
-                                    }
-                                }
-                                if (selected > 0) PlaylistButton(R.string.live_tv_move_up) { move(selected - 1) }
-                                if (selected < items.lastIndex) PlaylistButton(R.string.live_tv_move_down) { move(selected + 1) }
-                                PlaylistButton(R.string.live_tv_remove_playlist) { if (!busy) show(PlaylistPage.Remove) }
-                            }
+                            PlaylistPage.Details -> Unit // Full page above.
                             PlaylistPage.Edit -> ProviderForm(current) { item ->
                                 if (items.withIndex().any { (i, other) -> i != selected && other.key == item.key }) {
                                     throw DuplicatePlaylist()
                                 }
-                                val groups = if (current?.login != item.login) item.login.provider().groups() else null
+                                val groups = if (current?.login != item.login) openProvider(item.login).groups() else null
                                 val changed = items.toMutableList()
                                 val index = if (current == null) items.size else selected
                                 if (current == null) changed.add(item) else changed[index] = item

@@ -46,6 +46,15 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
 
     private fun guideTitles(lineup: String) = AtomicFile(File(directory(lineup), "schedule-titles.bin"))
 
+    data class UpdateTimes(val channelsMillis: Long?, val guideMillis: Long?)
+
+    // Read the committed snapshots, including those written before the details
+    // page existed. Group requests and individual channel schedules use other files.
+    fun updateTimes(lineup: String): UpdateTimes? = ServerScopedJsonAccess.withWriter(root, server) {
+        fun savedAt(file: AtomicFile) = file.baseFile.lastModified().takeIf { it > 0 }
+        UpdateTimes(savedAt(file(lineup, ALL_CHANNELS)), savedAt(guideTitles(lineup)))
+    }
+
     fun readGuideTitles(lineup: String): ByteArray? = ServerScopedJsonAccess.withWriter(root, server) {
         try {
             guideTitles(lineup).openRead().use { input ->
@@ -94,9 +103,9 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
         }
     }
 
-    fun readAllChannels(lineup: String): Map<String, String>? = readFile(lineup, "all-channels")
+    fun readAllChannels(lineup: String): Map<String, String>? = readFile(lineup, ALL_CHANNELS)
 
-    fun writeAllChannels(lineup: String, rows: Map<String, String>) = writeFile(lineup, "all-channels", rows)
+    fun writeAllChannels(lineup: String, rows: Map<String, String>) = writeFile(lineup, ALL_CHANNELS, rows)
 
     fun readLogos(lineup: String): Map<String, String>? = readFile(lineup, "logos")
 
@@ -141,6 +150,7 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
     }
 
     companion object {
+        private const val ALL_CHANNELS = "all-channels"
         private const val MAX_SCHEDULES = 256
         const val MAX_TITLE_BYTES = 4 * 1024 * 1024
         private const val MAX_SCHEDULE_BYTES = 128 * 1024

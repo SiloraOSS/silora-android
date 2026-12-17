@@ -560,7 +560,7 @@ Record unexpected behavior from everyday viewing here, even if it happened only 
 - **EPG updates.** Give the guide its own **Update EPG interval** and **Update EPG on start** switch, independent of playlist updates.
 - **EPG sources.** Allow multiple guide sources per playlist. Let the viewer disable and re-enable each source without removing its assignment.
 
-**Open decisions.** Choose the default EPG interval, the initial state of each startup switch, what counts as startup, and which source takes priority when listings overlap.
+See the [playlist management milestones](#playlist-management-milestones) for the proposed defaults, source priority and test order.
 
 ### Seeking through Instant Rewind history
 
@@ -782,6 +782,44 @@ Each pair lists two runs on the same programs. We used SurfaceFlinger presentati
 - [x] **Live TV Search shortcut.** Open Milestone 8 search from the player tools. Back closes Search and returns to the same player.
 - [x] **Video tracks.** Choose a supported video track or Auto from Player tools during live TV or catch-up. Preserve audio, captions and play/pause state. During the pilot, check switching on a real multi-track stream, including a return to Auto and remote focus with Nerd statistics enabled.
 - [ ] **Open in external player.** First determine whether Silora can hand off a stream without exposing provider credentials or opening a second connection.
+
+### Playlist management milestones
+
+Build on [7G](#7g-playlist-management) and [7H](#7h-multiple-playlists-in-the-guide). Share playlist settings across profiles of one Silo account on this TV. Preserve each profile’s favorites, channel order and history. Keep credentials, source URLs and provider responses out of diagnostics and screenshots. Use simulated providers for destructive checks and the bedroom SHIELD for remote and upgrade checks. Management and updates must never tune a channel.
+
+#### PM1. Playlist details and subscription status
+
+- Open the same details page from **Settings → Live TV → Playlists** and the guide sidebar. Show the playlist name and enabled state separately from the provider’s subscription status. Keep editing, enabling or disabling, manual refresh, reordering and confirmed removal accessible with the D-pad. Back returns to the selected playlist.
+- When the viewer opens an enabled playlist, request only its Xtream account details. Display status, expiration in the TV’s local time and the maximum simultaneous connections. Show **Unknown** for missing or invalid values. Allow editing after rejection or timeout. Keep the Multiview confirmation and playback eligibility checks independent.
+- Show the last successful channel lineup and guide updates separately. A subscription check or a request for one channel’s schedule does not count. Keep today’s combined **Refresh channels and program guide** action and cancellation behavior. Defer new controls until they work.
+- **Exit checks.** Upgrade without losing playlists, check real provider details on the bedroom SHIELD, and use local accounts for missing metadata, expiration, failed requests, refresh, disabled playlists, edit and removal. Check focus and Back from both entry points. Save a showcase screenshot with synthetic account data.
+
+**Implementation.** The left column shows **Provider status**, expiration, connection limit and **Last updated**. The right column keeps focus on the controls, starting with **Edit playlist**. **Enabled in Silora** controls local use independently of the provider’s status. Disabled playlists skip the account request. A failed check leaves editing available and offers **Check subscription again**. Update times come from the last saved full channel catalog and XMLTV title snapshot on this TV, including existing files after upgrade. Missing files show **Not recorded**.
+
+**Bedroom SHIELD, December 16, 2026, local accounts.** Checked active and expired subscriptions, omitted data, rejected login, timeout, retry, edit, enable and disable, moving a playlist both ways and confirmed removal. Opening a disabled playlist made no account request. Back cancelled a slow refresh. When a guide download failed after the channels updated, the page kept the previous guide time and reported a partial update. A subsequent refresh updated both times. From the sidebar, Back returned through the selected playlist to the grid. The local server received no stream requests. Saved a full-resolution showcase screenshot using demo data.
+
+**PM1 complete, December 16, 2026.** The signed ARM64 IPTV test release (`f32651d81d37` SHA-256 prefix) matched the installed bedroom SHIELD APK. The upgrade retained both playlists. From Settings both showed active subscriptions with local expiration dates and limits of three and two connections. Both showed a channel update. The first also showed its previous guide update, while the second had no saved guide timestamp. Back restored the selected playlist in both cases. No real playlist was edited or refreshed and no player was opened. All 1,662 TV tests passed, including 196 Live TV tests. TV debug and release vital lint passed with the existing baseline.
+
+#### PM2. Reuse the full guide across sessions
+
+- Replace the session-only XMLTV index with a bounded, versioned disk cache keyed by account, playlist and source. Retain channel mappings, airtimes, titles, descriptions, genres and the search index. Preserve the lightweight startup snapshot and the separate Xtream schedule cache for visible rows and catch-up.
+- Build and validate a replacement off the UI thread before switching readers. Keep the last usable guide during downloads, cancellation, corrupt input, low storage or outages. Recover from missing or incompatible files. Remove obsolete files on playlist removal, sign-out and server removal. Keep the existing refresh cadence until PM3.
+- **Exit checks.** Compare cold starts, first populated rows, search, genres, fast scrolling, memory and disk use on the SHIELD. Restart with the provider offline, interrupt a rebuild, and verify that two accounts and two playlists with overlapping IDs cannot read each other’s data.
+
+#### PM3. Independent playlist and EPG updates
+
+- Separate channel groups, catalog, archive capabilities and logos from XMLTV downloads. Persist the mappings needed to update either independently. Keep individual Xtream schedule lookups for visible channels and catch-up independent of the full EPG interval.
+- Give each enabled playlist separate **Update now**, interval and **Update on start** controls for the playlist and EPG. Proposed playlist choices are **Off**, 1, 3, 6, 12, **24** (default) and 48 hours. EPG choices are **Off**, **1** (default), 3, 6, 12 and 24 hours. Both startup switches default off.
+- Count startup once on the first Live TV visit for that account in a Silora session. A startup switch requests an update even if the interval has not elapsed. Check for due work on entry and while Live TV is active. Combine simultaneous requests, including manual updates. With both automatic options off, allow initial setup and manual refresh. Do not wake an idle TV.
+- Use the last successful update for each timer. Back off on failure, keep the previous data and report which update failed. Skip disabled playlists, cancel obsolete work after account or playlist changes, and preserve playback and focus.
+- **Exit checks.** Use a controlled clock and request counts to verify independent intervals, restart, repeated entry, overdue updates, disabled schedules, manual refresh and concurrent triggers. Confirm one failed update cannot block the other or trigger a retune.
+
+#### PM4. Multiple EPG sources per playlist
+
+- Start existing playlists with the built-in provider guide enabled and first in priority. Let viewers add named XMLTV or compressed XMLTV feeds by URL, assign several to a playlist, change their order, and disable or re-enable each without losing its configuration. Protect URLs like provider credentials.
+- Honor manual channel assignments first. Otherwise match by guide ID in enabled source order. Prefer the first source with a listing and fill uncovered time with lower-priority listings. Avoid duplicates across the grid, banner, program details and Search. Disabling a feed must remove its listings from consideration, including saved titles.
+- Keep channel identity, logos, playback and catch-up rights with the original playlist. An external listing cannot create an archive or redirect a stream. Check the tuned channel’s provider schedule before offering replay.
+- **Exit checks.** Exercise overlapping and missing listings, duplicate IDs across playlists, conflicting times, disabled sources, gzip, malformed feeds, slow downloads, restart, priority changes and account removal. Confirm a bad source leaves the others usable and measure the storage and startup cost of several large guides.
 
 ### Multiview milestones
 

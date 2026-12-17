@@ -259,6 +259,8 @@ internal class LiveTvStore(
 
     suspend fun clearSchedules(playlist: LivePlaylist) = cacheAccess { cache.clearSchedules(playlist.key) }
 
+    suspend fun updateTimes(playlist: String) = cacheAccess { cache.updateTimes(playlist) }
+
     suspend fun cachedGuideTitles(playlist: String): GuideTitleSnapshot? {
         val bytes = cacheAccess { cache.readGuideTitles(playlist) } ?: return null
         return withContext(Dispatchers.Default) { GuideTitleSnapshot.decode(bytes, clockSeconds()) }

@@ -36,6 +36,40 @@ class XtreamProviderTest {
         return XtreamProvider("https://test.invalid:8443/panel/player_api.php", "u+ser", "p/a ss&?", http)
     }
 
+    @Test fun subscriptionReadsOnlyPublicDetailsWithoutAuthorizingAdditionalStreams() = runBlocking {
+        val expired = """{"user_info":{"auth":1,"status":"Expired","exp_date":1750000000,"max_connections":"2"}}"""
+        val provider = provider(
+            """{"user_info":{"auth":"1","status":" Active ","exp_date":" 1800086400 ","max_connections":3,"active_cons":"1"}}""",
+            expired, expired,
+        )
+        assertEquals(XtreamSubscription(SubscriptionStatus.ACTIVE, 1_800_086_400L, 3), provider.subscription())
+        assertEquals(XtreamSubscription(SubscriptionStatus.EXPIRED, 1_750_000_000L, 2), provider.subscription())
+        assertEquals(null, provider.knownLimit)
+        assertEquals(ProviderProblem.LOGIN, assertFailsWith<ProviderFailure> { provider.connections() }.problem)
+        assertEquals(3, requests.size)
+        assertTrue(requests.all { it.encodedPath == "/panel/player_api.php" && it.queryParameter("action") == null })
+        assertTrue(cacheControls.all { it.noCache && it.noStore })
+    }
+
+    @Test fun subscriptionHandlesMissingFieldsAndNeverDisplaysRawProviderErrors() = runBlocking {
+        val provider = provider(
+            """{"user_info":{"auth":1}}""",
+            """{"user_info":{"auth":1,"status":"private provider message","exp_date":"0","max_connections":0}}""",
+            """{"user_info":{"auth":1,"status":"Disabled","exp_date":null,"max_connections":"unlimited"}}""",
+            """{"user_info":{"auth":1,"status":"Banned","exp_date":"1800086400000","max_connections":-1}}""",
+            """{"user_info":{"auth":0,"status":"Active","max_connections":3}}""",
+            "private provider message",
+        )
+        repeat(2) { assertEquals(XtreamSubscription(SubscriptionStatus.UNKNOWN, null, null), provider.subscription()) }
+        assertEquals(XtreamSubscription(SubscriptionStatus.DISABLED, null, null), provider.subscription())
+        assertEquals(XtreamSubscription(SubscriptionStatus.BANNED, null, null), provider.subscription())
+        for (problem in listOf(ProviderProblem.LOGIN, ProviderProblem.PROVIDER)) {
+            val failure = assertFailsWith<ProviderFailure> { provider.subscription() }
+            assertEquals(problem, failure.problem)
+            assertFalse(failure.stackTraceToString().contains("private provider message"))
+        }
+    }
+
     @Test fun missingCountsCannotOverrideAnEarlierSingleConnectionLimit() = runBlocking {
         val provider = provider(
             """{"user_info":{"auth":1,"max_connections":"1","active_cons":"1"}}""",

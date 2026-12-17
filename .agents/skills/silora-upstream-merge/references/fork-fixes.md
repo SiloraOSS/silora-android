@@ -433,6 +433,14 @@ Exercise `PlaylistManager` from Settings and the guide’s category sidebar. Che
 playlists in saved order, all disabled, duplicate logins, removal across profiles and
 sign-out in `LiveTvStoreTest` and `LiveTvCacheReturnTest`. A manual refresh
 in `PlaylistRefreshes` hands the XMLTV index to the matching guide visit.
+Keep `PlaylistDetails` reachable through both routes. Check D-pad focus,
+Back, cancellation and removal confirmation. Only the selected enabled
+playlist calls `XtreamProvider.subscription`. Display recognized status,
+local expiration and maximum connections without revealing credentials
+or changing playback checks or Multiview limits. Test expired, rejected,
+missing and malformed fields in `XtreamProviderTest`. In `LiveTvStoreTest`,
+check `LiveTvLineupFiles.updateTimes` for the channel and XMLTV snapshots
+across profiles, failures, account changes and playlist removal.
 Check that the sidebar shows **All Favorites** above the playlists and
 **Favorites** inside each expanded playlist. Check both All Channels views.
 Keep **Guide inactivity timeout** in Live TV guide settings. Verify the

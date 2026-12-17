@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withTimeoutOrNull
@@ -46,7 +47,12 @@ internal class PlaylistRefreshes : ViewModel() {
         try {
             withContext(Dispatchers.IO) { building = lineup.newIndex(directory) }
             val index = checkNotNull(building)
-            val titles = provider.loadXmlGuide(index, clockSeconds())
+            val titles = try {
+                provider.loadXmlGuide(index, clockSeconds())
+            } catch (failure: ProviderFailure) {
+                // The channel catalog succeeded. Don't report the guide error as a failed lineup.
+                throw IOException("Guide download failed", failure)
+            }
             if (playlist !in store.playlists()) throw LiveTvStorageFailure()
             store.clearSchedules(playlist)
             store.cacheGuideTitles(playlist.key, titles)

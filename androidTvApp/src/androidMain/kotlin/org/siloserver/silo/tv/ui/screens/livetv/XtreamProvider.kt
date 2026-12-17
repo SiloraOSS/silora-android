@@ -30,6 +30,8 @@ import kotlin.coroutines.resumeWithException
 
 internal data class LiveGroup(val id: String, val name: String)
 internal data class XtreamConnections(val limit: Int?, val active: Int?)
+internal enum class SubscriptionStatus { ACTIVE, EXPIRED, DISABLED, BANNED, UNKNOWN }
+internal data class XtreamSubscription(val status: SubscriptionStatus, val expiresAtSeconds: Long?, val limit: Int?)
 internal data class ChannelLogo(val url: String, val reusable: Boolean = true)
 // Provider stream IDs are unique only within one subscription.
 internal data class ChannelKey(val playlist: String, val id: Long) : java.io.Serializable
@@ -129,11 +131,17 @@ internal class XtreamProvider(
             username.trim().equals(other.username.trim(), ignoreCase = true)) ||
             (username == other.username && password == other.password)
 
-    private fun checkedAccount(response: JsonElement): JsonObject {
+    private fun authenticatedAccount(response: JsonElement): JsonObject {
         val account = (response as? JsonObject)?.get("user_info") as? JsonObject
             ?: throw ProviderFailure(ProviderProblem.LOGIN)
+        if (account.field("auth") != "1") throw ProviderFailure(ProviderProblem.LOGIN)
+        return account
+    }
+
+    private fun checkedAccount(response: JsonElement): JsonObject {
+        val account = authenticatedAccount(response)
         val status = account.field("status")
-        if (account.field("auth") != "1" || (status != null && !status.equals("active", true))) {
+        if (status != null && !status.equals("active", true)) {
             throw ProviderFailure(ProviderProblem.LOGIN)
         }
         val formats = account["allowed_output_formats"] as? JsonArray
@@ -147,17 +155,35 @@ internal class XtreamProvider(
     private fun JsonObject.maximum() =
         field("max_connections")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
 
+    private suspend fun <T : Any> accountRequest(parse: (JsonElement) -> T): T = withTimeoutOrNull(5_000L) {
+        readResponse(apiUrl().build(), fresh = true) { source -> parse(source.json(64L * 1024)) }
+    } ?: throw ProviderFailure(ProviderProblem.PROVIDER)
+
+    // An authenticated but expired subscription is useful in Settings. It must
+    // never authorize playback or replace the viewer's confirmed Multiview limit.
+    suspend fun subscription(): XtreamSubscription = accountRequest { response ->
+        val account = authenticatedAccount(response)
+        val status = when (account.field("status")?.trim()?.lowercase()) {
+            "active" -> SubscriptionStatus.ACTIVE
+            "expired" -> SubscriptionStatus.EXPIRED
+            "disabled" -> SubscriptionStatus.DISABLED
+            "banned" -> SubscriptionStatus.BANNED
+            else -> SubscriptionStatus.UNKNOWN
+        }
+        // Xtream uses Unix seconds. Zero, missing dates and invalid units are not a promise of lifetime service.
+        val expiry = account.field("exp_date")?.trim()?.toLongOrNull()?.takeIf { it in 1..253_402_300_799L }
+        XtreamSubscription(status, expiry, account.maximum())
+    }
+
     // Fetch only on an explicit request for another stream. A missing or zero
     // maximum does not establish that a second connection is available.
-    suspend fun connections(verified: Int? = null): XtreamConnections = withTimeoutOrNull(5_000L) {
-        readResponse(apiUrl().build(), fresh = true) { source ->
-            val account = checkedAccount(source.json(64L * 1024))
-            XtreamConnections(
-                limit = account.maximum() ?: knownLimit?.takeIf { verified != null },
-                active = account.field("active_cons")?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
-            )
-        }
-    } ?: throw ProviderFailure(ProviderProblem.PROVIDER)
+    suspend fun connections(verified: Int? = null): XtreamConnections = accountRequest { response ->
+        val account = checkedAccount(response)
+        XtreamConnections(
+            limit = account.maximum() ?: knownLimit?.takeIf { verified != null },
+            active = account.field("active_cons")?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
+        )
+    }
 
     suspend fun groups(): List<LiveGroup> {
         checkedAccount(request())
