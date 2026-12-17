@@ -126,7 +126,15 @@ available library. Home is the default startup screen. Run `TvLiveTopMenuTest` a
 that OK opens the guide, Leave returns to the previous screen and a temporary
 handoff session hides both entries.
 
-Keep **Startup screen** under Live TV settings in `TvSettingsScreen` and save
+In `TvSettingsScreen`, keep the three `LiveTvSection` entries in order.
+General contains playlists, startup, exit confirmation and diagnostics.
+Playback owns buffering, preloading, audio selection, skipping and Timeshift.
+Interface & EPG contains guide behavior and appearance plus the audio badge.
+Check OK on each section and Back from a picker, the last row and the section
+menu. Back from a section must refocus its menu row. Left then Right through
+the rail must restore the same control. Preserve all saved preferences.
+
+Keep **Startup screen** under Live TV → General in `TvSettingsScreen` and save
 the device preference in `LiveTvExperiment`. In `TvAppNavigation` and
 `TvMainShell`, apply it once after the first authenticated Main entry.
 Reuse the regular guide route and check enabled playlists through
@@ -694,7 +702,7 @@ in `LiveAudioTrackSelectorTest`, and persistence in `LiveTvExperimentTest`.
 Verify the selected track on TV with adaptive buffering off and on. Keep
 passthrough, the badge preference and ordinary Silo playback independent.
 
-Verify **Show codec in audio badge** defaults off in Live TV Playback and
+Verify **Show codec in audio badge** defaults off in Live TV → Interface & EPG and
 persists through `LiveTvExperiment`. Pass `showAudioCodec` through
 `TvLiveScreen` and `LiveChannelPlayer` to `liveAudioLabel`. Switch tracks
 and check DD 5.1, DD+ 5.1 and AAC Stereo on both live and catch-up. With

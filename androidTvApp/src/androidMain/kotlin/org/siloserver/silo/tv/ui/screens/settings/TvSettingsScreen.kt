@@ -683,7 +683,7 @@ private fun SettingsSplitLayout(
             detailFocusRequester = detailFocusRequester,
             listState = detailListState,
             detailListFocusRequester = detailListFocusRequester,
-            updatesRailFocusRequester = categoryFocusRequesters.getValue(TvSettingsCategory.Updates),
+            selectedRailFocusRequester = categoryFocusRequesters.getValue(selectedCategory),
             onDetailFocusChanged = onDetailFocusChanged,
             onShowAudiobooksTabChanged = onShowAudiobooksTabChanged,
             onProfileLaunchBehaviorChanged = onProfileLaunchBehaviorChanged,
@@ -1006,7 +1006,7 @@ private fun SettingsDetailPane(
     detailFocusRequester: FocusRequester,
     listState: LazyListState,
     detailListFocusRequester: FocusRequester,
-    updatesRailFocusRequester: FocusRequester,
+    selectedRailFocusRequester: FocusRequester,
     onDetailFocusChanged: (Boolean) -> Unit,
     onShowAudiobooksTabChanged: (Boolean) -> Unit,
     onProfileLaunchBehaviorChanged: (ProfileLaunchBehavior) -> Unit,
@@ -1146,12 +1146,12 @@ private fun SettingsDetailPane(
                 listState, detailFocusRequester, liveTvEnabled, modifier = listModifier,
             )
             TvSettingsCategory.LiveTv -> LiveTvSettingsPane(
-                listState, detailFocusRequester, modifier = listModifier,
+                listState, detailFocusRequester, selectedRailFocusRequester, modifier = listModifier,
             )
             TvSettingsCategory.Updates -> TvUpdatesSettingsPane(
                 listState = listState,
                 firstFocusRequester = detailFocusRequester,
-                railFocusRequester = updatesRailFocusRequester,
+                railFocusRequester = selectedRailFocusRequester,
                 modifier = listModifier,
             )
             TvSettingsCategory.Diagnostics -> CompositionLocalProvider(
@@ -3080,6 +3080,12 @@ internal fun TvSettingsConfirmDialog(
     )
 }
 
+private enum class LiveTvSection(@StringRes val title: Int, @StringRes val summary: Int) {
+    General(CommonR.string.settings_general, R.string.live_tv_general_summary),
+    Playback(R.string.live_tv_playback, R.string.live_tv_playback_summary),
+    Interface(R.string.live_tv_interface_epg, R.string.live_tv_interface_summary),
+}
+
 private enum class LiveTvPicker {
     StartupScreen, StartupBuffer, MaximumBuffer, ForwardSkip, GuideInactivity, GenreStrength, GenreDarkness,
 }
@@ -3166,14 +3172,49 @@ private fun GenreColorSlider(@StringRes label: Int, value: Int, maximum: Int, ac
 private fun LiveTvSettingsPane(
     listState: LazyListState,
     firstFocusRequester: FocusRequester,
+    railFocusRequester: FocusRequester,
     modifier: Modifier,
 ) {
     val liveTv = koinInject<LiveTvExperiment>()
     val guide by liveTv.guide.collectAsState()
     val startupScreen by liveTv.startupScreen.collectAsState()
-    val chooseRewindFolder = LocalRewindFolderPicker.current
     var managing by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<LiveTvPicker?>(null) }
+    var section by rememberSaveable { mutableStateOf<LiveTvSection?>(null) }
+    val menuFocus = remember(firstFocusRequester) {
+        LiveTvSection.entries.associateWith {
+            if (it == LiveTvSection.General) firstFocusRequester else FocusRequester()
+        }
+    }
+    var paneFocused by remember { mutableStateOf(false) }
+    var focusedMenuEntry by remember(section) { mutableStateOf<LiveTvSection?>(null) }
+    var pendingFocus by remember { mutableStateOf<FocusRequester?>(null) }
+
+    fun showSection(next: LiveTvSection?) {
+        // Removing the focused row can send focus to the first category and
+        // dispose this pane. Keep it on Live TV until the new rows are attached.
+        railFocusRequester.claimFocusOrReport(target = "settings_live_tv", action = "section_change")
+        pendingFocus = if (next == null) section?.let(menuFocus::getValue) else firstFocusRequester
+        section = next
+    }
+
+    BackHandler(enabled = paneFocused && section != null && picker == null && !managing) {
+        showSection(null)
+    }
+    LaunchedEffect(pendingFocus) {
+        val target = pendingFocus ?: return@LaunchedEffect
+        listState.scrollToItem(0)
+        requestFocusUntilObserved(
+            maxAttempts = TvContentInitialFocusMaxAttempts,
+            awaitAttempt = { withFrameNanos { } },
+            requestFocus = target::requestFocus,
+            isFocused = {
+                paneFocused && (section != null || focusedMenuEntry?.let(menuFocus::getValue) == target)
+            },
+        )
+        pendingFocus = null
+    }
+
     when (picker) {
         LiveTvPicker.GenreStrength, LiveTvPicker.GenreDarkness -> GenreColorDialog(
             guide = guide,
@@ -3247,158 +3288,211 @@ private fun LiveTvSettingsPane(
             PlaylistManager(store, onDismiss = { managing = false })
         }
     }
-    LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = Spacing.xxxl)) {
-        item {
-            SettingsActionRow(
-                label = stringResource(R.string.live_tv_playlists),
-                onClick = { managing = true },
-                focusRequester = firstFocusRequester,
-            )
-        }
-        item {
-            SettingsValueRow(
-                label = stringResource(R.string.live_tv_startup_screen),
-                value = stringResource(startupScreen.label),
-                onClick = { picker = LiveTvPicker.StartupScreen },
-            )
-        }
-        item {
-            SettingsGroup(title = stringResource(R.string.live_tv_playback)) {
-                SettingsValueRow(
-                    label = stringResource(R.string.live_tv_skip_forward_interval),
-                    value = stringResource(R.string.live_tv_playback_seconds, guide.forwardSkip.seconds),
-                    onClick = { picker = LiveTvPicker.ForwardSkip },
-                )
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_prefer_surround_sound),
-                    checked = guide.preferSurroundSound,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(preferSurroundSound = it)) },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_prefer_surround_sound_footer))
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_show_audio_codec),
-                    checked = guide.showAudioCodec,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(showAudioCodec = it)) },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_show_audio_codec_footer))
-                LiveRewindRows(guide, liveTv, chooseRewindFolder)
-                SettingsValueRow(
-                    label = stringResource(R.string.live_tv_playback_buffer),
-                    value = stringResource(guide.playbackBuffer.label, guide.playbackBuffer.seconds),
-                    onClick = { picker = LiveTvPicker.StartupBuffer },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_playback_buffer_footer))
-                SettingsValueRow(
-                    label = stringResource(R.string.live_tv_buffer_size),
-                    value = stringResource(guide.bufferSize.label, guide.bufferSize.seconds),
-                    onClick = { picker = LiveTvPicker.MaximumBuffer },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_buffer_footer))
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_adaptive_buffering),
-                    checked = guide.adaptiveBuffering,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(adaptiveBuffering = it)) },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_adaptive_buffering_footer))
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_preload_next_replay),
-                    checked = guide.preloadNextReplay,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(preloadNextReplay = it)) },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_preload_next_replay_footer))
-            }
-        }
-        item {
-            SettingsGroup(title = stringResource(R.string.live_tv_diagnostics)) {
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_nerd_statistics),
-                    checked = guide.nerdStatistics,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(nerdStatistics = it)) },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_nerd_statistics_footer))
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_debug_logging),
-                    checked = guide.debugLogging,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(debugLogging = it)) },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_debug_logging_footer))
-            }
-        }
-        item {
-            SettingsGroup(title = stringResource(R.string.live_tv_guide_settings)) {
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_show_preview),
-                    checked = guide.showPreview,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(showPreview = it)) },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_preview_footer))
-                SettingsValueRow(
-                    label = stringResource(R.string.live_tv_guide_inactivity),
-                    value = stringResource(guide.inactivityTimeout.label),
-                    onClick = { picker = LiveTvPicker.GuideInactivity },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_guide_inactivity_footer))
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_confirm_exit),
-                    checked = guide.confirmExit,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(confirmExit = it)) },
-                )
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_show_logos),
-                    checked = guide.showLogos,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(showLogos = it)) },
-                )
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_show_channel_numbers),
-                    checked = guide.showChannelNumbers,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(showChannelNumbers = it)) },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_channel_numbers_footer))
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_genre_colors),
-                    checked = guide.genreColors,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(genreColors = it)) },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_genre_colors_footer))
-                if (guide.genreColors) {
-                    SettingsValueRow(
-                        label = stringResource(R.string.live_tv_genre_color_strength),
-                        value = stringResource(CommonR.string.settings_subtitles_percent, guide.genreColorStrength),
-                        onClick = { picker = LiveTvPicker.GenreStrength },
-                    )
-                    if (MaterialTheme.colorScheme.background.luminance() <= .5f) {
-                        SettingsValueRow(
-                            label = stringResource(R.string.live_tv_genre_color_darkness),
-                            value = stringResource(CommonR.string.settings_subtitles_percent, guide.genreColorDarkness),
-                            onClick = { picker = LiveTvPicker.GenreDarkness },
-                        )
+    LazyColumn(
+        modifier = modifier.fillMaxSize().onFocusChanged { paneFocused = it.hasFocus },
+        state = listState,
+        contentPadding = PaddingValues(bottom = Spacing.xxxl),
+    ) {
+        val current = section
+        if (current == null) {
+            item(key = "sections") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LiveTvSection.entries.forEach { entry ->
+                        Column(verticalArrangement = Arrangement.spacedBy(SettingsGroupRowSpacing)) {
+                            SettingsActionRow(
+                                label = stringResource(entry.title),
+                                onClick = { showSection(entry) },
+                                focusRequester = menuFocus.getValue(entry),
+                                modifier = Modifier.onFocusChanged { if (it.isFocused) focusedMenuEntry = entry },
+                            )
+                            SettingsFooterText(stringResource(entry.summary))
+                        }
                     }
                 }
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_show_catch_up),
-                    checked = guide.showCatchUp,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(showCatchUp = it)) },
-                )
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_two_line_names),
-                    checked = guide.twoLineNames,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(twoLineNames = it)) },
-                )
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_scroll_names),
-                    checked = guide.scrollNames,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(scrollNames = it)) },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_scroll_names_footer))
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_loop_channels),
-                    checked = guide.loopChannels,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(loopChannels = it)) },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_loop_channels_footer))
+            }
+            return@LazyColumn
+        }
+        item(key = current.name) {
+            SettingsGroup(title = stringResource(current.title)) {
+                when (current) {
+                    LiveTvSection.General -> LiveTvGeneralRows(
+                        guide, liveTv, firstFocusRequester, startupScreen, { managing = true }, { picker = it },
+                    )
+                    LiveTvSection.Playback -> LiveTvPlaybackRows(
+                        guide, liveTv, firstFocusRequester, { picker = it },
+                    )
+                    LiveTvSection.Interface -> LiveTvInterfaceRows(
+                        guide, liveTv, firstFocusRequester, { picker = it },
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun LiveTvGeneralRows(
+    guide: LiveGuideOptions,
+    liveTv: LiveTvExperiment,
+    firstFocusRequester: FocusRequester,
+    startupScreen: TvStartupScreen,
+    onManage: () -> Unit,
+    onPick: (LiveTvPicker) -> Unit,
+) {
+    SettingsActionRow(
+        label = stringResource(R.string.live_tv_playlists),
+        onClick = onManage,
+        focusRequester = firstFocusRequester,
+    )
+    SettingsValueRow(
+        label = stringResource(R.string.live_tv_startup_screen),
+        value = stringResource(startupScreen.label),
+        onClick = { onPick(LiveTvPicker.StartupScreen) },
+    )
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_confirm_exit),
+        checked = guide.confirmExit,
+        onCheckedChange = { liveTv.setGuide(guide.copy(confirmExit = it)) },
+    )
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_nerd_statistics),
+        checked = guide.nerdStatistics,
+        onCheckedChange = { liveTv.setGuide(guide.copy(nerdStatistics = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_nerd_statistics_footer))
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_debug_logging),
+        checked = guide.debugLogging,
+        onCheckedChange = { liveTv.setGuide(guide.copy(debugLogging = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_debug_logging_footer))
+}
+
+@Composable
+private fun LiveTvPlaybackRows(
+    guide: LiveGuideOptions,
+    liveTv: LiveTvExperiment,
+    firstFocusRequester: FocusRequester,
+    onPick: (LiveTvPicker) -> Unit,
+) {
+    SettingsValueRow(
+        label = stringResource(R.string.live_tv_playback_buffer),
+        value = stringResource(guide.playbackBuffer.label, guide.playbackBuffer.seconds),
+        onClick = { onPick(LiveTvPicker.StartupBuffer) },
+        focusRequester = firstFocusRequester,
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_playback_buffer_footer))
+    SettingsValueRow(
+        label = stringResource(R.string.live_tv_buffer_size),
+        value = stringResource(guide.bufferSize.label, guide.bufferSize.seconds),
+        onClick = { onPick(LiveTvPicker.MaximumBuffer) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_buffer_footer))
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_adaptive_buffering),
+        checked = guide.adaptiveBuffering,
+        onCheckedChange = { liveTv.setGuide(guide.copy(adaptiveBuffering = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_adaptive_buffering_footer))
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_preload_next_replay),
+        checked = guide.preloadNextReplay,
+        onCheckedChange = { liveTv.setGuide(guide.copy(preloadNextReplay = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_preload_next_replay_footer))
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_prefer_surround_sound),
+        checked = guide.preferSurroundSound,
+        onCheckedChange = { liveTv.setGuide(guide.copy(preferSurroundSound = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_prefer_surround_sound_footer))
+    SettingsValueRow(
+        label = stringResource(R.string.live_tv_skip_forward_interval),
+        value = stringResource(R.string.live_tv_playback_seconds, guide.forwardSkip.seconds),
+        onClick = { onPick(LiveTvPicker.ForwardSkip) },
+    )
+    LiveRewindRows(guide, liveTv, LocalRewindFolderPicker.current)
+}
+
+@Composable
+private fun LiveTvInterfaceRows(
+    guide: LiveGuideOptions,
+    liveTv: LiveTvExperiment,
+    firstFocusRequester: FocusRequester,
+    onPick: (LiveTvPicker) -> Unit,
+) {
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_show_preview),
+        checked = guide.showPreview,
+        onCheckedChange = { liveTv.setGuide(guide.copy(showPreview = it)) },
+        focusRequester = firstFocusRequester,
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_preview_footer))
+    SettingsValueRow(
+        label = stringResource(R.string.live_tv_guide_inactivity),
+        value = stringResource(guide.inactivityTimeout.label),
+        onClick = { onPick(LiveTvPicker.GuideInactivity) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_guide_inactivity_footer))
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_loop_channels),
+        checked = guide.loopChannels,
+        onCheckedChange = { liveTv.setGuide(guide.copy(loopChannels = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_loop_channels_footer))
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_show_logos),
+        checked = guide.showLogos,
+        onCheckedChange = { liveTv.setGuide(guide.copy(showLogos = it)) },
+    )
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_show_channel_numbers),
+        checked = guide.showChannelNumbers,
+        onCheckedChange = { liveTv.setGuide(guide.copy(showChannelNumbers = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_channel_numbers_footer))
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_two_line_names),
+        checked = guide.twoLineNames,
+        onCheckedChange = { liveTv.setGuide(guide.copy(twoLineNames = it)) },
+    )
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_scroll_names),
+        checked = guide.scrollNames,
+        onCheckedChange = { liveTv.setGuide(guide.copy(scrollNames = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_scroll_names_footer))
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_show_catch_up),
+        checked = guide.showCatchUp,
+        onCheckedChange = { liveTv.setGuide(guide.copy(showCatchUp = it)) },
+    )
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_genre_colors),
+        checked = guide.genreColors,
+        onCheckedChange = { liveTv.setGuide(guide.copy(genreColors = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_genre_colors_footer))
+    if (guide.genreColors) {
+        SettingsValueRow(
+            label = stringResource(R.string.live_tv_genre_color_strength),
+            value = stringResource(CommonR.string.settings_subtitles_percent, guide.genreColorStrength),
+            onClick = { onPick(LiveTvPicker.GenreStrength) },
+        )
+        if (MaterialTheme.colorScheme.background.luminance() <= .5f) {
+            SettingsValueRow(
+                label = stringResource(R.string.live_tv_genre_color_darkness),
+                value = stringResource(CommonR.string.settings_subtitles_percent, guide.genreColorDarkness),
+                onClick = { onPick(LiveTvPicker.GenreDarkness) },
+            )
+        }
+    }
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_show_audio_codec),
+        checked = guide.showAudioCodec,
+        onCheckedChange = { liveTv.setGuide(guide.copy(showAudioCodec = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_show_audio_codec_footer))
 }
 
 /** The Experimental group: features that are not finished yet. */

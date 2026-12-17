@@ -68,7 +68,11 @@
     <string name="live_tv_storage_rewind_fallback">Storage unavailable. Timeshift is using memory.</string>
     <string name="live_tv_storage_rewind_unavailable">Timeshift unavailable. Continuing live TV.</string>
     <string name="live_tv_behind_live">%1$s behind live</string>
-    <string name="live_tv_guide_blurb">Choose how the guide looks and plays channels on this TV.</string>
+    <string name="live_tv_guide_blurb">Manage playlists, playback and the program guide on this TV.</string>
+    <string name="live_tv_interface_epg">Interface &amp; EPG</string>
+    <string name="live_tv_general_summary">Playlists, startup screen, exit confirmation and diagnostics</string>
+    <string name="live_tv_playback_summary">Buffering, catch-up, surround sound, skipping and Timeshift</string>
+    <string name="live_tv_interface_summary">Channel preview, guide layout, genre colors and audio badge</string>
     <string name="live_tv_show_preview">Show channel preview</string>
     <string name="live_tv_preview_footer">When off, OK opens a live channel full screen. Returning to the guide stops playback.</string>
     <string name="live_tv_guide_inactivity">Guide inactivity timeout</string>
@@ -327,7 +331,6 @@
     <string name="live_tv_unavailable_track">Unavailable</string>
     <string name="live_tv_track_number">Track %1$d</string>
 
-    <string name="live_tv_diagnostics">Diagnostics</string>
     <string name="live_tv_nerd_statistics">Nerd statistics</string>
     <string name="live_tv_nerd_statistics_footer">Adds a button to Player tools to show buffer, stream and reconnect details during live TV and catch-up.</string>
     <string name="live_tv_debug_logging">Debug logging</string>
