@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.app.Application
 import android.content.Context
@@ -8,23 +8,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.siloserver.silo.common.livetv.ChannelKey
-import org.siloserver.silo.common.livetv.EpgAssignment
-import org.siloserver.silo.common.livetv.EpgIndex
-import org.siloserver.silo.common.livetv.EpgSource
-import org.siloserver.silo.common.livetv.GuideLineup
-import org.siloserver.silo.common.livetv.GuideProgram
-import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.livetv.LivePlaylist
-import org.siloserver.silo.common.livetv.LiveSearchQuery
-import org.siloserver.silo.common.livetv.LiveTvStore
-import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
-import org.siloserver.silo.common.livetv.ProviderLogin
-import org.siloserver.silo.common.livetv.newIndex
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 
 @RunWith(RobolectricTestRunner::class)
@@ -39,7 +30,9 @@ class LiveSearchTest {
         val playlist = LivePlaylist(ProviderLogin("https://$name.invalid", "viewer", "example"))
         store.savePlaylists(emptyList(), listOf(playlist))
         if (guideDays > 0) store.saveUpdatePolicy(playlist, PlaylistUpdatePolicy(guideDays = guideDays))
-        return PlaylistGuide(playlist, playlist.login.provider(), store).apply {
+        val login = playlist.login
+        val provider = XtreamProvider(login.address, login.username, login.password, OkHttpClient())
+        return PlaylistGuide(playlist, provider, store).apply {
             catalogLoaded(lineup)
             schedules.loadAssignments(playlist.key)
         }
@@ -59,6 +52,28 @@ class LiveSearchTest {
             val results = LiveSearchQuery("match").programs(playlists, now, 10, verified)
             assertEquals(listOf(full.key), results.pages.getValue(SearchSection.Upcoming).hits.map { it.channel.playlist })
         }
+    }
+
+    @Test fun cancellingAQueryStopsTheCatalogScanAndLeavesTheNextQueryUsable() = runBlocking {
+        val channel = LiveChannel(1, "Coast News")
+        val owner = source("news", GuideLineup(emptyMap(), emptyMap(), listOf(channel)))
+        lateinit var scan: Deferred<List<SearchHit>>
+        var reads = 0
+        val interrupted = object : AbstractList<LiveChannel>() {
+            override val size = 100
+            override fun get(index: Int): LiveChannel {
+                reads++
+                if (index == 1) scan.cancel()
+                return channel
+            }
+        }
+        val selection = SearchPlaylist(owner, interrupted, null, false)
+        scan = async(start = CoroutineStart.LAZY) { LiveSearchQuery("old").channels(listOf(selection)) }
+        scan.join()
+        assertTrue(scan.isCancelled)
+        assertEquals(2, reads)
+        val updated = selection.copy(catalog = owner.catalog)
+        assertEquals(channel.copy(playlist = owner.key), LiveSearchQuery("news").channels(listOf(updated)).single().channel)
     }
 
     @Test fun searchesBeyondTheGuideLimitAndPreservesPlaylistIdentity() = runBlocking {

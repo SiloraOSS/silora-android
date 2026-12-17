@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import java.io.IOException
 import java.util.PriorityQueue
@@ -6,28 +6,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import org.siloserver.silo.common.livetv.ChannelKey
-import org.siloserver.silo.common.livetv.EpgIndex
-import org.siloserver.silo.common.livetv.EpgRow
-import org.siloserver.silo.common.livetv.GuideProgram
-import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.livetv.LiveSearchQuery
-import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
-import org.siloserver.silo.common.livetv.withChannelArchive
-import org.siloserver.silo.tv.R
 
-internal enum class SearchSection(val label: Int) {
-    Channels(R.string.live_tv_search_channels),
-    Now(R.string.live_tv_search_now),
-    Upcoming(R.string.live_tv_search_upcoming),
-    Replay(R.string.live_tv_search_replay),
-}
+enum class SearchSection { Channels, Now, Upcoming, Replay }
 
-internal data class SearchHit(val channel: LiveChannel, val program: GuideProgram? = null)
+data class SearchHit(val channel: LiveChannel, val program: GuideProgram? = null)
 
 // Capture a consistent lineup and guide for a query. A refresh replaces the
 // snapshot and cancels the old scan without interrupting playback.
-internal data class SearchPlaylist(
+data class SearchPlaylist(
     val source: PlaylistGuide,
     val catalog: List<LiveChannel>?,
     val index: EpgIndex?,
@@ -35,7 +21,7 @@ internal data class SearchPlaylist(
     val guideIds: Map<Long, String> = source.schedules.lineupIds ?: index?.ids.orEmpty(),
 )
 
-internal suspend fun LiveSearchQuery.channels(playlists: List<SearchPlaylist>) = withContext(Dispatchers.Default) {
+suspend fun LiveSearchQuery.channels(playlists: List<SearchPlaylist>) = withContext(Dispatchers.Default) {
     val exact = mutableListOf<SearchHit>()
     val prefix = mutableListOf<SearchHit>()
     val other = mutableListOf<SearchHit>()
@@ -56,7 +42,7 @@ internal suspend fun LiveSearchQuery.channels(playlists: List<SearchPlaylist>) =
 
 // A short query can match hundreds of thousands of listings. Retain the
 // closest airings for each section, with an explicit option to expand it.
-internal class ProgramMatches(private val limit: Int, private val now: Long) {
+class ProgramMatches(private val limit: Int, private val now: Long) {
     private val chronological = compareBy<SearchHit> { it.program!!.start }.thenBy { it.channel.name }
     private val current = Bucket(compareBy { it.channel.name })
     private val future = Bucket(chronological)
@@ -92,16 +78,16 @@ internal class ProgramMatches(private val limit: Int, private val now: Long) {
         .associate { (section, bucket) -> section to SearchPage(bucket.sorted(), bucket.more) }
 }
 
-internal data class SearchPage(val hits: List<SearchHit>, val more: Boolean = false)
+data class SearchPage(val hits: List<SearchHit>, val more: Boolean = false)
 
-internal data class SearchPrograms(
+data class SearchPrograms(
     val pages: Map<SearchSection, SearchPage> = emptyMap(),
     val pending: List<LiveChannel> = emptyList(),
     val suggested: Int = 0,
     val incomplete: Boolean = false,
 )
 
-internal suspend fun LiveSearchQuery.programs(
+suspend fun LiveSearchQuery.programs(
     playlists: List<SearchPlaylist>,
     now: Long,
     limit: Int,
@@ -169,7 +155,7 @@ internal suspend fun LiveSearchQuery.programs(
     SearchPrograms(collector.results(), candidates.toList() + missingHistory, candidates.size, incomplete)
 }
 
-internal suspend fun GuideSchedules.searchHistory(channel: LiveChannel): List<GuideProgram>? {
+suspend fun GuideSchedules.searchHistory(channel: LiveChannel): List<GuideProgram>? {
     val native = searchSchedule(channel)
     if (native.failed) return null
     val assignment = assignment(channel)

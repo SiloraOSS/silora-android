@@ -20,10 +20,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.GuideSchedules
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.PlaylistRefreshes
 import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.common.livetv.ProviderLogin
 import org.siloserver.silo.common.livetv.ScheduleEntry

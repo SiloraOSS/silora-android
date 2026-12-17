@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -17,64 +16,13 @@ import java.io.IOException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
-import org.siloserver.silo.common.livetv.ChannelLogo
-import org.siloserver.silo.common.livetv.GuideLineup
 import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.livetv.LiveGroup
-import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
 import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.PlaylistRefreshes
 import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.common.livetv.ProviderProblem
-import org.siloserver.silo.common.livetv.XtreamProvider
-
-/** All provider-native IDs, artwork and schedule caches stay inside their owning playlist. */
-internal class PlaylistGuide(
-    val playlist: LivePlaylist,
-    val provider: XtreamProvider,
-    store: LiveTvStore,
-    val initialGroups: List<LiveGroup>? = null,
-) {
-    val key = playlist.key
-    var verifiedConnections by mutableStateOf(playlist.verifiedConnections)
-    val login = playlist.login
-    val schedules = GuideSchedules(provider, store)
-    var groups by mutableStateOf(initialGroups)
-    var groupsProblem by mutableStateOf<ProviderProblem?>(null)
-    var catalog by mutableStateOf<List<LiveChannel>?>(null)
-    var catalogProblem by mutableStateOf<ProviderProblem?>(null)
-    var catalogAttempt by mutableIntStateOf(0)
-    private var logos by mutableStateOf(emptyMap<Long, ChannelLogo>())
-    private var days by mutableStateOf(emptyMap<Long, Int>())
-
-    fun logo(channel: LiveChannel) = channel.logo ?: logos[channel.id]
-    fun days(channel: LiveChannel) = days[channel.id] ?: 0
-
-    fun loadLogos(cached: Map<Long, ChannelLogo>) {
-        logos = cached + logos
-    }
-
-    fun catalogLoaded(lineup: GuideLineup) {
-        catalog = lineup.channels
-        schedules.lineupIds = lineup.guideIds
-        logos = lineup.logos
-        days = lineup.channels.filter { it.archiveDays > 0 }.associate { it.id to it.archiveDays }
-    }
-
-    fun groupLoaded(channels: List<LiveChannel>) {
-        days = days.toMutableMap().apply {
-            for (channel in channels) {
-                if (channel.archiveDays > 0) put(channel.id, channel.archiveDays) else remove(channel.id)
-            }
-        }
-        logos = logos.toMutableMap().apply {
-            for (channel in channels) {
-                val logo = channel.logo
-                if (logo == null) remove(channel.id) else put(channel.id, logo)
-            }
-        }
-    }
-}
 
 @Composable
 internal fun PlaylistGuide.LoadGuide(

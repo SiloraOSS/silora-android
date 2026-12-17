@@ -46,6 +46,8 @@ import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
+import org.siloserver.silo.common.livetv.PlaylistUpdateReport
+import org.siloserver.silo.common.livetv.PlaylistUpdateStatus
 import org.siloserver.silo.common.livetv.ProviderFailure
 import org.siloserver.silo.common.livetv.ProviderProblem
 import org.siloserver.silo.common.livetv.SubscriptionStatus

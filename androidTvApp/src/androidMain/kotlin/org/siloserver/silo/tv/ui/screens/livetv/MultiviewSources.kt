@@ -5,6 +5,7 @@ import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.XtreamProvider
 
 internal class MultiviewLineup(

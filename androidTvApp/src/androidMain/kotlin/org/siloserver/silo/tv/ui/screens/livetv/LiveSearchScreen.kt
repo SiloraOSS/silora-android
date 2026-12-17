@@ -70,16 +70,35 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.GUIDE_LOG_TAG
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LiveSearchQuery
+import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.SearchHit
+import org.siloserver.silo.common.livetv.SearchPage
+import org.siloserver.silo.common.livetv.SearchPlaylist
+import org.siloserver.silo.common.livetv.SearchPrograms
+import org.siloserver.silo.common.livetv.SearchSection
+import org.siloserver.silo.common.livetv.channels
 import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.common.livetv.listings
+import org.siloserver.silo.common.livetv.programs
+import org.siloserver.silo.common.livetv.searchHistory
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 import org.siloserver.silo.tv.ui.screens.search.rememberTvVoiceSearch
+
+private val SearchSection.label: Int
+    get() = when (this) {
+        SearchSection.Channels -> R.string.live_tv_search_channels
+        SearchSection.Now -> R.string.live_tv_search_now
+        SearchSection.Upcoming -> R.string.live_tv_search_upcoming
+        SearchSection.Replay -> R.string.live_tv_search_replay
+    }
 
 @Composable
 internal fun LiveSearchScreen(
@@ -290,11 +309,12 @@ private fun SearchResults(
                 val channel = hit.channel
                 val source = sources.getValue(channel.playlist)
                 val group = source.groups?.firstOrNull { it.id == channel.groupId }?.name
-                val label = if (hit.program == null) group else airtime(hit.program) + "   ·   " + channel.name
+                val program = hit.program
+                val label = if (program == null) group else airtime(program) + "   ·   " + channel.name
                 SearchButton(Modifier.fillMaxWidth().height(60.dp).focusProperties {
                     if (index == 0) up = activeTab
                 }, click = {
-                    if (hit.program == null) play(channel, null) else details = hit
+                    if (program == null) play(channel, null) else details = hit
                 }) { ink ->
                     if (showLogos) {
                         val logo = source.logo(channel)
