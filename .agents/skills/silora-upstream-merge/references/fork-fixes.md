@@ -77,6 +77,18 @@ controller tests and signed-device checks in the
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
+During [3A](../../../../Silora-Live-TV-Plan.md#3a-shared-iptv-logic), keep the
+Android code in `android-shared` independent of TV resources and remote input.
+The channel models in [GuideLineup.kt](../../../../android-shared/src/androidMain/kotlin/org/siloserver/silo/common/livetv/GuideLineup.kt)
+and the [catalog reader and writer](../../../../android-shared/src/androidMain/kotlin/org/siloserver/silo/common/livetv/PlaylistCatalog.kt)
+are shared. Keep `ChannelKey` serializable for Compose and scoped by playlist
+and stream ID. Keep the existing account path, TVC v1 bytes and checksum.
+[PlaylistCatalogTest](../../../../android-shared/src/androidUnitTest/kotlin/org/siloserver/silo/common/livetv/PlaylistCatalogTest.kt)
+reads an old TV catalog and checks the output byte for byte. Run it alongside
+`LiveTvStoreTest` and `LiveTvCacheReturnTest`. Build both Android apps and
+compile the separate Multiview probe after package changes. Phone exposure
+starts in 3B.
+
 The two-channel MV1 experiment in `scripts/multiview/README.md` uses local
 MPEG-TS feeds and a separate test package. Keep its manifest and source set
 exclusive to builds with `-I scripts/multiview/mv1.gradle`. After Media3,

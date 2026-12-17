@@ -105,7 +105,7 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
 
     private class SnapshotWrite(val target: File, var superseded: Boolean = false)
 
-    fun <T> readCatalog(lineup: String, decode: (DataInputStream) -> T): T? = try {
+    internal fun <T> readCatalog(lineup: String, decode: (DataInputStream) -> T): T? = try {
         val input = withSnapshot(lineup, CATALOG) { file ->
             if (file.length() in 1..MAX_CATALOG_BYTES.toLong()) FileInputStream(file) else null
         }
@@ -119,7 +119,7 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
         null
     }
 
-    fun writeCatalog(lineup: String, encode: (DataOutputStream) -> Unit): Boolean {
+    internal fun writeCatalog(lineup: String, encode: (DataOutputStream) -> Unit): Boolean {
         var staged: File? = null
         try {
             val output = withSnapshot(lineup, CATALOG) { target ->
@@ -264,7 +264,7 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
     companion object {
         private val writes = ConcurrentHashMap<File, SnapshotWrite>()
         private const val CATALOG = "catalog.bin"
-        const val MAX_CATALOG_BYTES = 24 * 1024 * 1024
+        internal const val MAX_CATALOG_BYTES = 24 * 1024 * 1024
         private const val ALL_CHANNELS = "all-channels"
         private const val MAX_SCHEDULES = 256
         const val MAX_TITLE_BYTES = 4 * 1024 * 1024

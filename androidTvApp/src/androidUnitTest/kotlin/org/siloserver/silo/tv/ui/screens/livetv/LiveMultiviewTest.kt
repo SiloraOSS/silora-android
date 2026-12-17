@@ -15,6 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import org.siloserver.silo.common.livetv.LiveChannel
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveMultiviewTest {

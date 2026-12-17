@@ -27,33 +27,16 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import org.siloserver.silo.common.livetv.ChannelLogo
+import org.siloserver.silo.common.livetv.GuideLineup
+import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.tv.BuildConfig
 import kotlin.coroutines.resumeWithException
 
-internal data class LiveGroup(val id: String, val name: String)
 internal data class XtreamConnections(val limit: Int?, val active: Int?)
 internal enum class SubscriptionStatus { ACTIVE, EXPIRED, DISABLED, BANNED, UNKNOWN }
 internal data class XtreamSubscription(val status: SubscriptionStatus, val expiresAtSeconds: Long?, val limit: Int?)
-internal data class ChannelLogo(val url: String, val reusable: Boolean = true)
-// Provider stream IDs are unique only within one subscription.
-internal data class ChannelKey(val playlist: String, val id: Long) : java.io.Serializable
-
-internal data class LiveChannel(
-    val id: Long,
-    val name: String,
-    val logo: ChannelLogo? = null,
-    val archiveDays: Int = 0,
-    val playlist: String = "",
-    val groupId: String? = null,
-) {
-    val key = ChannelKey(playlist, id)
-}
-internal data class GuideLineup(
-    val guideIds: Map<Long, String>,
-    val logos: Map<Long, ChannelLogo>,
-    val channels: List<LiveChannel>,
-)
-
 internal enum class ProviderProblem { ADDRESS, LOGIN, FORMAT, PROVIDER }
 
 internal class ProviderFailure(val problem: ProviderProblem) : IOException(problem.name)

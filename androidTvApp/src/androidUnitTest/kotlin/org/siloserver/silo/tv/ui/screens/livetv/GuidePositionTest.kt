@@ -2,6 +2,8 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import kotlin.test.Test
 import kotlin.test.assertEquals

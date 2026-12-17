@@ -12,6 +12,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.GuideLineup
+import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 
 @RunWith(RobolectricTestRunner::class)

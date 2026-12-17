@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -6,7 +6,7 @@ import java.io.IOException
 import org.siloserver.silo.common.store.LiveTvLineupFiles
 
 /** All metadata required to build an EPG without requesting the channel list again. */
-internal data class PlaylistCatalog(val groups: List<LiveGroup>, val lineup: GuideLineup)
+data class PlaylistCatalog(val groups: List<LiveGroup>, val lineup: GuideLineup)
 
 private const val CATALOG_VERSION = 0x54564301 // TVC, version 1
 private const val MAX_ENTRIES = 100_000
@@ -22,7 +22,7 @@ private fun DataOutputStream.writeCount(count: Int) {
 
 private fun DataInputStream.readCount() = readInt().also { validateCatalog(it in 0..MAX_ENTRIES) }
 
-internal fun LiveTvLineupFiles.writePlaylistCatalog(key: String, catalog: PlaylistCatalog): Boolean {
+fun LiveTvLineupFiles.writePlaylistCatalog(key: String, catalog: PlaylistCatalog): Boolean {
     val (groups, lineup) = catalog
     if (lineup.channels.isEmpty()) return false
     return writeCatalog(key) { out ->
@@ -61,7 +61,7 @@ internal fun LiveTvLineupFiles.writePlaylistCatalog(key: String, catalog: Playli
     }
 }
 
-internal fun LiveTvLineupFiles.readPlaylistCatalog(key: String): PlaylistCatalog? = readCatalog(key) { input ->
+fun LiveTvLineupFiles.readPlaylistCatalog(key: String): PlaylistCatalog? = readCatalog(key) { input ->
     validateCatalog(input.readInt() == CATALOG_VERSION)
     val groups = List(input.readCount()) { LiveGroup(input.readUTF(), input.readUTF()) }
     val channels = List(input.readCount()) {

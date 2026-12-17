@@ -7,7 +7,7 @@ Project brief for Matt and Kyle. The product decisions below are agreed. The fir
 - **Access requires a Silo account.** Members reach Live TV through Silora’s existing Silo sign-in. They connect their IPTV subscription with a separate Xtream Codes provider address, username, and password.
 - **The TV connects directly to the IPTV provider.** The provider authenticates the subscription and supplies the channel lineup, program guide, and streams. The design requires no Silo Server changes.
 - **Live TV is opt-in on each TV.** Settings → Experimental → Live TV defaults off. Turning it on adds Live TV after Home in the top bar and in the signed-in profile menu. Turning it off keeps the provider login and each profile’s favorites for the next visit.
-- **Android TV comes first.** Qualify the TV release, improve the TV experience in the second pass, then build a touch interface for Android phones in the third pass.
+- **Android TV comes first.** Keep TV qualification under 9D. Start the third pass by sharing the existing Android TV implementation while the pilot can continue on a separate candidate. Build a touch interface for Android phones once the shared code passes TV regression checks.
 - **Share IPTV playlists across profiles on each TV.** Each Silo account can save multiple named Xtream Codes subscriptions. Silora encrypts the credentials on the TV. All profiles under that account share playlist names, order and enabled state. Signing out of the Silo account or removing its Silo server clears the saved Live TV data for the affected accounts on that TV.
 - **Each Silo profile has its own Live TV favorites and channel history.** Switching profiles switches both lists. Changing the provider password keeps both lists for the same lineup.
 - **Live TV opens directly in the guide at Now.** Remember each profile’s selected group on this TV, including the distinction between global and playlist Favorites or All Channels. Highlighting a sidebar item leaves the selection alone. If the saved group is unavailable, open global Favorites for a favorite or the last watched channel’s own All Channels view. With neither a group nor watch history, prefer Favorites, then global All Channels.
@@ -1003,11 +1003,11 @@ Decide separately whether to pursue provider VOD or recording.
 
 ## Third-pass plan
 
-**Android phone support.** Build a touch interface in `androidApp` after the TV work. Keep Silo sign-in and direct provider access. During the second pass, keep new provider and playback logic independent of TV controls where practical. Schedule the shared-code migration for 3A.
+**Android phone support.** Keep Silo sign-in and direct provider access. Share the Android implementation in 3A, then add phone setup and touch screens in `androidApp`. Keep the current TV pilot separate from migration builds. The pre-migration TV reference is `backup/iptv-tv` at `a71beab5c`. The [9D pilot](#9d-android-tv-pilot), remaining provider checks and Multiview endurance runs stay open.
 
 | Milestone | Work and verification |
 | --- | --- |
-| 3A. Shared IPTV logic | Move reusable Xtream access, playlist storage, guide parsing, search, catch-up and playback recovery from `androidTvApp` into `android-shared` in small steps. Keep remote handling and TV screens in `androidTvApp`. After each move, verify existing TV data, tuning, replay and stream release before continuing. |
+| [3A. Shared IPTV logic](#3a-shared-iptv-logic) | Move one tested part at a time from `androidTvApp` to `android-shared`. Keep TV screens and remote handling in `androidTvApp`. |
 | 3B. Phone setup | Add phone navigation, opt-in setup and playlist management. Verify encrypted device-local credentials, shared playlists within an account, profile isolation and cleanup on sign-out. |
 | 3C. Touch guide | Design channel browsing, groups, Favorites and program details for a small screen. Test vertical channel scrolling, horizontal time browsing, return to Now and restoring the selected listing after playback. |
 | 3D. Phone player | Add touch controls for tuning, pause, audio and subtitles in portrait and landscape. Keep one stream and the current channel through rotation and full-screen transitions. |
@@ -1015,6 +1015,33 @@ Decide separately whether to pursue provider VOD or recording.
 | 3F. Search and channel management | Adapt channel and program search, playlist filters, Favorites editing, reordering and guide assignment. Verify keyboard dismissal and Back restore the correct screen and selection. |
 | 3G. Mobile lifecycle | Define picture-in-picture, background, screen lock and audio interruption behavior. Test Wi-Fi to mobile data changes, reconnects and closing the player. Verify no duplicate stream or audio after exit. |
 | 3H. Phone pilot | Test a signed phone build on different screen sizes and Android versions. Check account isolation and regular Silora playback, repeat TV regression checks on the shared code, then review phone beta feedback before wider release. |
+
+### 3A. Shared IPTV logic
+
+**Scope.** Use `org.siloserver.silo.common.livetv` in `android-shared` for code both Android apps can use. The existing `common.store` helpers still own account-scoped files and cleanup. Keep TV settings, resources, Compose screens, D-pad focus, preview layout and Multiview controls in `androidTvApp`. Let each app supply its own configuration, HTTP identity and lifecycle. Keep IPTV traffic separate from the Silo client. Credentials and viewing history stay local to each device. Leave the phone app's navigation and playback unchanged until 3B.
+
+**How to verify each move.** Move the relevant tests with the implementation. Keep TV integration tests exercising the shared code. Build both apps and check saved TV data, live tuning, replay and release on exit after each step. Use synthetic accounts and local feeds first. Count media requests, allow one at a time by default and check for zero after exit. Explicit Multiview and catch-up preload remain opt-in. Repeat affected SHIELD checks for storage, networking and playback changes. Record which checks ran on hardware. Keep each step independently reversible and stop on a data, privacy or playback regression.
+
+| Step | Move and verify |
+| --- | --- |
+| [3A.1 Channel identity and saved lineups](#3a1-channel-identity-and-saved-lineups) **Complete** | Share groups, logos, playlist-scoped channel keys, channels, lineup mappings and the `PlaylistCatalog` reader and writer. Read a TV v1 catalog and write identical bytes. Check overlapping stream IDs, provider order, archive days, signed logo exclusion and corrupt or interrupted writes. |
+| 3A.2 Programs and replay timing | Move `GuideProgram`, stable genre IDs, normalization, replay requests, seek limits and program boundaries. Separate timing calculations from the TV banner and cursor. Check overlapping listings, missing metadata, previous/next programs, growing recordings and the live threshold. |
+| 3A.3 Guide sources and indexing | Extract source validation, update policy, XMLTV parsing, the persistent index, title snapshots and the query matching used by the index. Reopen existing indexes, check source priority, time zones and guide-day limits, and retain the last good guide on failure or cancellation. |
+| 3A.4 Xtream provider | Move the client, subscription and connection checks, typed errors, and live and replay requests. Supply the app-specific HTTP client at the boundary. Verify the TV User-Agent, login failures, URL encoding, panel-local archive times, MPEG-TS default, live-only HLS and cancellation. Check that external EPG sources never receive provider credentials. |
+| 3A.5 Account and playlist storage | Move playlist identity, encrypted settings access, profile data and cache coordination. Separate stored schedule entries from the TV guide. Preserve existing keys, password changes, per-playlist transport and update settings. Repeat 9C with overlapping IDs, two accounts, profile changes, sign-out, server removal and late writes. |
+| 3A.6 Schedules, refresh and search | Move schedule loading, source fallback, refresh coordination and search results behind the TV screen state. Leave lifecycle triggers, labels, focus and voice input in the app. Check cold and warm starts, simultaneous refreshes, offline browsing, search cancellation and playlist filters. |
+| 3A.7 Live stream ownership and recovery | Share transport, connection accounting, retry and release logic. Keep the TV surface and remote routing in the app. Count opens during tune, rapid changes, interrupted reads, guide/full-screen handoff and exit. Repeat applicable 9A and Multiview cleanup checks. |
+| 3A.8 Buffering, tracks and Timeshift | Extract buffer policies, adaptive and manual delay accounting, track choices and memory/storage rewind. Let each device supply its decoder, audio route, storage grants and memory budget. Check Smart startup, adaptive off/on, stereo and surround, local seeks, storage failure and return to Live. |
+| 3A.9 Catch-up playback | Share replay windows, extractors, growing source, reconnect, continuation and optional data preload. Repeat 9B on controlled recordings, including timeout, seek, two program boundaries and return to Live. Verify default single-stream release and cancellation of opt-in preload. Keep the proposed duration fallback deferred. |
+| 3A.10 Ready for phone setup | Run both app builds and shared, TV and phone tests. Upgrade a signed TV test installation with existing data, repeat critical 9A–9C checks and check regular library playback. Confirm the phone app still has no IPTV entry point or automatic provider traffic. Record remaining device and provider gaps before starting 3B. |
+
+#### 3A.1 Channel identity and saved lineups
+
+The TV client and Multiview probe now import [shared channel models](android-shared/src/androidMain/kotlin/org/siloserver/silo/common/livetv/GuideLineup.kt). A channel keeps its identity when its name or group changes. Two subscriptions can reuse the same stream ID without sharing Favorites or history. The [shared catalog reader and writer](android-shared/src/androidMain/kotlin/org/siloserver/silo/common/livetv/PlaylistCatalog.kt) use the existing account and playlist directories. Only the shared module handles the raw catalog bytes.
+
+[PlaylistCatalogTest](android-shared/src/androidUnitTest/kotlin/org/siloserver/silo/common/livetv/PlaylistCatalogTest.kt) opens a synthetic TVC v1 file generated by the TV writer at `a71beab5c`. It removes the file, writes a new one and compares every byte including the checksum. The sample covers provider order, an accented name, archive days, a guide ID without a named stream and exclusion of a signed logo. Keep this reference independent of the current writer.
+
+**December 17 automated checks.** The Android shared module passed 2,641 tests, TV passed 1,706 and phone passed 1,021. Coverage included restoring saved lineups, playlist and profile isolation, tuning requests, replay recovery and stream cleanup. Both debug apps and the separate Multiview probe built. The phone APK contained the shared models and excluded the TV player. Both regular APKs excluded the probe. No physical device or subscription was used. The signed TV upgrade check remains in 3A.10.
 
 ### EPG history (TV and phone, 3F)
 

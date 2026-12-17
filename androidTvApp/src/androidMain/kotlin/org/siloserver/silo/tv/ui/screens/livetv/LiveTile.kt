@@ -15,6 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import okhttp3.OkHttpClient
+import org.siloserver.silo.common.livetv.LiveChannel
 
 // Only these resources cross a promotion. In particular no references to
 // the old player, its audio listener, connection checks or allocator survive.

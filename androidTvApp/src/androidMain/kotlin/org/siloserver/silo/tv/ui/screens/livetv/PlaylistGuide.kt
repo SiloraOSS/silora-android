@@ -17,6 +17,10 @@ import java.io.IOException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
+import org.siloserver.silo.common.livetv.ChannelLogo
+import org.siloserver.silo.common.livetv.GuideLineup
+import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveGroup
 
 /** All provider-native IDs, artwork and schedule caches stay inside their owning playlist. */
 internal class PlaylistGuide(
@@ -59,7 +63,8 @@ internal class PlaylistGuide(
         }
         logos = logos.toMutableMap().apply {
             for (channel in channels) {
-                if (channel.logo == null) remove(channel.id) else put(channel.id, channel.logo)
+                val logo = channel.logo
+                if (logo == null) remove(channel.id) else put(channel.id, logo)
             }
         }
     }

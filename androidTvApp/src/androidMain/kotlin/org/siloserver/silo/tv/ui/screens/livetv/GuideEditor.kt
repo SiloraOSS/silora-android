@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
+import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.LiveChannel
 
 /** Resolve the saved order against current provider metadata, including any new streams. */
 internal fun List<LiveChannel>.inGuideOrder(order: List<ChannelKey>): List<LiveChannel> {
