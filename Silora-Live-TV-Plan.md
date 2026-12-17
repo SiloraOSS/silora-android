@@ -551,6 +551,17 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Playlist management and EPG sources
+
+**Requested December 16, 2026.** Expand the playlist editor under **Settings → Live TV → Playlists** beyond the manual refresh in 7G.
+
+- **Subscription details.** Show when the IPTV line expires and the maximum number of simultaneous connections the provider allows. If the provider omits either value, show it as unknown.
+- **Playlist updates.** Add a configurable **Update playlist interval** with a **24-hour default** and a separate **Update playlist on start** switch.
+- **EPG updates.** Give the guide its own **Update EPG interval** and **Update EPG on start** switch, independent of playlist updates.
+- **EPG sources.** Allow multiple guide sources per playlist. Let the viewer disable and re-enable each source without removing its assignment.
+
+**Open decisions.** Choose the default EPG interval, the initial state of each startup switch, what counts as startup, and which source takes priority when listings overlap.
+
 ### Seeking through Instant Rewind history
 
 **Reported December 16, 2026.** Storage can retain enough live TV to rewind 30 minutes or more. Repeated short skips make that awkward.
