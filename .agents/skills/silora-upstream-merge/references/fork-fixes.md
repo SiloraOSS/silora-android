@@ -704,8 +704,11 @@ age for restart. In `NowPlayingBanner`, `ReplaySkips` should combine four
 rapid taps into one two-minute rewind after 350 ms. Check immediate local
 seeks and cancellation on Pause, Live or leaving the controls. Skip disabled
 controls during D-pad navigation. Verify an archive and a live-only channel.
-Preserve the animated focus outline,
-aligned time ruler and shading on the elapsed side of the Now line. Read
+Preserve the animated focus outline and aligned time ruler. In `LiveGuide`,
+draw one 50% opacity Now line over the grid using the same position as the
+elapsed shading in `GuideTrack`. Check that the line crosses row gaps while
+scrolling, ends at the last populated row and disappears when Now is
+outside the visible time range. Read
 `stream_icon` from the Xtream lineup and reuse it for favorites by stream ID.
 `LiveTvStoreTest` covers account-scoped logo caching. Phone support is deferred.
 

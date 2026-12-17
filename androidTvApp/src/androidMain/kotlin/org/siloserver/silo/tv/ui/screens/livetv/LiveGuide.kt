@@ -96,6 +96,7 @@ import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 
 private const val GUIDE_ROW_MS = 158
 private const val GUIDE_TIME_MS = 179
+private val GuideRowGap = 3.dp
 
 /** One action per physical press, even when focus changes before the key is released. */
 internal class GuidePress {
@@ -459,6 +460,8 @@ internal fun LiveGuide(
                     val end = (ceil(first).toInt() + visible).coerceAtMost(channels.size)
                     val colors = MaterialTheme.colorScheme
                     val shape = RoundedCornerShape(6.dp)
+                    val trackWidth = maxWidth - rail
+                    val nowX = trackWidth * ((now - window).toFloat() / GUIDE_SPAN).coerceIn(0f, 1f)
                     if (editor != null) {
                         val focusRow = key(rowJump, visible) {
                             animateFloatAsState((index - top).toFloat(), tween(GUIDE_ROW_MS), label = "editor focus").value
@@ -541,7 +544,7 @@ internal fun LiveGuide(
                                         )
                                     }
                                 }
-                                GuideTrack(rowListings.programs, window, now, days, options.showCatchUp, genreStrength,
+                                GuideTrack(rowListings.programs, window, now, nowX, days, options.showCatchUp, genreStrength,
                                     when {
                                         data == null -> loading
                                         data.failed -> unavailable
@@ -552,9 +555,14 @@ internal fun LiveGuide(
                     }
                     if (editor == null && (gridFocused || categoriesOpen)) {
                         key(rowJump, channels.size, visible) {
-                            GuideFocus(selectedPrograms, position, index - top, maxWidth - rail, rail, height,
+                            GuideFocus(selectedPrograms, position, index - top, trackWidth, rail, height,
                                 categoriesOpen, genreStrength)
                         }
+                    }
+                    // Keep the marker continuous through row gaps, even while the rows scroll.
+                    if (now in window until window + GUIDE_SPAN) {
+                        Box(Modifier.offset(x = rail + nowX).size(2.dp, height * page - GuideRowGap)
+                            .background(colors.primary.copy(alpha = .5f)))
                     }
                 }
             }
@@ -748,7 +756,7 @@ private fun GuideFocus(
     val color = colors.onBackground
     val darkTint = selected?.genre != null && genreStrength > 0 && colors.background.luminance() <= .5f
     Box(Modifier.offset(x = rail + width * left, y = height * y)
-        .size((width * (right - left) - 2.dp).coerceAtLeast(2.dp), height - 3.dp)
+        .size((width * (right - left) - 2.dp).coerceAtLeast(2.dp), height - GuideRowGap)
         .alpha(if (categoriesOpen) .52f else 1f)
         .background(color.copy(alpha = if (darkTint) .075f else .12f), shape).border(2.dp, color, shape))
 }
@@ -789,16 +797,16 @@ private fun GuideTrack(
     programs: List<GuideProgram>,
     window: Long,
     now: Long,
+    nowX: Dp,
     days: Int,
     showCatchUp: Boolean,
     genreStrength: Int,
     fallback: String,
     untitled: String,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 3.dp).clip(RoundedCornerShape(5.dp))) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = GuideRowGap).clip(RoundedCornerShape(5.dp))) {
         val width = maxWidth
         fun x(instant: Long): Dp = width * ((instant - window).toFloat() / GUIDE_SPAN)
-        val nowX = x(now.coerceIn(window, window + GUIDE_SPAN))
         val end = window + GUIDE_SPAN
         var cursor = window
         for (p in programs) {
@@ -813,9 +821,6 @@ private fun GuideTrack(
                 p.genre, genreStrength)
         }
         if (cursor < end) GuideCell(x(cursor), width, nowX, fallback, true)
-        if (now in window until end) {
-            Box(Modifier.offset(x = nowX).width(2.dp).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
-        }
     }
 }
 
