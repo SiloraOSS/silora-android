@@ -8,6 +8,24 @@ import org.junit.Test
 class AdaptiveLiveBufferTest {
     private val buffer = AdaptiveLiveBuffer(50_000)
 
+    @Test fun onlyManualDelayIsRecoverableAndReturningLiveKeepsTheReserve() {
+        val live = LivePlaybackDelay(adaptiveMs = 12_000)
+        assertEquals(0L, live.manualAt(100_000))
+        val paused = live.withPlaying(false, 100_000)
+        assertEquals(6_000L, paused.manualAt(106_000))
+        assertEquals(18_000L, paused.totalAt(106_000))
+        val rewound = paused.afterSeek(21_000, 106_000)
+        val resumed = rewound.withPlaying(true, 108_000)
+        assertEquals(23_000L, resumed.manualAt(130_000))
+        val growing = resumed.copy(adaptiveMs = 16_000)
+        assertEquals(23_000L, growing.manualAt(140_000))
+        assertEquals(39_000L, growing.totalAt(140_000))
+        val returned = growing.afterSeek(0, 140_000)
+        assertEquals(0L, returned.manualAt(150_000))
+        assertEquals(16_000L, returned.totalAt(150_000))
+        assertEquals(live, paused.afterSeek(0, 106_000).withPlaying(true, 107_000))
+    }
+
     @Test fun settlesInTargetRangeOnBurstyRealtimeFeeds() {
         for (period in listOf(4, 6, 10, 12)) {
             val target = AdaptiveLiveBuffer(50_000)

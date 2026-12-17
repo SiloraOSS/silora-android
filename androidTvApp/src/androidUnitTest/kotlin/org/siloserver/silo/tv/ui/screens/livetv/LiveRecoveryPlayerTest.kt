@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,7 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -43,6 +46,7 @@ import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.tv.BuildConfig
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
+import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
@@ -52,6 +56,38 @@ import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 @Config(application = Application::class, sdk = [35], qualifiers = "w960dp-h540dp-land-television-mdpi")
 class LiveRecoveryPlayerTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test fun liveControlsIgnoreAutomaticDelayEvenBeyondTheForwardInterval() {
+        val now = clockSeconds()
+        val show = GuideProgram(now - 1800, now + 1800, "News", "", "2026-12-16:16-00")
+        val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
+        var delay by mutableStateOf(LivePlaybackDelay(adaptiveMs = 90_000))
+        ui.setContent {
+            NowPlayingBanner(
+                LiveChannel(1, "Test"), null, GuideListings(listOf(show), null), listOf(show),
+                null, 24f, true, true, banner, rememberScrollState(), emptyList(), {}, 3, null, delay, {},
+                timeshift = null, hlsRewind = false, adaptiveBuffering = true, forwardSkip = LiveForwardSkip.Thirty,
+                showAudioCodec = false, onLocalSeek = { _, _ -> },
+                programRange = { ProgramSeekRange(it, now * 1000, null, 3, adaptiveDelayMs = delay.adaptiveMs) },
+                onProgramSeek = { _, _ -> }, window = ReplayWindow(), onSeek = {}, onReconnect = null,
+                bufferedSeek = { false }, onNextProgram = {}, onLive = {},
+            )
+        }
+        val live = ui.onNode(hasContentDescription(ui.activity.getString(R.string.live_tv_return_live)))
+        val forward = ui.onNode(hasContentDescription(ui.activity.getString(R.string.live_tv_forward, 30)))
+        val behind = ui.onNodeWithText(ui.activity.getString(R.string.live_tv_behind_live, "00:15"))
+        live.assertIsNotEnabled()
+        forward.assertIsNotEnabled()
+        ui.runOnIdle { delay = delay.afterSeek(15_000, 0) }
+        behind.assertExists()
+        live.assertIsEnabled()
+        forward.assertIsEnabled()
+        ui.runOnIdle { delay = delay.afterSeek(0, 0) }
+        behind.assertDoesNotExist()
+        live.assertIsNotEnabled()
+        forward.assertIsNotEnabled()
+    }
 
     @androidx.annotation.OptIn(UnstableApi::class)
     @Test fun rejectedPreloadMakesOneRequestAndLeavesNormalHandoffAvailable() {

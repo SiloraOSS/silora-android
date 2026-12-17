@@ -10,16 +10,19 @@ internal data class ProgramSeekRange(
     val oldestLocalMs: Long?,
     val archiveDays: Int,
     val latestLocalMs: Long = nowMs,
+    val adaptiveDelayMs: Long = 0L,
 ) {
+    val liveEdgeMs = nowMs - adaptiveDelayMs
     private val startMs = program.start * 1000L
-    private val elapsed = nowMs - startMs
+    private val elapsed = liveEdgeMs - startMs
     private val extent = minOf(elapsed, (program.end - program.start) * 1000L - 1L)
     val airing = elapsed >= 0 && extent == elapsed
     private val local = oldestLocalMs?.let {
         maxOf(0L, it - startMs)..minOf(extent, latestLocalMs - startMs)
     }?.takeUnless { it.isEmpty() }
     private val archiveEnd = if (program.canOpenArchive(archiveDays, nowMs / 1000)) {
-        minOf(extent, elapsed - LIVE_THRESHOLD_MS)
+        // Provider availability still follows wall time, even while we slow down.
+        minOf(extent, nowMs - startMs - LIVE_THRESHOLD_MS)
     } else -1L
 
     val last = if (airing) elapsed else maxOf(local?.last ?: -1L, archiveEnd, 0L)

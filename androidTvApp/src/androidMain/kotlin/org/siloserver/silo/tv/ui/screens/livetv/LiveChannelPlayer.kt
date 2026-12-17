@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -261,10 +260,8 @@ internal fun LiveChannelPlayer(
     var estimatedFps by remember(channel.key, replay) { mutableFloatStateOf(-1f) }
     var liveSession by remember { mutableIntStateOf(0) }
     var timeshift by remember { mutableStateOf<TimeshiftBuffer?>(null) }
-    var pausedAt by remember { mutableLongStateOf(0L) }
-    var pauseDelay by remember { mutableLongStateOf(0L) }
+    var liveDelay by remember { mutableStateOf(LivePlaybackDelay()) }
     val scope = rememberCoroutineScope()
-    var followLive by remember(channel.key) { mutableStateOf(false) }
     val useStorage = localTimeshift && storageRewind && replay == null
     var storageFailed by remember(channel.key, useStorage, rewindFolder, rewindMinutes) { mutableStateOf(false) }
     val requestHls = liveHls && replay == null
@@ -289,8 +286,7 @@ internal fun LiveChannelPlayer(
         usingHls = requestHls
         var openedAt = clockSeconds()
         nextPositionMs = null
-        pausedAt = 0L
-        pauseDelay = 0L
+        liveDelay = LivePlaybackDelay()
         status = R.string.live_tv_tuning
         rendered = false
         videoPlaying = false
@@ -364,7 +360,7 @@ internal fun LiveChannelPlayer(
             val buffer = adaptive ?: return
             val now = SystemClock.elapsedRealtime()
             val speed = buffer.speed
-            if (playingLive && multiview.extra == null && !followLive && audio?.canChangeSpeed == true &&
+            if (playingLive && multiview.extra == null && audio?.canChangeSpeed == true &&
                 engine.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)
             ) {
                 // HLS currentPosition moves backwards when its playlist drops old segments.
@@ -377,7 +373,7 @@ internal fun LiveChannelPlayer(
             }
             trace?.averageAheadMs = buffer.averageAheadMs
             val extraDelay = buffer.takeDelayMs()
-            if (!followLive && extraDelay > 0L) pauseDelay += extraDelay
+            if (extraDelay > 0L) liveDelay = liveDelay.copy(adaptiveMs = liveDelay.adaptiveMs + extraDelay)
             if (speed != buffer.speed) {
                 engine.setPlaybackSpeed(buffer.speed)
                 trace?.sample("adaptive speed=${buffer.speed}", engine)
@@ -577,8 +573,7 @@ internal fun LiveChannelPlayer(
                 if (player !== engine) return@schedule
                 liveReady = false
                 localSeek = false
-                pauseDelay = 0L
-                pausedAt = if (engine.playWhenReady || waitingForStart) 0L else SystemClock.elapsedRealtime()
+                liveDelay = LivePlaybackDelay().withPlaying(engine.playWhenReady || waitingForStart, SystemClock.elapsedRealtime())
                 trace?.retry()
                 trace?.begin("live-retry", 0L)
                 pendingOpen = multiview.startPrimary(scope) { openRecording(0L) }
@@ -719,13 +714,7 @@ internal fun LiveChannelPlayer(
                 }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (replay == null) {
-                    if (!playWhenReady) pausedAt = SystemClock.elapsedRealtime()
-                    else if (pausedAt != 0L) {
-                        pauseDelay += SystemClock.elapsedRealtime() - pausedAt
-                        pausedAt = 0L
-                    }
-                }
+                if (replay == null) liveDelay = liveDelay.withPlaying(playWhenReady, SystemClock.elapsedRealtime())
                 playing = playWhenReady
             }
             override fun onPlayerError(error: PlaybackException) {
@@ -980,31 +969,28 @@ internal fun LiveChannelPlayer(
     } else GuideListings(emptyList(), null)
     val broadcasts = if (schedules.providerOnly && schedules.assignment(channel) == null) listings.api?.programs.orEmpty() else listings.programs
     val hlsRewind = usingHls && localTimeshift
-    fun behindLiveMs() = pauseDelay + if (pausedAt == 0L) 0L else SystemClock.elapsedRealtime() - pausedAt
+    fun behindLiveMs() = liveDelay.manualAt(SystemClock.elapsedRealtime())
     fun programRange(program: GuideProgram): ProgramSeekRange {
         val nowMs = System.currentTimeMillis()
         val engine = player
         if (replay != null || engine == null || !engine.isCurrentMediaItemSeekable ||
             !engine.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
-        ) return ProgramSeekRange(program, nowMs, null, archiveDays)
+        ) return ProgramSeekRange(program, nowMs, null, archiveDays, adaptiveDelayMs = liveDelay.adaptiveMs)
 
-        val behind = behindLiveMs()
+        val behind = liveDelay.totalAt(SystemClock.elapsedRealtime())
         val position = engine.currentPosition
         val origin = nowMs - behind - position
         val retained = if (hlsRewind) (0L until engine.duration).takeUnless { it.isEmpty() }
             else timeshift?.seekablePositions(position, behind)
         return ProgramSeekRange(program, nowMs, retained?.let { origin + it.first }, archiveDays,
-            retained?.let { origin + it.last } ?: nowMs)
+            retained?.let { origin + it.last } ?: nowMs, adaptiveDelayMs = liveDelay.adaptiveMs)
     }
     fun seekLocal(target: Long, behind: Long) {
-        if (useAdaptive && behind == 0L) followLive = true
-        pauseDelay = behind
-        if (pausedAt != 0L) pausedAt = if (behind == 0L) 0L else SystemClock.elapsedRealtime()
+        liveDelay = liveDelay.afterSeek(behind, SystemClock.elapsedRealtime())
         player?.seekTo(target)
     }
     fun returnToLive() {
         if (replay != null) onLive() else {
-            if (useAdaptive) followLive = true
             // Dropping a paused live TS buffer requires a new live connection.
             bannerState.panel = LiveBanner.Info
             liveSession++
@@ -1014,11 +1000,11 @@ internal fun LiveChannelPlayer(
         val engine = player ?: return
         if (unavailable || tuningLive || nextPositionMs != null) return
         val program = range.program
-        val behind = range.nowMs - program.start * 1000L - offset
+        val behind = range.liveEdgeMs - program.start * 1000L - offset
         val delay = behindLiveMs()
         val target = engine.currentPosition + delay - behind
         fun retained() = if (hlsRewind) target in 0L until engine.duration
-            else timeshift?.contains(target, behind) == true
+            else timeshift?.contains(target, behind + liveDelay.adaptiveMs) == true
         val preferred = range.source(offset)
         // The writer can evict the oldest packet between sampling and committing.
         val source = if (preferred == ProgramSeekSource.Local && !retained()) {
@@ -1142,7 +1128,7 @@ internal fun LiveChannelPlayer(
                         if (first) {
                             if (panel == LiveBanner.Controls && replay == null && !unavailable && !tuningLive) {
                                 val behind = behindLiveMs()
-                                val at = (System.currentTimeMillis() - behind) / 1000L
+                                val at = (System.currentTimeMillis() - liveDelay.adaptiveMs - behind) / 1000L
                                 val show = broadcasts.firstOrNull { at in it.start until it.end }
                                     ?: listings.programs.firstOrNull { at in it.start until it.end }
                                 if (show != null) bannerState.beginLiveSeek(programRange(show), behind)
@@ -1231,7 +1217,7 @@ internal fun LiveChannelPlayer(
             ) {
                 NowPlayingBanner(
                     channel, logo, listings, broadcasts, player, estimatedFps, !unavailable && !tuningLive, playing, bannerState, detailScroll, recent, onRecall,
-                    archiveDays, replay?.program, pausedAt, pauseDelay, onReplay,
+                    archiveDays, replay?.program, liveDelay, onReplay,
                     timeshift = timeshift,
                     hlsRewind = hlsRewind,
                     adaptiveBuffering = useAdaptive,
@@ -1253,7 +1239,7 @@ internal fun LiveChannelPlayer(
             val trace = activeTrace
             if (nerdStatistics && banner == LiveBanner.Statistics && engine != null && trace != null) {
                 LiveNerdStatistics(
-                    engine, trace, status, bufferSize, timeshift, replay?.program, pausedAt, pauseDelay, estimatedFps,
+                    engine, trace, status, bufferSize, timeshift, replay?.program, liveDelay, estimatedFps,
                     Modifier.align(Alignment.TopEnd).padding(horizontal = 28.dp, vertical = 20.dp),
                 )
             }

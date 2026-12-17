@@ -33,8 +33,7 @@ internal fun LiveNerdStatistics(
     bufferSize: LiveBufferSize,
     timeshift: TimeshiftBuffer?,
     replay: GuideProgram?,
-    pausedAt: Long,
-    pauseDelay: Long,
+    liveDelay: LivePlaybackDelay,
     estimatedFps: Float,
     modifier: Modifier = Modifier,
 ) {
@@ -56,7 +55,7 @@ internal fun LiveNerdStatistics(
         }
     }
     val behind = if (replay == null) {
-        pauseDelay + if (pausedAt == 0L) 0L else now - pausedAt
+        liveDelay.totalAt(now)
     } else {
         System.currentTimeMillis() - replay.start * 1000 - trace.window.position(player.currentPosition)
     }

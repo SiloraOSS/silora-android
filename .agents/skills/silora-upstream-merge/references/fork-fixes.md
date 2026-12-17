@@ -363,13 +363,19 @@ Keep Adaptive buffering off by default in `LiveTvExperiment`. Check the
 Only opted-in live tunes run `AdaptiveLiveBuffer` in `LiveChannelPlayer`.
 Use 0.97× when the 30-sample mean falls below 20 seconds, returning to 1×
 at 22.5 seconds, on pause, seek, stall or loader limit. Keep the three-second
-headroom and roughly 90-second delay cap per connection. Check playhead progress before
-crediting delay in `NowPlayingBanner`. Keep `AdaptiveLiveAudio.kt` separate
+headroom and roughly 90-second delay cap per connection. Verify playhead progress
+before crediting adaptive delay separately from pauses and rewinds in
+`LivePlaybackDelay`. Only manual delay drives the live OSD counter, Live and
+Skip Forward in `NowPlayingBanner`. Use total delay for program timing, Timeshift
+and `LiveNerdStatistics`. Keep the live marker in `LiveBannerState` and
+`ProgramSeekRange` at the buffered edge and archive eligibility on wall time.
+Local returns to Live preserve the adaptive reserve. Retunes reset both delays.
+Keep `AdaptiveLiveAudio.kt` separate
 from library playback. Select decoded DD/DD+ only for supported PCM layouts
 at tune time. Verify six-channel PCM via AudioFlinger, the output and average
 in Nerd statistics, and normal passthrough with adaptive off and in catch-up.
-Run `AdaptiveLiveBufferTest` and
-compare identical bursts on a TV with the option off and on. Check the
+Run `AdaptiveLiveBufferTest`, `GuidePositionTest` and `LiveRecoveryPlayerTest`.
+Compare identical bursts on a TV with the option off and on. Check the
 program clock, Live, local rewind, preview transitions, reconnect, channel
 switch, catch-up at normal speed and one active media request at most.
 Keep live reconnects in `LiveChannelPlayer` and `LiveRecovery`. Disable

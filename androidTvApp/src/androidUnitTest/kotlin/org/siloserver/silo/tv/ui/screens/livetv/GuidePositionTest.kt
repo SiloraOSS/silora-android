@@ -205,6 +205,25 @@ class GuidePositionTest {
         assertNull(range.source(-1))
     }
 
+    @Test fun seekbarFollowsBufferedLiveButProviderGuardUsesWallTime() {
+        val show = GuideProgram(100, 3700, "News", "", "2026-12-16:16-00")
+        val range = ProgramSeekRange(show, nowMs = 300_000, oldestLocalMs = 270_000, archiveDays = 3,
+            adaptiveDelayMs = 10_000)
+        assertEquals(ProgramSeekSource.Archive, range.source(140_000))
+        assertNull(range.source(140_001))
+        assertEquals(ProgramSeekSource.Local, range.source(175_000))
+        assertEquals(ProgramSeekSource.Live, range.source(190_000))
+        assertNull(range.source(190_001))
+        val banner = LiveBannerState()
+        banner.beginLiveSeek(range, behindMs = 0)
+        assertEquals(192_000L, banner.liveMarker(range.copy(nowMs = 303_000, adaptiveDelayMs = 11_000)))
+        banner.beginLiveSeek(range, behindMs = 15_000)
+        assertEquals(175_000L, banner.liveMarker(range))
+        val boundary = range.copy(nowMs = 3_705_000)
+        assertTrue(boundary.airing)
+        assertEquals(ProgramSeekSource.Live, boundary.source(3_595_000))
+    }
+
     @Test fun withoutCatchUpTheMarkerStopsAtTheOldestRetainedPoint() {
         val hour = GuideProgram(100, 3700, "News", "", "2026-12-16:16-00")
         val range = ProgramSeekRange(hour, nowMs = 1_900_000, oldestLocalMs = 1_300_000, archiveDays = 0)

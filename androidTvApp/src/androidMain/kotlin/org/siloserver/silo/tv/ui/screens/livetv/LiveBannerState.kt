@@ -106,7 +106,7 @@ internal class LiveBannerState {
         }
         seekProgram = range.program
         atLive = range.airing && behindMs == 0L
-        seekTarget = range.constrain(range.nowMs - behindMs - range.program.start * 1000L, forward = true)
+        seekTarget = range.constrain(range.liveEdgeMs - behindMs - range.program.start * 1000L, forward = true)
         panel = LiveBanner.Seek
     }
 
