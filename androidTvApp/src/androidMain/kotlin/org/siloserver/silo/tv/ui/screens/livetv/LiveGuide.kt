@@ -859,7 +859,7 @@ private fun GuideCell(
         else colors.guideProgramColor(genre, genreStrength, light)
     val elapsed = Color.White.copy(alpha = when {
         light -> .62f
-        genre != null -> .16f - .03f * (genreStrength / 100f)
+        genre != null && genreStrength > 0 -> .05f
         else -> .16f
     })
     Box(Modifier.offset(x = left).width((right - left - 2.dp).coerceAtLeast(0.dp)).fillMaxHeight()
