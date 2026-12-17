@@ -147,6 +147,17 @@ internal fun PlaylistManager(
             var sources by remember(item.key, item.enabled) { mutableStateOf<List<EpgSource>?>(null) }
             var managing by remember(item.key, item.enabled) { mutableStateOf(false) }
             val failed = refreshes.failedSources(store, item)
+            fun saveItem(updated: LivePlaylist) = runAction {
+                val changed = items.toMutableList()
+                changed[selected] = updated
+                store.savePlaylists(items, changed)
+                if (item.enabled && !updated.enabled) {
+                    cancelUpdates()
+                    refreshes.invalidate(store, item)
+                }
+                playlists = changed
+            }
+
             LaunchedEffect(store, item.key, item.enabled) {
                 if (!item.enabled) return@LaunchedEffect
                 try {
@@ -174,18 +185,8 @@ internal fun PlaylistManager(
                 message = message,
                 checkSubscription = { openProvider(item.login).subscription() },
                 onEdit = { if (!busy) show(PlaylistPage.Edit) },
-                onEnable = { enabled ->
-                    runAction {
-                        val changed = items.toMutableList()
-                        changed[selected] = item.copy(enabled = enabled)
-                        store.savePlaylists(items, changed)
-                        if (!enabled) {
-                            cancelUpdates()
-                            refreshes.invalidate(store, item)
-                        }
-                        playlists = changed
-                    }
-                },
+                onEnable = { saveItem(item.copy(enabled = it)) },
+                onTransport = { saveItem(item.copy(transport = it)) },
                 onRefresh = { refresh(item, it) },
                 onPolicy = { changed ->
                     runAction {

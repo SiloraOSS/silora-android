@@ -19,7 +19,9 @@ internal class MultiviewSources(
     private val history: List<LiveChannel>,
     private val request: (String?) -> Unit,
 ) {
-    val keys = sources.keys.toList()
+    // Extra tiles only support MPEG-TS. Keep all sources for player labels and
+    // shared subscription limits, including HLS aliases of an MPEG-TS playlist.
+    val keys = sources.keys.filter { provider(it) != null }
 
     private val names = buildMap {
         val used = mutableSetOf<String>()
@@ -33,13 +35,14 @@ internal class MultiviewSources(
     }
 
     fun name(key: String): String = names.getValue(key)
-    fun provider(key: String): XtreamProvider? = sources[key]?.provider
+    fun provider(key: String): XtreamProvider? =
+        sources[key]?.takeIf { it.playlist.transport == LiveTransport.MpegTs }?.provider
 
     // The first opaque playlist key identifies a connected set of aliases. A
     // mirror can match a third login without matching the first one directly.
     private val subscriptions by lazy {
         val result = mutableMapOf<String, String>()
-        for (key in keys) {
+        for (key in sources.keys) {
             if (key in result) continue
             val pending = ArrayDeque<String>()
             pending.add(key)

@@ -839,7 +839,7 @@ private fun LiveBrowser(
                 rewindMinutes = guide.rewindMinutes,
                 bufferSize = guide.bufferSize,
                 playbackBuffer = guide.playbackBuffer,
-                liveHls = guide.liveHls,
+                liveHls = playing.playlist.transport == LiveTransport.Hls,
                 adaptiveBuffering = guide.adaptiveBuffering,
                 preloadNextReplay = guide.preloadNextReplay,
                 forwardSkip = guide.forwardSkip,

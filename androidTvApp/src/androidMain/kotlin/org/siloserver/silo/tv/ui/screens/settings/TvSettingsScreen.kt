@@ -3265,12 +3265,6 @@ private fun LiveTvSettingsPane(
                     onCheckedChange = { liveTv.setGuide(guide.copy(showAudioCodec = it)) },
                 )
                 SettingsFooterText(stringResource(R.string.live_tv_show_audio_codec_footer))
-                SettingsToggleRow(
-                    label = stringResource(R.string.live_tv_hls),
-                    checked = guide.liveHls,
-                    onCheckedChange = { liveTv.setGuide(guide.copy(liveHls = it)) },
-                )
-                SettingsFooterText(stringResource(R.string.live_tv_hls_footer))
                 LiveRewindRows(guide, liveTv, chooseRewindFolder)
                 SettingsValueRow(
                     label = stringResource(R.string.live_tv_playback_buffer),

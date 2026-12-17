@@ -49,6 +49,7 @@ internal fun LiveTvAccount(onExit: () -> Unit, content: @Composable (LiveTvStore
     val tokenManager: TokenManager = koinInject()
     val transitions: IdentityTransitionBarrier = koinInject()
     val prefs: SharedPreferences = koinInject()
+    val liveTv: LiveTvExperiment = koinInject()
     val context = LocalContext.current
     val account by serverRegistry.activeAccount.collectAsState()
     val generation by transitions.generation.collectAsState()
@@ -63,7 +64,8 @@ internal fun LiveTvAccount(onExit: () -> Unit, content: @Composable (LiveTvStore
                     identity.serverId == active.serverId && identity.accountId == active.localAccountId &&
                     identity.credentialGenerationId == null && !tokenManager.getAccessToken().isNullOrBlank()
                 ) {
-                    store = LiveTvStore(prefs, context.filesDir, active.serverId, active.localAccountId, profile, transitions, generation)
+                    store = LiveTvStore(prefs, context.filesDir, active.serverId, active.localAccountId, profile,
+                        transitions, generation, legacyLiveHls = liveTv.legacyLiveHls)
                     true
                 } else false
             }

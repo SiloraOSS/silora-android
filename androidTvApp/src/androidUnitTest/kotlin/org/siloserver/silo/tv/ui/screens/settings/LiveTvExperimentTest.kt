@@ -191,9 +191,8 @@ class LiveTvExperimentTest {
         assertFalse(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         liveTv.setGuide(liveTv.guide.value.copy(adaptiveBuffering = true, showAudioCodec = true))
         assertTrue(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
-        assertFalse(liveTv.guide.value.liveHls)
-        liveTv.setGuide(liveTv.guide.value.copy(liveHls = true))
-        assertTrue(LiveTvExperiment(prefs).guide.value.liveHls)
+        assertFalse(liveTv.legacyLiveHls)
+        prefs.edit().putBoolean("live_tv_hls", true).apply()
         assertEquals(3, liveTv.guide.value.playbackBuffer.seconds)
         assertEquals(LiveBufferSize.Default, liveTv.guide.value.bufferSize)
         for (size in LiveBufferSize.entries) {
@@ -207,6 +206,7 @@ class LiveTvExperimentTest {
             }
         }
         assertTrue(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
+        assertTrue(LiveTvExperiment(prefs).legacyLiveHls)
         liveTv.setGuide(liveTv.guide.value.copy(loopChannels = false, localTimeshift = true, adaptiveBuffering = false))
         assertFalse(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         assertTrue(LiveTvExperiment(prefs).guide.value.localTimeshift)

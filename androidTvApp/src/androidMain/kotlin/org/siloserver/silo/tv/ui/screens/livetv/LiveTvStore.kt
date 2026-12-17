@@ -33,12 +33,15 @@ internal data class ProviderLogin(val address: String, val username: String, val
     }
 }
 
+internal enum class LiveTransport { MpegTs, Hls }
+
 internal data class LivePlaylist(
     val login: ProviderLogin,
     val name: String = login.address.toHttpUrl().host,
     val enabled: Boolean = true,
     // Only an explicit viewer confirmation belongs here. Provider counts can change.
     val verifiedConnections: Int? = null,
+    val transport: LiveTransport = LiveTransport.MpegTs,
 ) {
     init {
         require(verifiedConnections == null || verifiedConnections > 0)
@@ -50,9 +53,11 @@ internal data class LivePlaylist(
     companion object {
         fun fromForm(login: ProviderLogin, name: String, previous: LivePlaylist?): LivePlaylist {
             val updated = LivePlaylist(login, enabled = previous?.enabled ?: true)
+            val sameLineup = previous?.takeIf { it.key == updated.key }
             return updated.copy(
                 name = name.trim().ifBlank { updated.name },
-                verifiedConnections = previous?.takeIf { it.key == updated.key }?.verifiedConnections,
+                verifiedConnections = sameLineup?.verifiedConnections,
+                transport = sameLineup?.transport ?: updated.transport,
             )
         }
     }
@@ -76,7 +81,10 @@ internal class LiveTvStore(
     private val profileId: String,
     private val transitions: IdentityTransitionBarrier,
     private val generation: Long,
+    legacyLiveHls: Boolean = false,
 ) {
+    // Only rows saved before per-playlist transport inherit the old device switch.
+    private val legacyTransport = if (legacyLiveHls) LiveTransport.Hls else LiveTransport.MpegTs
     private val prefix = accountScopedKey(serverId, accountId, "live_tv.v1.")
     private val cache = LiveTvLineupFiles(filesDir, serverId, accountId)
     private val loginKey = prefix + "login"
@@ -203,13 +211,18 @@ internal class LiveTvStore(
                     required("name"),
                     required("enabled").toBooleanStrict(),
                     verifiedConnections = field("verifiedConnections")?.toIntOrNull()?.takeIf { it > 0 },
+                    transport = when {
+                        "transport" !in item -> legacyTransport
+                        field("transport") == LiveTransport.Hls.name -> LiveTransport.Hls
+                        else -> LiveTransport.MpegTs
+                    },
                 )
             }
         }
         val legacy = preferences.getString(loginKey, null) ?: return emptyList()
         val fields = Json.decodeFromString<List<String>>(legacy)
         require(fields.size == 3)
-        val migrated = listOf(LivePlaylist(ProviderLogin(fields[0], fields[1], fields[2])))
+        val migrated = listOf(LivePlaylist(ProviderLogin(fields[0], fields[1], fields[2]), transport = legacyTransport))
         // Replace the legacy slot in the same encrypted edit. All lineup keys stay valid.
         writePlaylists(migrated)
         return migrated
@@ -256,6 +269,7 @@ internal class LiveTvStore(
                 put("password", playlist.login.password)
                 put("name", playlist.name)
                 put("enabled", playlist.enabled.toString())
+                put("transport", playlist.transport.name)
                 playlist.verifiedConnections?.let { put("verifiedConnections", it.toString()) }
             }
         }

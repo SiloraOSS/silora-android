@@ -203,7 +203,8 @@ class LiveTvCacheReturnTest {
             ui.onNodeWithText(label).performSemanticsAction(SemanticsActions.OnClick)
         }
         fun closeManager() {
-            ui.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+            // The most recently created dialog may be the already dismissed transport picker.
+            ui.runOnIdle { ShadowDialog.getShownDialogs().last { it.isShowing }.onBackPressed() }
             ui.waitForIdle()
         }
         awaitText("All Channels")
@@ -213,6 +214,11 @@ class LiveTvCacheReturnTest {
         click("Second")
         awaitText("Check subscription again")
         ui.onNodeWithText("Edit playlist").assertIsFocused()
+        click("Transport method")
+        click("HLS (experimental)")
+        ui.waitUntil(5_000) {
+            ui.onAllNodes(hasText("Transport method") and hasText("HLS (experimental)")).fetchSemanticsNodes().size == 1
+        }
         click("Edit playlist")
         click("Save")
         awaitText("Add playlist")
@@ -226,6 +232,7 @@ class LiveTvCacheReturnTest {
         awaitText("Second group")
         click("Playlists")
         click("First")
+        awaitText("MPEG-TS")
         click("Enabled in Silora")
         awaitText("Enable this playlist to check its subscription.")
         assertTrue(ui.onAllNodes(hasText("Update playlist now")).fetchSemanticsNodes().isEmpty())
@@ -251,7 +258,8 @@ class LiveTvCacheReturnTest {
         awaitText("All Channels")
         press(Key.DirectionLeft)
         awaitText("First group")
-        assertEquals(listOf(second.copy(enabled = false), first), runBlocking { store.playlists() })
+        assertEquals(listOf(second.copy(enabled = false, transport = LiveTransport.Hls), first),
+            runBlocking { store.playlists() })
     }
 
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)

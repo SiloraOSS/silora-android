@@ -67,6 +67,7 @@ internal fun PlaylistDetails(
     checkSubscription: suspend () -> XtreamSubscription,
     onEdit: () -> Unit,
     onEnable: (Boolean) -> Unit,
+    onTransport: (LiveTransport) -> Unit,
     onRefresh: (PlaylistUpdate) -> Unit,
     onPolicy: (PlaylistUpdatePolicy) -> Unit,
     onMoveUp: (() -> Unit)?,
@@ -81,9 +82,9 @@ internal fun PlaylistDetails(
         updates = store.updateTimes(playlist.key)
     }
     var retry by remember { mutableIntStateOf(0) }
-    var subscription by remember(playlist, retry) { mutableStateOf<XtreamSubscription?>(null) }
-    var problem by remember(playlist, retry) { mutableStateOf<ProviderProblem?>(null) }
-    LaunchedEffect(playlist, retry) {
+    var subscription by remember(playlist.login, playlist.enabled, retry) { mutableStateOf<XtreamSubscription?>(null) }
+    var problem by remember(playlist.login, playlist.enabled, retry) { mutableStateOf<ProviderProblem?>(null) }
+    LaunchedEffect(playlist.login, playlist.enabled, retry) {
         if (!playlist.enabled) return@LaunchedEffect
         try {
             subscription = checkSubscription()
@@ -112,8 +113,16 @@ internal fun PlaylistDetails(
                     SettingsGroup(stringResource(R.string.live_tv_manage_playlist)) {
                         SettingsActionRow(stringResource(R.string.live_tv_edit_playlist), onEdit, focusRequester = first)
                         SettingsToggleRow(stringResource(R.string.live_tv_playlist_enabled), playlist.enabled, onEnable)
-                        if (onMoveUp != null) SettingsActionRow(stringResource(R.string.live_tv_move_up), onMoveUp)
-                        if (onMoveDown != null) SettingsActionRow(stringResource(R.string.live_tv_move_down), onMoveDown)
+                        TransportRow(playlist.transport, onTransport)
+                        // Leave room for both update results below a middle playlist.
+                        if (onMoveUp != null || onMoveDown != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (onMoveUp != null) SettingsActionRow(stringResource(R.string.live_tv_move_up),
+                                    onMoveUp, modifier = Modifier.weight(1f))
+                                if (onMoveDown != null) SettingsActionRow(stringResource(R.string.live_tv_move_down),
+                                    onMoveDown, modifier = Modifier.weight(1f))
+                            }
+                        }
                         SettingsActionRow(stringResource(R.string.live_tv_remove_playlist), onRemove, destructive = true)
                     }
                     SettingsGroup(stringResource(R.string.live_tv_subscription)) {
@@ -212,6 +221,30 @@ private fun UpdateGroup(
         }
         SettingsFooterText(stringResource(R.string.live_tv_last_update_time,
             localDateTime(lastUpdate) ?: stringResource(R.string.live_tv_not_recorded_yet)))
+    }
+}
+
+@Composable
+private fun TransportRow(transport: LiveTransport, onTransport: (LiveTransport) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    val title = stringResource(R.string.live_tv_transport_method)
+    val mpegTs = stringResource(R.string.live_tv_transport_mpeg_ts)
+    val hls = stringResource(R.string.live_tv_transport_hls)
+    SettingsValueRow(title, if (transport == LiveTransport.Hls) hls else mpegTs, onClick = { choosing = true })
+    if (choosing) {
+        TvSettingsPickerSheet(
+            title = title,
+            options = listOf(
+                PickerOption(LiveTransport.MpegTs.name, mpegTs, stringResource(R.string.live_tv_transport_mpeg_ts_detail)),
+                PickerOption(LiveTransport.Hls.name, hls, stringResource(R.string.live_tv_transport_hls_detail)),
+            ),
+            selectedId = transport.name,
+            onSelect = {
+                choosing = false
+                if (it != transport.name) onTransport(LiveTransport.valueOf(it))
+            },
+            onDismiss = { choosing = false },
+        )
     }
 }
 

@@ -62,7 +62,6 @@ internal data class LiveGuideOptions(
     val twoLineNames: Boolean = false,
     val scrollNames: Boolean = false,
     val loopChannels: Boolean = true,
-    val liveHls: Boolean = false,
     val localTimeshift: Boolean = false,
     val storageRewind: Boolean = false,
     val rewindFolder: String? = null,
@@ -98,6 +97,9 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
     private val guideState = MutableStateFlow(readGuide())
     val guide = guideState.asStateFlow()
 
+    // Other accounts on this TV can still have playlists saved without a transport.
+    internal val legacyLiveHls get() = prefs.getBoolean(LIVE_HLS, false)
+
     private fun readGuide(): LiveGuideOptions {
         val defaults = LiveGuideOptions()
         val playbackValue = prefs.getInt(PLAYBACK_SECONDS, defaults.playbackBuffer.savedValue)
@@ -122,7 +124,6 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             loopChannels = prefs.getBoolean(LOOP, defaults.loopChannels),
             adaptiveBuffering = prefs.getBoolean(ADAPTIVE_BUFFERING, defaults.adaptiveBuffering),
             preloadNextReplay = prefs.getBoolean(PRELOAD_NEXT_REPLAY, defaults.preloadNextReplay),
-            liveHls = prefs.getBoolean(LIVE_HLS, defaults.liveHls),
             localTimeshift = prefs.getBoolean(TIMESHIFT, defaults.localTimeshift),
             storageRewind = prefs.getBoolean(STORAGE_REWIND, defaults.storageRewind),
             rewindFolder = prefs.getString(REWIND_FOLDER, null),
@@ -157,7 +158,6 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(LOOP, options.loopChannels)
             .putBoolean(ADAPTIVE_BUFFERING, options.adaptiveBuffering)
             .putBoolean(PRELOAD_NEXT_REPLAY, options.preloadNextReplay)
-            .putBoolean(LIVE_HLS, options.liveHls)
             .putBoolean(TIMESHIFT, options.localTimeshift)
             .putBoolean(STORAGE_REWIND, options.storageRewind)
             .putString(REWIND_FOLDER, options.rewindFolder)

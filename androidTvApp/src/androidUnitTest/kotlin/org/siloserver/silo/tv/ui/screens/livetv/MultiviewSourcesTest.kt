@@ -39,6 +39,19 @@ class MultiviewSourcesTest {
         return PlaylistGuide(LivePlaylist(login, "Sports", verifiedConnections = verified), provider, store)
     }
 
+    @Test fun hlsPlaylistCannotBeAddedAsATileButStillCountsForSharedLimits() {
+        val first = guide(login, verified = 3)
+        val alias = guide(login.copy(address = "https://mirror.test"), verified = 2)
+        val hls = PlaylistGuide(alias.playlist.copy(transport = LiveTransport.Hls), alias.provider, store)
+        val sources = MultiviewSources(listOf(first, hls).associateBy { it.key }, store,
+            emptyList(), emptyMap(), emptyList()) {}
+        assertEquals(listOf(first.key), sources.keys)
+        assertNull(sources.provider(hls.key))
+        assertNull(sources.account(hls.key))
+        assertEquals(2, sources.cap(first.key))
+        assertNotEquals(sources.name(first.key), sources.name(hls.key))
+    }
+
     @Test fun aliasesShareTheLowestVerifiedAndReportedLimitsTransitively() = runBlocking {
         val primary = guide(login, verified = 4)
         val mirror = guide(login.copy(address = "https://mirror.test"))

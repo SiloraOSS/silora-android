@@ -42,8 +42,9 @@ class LiveTvStoreTest {
     private val news = channel.copy(playlist = source)
     private val sources = setOf(source)
 
-    private fun store(server: String, account: String, profile: String) =
-        LiveTvStore(prefs, ApplicationProvider.getApplicationContext<Context>().filesDir, server, account, profile, transitions, transitions.generation.value)
+    private fun store(server: String, account: String, profile: String, legacyLiveHls: Boolean = false) =
+        LiveTvStore(prefs, ApplicationProvider.getApplicationContext<Context>().filesDir, server, account, profile,
+            transitions, transitions.generation.value, legacyLiveHls)
 
     @Test fun migratesExistingLoginOnceWithoutChangingLineupOrProfileKeys() = runBlocking {
         val legacy = AndroidServerRegistry.accountScopedKey("a", "1", "live_tv.v1.login")
@@ -100,10 +101,32 @@ class LiveTvStoreTest {
         assertEquals(defaults, second.updatePolicy(item))
     }
 
-    @Test fun verifiedConnectionsFollowTheSubscriptionAcrossEdits() = runBlocking {
+    @Test fun onlyOldPlaylistsInheritTheDeviceTransportAndNewChoicesAreIndependent() = runBlocking {
+        val key = AndroidServerRegistry.accountScopedKey("a", "1", "live_tv.v1.playlists")
+        val row = mapOf("address" to login.address, "username" to login.username, "password" to login.password,
+            "name" to "First", "enabled" to "true")
+        val disabled = row + mapOf("username" to "second", "enabled" to "false")
+        prefs.edit().putString(key, Json.encodeToString(listOf(row, disabled))).commit()
+        val defaultStore = store("a", "1", "first")
+        assertTrue(defaultStore.playlists().all { it.transport == LiveTransport.MpegTs })
+        val first = store("a", "1", "first", legacyLiveHls = true)
+        val saved = first.playlists()
+        assertEquals(listOf(LiveTransport.Hls, LiveTransport.Hls), saved.map { it.transport })
+        val added = LivePlaylist.fromForm(login.copy(username = "third"), "", null)
+        assertEquals(LiveTransport.MpegTs, added.transport)
+        val changed = listOf(saved[0].copy(transport = LiveTransport.MpegTs), saved[1].copy(enabled = true), added)
+        first.savePlaylists(saved, changed)
+        assertEquals(changed, store("a", "1", "second", legacyLiveHls = true).playlists())
+        assertEquals(changed, store("a", "1", "second").playlists())
+        assertTrue(store("a", "2", "first", legacyLiveHls = true).playlists().isEmpty())
+        prefs.edit().putString(key, Json.encodeToString(listOf(row + ("transport" to "unknown")))).commit()
+        assertEquals(LiveTransport.MpegTs, first.playlists().single().transport)
+    }
+
+    @Test fun verifiedConnectionsAndTransportFollowTheSubscriptionAcrossEdits() = runBlocking {
         val first = store("a", "1", "first")
         val second = store("a", "1", "second")
-        val original = LivePlaylist(login, enabled = false, verifiedConnections = 3)
+        val original = LivePlaylist(login, enabled = false, verifiedConnections = 3, transport = LiveTransport.Hls)
         val other = LivePlaylist(login.copy(username = "other"))
         val both = listOf(original, other)
         first.savePlaylists(emptyList(), both)
@@ -111,13 +134,14 @@ class LiveTvStoreTest {
         assertEquals(emptyList(), store("a", "2", "first").playlists())
         val rotated = login.copy(address = login.address + "/player_api.php", password = "new")
         val edited = LivePlaylist.fromForm(rotated, " Renamed ", original)
-        assertEquals(LivePlaylist(rotated, "Renamed", enabled = false, verifiedConnections = 3), edited)
+        assertEquals(original.copy(login = rotated, name = "Renamed"), edited)
         val reordered = listOf(other, edited)
         second.savePlaylists(both, reordered)
         assertEquals(reordered, first.playlists())
         assertNull(LivePlaylist.fromForm(login.copy(username = "changed"), "", edited).verifiedConnections)
         val replaced = LivePlaylist.fromForm(login.copy(address = "https://new.example"), "", edited)
         assertNull(replaced.verifiedConnections)
+        assertEquals(LiveTransport.MpegTs, replaced.transport)
         first.savePlaylists(reordered, listOf(other, replaced))
         assertEquals(listOf(other, replaced), second.playlists())
     }

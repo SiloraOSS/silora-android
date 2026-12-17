@@ -176,9 +176,7 @@ internal fun LiveRewindRows(
         onClick = { if (chooseFolder != null) choosingMode = true },
         focusRequester = modeFocus,
     )
-    SettingsFooterText(stringResource(
-        if (guide.liveHls) R.string.live_tv_hls_rewind_footer else R.string.live_tv_timeshift_footer,
-    ))
+    SettingsFooterText(stringResource(R.string.live_tv_timeshift_footer))
     if (mode == RewindMode.Storage) {
         SettingsValueRow(
             label = stringResource(R.string.live_tv_rewind_location),

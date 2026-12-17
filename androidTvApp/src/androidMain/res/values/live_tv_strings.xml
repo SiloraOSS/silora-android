@@ -20,9 +20,11 @@
     <string name="live_tv_search_back">Back to search</string>
     <string name="live_tv_search_filter">Filter by playlist</string>
     <string name="live_tv_playback">Playback</string>
-    <string name="live_tv_hls">Use HLS for live channels (experimental)</string>
-    <string name="live_tv_hls_footer">Try HLS for a larger live buffer. Silora falls back to MPEG-TS if HLS fails. Catch-up always uses MPEG-TS.</string>
-    <string name="live_tv_hls_rewind_footer">HLS uses the provider’s rewind window. Your memory or storage choice applies only to MPEG-TS.</string>
+    <string name="live_tv_transport_method">Transport method</string>
+    <string name="live_tv_transport_mpeg_ts">MPEG-TS</string>
+    <string name="live_tv_transport_mpeg_ts_detail">Default for live channels. Supports Instant Rewind and multiview. Catch-up always uses MPEG-TS.</string>
+    <string name="live_tv_transport_hls">HLS (experimental)</string>
+    <string name="live_tv_transport_hls_detail">Silora tries MPEG-TS if HLS fails. Some providers keep HLS connections open after a channel change.</string>
     <string name="live_tv_playback_smart">Smart</string>
     <string name="live_tv_playback_buffer">Playback buffer</string>
     <string name="live_tv_playback_none">No buffer</string>
@@ -42,7 +44,7 @@
     <string name="live_tv_buffer_footer">How far to load ahead for live TV and catch-up. The stream and available memory can limit this.</string>
     <string name="live_tv_playback_and_guide">Playback and guide</string>
     <string name="live_tv_timeshift">Instant rewind</string>
-    <string name="live_tv_timeshift_footer">Skip back 15 seconds or press Up from the player controls to seek within a listed program. History clears when you change channels or leave Live TV.</string>
+    <string name="live_tv_timeshift_footer">Skip back 15 seconds or press Up from the player controls to seek within a listed program. MPEG-TS history clears when you change channels or leave Live TV. HLS uses the provider’s rewind window.</string>
     <string name="live_tv_rewind_off">Off</string>
     <string name="live_tv_rewind_memory">Memory</string>
     <string name="live_tv_rewind_memory_detail">Keep recent video in RAM. Available history depends on the stream and free memory.</string>

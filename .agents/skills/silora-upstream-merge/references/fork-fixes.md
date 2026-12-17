@@ -313,7 +313,14 @@ On TV, verify actual disk reads beyond RAM, paused seeks, return to live,
 cleanup on exit, relaunch with the saved folder, and USB removal. A missing
 drive must never silently select internal storage. Leave HLS and catch-up
 on their own playback paths.
-Keep experimental HLS off by default in `LiveTvExperiment` and `TvSettingsScreen`.
+Keep **Transport method** in `PlaylistDetails` and `PlaylistManager`. Save it
+in each encrypted `LivePlaylist` row in `LiveTvStore`. Read the old device flag
+from `LiveTvExperiment` via `LiveTvAccount` only for rows missing a transport.
+Default new and replacement playlists to MPEG-TS. Check `LiveTvStoreTest`,
+`LiveTvExperimentTest` and `LiveTvCacheReturnTest` for migration and independent
+changes. `TvLiveScreen` must follow the tuned playlist across preview, full screen,
+favorites and recall. `MultiviewSourcesTest` checks that HLS aliases still count
+toward connection limits while only MPEG-TS playlists can supply tiles.
 `XtreamProvider.streamUrl` selects .m3u8 only for opted-in live playback.
 `LiveHls` bounds and masks playlist addresses, follows relative paths after
 redirects and cancels the tune's requests together. Check `LiveHlsTest` and
