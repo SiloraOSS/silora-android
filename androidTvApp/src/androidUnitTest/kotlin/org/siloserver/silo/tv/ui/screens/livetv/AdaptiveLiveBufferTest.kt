@@ -100,11 +100,14 @@ class AdaptiveLiveBufferTest {
         assertEquals(1f, small.speed)
 
         startSlowdown()
-        for (second in 1L..800) {
-            buffer.sample(30_000 + second * 1_000, 8_000, true, 30_000 + second * 970)
+        // At 0.97× it takes 3,000 seconds to add 90 seconds of delay.
+        var position = 30_000L
+        for (second in 1L..3_030) {
+            position += if (buffer.speed == 0.97f) 970L else 1_000L
+            buffer.sample(30_000 + second * 1_000, 8_000, true, position)
+            assertEquals(if (second < 3_000) 0.97f else 1f, buffer.speed)
         }
-        assertEquals(1f, buffer.speed)
-        assertEquals(20_010L, buffer.takeDelayMs())
+        assertEquals(90_000L, buffer.takeDelayMs())
     }
 
     private fun startSlowdown(target: AdaptiveLiveBuffer = buffer) {

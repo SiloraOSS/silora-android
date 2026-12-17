@@ -4,7 +4,7 @@ import kotlin.math.abs
 
 private const val WINDOW_SAMPLES = 30
 private const val SLOWDOWN_PERCENT = 3
-private const val MAX_DELAY_MS = 20_000L
+private const val MAX_DELAY_MS = 90_000L
 
 /** One live connection, sampled once a second while playing. */
 internal class AdaptiveLiveBuffer(maximumMs: Int) {

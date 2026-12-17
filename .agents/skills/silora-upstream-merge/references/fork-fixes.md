@@ -353,7 +353,7 @@ Keep Adaptive buffering off by default in `LiveTvExperiment`. Check the
 Only opted-in live tunes run `AdaptiveLiveBuffer` in `LiveChannelPlayer`.
 Use 0.97× when the 30-sample mean falls below 20 seconds, returning to 1×
 at 22.5 seconds, on pause, seek, stall or loader limit. Keep the three-second
-headroom and roughly 20-second delay cap. Check playhead progress before
+headroom and roughly 90-second delay cap per connection. Check playhead progress before
 crediting delay in `NowPlayingBanner`. Keep `AdaptiveLiveAudio.kt` separate
 from library playback. Select decoded DD/DD+ only for supported PCM layouts
 at tune time. Verify six-channel PCM via AudioFlinger, the output and average
