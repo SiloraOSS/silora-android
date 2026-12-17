@@ -29,6 +29,9 @@ import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.PlaylistCatalog
 import org.siloserver.silo.common.livetv.PlaylistUpdate
+import org.siloserver.silo.common.livetv.ProviderFailure
+import org.siloserver.silo.common.livetv.ProviderProblem
+import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.common.livetv.newIndex
 
 @Composable

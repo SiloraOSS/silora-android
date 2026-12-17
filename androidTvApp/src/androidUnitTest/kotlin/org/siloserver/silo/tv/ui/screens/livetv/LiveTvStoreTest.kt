@@ -31,6 +31,7 @@ import org.siloserver.silo.common.livetv.LiveSearchQuery
 import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
 import org.siloserver.silo.common.livetv.XmlGuideIndex
+import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.common.store.LiveTvLineupFiles
 import org.siloserver.silo.network.AccountSignIn
 import org.siloserver.silo.network.AndroidServerRegistry

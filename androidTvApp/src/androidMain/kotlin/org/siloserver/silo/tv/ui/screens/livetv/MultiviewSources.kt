@@ -3,6 +3,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import androidx.compose.runtime.derivedStateOf
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.XtreamProvider
 
 internal class MultiviewLineup(
     val group: List<LiveChannel>,

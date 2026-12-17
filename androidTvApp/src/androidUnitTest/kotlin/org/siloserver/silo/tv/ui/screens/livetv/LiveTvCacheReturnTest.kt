@@ -52,6 +52,7 @@ import org.siloserver.silo.common.livetv.GuideTitleSnapshot
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
+import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions

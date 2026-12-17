@@ -43,6 +43,10 @@ import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
+import org.siloserver.silo.common.livetv.ProviderFailure
+import org.siloserver.silo.common.livetv.ProviderProblem
+import org.siloserver.silo.common.livetv.SubscriptionStatus
+import org.siloserver.silo.common.livetv.XtreamSubscription
 import org.siloserver.silo.common.store.LiveTvLineupFiles
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.screens.settings.PickerOption

@@ -25,8 +25,10 @@ import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.GuideTitleSnapshot
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.ProviderFailure
 import org.siloserver.silo.common.livetv.XmlGuideIndex
 import org.siloserver.silo.common.livetv.XmlGuideRow
+import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.common.livetv.withinGuide
 
 internal const val GUIDE_LOG_TAG = "SiloraGuide"

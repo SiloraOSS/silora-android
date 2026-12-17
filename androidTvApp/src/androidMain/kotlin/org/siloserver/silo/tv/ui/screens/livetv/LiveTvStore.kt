@@ -27,6 +27,7 @@ import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.PlaylistCatalog
 import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
 import org.siloserver.silo.common.livetv.XmlGuideIndex
+import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.common.livetv.readPlaylistCatalog
 import org.siloserver.silo.common.livetv.writePlaylistCatalog
 import org.siloserver.silo.common.store.LiveTvLineupFiles
@@ -36,7 +37,7 @@ import org.siloserver.silo.network.IdentityTransitionBarrier
 internal data class ProviderLogin(val address: String, val username: String, val password: String) {
     override fun toString() = "ProviderLogin(redacted)"
 
-    fun provider() = XtreamProvider(address, username, password)
+    fun provider() = XtreamProvider(address, username, password, liveTvHttpClient())
 
     // Stream ids belong to a lineup. A password rotation keeps favorites, while a
     // different endpoint or subscription can reuse those same numeric ids.

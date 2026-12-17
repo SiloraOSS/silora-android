@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.app.Application
 import android.content.Context
@@ -21,9 +21,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.siloserver.silo.common.livetv.EpgSource
-import org.siloserver.silo.common.livetv.GuideTitleSnapshot
-import org.siloserver.silo.common.livetv.XmlGuideIndex
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)

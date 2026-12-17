@@ -46,6 +46,7 @@ import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.ProgramSeekRange
 import org.siloserver.silo.common.livetv.ReplayRequest
+import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.tv.BuildConfig
 import org.siloserver.silo.tv.R
@@ -106,7 +107,7 @@ class LiveRecoveryPlayerTest {
         server.start()
         val loader = ReplayPreloader(ui.activity.lifecycleScope)
         try {
-            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test")
+            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test", liveTvHttpClient())
             val now = clockSeconds()
             val next = GuideProgram(now - 7200, now - 3600, "Next", "", "2026-12-16:09-00", true)
             val trace = checkNotNull(ChannelTrace.create(live = false, debugLogging = true, nerdStatistics = false))
@@ -145,7 +146,7 @@ class LiveRecoveryPlayerTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val store = LiveTvStore(context.getSharedPreferences("replay-reconnect", 0), context.filesDir,
                 "server", "test", "profile", DefaultIdentityTransitionBarrier(), 0)
-            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test")
+            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test", liveTvHttpClient())
             val schedules = GuideSchedules(provider, store)
             val program = GuideProgram(0, 3600, "Replay", "", "1970-01-01:00-00", hasArchive = true)
             val replay = ReplayRequest(program, 1_074_622L)
@@ -220,7 +221,7 @@ class LiveRecoveryPlayerTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val store = LiveTvStore(context.getSharedPreferences("remote-player", 0), context.filesDir,
                 "server", "test", "profile", DefaultIdentityTransitionBarrier(), 0)
-            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test")
+            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test", liveTvHttpClient())
             val previous = LiveChannel(2, "Previous")
             var banner by mutableStateOf(LiveBannerState().apply { hide() })
             var replay by mutableStateOf<ReplayRequest?>(null)
@@ -386,7 +387,7 @@ class LiveRecoveryPlayerTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val store = LiveTvStore(context.getSharedPreferences("recovery", 0), context.filesDir,
                 "server", "test", "profile", DefaultIdentityTransitionBarrier(), 0)
-            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test")
+            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test", liveTvHttpClient())
             val schedules = GuideSchedules(provider, store)
             val banner = LiveBannerState()
             var fullscreen by mutableStateOf(false)

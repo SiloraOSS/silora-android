@@ -115,6 +115,14 @@ On upgrade, check offline listings, time zone offsets, priority changes and
 search. Interrupt a refresh and verify that the old files still open. When
 only one source fails, verify that the others can publish independently.
 
+Keep `XtreamProvider.kt`, its typed errors, subscription and connection checks
+in shared `common.livetv`. Require a dedicated client from the app.
+`LiveTvHttpClient.kt` supplies the TV identity. Keep Silo authentication and
+provider credentials out of external guide requests, including interceptors.
+Run shared `XtreamProviderTest` and `ExternalGuideRequestTest` for expired
+accounts, missing limits, encoded paths, XMLTV privacy and cancellation.
+Check live-only HLS, MPEG-TS replay and the TV User-Agent on hardware.
+
 The two-channel MV1 experiment in `scripts/multiview/README.md` uses local
 MPEG-TS feeds and a separate test package. Keep its manifest and source set
 exclusive to builds with `-I scripts/multiview/mv1.gradle`. After Media3,
@@ -283,7 +291,7 @@ stop, whichever comes first. A bad partial response can fall back to the
 program start once per open. Verify the next retry or distant seek tries
 the short URL again. Keep the guide, banner, skip buttons and
 recovery on the original program clock. Check the year rollover in
-`XtreamProviderTest`, the local seek bounds in `ProgramSeekRangeTest` and
+`ReplayWindowTest`, the local seek bounds in `ProgramSeekRangeTest` and
 the replay window mapping in `GuidePositionTest`.
 Keep **Skip forward interval** under Live TV Playback. `LiveTvExperiment`
 stores 15, 30 or 60 seconds on the TV and defaults to 30. In `NowPlayingBanner`,
@@ -523,7 +531,7 @@ account slot. Verify masked entry, list order, disable, re-enable and removal
 in `EpgSourceManager`, `LiveTvCacheReturnTest` and `EpgSourceStoreTest`.
 Keep the existing provider file and isolate external indexes by playlist and
 opaque source ID. Check plain XML, gzip, stale writes, partial failure, retry
-timers and account cleanup in TV `ExternalGuideRequestTest`, `EpgSourceStoreTest`
+timers and account cleanup in shared `ExternalGuideRequestTest`, TV `EpgSourceStoreTest`
 and `EpgSourceRefreshTest`. Verify external requests carry no provider credentials.
 Use `EpgIndex` after manual channel assignment. The grid, details, banner
 and Search must agree on overlapping times. Never use disabled titles or

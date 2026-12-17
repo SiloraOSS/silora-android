@@ -22,6 +22,8 @@ import org.siloserver.silo.common.livetv.GuideLineup
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.PlaylistUpdate
+import org.siloserver.silo.common.livetv.ProviderProblem
+import org.siloserver.silo.common.livetv.XtreamProvider
 
 /** All provider-native IDs, artwork and schedule caches stay inside their owning playlist. */
 internal class PlaylistGuide(

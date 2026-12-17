@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.util.JsonReader
 import android.util.JsonToken
@@ -25,25 +25,14 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okio.BufferedSource
-import org.siloserver.silo.common.livetv.ChannelLogo
-import org.siloserver.silo.common.livetv.EpgSource
-import org.siloserver.silo.common.livetv.GuideGenre
-import org.siloserver.silo.common.livetv.GuideLineup
-import org.siloserver.silo.common.livetv.GuideProgram
-import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.livetv.LiveGroup
-import org.siloserver.silo.common.livetv.XmlGuideIndex
-import org.siloserver.silo.common.livetv.including
-import org.siloserver.silo.common.livetv.normalizedPrograms
-import org.siloserver.silo.tv.BuildConfig
 import kotlin.coroutines.resumeWithException
 
-internal data class XtreamConnections(val limit: Int?, val active: Int?)
-internal enum class SubscriptionStatus { ACTIVE, EXPIRED, DISABLED, BANNED, UNKNOWN }
-internal data class XtreamSubscription(val status: SubscriptionStatus, val expiresAtSeconds: Long?, val limit: Int?)
-internal enum class ProviderProblem { ADDRESS, LOGIN, FORMAT, PROVIDER }
+data class XtreamConnections(val limit: Int?, val active: Int?)
+enum class SubscriptionStatus { ACTIVE, EXPIRED, DISABLED, BANNED, UNKNOWN }
+data class XtreamSubscription(val status: SubscriptionStatus, val expiresAtSeconds: Long?, val limit: Int?)
+enum class ProviderProblem { ADDRESS, LOGIN, FORMAT, PROVIDER }
 
-internal class ProviderFailure(val problem: ProviderProblem) : IOException(problem.name)
+class ProviderFailure(val problem: ProviderProblem) : IOException(problem.name)
 
 private fun archiveDays(enabled: String?, days: String?): Int =
     if (enabled == "1") days?.toIntOrNull()?.coerceAtLeast(0) ?: 0 else 0
@@ -77,21 +66,15 @@ private fun JsonObject.programGenre(): GuideGenre? {
     return result
 }
 
-internal fun liveTvHttpClient(): OkHttpClient = OkHttpClient.Builder()
-    .addInterceptor { chain ->
-        val request = chain.request().newBuilder()
-            .header("User-Agent", "Silora TV/${BuildConfig.VERSION_NAME}")
-            .build()
-        chain.proceed(request)
-    }
-    .build()
-
-/** A route-local provider session. Never pass provider credentials to the Silo HTTP client. */
-internal class XtreamProvider(
+/**
+ * One playlist session. Supply a dedicated IPTV client with only the app's HTTP identity.
+ * Its interceptors also run on external guide requests. Keep credentials in Xtream URLs only.
+ */
+class XtreamProvider(
     address: String,
     private val username: String,
     private val password: String,
-    private val http: OkHttpClient = liveTvHttpClient(),
+    private val http: OkHttpClient,
 ) {
     private val base = address.trim().toHttpUrlOrNull()?.takeIf {
         it.username.isEmpty() && it.password.isEmpty() && it.query == null && it.fragment == null
