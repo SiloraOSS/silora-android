@@ -63,7 +63,7 @@ class ReplaySession(
         days: Int,
         budget: Int,
         next: suspend (GuideProgram) -> GuideProgram?,
-        load: ReplayPreloader.(GuideProgram, Long, ReplayPreloadLimit) -> Unit,
+        load: (GuideProgram, Long, ReplayPreloadLimit) -> Unit,
     ) {
         if (preloader == null || preloadAttempted || preloadCheck != null) return
         val connection = tune.transport as? ChannelTransport ?: return
@@ -80,7 +80,7 @@ class ReplaySession(
             val program = withTimeoutOrNull(2_000L) { next(replay.program) } ?: return@launch
             val now = clockSeconds()
             if (!eligible() || !program.canOpenArchive(days, now)) return@launch
-            preloader.load(program, now, ReplayPreloadLimit(minOf(budget / 8, 8 * 1024 * 1024)))
+            load(program, now, ReplayPreloadLimit(minOf(budget / 8, 8 * 1024 * 1024)))
         }
     }
 

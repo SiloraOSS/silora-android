@@ -258,12 +258,13 @@ internal fun LiveChannelPlayer(
         }
 
         fun schedulePreload() {
+            val loader = preloader ?: return
             session?.schedulePreload(
                 archiveDays, budget, next = { schedules.nextReplay(channel, it, archiveDays) },
             ) { next, now, limit ->
                 val media = ReplayMedia(http, provider, channel, next, ReplayWindow(), now,
                     ChannelTrace.create(false, debugLogging, nerdStatistics), item, limit)
-                prepare(context, media, budget, bufferSize)
+                loader.prepare(context, media, budget, bufferSize)
             }
         }
 

@@ -77,7 +77,7 @@ controller tests and signed-device checks in the
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
-During [3A](../../../../Silora-Live-TV-Plan.md#3a-shared-iptv-logic), keep the
+Following [3A](../../../../Silora-Live-TV-Plan.md#3a-shared-iptv-logic), keep the
 Android code in `android-shared` independent of TV resources and remote input.
 The channel models in [GuideLineup.kt](../../../../android-shared/src/androidMain/kotlin/org/siloserver/silo/common/livetv/GuideLineup.kt)
 and the [catalog reader and writer](../../../../android-shared/src/androidMain/kotlin/org/siloserver/silo/common/livetv/PlaylistCatalog.kt)
@@ -107,7 +107,8 @@ Keep guide source validation, update rules and indexing in
 `XmlGuideIndex` handles plain and gzipped XMLTV. Keep `GuideIndexData` internal
 and preserve both the v1 full index and `GuideTitleSnapshot` formats.
 `EpgIndex` resolves source priority and `LiveSearchQuery` matches titles.
-Keep HTTP requests, account paths, refresh ownership and result navigation on TV.
+Share provider requests, account storage and refresh coordination. Each app
+supplies its HTTP client, lifecycle and navigation.
 Run the shared `EpgSourceTest`, `PlaylistUpdatePolicyTest`, `EpgPriorityTest`,
 `XmlGuideIndexTest` and `GuideIndexCompatibilityTest`. The compatibility samples
 come from the TV writer before 3A.3. Reopen them without regenerating them.
@@ -166,6 +167,16 @@ reject delayed callbacks after a tune changes. Check shared `ReplayWindowTest`,
 `LiveAudioMonitorTest` alongside TV `LiveRecoveryPlayerTest` and
 `GuidePositionTest`. Repeat the controlled 9B cases with preloading off.
 Keep data preloading opt-in, bounded and cancelled before a replacement request.
+
+Repeat the [3A.10 checks](../../../../Silora-Live-TV-Plan.md#3a10-ready-for-phone-setup)
+after shared playback or packaging changes. The TV host captures the existing
+preloader in the callback in `LiveChannelPlayer.kt`. Keep the eligibility and
+cancellation checks in `ReplaySession.kt`. Verify that the TV-only private
+`LiveTune` in `TvLiveScreen.kt` holds lineup selection while the shared
+`LiveTune` owns the connection. Until 3B, a phone build can include shared
+types but must have no IPTV navigation, startup requests or TV player.
+Retest saved profile separation and ordinary library playback after an in-place
+upgrade using the matching IPTV test signing certificate.
 
 The two-channel MV1 experiment in `scripts/multiview/README.md` uses local
 MPEG-TS feeds and a separate test package. Keep its manifest and source set
