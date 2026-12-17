@@ -50,15 +50,14 @@ internal class LiveTile private constructor(
     private val main = Handler(Looper.getMainLooper())
     var ready by mutableStateOf(false)
         private set
-    var selected by mutableStateOf(false)
-        private set
+    val selected get() = sound.selected === player
     private var closed = false
     private val timeout = Runnable { failed(MultiviewProblem.Playback) }
 
     private fun start() {
+        sound.attach(player)
         player.addListener(this)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         val sourceForRewind = rewind
         val factory = if (sourceForRewind != null) {
@@ -95,21 +94,21 @@ internal class LiveTile private constructor(
     }
 
     fun select(secondary: Boolean) {
-        selected = secondary
-        sound.select(secondary)
+        if (!closed) sound.select(if (secondary) player else null)
     }
 
     // No second prepare. The full-screen listener takes over the existing
     // decoder, transport and load control after the old primary is released.
     fun detach() {
-        sound.closeForPromotion()
+        sound.preparePromotion(player)
         main.removeCallbacksAndMessages(null)
         player.removeListener(this)
     }
 
     fun promote(): PromotedChannel {
         closed = true
-        reservation.close()
+        reservation.promote()
+        sound.promote(player)
         return PromotedChannel(player, transport, rewind, adaptiveAudio, trace, audio, reservation.loadControl)
     }
 
@@ -124,7 +123,7 @@ internal class LiveTile private constructor(
         try {
             player.release()
         } finally {
-            sound.close()
+            sound.remove(player)
             reservation.close()
         }
     }
@@ -153,7 +152,7 @@ internal class LiveTile private constructor(
                 val player = builder.setLoadControl(reservation.loadControl).build()
                 val audio = if (adaptive || trace != null) LiveAudioMonitor(trace).also { player.addAnalyticsListener(it) } else null
                 tile = LiveTile(channel, player, transport, rewind, renderer, trace, audio,
-                    LiveMultiviewAudio(original, player), reservation, failed)
+                    primary.soundFor(original), reservation, failed)
                 trace?.begin("multiview", 0L)
                 tile.start()
                 return tile

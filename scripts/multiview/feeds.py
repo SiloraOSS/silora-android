@@ -24,10 +24,8 @@ SCENARIOS = {
     "two": (2, 1), "full": (2, 2), "single": (1, 0), "three": (3, 2),
     "unknown": (None, None), "missing-active": (2, None), "stale-low": (2, 0),
     "slow": (2, 1), "rejected": (2, 1), "auth-fail": (2, 1), "server-error": (2, 1),
-    "slow-tune": (2, 1), "fail-tune": (2, 1),
+    "slow-tune": (2, 1), "fail-tune": (2, 1), "four": (4, 1),
 }
-CHANNELS = {"/a.ts": "a", "/b.ts": "b", "/live/local/local/1.ts": "a",
-            "/live/local/local/2.ts": "b", "/live/local/local/3.ts": "c"}
 STATIONS = {
     "1": ("Trail Sports", "Sports", "A new season of endurance racing in the high desert.",
           ("Red Canyon Ultra", "Run the Ridge", "Trail Report", "Western Cup")),
@@ -35,11 +33,26 @@ STATIONS = {
           ("Alpine Lakes", "Above the Clouds", "The Silent Forest", "Wild Rivers")),
     "3": ("Sky Weather", "Weather", "Tonight's viewing conditions and a look at the week ahead.",
           ("Night Sky Forecast", "Weather Watch", "Storm Tracker", "The Week Ahead")),
+    "4": ("Coast Travel", "Travel", "Discover the islands and sail the turquoise coast.",
+          ("Island Hopping", "The Trade Winds", "Sail Away", "Secret Shores")),
 }
+# Reused stream ids and one identical name, but a different feed order on Harbor.
+HARBOR = {
+    "1": ("Trail Sports", "Sports", "Watch a coastal sailing regatta.",
+          ("Ocean Challenge", "Coastal Cup", "Open Water", "Race Day")),
+    "2": ("Island Forecast", *STATIONS["3"][1:]),
+    "3": ("Alpine North", *STATIONS["2"][1:]),
+    "4": ("Valley Guide", *STATIONS["1"][1:]),
+}
+CHANNELS = {"/a.ts": "a", "/b.ts": "b"}
+for stream, channel in enumerate("abcd", 1):
+    CHANNELS[f"/live/local/local/{stream}.ts"] = channel
+for stream, channel in enumerate("dcba", 1):
+    CHANNELS[f"/live/harbor/local/{stream}.ts"] = channel
 
 
-def listings(stream):
-    _, genre, description, titles = STATIONS[stream]
+def listings(stream, stations):
+    _, genre, description, titles = stations[stream]
     hour = int(time.time()) // 3600 * 3600
     for offset in range(-1, 7):
         start = hour + offset * 3600
@@ -47,16 +60,16 @@ def listings(stream):
                "title": titles[offset % len(titles)], "description": description, "category": genre}
 
 
-def xmltv():
+def xmltv(stations):
     def stamp(seconds):
         return time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(seconds))
 
     root = ET.Element("tv")
-    for stream, (name, *_) in STATIONS.items():
+    for stream, (name, *_) in stations.items():
         channel = ET.SubElement(root, "channel", id=f"local.{stream}")
         ET.SubElement(channel, "display-name").text = name
-    for stream in STATIONS:
-        for row in listings(stream):
+    for stream in stations:
+        for row in listings(stream, stations):
             show = ET.SubElement(root, "programme", channel=f"local.{stream}",
                                  start=stamp(row["start_timestamp"]), stop=stamp(row["stop_timestamp"]))
             for tag, key in (("title", "title"), ("desc", "description"), ("category", "category")):
@@ -102,6 +115,25 @@ def landscape(channel):
             art.append('</g>')
         for x, y in ((455, 145), (505, 129), (546, 156), (568, 131), (599, 109)):
             path("#622a46", f"{x} {y}q8 -4 16 2q6 -9 17 -8q-12 5 -16 14q-8 -7 -17 -8")
+    elif channel == "d":
+        path(gradient("sky", "40acc2", "ffe8b6", "fff194"), "0 0H1200V675H0")
+        disk(348, 220, 73, "#ffffd5")
+        path("#61b4a1", "0 164L161 256 195 248 347 319 466 312 582 368 811 357 952 303 1200 327V430H0")
+        path("#228682", "0 248L136 310 204 309 246 335 329 332 536 387 834 353 960 320 1022 241 1200 169V430H0")
+        path(gradient("sea", "26c3ba", "02838a", "033451"), "0 378H1200V675H0")
+        for _ in range(190):
+            x, y = rng.randrange(1200), rng.randrange(380, 675)
+            art.append(f'<rect x="{x}" y="{y}" width="{rng.randrange(5, 92)}" height="2" fill="#fff" opacity=".24"/>')
+        path("#153745", "546 439Q664 446 807 429L778 465H586")
+        path("#faad52", "550 444Q666 451 800 435L791 444Q663 458 564 453")
+        path("#163748", "695 151H700V444H695")
+        path("#fff9e8", "690 159V423H543Q631 311 690 159")
+        path("#ffc569", "705 195Q797 316 799 416L705 421")
+        path("#f27355", "705 270Q756 336 778 417L705 421")
+        path("#0a3945", "0 391L158 427 211 498 279 532 420 600 754 675H0")
+        path("#082438", "0 457L270 585 337 637 522 675H0")
+        for x, y in ((490, 146), (544, 125), (577, 173), (859, 159)):
+            path("#225562", f"{x} {y}q8 -4 16 2q6 -9 17 -8q-12 5 -16 14q-8 -7 -17 -8")
     else:
         night = channel == "c"
         sky = gradient("sky", *("15133f", "745399", "ffa796") if night else ("04628c", "74dcf2", "fffad4"))
@@ -139,8 +171,12 @@ def landscape(channel):
 def encoder(channel, codec, scene=None):
     if channel == "a":
         size, fps, color, tone = "1920x1080", 30, "0x163966", 440
-    else:
+    elif channel == "b":
         size, fps, color, tone = "1280x720", 60, "0x682450", 660
+    elif channel == "c":
+        size, fps, color, tone = "1280x720", 30, "0x493684", 550
+    else:
+        size, fps, color, tone = "1280x720", 30, "0x006861", 330
     label = f"{channel.upper()}  {codec.upper()}  %{{pts\\:hms}}"
     overlay = (
         f"drawbox=x=0:y=ih*0.4:w=iw:h=ih*0.2:color={color}:t=fill,"
@@ -173,7 +209,7 @@ class Feeds(ThreadingHTTPServer):
 
     def __init__(self, args):
         super().__init__(("127.0.0.1", args.port), Request)
-        self.codecs = {"a": args.a, "b": args.b, "c": args.b}
+        self.codecs = {"a": args.a, "b": args.b, "c": args.b, "d": args.b}
         self.scenes = {}
         self.scenario = args.scenario
         self.lock = Lock()
@@ -187,7 +223,7 @@ class Feeds(ThreadingHTTPServer):
 
     def drop(self, channel=None):
         with self.lock:
-            for name, connection in self.active.values():
+            for name, connection, _ in self.active.values():
                 if channel is None or channel == name:
                     with suppress(OSError):
                         connection.shutdown(socket.SHUT_RDWR)
@@ -210,28 +246,31 @@ class Request(BaseHTTPRequestHandler):
     def provider(self):
         path = urlsplit(self.path)
         query = parse_qs(path.query, keep_blank_values=True)
-        if query.pop("username", None) != ["local"] or query.pop("password", None) != ["local"]:
+        user = query.pop("username", None)
+        if user not in (["local"], ["harbor"]) or query.pop("password", None) != ["local"]:
             self.send_error(403)
             return
+        stations = HARBOR if user == ["harbor"] else STATIONS
         if path.path == "/xmltv.php" and not query:
-            self.respond(xmltv(), "application/xml")
+            self.respond(xmltv(stations), "application/xml")
         elif not query:
-            self.account()
+            self.account(user[0])
         elif query == {"action": ["get_live_categories"]}:
             self.respond(json.dumps([{"category_id": "1", "category_name": "Outdoors"}]).encode())
         elif query.get("action") == ["get_live_streams"] and query.get("category_id", ["1"]) == ["1"]:
             self.respond(json.dumps([{"stream_id": stream, "name": station[0], "category_id": "1",
                                       "epg_channel_id": f"local.{stream}"}
-                                     for stream, station in STATIONS.items()]).encode())
-        elif query.get("action") == ["get_simple_data_table"] and query.get("stream_id", [""])[0] in STATIONS:
-            self.respond(json.dumps({"epg_listings": list(listings(query["stream_id"][0]))}).encode())
+                                     for stream, station in stations.items()]).encode())
+        elif query.get("action") == ["get_simple_data_table"] and query.get("stream_id", [""])[0] in stations:
+            self.respond(json.dumps({"epg_listings": list(listings(query["stream_id"][0], stations))}).encode())
         else:
             self.send_error(403)
 
-    def account(self):
+    def account(self, user):
         with self.server.lock:
-            scenario = self.server.scenario
-        print(f"{time.monotonic():.3f} account scenario={scenario}", flush=True)
+            scenario = "two" if user == "harbor" else self.server.scenario
+            active_here = sum(owner == user for _, _, owner in self.server.active.values())
+        print(f"{time.monotonic():.3f} account scenario={scenario} source={user}", flush=True)
         if scenario == "server-error":
             self.send_error(503)
             return
@@ -240,6 +279,8 @@ class Request(BaseHTTPRequestHandler):
         if scenario == "slow" and select.select([self.connection], [], [], 7)[0]:
             return
         limit, active = SCENARIOS[scenario]
+        if scenario == "four" or user == "harbor":
+            active = active_here
         info = {"auth": int(scenario != "auth-fail"), "allowed_output_formats": ["ts"],
                 "status": "Expired" if scenario == "rejected" else "Active"}
         if limit is not None:
@@ -249,6 +290,8 @@ class Request(BaseHTTPRequestHandler):
         self.respond(json.dumps({"user_info": info}).encode())
 
     def do_GET(self):
+        if self.path.startswith("/mirror/"):
+            self.path = self.path[len("/mirror"):]
         if self.path.startswith(("/player_api.php?", "/xmltv.php?")):
             self.provider()
             return
@@ -263,7 +306,7 @@ class Request(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
-        if self.path in ("/drop-a", "/drop-b"):
+        if self.path in ("/drop-a", "/drop-b", "/drop-c", "/drop-d"):
             self.server.drop(self.path[-1])
             self.send_response(204)
             self.end_headers()
@@ -273,13 +316,14 @@ class Request(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         server = self.server
+        user = "harbor" if self.path.startswith("/live/harbor/") else "local"
         with server.lock:
-            scenario = server.scenario if self.path.startswith("/live/") else "two"
+            scenario = server.scenario if self.path.startswith("/live/local/") else "two"
             server.opens += 1
             number = server.opens
-            server.active[number] = (channel, self.connection)
+            server.active[number] = (channel, self.connection, user)
             server.peak = max(server.peak, len(server.active))
-            server.event("open", number, channel)
+            server.event("open", number, channel, f" source={user}")
         started, sent, status = time.monotonic(), 0, 200
         try:
             if self.headers.get("Range", "bytes=0-") != "bytes=0-":

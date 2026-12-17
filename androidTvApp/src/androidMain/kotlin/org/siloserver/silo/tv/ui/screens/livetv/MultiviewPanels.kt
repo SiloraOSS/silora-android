@@ -11,11 +11,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.ChangeCircle
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,16 +55,29 @@ import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 import org.siloserver.silo.tv.ui.screens.player.playerFocusBorder
 
 @Composable
-internal fun MultiviewTileLabel(channel: LiveChannel, selected: Boolean, modifier: Modifier = Modifier) {
+internal fun MultiviewTileLabel(
+    channel: LiveChannel,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    source: String? = null,
+    compact: Boolean = false,
+) {
     val chrome = TvPlayerChrome
+    val style = if (compact) Modifier.height(30.dp).background(Color.Black.copy(alpha = .75f), RoundedCornerShape(6.dp))
+        else Modifier.height(36.dp)
     Row(
-        modifier.height(36.dp).padding(horizontal = 6.dp).semantics { this.selected = selected },
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier.then(style).padding(horizontal = 7.dp).semantics { this.selected = selected },
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         channel.logo?.let { LiveChannelLogo(it, Modifier.size(34.dp, 22.dp)) }
-        Text(channel.name, Modifier.weight(1f), style = TvPlayerType.Row,
-            color = if (selected) chrome.Paper else chrome.Graphite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val name = if (source == null) channel.name else channel.name.removeSuffix(" · $source")
+        Text(name, Modifier.weight(1f, fill = !compact), style = TvPlayerType.Row,
+            color = if (selected || compact) chrome.OverlayText else chrome.Graphite,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (source != null) Text(source, Modifier.widthIn(max = 110.dp), style = TvPlayerType.RowDetail,
+            color = if (compact) chrome.OverlayText.copy(alpha = .75f) else chrome.Graphite,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (selected) Icon(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.live_mv_speaker),
             modifier = Modifier.size(21.dp), tint = chrome.Accent)
     }
@@ -124,34 +141,78 @@ internal fun MultiviewPicker(
     onSelect: (LiveChannel) -> Unit,
     onLimit: () -> Unit,
     onDismiss: () -> Unit,
+    playlists: List<String> = emptyList(),
+    playlistIndex: Int = 0,
+    onPlaylist: (Int) -> Unit = {},
+    loading: Boolean = false,
+    allChannels: Boolean = false,
+    allowLimit: Boolean = !replacing,
 ) {
     var filter by remember { mutableStateOf(ChannelList.Group) }
     val tabs = remember { ChannelList.entries.associateWith { FocusRequester() } }
     val first = remember { FocusRequester() }
     val limitButton = remember { FocusRequester() }
+    val playlistButton = remember { FocusRequester() }
+    val choosePlaylist = playlists.size > 1
     var firstFocused by remember { mutableStateOf(false) }
     val channels = when (filter) {
         ChannelList.Group -> group
         ChannelList.Favorites -> favorites
         ChannelList.Recents -> recent
     }
-    val available = channels.indexOfFirst { it.key !in playing }
-    // Keep the tabs in place when changing from a full group to a short list.
-    val listHeight = (45 * maxOf(group.size, favorites.size, recent.size).coerceIn(3, 6)).dp
+    val busy = loading && filter == ChannelList.Group
+    val available = if (busy) -1 else channels.indexOfFirst { it.key !in playing }
+    // Anchor the playlist selector and tabs as a different catalog loads.
+    val rows = if (choosePlaylist) 6 else maxOf(group.size, favorites.size, recent.size).coerceIn(3, 6)
+    val listHeight = (45 * rows).dp
 
     MultiviewPanel(490.dp, onDismiss) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(if (replacing) R.string.live_mv_change else R.string.live_mv_add),
                 Modifier.weight(1f), style = TvPlayerType.DialogTitle)
-            // Edit limits before adding a second stream. A lower limit or
-            // clearing an override could invalidate an already playing pair.
-            if (!replacing) PanelButton(
-                Modifier.height(36.dp).focusRequester(limitButton).focusProperties { down = tabs.getValue(filter) },
+            // Lowering a limit or clearing an override could invalidate
+            // multiple pictures already playing on this subscription.
+            if (allowLimit) PanelButton(
+                Modifier.height(36.dp).focusRequester(limitButton).focusProperties {
+                    down = if (choosePlaylist) playlistButton else tabs.getValue(filter)
+                },
                 fill = TvPlayerChrome.ButtonRest, onClick = onLimit,
             ) { tint ->
                 Icon(Icons.Rounded.Tune, null, Modifier.size(17.dp), tint)
                 val limit = verified?.toString() ?: stringResource(R.string.live_tv_video_auto)
                 Text(stringResource(R.string.live_mv_limit_value, limit), color = tint, style = TvPlayerType.ButtonLabel)
+            }
+        }
+        if (choosePlaylist) {
+            // Switching playlists changes only the picker. Keep the selector
+            // focused as its channel list loads, even when it is empty.
+            PanelButton(
+                Modifier.fillMaxWidth().height(38.dp).focusRequester(playlistButton)
+                    .focusProperties {
+                        up = if (allowLimit) limitButton else FocusRequester.Cancel
+                        down = tabs.getValue(filter)
+                    }
+                    .onPreviewKeyEvent {
+                        val event = it.nativeKeyEvent
+                        val delta = when (event.keyCode) {
+                            KeyEvent.KEYCODE_DPAD_LEFT -> -1
+                            KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+                            else -> return@onPreviewKeyEvent false
+                        }
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            onPlaylist(Math.floorMod(playlistIndex + delta, playlists.size))
+                        }
+                        true
+                    },
+                fill = TvPlayerChrome.ButtonRest,
+                onClick = { tabs.getValue(filter).requestFocus() },
+            ) { tint ->
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = tint)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(playlists[playlistIndex], color = tint, style = TvPlayerType.ButtonLabel,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = tint)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -160,7 +221,11 @@ internal fun MultiviewPicker(
                 PanelButton(
                     Modifier.weight(1f).height(38.dp).focusRequester(tabs.getValue(tab))
                         .focusProperties {
-                            up = if (replacing) FocusRequester.Cancel else limitButton
+                            up = when {
+                                choosePlaylist -> playlistButton
+                                allowLimit -> limitButton
+                                else -> FocusRequester.Cancel
+                            }
                             down = if (available >= 0) first else FocusRequester.Cancel
                         }
                         .onFocusChanged {
@@ -171,18 +236,19 @@ internal fun MultiviewPicker(
                     fill = if (active) TvPlayerChrome.SelectedTab else Color.Transparent,
                     onClick = { if (available >= 0) first.requestFocus() },
                 ) { tint ->
-                    Text(stringResource(tab.label), color = tint, style = TvPlayerType.Tab, maxLines = 1)
+                    val label = if (allChannels && tab == ChannelList.Group) R.string.live_tv_all_channels else tab.label
+                    Text(stringResource(label), color = tint, style = TvPlayerType.Tab, maxLines = 1)
                 }
             }
         }
-        key(filter) {
-            if (channels.isEmpty()) {
+        key(filter, playlistIndex) {
+            if (busy || channels.isEmpty()) {
                 Box(Modifier.fillMaxWidth().height(listHeight), contentAlignment = Alignment.Center) {
-                    Text(stringResource(filter.empty), style = TvPlayerType.Body)
+                    Text(stringResource(if (busy) R.string.live_tv_loading else filter.empty), style = TvPlayerType.Body)
                 }
             } else {
                 LazyColumn(Modifier.height(listHeight), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    itemsIndexed(channels, key = { _, channel -> channel.id }) { index, channel ->
+                    itemsIndexed(channels, key = { _, channel -> channel.key }) { index, channel ->
                         val enabled = channel.key !in playing
                         val entry = if (index == available) Modifier.focusRequester(first)
                             .onFocusChanged { firstFocused = it.isFocused }
@@ -229,6 +295,10 @@ internal fun MultiviewActions(
     onChange: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
+    onAdd: (() -> Unit)? = null,
+    onTogglePip: (() -> Unit)? = null,
+    pip: Boolean = false,
+    onSwap: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
     MultiviewPanel(320.dp, onDismiss) {
@@ -238,8 +308,43 @@ internal fun MultiviewActions(
             ActionRow(R.string.live_mv_expand, Icons.Rounded.Fullscreen, onExpand, Modifier.focusRequester(first))
             ActionRow(R.string.live_mv_change, Icons.Rounded.ChangeCircle, onChange)
             ActionRow(R.string.live_mv_remove, Icons.Rounded.RemoveCircleOutline, onRemove)
+            if (onAdd != null) ActionRow(R.string.live_mv_add, Icons.Rounded.AddCircleOutline, onAdd)
+            if (onTogglePip != null) {
+                if (pip) ActionRow(R.string.live_mv_side_by_side, Icons.Rounded.VerticalSplit, onTogglePip)
+                else ActionRow(R.string.live_mv_pip, Icons.Rounded.PictureInPictureAlt, onTogglePip)
+            }
+            ActionRow(R.string.live_mv_swap, Icons.Rounded.SwapHoriz, onSwap)
         }
         LaunchedEffect(Unit) { first.requestFocus() }
+    }
+}
+
+@Composable
+internal fun MultiviewSwap(
+    channels: List<LiveChannel>,
+    selected: Int,
+    onSwap: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val first = remember { FocusRequester() }
+    val target = channels.indices.firstOrNull { it != selected } ?: return
+    MultiviewPanel(360.dp, onDismiss) {
+        Text(stringResource(R.string.live_mv_swap_with, channels[selected].name),
+            modifier = Modifier.padding(horizontal = 10.dp), style = TvPlayerType.DialogTitle,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            channels.forEachIndexed { index, channel ->
+                if (index != selected) {
+                    val focus = if (index == target) Modifier.focusRequester(first) else Modifier
+                    PanelButton(Modifier.fillMaxWidth().height(42.dp).then(focus), onClick = { onSwap(index) }) { tint ->
+                        Icon(Icons.Rounded.SwapHoriz, null, Modifier.size(20.dp), tint)
+                        Text(channel.name, Modifier.weight(1f), color = tint, style = TvPlayerType.Row,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        LaunchedEffect(target) { first.requestFocus() }
     }
 }
 

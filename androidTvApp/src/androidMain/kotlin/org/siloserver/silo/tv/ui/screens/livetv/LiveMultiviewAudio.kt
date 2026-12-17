@@ -1,5 +1,8 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -7,71 +10,97 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 
 /**
- * Both players use the TV application looper. Only the original player owns
- * audio focus, even when the viewer is listening to the other channel.
+ * One coordinator per group, on the TV application looper. Only the
+ * primary owns focus, including while listening to a different channel.
  */
 @UnstableApi
 internal class LiveMultiviewAudio(
-    private val primary: ExoPlayer,
-    private val secondary: ExoPlayer,
-) : Player.Listener, AutoCloseable {
-    private val originalAudio = primary.audioEnabled
-    private var owner: ExoPlayer? = primary
-    private var closed = false
-    var secondarySelected = false
+    private var primary: ExoPlayer,
+) : Player.Listener {
+    private val extras = mutableSetOf<ExoPlayer>()
+    private var originalAudio = primary.audioEnabled
+    private var owner = primary
+    private var switching = false
+    private var generation = 0L
+    private var transferring = false
+    var selected by mutableStateOf<ExoPlayer?>(null)
         private set
+    val videoFormats get() = extras.mapNotNullTo(mutableSetOf()) { it.videoFormat?.sampleMimeType }
 
-    init {
-        primary.addListener(this)
+    fun attach(player: ExoPlayer) {
+        player.audioEnabled = false
+        if (extras.isEmpty()) primary.addListener(this)
+        extras.add(player)
         followFocus()
     }
 
-    fun select(secondary: Boolean) {
-        if (closed) return
-        secondarySelected = secondary
-        // A handoff in flight will use the most recent D-pad selection.
-        val previous = owner ?: return
-        if (previous === selected()) return
-        owner = null
-        previous.audioEnabled = false
+    // Null means listen to the primary.
+    fun select(player: ExoPlayer?) {
+        if (transferring || extras.isEmpty() || (player != null && player !in extras)) return
+        selected = player
+        // A handoff in flight will use the latest D-pad selection.
+        if (switching || owner === (selected ?: primary)) return
+        switching = true
+        val ticket = ++generation
+        owner.audioEnabled = false
         // Run after the old playback thread processes track deselection.
         // Waiting only for onAudioDisabled can strand a video-only stream,
         // or one that was still preparing when the viewer switched back.
-        previous.createMessage { _, _ ->
-            if (!closed && !primary.isReleased) {
-                val next = selected()
-                owner = next
-                next.audioEnabled = next === this.secondary || originalAudio
-            }
+        owner.createMessage { _, _ ->
+            if (ticket == generation && !primary.isReleased) finishHandoff()
         }.setLooper(primary.applicationLooper).send()
     }
 
-    private fun selected() = if (secondarySelected && !secondary.isReleased) secondary else primary
+    private fun finishHandoff() {
+        switching = false
+        owner = selected ?: primary
+        if (!owner.isReleased) owner.audioEnabled = owner !== primary || originalAudio
+    }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = followFocus()
     override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) = followFocus()
     override fun onPlayerError(error: PlaybackException) = followFocus()
 
-    // Buffering A alone must not stall B. An actual focus loss or pause
-    // on the focus owner, however, must also silence the selected tile.
+    // Buffering one tile must not stall the others. An actual focus loss
+    // or pause on the primary must also silence the selected tile.
     private fun followFocus() {
-        if (closed || secondary.isReleased) return
-        secondary.playWhenReady = primary.playWhenReady && primary.playerError == null &&
+        if (transferring || primary.isReleased) return
+        val play = primary.playWhenReady && primary.playerError == null &&
             primary.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        extras.forEach { if (!it.isReleased) it.playWhenReady = play }
     }
 
-    /** Release B before calling this, including when B fails to tune. */
-    override fun close() {
-        if (closed) return
-        closeForPromotion()
-        if (!primary.isReleased) primary.audioEnabled = originalAudio
+    /** Call after release. A released owner may never deliver its handoff message. */
+    fun remove(player: ExoPlayer) {
+        if (!extras.remove(player)) return
+        if (selected === player) selected = null
+        if (extras.isEmpty() && !primary.isReleased) primary.removeListener(this)
+        if (owner === player || extras.isEmpty()) {
+            generation++
+            if (!transferring) finishHandoff()
+        }
     }
 
-    /** Detach without restoring A. The host enables B after A is released. */
-    fun closeForPromotion() {
-        if (closed) return
-        closed = true
-        if (!primary.isReleased) primary.removeListener(this)
+    /** Stop following the old focus owner before it is released. */
+    fun preparePromotion(player: ExoPlayer) {
+        transferring = true
+        generation++
+        primary.removeListener(this)
+        if (owner !== primary && owner !== player) owner.audioEnabled = false
+    }
+
+    /** Rebind the survivors without preparing any player again. */
+    fun promote(player: ExoPlayer) {
+        extras.remove(player)
+        primary = player
+        originalAudio = true
+        selected = null
+        transferring = false
+        finishHandoff()
+        if (extras.isNotEmpty()) {
+            primary.addListener(this)
+            followFocus()
+        }
     }
 
     // Preserve preferred languages, explicit audio overrides and subtitles.

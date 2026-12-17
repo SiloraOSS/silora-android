@@ -167,7 +167,7 @@ class LiveLoadControlTest {
         assertFalse(secondary.shouldContinueLoading(params(3_000)))
         assertTrue(secondary.shouldStartPlayback(params(500, 1)))
         primary.onReleased(PlayerId.UNSET)
-        tile.close()
+        tile.promote()
         assertFalse(secondary.shouldStartPlayback(params(500, 1)))
         assertTrue(secondary.shouldContinueLoading(params(3_000)))
         assertTrue(secondary.shouldContinueLoading(params(49_999)))
@@ -178,6 +178,59 @@ class LiveLoadControlTest {
         next.close()
         queued.forEach { pool.release(it) }
         secondary.onReleased(PlayerId.UNSET)
+    }
+
+    @Test fun capacityRechecksAllQueuesAndDecoderLimitsBeforeEveryAddition() {
+        val primary = LiveLoadControl(LiveBufferSize.Default, budget)
+        assertEquals(1, primary.tileCapacity(false, null))
+        assertEquals(1, primary.tileCapacity(true, 8))
+        assertEquals(3, primary.tileCapacity(false, 3))
+        assertEquals(4, primary.tileCapacity(false, 16))
+        val second = assertNotNull(primary.reserveTile(false, 4))
+        val third = assertNotNull(primary.reserveTile(false, 4))
+        assertNull(primary.reserveTile(false, 3))
+        assertNull(primary.reserveTile(true, 4))
+        assertNull(second.loadControl.reserveTile(false, 4))
+        second.loadControl.onPrepared(PlayerId.UNSET)
+        val pool = second.loadControl.getAllocator(PlayerId.UNSET)
+        val queued = List(budget / 4 / C.DEFAULT_BUFFER_SEGMENT_SIZE) { pool.allocate() }
+        val extra = pool.allocate()
+        assertEquals(3, primary.tileCapacity(false, 4))
+        assertNull(primary.reserveTile(false, 4))
+        pool.release(extra)
+        assertEquals(4, primary.tileCapacity(false, 4))
+        val fourth = assertNotNull(primary.reserveTile(false, 4))
+        assertNull(primary.reserveTile(false, 8))
+        assertEquals(budget / 4, primary.byteLimit)
+        for (tile in listOf(second, third, fourth)) assertEquals(budget / 4, tile.secondaryBytes)
+        queued.forEach { pool.release(it) }
+        second.loadControl.onReleased(PlayerId.UNSET)
+        fourth.close()
+        third.close()
+        second.close()
+        assertEquals(budget, primary.byteLimit)
+    }
+
+    @Test fun promotedControlRetainsOtherReservationsAndTheirSharedBudget() {
+        val primary = LiveLoadControl(LiveBufferSize.Default, budget)
+        val second = assertNotNull(primary.reserveTile(false, 4))
+        val third = assertNotNull(primary.reserveTile(false, 4))
+        val fourth = assertNotNull(primary.reserveTile(false, 4))
+        third.promote()
+        val next = third.loadControl
+        assertEquals(budget / 3, next.byteLimit)
+        assertEquals(budget, next.byteLimit + second.secondaryBytes + fourth.secondaryBytes)
+        assertNull(next.reserveTile(false, 3))
+        val added = assertNotNull(next.reserveTile(false, 4))
+        third.close()
+        assertEquals(budget / 4, next.byteLimit)
+        assertNull(next.reserveTile(false, 4))
+        second.promote()
+        assertEquals(budget, second.loadControl.byteLimit + fourth.secondaryBytes + added.secondaryBytes)
+        fourth.close()
+        assertEquals(budget / 2, second.loadControl.byteLimit)
+        added.close()
+        assertEquals(budget, second.loadControl.byteLimit)
     }
 
     @Test fun allFourMaximumsWorkIndependentlyOfLiveAndCatchUpStartup() {

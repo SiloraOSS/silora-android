@@ -96,19 +96,29 @@ probe. Verify `LiveMultiviewTest`, `LiveLoadControlTest`, `XtreamProviderTest`,
 `LiveTvStoreTest` and `LiveRecoveryPlayerTest` after playback or storage changes.
 Do not expose the probe's controls or fixture in the normal app.
 
-MV3 exposes two-channel viewing only through full-screen live MPEG-TS
-`LivePlayerTools`. Keep `MultiviewControls`, `MultiviewPanels` and `LivePictures`
-together with the same-playlist picker in `TvLiveScreen`. Browsing must never
-tune or change history. Verify and clear the connection limit through
-`LiveTvStore.saveConnectionLimit`. Preserve the account generation guard.
-`LiveMultiviewAudio` switches sound with one focus owner. When promoting a
-`LiveTile`, transfer the open player and transport, restore its normal memory
-budget, and let `TileTimeshift` start rewind on that same source. Run
-`LivePlayerToolsTest`, `LiveMultiviewAudioTest`, `LiveTimeshiftTest` and the
-MV2 checks above. Exercise `MultiviewControlsProbe` with guide preview on
-and off, both tile replacements, failures, Back and Home. Check media
-requests on the loopback host. Keep all three test activities out of
-normal builds.
+MV3 and MV4 expose Multiview only through full-screen live MPEG-TS
+`LivePlayerTools`. Keep `MultiviewControls`, `MultiviewPanels`, `LivePictures`
+and the `MultiviewSources` picker in `TvLiveScreen` together. Browse enabled
+playlists without tuning or updating history. Keep original channel keys and
+names when recalling a picture from another playlist. Verify and clear limits
+via `LiveTvStore.saveConnectionLimit` with its account generation guard.
+Group aliases via `XtreamProvider.sharesSubscription`. Test overlapping IDs
+on independent accounts and the lowest limit across mirrors. Count local
+reservations even when active_cons is zero. Keep provider checks off the
+browsing path and wait for transport release before reusing a slot.
+
+`LiveLoadControl` divides the post-rewind budget among up to four players.
+`LiveMultiviewAudio` switches sound with one focus owner. Keep swaps purely
+visual. When promoting a `LiveTile`, retain the open transport and decoder,
+rebind the remaining players, and let `TileTimeshift` start rewind on that
+same source. Restore normal buffering when the last secondary closes. Run
+`LivePlayerToolsTest`, `LiveMultiviewAudioTest`, `LiveTimeshiftTest`,
+`MultiviewSourcesTest`, `MultiviewPickerTest`, `MultiviewNavigationTest`
+and the MV2 tests above. Exercise `MultiviewControlsProbe` using the
+[local four-channel fixture](../../../../scripts/multiview/README.md#mv4-layouts-and-mixed-playlists).
+Check preview on and off, PiP, three pictures, grid, swapping, replacement,
+a failed tile, Back and Home. Count media requests on the loopback host.
+Keep all three test activities out of normal builds.
 
 In `TvMainShell`, share the signed-in, opt-in Live TV action between the profile
 menu and `TvTopMenuBar`. Place Live TV immediately after Home, before the first

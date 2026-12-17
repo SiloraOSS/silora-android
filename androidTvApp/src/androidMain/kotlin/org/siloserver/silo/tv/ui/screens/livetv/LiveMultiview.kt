@@ -16,24 +16,31 @@ internal enum class MultiviewProblem {
     NotReady, OtherPlaylist, Duplicate, Busy, UnknownLimit, SingleConnection, Full, Account, Resources, Playback, SavingLimit,
 }
 
-// Only the original channel and one extra from its subscription are eligible.
-// A panel can already include our stream or still report zero just after tuning.
-// A verified value can fill missing data, never raise a known provider limit.
-internal fun XtreamConnections.blocked(verified: Int?): MultiviewProblem? {
-    val maximum = minOf(limit ?: Int.MAX_VALUE, verified ?: Int.MAX_VALUE)
+// Counts may lag or include our streams. Always reserve at least the local
+// usage on this subscription, even if the provider reports zero.
+internal fun XtreamConnections.blocked(
+    verified: Int?,
+    local: Int = 1,
+    knownLimit: Int? = null,
+): MultiviewProblem? {
+    val maximum = minOf(limit ?: Int.MAX_VALUE, verified ?: Int.MAX_VALUE, knownLimit ?: Int.MAX_VALUE)
     return when {
-        maximum < 2 -> MultiviewProblem.SingleConnection
-        (limit == null || active == null) && verified == null -> MultiviewProblem.UnknownLimit
-        maxOf(1, active ?: 0) >= maximum -> MultiviewProblem.Full
+        maximum < 2 && local > 0 -> MultiviewProblem.SingleConnection
+        maxOf(local, active ?: 0) >= maximum -> MultiviewProblem.Full
+        (limit == null || active == null) && verified == null &&
+            (local > 0 || (active ?: 0) > 0) -> MultiviewProblem.UnknownLimit
         else -> null
     }
 }
 
-/**
- * One owner per live player on the application thread. Preview, full screen and
- * retries share the primary slot. The second slot is reserved synchronously,
- * including the account check, prepare, buffering and muted playback.
- */
+internal class MultiviewAccount(
+    val subscription: String,
+    val verified: Int?,
+    val limit: Int?,
+    val check: suspend () -> XtreamConnections,
+)
+
+/** One owner for the primary and up to three secondary players on the application thread. */
 internal class LiveMultiview<T : AutoCloseable>(
     // The guide can outlive the full-screen player when preview is off.
     private val releaseScope: CoroutineScope? = null,
@@ -41,126 +48,150 @@ internal class LiveMultiview<T : AutoCloseable>(
     private class Primary<T>(
         val key: ChannelKey,
         val scope: CoroutineScope,
-        var verified: Int?,
         val ready: () -> Boolean,
-        val account: suspend () -> XtreamConnections,
+        val resolve: (String) -> MultiviewAccount?,
+        val capacity: () -> Int,
         val open: (LiveChannel, (MultiviewProblem) -> Unit) -> T?,
     )
 
-    private class Slot(val key: ChannelKey) {
+    internal class Slot<T>(val channel: LiveChannel) {
         var check: Job? = null
+        var tile by mutableStateOf<T?>(null)
     }
 
     private var primary: Primary<T>? = null
     private var draining: Job? = null
-    private var transferring = false
-    private var slot by mutableStateOf<Slot?>(null)
-    val reserved get() = slot?.key
-    var extra by mutableStateOf<T?>(null)
+    private var promoting: ChannelKey? = null
+    var slots by mutableStateOf<List<Slot<T>>>(emptyList())
         private set
+    val reserved get() = slots.firstOrNull()?.channel?.key
+    val extra get() = slots.firstOrNull()?.tile
     var problem by mutableStateOf<MultiviewProblem?>(null)
         private set
 
     fun begin(
         key: ChannelKey,
         scope: CoroutineScope,
-        verified: Int?,
         ready: () -> Boolean,
-        account: suspend () -> XtreamConnections,
+        source: (String) -> MultiviewAccount?,
+        capacity: () -> Int = { 2 },
         open: (LiveChannel, (MultiviewProblem) -> Unit) -> T?,
     ) {
-        close()
-        primary = Primary(key, scope, verified, ready, account, open)
-    }
-
-    fun setVerifiedLimit(limit: Int?) {
-        primary?.verified = limit
+        if (promoting != key) close()
+        promoting = null
+        primary = Primary(key, scope, ready, source, capacity, open)
     }
 
     fun clearProblem() { problem = null }
+    fun saveFailed() { problem = MultiviewProblem.SavingLimit }
 
-    // Transfer ownership to the new full-screen tune. The old primary is
-    // released on the next composition, so hold its slot through the handoff.
-    fun takeExtra(): T? {
-        val tile = extra ?: return null
-        extra = null
-        slot = null
+    fun roomForMore(): Boolean = (primary?.capacity?.invoke() ?: 1).coerceAtMost(4) > slots.size + 1
+
+    // Transfer only the chosen tile. When changing or removing the primary,
+    // keep the other players and their original callbacks through the handoff.
+    fun takeExtra(key: ChannelKey? = reserved, keepOthers: Boolean = false): T? {
+        val slot = slots.find { it.channel.key == key } ?: return null
+        val tile = slot.tile ?: return null
+        slots = slots - slot
+        if (!keepOthers) remove()
         problem = null
-        transferring = true
+        promoting = key
         return tile
     }
 
-    fun add(channel: LiveChannel, replace: Boolean = false, afterPromotion: Boolean = false) {
+    fun add(
+        channel: LiveChannel,
+        afterPromotion: Boolean = false,
+        replaceKey: ChannelKey? = null,
+    ) {
         val owner = primary
+        if (owner == null || promoting != null || (!afterPromotion && !owner.ready())) {
+            problem = MultiviewProblem.NotReady
+            return
+        }
+        val account = owner.resolve(channel.playlist)
+        val old = slots.find { it.channel.key == replaceKey }
+        fun sameStream(key: ChannelKey): Boolean = channel.id == key.id &&
+            owner.resolve(key.playlist)?.subscription == account?.subscription
         problem = when {
-            transferring || owner == null || (!afterPromotion && !owner.ready()) -> MultiviewProblem.NotReady
-            channel.playlist.isEmpty() || channel.playlist != owner.key.playlist -> MultiviewProblem.OtherPlaylist
-            channel.key == owner.key || channel.key == reserved -> MultiviewProblem.Duplicate
-            slot != null && !replace -> MultiviewProblem.Busy
+            channel.playlist.isEmpty() || account == null -> MultiviewProblem.OtherPlaylist
+            sameStream(owner.key) || slots.any { sameStream(it.channel.key) } -> MultiviewProblem.Duplicate
+            replaceKey != null && old == null -> MultiviewProblem.NotReady
+            slots.any { it !== old && it.tile == null } -> MultiviewProblem.Busy
+            old == null && !roomForMore() ->
+                if (slots.isEmpty()) MultiviewProblem.Resources else MultiviewProblem.Busy
             else -> null
         }
-        if (owner == null || problem != null) return
+        if (account == null || problem != null) return
 
-        // Close the old socket and decoder before asking for a fresh count.
-        // Even a replacement must respect a provider that still reports full.
-        remove()
-        val request = Slot(channel.key)
-        slot = request
+        // Close the old transport first. Only one addition can be pending.
+        if (old != null) release(old)
+        val request = Slot<T>(channel)
+        slots = slots + request
         fun fail(reason: MultiviewProblem) {
-            if (slot !== request) return
-            remove(reason)
+            if (request !in slots) return
+            release(request)
+            problem = reason
         }
         request.check = owner.scope.launch {
             try {
-                // The SHIELD's loopback server still counted a cancelled
-                // request for up to 1.72 s on repeated swaps. Wait before checking
-                // active_cons, even for remove followed immediately by add.
                 draining?.join()
-                // Re-enabling audio on the surviving picture can briefly
-                // put it back in BUFFERING. Never start a concurrent retry.
                 if (afterPromotion) withTimeoutOrNull(5_000L) {
                     while (!owner.ready()) delay(100L)
                 }
                 if (!owner.ready()) return@launch fail(MultiviewProblem.NotReady)
-                val counts = owner.account()
+                val counts = account.check()
                 ensureActive()
-                if (slot !== request) return@launch
-                val refusal = counts.blocked(owner.verified)
+                if (request !in slots) return@launch
+                val current = owner.resolve(channel.playlist)
+                if (current == null || current.subscription != account.subscription) {
+                    return@launch fail(MultiviewProblem.OtherPlaylist)
+                }
+                fun same(key: ChannelKey) = owner.resolve(key.playlist)?.subscription == current.subscription
+                val local = (if (same(owner.key)) 1 else 0) + slots.count { it !== request && same(it.channel.key) }
+                val refusal = counts.blocked(current.verified, local, current.limit)
                 when {
                     !owner.ready() -> fail(MultiviewProblem.NotReady)
                     refusal != null -> fail(refusal)
+                    slots.size + 1 > owner.capacity().coerceAtMost(4) -> fail(MultiviewProblem.Resources)
                     else -> {
                         val tile = owner.open(channel, ::fail)
-                        if (slot !== request) tile?.close()
+                        if (request !in slots) tile?.close()
                         else if (tile == null) fail(MultiviewProblem.Resources)
                         else {
                             problem = null
-                            extra = tile
+                            request.tile = tile
                         }
                     }
                 }
             } catch (_: ProviderFailure) {
                 fail(MultiviewProblem.Account)
             } finally {
-                if (slot === request && extra == null) slot = null
+                if (request.tile == null) slots = slots - request
+                request.check = null
             }
         }
     }
 
-    fun remove(reason: MultiviewProblem? = null) {
-        val old = slot
-        slot = null
-        old?.check?.cancel()
-        val tile = extra
-        extra = null
-        if (tile != null) {
-            tile.close()
+    private fun release(slot: Slot<T>) {
+        slots = slots - slot
+        slot.check?.cancel()
+        slot.tile?.let {
+            it.close()
             waitForRelease()
         }
+    }
+
+    fun removeOne(key: ChannelKey) {
+        slots.find { it.channel.key == key }?.let(::release)
+    }
+
+    fun remove(reason: MultiviewProblem? = null) {
+        slots.forEach(::release)
         problem = reason
     }
 
-    // A retune can dispose both players in the same frame. Keep the release
+    // A retune can dispose multiple players in the same frame. Keep the release
     // wait across that change, including a primary retry, but never delay
     // ordinary one-channel playback. The host cancels a superseded open.
     fun startPrimary(scope: CoroutineScope, start: () -> Unit): Job? {
@@ -179,12 +210,16 @@ internal class LiveMultiview<T : AutoCloseable>(
         draining = (releaseScope ?: primary?.scope)?.launch { delay(RELEASE_WAIT_MS) }
     }
 
+    fun releasePrimary() {
+        if (promoting == null) remove()
+        else waitForRelease()
+        primary = null
+    }
+
     fun close() {
         remove()
-        // Start this interval when the old player has released its transport,
-        // not when the viewer presses OK and the UI requests a handoff.
-        if (transferring) waitForRelease()
-        transferring = false
+        if (promoting != null) waitForRelease()
+        promoting = null
         primary = null
     }
 }

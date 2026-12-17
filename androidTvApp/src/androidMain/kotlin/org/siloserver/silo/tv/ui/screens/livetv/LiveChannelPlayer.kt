@@ -230,7 +230,7 @@ internal fun LiveChannelPlayer(
     verifiedConnections: Int? = null,
     multiview: LiveMultiview<LiveTile> = remember { LiveMultiview() },
     split: MultiviewControls = remember(multiview) { MultiviewControls(multiview) },
-    multiviewLineup: (() -> MultiviewLineup)? = null,
+    multiviewSources: MultiviewSources? = null,
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -268,6 +268,7 @@ internal fun LiveChannelPlayer(
     val requestHls = liveHls && replay == null
     val canSplit by rememberUpdatedState(fullscreen && !searchOpen && replay == null && !requestHls)
     val verified by rememberUpdatedState(verifiedConnections)
+    val sources by rememberUpdatedState(multiviewSources)
     LifecycleResumeEffect(split) {
         onPauseOrDispose { split.dispose() }
     }
@@ -775,12 +776,26 @@ internal fun LiveChannelPlayer(
         // One tune spans preview and full screen. Adding a tile must not
         // restart this effect or replace the primary player or rewind ring.
         if (replay == null && !requestHls && loadControl is LiveLoadControl) {
-            multiview.begin(channel.key, scope, verifiedConnections,
+            multiview.begin(channel.key, scope,
                 ready = { canSplit && rendered && engine.isPlaying && transport is ChannelTransport },
-                account = { provider.connections(verified) },
-                open = { other, failed ->
+                source = { playlist ->
+                    val catalog = sources
+                    when {
+                        catalog != null -> catalog.account(playlist)
+                        playlist == channel.playlist -> MultiviewAccount(playlist, verified, provider.knownLimit) {
+                            provider.connections(verified)
+                        }
+                        else -> null
+                    }
+                },
+                capacity = {
+                    if (sources == null) 2 else loadControl.tileCapacity(context, engine.videoFormat?.sampleMimeType)
+                },
+                open = open@{ other, failed ->
+                    val target = if (other.playlist == channel.playlist) provider
+                        else sources?.provider(other.playlist) ?: return@open null
                     updateBufferSpeed(false)
-                    LiveTile.open(context, liveHttp, provider, other, loadControl, engine, capacity > 0, useAdaptive,
+                    LiveTile.open(context, liveHttp, target, other, loadControl, engine, capacity > 0, useAdaptive,
                         ChannelTrace.create(true, debugLogging, nerdStatistics), failed)
                 },
             )
@@ -851,7 +866,6 @@ internal fun LiveChannelPlayer(
         }
         onPauseOrDispose {
             pendingOpen?.cancel()
-            multiview.remove()
             preloadCheck?.cancel()
             preloader?.leave()
             liveRecovery.cancel()
@@ -871,7 +885,7 @@ internal fun LiveChannelPlayer(
             timeshift?.release()
             timeshift = null
             engine.release()
-            multiview.close()
+            multiview.releasePrimary()
             prepared?.manager?.release()
             player = null
         }
@@ -1014,7 +1028,7 @@ internal fun LiveChannelPlayer(
     }
     val remote = if (fullscreen && !searchOpen) Modifier.onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
-        if (multiviewLineup != null && split.handle(key, onRecall)) return@onPreviewKeyEvent true
+        if (multiviewSources != null && split.handle(key, channel, onRecall)) return@onPreviewKeyEvent true
         if (shortcutPresses.dispatch(key.keyCode, key.action, key.repeatCount, key.downTime, key.eventTime, key.isCanceled)) {
             return@onPreviewKeyEvent true
         }
@@ -1085,7 +1099,7 @@ internal fun LiveChannelPlayer(
         if (!it.hasFocus) shortcutPresses.cancelPending()
     }.focusable() else Modifier
     Box(modifier.background(Color.Black).then(remote)) {
-        LivePictures(player, channel, if (multiviewLineup != null && canSplit) split else null)
+        LivePictures(player, channel, if (multiviewSources != null && canSplit) split else null, multiviewSources)
         // A decoded frame may arrive while the tune timer is still running.
         if (tuningLive) Box(Modifier.fillMaxSize().background(Color.Black))
         if (!fullscreen) {
@@ -1101,8 +1115,8 @@ internal fun LiveChannelPlayer(
             Text(caption, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = .72f)).padding(horizontal = 5.dp))
         } else if (!searchOpen) ProvideTvPlayerChrome {
-            if (canSplit && multiviewLineup != null) {
-                split.Panels(channel, multiviewLineup, verifiedConnections, onRecall)
+            if (canSplit && multiviewSources != null) {
+                split.Panels(channel, multiviewSources, onRecall)
             }
             // Buffering can start and stop during a seek. Keep it independent of the banner's layout and focus.
             val message = when {
@@ -1174,7 +1188,7 @@ internal fun LiveChannelPlayer(
             ) {
                 player?.let { engine ->
                     LivePlayerTools(bannerState, tracks, engine, onSearch, nerdStatistics,
-                        onMultiview = if (canSplit && multiviewLineup != null) ({
+                        onMultiview = if (canSplit && multiviewSources != null) ({
                             bannerState.hide()
                             split.open()
                         }) else null,

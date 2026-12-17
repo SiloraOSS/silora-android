@@ -95,8 +95,8 @@ class MultiviewLimitsProbe : ComponentActivity() {
             0 -> session.remove()
             1, 2, 3 -> session.add(channel(digit.toLong()))
             4 -> session.add(channel(2).copy(playlist = "other"))
-            5 -> session.add(channel(3), replace = true)
-            6 -> session.add(channel(2), replace = true)
+            5 -> session.add(channel(3), replaceKey = session.reserved)
+            6 -> session.add(channel(2), replaceKey = session.reserved)
             8 -> primary = channel(if (primary.id == 1L) 3 else 1)
             9 -> fullscreen = !fullscreen
         }

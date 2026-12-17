@@ -1,6 +1,6 @@
 # Local multiview checks on Android TV
 
-This is a local two-channel feasibility test. The Gradle init script builds the TV module with a separate manifest, source directory, output directory and application ID. Normal builds exclude all three test activities. The probe app has no launcher tile, access to saved Silora playlists or Silo sign-in. Use only the supplied loopback playlist. Never enter provider credentials into the test guide. The probe reuses Silora’s Media3 transport, live load control, error policy, default startup delay and TV memory budget.
+These checks support up to four local channels. The Gradle init script builds the TV module with a separate manifest, source directory, output directory and application ID. Normal builds exclude all three test activities. The probe app has no launcher tile, access to saved Silora playlists or Silo sign-in. Use only the supplied loopback playlist. Never enter provider credentials into the test guide. The probe reuses Silora’s Media3 transport, live load control, error policy, default startup delay and TV memory budget.
 
 ## Run the probe
 
@@ -77,7 +77,7 @@ Change the simulated account with `curl --noproxy '*' http://127.0.0.1:18761/sce
 
 ## MV3 viewer controls
 
-Use the isolated APK, reverse mapping and cleanup steps above. The third activity opens the production TV guide on a loopback-only playlist with three channels. It resets its own fixture preferences on each launch. Channel 1 starts selected. Channels 2 and 3 are favorites and appear in Recents. For clean visual captures, start the host with `python3 scripts/multiview/feeds.py --showcase` to use the included generated scenery. The standard test patterns are better for checking motion.
+Use the isolated APK, reverse mapping and cleanup steps above. The third activity opens the production TV guide on a loopback-only playlist with four channels. It resets its own fixture preferences on each launch. Channel 1 starts selected. Channels 2, 3 and 4 are favorites and appear in Recents. For clean visual captures, start the host with `python3 scripts/multiview/feeds.py --showcase` to use the included generated scenery. The standard test patterns are better for checking motion.
 
 ```sh
 adb shell am start -W -S -n org.silora.app.mv1/org.siloserver.silo.tv.ui.screens.livetv.MultiviewControlsProbe --ez preview true --ez rewind true --ez adaptive true
@@ -87,3 +87,30 @@ adb shell am start -W -S -n org.silora.app.mv1/org.siloserver.silo.tv.ui.screens
 - Choose the second channel. Use Left and Right to change sound, OK for actions and Back to dismiss actions. Check each side with Change channel, Remove channel and Full screen. Hold OK to expand directly. Confirm the selected request stays open and the other one closes. Back from the split returns to the original channel if it is still present.
 - Try the MV2 scenarios above. With `unknown`, confirm a limit in the picker and try again, then clear it with Use Auto. A known lower cap must still win. With `fail-tune`, leave the original on channel 1 and try adding channel 2. Check for one failed tune, an explanation and uninterrupted channel 1.
 - Repeat with `--ez preview false`. Return to the guide and check the highlighted row and zero requests. With preview on, expect the expanded channel to remain connected. Press Home in split view and check that both requests close.
+
+## MV4 layouts and mixed playlists
+
+Use the same isolated APK and reverse mapping. Stop the previous generator before starting this one. Omit `--showcase` to see each feed’s letter and moving clock.
+
+```sh
+python3 -B scripts/multiview/feeds.py --scenario four --showcase
+```
+
+In another shell, start the guide. The two extra playlists are optional and independent switches.
+
+```sh
+adb shell am start -W -S -n org.silora.app.mv1/org.siloserver.silo.tv.ui.screens.livetv.MultiviewControlsProbe --ez mixed true --ez alias true
+```
+
+| Playlist | Limit | Channels 1 through 4 |
+| --- | --- | --- |
+| Horizons | Four with `--scenario four` | A desert, B lake, C night, D coast |
+| Harbor (`mixed`) | Two independent slots | D coast, C night, B lake, A desert |
+| Horizons Mirror (`alias`) | Shares Horizons | A desert, B lake, C night, D coast |
+
+Horizons and Harbor reuse all four channel IDs. Both call the first channel Trail Sports. In the four-slot scenario Horizons reports its actual open media count including its mirror. Harbor always reports its own count, even when changing the Horizons scenario. C and D use 720p30, separate tones and the codec chosen by `--b`.
+
+- Start with Horizons 1 and 2. Switch between side by side and picture in picture. Swap the positions. Check the speaker, focus and host request count. No new requests should open.
+- Where the TV allows, add Harbor 1 for three pictures, then Harbor 2 for a grid with all four scenes. Move between neighbors, swap positions and remove the selected picture. Expand a Harbor picture and return to its guide row. Check that only its original request survives with preview enabled.
+- Verify the same stream on Horizons Mirror is disabled while playing Horizons. Run `curl --noproxy '*' http://127.0.0.1:18761/scenario/single` before reopening the guide to limit both aliases together. A second Horizons channel must stay blocked, while Harbor remains independently available.
+- Use `/drop-a`, `/drop-b`, `/drop-c` or `/drop-d` on the same host to disconnect a feed by letter across playlists. After Home, check zero open requests and follow the cleanup steps above.

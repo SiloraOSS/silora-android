@@ -1,5 +1,9 @@
 <resources>
     <string name="live_mv_add">Add channel</string>
+    <string name="live_mv_pip">Picture in picture</string>
+    <string name="live_mv_side_by_side">Side by side</string>
+    <string name="live_mv_swap">Swap positions</string>
+    <string name="live_mv_swap_with">Swap %1$s with</string>
     <string name="live_mv_change">Change channel</string>
     <string name="live_mv_remove">Remove channel</string>
     <string name="live_mv_expand">Full screen</string>
@@ -12,7 +16,7 @@
     <string name="live_mv_limit">Connection limit</string>
     <string name="live_mv_limit_value">Limit · %1$s</string>
     <string name="live_mv_limit_help">Set this only if you know how many simultaneous connections your playlist allows. Other devices share this limit. A lower provider limit always applies.</string>
-    <string name="live_mv_limit_auto">Auto uses provider counts. If a count is missing, Silora plays one channel.</string>
+    <string name="live_mv_limit_auto">Auto uses provider counts. If a count is missing, Silora plays one channel from this playlist.</string>
     <plurals name="live_mv_limit_number">
         <item quantity="one">%1$d connection</item>
         <item quantity="other">%1$d connections</item>
@@ -21,14 +25,14 @@
     <string name="live_mv_limit_confirm">Confirm limit</string>
     <string name="live_mv_close">Close</string>
     <string name="live_mv_not_ready">Wait for the live channel to start playing in full screen, then try again.</string>
-    <string name="live_mv_other_playlist">Choose a channel from the same playlist.</string>
+    <string name="live_mv_other_playlist">This playlist is unavailable. Choose another playlist.</string>
     <string name="live_mv_duplicate">That channel is already in Multiview.</string>
-    <string name="live_mv_busy">Multiview supports two channels. Change or remove one to watch another.</string>
+    <string name="live_mv_busy">You can watch up to four channels at once. Wait for tuning to finish, or change or remove a channel.</string>
     <string name="live_mv_unknown">The provider did not report a connection limit or current usage. If you know how many connections your subscription allows, you can set the limit for this playlist.</string>
-    <string name="live_mv_single">This playlist is limited to one connection. Multiview needs at least two.</string>
+    <string name="live_mv_single">This playlist allows one connection. Choose a channel from another playlist.</string>
     <string name="live_mv_full">All connections for this playlist are in use. Stop a stream on another device or wait a moment, then try again.</string>
     <string name="live_mv_account">Silora could not check available connections with your provider. Try again later.</string>
-    <string name="live_mv_resources">This TV does not have enough memory or video decoding capacity available for both channels.</string>
+    <string name="live_mv_resources">This TV does not have enough memory or video decoding capacity available for another channel.</string>
     <string name="live_mv_playback">The additional channel could not play. Try another channel.</string>
     <string name="live_mv_save_error">Silora could not save this connection limit. Try again.</string>
     <string name="live_mv_sound">Switch sound</string>

@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.upstream.DefaultAllocator
@@ -30,16 +31,18 @@ internal suspend fun LivePlaybackBuffer.awaitStart(tunedAtMs: Long, bufferedMs: 
 
 @UnstableApi
 internal class LiveTileReservation(
-    val primaryBytes: Int,
-    val secondaryBytes: Int,
     val loadControl: LiveLoadControl,
-    private val release: (LiveTileReservation) -> Unit,
+    private val group: LiveLoadControl.Group,
 ) : AutoCloseable {
-    override fun close() = release(this)
+    val primaryBytes get() = group.primary.byteLimit
+    val secondaryBytes get() = loadControl.byteLimit
+    fun promote() = group.release(loadControl, promote = true)
+    override fun close() = group.release(loadControl, promote = false)
 }
 
 // Match the minimum space kept for live decoding by timeshiftBytes().
 private const val MIN_TILE_BYTES = 24 * 1024 * 1024
+private const val MAX_TILES = 4
 
 @UnstableApi
 internal class LiveLoadControl(
@@ -56,70 +59,123 @@ internal class LiveLoadControl(
     false, true, 0, false,
 ) {
     private var waitingForTuneTimer = true
-    @Volatile private var reservation: LiveTileReservation? = null
+    // The application thread owns group membership. Media3's playback
+    // threads only read the immutable allocation for their own player.
+    private class Share(val bytes: Int, val secondary: Boolean)
+    @Volatile private var share: Share? = null
+    private var group: Group? = null
+    internal val byteLimit get() = share?.bytes ?: minOf(budgetBytes, DEFAULT_MUXED_BUFFER_SIZE)
 
-    // Check only on an explicit request to add a tile. The second stream's
-    // codec isn't known yet, so decoder errors must still retire that tile.
-    fun reserveTile(context: Context, videoMimeType: String?): LiveTileReservation? {
-        if (videoMimeType.isNullOrBlank()) return null
-        val lowMemory: Boolean
-        val instances: Int?
-        try {
-            val manager = context.getSystemService(ActivityManager::class.java) ?: return null
+    private fun decoderCapacity(context: Context, videoMimeType: String?): Int {
+        if (videoMimeType.isNullOrBlank()) return 1
+        return try {
+            val manager = context.getSystemService(ActivityManager::class.java) ?: return 1
             val memory = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
-            lowMemory = manager.isLowRamDevice || memory.lowMemory
-            instances = MediaCodecUtil.getDecoderInfo(videoMimeType, false, false)
-                ?.takeIf { it.hardwareAccelerated }?.maxSupportedInstances
+            if (manager.isLowRamDevice || memory.lowMemory) return 1
+            // Include known secondary formats. An incoming codec is unknown
+            // until prepare, so a real decoder failure still retires that tile.
+            val formats = group?.sound?.videoFormats.orEmpty() + videoMimeType
+            formats.minOf { mime ->
+                MediaCodecUtil.getDecoderInfo(mime, false, false)
+                    ?.takeIf { it.hardwareAccelerated }?.maxSupportedInstances ?: 1
+            }.coerceIn(1, MAX_TILES)
         } catch (_: MediaCodecUtil.DecoderQueryException) {
-            return null
+            1
         } catch (_: RuntimeException) {
-            return null
-        }
-        return reserveTile(lowMemory, instances)
-    }
-
-    // The original caller already deducted the Instant rewind ring. Split
-    // only the remaining bytes and leave queued samples in their allocator.
-    fun reserveTile(lowMemory: Boolean, decoderInstances: Int?): LiveTileReservation? = synchronized(pool) {
-        if (reservation != null || lowMemory || (decoderInstances ?: 0) < 2) return null
-        val segment = C.DEFAULT_BUFFER_SEGMENT_SIZE
-        val available = budgetBytes / segment * segment
-        val extra = minOf(available / 2, available - pool.totalBytesAllocated) / segment * segment
-        if (extra < MIN_TILE_BYTES) return null
-
-        // Only the main player has a tune timer. Without one, starting B
-        // on the first decoded frame can immediately starve its decoder.
-        val second = LiveLoadControl(size, budgetBytes)
-        second.waitingForTuneTimer = false
-        val tile = LiveTileReservation(available - extra, extra, second) {
-            restoreBudget(it)
-            second.restoreBudget(it)
-        }
-        reservation = tile
-        second.reservation = tile
-        // Drop unused segments held over from a previous high bitrate feed.
-        pool.setTargetBufferSize(tile.primaryBytes)
-        pool.trim()
-        tile
-    }
-
-    private fun restoreBudget(tile: LiveTileReservation) = synchronized(pool) {
-        if (reservation === tile) {
-            reservation = null
-            pool.setTargetBufferSize(minOf(budgetBytes, DEFAULT_MUXED_BUFFER_SIZE))
+            1
         }
     }
 
-    // The two players have separate playback threads. Enforce the temporary
-    // byte target in both Media3 decisions, including recovery at a full queue.
-    private fun tileFull(): Boolean {
-        val tile = reservation ?: return false
-        val limit = if (tile.loadControl === this) tile.secondaryBytes else tile.primaryBytes
-        return pool.totalBytesAllocated >= limit
+    fun tileCapacity(context: Context, videoMimeType: String?): Int =
+        tileCapacity(false, decoderCapacity(context, videoMimeType))
+
+    fun reserveTile(context: Context, videoMimeType: String?): LiveTileReservation? =
+        reserveTile(false, decoderCapacity(context, videoMimeType))
+
+    internal fun tileCapacity(lowMemory: Boolean, decoderInstances: Int?): Int {
+        if (lowMemory || decoderInstances == null || decoderInstances < 2 || share?.secondary == true) return 1
+        return (group ?: Group(this)).capacity(decoderInstances)
     }
+
+    fun reserveTile(lowMemory: Boolean, decoderInstances: Int?): LiveTileReservation? {
+        if (lowMemory || decoderInstances == null || decoderInstances < 2 || share?.secondary == true) return null
+        return (group ?: Group(this)).reserve(decoderInstances)
+    }
+
+    fun soundFor(original: ExoPlayer): LiveMultiviewAudio {
+        val split = checkNotNull(group)
+        return split.sound ?: LiveMultiviewAudio(original).also { split.sound = it }
+    }
+
+    // The rewind ring has already been deducted. Keep queued samples in each
+    // allocator and split only what is left. Rotate the root on promotion so
+    // outstanding reservations cannot retain the released primary player.
+    internal class Group(root: LiveLoadControl) {
+        private val members = mutableListOf(root)
+        val primary get() = members.first()
+        var sound: LiveMultiviewAudio? = null
+        private val segment = C.DEFAULT_BUFFER_SEGMENT_SIZE
+        private val available = root.budgetBytes / segment * segment
+        private val LiveLoadControl.minimum get() = maxOf(MIN_TILE_BYTES, pool.totalBytesAllocated)
+
+        fun capacity(decoders: Int): Int {
+            val free = (available - members.sumOf { it.minimum }).coerceAtLeast(0)
+            return minOf(MAX_TILES, decoders, members.size + free / MIN_TILE_BYTES)
+        }
+
+        // Hold the allocators in membership order for the admission check and
+        // target update. No playback thread ever needs another player's lock.
+        private fun reserveLocked(index: Int, decoders: Int): LiveTileReservation? {
+            if (index < members.size) return synchronized(members[index].pool) {
+                reserveLocked(index + 1, decoders)
+            }
+            if (capacity(decoders) <= members.size) return null
+            val extra = LiveLoadControl(primary.size, primary.budgetBytes)
+            extra.waitingForTuneTimer = false
+            members.add(extra)
+            distribute()
+            return LiveTileReservation(extra, this)
+        }
+
+        fun reserve(decoders: Int): LiveTileReservation? = reserveLocked(0, decoders)
+
+        fun release(tile: LiveLoadControl, promote: Boolean) {
+            if (tile === primary || !members.remove(tile)) return
+            val removed = if (promote) members.set(0, tile) else tile
+            removed.applyShare(null, null)
+            if (members.size == 1) {
+                primary.applyShare(null, null)
+                sound = null
+            } else distribute()
+        }
+
+        private fun distribute() {
+            var remaining = available
+            // Give large existing queues their space first. Divide the rest
+            // evenly, with the original getting any odd allocator segment.
+            val ordered = members.asReversed().sortedByDescending { it.minimum }
+            ordered.forEachIndexed { index, control ->
+                val count = members.size - index
+                val fair = remaining / count / segment * segment
+                val bytes = maxOf(fair, control.minimum).coerceAtMost(remaining - (count - 1) * MIN_TILE_BYTES)
+                control.applyShare(this, Share(bytes, control !== primary))
+                remaining -= bytes
+            }
+        }
+    }
+
+    private fun applyShare(split: Group?, allocation: Share?) {
+        group = split
+        share = allocation
+        pool.setTargetBufferSize(byteLimit)
+        if (allocation != null) pool.trim()
+    }
+
+    // Check both loading and rebuffer thresholds while sharing the budget.
+    private fun tileFull() = share?.let { pool.totalBytesAllocated >= it.bytes } == true
 
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
-        !tileFull() && (reservation?.loadControl !== this ||
+        !tileFull() && (share?.secondary != true ||
             parameters.bufferedDurationUs < LiveBufferSize.Small.durationMs * 1_000L) &&
             super.shouldContinueLoading(parameters)
 

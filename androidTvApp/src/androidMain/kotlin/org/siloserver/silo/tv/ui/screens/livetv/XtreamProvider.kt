@@ -119,7 +119,15 @@ internal class XtreamProvider(
 
     // Preserve a known lower cap for this provider session when a later
     // response omits max_connections. Never reuse a previous active count.
-    @Volatile private var knownLimit: Int? = null
+    @Volatile var knownLimit: Int? = null
+        private set
+
+    // Mirrors may use another host. Changing scheme, port, path or password on
+    // the same host must not grant the same subscriber another stream budget.
+    fun sharesSubscription(other: XtreamProvider): Boolean =
+        (base.host.trimEnd('.') == other.base.host.trimEnd('.') &&
+            username.trim().equals(other.username.trim(), ignoreCase = true)) ||
+            (username == other.username && password == other.password)
 
     private fun checkedAccount(response: JsonElement): JsonObject {
         val account = (response as? JsonObject)?.get("user_info") as? JsonObject

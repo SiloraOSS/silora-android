@@ -1,0 +1,100 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class MultiviewSourcesTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val store = LiveTvStore(context.getSharedPreferences("mv-sources", 0), context.filesDir,
+        "local", "local", "viewer", DefaultIdentityTransitionBarrier(), 0)
+    private val login = ProviderLogin("https://example.test", "member", "original")
+
+    private fun guide(login: ProviderLogin, verified: Int? = null): PlaylistGuide {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .request(chain.request())
+                .body("""{"user_info":{"auth":1,"max_connections":"1","active_cons":"0"}}""".toResponseBody())
+                .build()
+        }.build()
+        val provider = XtreamProvider(login.address, login.username, login.password, http)
+        return PlaylistGuide(LivePlaylist(login, "Sports", verifiedConnections = verified), provider, store)
+    }
+
+    @Test fun aliasesShareTheLowestVerifiedAndReportedLimitsTransitively() = runBlocking {
+        val primary = guide(login, verified = 4)
+        val mirror = guide(login.copy(address = "https://mirror.test"))
+        val rotated = guide(login.copy(address = "http://Mirror.test.:8080/path", username = "MEMBER",
+            password = "updated"), verified = 2)
+        val different = guide(login.copy(username = "second"))
+        val another = guide(login.copy(address = "https://another.test", password = "unrelated"))
+        val guides = listOf(primary, rotated, different, mirror, another)
+        store.savePlaylists(emptyList(), guides.map { it.playlist })
+        val sources = MultiviewSources(guides.associateBy { it.key }, store, emptyList(), emptyMap(), emptyList()) {}
+        assertEquals(sources.subscription(primary.key), sources.subscription(mirror.key))
+        assertEquals(sources.subscription(primary.key), sources.subscription(rotated.key))
+        assertNotEquals(sources.subscription(primary.key), sources.subscription(different.key))
+        assertNotEquals(sources.subscription(primary.key), sources.subscription(another.key))
+        assertEquals(2, sources.verified(primary.key))
+        assertEquals(2, sources.cap(mirror.key))
+        assertNull(sources.cap(different.key))
+
+        sources.saveLimit(rotated.key, null)
+        assertEquals(4, sources.verified(mirror.key))
+        assertNull(store.playlists().first { it.key == rotated.key }.verifiedConnections)
+        mirror.provider.connections()
+        assertEquals(1, sources.cap(primary.key))
+        assertEquals(1, sources.cap(rotated.key))
+        assertNull(sources.cap(different.key))
+    }
+
+    @Test fun aSecondPlaylistCanLoadAfterOpeningWithoutMixingIdsNamesOrLogos() {
+        val first = guide(login)
+        val other = guide(login.copy(username = "other"))
+        val one = LiveChannel(1, "Sports", playlist = first.key)
+        val two = one.copy(playlist = other.key)
+        val logo = ChannelLogo("https://other.test/sports.png")
+        other.loadLogos(mapOf(1L to logo))
+        var requested: String? = null
+        val sources = MultiviewSources(listOf(first, other).associateBy { it.key }, store, listOf(one),
+            mapOf(one.key to one.name, two.key to two.name), listOf(two, one)) { requested = it }
+
+        assertEquals(listOf(first.key, other.key), sources.keys)
+        assertNotEquals(sources.name(first.key), sources.name(other.key))
+        assertSame(other.provider, sources.provider(other.key))
+        assertNull(sources.provider("missing"))
+        assertEquals(listOf(one), sources.lineup(first.key).group)
+        assertFalse(sources.lineup(first.key).allChannels)
+        assertNull(requested)
+        sources.load(other.key)
+        assertEquals(other.key, requested)
+        assertTrue(sources.lineup(other.key).loading)
+        other.catalog = listOf(LiveChannel(1, "Sports"))
+        val loaded = sources.lineup(other.key)
+        assertTrue(loaded.allChannels)
+        assertFalse(loaded.loading)
+        assertEquals(listOf(two.copy(logo = logo)), loaded.group)
+        assertEquals(loaded.group, loaded.favorites)
+        assertEquals(loaded.group, loaded.recent)
+        sources.load(null)
+        assertNull(requested)
+    }
+}

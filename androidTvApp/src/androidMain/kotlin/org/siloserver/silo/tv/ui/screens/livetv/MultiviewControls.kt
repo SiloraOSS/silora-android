@@ -4,16 +4,15 @@ import android.view.KeyEvent
 import androidx.compose.runtime.*
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.launch
 
-internal class MultiviewLineup(
-    val group: List<LiveChannel>,
-    val favorites: List<LiveChannel>,
-    val recent: List<LiveChannel>,
-    val saveLimit: suspend (Int?) -> Unit,
-)
+internal fun MultiviewSources.account(key: String): MultiviewAccount? {
+    val provider = provider(key) ?: return null
+    return MultiviewAccount(subscription(key), verified(key), cap(key)) { provider.connections(verified(key)) }
+}
 
-private enum class Panel { Add, Actions, Change, Limit }
+private enum class Panel { Add, Actions, Change, Limit, Swap }
 
 @UnstableApi
 internal class MultiviewControls(val session: LiveMultiview<LiveTile>) {
@@ -21,13 +20,18 @@ internal class MultiviewControls(val session: LiveMultiview<LiveTile>) {
     private var panel by mutableStateOf<Panel?>(null)
     private var incoming: LiveTile? = null
     private var replacement by mutableStateOf<LiveChannel?>(null)
-    private var selectNew = false
-    var reversed by mutableStateOf(false)
+    private var selectNew by mutableStateOf<ChannelKey?>(null)
+    private var order by mutableStateOf(emptyList<ChannelKey>())
+    private var playlist by mutableStateOf<String?>(null)
+    var pip by mutableStateOf(false)
         private set
     val active get() = session.reserved != null || replacement != null
     val modal get() = panel != null || session.problem != null
 
-    fun open() { panel = Panel.Add }
+    fun open() {
+        playlist = null
+        panel = Panel.Add
+    }
 
     fun dismiss() {
         panel = null
@@ -39,8 +43,9 @@ internal class MultiviewControls(val session: LiveMultiview<LiveTile>) {
         dismiss()
         session.remove()
         replacement = null
-        selectNew = false
-        reversed = false
+        selectNew = null
+        order = emptyList()
+        pip = false
     }
 
     fun dispose() {
@@ -49,17 +54,55 @@ internal class MultiviewControls(val session: LiveMultiview<LiveTile>) {
         incoming = null
     }
 
-    // The host changes its tune synchronously. Only one lifecycle may own a
-    // player at a time. Take over its open source once the old owner is gone.
-    private fun expand(extra: Boolean, tune: (LiveChannel) -> Unit, change: LiveChannel? = null) {
-        if (!extra) return exit()
-        val tile = session.takeExtra() ?: return
+    private fun channels(primary: LiveChannel): List<LiveChannel> =
+        (listOf(primary) + session.slots.map { it.channel }).sortedBy {
+            order.indexOf(it.key).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE
+        }
+
+    private fun tile(key: ChannelKey) = session.slots.find { it.channel.key == key }?.tile
+
+    private fun selected(primary: LiveChannel) =
+        session.slots.firstOrNull { it.tile?.selected == true }?.channel ?: primary
+
+    fun pictures(engine: ExoPlayer?, primary: LiveChannel, sources: MultiviewSources?): List<MultiviewPicture> {
+        if (!active) return listOf(MultiviewPicture(engine, primary, selected = true, loading = false, source = null))
+        val audible = selected(primary).key
+        return channels(primary).map { channel ->
+            val original = channel.key == primary.key
+            val extra = tile(channel.key)
+            val source = sources?.takeIf { it.keys.size > 1 }?.name(channel.playlist)
+            MultiviewPicture(if (original) engine else extra?.player, channel, channel.key == audible,
+                !original && extra?.ready != true, source)
+        }
+    }
+
+    // Position and audio selection are independent of ownership of the original
+    // player. Swapping positions never retunes or transfers a channel.
+    private fun swap(items: List<LiveChannel>, first: Int, second: Int) {
+        order = items.map { it.key }.toMutableList().apply {
+            this[first] = items[second].key
+            this[second] = items[first].key
+        }
+        dismiss()
+    }
+
+    private fun promote(
+        channel: LiveChannel,
+        tune: (LiveChannel) -> Unit,
+        keepOthers: Boolean,
+        change: LiveChannel? = null,
+    ) {
+        val tile = session.takeExtra(channel.key, keepOthers) ?: return
         dismiss()
         tile.detach()
         incoming = tile
         replacement = change
-        reversed = change != null && !reversed
         tune(tile.channel)
+    }
+
+    private fun expand(primary: LiveChannel, tune: (LiveChannel) -> Unit) {
+        val current = selected(primary)
+        if (current.key == primary.key) exit() else promote(current, tune, keepOthers = false)
     }
 
     fun claim(key: ChannelKey): PromotedChannel? {
@@ -79,45 +122,54 @@ internal class MultiviewControls(val session: LiveMultiview<LiveTile>) {
         session.add(next, afterPromotion = true)
     }
 
-    fun handle(key: KeyEvent, tune: (LiveChannel) -> Unit): Boolean {
+    fun handle(key: KeyEvent, primary: LiveChannel, tune: (LiveChannel) -> Unit): Boolean {
         if (!active && !modal) return false
         if (key.keyCode == KeyEvent.KEYCODE_BACK) return false
-        val tile = session.extra
-        if (modal || tile?.ready != true) return true
+        if (modal || replacement != null || session.slots.any { it.tile?.ready != true }) return true
         when (key.keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
-                    tile.select((key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) != reversed)
+                    val items = channels(primary)
+                    val index = items.indexOfFirst { it.key == selected(primary).key }
+                    val next = multiviewNeighbor(items.size, index, key.keyCode, pip)
+                    if (next != index) {
+                        val target = items[next]
+                        if (target.key == primary.key) session.extra?.select(false)
+                        else tile(target.key)?.select(true)
+                    }
                 }
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A ->
-                ok.handle(key, { panel = Panel.Actions }, { expand(tile.selected, tune) })
+                ok.handle(key, { panel = Panel.Actions }, { expand(primary, tune) })
         }
         return true
     }
 
     @Composable
-    fun Panels(
-        primary: LiveChannel,
-        lineup: () -> MultiviewLineup,
-        verified: Int?,
-        tune: (LiveChannel) -> Unit,
-    ) {
-        val tile = session.extra
+    fun Panels(primary: LiveChannel, sources: MultiviewSources, tune: (LiveChannel) -> Unit) {
         val problem = session.problem
-        val scope = rememberCoroutineScope()
-        var saving by remember { mutableStateOf(false) }
-        LaunchedEffect(tile, tile?.ready, active, problem) {
+        val pending = selectNew?.let(::tile)
+        val slots = session.slots
+        LaunchedEffect(slots, pending?.ready, active, problem) {
+            if (slots.size > 1 || !active) pip = false
             if (!active) {
-                reversed = false
-                selectNew = false
+                order = emptyList()
                 ok.cancel()
-                if (panel == Panel.Actions || panel == Panel.Change) panel = null
-            } else if (tile?.ready == true && selectNew) {
-                tile.select(true)
-                selectNew = false
+                if (panel == Panel.Actions || panel == Panel.Change || panel == Panel.Swap) panel = null
             }
+            if (problem != null || !active) selectNew = null
+            else if (pending?.ready == true) {
+                pending.select(true)
+                selectNew = null
+            }
+        }
+        val source = playlist ?: primary.playlist
+        val picking = panel == Panel.Add || panel == Panel.Change
+        DisposableEffect(if (picking) source else null) {
+            if (picking) sources.load(source)
+            onDispose { if (picking) sources.load(null) }
         }
         val limit = {
             session.clearProblem()
@@ -127,47 +179,103 @@ internal class MultiviewControls(val session: LiveMultiview<LiveTile>) {
             MultiviewIssue(problem, limit, ::dismiss)
             return
         }
+        if (panel == null) return
+        val items = channels(primary)
+        val current = selected(primary)
+        val index = items.indexOfFirst { it.key == current.key }
+        val others = items.filterNot { it.key == current.key }
+        fun sameAccount(key: String) = items.filter {
+            sources.subscription(it.playlist) == sources.subscription(key)
+        }
+        fun label(channel: LiveChannel): LiveChannel {
+            if (sources.keys.size == 1) return channel
+            val suffix = " · " + sources.name(channel.playlist)
+            return if (channel.name.endsWith(suffix)) channel else channel.copy(name = channel.name + suffix)
+        }
         when (panel) {
-            Panel.Actions -> if (tile != null) {
-                MultiviewActions(if (tile.selected) tile.channel else primary,
-                    onExpand = { expand(tile.selected, tune) },
-                    onChange = { panel = Panel.Change },
-                    onRemove = { expand(!tile.selected, tune) },
+            Panel.Actions -> if (others.isNotEmpty()) {
+                val room = remember(slots) { session.roomForMore() }
+                val available = sources.keys.filter { sameAccount(it).size < (sources.cap(it) ?: 4) }
+                MultiviewActions(label(current),
+                    onExpand = { expand(primary, tune) },
+                    onChange = {
+                        playlist = current.playlist
+                        panel = Panel.Change
+                    },
+                    onRemove = {
+                        dismiss()
+                        order = others.map { it.key }
+                        if (current.key == primary.key) promote(others.first(), tune, keepOthers = true)
+                        else session.removeOne(current.key)
+                    },
                     onDismiss = ::dismiss,
+                    onAdd = if (room && available.isNotEmpty()) ({
+                        playlist = current.playlist.takeIf { it in available } ?: available.first()
+                        panel = Panel.Add
+                    }) else null,
+                    onTogglePip = if (items.size == 2) ({
+                        pip = !pip
+                        dismiss()
+                    }) else null,
+                    pip = pip,
+                    onSwap = { if (items.size == 2) swap(items, 0, 1) else panel = Panel.Swap },
                 )
             }
+            Panel.Swap -> if (others.isNotEmpty()) {
+                MultiviewSwap(items.map(::label), index, { swap(items, index, it) }, ::dismiss)
+            }
             Panel.Add, Panel.Change -> {
-                val channels = remember(primary.key, panel) { lineup() }
-                MultiviewPicker(channels.group, channels.favorites, channels.recent,
-                    setOfNotNull(primary.key, session.reserved), tile != null, verified,
+                val lineup = sources.lineup(source)
+                val same = sameAccount(source)
+                val changing = panel == Panel.Change
+                MultiviewPicker(lineup.group, lineup.favorites, lineup.recent,
+                    same.mapTo(mutableSetOf()) { ChannelKey(source, it.id) }, changing, sources.verified(source),
                     onSelect = { next ->
                         dismiss()
-                        selectNew = tile != null
-                        if (tile != null && !tile.selected) expand(true, tune, next)
-                        else session.add(next, replace = tile != null)
+                        if (changing) {
+                            order = items.map { if (it.key == current.key) next.key else it.key }
+                            selectNew = next.key
+                            if (current.key == primary.key) promote(others.first(), tune, keepOthers = true, change = next)
+                            else session.add(next, replaceKey = current.key)
+                        } else {
+                            order = items.map { it.key } + next.key
+                            if (active) selectNew = next.key
+                            session.add(next)
+                        }
                     },
                     onLimit = limit,
                     onDismiss = ::dismiss,
+                    playlists = sources.keys.map(sources::name),
+                    playlistIndex = sources.keys.indexOf(source),
+                    onPlaylist = { playlist = sources.keys[it] },
+                    loading = lineup.loading,
+                    allChannels = lineup.allChannels,
+                    allowLimit = !changing && same.size < 2,
                 )
             }
-            Panel.Limit -> MultiviewLimit(verified, onSave = { value ->
-                if (!saving) {
-                    saving = true
-                    val channels = lineup()
-                    scope.launch {
-                        try {
-                            channels.saveLimit(value)
-                            session.setVerifiedLimit(value)
-                            if (panel == Panel.Limit) panel = if (session.extra == null) Panel.Add else Panel.Change
-                        } catch (_: LiveTvStorageFailure) {
-                            session.remove(MultiviewProblem.SavingLimit)
-                        } finally {
-                            saving = false
-                        }
-                    }
-                }
-            }, onDismiss = ::dismiss)
+            Panel.Limit -> Limit(sources, source)
             null -> Unit
         }
+    }
+
+    @Composable
+    private fun Limit(sources: MultiviewSources, source: String) {
+        val scope = rememberCoroutineScope()
+        var saving by remember { mutableStateOf(false) }
+        MultiviewLimit(sources.verified(source), onSave = { value ->
+            if (!saving) {
+                saving = true
+                scope.launch {
+                    try {
+                        sources.saveLimit(source, value)
+                        if (panel == Panel.Limit) panel = Panel.Add
+                    } catch (_: LiveTvStorageFailure) {
+                        session.saveFailed()
+                    } finally {
+                        saving = false
+                    }
+                }
+            }
+        }, onDismiss = ::dismiss)
     }
 }

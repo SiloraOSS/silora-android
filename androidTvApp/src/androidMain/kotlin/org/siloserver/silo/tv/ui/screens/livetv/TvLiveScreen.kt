@@ -299,6 +299,7 @@ private fun LiveBrowser(
     val tunedChannel = tuned?.channel?.takeIf { fullscreen || guide.showPreview }
     val guideInteraction = remember { mutableIntStateOf(0) }
     val split = remember(sources) { MultiviewControls(LiveMultiview(scope)) }
+    var pickerSource by remember(sources) { mutableStateOf<String?>(null) }
     val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
     var history by remember(sources) { mutableStateOf(emptyList<LiveChannel>()) }
     val watched = remember(sources) { Channel<LiveChannel>(Channel.UNLIMITED) }
@@ -307,7 +308,7 @@ private fun LiveBrowser(
     for (source in sources.values) key(source.key) {
         source.LoadGuide(store, refreshes, xmlSlots) {
             val current = category
-            searching || current?.playlist == source.key || tuned?.channel?.playlist == source.key ||
+            searching || pickerSource == source.key || current?.playlist == source.key || tuned?.channel?.playlist == source.key ||
                 current == Category.All() ||
                 (current == Category.Favorites() && favorites?.keys?.any { it.playlist == source.key } == true)
         }
@@ -770,17 +771,18 @@ private fun LiveBrowser(
                 .padding(top = if (guide.standardPreview) StandardGuideTop else 24.dp, end = sideMargin)
                 .width(guide.previewWidth).aspectRatio(16f / 9f)
             val playing = sources.getValue(channel.playlist)
+            val group = tuned?.takeIf { it.category != null }?.lineup ?: lineup
+            val multiviewSources = remember(sources, group, favorites, history) {
+                MultiviewSources(sources, store, group.orEmpty(), favorites.orEmpty(), history) { pickerSource = it }
+            }
             // Only decorate the player labels. Persist the original name so renames take effect.
             fun playerLabel(item: LiveChannel): LiveChannel {
                 val source = sources.getValue(item.playlist)
-                val name = if (sources.size > 1) "${item.name} · ${source.playlist.name}" else item.name
+                val name = if (sources.size > 1) "${item.name} · ${multiviewSources.name(item.playlist)}" else item.name
                 return item.copy(name = name, logo = source.logo(item))
             }
             val recent = history.filterNot { it.key == channel.key }.map(::playerLabel)
             val activeReplay = replay
-            fun playlistFavorites() = favorites.orEmpty().mapNotNull { (key, name) ->
-                if (key.playlist == playing.key) LiveChannel(key.id, name, playlist = key.playlist) else null
-            }
             LiveChannelPlayer(
                 recent = recent,
                 onWatched = { watched.trySend(channel) },
@@ -796,27 +798,23 @@ private fun LiveBrowser(
                             }) else null
                         }.firstOrNull()
                     clearReplay()
-                    tuned = source ?: if (target.key in favorites.orEmpty()) {
-                        val list = playlistFavorites()
-                        LiveTune(list, list.indexOfFirst { it.key == target.key }, Category.Favorites(playing.key))
-                    } else LiveTune(listOf(target), 0, null)
+                    tuned = source ?: run {
+                        // A promoted picture can belong to a playlist outside the current
+                        // guide group. Keep its own lineup for surfing and returning to the guide.
+                        val rows = multiviewSources.lineup(target.playlist)
+                        val favorite = target.key in favorites.orEmpty()
+                        val list = if (favorite) rows.favorites else rows.group
+                        val index = list.indexOfFirst { it.key == target.key }
+                        if (index < 0) LiveTune(listOf(target), 0, null)
+                        else LiveTune(list, index, if (favorite) Category.Favorites(target.playlist)
+                            else Category.All(target.playlist))
+                    }
                 },
                 provider = playing.provider,
                 verifiedConnections = playing.verifiedConnections,
                 multiview = split.session,
                 split = split,
-                multiviewLineup = {
-                    // Build only when opening the picker. Keep the provider's original
-                    // names for history and filter combined groups to this subscription.
-                    fun List<LiveChannel>.forPicker() = mapNotNull {
-                        if (it.playlist == playing.key) it.copy(logo = playing.logo(it)) else null
-                    }
-                    val group = tuned?.takeIf { it.category != null }?.lineup ?: lineup
-                    MultiviewLineup(group.orEmpty().forPicker(), playlistFavorites().forPicker(), history.forPicker()) { limit ->
-                        store.saveConnectionLimit(playing.key, limit)
-                        playing.verifiedConnections = limit
-                    }
-                },
+                multiviewSources = multiviewSources,
                 channel = playerLabel(channel),
                 logo = playing.logo(channel),
                 schedules = playing.schedules,

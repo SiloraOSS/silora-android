@@ -48,14 +48,14 @@ class LiveMultiviewAudioTest {
 
     @Test fun switchingBeforeTracksArriveUsesOnlyTheLastSelection() = withPlayers { primary, secondary ->
         val original = primary.trackSelectionParameters
-        val sound = LiveMultiviewAudio(primary, secondary)
-        sound.select(true)
+        val sound = LiveMultiviewAudio(primary).also { it.attach(secondary) }
+        sound.select(secondary)
         assertFalse(primary.hasAudio)
         assertFalse(secondary.hasAudio)
-        sound.select(false)
-        sound.select(true)
+        sound.select(null)
+        sound.select(secondary)
         primary.finishHandoff()
-        assertTrue(sound.secondarySelected)
+        assertTrue(sound.selected === secondary)
         assertFalse(primary.hasAudio)
         assertTrue(secondary.hasAudio)
 
@@ -64,7 +64,7 @@ class LiveMultiviewAudioTest {
         primary.play()
         assertTrue(secondary.playWhenReady)
 
-        sound.select(false)
+        sound.select(null)
         assertFalse(primary.hasAudio)
         assertFalse(secondary.hasAudio)
         secondary.finishHandoff()
@@ -72,29 +72,90 @@ class LiveMultiviewAudioTest {
         assertFalse(secondary.hasAudio)
         assertEquals(original, primary.trackSelectionParameters)
         secondary.release()
-        sound.close()
+        sound.remove(secondary)
     }
 
     @Test fun closingDuringHandoffIgnoresDelayedEventsAndRestoresTheOriginalTrack() = withPlayers { primary, secondary ->
         val original = primary.trackSelectionParameters
-        val sound = LiveMultiviewAudio(primary, secondary)
-        sound.select(true)
+        val sound = LiveMultiviewAudio(primary).also { it.attach(secondary) }
+        sound.select(secondary)
         secondary.release()
-        sound.close()
-        sound.close()
+        sound.remove(secondary)
+        sound.remove(secondary)
         primary.finishHandoff()
         assertEquals(original, primary.trackSelectionParameters)
     }
 
     @Test fun promotionLeavesTheOriginalSilentAndReleasesItsFocusListener() = withPlayers { primary, secondary ->
-        val sound = LiveMultiviewAudio(primary, secondary)
-        sound.select(true)
+        val sound = LiveMultiviewAudio(primary).also { it.attach(secondary) }
+        sound.select(secondary)
         primary.finishHandoff()
-        sound.closeForPromotion()
-        sound.close()
+        sound.preparePromotion(secondary)
         primary.pause()
         assertFalse(primary.hasAudio)
         assertTrue(secondary.hasAudio)
         assertTrue(secondary.playWhenReady)
+        primary.release()
+        sound.promote(secondary)
+        assertTrue(secondary.hasAudio)
+    }
+
+    @Test fun onlyTheLastSelectedTileIsAudibleAcrossRemovalAndReplacement() = withPlayers { primary, second ->
+        withPlayers { third, fourth ->
+            val sound = LiveMultiviewAudio(primary)
+            sound.attach(second)
+            sound.attach(third)
+            sound.attach(fourth)
+            sound.select(second)
+            sound.select(third)
+            primary.finishHandoff()
+            assertEquals(listOf(third), listOf(primary, second, third, fourth).filter { it.hasAudio })
+            fourth.release()
+            sound.remove(fourth)
+            assertTrue(third.hasAudio)
+            assertFalse(primary.hasAudio)
+
+            // A pending callback on the old owner can be lost on release.
+            sound.select(second)
+            third.release()
+            sound.remove(third)
+            assertTrue(second.hasAudio)
+            assertFalse(primary.hasAudio)
+            second.release()
+            sound.remove(second)
+            assertTrue(primary.hasAudio)
+        }
+    }
+
+    @Test fun promotionRebindsSurvivorsAndCancelsAnOldPrimaryHandoff() = withPlayers { primary, second ->
+        withPlayers { third, fourth ->
+            val sound = LiveMultiviewAudio(primary)
+            sound.attach(second)
+            sound.attach(third)
+            sound.attach(fourth)
+            sound.select(third)
+            sound.preparePromotion(second)
+            primary.release()
+            sound.promote(second)
+            shadowOf(second.applicationLooper).idle()
+            assertEquals(listOf(second), listOf(second, third, fourth).filter { it.hasAudio })
+
+            sound.select(fourth)
+            second.finishHandoff()
+            assertEquals(listOf(fourth), listOf(second, third, fourth).filter { it.hasAudio })
+            second.pause()
+            assertFalse(third.playWhenReady)
+            assertFalse(fourth.playWhenReady)
+            second.play()
+            assertTrue(third.playWhenReady)
+            assertTrue(fourth.playWhenReady)
+
+            fourth.release()
+            sound.remove(fourth)
+            assertTrue(second.hasAudio)
+            assertFalse(third.hasAudio)
+            third.release()
+            sound.remove(third)
+        }
     }
 }

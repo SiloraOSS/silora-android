@@ -25,6 +25,7 @@ class LiveMultiviewTest {
     private val view = LiveMultiview<Tile>()
     private var ready = true
     private var checks = 0
+    private var verifiedLimit: Int? = null
     private val opened = mutableListOf<Tile>()
 
     private class Tile(val channel: LiveChannel, val fail: (MultiviewProblem) -> Unit) : AutoCloseable {
@@ -38,9 +39,12 @@ class LiveMultiviewTest {
         account: suspend () -> XtreamConnections = { available },
         open: (LiveChannel, (MultiviewProblem) -> Unit) -> Tile? = { channel, fail -> Tile(channel, fail) },
     ) {
-        view.begin(primary.key, this, verified, { ready }, {
-            checks++
-            account()
+        verifiedLimit = verified
+        view.begin(primary.key, this, { ready }, { key ->
+            if (key != primary.playlist) null else MultiviewAccount(key, verifiedLimit, null) {
+                checks++
+                account()
+            }
         }) { channel, fail ->
             // The primary keeps one of the two slots, even while a replacement is tuning.
             assertTrue(opened.all { it.closes == 1 })
@@ -77,7 +81,7 @@ class LiveMultiviewTest {
         assertEquals(MultiviewProblem.Busy, view.problem)
         runCurrent()
         assertNull(view.extra)
-        view.add(b, replace = true)
+        view.add(b, replaceKey = view.reserved)
         assertEquals(MultiviewProblem.Duplicate, view.problem)
         answer.complete(available)
         runCurrent()
@@ -85,7 +89,7 @@ class LiveMultiviewTest {
         val tile = opened.single()
         view.add(c)
         assertEquals(MultiviewProblem.Busy, view.problem)
-        view.add(a, replace = true)
+        view.add(a, replaceKey = view.reserved)
         assertEquals(MultiviewProblem.Duplicate, view.problem)
         runCurrent()
         assertEquals(1, checks)
@@ -104,19 +108,19 @@ class LiveMultiviewTest {
         runCurrent()
         assertNull(view.takeExtra())
         assertEquals(b.key, view.reserved)
-        view.setVerifiedLimit(2)
+        verifiedLimit = 2
         answer.complete(XtreamConnections(null, 2))
         runCurrent()
         assertEquals(MultiviewProblem.Full, view.problem)
         assertNull(view.reserved)
 
-        view.setVerifiedLimit(null)
+        verifiedLimit = null
         view.add(b)
         runCurrent()
         assertEquals(MultiviewProblem.UnknownLimit, view.problem)
         assertTrue(opened.isEmpty())
 
-        view.setVerifiedLimit(3)
+        verifiedLimit = 3
         view.add(b)
         runCurrent()
         assertNull(view.problem)
@@ -225,7 +229,7 @@ class LiveMultiviewTest {
         runCurrent()
         val old = opened.single()
         counts = XtreamConnections(2, 2)
-        view.add(c, replace = true)
+        view.add(c, replaceKey = view.reserved)
         assertEquals(1, old.closes)
         advanceUntilIdle()
         assertEquals(MultiviewProblem.Full, view.problem)
@@ -235,7 +239,7 @@ class LiveMultiviewTest {
         counts = available
         view.add(c)
         runCurrent()
-        view.add(b, replace = true)
+        view.add(b, replaceKey = view.reserved)
         advanceUntilIdle()
         old.fail(MultiviewProblem.Playback)
         assertNull(view.problem)
@@ -366,5 +370,116 @@ class LiveMultiviewTest {
         assertNull(view.extra)
         view.close()
         assertEquals(1, opened.single().closes)
+    }
+
+    private fun CoroutineScope.multiple(
+        primary: LiveChannel = a,
+        capacity: () -> Int = { 4 },
+        counts: suspend (String) -> XtreamConnections = { XtreamConnections(4, 0) },
+    ) {
+        view.begin(primary.key, this, { ready },
+            source = { key ->
+                val account = if (key == "mirror") "lineup" else key
+                MultiviewAccount(account, null, null) {
+                    checks++
+                    counts(account)
+                }
+            }, capacity = capacity,
+        ) { channel, fail -> Tile(channel, fail).also { opened.add(it) } }
+    }
+
+    @Test fun countsLocalReservationsAcrossAliasesEvenWhenTheProviderReportsZero() = runTest {
+        multiple { if (it == "other") XtreamConnections(1, 0) else XtreamConnections(2, 0) }
+        view.add(a.copy(playlist = "mirror"))
+        assertEquals(MultiviewProblem.Duplicate, view.problem)
+        assertEquals(0, checks)
+        view.add(b.copy(playlist = "mirror"))
+        runCurrent()
+        view.add(c)
+        runCurrent()
+        assertEquals(MultiviewProblem.Full, view.problem)
+        view.add(a.copy(playlist = "other"))
+        runCurrent()
+        assertNull(view.problem)
+        assertEquals(2, opened.size)
+        view.add(b.copy(playlist = "other"))
+        runCurrent()
+        assertEquals(MultiviewProblem.SingleConnection, view.problem)
+        assertEquals(2, view.slots.size)
+        view.close()
+        assertTrue(opened.all { it.closes == 1 })
+    }
+
+    @Test fun unknownSubscriptionGetsAtMostOneSlotAndNeverOverridesLowerAliasLimit() {
+        assertNull(XtreamConnections(null, null).blocked(null, local = 0))
+        assertEquals(MultiviewProblem.UnknownLimit, XtreamConnections(null, 1).blocked(null, local = 0))
+        assertEquals(MultiviewProblem.Full, XtreamConnections(4, 0).blocked(4, local = 2, knownLimit = 2))
+        assertEquals(MultiviewProblem.Full, XtreamConnections(3, 3).blocked(null, local = 0))
+    }
+
+    @Test fun aFailedOrReplacedTileLeavesTheOtherDecodersRunning() = runTest {
+        multiple()
+        val d = a.copy(id = 4)
+        listOf(b, c, d).forEach { view.add(it); runCurrent() }
+        assertEquals(3, view.slots.size)
+        view.add(a.copy(id = 5))
+        assertEquals(MultiviewProblem.Busy, view.problem)
+        assertEquals(3, checks)
+        val bad = opened[1]
+        bad.fail(MultiviewProblem.Playback)
+        assertEquals(listOf(b, d), view.slots.map { it.channel })
+        assertEquals(listOf(0, 1, 0), opened.map { it.closes })
+        view.add(c, replaceKey = b.key)
+        runCurrent()
+        assertEquals(listOf(1, 1, 0), opened.map { it.closes })
+        assertEquals(3, checks)
+        advanceUntilIdle()
+        bad.fail(MultiviewProblem.Playback)
+        assertNull(view.problem)
+        assertEquals(listOf(d, c), view.slots.map { it.channel })
+        view.close()
+        assertTrue(opened.all { it.closes == 1 })
+    }
+
+    @Test fun promotionRebindsTheSurvivorsWithoutOpeningOrLosingTheirFailureCallbacks() = runTest {
+        multiple()
+        val other = a.copy(playlist = "other")
+        listOf(b, other, c).forEach { view.add(it); runCurrent() }
+        val promoted = view.takeExtra(other.key, keepOthers = true)
+        view.releasePrimary()
+        multiple(primary = other)
+        assertSame(opened[1], promoted)
+        assertEquals(listOf(b, c), view.slots.map { it.channel })
+        assertTrue(opened.all { it.closes == 0 })
+        opened[0].fail(MultiviewProblem.Resources)
+        assertEquals(c, view.extra?.channel)
+        assertEquals(1, opened[0].closes)
+        assertSame(opened[2], view.takeExtra(c.key))
+        view.close()
+        assertEquals(listOf(1, 0, 0), opened.map { it.closes })
+        assertEquals(3, checks)
+    }
+
+    @Test fun lossOfDecoderCapacityDuringAccountCheckDoesNotDisruptSurvivors() = runTest {
+        var capacity = 4
+        val gate = CompletableDeferred<Unit>()
+        multiple(capacity = { capacity }) {
+            if (checks == 2) gate.await()
+            XtreamConnections(4, 0)
+        }
+        view.add(b)
+        runCurrent()
+        view.add(c)
+        runCurrent()
+        view.add(a.copy(id = 4))
+        assertEquals(MultiviewProblem.Busy, view.problem)
+        capacity = 2
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(MultiviewProblem.Resources, view.problem)
+        assertEquals(1, view.slots.size)
+        assertSame(opened.single(), view.extra)
+        assertEquals(0, opened.single().closes)
+        view.close()
     }
 }
