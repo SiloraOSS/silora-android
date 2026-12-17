@@ -758,7 +758,7 @@ private fun GuideFocus(
     Box(Modifier.offset(x = rail + width * left, y = height * y)
         .size((width * (right - left) - 2.dp).coerceAtLeast(2.dp), height - GuideRowGap)
         .alpha(if (categoriesOpen) .52f else 1f)
-        .background(color.copy(alpha = if (darkTint) .075f else .12f), shape).border(2.dp, color, shape))
+        .background(color.copy(alpha = if (darkTint) .05f else .12f), shape).border(2.dp, color, shape))
 }
 
 @Composable
@@ -870,7 +870,7 @@ private fun GuideCell(
         else colors.guideProgramColor(genre, genreStrength, light)
     val elapsed = Color.White.copy(alpha = when {
         light -> .62f
-        genre != null && genreStrength > 0 -> .05f
+        genre != null && genreStrength > 0 -> .075f
         else -> .16f
     })
     Box(Modifier.offset(x = left).width((right - left - 2.dp).coerceAtLeast(0.dp)).fillMaxHeight()

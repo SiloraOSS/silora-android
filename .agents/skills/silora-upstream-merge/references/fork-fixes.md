@@ -556,8 +556,8 @@ Left/Right steps, OK to save and Back to cancel. Use the same
 the original palette at 100% and light and dark themes.
 In `LiveGuide`, check both sides of Now with focus on a tinted program.
 Use the same effective genre strength in `GuideCell` and `GuideFocus`.
-On dark themes, tagged programs with positive strength use 5% elapsed
-shading and 7.5% focus fill. Disabled colors, 0% strength, untagged
+On dark themes, tagged programs with positive strength use 7.5% elapsed
+shading and 5% focus fill. Disabled colors, 0% strength, untagged
 listings and gaps keep 16% and 12%. Light themes keep 62% and 12%.
 Preserve the focus outline and sidebar dimming.
 `GuideGenre` IDs are persisted. Read previous title snapshots
