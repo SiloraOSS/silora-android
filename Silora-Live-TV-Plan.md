@@ -1014,10 +1014,10 @@ Decide separately whether to pursue provider VOD or recording.
 | Milestone | Work and verification |
 | --- | --- |
 | [3A. Shared IPTV logic](#3a-shared-iptv-logic) **Complete** | Shared provider, storage, guide and playback logic in `android-shared`. TV screens and remote handling remain in `androidTvApp`. See [upgrade and regression results](#3a10-ready-for-phone-setup). |
-| 3B. Phone setup | Add phone navigation, opt-in setup and playlist management. Verify encrypted device-local credentials, shared playlists within an account, profile isolation and cleanup on sign-out. |
-| 3C. Touch guide | Design channel browsing, groups, Favorites and program details for a small screen. Test vertical channel scrolling, horizontal time browsing, return to Now and restoring the selected listing after playback. |
-| 3D. Phone player | Add touch controls for tuning, pause, audio and subtitles in portrait and landscape. Keep one stream and the current channel through rotation and full-screen transitions. |
-| 3E. Catch-up and timeshift | Support restart, seeking, local rewind and return to live. Repeat the 9B recording boundary and recovery checks with touch controls. |
+| [3B. Phone setup and Live TV home](#3b-phone-setup-and-live-tv-home) | Add opt-in access, playlist management, a playlist picker and a channel group home. Check profile isolation and sign-out. |
+| [3C. Channel browser and schedule](#3c-channel-browser-and-schedule) | Browse channels vertically, then open one channel’s schedule. Preserve the selected group, row and scroll position. |
+| [3D. Phone player](#3d-phone-player) | Put video and the schedule together in portrait and landscape. Add a dedicated full-screen Live TV overlay using Silora controls. Keep a single stream through layout changes. |
+| [3E. Catch-up and Timeshift](#3e-catch-up-and-timeshift) | Connect restart, the program timeline, local rewind, previous and next programs, catch-up and return to Live. Repeat the 9B checks on touch. |
 | 3F. Search and channel management | Adapt channel and program search, playlist filters, Favorites editing, reordering and guide assignment. Verify keyboard dismissal and Back restore the correct screen and selection. |
 | 3G. Mobile lifecycle | Define picture-in-picture, background, screen lock and audio interruption behavior. Test Wi-Fi to mobile data changes, reconnects and closing the player. Verify no duplicate stream or audio after exit. |
 | 3H. Phone pilot | Test a signed phone build on different screen sizes and Android versions. Check account isolation and regular Silora playback, repeat TV regression checks on the shared code, then review phone beta feedback before wider release. |
@@ -1127,6 +1127,37 @@ Preview to full screen kept one request. Channel changes between ABC West and AB
 **Final build.** With the callback change, the isolated local fixture preloaded a second show and handed off to its first frame in 125 ms. Exiting cancelled the following preload. The server saw one active request at most, no rejected overlaps and zero after exit. The signed release `762de4be0c63` then upgraded in place. The installed SHA-256 matched the local APK. Holding Left in the guide selected the previous ABC West listing. *Tamron Hall* started in 2.85 seconds. A seek to 5:49 used the provider's 5:00 window and took 9.91 seconds to resume. Pause, resume, Live and the guide exit prompt worked. All three traced players released, with a peak of one, no retries, stalls or preloads and no new media opens, audio or video surface more than 15 seconds after exit. Restored the diagnostic levels and screen saver.
 
 **Limits.** SHIELD socket samples showed no overlapping large transfers. Provider session counts were unavailable. Multi-account sign-out and server removal used synthetic accounts in automation. A physical phone, removable storage, HLS provider sessions and simultaneous streams were outside this run. Keep 9D, extended Multiview testing and the proposed catch-up duration fallback separate.
+
+### Phone design direction
+
+Use the Televizo references for the browsing flow. Keep Silora’s typography, icons, profile theme and shared Media3 playback. The four screens are **Live TV home → channel browser → channel player with schedule → full-screen player**. Portrait and landscape are two layouts of the same channel player. Use a vertical schedule for one channel at a time on phones. Leave the TV grid and D-pad behavior unchanged.
+
+### 3B. Phone setup and Live TV home
+
+- [ ] Add an opt-in Live TV entry to phone navigation. Require a signed-in Silo account. Guide first-time users through adding a playlist, with a path back to playlist management for edits, refreshes and guide sources. Keep credentials encrypted on the device and verify cleanup on sign-out.
+- [ ] Show the playlist name and an **All Playlists** option, with Search and Live TV Settings in the header. Keep this area limited to channels. Leave movies and series in Silora’s existing libraries.
+- [ ] Put **All Channels**, **Recently Watched** and **Favorites** above the provider’s groups. Show channel counts and distinguish combined Favorites from one playlist’s Favorites. Preserve group order. Remember the last selected group and scroll position for each profile and playlist selection.
+- [ ] Check setup with no playlists, one playlist and multiple playlists with overlapping channel IDs. Verify that profiles share playlists within an account and keep separate Favorites, history and browsing positions.
+
+### 3C. Channel browser and schedule
+
+- [ ] Use a vertically scrolling channel list. Show the logo, optional group-relative number, channel name, current program in the theme accent, a thin elapsed bar and a catch-up indicator where available. Make genre tinting optional. Keep channels without listings playable and omit misleading progress. Hold a row for Favorites and channel management actions.
+- [ ] Selecting a channel opens the channel player. **Live** starts at Now and lists upcoming programs. **Catch-up** lists available past programs by date. Show titles, local airtimes and durations. Open details for future listings without retuning. Keep a way back to Now. Browsing either list leaves playback alone.
+- [ ] Test long names, missing logos and guide data, unavailable catch-up, large groups and the transition between shows. Back from the player restores the same channel and scroll position. Back from the channel list restores its group.
+
+### 3D. Phone player
+
+- [ ] In portrait, place video above current program information, time remaining, the timeline and controls, then the scrollable schedule. In landscape, keep video and controls on the left with the schedule on the right. Enter full screen explicitly. Rotation alone leaves the schedule open.
+- [ ] Use only the restart icon for **Start from beginning** in portrait, landscape and full screen. Keep the full action name as the accessibility label.
+- [ ] Reuse one playback session and switch layouts without retuning. Preserve pause state, selected tracks, live or replay position, schedule tab and scroll position. Check repeated rotations, full-screen entry and exit, and release when leaving playback.
+- [ ] Build a Live TV overlay using the main Silora phone player’s controls and the TV player’s live information. Use black fades over video with themed controls. Include channel identity, current and next program, available resolution, frame rate and audio format badges, play/pause, and the program timeline. Keep audio, subtitles, Favorites and optional Nerd Statistics within reach. Hide missing format badges.
+- [ ] Tap video to show or hide controls. Double-tap left to rewind 15 seconds and right to skip the configured forward interval when available. Swipe vertically on the right for volume. Pinch to change video fit. Swipe down in the center or use Back to leave full screen for the channel schedule. Keep large seeks on the visible timeline. Check gesture conflicts with scrolling, system navigation and controls.
+
+### 3E. Catch-up and Timeshift
+
+- [ ] Use the entire current program for the timeline. Mark the live edge and constrain seeking to available time. Prefer local Timeshift, then provider catch-up where supported. Without catch-up, clamp rewind to stored history. Keep automatic buffering delay separate from manual rewind.
+- [ ] Connect **Start from beginning**, previous and next program controls, **Live** and reconnect. Keep live and catch-up on one active stream by default. Preserve the program clock across remote seeks and retries.
+- [ ] Repeat 9B on touch with completed and still-airing recordings, two consecutive program transitions, pause, timeout recovery, return to Live and exit. Check that rotation and full-screen changes during a seek do not start another stream.
 
 ### EPG history (TV and phone, 3F)
 
