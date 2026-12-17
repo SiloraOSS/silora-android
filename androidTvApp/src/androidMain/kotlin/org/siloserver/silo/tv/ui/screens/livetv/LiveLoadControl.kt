@@ -43,7 +43,7 @@ private const val MIN_TILE_BYTES = 24 * 1024 * 1024
 
 @UnstableApi
 internal class LiveLoadControl(
-    size: LiveBufferSize,
+    private val size: LiveBufferSize,
     private val budgetBytes: Int,
     private val pool: DefaultAllocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
 ) : DefaultLoadControl(
@@ -89,7 +89,7 @@ internal class LiveLoadControl(
 
         // Only the main player has a tune timer. Without one, starting B
         // on the first decoded frame can immediately starve its decoder.
-        val second = LiveLoadControl(LiveBufferSize.Small, budgetBytes)
+        val second = LiveLoadControl(size, budgetBytes)
         second.waitingForTuneTimer = false
         val tile = LiveTileReservation(available - extra, extra, second) {
             restoreBudget(it)
@@ -119,7 +119,9 @@ internal class LiveLoadControl(
     }
 
     override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
-        !tileFull() && super.shouldContinueLoading(parameters)
+        !tileFull() && (reservation?.loadControl !== this ||
+            parameters.bufferedDurationUs < LiveBufferSize.Small.durationMs * 1_000L) &&
+            super.shouldContinueLoading(parameters)
 
     // The timer controls the first start. Let Media3 report decoder readiness
     // immediately, then use its normal thresholds for local seeks and stalls.

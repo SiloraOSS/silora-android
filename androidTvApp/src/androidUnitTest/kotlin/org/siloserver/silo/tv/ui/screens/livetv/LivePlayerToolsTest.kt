@@ -49,7 +49,7 @@ class LivePlayerToolsTest {
         val banner = LiveBannerState().apply { panel = LiveBanner.Tools }
         val player = ui.runOnIdle { ExoPlayer.Builder(ui.activity).build() }
         try {
-            ui.setContent { LivePlayerTools(banner, tracks, player, {}, false, {}) }
+            ui.setContent { LivePlayerTools(banner, tracks, player, {}, false) {} }
             ui.onNodeWithText("Closed captions").assertIsFocused()
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             ui.onNodeWithText("Off").assertIsFocused()
@@ -85,6 +85,41 @@ class LivePlayerToolsTest {
         }
     }
 
+    @Test fun multiviewSharesTheRowWithVideoAndStatisticsAndReturnsFocusToSearchWhenHidden() {
+        val video = TrackGroup(
+            Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setWidth(1280).build(),
+            Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setWidth(1920).build(),
+        )
+        val tracks = LiveTracks(Tracks(listOf(Tracks.Group(video, false,
+            IntArray(2) { C.FORMAT_HANDLED }, booleanArrayOf(true, false)))))
+        val banner = LiveBannerState().apply { panel = LiveBanner.Tools }
+        val player = ui.runOnIdle { ExoPlayer.Builder(ui.activity).build() }
+        var opened = 0
+        val shortcut = mutableStateOf<(() -> Unit)?>({ opened++ })
+        try {
+            ui.setContent { LivePlayerTools(banner, tracks, player, {}, true, shortcut.value) {} }
+            ui.onNodeWithText("Video").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            ui.onNodeWithText("Settings").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            ui.onNodeWithText("Search").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            val button = ui.onNodeWithText("Multiview")
+            button.assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            ui.runOnIdle { assertEquals(1, opened) }
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            ui.onNodeWithText("Nerd statistics").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            button.assertIsFocused()
+            ui.runOnIdle { shortcut.value = null }
+            button.assertDoesNotExist()
+            ui.onNodeWithText("Search").assertIsFocused()
+        } finally {
+            ui.runOnIdle { player.release() }
+        }
+    }
+
     @Test fun videoChoiceUsesOriginalIndexAndAutoPreservesAudioCaptionsAndPausedPosition() {
         fun video(width: Int, height: Int) = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264)
             .setWidth(width).setHeight(height).setFrameRate(60f).build()
@@ -104,7 +139,7 @@ class LivePlayerToolsTest {
             }
         }
         try {
-            ui.setContent { LivePlayerTools(banner, tracks.value, player, {}, true, {}) }
+            ui.setContent { LivePlayerTools(banner, tracks.value, player, {}, true) {} }
             val button = ui.onNodeWithText("Video")
             button.assertIsFocused()
             press(KeyEvent.KEYCODE_DPAD_CENTER)

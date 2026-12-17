@@ -173,6 +173,14 @@ internal class LiveTvStore(
         writePlaylists(updated)
     }
 
+    suspend fun saveConnectionLimit(playlist: String, limit: Int?) = access {
+        val items = readPlaylists().toMutableList()
+        val index = items.indexOfFirst { it.key == playlist && it.enabled }
+        if (index < 0) throw LiveTvStorageFailure()
+        items[index] = items[index].copy(verifiedConnections = limit)
+        writePlaylists(items)
+    }
+
     suspend fun removePlaylist(previous: List<LivePlaylist>, playlist: LivePlaylist) = access {
         if (readPlaylists() != previous || playlist !in previous) throw LiveTvStorageFailure()
         val updated = previous - playlist

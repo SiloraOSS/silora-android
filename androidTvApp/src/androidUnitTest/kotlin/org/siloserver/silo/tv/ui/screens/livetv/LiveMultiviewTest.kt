@@ -97,6 +97,69 @@ class LiveMultiviewTest {
         assertNull(view.reserved)
     }
 
+    @Test fun changingTheVerifiedLimitAffectsThePendingCheckAndCanBeCleared() = runTest {
+        val answer = CompletableDeferred<XtreamConnections>()
+        begin(verified = 3, account = { answer.await() })
+        view.add(b)
+        runCurrent()
+        assertNull(view.takeExtra())
+        assertEquals(b.key, view.reserved)
+        view.setVerifiedLimit(2)
+        answer.complete(XtreamConnections(null, 2))
+        runCurrent()
+        assertEquals(MultiviewProblem.Full, view.problem)
+        assertNull(view.reserved)
+
+        view.setVerifiedLimit(null)
+        view.add(b)
+        runCurrent()
+        assertEquals(MultiviewProblem.UnknownLimit, view.problem)
+        assertTrue(opened.isEmpty())
+
+        view.setVerifiedLimit(3)
+        view.add(b)
+        runCurrent()
+        assertNull(view.problem)
+        assertSame(opened.single(), view.extra)
+        assertEquals(3, checks)
+        view.close()
+    }
+
+    @Test fun promotionTransfersOwnershipOnceAndDrainsTheOldPrimaryBeforeAnotherCheck() = runTest {
+        begin()
+        view.add(b)
+        runCurrent()
+        view.add(c)
+        assertEquals(MultiviewProblem.Busy, view.problem)
+        val promoted = opened.single()
+        assertSame(promoted, view.takeExtra())
+        assertNull(view.takeExtra())
+        assertNull(view.extra)
+        assertNull(view.reserved)
+        assertNull(view.problem)
+
+        delay(1_000) // The old surface has not yet released its player.
+        view.add(c)
+        assertNull(view.reserved)
+        assertEquals(1, checks)
+        view.close()
+        begin(primary = b, account = { XtreamConnections(2, 2) })
+        view.add(c)
+        runCurrent()
+        promoted.fail(MultiviewProblem.Playback)
+        assertEquals(c.key, view.reserved)
+        assertNull(view.problem)
+        delay(2_499)
+        assertEquals(1, checks)
+        advanceUntilIdle()
+        assertEquals(2, checks)
+        assertEquals(MultiviewProblem.Full, view.problem)
+        assertNull(view.reserved)
+        view.close()
+        assertEquals(0, promoted.closes)
+        promoted.close()
+    }
+
     @Test fun primaryMustRemainReadyUntilTheAccountCheckReturns() = runTest {
         ready = false
         begin()
@@ -214,6 +277,35 @@ class LiveMultiviewTest {
         view.close()
         assertNull(view.startPrimary(this) { starts++ })
         assertEquals(4, starts)
+    }
+
+    @Test fun replacementWaitsForPromotedAudioButNeverReopensAfterCancelOrTimeout() = runTest {
+        begin(primary = b)
+        ready = false
+        view.add(c, afterPromotion = true)
+        delay(200)
+        assertEquals(c.key, view.reserved)
+        assertEquals(0, checks)
+        view.remove()
+        ready = true
+        advanceUntilIdle()
+        assertEquals(0, checks)
+
+        ready = false
+        view.add(c, afterPromotion = true)
+        advanceUntilIdle()
+        assertEquals(MultiviewProblem.NotReady, view.problem)
+        assertNull(view.reserved)
+        assertEquals(0, checks)
+
+        view.add(c, afterPromotion = true)
+        delay(1_800)
+        assertEquals(0, checks)
+        ready = true
+        advanceUntilIdle()
+        assertEquals(1, checks)
+        assertEquals(c, view.extra?.channel)
+        view.close()
     }
 
     @Test fun removingAndAddingAgainCannotSkipTheReleaseWait() = runTest {

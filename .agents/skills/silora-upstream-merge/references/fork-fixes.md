@@ -96,6 +96,20 @@ probe. Verify `LiveMultiviewTest`, `LiveLoadControlTest`, `XtreamProviderTest`,
 `LiveTvStoreTest` and `LiveRecoveryPlayerTest` after playback or storage changes.
 Do not expose the probe's controls or fixture in the normal app.
 
+MV3 exposes two-channel viewing only through full-screen live MPEG-TS
+`LivePlayerTools`. Keep `MultiviewControls`, `MultiviewPanels` and `LivePictures`
+together with the same-playlist picker in `TvLiveScreen`. Browsing must never
+tune or change history. Verify and clear the connection limit through
+`LiveTvStore.saveConnectionLimit`. Preserve the account generation guard.
+`LiveMultiviewAudio` switches sound with one focus owner. When promoting a
+`LiveTile`, transfer the open player and transport, restore its normal memory
+budget, and let `TileTimeshift` start rewind on that same source. Run
+`LivePlayerToolsTest`, `LiveMultiviewAudioTest`, `LiveTimeshiftTest` and the
+MV2 checks above. Exercise `MultiviewControlsProbe` with guide preview on
+and off, both tile replacements, failures, Back and Home. Check media
+requests on the loopback host. Keep all three test activities out of
+normal builds.
+
 In `TvMainShell`, share the signed-in, opt-in Live TV action between the profile
 menu and `TvTopMenuBar`. Place Live TV immediately after Home, before the first
 available library. Home is the default startup screen. Run `TvLiveTopMenuTest` and check

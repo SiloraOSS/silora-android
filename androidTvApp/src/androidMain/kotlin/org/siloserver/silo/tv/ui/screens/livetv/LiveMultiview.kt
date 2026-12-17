@@ -8,9 +8,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val RELEASE_WAIT_MS = 2_500L
 
 internal enum class MultiviewProblem {
-    NotReady, OtherPlaylist, Duplicate, Busy, UnknownLimit, SingleConnection, Full, Account, Resources, Playback,
+    NotReady, OtherPlaylist, Duplicate, Busy, UnknownLimit, SingleConnection, Full, Account, Resources, Playback, SavingLimit,
 }
 
 // Only the original channel and one extra from its subscription are eligible.
@@ -31,11 +34,14 @@ internal fun XtreamConnections.blocked(verified: Int?): MultiviewProblem? {
  * retries share the primary slot. The second slot is reserved synchronously,
  * including the account check, prepare, buffering and muted playback.
  */
-internal class LiveMultiview<T : AutoCloseable> {
+internal class LiveMultiview<T : AutoCloseable>(
+    // The guide can outlive the full-screen player when preview is off.
+    private val releaseScope: CoroutineScope? = null,
+) {
     private class Primary<T>(
         val key: ChannelKey,
         val scope: CoroutineScope,
-        val verified: Int?,
+        var verified: Int?,
         val ready: () -> Boolean,
         val account: suspend () -> XtreamConnections,
         val open: (LiveChannel, (MultiviewProblem) -> Unit) -> T?,
@@ -47,6 +53,7 @@ internal class LiveMultiview<T : AutoCloseable> {
 
     private var primary: Primary<T>? = null
     private var draining: Job? = null
+    private var transferring = false
     private var slot by mutableStateOf<Slot?>(null)
     val reserved get() = slot?.key
     var extra by mutableStateOf<T?>(null)
@@ -66,10 +73,27 @@ internal class LiveMultiview<T : AutoCloseable> {
         primary = Primary(key, scope, verified, ready, account, open)
     }
 
-    fun add(channel: LiveChannel, replace: Boolean = false) {
+    fun setVerifiedLimit(limit: Int?) {
+        primary?.verified = limit
+    }
+
+    fun clearProblem() { problem = null }
+
+    // Transfer ownership to the new full-screen tune. The old primary is
+    // released on the next composition, so hold its slot through the handoff.
+    fun takeExtra(): T? {
+        val tile = extra ?: return null
+        extra = null
+        slot = null
+        problem = null
+        transferring = true
+        return tile
+    }
+
+    fun add(channel: LiveChannel, replace: Boolean = false, afterPromotion: Boolean = false) {
         val owner = primary
         problem = when {
-            owner == null || !owner.ready() -> MultiviewProblem.NotReady
+            transferring || owner == null || (!afterPromotion && !owner.ready()) -> MultiviewProblem.NotReady
             channel.playlist.isEmpty() || channel.playlist != owner.key.playlist -> MultiviewProblem.OtherPlaylist
             channel.key == owner.key || channel.key == reserved -> MultiviewProblem.Duplicate
             slot != null && !replace -> MultiviewProblem.Busy
@@ -89,9 +113,14 @@ internal class LiveMultiview<T : AutoCloseable> {
         request.check = owner.scope.launch {
             try {
                 // The SHIELD's loopback server still counted a cancelled
-                // request for about a second. Let it drain before checking
+                // request for up to 1.72 s on repeated swaps. Wait before checking
                 // active_cons, even for remove followed immediately by add.
                 draining?.join()
+                // Re-enabling audio on the surviving picture can briefly
+                // put it back in BUFFERING. Never start a concurrent retry.
+                if (afterPromotion) withTimeoutOrNull(5_000L) {
+                    while (!owner.ready()) delay(100L)
+                }
                 if (!owner.ready()) return@launch fail(MultiviewProblem.NotReady)
                 val counts = owner.account()
                 ensureActive()
@@ -126,7 +155,7 @@ internal class LiveMultiview<T : AutoCloseable> {
         extra = null
         if (tile != null) {
             tile.close()
-            draining = primary?.scope?.launch { delay(1_500L) }
+            waitForRelease()
         }
         problem = reason
     }
@@ -146,8 +175,16 @@ internal class LiveMultiview<T : AutoCloseable> {
         }
     }
 
+    private fun waitForRelease() {
+        draining = (releaseScope ?: primary?.scope)?.launch { delay(RELEASE_WAIT_MS) }
+    }
+
     fun close() {
         remove()
+        // Start this interval when the old player has released its transport,
+        // not when the viewer presses OK and the UI requests a handoff.
+        if (transferring) waitForRelease()
+        transferring = false
         primary = null
     }
 }

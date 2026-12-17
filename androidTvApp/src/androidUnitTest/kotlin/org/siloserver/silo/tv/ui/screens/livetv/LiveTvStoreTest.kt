@@ -89,6 +89,24 @@ class LiveTvStoreTest {
         assertEquals(listOf(other, replaced), second.playlists())
     }
 
+    @Test fun verifiedLimitEditsPreserveFreshPlaylistStateAndCannotRestoreRemovedAccounts() = runBlocking {
+        val first = store("a", "1", "first")
+        val second = store("a", "1", "second")
+        val a = LivePlaylist(login)
+        val b = LivePlaylist(login.copy(username = "other"), "Backup")
+        first.savePlaylists(emptyList(), listOf(a, b))
+        val reordered = listOf(b, a.copy(name = "Renamed"))
+        second.savePlaylists(listOf(a, b), reordered)
+        first.saveConnectionLimit(a.key, 3)
+        assertEquals(listOf(b, reordered[1].copy(verifiedConnections = 3)), second.playlists())
+        assertEquals(emptyList(), store("a", "2", "first").playlists())
+        first.saveConnectionLimit(a.key, null)
+        assertEquals(reordered, second.playlists())
+        second.removePlaylist(reordered, reordered[1])
+        assertFailsWith<LiveTvStorageFailure> { first.saveConnectionLimit(a.key, 2) }
+        assertEquals(listOf(b), first.playlists())
+    }
+
     @Test fun aMissingOrMalformedConnectionLimitNeverGrantsExtraStreams() = runBlocking {
         val key = AndroidServerRegistry.accountScopedKey("a", "1", "live_tv.v1.playlists")
         val first = store("a", "1", "first")

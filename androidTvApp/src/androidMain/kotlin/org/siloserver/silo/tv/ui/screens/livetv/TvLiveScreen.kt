@@ -233,6 +233,7 @@ private class LiveGuideVisit(first: String) : ViewModel() {
     val replayReturn = mutableStateOf<GuidePosition?>(null)
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun LiveBrowser(
     store: LiveTvStore,
@@ -297,6 +298,7 @@ private fun LiveBrowser(
     }
     val tunedChannel = tuned?.channel?.takeIf { fullscreen || guide.showPreview }
     val guideInteraction = remember { mutableIntStateOf(0) }
+    val split = remember(sources) { MultiviewControls(LiveMultiview(scope)) }
     val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
     var history by remember(sources) { mutableStateOf(emptyList<LiveChannel>()) }
     val watched = remember(sources) { Channel<LiveChannel>(Channel.UNLIMITED) }
@@ -525,6 +527,8 @@ private fun LiveBrowser(
         if (updating) return
         editor?.let { return finishEdit(it) }
         when {
+            fullscreen && split.modal -> split.dismiss()
+            fullscreen && split.active -> split.exit()
             fullscreen && banner.panel != LiveBanner.Hidden -> banner.back()
             fullscreen -> {
                 reopenGuide()
@@ -774,6 +778,9 @@ private fun LiveBrowser(
             }
             val recent = history.filterNot { it.key == channel.key }.map(::playerLabel)
             val activeReplay = replay
+            fun playlistFavorites() = favorites.orEmpty().mapNotNull { (key, name) ->
+                if (key.playlist == playing.key) LiveChannel(key.id, name, playlist = key.playlist) else null
+            }
             LiveChannelPlayer(
                 recent = recent,
                 onWatched = { watched.trySend(channel) },
@@ -788,13 +795,28 @@ private fun LiveBrowser(
                                 else -> null
                             }) else null
                         }.firstOrNull()
-                    if (source != null) {
-                        clearReplay()
-                        tuned = source
-                    }
+                    clearReplay()
+                    tuned = source ?: if (target.key in favorites.orEmpty()) {
+                        val list = playlistFavorites()
+                        LiveTune(list, list.indexOfFirst { it.key == target.key }, Category.Favorites(playing.key))
+                    } else LiveTune(listOf(target), 0, null)
                 },
                 provider = playing.provider,
-                verifiedConnections = playing.playlist.verifiedConnections,
+                verifiedConnections = playing.verifiedConnections,
+                multiview = split.session,
+                split = split,
+                multiviewLineup = {
+                    // Build only when opening the picker. Keep the provider's original
+                    // names for history and filter combined groups to this subscription.
+                    fun List<LiveChannel>.forPicker() = mapNotNull {
+                        if (it.playlist == playing.key) it.copy(logo = playing.logo(it)) else null
+                    }
+                    val group = tuned?.takeIf { it.category != null }?.lineup ?: lineup
+                    MultiviewLineup(group.orEmpty().forPicker(), playlistFavorites().forPicker(), history.forPicker()) { limit ->
+                        store.saveConnectionLimit(playing.key, limit)
+                        playing.verifiedConnections = limit
+                    }
+                },
                 channel = playerLabel(channel),
                 logo = playing.logo(channel),
                 schedules = playing.schedules,

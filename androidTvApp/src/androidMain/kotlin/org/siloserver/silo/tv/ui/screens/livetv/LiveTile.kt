@@ -3,6 +3,10 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.media3.datasource.DataSource
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -11,6 +15,19 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import okhttp3.OkHttpClient
+
+// Only these resources cross a promotion. In particular no references to
+// the old player, its audio listener, connection checks or allocator survive.
+@UnstableApi
+internal class PromotedChannel(
+    val player: ExoPlayer,
+    val transport: ChannelTransport,
+    val rewind: TileTimeshift?,
+    val adaptiveAudio: AdaptiveLiveAudio?,
+    val trace: ChannelTrace?,
+    val audio: LiveAudioMonitor?,
+    val loadControl: LiveLoadControl,
+)
 
 /**
  * A secondary live TS player. It never requests audio focus, builds rewind
@@ -22,10 +39,19 @@ internal class LiveTile private constructor(
     val channel: LiveChannel,
     val player: ExoPlayer,
     private val transport: ChannelTransport,
+    private val rewind: TileTimeshift?,
+    private val adaptiveAudio: AdaptiveLiveAudio?,
+    private val trace: ChannelTrace?,
+    private val audio: LiveAudioMonitor?,
+    private val sound: LiveMultiviewAudio,
     private val reservation: LiveTileReservation,
     private val failed: (MultiviewProblem) -> Unit,
 ) : Player.Listener, AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
+    var ready by mutableStateOf(false)
+        private set
+    var selected by mutableStateOf(false)
+        private set
     private var closed = false
     private val timeout = Runnable { failed(MultiviewProblem.Playback) }
 
@@ -34,17 +60,20 @@ internal class LiveTile private constructor(
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-        val source = ProgressiveMediaSource.Factory(transport)
-            .setLoadErrorHandlingPolicy(LiveLoadErrors)
+        val sourceForRewind = rewind
+        val factory = if (sourceForRewind != null) {
+            ProgressiveMediaSource.Factory(DataSource.Factory { sourceForRewind }, sourceForRewind.extractors())
+        } else ProgressiveMediaSource.Factory(transport)
+        val source = factory.setLoadErrorHandlingPolicy(LiveLoadErrors)
             .createMediaSource(MediaItem.fromUri(channelUri))
         player.setMediaSource(source)
         main.postDelayed(timeout, 20_000L)
         player.prepare()
-        player.play()
     }
 
     override fun onRenderedFirstFrame() {
         main.removeCallbacks(timeout)
+        ready = true
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -65,15 +94,37 @@ internal class LiveTile private constructor(
         if (!closed) main.post { if (!closed) failed(reason) }
     }
 
+    fun select(secondary: Boolean) {
+        selected = secondary
+        sound.select(secondary)
+    }
+
+    // No second prepare. The full-screen listener takes over the existing
+    // decoder, transport and load control after the old primary is released.
+    fun detach() {
+        sound.closeForPromotion()
+        main.removeCallbacksAndMessages(null)
+        player.removeListener(this)
+    }
+
+    fun promote(): PromotedChannel {
+        closed = true
+        reservation.close()
+        return PromotedChannel(player, transport, rewind, adaptiveAudio, trace, audio, reservation.loadControl)
+    }
+
     override fun close() {
         if (closed) return
         closed = true
         main.removeCallbacksAndMessages(null)
         player.removeListener(this)
         transport.cancel()
+        rewind?.release()
+        trace?.finish()
         try {
             player.release()
         } finally {
+            sound.close()
             reservation.close()
         }
     }
@@ -85,16 +136,25 @@ internal class LiveTile private constructor(
             provider: XtreamProvider,
             channel: LiveChannel,
             primary: LiveLoadControl,
-            mime: String?,
+            original: ExoPlayer,
+            useRewind: Boolean,
+            adaptive: Boolean,
+            trace: ChannelTrace?,
             failed: (MultiviewProblem) -> Unit,
         ): LiveTile? {
-            val reservation = primary.reserveTile(context, mime) ?: return null
+            val reservation = primary.reserveTile(context, original.videoFormat?.sampleMimeType) ?: return null
             var tile: LiveTile? = null
             try {
                 val client = http.newBuilder().retryOnConnectionFailure(false).build()
-                val transport = ChannelTransport(client, provider.streamUrl(channel), null, null, live = true)
-                val player = ExoPlayer.Builder(context).setLoadControl(reservation.loadControl).build()
-                tile = LiveTile(channel, player, transport, reservation, failed)
+                val transport = ChannelTransport(client, provider.streamUrl(channel), trace, null, live = true)
+                val rewind = if (useRewind) TileTimeshift(transport.createDataSource()) else null
+                val renderer = if (adaptive) AdaptiveLiveAudio(context) else null
+                val builder = if (renderer != null) ExoPlayer.Builder(context, renderer) else ExoPlayer.Builder(context)
+                val player = builder.setLoadControl(reservation.loadControl).build()
+                val audio = if (adaptive || trace != null) LiveAudioMonitor(trace).also { player.addAnalyticsListener(it) } else null
+                tile = LiveTile(channel, player, transport, rewind, renderer, trace, audio,
+                    LiveMultiviewAudio(original, player), reservation, failed)
+                trace?.begin("multiview", 0L)
                 tile.start()
                 return tile
             } catch (_: RuntimeException) {

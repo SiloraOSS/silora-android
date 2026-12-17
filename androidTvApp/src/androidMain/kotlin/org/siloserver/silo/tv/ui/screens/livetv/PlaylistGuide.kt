@@ -19,6 +19,7 @@ internal class PlaylistGuide(
     val initialGroups: List<LiveGroup>? = null,
 ) {
     val key = playlist.key
+    var verifiedConnections by mutableStateOf(playlist.verifiedConnections)
     val login = playlist.login
     val schedules = GuideSchedules(provider, store)
     var groups by mutableStateOf(initialGroups)

@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.C
 import androidx.media3.common.Timeline
@@ -57,7 +56,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.video.FixedFrameRateEstimator
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.io.IOException
@@ -231,6 +229,8 @@ internal fun LiveChannelPlayer(
     onSettings: (ReplayRequest?) -> Unit = {},
     verifiedConnections: Int? = null,
     multiview: LiveMultiview<LiveTile> = remember { LiveMultiview() },
+    split: MultiviewControls = remember(multiview) { MultiviewControls(multiview) },
+    multiviewLineup: (() -> MultiviewLineup)? = null,
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -266,7 +266,11 @@ internal fun LiveChannelPlayer(
     val useStorage = localTimeshift && storageRewind && replay == null
     var storageFailed by remember(channel.key, useStorage, rewindFolder, rewindMinutes) { mutableStateOf(false) }
     val requestHls = liveHls && replay == null
-    val canSplit by rememberUpdatedState(fullscreen && !searchOpen)
+    val canSplit by rememberUpdatedState(fullscreen && !searchOpen && replay == null && !requestHls)
+    val verified by rememberUpdatedState(verifiedConnections)
+    LifecycleResumeEffect(split) {
+        onPauseOrDispose { split.dispose() }
+    }
     var usingHls by remember(channel.key, requestHls) { mutableStateOf(requestHls) }
     val useAdaptive = replay == null && adaptiveBuffering
     // The preloader survives only the handoff between recordings on this tune.
@@ -293,20 +297,22 @@ internal fun LiveChannelPlayer(
         val budget = tvPlaybackBudget(context)
         // Budget for the TS ring even if it is only needed on HLS fallback.
         val capacity = if (localTimeshift && replay == null) timeshiftBytes(budget) else 0
-        val loadControl = if (replay != null) replayLoadControl(budget, bufferSize)
+        val promoted = split.claim(channel.key)
+        val loadControl = promoted?.loadControl ?: if (replay != null) replayLoadControl(budget, bufferSize)
             else LiveLoadControl(bufferSize, budget - capacity)
         val historyMs = loadControl.getBackBufferDurationUs(PlayerId.UNSET) / 1000L
-        val adaptiveAudio = if (useAdaptive) AdaptiveLiveAudio(context) else null
+        val adaptiveAudio = promoted?.adaptiveAudio ?: if (useAdaptive) AdaptiveLiveAudio(context) else null
         val prepared = preloader?.take(replay)
-        val engine = prepared?.player ?: run {
+        val engine = promoted?.player ?: prepared?.player ?: run {
             val builder = if (adaptiveAudio != null) ExoPlayer.Builder(context, adaptiveAudio) else ExoPlayer.Builder(context)
             builder.setLoadControl(loadControl).build()
         }
-        val trace = prepared?.media?.trace ?: ChannelTrace.create(replay == null, debugLogging, nerdStatistics)
+        val trace = promoted?.trace ?: prepared?.media?.trace ?: ChannelTrace.create(replay == null, debugLogging, nerdStatistics)
         activeTrace = trace
-        val audio = if (useAdaptive || trace != null) LiveAudioMonitor(trace).also { engine.addAnalyticsListener(it) } else null
+        val audio = promoted?.audio ?: if (useAdaptive || trace != null) LiveAudioMonitor(trace).also { engine.addAnalyticsListener(it) } else null
         trace?.configuration(bufferSize, playbackBuffer.takeIf { replay == null })
         engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
+            .apply { if (promoted != null) setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false) }
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         var recovery = ReplayRecovery()
         var retry: Job? = null
@@ -354,7 +360,7 @@ internal fun LiveChannelPlayer(
             val buffer = adaptive ?: return
             val now = SystemClock.elapsedRealtime()
             val speed = buffer.speed
-            if (playingLive && !followLive && audio?.canChangeSpeed == true &&
+            if (playingLive && multiview.extra == null && !followLive && audio?.canChangeSpeed == true &&
                 engine.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)
             ) {
                 // HLS currentPosition moves backwards when its playlist drops old segments.
@@ -376,6 +382,23 @@ internal fun LiveChannelPlayer(
 
         fun position() = window.position(engine.currentPosition)
         fun duration() = window.duration(engine.duration, engine.bufferedPosition)
+        fun storageFor(connection: ChannelTransport): RewindStorage? {
+            val storage = if (!useStorage || storageFailed) null else RewindStorage(
+                minutes = rewindMinutes,
+                open = { RewindFolder.open(context, rewindFolder.orEmpty()) },
+                onFailure = {
+                    scope.launch {
+                        if (transport === connection && player === engine) {
+                            storageFailed = true
+                            Toast.makeText(context, R.string.live_tv_storage_rewind_fallback, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
+                trace = trace,
+            )
+            if (storage != null) trace?.rewind("memoryBytes=$capacity")
+            return storage
+        }
         fun openRecording(target: Long, wholeRecording: Boolean = false) {
             reconnectReplay = null
             cancelPreload("reopen")
@@ -414,20 +437,7 @@ internal fun LiveChannelPlayer(
                 val connection = ChannelTransport(liveHttp, provider.streamUrl(channel), trace, null, live = true)
                 transport = connection
                 val factory = if (capacity > 0) {
-                    val storage = if (!useStorage || storageFailed) null else RewindStorage(
-                        minutes = rewindMinutes,
-                        open = { RewindFolder.open(context, rewindFolder.orEmpty()) },
-                        onFailure = {
-                            scope.launch {
-                                if (transport === connection && player === engine) {
-                                    storageFailed = true
-                                    Toast.makeText(context, R.string.live_tv_storage_rewind_fallback, Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        },
-                        trace = trace,
-                    )
-                    if (storage != null) trace?.rewind("memoryBytes=$capacity")
+                    val storage = storageFor(connection)
                     val source = LiveTimeshift(connection.createDataSource(), scope, capacity, storage)
                     timeshift = source.buffer
                     ProgressiveMediaSource.Factory(DataSource.Factory { source }, source.extractors())
@@ -522,7 +532,7 @@ internal fun LiveChannelPlayer(
         var replaySeeking = false
         val liveRecovery = LiveRecovery(scope)
         var tunedAtMs = 0L
-        var waitingForStart = replay == null && playbackBuffer != LivePlaybackBuffer.None
+        var waitingForStart = promoted == null && replay == null && playbackBuffer != LivePlaybackBuffer.None
 
         fun startAfterDelay() {
             startJob = scope.launch {
@@ -549,6 +559,7 @@ internal fun LiveChannelPlayer(
             adaptive = null
             transport = null
             failed.cancel()
+            if (failed === promoted?.transport) promoted.rewind?.release()
             timeshift?.release()
             timeshift = null
             trace?.endStall()
@@ -766,15 +777,27 @@ internal fun LiveChannelPlayer(
         if (replay == null && !requestHls && loadControl is LiveLoadControl) {
             multiview.begin(channel.key, scope, verifiedConnections,
                 ready = { canSplit && rendered && engine.isPlaying && transport is ChannelTransport },
-                account = { provider.connections(verifiedConnections) },
+                account = { provider.connections(verified) },
                 open = { other, failed ->
-                    LiveTile.open(context, liveHttp, provider, other, loadControl, engine.videoFormat?.sampleMimeType, failed)
+                    updateBufferSpeed(false)
+                    LiveTile.open(context, liveHttp, provider, other, loadControl, engine, capacity > 0, useAdaptive,
+                        ChannelTrace.create(true, debugLogging, nerdStatistics), failed)
                 },
             )
         }
         val initialTarget = replay?.positionMs ?: 0L
-        trace?.begin("initial", initialTarget)
-        if (prepared == null) {
+        if (promoted == null) trace?.begin("initial", initialTarget)
+        if (promoted != null) {
+            transport = promoted.transport
+            timeshift = promoted.rewind?.promote(scope, capacity, storageFor(promoted.transport))
+            if (useAdaptive) adaptive = AdaptiveLiveBuffer(bufferSize.durationMs)
+            liveReady = true
+            rendered = true
+            videoPlaying = engine.isPlaying
+            tracks = LiveTracks(engine.currentTracks)
+            status = null
+            if (split.active) bannerState.hide()
+        } else if (prepared == null) {
             pendingOpen = multiview.startPrimary(scope) {
                 tunedAtMs = SystemClock.elapsedRealtime()
                 openRecording(initialTarget)
@@ -813,6 +836,7 @@ internal fun LiveChannelPlayer(
         player = engine
         if (waitingForStart) startAfterDelay()
         else if (replay?.paused != true) engine.play()
+        if (promoted != null) split.onPromoted()
         val pacing = if (!useAdaptive) null else scope.launch {
             while (true) {
                 delay(1_000L)
@@ -827,7 +851,7 @@ internal fun LiveChannelPlayer(
         }
         onPauseOrDispose {
             pendingOpen?.cancel()
-            multiview.close()
+            multiview.remove()
             preloadCheck?.cancel()
             preloader?.leave()
             liveRecovery.cancel()
@@ -843,9 +867,11 @@ internal fun LiveChannelPlayer(
             reconnectReplay = null
             bufferedSeek = { false }
             transport?.cancel()
+            promoted?.rewind?.release()
             timeshift?.release()
             timeshift = null
             engine.release()
+            multiview.close()
             prepared?.manager?.release()
             player = null
         }
@@ -893,9 +919,9 @@ internal fun LiveChannelPlayer(
         if (fullscreen && showingVideo) onWatched()
     }
     LaunchedEffect(canSplit) {
-        if (!canSplit) multiview.remove()
+        if (!canSplit) split.exit()
     }
-    LaunchedEffect(fullscreen, searchOpen, channel.key, replay, banner) {
+    LaunchedEffect(fullscreen, searchOpen, channel.key, replay, banner, split.modal, split.active) {
         if (banner == LiveBanner.Details) detailScroll.scrollTo(0)
         if (!fullscreen) {
             if (!tuningLive) player?.play()
@@ -936,7 +962,8 @@ internal fun LiveChannelPlayer(
     }
     val windowInfo = LocalWindowInfo.current
     val shortcutEligible by rememberUpdatedState {
-        fullscreen && !searchOpen && replay == null && windowInfo.isWindowFocused && bannerState.panel.passive
+        fullscreen && !searchOpen && replay == null && windowInfo.isWindowFocused && bannerState.panel.passive &&
+            !split.active && !split.modal
     }
     val shortcutFor by rememberUpdatedState(liveShortcutFor)
     // Buttons with a long-press shortcut defer the short press until release.
@@ -987,6 +1014,7 @@ internal fun LiveChannelPlayer(
     }
     val remote = if (fullscreen && !searchOpen) Modifier.onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
+        if (multiviewLineup != null && split.handle(key, onRecall)) return@onPreviewKeyEvent true
         if (shortcutPresses.dispatch(key.keyCode, key.action, key.repeatCount, key.downTime, key.eventTime, key.isCanceled)) {
             return@onPreviewKeyEvent true
         }
@@ -1057,18 +1085,7 @@ internal fun LiveChannelPlayer(
         if (!it.hasFocus) shortcutPresses.cancelPending()
     }.focusable() else Modifier
     Box(modifier.background(Color.Black).then(remote)) {
-        AndroidView(
-            factory = {
-                PlayerView(it).apply {
-                    useController = false
-                    isFocusable = false
-                    descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                    keepScreenOn = true
-                }
-            },
-            update = { view -> if (view.player !== player) view.player = player },
-            modifier = Modifier.fillMaxSize(),
-        )
+        LivePictures(player, channel, if (multiviewLineup != null && canSplit) split else null)
         // A decoded frame may arrive while the tune timer is still running.
         if (tuningLive) Box(Modifier.fillMaxSize().background(Color.Black))
         if (!fullscreen) {
@@ -1084,6 +1101,9 @@ internal fun LiveChannelPlayer(
             Text(caption, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = .72f)).padding(horizontal = 5.dp))
         } else if (!searchOpen) ProvideTvPlayerChrome {
+            if (canSplit && multiviewLineup != null) {
+                split.Panels(channel, multiviewLineup, verifiedConnections, onRecall)
+            }
             // Buffering can start and stop during a seek. Keep it independent of the banner's layout and focus.
             val message = when {
                 !unavailable -> status
@@ -1153,7 +1173,12 @@ internal fun LiveChannelPlayer(
                 exit = fadeOut() + slideOutVertically { it },
             ) {
                 player?.let { engine ->
-                    LivePlayerTools(bannerState, tracks, engine, onSearch, nerdStatistics) {
+                    LivePlayerTools(bannerState, tracks, engine, onSearch, nerdStatistics,
+                        onMultiview = if (canSplit && multiviewLineup != null) ({
+                            bannerState.hide()
+                            split.open()
+                        }) else null,
+                    ) {
                         val resume = replay?.program?.continueAt(
                             window.position(engine.currentPosition), clockSeconds(), paused = !engine.playWhenReady,
                         )

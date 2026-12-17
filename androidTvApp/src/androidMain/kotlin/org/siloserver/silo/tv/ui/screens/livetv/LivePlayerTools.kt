@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -27,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -110,6 +112,7 @@ internal fun LivePlayerTools(
     player: Player,
     onSearch: () -> Unit,
     nerdStatistics: Boolean,
+    onMultiview: (() -> Unit)? = null,
     onSettings: () -> Unit,
 ) {
     val chrome = TvPlayerChrome
@@ -122,13 +125,20 @@ internal fun LivePlayerTools(
     val fixedVideo = if (showVideo) video.firstOrNull {
         player.trackSelectionParameters.overrides[it.group.mediaTrackGroup]?.trackIndices?.singleOrNull() == it.index
     } else null
-    val compact = showVideo && nerdStatistics
+    val showMultiview = onMultiview != null
+    val size = when {
+        showMultiview && showVideo && nerdStatistics -> ToolSize.Seven
+        showMultiview && (showVideo || nerdStatistics) -> ToolSize.Six
+        showMultiview || (showVideo && nerdStatistics) -> ToolSize.Compact
+        else -> ToolSize.Regular
+    }
     val captionOn = captions.any { it.selected }
     val ccFocus = remember { FocusRequester() }
     val audioFocus = remember { FocusRequester() }
     val videoFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
+    val multiviewFocus = remember { FocusRequester() }
     val statsFocus = remember { FocusRequester() }
     var shortcutFocus by remember { mutableStateOf<FocusRequester?>(null) }
     val picking = state.panel == LiveBanner.Picker
@@ -137,8 +147,15 @@ internal fun LivePlayerTools(
     val videoTitle = stringResource(R.string.live_tv_stats_video)
     val auto = stringResource(R.string.live_tv_video_auto)
     val off = stringResource(R.string.live_tv_track_off)
-    LaunchedEffect(state.panel, tracks, nerdStatistics) {
-        if (!nerdStatistics && shortcutFocus == statsFocus) shortcutFocus = searchFocus
+    // Capture the focused shortcut before its button is detached. Compose
+    // may move focus to another tool while applying the new row.
+    val removedShortcut = (!showMultiview && shortcutFocus == multiviewFocus) ||
+        (!nerdStatistics && shortcutFocus == statsFocus)
+    LaunchedEffect(state.panel, tracks, nerdStatistics, showMultiview) {
+        if (removedShortcut) {
+            withFrameNanos { }
+            shortcutFocus = searchFocus
+        }
         if (state.panel != LiveBanner.Tools) return@LaunchedEffect
         val target = shortcutFocus ?: when {
             showVideo && state.trackTool == LiveTrackTool.Video -> videoFocus
@@ -155,7 +172,7 @@ internal fun LivePlayerTools(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(
             0f to Color.Transparent, .3f to chrome.Scrim.copy(alpha = .7f), 1f to chrome.Scrim.copy(alpha = .94f),
         ))
-            .padding(horizontal = if (compact) 28.dp else 48.dp)
+            .padding(horizontal = if (size == ToolSize.Regular) 48.dp else 28.dp)
             .padding(top = 60.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -214,12 +231,20 @@ internal fun LivePlayerTools(
             val unavailable = stringResource(R.string.live_tv_unavailable_track)
             val audioValue = if (audio.size > 1) audio.firstOrNull { it.selected }?.label
                 ?: stringResource(R.string.live_tv_select_track) else unavailable
+            // Leave room for track labels and values even when all seven tools are present.
+            val ccWeight = when {
+                showMultiview -> 13f
+                nerdStatistics || showVideo -> 1.35f
+                else -> 1f
+            }
+            val trackWeight = if (showMultiview) 10f else 1f
+            val shortcutWeight = if (showMultiview) 8f else 1f
             Row(
                 Modifier.widthIn(max = 954.dp).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (nerdStatistics || showVideo) 10.dp else 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (showMultiview || nerdStatistics || showVideo) 10.dp else 14.dp),
             ) {
-                ToolButton(Modifier.weight(if (nerdStatistics || showVideo) 1.35f else 1f), Icons.Rounded.ClosedCaption, cc,
-                    captions.isNotEmpty(), ccFocus, compact, {
+                ToolButton(Modifier.weight(ccWeight), Icons.Rounded.ClosedCaption, cc,
+                    captions.isNotEmpty(), ccFocus, size, {
                         shortcutFocus = null
                         state.trackTool = LiveTrackTool.Captions
                     }, value = when {
@@ -230,8 +255,8 @@ internal fun LivePlayerTools(
                     if (captions.size == 1) player.selectTrack(C.TRACK_TYPE_TEXT, captions.single().takeUnless { captionOn })
                     else state.panel = LiveBanner.Picker
                 }
-                ToolButton(Modifier.weight(1f), Icons.AutoMirrored.Rounded.VolumeUp, sound,
-                    audio.size > 1, audioFocus, compact, {
+                ToolButton(Modifier.weight(trackWeight), Icons.AutoMirrored.Rounded.VolumeUp, sound,
+                    audio.size > 1, audioFocus, size, {
                         shortcutFocus = null
                         state.trackTool = LiveTrackTool.Audio
                     }, value = audioValue) {
@@ -240,27 +265,38 @@ internal fun LivePlayerTools(
                 if (showVideo) {
                     val videoValue = if (fixedVideo == null) auto else fixedVideo.format.liveVideoSize
                         ?: stringResource(R.string.live_tv_track_number, video.indexOf(fixedVideo) + 1)
-                    ToolButton(Modifier.weight(1f), Icons.Rounded.OndemandVideo, videoTitle,
-                        true, videoFocus, compact, {
+                    ToolButton(Modifier.weight(trackWeight), Icons.Rounded.OndemandVideo, videoTitle,
+                        true, videoFocus, size, {
                             shortcutFocus = null
                             state.trackTool = LiveTrackTool.Video
                         }, value = videoValue) {
                         state.panel = LiveBanner.Picker
                     }
                 }
-                ToolButton(Modifier.weight(1f), Icons.Rounded.Settings, stringResource(CommonR.string.menu_settings),
-                    true, settingsFocus, compact, { shortcutFocus = settingsFocus }, action = onSettings)
-                ToolButton(Modifier.weight(1f), Icons.Rounded.Search, stringResource(CommonR.string.topBar_search),
-                    true, searchFocus, compact, { shortcutFocus = searchFocus }, action = onSearch)
+                ToolButton(Modifier.weight(shortcutWeight), Icons.Rounded.Settings, stringResource(CommonR.string.menu_settings),
+                    true, settingsFocus, size, { shortcutFocus = settingsFocus }, action = onSettings)
+                ToolButton(Modifier.weight(shortcutWeight), Icons.Rounded.Search, stringResource(CommonR.string.topBar_search),
+                    true, searchFocus, size, { shortcutFocus = searchFocus }, action = onSearch)
+                if (onMultiview != null) {
+                    ToolButton(Modifier.weight(9f), Icons.Rounded.GridView, stringResource(R.string.live_tv_multiview),
+                        true, multiviewFocus, size, { shortcutFocus = multiviewFocus }, action = onMultiview)
+                }
                 if (nerdStatistics) {
-                    ToolButton(Modifier.weight(1f), Icons.Rounded.BarChart, stringResource(R.string.live_tv_nerd_statistics),
-                        true, statsFocus, compact, { shortcutFocus = statsFocus }) {
+                    ToolButton(Modifier.weight(if (showMultiview) 9f else 1f), Icons.Rounded.BarChart, stringResource(R.string.live_tv_nerd_statistics),
+                        true, statsFocus, size, { shortcutFocus = statsFocus }) {
                         state.panel = LiveBanner.Statistics
                     }
                 }
             }
         }
     }
+}
+
+private enum class ToolSize(val inset: Dp, val icon: Dp, val gap: Dp) {
+    Regular(16.dp, 28.dp, 12.dp),
+    Compact(10.dp, 22.dp, 8.dp),
+    Six(8.dp, 20.dp, 6.dp),
+    Seven(6.dp, 18.dp, 4.dp),
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -271,7 +307,7 @@ private fun ToolButton(
     label: String,
     enabled: Boolean,
     focus: FocusRequester,
-    compact: Boolean,
+    size: ToolSize,
     focused: () -> Unit,
     value: String? = null,
     action: () -> Unit,
@@ -285,13 +321,19 @@ private fun ToolButton(
         colors = liveControlColors(Color(0xFF273341)),
         border = liveControlBorder(RoundedCornerShape(14.dp)),
     ) {
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = if (compact) 10.dp else 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(if (compact) 22.dp else 28.dp))
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = size.inset),
+            horizontalArrangement = Arrangement.spacedBy(size.gap), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(size.icon))
             Column {
-                Text(label, style = MaterialTheme.typography.titleMedium,
+                val typography = MaterialTheme.typography
+                val title = when (size) {
+                    ToolSize.Seven -> typography.labelMedium
+                    ToolSize.Six -> typography.titleSmall
+                    else -> typography.titleMedium
+                }
+                Text(label, style = title,
                     maxLines = if (value == null) 2 else 1, overflow = TextOverflow.Ellipsis)
-                if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium,
+                if (value != null) Text(value, style = if (size == ToolSize.Seven) typography.bodySmall else typography.bodyMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

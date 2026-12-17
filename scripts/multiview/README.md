@@ -1,6 +1,6 @@
 # Local multiview checks on Android TV
 
-This is a local two-channel feasibility test. The Gradle init script builds the TV module with a separate manifest, source directory, output directory and application ID. Normal builds exclude both activities. The probe app has no launcher tile, saved IPTV playlist access, sign-in or URL input. The only media URLs point at the loopback fixture. The probe reuses Silora’s Media3 transport, live load control, error policy, default startup delay and TV memory budget.
+This is a local two-channel feasibility test. The Gradle init script builds the TV module with a separate manifest, source directory, output directory and application ID. Normal builds exclude all three test activities. The probe app has no launcher tile, access to saved Silora playlists or Silo sign-in. Use only the supplied loopback playlist. Never enter provider credentials into the test guide. The probe reuses Silora’s Media3 transport, live load control, error policy, default startup delay and TV memory budget.
 
 ## Run the probe
 
@@ -74,3 +74,16 @@ Change the simulated account with `curl --noproxy '*' http://127.0.0.1:18761/sce
 - With `single`, `full`, `auth-fail`, `rejected` or `server-error`, only A should open. With `unknown` or `missing-active`, require explicit verification. Check that a previously known single-connection limit still wins if the next response omits it.
 - With `slow`, remove or retune during the account check. Separately let it time out. With `slow-tune`, cancel B during the three-second header delay. With `fail-tune`, check one failed request and no automatic retries. Restore `two` before adding again.
 - While both are playing, request `/drop-a` or `/drop-b` on the same host. Check that a lost B leaves A alone and a lost A closes B before recovery. Try preview, a primary retune and Home. Check that released requests drain, no third request overlaps and Home returns the host to zero.
+
+## MV3 viewer controls
+
+Use the isolated APK, reverse mapping and cleanup steps above. The third activity opens the production TV guide on a loopback-only playlist with three channels. It resets its own fixture preferences on each launch. Channel 1 starts selected. Channels 2 and 3 are favorites and appear in Recents. For clean visual captures, start the host with `python3 scripts/multiview/feeds.py --showcase` to use the included generated scenery. The standard test patterns are better for checking motion.
+
+```sh
+adb shell am start -W -S -n org.silora.app.mv1/org.siloserver.silo.tv.ui.screens.livetv.MultiviewControlsProbe --ez preview true --ez rewind true --ez adaptive true
+```
+
+- Open the selected channel full screen. From the hidden controls, press OK, Down twice, then move right from Settings past Search to Multiview. Open Current group, Favorites and Recents. Cancel and check that only the original media request exists. Playing channels should be unavailable.
+- Choose the second channel. Use Left and Right to change sound, OK for actions and Back to dismiss actions. Check each side with Change channel, Remove channel and Full screen. Hold OK to expand directly. Confirm the selected request stays open and the other one closes. Back from the split returns to the original channel if it is still present.
+- Try the MV2 scenarios above. With `unknown`, confirm a limit in the picker and try again, then clear it with Use Auto. A known lower cap must still win. With `fail-tune`, leave the original on channel 1 and try adding channel 2. Check for one failed tune, an explanation and uninterrupted channel 1.
+- Repeat with `--ez preview false`. Return to the guide and check the highlighted row and zero requests. With preview on, expect the expanded channel to remain connected. Press Home in split view and check that both requests close.

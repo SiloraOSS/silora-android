@@ -51,26 +51,7 @@ internal class LiveTimeshift(
         position = dataSpec.position
         if (!started) {
             started = true
-            buffer.startStorage(scope)
-            scope.launch(Dispatchers.IO) {
-                val packet = ByteArray(REWIND_BLOCK)
-                try {
-                    upstream.open(dataSpec)
-                    while (true) {
-                        val count = upstream.read(packet, 0, packet.size)
-                        if (count < 0 || !buffer.append(packet, count)) break
-                    }
-                } catch (_: IOException) {
-                    buffer.finish(failed = true)
-                } finally {
-                    buffer.finish()
-                    try {
-                        upstream.close()
-                    } catch (_: IOException) {
-                        // The tune may already have been cancelled.
-                    }
-                }
-            }
+            buffer.startWriter(scope, upstream, dataSpec)
         }
         // The reader has absolute positions but no final length or end time.
         return C.LENGTH_UNSET.toLong()
@@ -81,20 +62,22 @@ internal class LiveTimeshift(
 
     override fun close() = Unit // The tune owns the transport, not the seek.
 
-    fun extractors() = ExtractorsFactory {
-        DefaultExtractorsFactory().createExtractors().map {
-            if (it is TsExtractor) IndexedLiveTs(it, buffer) else it
-        }.toTypedArray()
-    }
+    fun extractors() = liveExtractors(buffer) { buffer }
 }
 
 @UnstableApi
-internal class TimeshiftBuffer(capacity: Int, private val storage: RewindStorage? = null) : SeekMap {
+internal class TimeshiftBuffer(
+    capacity: Int,
+    private val storage: RewindStorage? = null,
+    // Media3 keeps absolute offsets when a split tile becomes full screen.
+    // Ring blocks and optional storage always start at zero.
+    private val origin: Long = 0L,
+) : SeekMap {
     private val lock = Object()
     private val blocks = arrayOfNulls<ByteArray>(capacity / REWIND_BLOCK)
     private val points = ArrayDeque<SeekPoint>()
     private var end = 0L
-    private val first get() = storage?.first(memoryFirst) ?: memoryFirst
+    private val first get() = origin + (storage?.first(memoryFirst) ?: memoryFirst)
     private val historyUs get() = if (storage?.active == true) storage.historyUs else HISTORY_US
     private val memoryFirst get() = (end - blocks.size.toLong() * REWIND_BLOCK).coerceAtLeast(0L)
     private var finished = false
@@ -104,6 +87,31 @@ internal class TimeshiftBuffer(capacity: Int, private val storage: RewindStorage
 
     init {
         require(blocks.isNotEmpty())
+    }
+
+    // A promoted tile hands us an open source. Only ordinary tunes need open().
+    fun startWriter(scope: CoroutineScope, upstream: DataSource, dataSpec: DataSpec? = null) {
+        startStorage(scope)
+        scope.launch(Dispatchers.IO) {
+            val packet = ByteArray(REWIND_BLOCK)
+            try {
+                if (dataSpec != null) upstream.open(dataSpec)
+                while (true) {
+                    val count = upstream.read(packet, 0, packet.size)
+                    if (count < 0 || !append(packet, count)) break
+                }
+            } catch (_: IOException) {
+                finish(failed = true)
+            }
+        }.invokeOnCompletion {
+            // Also release an already-open source if cancelled before dispatch.
+            finish()
+            try {
+                upstream.close()
+            } catch (_: IOException) {
+                // The tune may already have been cancelled.
+            }
+        }
     }
 
     fun startStorage(scope: CoroutineScope) {
@@ -118,7 +126,7 @@ internal class TimeshiftBuffer(capacity: Int, private val storage: RewindStorage
         }
     }
 
-    fun append(bytes: ByteArray, count: Int): Boolean = synchronized(lock) {
+    fun append(bytes: ByteArray, count: Int, from: Int = 0): Boolean = synchronized(lock) {
         if (finished) return false
         val previous = end
         var copied = 0
@@ -127,7 +135,7 @@ internal class TimeshiftBuffer(capacity: Int, private val storage: RewindStorage
             val block = blocks[index] ?: ByteArray(REWIND_BLOCK).also { blocks[index] = it }
             val offset = (end % REWIND_BLOCK).toInt()
             val size = minOf(REWIND_BLOCK - offset, count - copied)
-            bytes.copyInto(block, offset, copied, copied + size)
+            bytes.copyInto(block, offset, from + copied, from + copied + size)
             copied += size
             end += size
         }
@@ -136,8 +144,9 @@ internal class TimeshiftBuffer(capacity: Int, private val storage: RewindStorage
         true
     }
 
-    fun read(position: Long, out: ByteArray, offset: Int, length: Int): Int {
+    fun read(absolute: Long, out: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
+        val position = absolute - origin
         synchronized(lock) {
             while (position == end && !finished) {
                 try {
@@ -151,7 +160,7 @@ internal class TimeshiftBuffer(capacity: Int, private val storage: RewindStorage
                 if (failed) throw IOException("Live stream ended unexpectedly")
                 return C.RESULT_END_OF_INPUT
             }
-            if (position < first) expiredWindow()
+            if (absolute < first) expiredWindow()
             if (position >= memoryFirst) {
                 val block = blocks[((position / REWIND_BLOCK) % blocks.size).toInt()] ?: throw InterruptedIOException()
                 val from = (position % REWIND_BLOCK).toInt()
@@ -239,13 +248,26 @@ internal class TimeshiftBuffer(capacity: Int, private val storage: RewindStorage
     override fun isSeekable() = true
     override fun getDurationUs() = C.TIME_UNSET
     override fun getSeekPoints(timeUs: Long): SeekMap.SeekPoints = synchronized(lock) {
-        SeekMap.SeekPoints(anchor(timeUs) ?: SeekPoint.START)
+        val point = anchor(timeUs) ?: if (origin == 0L) SeekPoint.START else {
+            points.firstOrNull { it.position >= first } ?: SeekPoint(0L, origin)
+        }
+        SeekMap.SeekPoints(point)
     }
 }
 
 @UnstableApi
-private class IndexedLiveTs(extractor: TsExtractor, private val buffer: TimeshiftBuffer) :
-    ForwardingExtractor(extractor) {
+internal fun liveExtractors(map: SeekMap, index: () -> TimeshiftBuffer?) = ExtractorsFactory {
+    DefaultExtractorsFactory().createExtractors().map {
+        if (it is TsExtractor) IndexedLiveTs(it, map, index) else it
+    }.toTypedArray()
+}
+
+@UnstableApi
+private class IndexedLiveTs(
+    extractor: TsExtractor,
+    private val seekMap: SeekMap,
+    private val index: () -> TimeshiftBuffer?,
+) : ForwardingExtractor(extractor) {
     private var position = 0L
 
     override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
@@ -255,14 +277,14 @@ private class IndexedLiveTs(extractor: TsExtractor, private val buffer: Timeshif
 
     override fun init(output: ExtractorOutput) {
         super.init(object : ForwardingExtractorOutput(output) {
-            override fun seekMap(map: SeekMap) = super.seekMap(buffer)
+            override fun seekMap(map: SeekMap) = super.seekMap(seekMap)
 
             override fun track(id: Int, type: Int): TrackOutput {
                 val track = super.track(id, type)
                 if (type != C.TRACK_TYPE_VIDEO) return track
                 return object : ForwardingTrackOutput(track) {
                     override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
-                        buffer.sample(timeUs, position)
+                        index()?.sample(timeUs, position)
                         super.sampleMetadata(timeUs, flags, size, offset, cryptoData)
                     }
                 }

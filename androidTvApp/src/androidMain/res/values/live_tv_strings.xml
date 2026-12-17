@@ -235,6 +235,7 @@
     <string name="live_tv_seek_hint">Left or Right to move · Hold to speed up · OK to seek · Back to cancel</string>
     <string name="live_tv_recent">Recently watched</string>
     <string name="live_tv_tools">Player tools</string>
+    <string name="live_tv_multiview">Multiview</string>
     <string name="live_tv_captions">Closed captions</string>
     <string name="live_tv_audio">Audio</string>
     <string name="live_tv_video_auto">Auto</string>

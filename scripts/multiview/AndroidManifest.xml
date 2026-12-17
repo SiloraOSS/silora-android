@@ -18,5 +18,7 @@
             android:exported="true" android:screenOrientation="landscape" />
         <activity android:name="org.siloserver.silo.tv.ui.screens.livetv.MultiviewLimitsProbe"
             android:exported="true" android:screenOrientation="landscape" />
+        <activity android:name="org.siloserver.silo.tv.ui.screens.livetv.MultiviewControlsProbe"
+            android:exported="true" android:screenOrientation="landscape" />
     </application>
 </manifest>

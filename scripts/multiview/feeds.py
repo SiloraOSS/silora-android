@@ -8,8 +8,12 @@ import signal
 import socket
 import subprocess
 import time
-from contextlib import suppress
+import xml.etree.ElementTree as ET
+from contextlib import nullcontext, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from random import Random
+from tempfile import TemporaryDirectory
 from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
@@ -24,9 +28,115 @@ SCENARIOS = {
 }
 CHANNELS = {"/a.ts": "a", "/b.ts": "b", "/live/local/local/1.ts": "a",
             "/live/local/local/2.ts": "b", "/live/local/local/3.ts": "c"}
+STATIONS = {
+    "1": ("Trail Sports", "Sports", "A new season of endurance racing in the high desert.",
+          ("Red Canyon Ultra", "Run the Ridge", "Trail Report", "Western Cup")),
+    "2": ("Atlas Nature", "Documentary", "Explore hidden lakes and the peaks above the tree line.",
+          ("Alpine Lakes", "Above the Clouds", "The Silent Forest", "Wild Rivers")),
+    "3": ("Sky Weather", "Weather", "Tonight's viewing conditions and a look at the week ahead.",
+          ("Night Sky Forecast", "Weather Watch", "Storm Tracker", "The Week Ahead")),
+}
 
 
-def encoder(channel, codec):
+def listings(stream):
+    _, genre, description, titles = STATIONS[stream]
+    hour = int(time.time()) // 3600 * 3600
+    for offset in range(-1, 7):
+        start = hour + offset * 3600
+        yield {"start_timestamp": start, "stop_timestamp": start + 3600,
+               "title": titles[offset % len(titles)], "description": description, "category": genre}
+
+
+def xmltv():
+    def stamp(seconds):
+        return time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(seconds))
+
+    root = ET.Element("tv")
+    for stream, (name, *_) in STATIONS.items():
+        channel = ET.SubElement(root, "channel", id=f"local.{stream}")
+        ET.SubElement(channel, "display-name").text = name
+    for stream in STATIONS:
+        for row in listings(stream):
+            show = ET.SubElement(root, "programme", channel=f"local.{stream}",
+                                 start=stamp(row["start_timestamp"]), stop=stamp(row["stop_timestamp"]))
+            for tag, key in (("title", "title"), ("desc", "description"), ("category", "category")):
+                ET.SubElement(show, tag).text = row[key]
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def landscape(channel):
+    """Original loopback scenery for clean captures. FFmpeg renders it once and pans slowly."""
+    rng = Random(channel)
+    art = ['<svg xmlns="http://www.w3.org/2000/svg" width="2160" height="1215" viewBox="0 0 1200 675">']
+
+    def gradient(name, *colors):
+        art.append(f'<linearGradient id="{name}" x2="0" y2="1">')
+        for i, color in enumerate(colors):
+            art.append(f'<stop offset="{i / (len(colors) - 1)}" stop-color="#{color}"/>')
+        art.append('</linearGradient>')
+        return f'url(#{name})'
+
+    def path(fill, shape):
+        art.append(f'<path fill="{fill}" d="M{shape}Z"/>')
+
+    def disk(x, y, r, color):
+        art.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{color}"/>')
+
+    if channel == "a":
+        sky = gradient("sky", "8e4371", "fe8464", "ffd590", "ffb06a")
+        path(sky, "0 0H1200V675H0")
+        disk(734, 279, 106, "#fff1ac")
+        path("#f79664", "0 320L119 240 268 309 330 290 497 337 555 327 777 360 929 293 1200 345V675H0")
+        path("#dc6451", "0 376L482 385 567 360 592 301 603 295 607 264 627 264 635 327 673 358 "
+             "727 371 795 355 810 286 828 272 835 251 928 251 936 287 955 292 969 338 1200 356V675H0")
+        path("#a23c4a", "0 222L105 230 119 261 137 261 158 320 250 349 287 304 298 193 319 185 "
+             "326 154 368 154 372 211 395 212 418 336 545 389 657 416 1200 405V675H0")
+        path("#722e47", "0 398Q469 430 772 403L937 356 1007 292 1033 100 1082 100 1093 149 1200 137V675H0")
+        path("#ffbc78", "687 404C350 485 1118 437 643 563L852 609C1131 422 423 482 687 404")
+        path("#4a2342", "0 357Q144 337 304 438L743 528 434 617 0 605")
+        path("#241932", "0 466L164 482 201 505 245 505 339 560 534 580Q808 608 1200 427V675H0")
+        for x, y, scale in ((134, 497, 1.8), (258, 544, 0.9), (1068, 534, 1.2)):
+            art.append(f'<g transform="translate({x} {y}) scale({scale})">')
+            path("#241932", "-5 0V-39Q-26 -39 -26 -55V-78H-18V-56Q-18 -47 -5 -47V-99"
+                 "Q0 -108 5 -99V-60Q17 -60 17 -68V-90H25V-68Q25 -52 5 -52V0")
+            art.append('</g>')
+        for x, y in ((455, 145), (505, 129), (546, 156), (568, 131), (599, 109)):
+            path("#622a46", f"{x} {y}q8 -4 16 2q6 -9 17 -8q-12 5 -16 14q-8 -7 -17 -8")
+    else:
+        night = channel == "c"
+        sky = gradient("sky", *("15133f", "745399", "ffa796") if night else ("04628c", "74dcf2", "fffad4"))
+        path(sky, "0 0H1200V675H0")
+        if night:
+            for _ in range(260):
+                disk(rng.randrange(1200), rng.randrange(310), rng.choice((1, 2)), "#f9ecdb")
+        disk(300, 175, 53, "#fff9e0")
+        path("#564276" if night else "#5ca4be", "0 205L256 346 391 252 567 309 952 186 1200 335V675H0")
+        path("#30275d" if night else "#1c638b", "0 357L308 399 601 169 642 193 762 83 836 189 "
+             "868 195 1030 330 1200 360V675H0")
+        path("#9e82bc" if night else "#b4e2ea", "288 416L601 169 540 279 630 218 762 83 719 202 "
+             "692 212 699 237 577 347 646 310 477 412")
+        path("#f2cee5" if night else "#fffef6", "477 267L601 169 642 193 762 83 836 189 868 195 "
+             "936 253 828 210 779 158 791 196 760 154 682 240 692 203 633 248 591 212 552 254 564 225")
+        pine = "#201e45" if night else "#0b4960"
+        path(pine, "0 211L219 307 292 365 515 418 684 394 766 362 917 340 1080 207 1200 158V450H0")
+        lake = gradient("lake", *("af77ab", "4a3879", "231e49") if night else ("96e6ea", "13abae", "025679"))
+        path(lake, "0 423H1200V675H0")
+        for _ in range(180):
+            x, y = rng.randrange(1200), rng.randrange(426, 665)
+            art.append(f'<rect x="{x}" y="{y}" width="{rng.randrange(5, 90)}" height="2" fill="#fff" opacity=".22"/>')
+        path("#131834" if night else "#053448", "0 456L486 522 219 538 120 589 665 675H0")
+        for _ in range(86):
+            x = rng.randrange(415)
+            y = 475 + x // 8
+            h = rng.randrange(40, 320) * (450 - x) // 450
+            art.append(f'<g transform="translate({x} {y}) scale({h / 100})">')
+            path("#131834" if night else "#053448", "0 -100L-11 -65 -5 -68 -15 -42 -9 -45 -21 -12 "
+                 "-2 -16 -2 0 2 0 2 -16 21 -12 9 -45 15 -42 5 -68 11 -65")
+            art.append('</g>')
+    return "".join(art) + "</svg>"
+
+
+def encoder(channel, codec, scene=None):
     if channel == "a":
         size, fps, color, tone = "1920x1080", 30, "0x163966", 440
     else:
@@ -37,10 +147,17 @@ def encoder(channel, codec):
         f"drawtext=font=monospace:text='{label}':fontcolor=white:fontsize=h/12:"
         "x=(w-tw)/2:y=(h-th)/2"
     )
+    video = ["-re", "-f", "lavfi", "-i", f"testsrc2=size={size}:rate={fps}"]
+    if scene:
+        video = ["-framerate", str(fps), "-i", str(scene)]
+        overlay = (
+            f"scale={2160 if channel == 'a' else 1440}:-2,format=yuv420p,loop=loop=-1:size=1,"
+            f"crop={size.replace('x', ':')}:(iw-ow)/2*(1+sin(t/9)):(ih-oh)/2,realtime"
+        )
     # The sine source peaks at -18 dBFS before attenuation.
     return [
         "ffmpeg", "-nostdin", "-loglevel", "error",
-        "-re", "-f", "lavfi", "-i", f"testsrc2=size={size}:rate={fps}",
+        *video,
         "-f", "lavfi", "-i", f"sine=frequency={tone}:sample_rate=48000",
         "-vf", overlay, "-c:v", "libx264", "-preset", "ultrafast",
         "-tune", "zerolatency", "-threads", "3", "-g", str(fps), "-b:v", "4M",
@@ -57,6 +174,7 @@ class Feeds(ThreadingHTTPServer):
     def __init__(self, args):
         super().__init__(("127.0.0.1", args.port), Request)
         self.codecs = {"a": args.a, "b": args.b, "c": args.b}
+        self.scenes = {}
         self.scenario = args.scenario
         self.lock = Lock()
         self.active = {}
@@ -81,12 +199,36 @@ class Request(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def account(self):
-        if parse_qs(urlsplit(self.path).query, keep_blank_values=True) != {
-            "username": ["local"], "password": ["local"]
-        }:
+    def respond(self, body, content_type="application/json"):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def provider(self):
+        path = urlsplit(self.path)
+        query = parse_qs(path.query, keep_blank_values=True)
+        if query.pop("username", None) != ["local"] or query.pop("password", None) != ["local"]:
             self.send_error(403)
             return
+        if path.path == "/xmltv.php" and not query:
+            self.respond(xmltv(), "application/xml")
+        elif not query:
+            self.account()
+        elif query == {"action": ["get_live_categories"]}:
+            self.respond(json.dumps([{"category_id": "1", "category_name": "Outdoors"}]).encode())
+        elif query.get("action") == ["get_live_streams"] and query.get("category_id", ["1"]) == ["1"]:
+            self.respond(json.dumps([{"stream_id": stream, "name": station[0], "category_id": "1",
+                                      "epg_channel_id": f"local.{stream}"}
+                                     for stream, station in STATIONS.items()]).encode())
+        elif query.get("action") == ["get_simple_data_table"] and query.get("stream_id", [""])[0] in STATIONS:
+            self.respond(json.dumps({"epg_listings": list(listings(query["stream_id"][0]))}).encode())
+        else:
+            self.send_error(403)
+
+    def account(self):
         with self.server.lock:
             scenario = self.server.scenario
         print(f"{time.monotonic():.3f} account scenario={scenario}", flush=True)
@@ -104,17 +246,11 @@ class Request(BaseHTTPRequestHandler):
             info["max_connections"] = str(limit)
         if active is not None:
             info["active_cons"] = str(active)
-        body = json.dumps({"user_info": info}).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        self.respond(json.dumps({"user_info": info}).encode())
 
     def do_GET(self):
-        if self.path.startswith("/player_api.php?"):
-            self.account()
+        if self.path.startswith(("/player_api.php?", "/xmltv.php?")):
+            self.provider()
             return
         if self.path.startswith("/scenario/"):
             name = self.path[len("/scenario/"):]
@@ -161,7 +297,8 @@ class Request(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "video/mp2t")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            with subprocess.Popen(encoder(channel, server.codecs[channel]), stdout=subprocess.PIPE) as proc:
+            command = encoder(channel, server.codecs[channel], server.scenes.get(channel))
+            with subprocess.Popen(command, stdout=subprocess.PIPE) as proc:
                 try:
                     while packet := proc.stdout.read(188 * 64):
                         self.wfile.write(packet)
@@ -183,8 +320,15 @@ if __name__ == "__main__":
     parser.add_argument("--scenario", choices=SCENARIOS, default="two")
     parser.add_argument("--a", choices=("aac", "ac3"), default="ac3")
     parser.add_argument("--b", choices=("aac", "ac3"), default="aac")
+    parser.add_argument("--showcase", action="store_true", help="Pan over original scenery (requires FFmpeg librsvg)")
     signal.signal(signal.SIGTERM, signal.default_int_handler)
-    with Feeds(parser.parse_args()) as feeds:
+    args = parser.parse_args()
+    with (TemporaryDirectory() if args.showcase else nullcontext()) as folder, Feeds(args) as feeds:
+        if folder:
+            for channel in feeds.codecs:
+                scene = Path(folder) / f"{channel}.svg"
+                scene.write_text(landscape(channel))
+                feeds.scenes[channel] = scene
         print(f"Listening on {feeds.server_address} {feeds.codecs}", flush=True)
         try:
             feeds.serve_forever()
