@@ -621,6 +621,10 @@ and OK on replay. Each should focus Play/Pause without activating it.
 In `LiveChannelPlayer`, keep `ProvideTvPlayerChrome` around full-screen
 overlays. In `NowPlayingBanner` and `LivePlayerTools`, verify the active
 palette on icons, buttons, focus outlines, recent tiles and playback tools.
+Keep the trailing controls inset by `DockPadding` inside the clipped
+`PlayerDock`. Pause live playback, move Right to Live and check that the
+focused pill and its border remain rounded on the right. Keep the central
+transport controls centered.
 Check the progress fill and seek marker on live and catch-up over light and
 dark video, including the stock style and themes with a custom progress fill.
 In `NowPlayingBanner`, read Play/Pause availability before the first focus

@@ -383,7 +383,12 @@ internal fun NowPlayingBanner(
                         ) {
                             skip(forwardStepMs)
                         }
-                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        // Keep the scaled Live button and focus ring inside the dock's animation clip.
+                        Row(
+                            Modifier.weight(1f).padding(end = DockPadding),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             val restartLabel = stringResource(if (onReconnect != null) R.string.live_tv_reconnect else R.string.live_tv_restart)
                             BannerControl(
                                 if (onReconnect != null) Icons.Rounded.Refresh else Icons.Rounded.Replay, restartLabel,
