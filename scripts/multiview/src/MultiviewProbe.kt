@@ -183,7 +183,7 @@ class MultiviewProbe : ComponentActivity() {
             player.setMediaSource(source)
             player.prepare()
             lifecycleScope.launch {
-                LivePlaybackBuffer.Default.awaitStart(opened)
+                LivePlaybackBuffer.Three.awaitStart(opened)
                 if (this@Tile in tiles) player.play()
             }
         }

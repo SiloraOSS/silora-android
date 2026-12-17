@@ -25,11 +25,10 @@
     <string name="live_tv_transport_mpeg_ts_detail">Default for live channels. Supports Timeshift and multiview. Catch-up always uses MPEG-TS.</string>
     <string name="live_tv_transport_hls">HLS (experimental)</string>
     <string name="live_tv_transport_hls_detail">Silora tries MPEG-TS if HLS fails. Some providers keep HLS connections open after a channel change.</string>
-    <string name="live_tv_playback_smart">Smart</string>
+    <string name="live_tv_playback_smart">Smart (default)</string>
     <string name="live_tv_playback_buffer">Playback buffer</string>
     <string name="live_tv_playback_none">No buffer</string>
     <string name="live_tv_playback_second">%1$d second</string>
-    <string name="live_tv_playback_default">%1$d seconds (default)</string>
     <string name="live_tv_playback_seconds">%1$d seconds</string>
     <string name="live_tv_playback_buffer_footer">Smart waits up to 4 seconds or starts sooner with 16 seconds of video queued. A slow stream may take longer to start.</string>
     <string name="live_tv_adaptive_buffering">Adaptive buffering</string>

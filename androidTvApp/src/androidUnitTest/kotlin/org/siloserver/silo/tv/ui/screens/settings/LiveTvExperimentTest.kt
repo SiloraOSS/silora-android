@@ -181,6 +181,7 @@ class LiveTvExperimentTest {
         watchParty.setEnabled(true)
         val liveTv = LiveTvExperiment(prefs)
         assertFalse(liveTv.enabled.value)
+        assertEquals(LivePlaybackBuffer.Smart, liveTv.guide.value.playbackBuffer)
         assertTrue(liveTv.guide.value.loopChannels)
         assertFalse(liveTv.guide.value.showChannelNumbers)
         liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = true))
@@ -204,7 +205,10 @@ class LiveTvExperimentTest {
         assertTrue(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         assertFalse(liveTv.legacyLiveHls)
         prefs.edit().putBoolean("live_tv_hls", true).apply()
-        assertEquals(3, liveTv.guide.value.playbackBuffer.seconds)
+        prefs.edit().putInt("live_tv_playback_buffer_seconds", 99).apply()
+        assertEquals(LivePlaybackBuffer.Smart, LiveTvExperiment(prefs).guide.value.playbackBuffer)
+        prefs.edit().putInt("live_tv_playback_buffer_seconds", 3).apply()
+        assertEquals(LivePlaybackBuffer.Three, LiveTvExperiment(prefs).guide.value.playbackBuffer)
         assertEquals(LiveBufferSize.Default, liveTv.guide.value.bufferSize)
         for (size in LiveBufferSize.entries) {
             for (startup in LivePlaybackBuffer.entries) {

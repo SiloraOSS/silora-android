@@ -114,7 +114,7 @@ class LiveRecoveryPlayerTest {
             ui.setContent {
                 if (visible.value) LiveChannelPlayer(
                     provider, LiveChannel(1, "Test"), null, schedules, true, banner, emptyList(),
-                    {}, {}, Modifier, 1, false, LiveBufferSize.Default, LivePlaybackBuffer.Default,
+                    {}, {}, Modifier, 1, false, LiveBufferSize.Default, LivePlaybackBuffer.Three,
                     false, replay, { error("Changed program") }, { error("Switched to live") }, onStep = {},
                 )
             }
@@ -195,7 +195,7 @@ class LiveRecoveryPlayerTest {
                     if (visible.value) LiveChannelPlayer(
                         provider, LiveChannel(1, "Test"), null, schedules, true, banner, listOf(previous),
                         {}, { recalled += it }, Modifier, 0, false, LiveBufferSize.Default,
-                        LivePlaybackBuffer.Default, false, replay, {}, {},
+                        LivePlaybackBuffer.Three, false, replay, {}, {},
                         liveShortcutFor = { shortcuts[it] ?: LiveTvShortcutAction.Default },
                         onStep = {
                             steps += it
@@ -354,7 +354,7 @@ class LiveRecoveryPlayerTest {
             ui.setContent {
                 if (visible.value) LiveChannelPlayer(
                     provider, LiveChannel(1, "Test"), null, schedules, fullscreen, banner, emptyList(),
-                    {}, {}, Modifier, 0, timeshift, LiveBufferSize.Default, LivePlaybackBuffer.Default, adaptive,
+                    {}, {}, Modifier, 0, timeshift, LiveBufferSize.Default, LivePlaybackBuffer.Three, adaptive,
                     null, {}, {}, liveHls = hls, nerdStatistics = stats, onStep = {},
                 )
             }

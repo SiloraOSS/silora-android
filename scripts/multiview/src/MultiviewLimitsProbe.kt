@@ -71,7 +71,7 @@ class MultiviewLimitsProbe : ComponentActivity() {
                         LiveChannelPlayer(
                             provider, primary, null, schedules, fullscreen, banner, emptyList(),
                             { event("playing ${primary.id}") }, {}, Modifier.weight(1f).aspectRatio(16f / 9f),
-                            0, rewind, LiveBufferSize.Default, LivePlaybackBuffer.Default, adaptive, null, {}, {},
+                            0, rewind, LiveBufferSize.Default, LivePlaybackBuffer.Three, adaptive, null, {}, {},
                             debugLogging = true, verifiedConnections = verified, multiview = session, onStep = {},
                         )
                         if (tile != null) AndroidView(

@@ -332,8 +332,10 @@ Keep the versioned `Silora TV/<version>` User-Agent in `liveTvHttpClient` for
 `XtreamProvider` API and guide requests and `LiveChannelPlayer` live and
 catch-up requests. `LiveRecoveryPlayerTest` checks it on both HLS and MPEG-TS.
 Check `LivePlaybackBuffer` and `LiveBufferSize` in `LiveTvExperiment`.
-`LiveLoadControlTest` covers the nine fixed live startup choices (3 seconds by
-default), the memory limit and all four maximums for live and catch-up.
+`LiveTvExperimentTest` checks the Smart default for missing or invalid values
+and preserves saved choices, including the old 3-second default.
+`LiveLoadControlTest` covers Smart, the nine fixed live startup choices,
+the memory limit and all four maximums for live and catch-up.
 Keep `LiveLoadControl` scoped to a single tune. In `LiveChannelPlayer`,
 prepare immediately. Smart releases on 16 seconds
 queued or 4 seconds elapsed from tune start, including preparation and retries.

@@ -48,7 +48,7 @@ class LiveLoadControlTest {
             assertEquals((option.seconds * 1000L - 400).coerceAtLeast(0), testScheduler.currentTime - before)
         }
         val before = testScheduler.currentTime
-        LivePlaybackBuffer.Default.awaitStart(SystemClock.elapsedRealtime() - 4_000)
+        LivePlaybackBuffer.Three.awaitStart(SystemClock.elapsedRealtime() - 4_000)
         assertEquals(before, testScheduler.currentTime)
     }
 
@@ -74,7 +74,7 @@ class LiveLoadControlTest {
         delay(2_000)
         assertTrue(starts.isEmpty())
         first.cancel()
-        tune(LivePlaybackBuffer.Default)
+        tune(LivePlaybackBuffer.Three)
         delay(2_999)
         assertTrue(starts.isEmpty())
         delay(6_000)
