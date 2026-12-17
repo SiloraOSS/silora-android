@@ -458,6 +458,8 @@ Manage Favorites and Reorder Channels each kept six standard rows and their inst
 
 From Now, tap Left twice, then move Up from Live TV to **Search**. Press OK to open **Live TV Search**. Keep the preview playing while searching. With preview disabled, searching should open no stream. Back from search returns to the highlighted guide cell.
 
+On TVs with voice recognition, press Right from the search field to highlight the microphone, then OK to speak a channel name or program title. The recognized text replaces the query and searches the selected playlists without tuning a result. Cancelling or returning no words preserves the previous query. On other TVs, Right goes directly to Clear.
+
 Use one query for channel names and program titles. Search all enabled playlists or filter to one. Match all words regardless of case and show exact channel names first. Search the complete catalogs, including channels beyond the 10,000-row All Channels limit. Keep streams from different playlists distinct even when the provider IDs match.
 
 Group results into **Channels**, **On now**, **Upcoming programs** and **Available on catch-up**. Show playlist names on every row and local airtimes and channel names for programs. OK on a channel opens live playback full screen. OK on a program opens its details with the same viewing actions as the guide. Back from details returns to the results.

@@ -405,8 +405,13 @@ menu back to its shortcut. Open Settings with Live TV selected and check
 Check preview off, disabling Live TV, and player release on tab changes.
 Check that **Search** above Live TV in `LiveNavigationSidebar` opens
 `LiveSearchScreen` with the full **Live TV Search** title. Preserve the
-playing preview, keyboard and remote focus. Run
-`LiveSearchTest` and `XmlGuideIndexTest`. Check that `LiveSearchQuery` uses the
+playing preview, keyboard and remote focus. Use `rememberTvVoiceSearch` from
+`TvVoiceSearch.kt` for both Live TV Search entry points. Verify Right from the
+field reaches the microphone, then Clear. Without a recognizer, skip the
+microphone. Only OK on the microphone should start recognition. Check a
+nonempty result updates the same query with the playlist filter intact,
+cancellation and empty results keep existing text, and no result auto-tunes.
+Run `LiveSearchTest` and `XmlGuideIndexTest`. Check that `LiveSearchQuery` uses the
 uncapped enabled catalogs, follows assigned listings and keeps identically
 numbered streams in different playlists separate. Scan the session title
 index off the main thread. Confirm past listings with the target stream's

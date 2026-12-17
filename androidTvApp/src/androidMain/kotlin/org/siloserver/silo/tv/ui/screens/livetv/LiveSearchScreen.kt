@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.text.format.DateFormat
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,9 +70,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
+import org.siloserver.silo.tv.ui.screens.search.rememberTvVoiceSearch
 
 @Composable
 internal fun LiveSearchScreen(
@@ -81,6 +85,7 @@ internal fun LiveSearchScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val field = remember { FocusRequester() }
+    val mic = remember { FocusRequester() }
     val clear = remember { FocusRequester() }
     val filterButton = remember { FocusRequester() }
     val activeTab = remember { FocusRequester() }
@@ -90,6 +95,13 @@ internal fun LiveSearchScreen(
     var filter by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     val all = stringResource(R.string.live_tv_all_playlists)
+    val context = LocalContext.current
+    val hint = stringResource(R.string.live_tv_search_hint)
+    val voice = rememberTvVoiceSearch(
+        prompt = hint,
+        onResult = { query = it },
+        onUnavailable = { Toast.makeText(context, CommonR.string.search_voiceUnavailableTv, Toast.LENGTH_LONG).show() },
+    )
     LaunchedEffect(Unit) { field.requestFocus() }
     Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal = 48.dp, vertical = 20.dp)) {
         Column(
@@ -99,14 +111,14 @@ internal fun LiveSearchScreen(
             Text(stringResource(R.string.live_tv_search), color = colors.onBackground,
                 style = MaterialTheme.typography.headlineMedium)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f).onPreviewKeyEvent {
+                Box(Modifier.weight(1f).padding(end = 10.dp).onPreviewKeyEvent {
                     if (it.type != KeyEventType.KeyDown || it.key != Key.DirectionRight) return@onPreviewKeyEvent false
-                    clear.requestFocus()
+                    if (voice.isAvailable) mic.requestFocus() else clear.requestFocus()
                     true
                 }) {
                     TvSelectToShowImeHost {
                         TvMarqueeField(
-                            query, { query = it }, Icons.Filled.Search, stringResource(R.string.live_tv_search_hint),
+                            query, { query = it }, Icons.Filled.Search, hint,
                             focusRequester = field, imeAction = ImeAction.Search,
                             onImeAction = {
                                 keyboard?.hide()
@@ -115,7 +127,20 @@ internal fun LiveSearchScreen(
                         )
                     }
                 }
-                SearchButton(Modifier.size(44.dp).focusRequester(clear).focusProperties { down = filterButton }, click = {
+                if (voice.isAvailable) {
+                    SearchButton(Modifier.size(44.dp).focusRequester(mic).focusProperties {
+                        left = field
+                        right = clear
+                        down = filterButton
+                    }, click = {
+                        keyboard?.hide()
+                        voice.start()
+                    }) { Icon(Icons.Filled.Mic, stringResource(CommonR.string.search_voice), tint = it) }
+                }
+                SearchButton(Modifier.size(44.dp).focusRequester(clear).focusProperties {
+                    left = if (voice.isAvailable) mic else field
+                    down = filterButton
+                }, click = {
                     field.requestFocus()
                     query = ""
                 }) { Icon(Icons.Filled.Close, stringResource(R.string.live_tv_epg_clear), tint = it) }
