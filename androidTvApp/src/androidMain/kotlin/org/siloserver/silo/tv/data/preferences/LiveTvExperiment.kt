@@ -51,6 +51,7 @@ internal enum class LiveGuideInactivityTimeout(val minutes: Int, val label: Int)
 
 internal val RewindHistoryMinutes = listOf(30, 60, 120)
 internal val GenreColorStrengths = 0..100 step 5
+internal val GenreColorDarknesses = 0..50 step 5
 
 internal data class LiveGuideOptions(
     val showPreview: Boolean = true,
@@ -58,6 +59,7 @@ internal data class LiveGuideOptions(
     val showChannelNumbers: Boolean = false,
     val genreColors: Boolean = false,
     val genreColorStrength: Int = 50,
+    val genreColorDarkness: Int = 20,
     val showCatchUp: Boolean = true,
     val twoLineNames: Boolean = false,
     val scrollNames: Boolean = false,
@@ -114,6 +116,8 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             genreColors = prefs.getBoolean(GENRE_COLORS, defaults.genreColors),
             genreColorStrength = prefs.getInt(GENRE_COLOR_STRENGTH, defaults.genreColorStrength)
                 .takeIf { it in GenreColorStrengths } ?: defaults.genreColorStrength,
+            genreColorDarkness = prefs.getInt(GENRE_COLOR_DARKNESS, defaults.genreColorDarkness)
+                .takeIf { it in GenreColorDarknesses } ?: defaults.genreColorDarkness,
             preferSurroundSound = prefs.getBoolean(PREFER_SURROUND_SOUND, defaults.preferSurroundSound),
             showAudioCodec = prefs.getBoolean(SHOW_AUDIO_CODEC, defaults.showAudioCodec),
             debugLogging = prefs.getBoolean(DEBUG_LOGGING, defaults.debugLogging),
@@ -148,6 +152,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(CHANNEL_NUMBERS, options.showChannelNumbers)
             .putBoolean(GENRE_COLORS, options.genreColors)
             .putInt(GENRE_COLOR_STRENGTH, options.genreColorStrength)
+            .putInt(GENRE_COLOR_DARKNESS, options.genreColorDarkness)
             .putBoolean(PREFER_SURROUND_SOUND, options.preferSurroundSound)
             .putBoolean(SHOW_AUDIO_CODEC, options.showAudioCodec)
             .putBoolean(DEBUG_LOGGING, options.debugLogging)
@@ -184,6 +189,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val CHANNEL_NUMBERS = "live_tv_guide_channel_numbers"
         const val GENRE_COLORS = "live_tv_guide_genre_colors"
         const val GENRE_COLOR_STRENGTH = "live_tv_guide_genre_color_strength"
+        const val GENRE_COLOR_DARKNESS = "live_tv_guide_genre_color_darkness"
         const val PREFER_SURROUND_SOUND = "live_tv_prefer_surround_sound"
         const val SHOW_AUDIO_CODEC = "live_tv_show_audio_codec"
         const val DEBUG_LOGGING = "live_tv_debug_logging"

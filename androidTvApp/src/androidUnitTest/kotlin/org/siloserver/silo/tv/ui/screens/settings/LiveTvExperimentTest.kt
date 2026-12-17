@@ -150,9 +150,15 @@ class LiveTvExperimentTest {
             .getSharedPreferences("live_tv_genre_colors_test", Context.MODE_PRIVATE)
         val liveTv = LiveTvExperiment(prefs)
         assertEquals(50, liveTv.guide.value.genreColorStrength)
+        assertEquals(20, liveTv.guide.value.genreColorDarkness)
         liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = true))
         assertFalse(liveTv.guide.value.genreColors)
-        liveTv.setGuide(liveTv.guide.value.copy(genreColors = true, genreColorStrength = 65))
+        val colors = liveTv.guide.value.copy(genreColors = true, genreColorStrength = 65)
+        for (darkness in 0..50 step 5) {
+            val choice = colors.copy(genreColorDarkness = darkness)
+            liveTv.setGuide(choice)
+            assertEquals(choice, LiveTvExperiment(prefs).guide.value)
+        }
         val restored = LiveTvExperiment(prefs)
         assertTrue(restored.guide.value.genreColors)
         assertEquals(65, restored.guide.value.genreColorStrength)
@@ -160,7 +166,12 @@ class LiveTvExperimentTest {
         val guide = LiveTvExperiment(prefs).guide.value
         assertFalse(guide.genreColors)
         assertEquals(65, guide.genreColorStrength)
+        assertEquals(50, guide.genreColorDarkness)
         assertTrue(guide.showChannelNumbers)
+        for (invalid in listOf(-5, 22, 55)) {
+            prefs.edit().putInt("live_tv_guide_genre_color_darkness", invalid).apply()
+            assertEquals(guide.copy(genreColorDarkness = 20), LiveTvExperiment(prefs).guide.value)
+        }
     }
 
     @Test fun liveTvOptInPersistsIndependentlyOfWatchParty() {

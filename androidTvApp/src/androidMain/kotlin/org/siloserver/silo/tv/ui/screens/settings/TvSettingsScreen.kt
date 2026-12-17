@@ -1,16 +1,17 @@
 package org.siloserver.silo.tv.ui.screens.settings
 
+import org.siloserver.silo.tv.data.preferences.GenreColorDarknesses
 import org.siloserver.silo.tv.data.preferences.GenreColorStrengths
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
 import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
+import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
-import org.siloserver.silo.tv.ui.screens.livetv.GuideGenre
+import org.siloserver.silo.tv.ui.screens.livetv.GuideGenrePreview
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
 import org.siloserver.silo.tv.ui.screens.livetv.PlaylistManager
-import org.siloserver.silo.tv.ui.screens.livetv.guideProgramColor
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -111,6 +112,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -3078,72 +3080,85 @@ internal fun TvSettingsConfirmDialog(
     )
 }
 
-private enum class LiveTvPicker { StartupScreen, StartupBuffer, MaximumBuffer, ForwardSkip, GuideInactivity, GenreStrength }
+private enum class LiveTvPicker {
+    StartupScreen, StartupBuffer, MaximumBuffer, ForwardSkip, GuideInactivity, GenreStrength, GenreDarkness,
+}
 
 @Composable
-private fun GenreStrengthDialog(initial: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
-    var strength by rememberSaveable { mutableIntStateOf(initial) }
-    val colors = MaterialTheme.colorScheme
+internal fun GenreColorDialog(
+    guide: LiveGuideOptions,
+    startOnDarkness: Boolean,
+    onSave: (Int, Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val dark = MaterialTheme.colorScheme.background.luminance() <= .5f
+    var strength by rememberSaveable { mutableIntStateOf(guide.genreColorStrength) }
+    var darkness by rememberSaveable { mutableIntStateOf(guide.genreColorDarkness) }
+    var selectDarkness by rememberSaveable { mutableStateOf(startOnDarkness) }
+    val adjustingDarkness = dark && selectDarkness
     TvDialog(
-        title = stringResource(R.string.live_tv_genre_color_strength),
-        message = stringResource(R.string.live_tv_genre_strength_hint),
+        title = stringResource(R.string.live_tv_genre_colors),
+        message = stringResource(if (dark) R.string.live_tv_genre_adjust_hint else R.string.live_tv_genre_strength_hint),
+        width = 540.dp,
         onDismissRequest = onDismiss,
         actions = listOf(
-            TvDialogAction(stringResource(R.string.live_tv_save), { onSave(strength) }, TvDialogActionStyle.Primary),
+            TvDialogAction(stringResource(R.string.live_tv_save), { onSave(strength, darkness) }, TvDialogActionStyle.Primary),
         ),
         modifier = Modifier.onPreviewKeyEvent { event ->
+            val range = if (adjustingDarkness) GenreColorDarknesses else GenreColorStrengths
             val delta = when (event.key) {
                 Key.Back -> {
                     if (event.type == KeyEventType.KeyUp) onDismiss()
                     return@onPreviewKeyEvent true
                 }
-                Key.DirectionLeft -> -GenreColorStrengths.step
-                Key.DirectionRight -> GenreColorStrengths.step
+                Key.DirectionUp, Key.DirectionDown -> {
+                    if (event.type == KeyEventType.KeyDown) selectDarkness = event.key == Key.DirectionDown
+                    return@onPreviewKeyEvent true
+                }
+                Key.DirectionLeft -> -range.step
+                Key.DirectionRight -> range.step
                 else -> return@onPreviewKeyEvent false
             }
             if (event.type == KeyEventType.KeyDown) {
-                strength = (strength + delta).coerceIn(GenreColorStrengths.first, GenreColorStrengths.last)
+                val current = if (adjustingDarkness) darkness else strength
+                val next = (current + delta).coerceIn(range.first, range.last)
+                if (adjustingDarkness) darkness = next else strength = next
             }
             true
         },
     ) {
-        // Use the guide background so these translucent samples match the grid.
-        Row(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(colors.background).padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            for ((genre, label) in listOf(
-                GuideGenre.News to R.string.live_tv_genre_news,
-                GuideGenre.Sports to R.string.live_tv_genre_sports,
-                GuideGenre.Movies to R.string.live_tv_genre_movies,
-                GuideGenre.Children to R.string.live_tv_genre_kids,
-            )) {
-                Text(
-                    text = stringResource(label),
-                    color = colors.onBackground,
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f)
-                        .background(colors.guideProgramColor(genre, strength), RoundedCornerShape(4.dp))
-                        .padding(vertical = 12.dp),
-                )
-            }
+        GuideGenrePreview(strength, darkness)
+        GenreColorSlider(R.string.live_tv_genre_strength_label, strength, GenreColorStrengths.last, !adjustingDarkness)
+        if (dark) {
+            GenreColorSlider(R.string.live_tv_genre_darkness_label, darkness, GenreColorDarknesses.last, adjustingDarkness)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LinearProgressIndicator(
-                progress = { strength / 100f },
-                modifier = Modifier.weight(1f),
-                color = colors.primary,
-                trackColor = Color.White.copy(alpha = .16f),
-            )
-            Text(
-                text = stringResource(CommonR.string.settings_subtitles_percent, strength),
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(58.dp),
-            )
-        }
+    }
+}
+
+@Composable
+private fun GenreColorSlider(@StringRes label: Int, value: Int, maximum: Int, active: Boolean) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        modifier = Modifier.semantics { selected = active }
+            .then(if (active) Modifier.border(2.dp, Color.White, shape) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(stringResource(label), Modifier.width(104.dp), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+        LinearProgressIndicator(
+            progress = { value.toFloat() / maximum },
+            modifier = Modifier.weight(1f),
+            color = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .6f),
+            trackColor = Color.White.copy(alpha = .16f),
+        )
+        Text(
+            text = stringResource(CommonR.string.settings_subtitles_percent, value),
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(58.dp),
+        )
     }
 }
 
@@ -3160,10 +3175,11 @@ private fun LiveTvSettingsPane(
     var managing by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<LiveTvPicker?>(null) }
     when (picker) {
-        LiveTvPicker.GenreStrength -> GenreStrengthDialog(
-            initial = guide.genreColorStrength,
-            onSave = {
-                liveTv.setGuide(guide.copy(genreColorStrength = it))
+        LiveTvPicker.GenreStrength, LiveTvPicker.GenreDarkness -> GenreColorDialog(
+            guide = guide,
+            startOnDarkness = picker == LiveTvPicker.GenreDarkness,
+            onSave = { strength, darkness ->
+                liveTv.setGuide(guide.copy(genreColorStrength = strength, genreColorDarkness = darkness))
                 picker = null
             },
             onDismiss = { picker = null },
@@ -3350,6 +3366,13 @@ private fun LiveTvSettingsPane(
                         value = stringResource(CommonR.string.settings_subtitles_percent, guide.genreColorStrength),
                         onClick = { picker = LiveTvPicker.GenreStrength },
                     )
+                    if (MaterialTheme.colorScheme.background.luminance() <= .5f) {
+                        SettingsValueRow(
+                            label = stringResource(R.string.live_tv_genre_color_darkness),
+                            value = stringResource(CommonR.string.settings_subtitles_percent, guide.genreColorDarkness),
+                            onClick = { picker = LiveTvPicker.GenreDarkness },
+                        )
+                    }
                 }
                 SettingsToggleRow(
                     label = stringResource(R.string.live_tv_show_catch_up),

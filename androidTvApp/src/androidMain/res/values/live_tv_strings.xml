@@ -82,6 +82,10 @@
     <string name="live_tv_genre_colors">Genre colors</string>
     <string name="live_tv_genre_colors_footer">Color each program by genre. Programs with an unknown genre keep the usual guide color.</string>
     <string name="live_tv_genre_color_strength">Genre color strength</string>
+    <string name="live_tv_genre_color_darkness">Genre color darkness</string>
+    <string name="live_tv_genre_strength_label">Strength</string>
+    <string name="live_tv_genre_darkness_label">Darkness</string>
+    <string name="live_tv_genre_adjust_hint">Up/Down to choose. Left/Right to adjust. Back to cancel.</string>
     <string name="live_tv_genre_strength_hint">Press Left or Right to adjust. Press Back to cancel.</string>
     <string name="live_tv_genre_news">News</string>
     <string name="live_tv_genre_sports">Sports</string>

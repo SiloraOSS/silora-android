@@ -544,7 +544,8 @@ internal fun LiveGuide(
                                         )
                                     }
                                 }
-                                GuideTrack(rowListings.programs, window, now, nowX, days, options.showCatchUp, genreStrength,
+                                GuideTrack(rowListings.programs, window, now, nowX, days, options.showCatchUp,
+                                    genreStrength, options.genreColorDarkness,
                                     when {
                                         data == null -> loading
                                         data.failed -> unavailable
@@ -751,14 +752,17 @@ private fun GuideFocus(
     val left by animateFloatAsState(fraction(start), tween(GUIDE_TIME_MS), label = "focus start")
     val right by animateFloatAsState(fraction(end), tween(GUIDE_TIME_MS), label = "focus end")
     val y by animateFloatAsState(row.toFloat(), tween(GUIDE_ROW_MS), label = "focus channel")
-    val shape = RoundedCornerShape(5.dp)
-    val colors = MaterialTheme.colorScheme
-    val color = colors.onBackground
-    val darkTint = selected?.genre != null && genreStrength > 0 && colors.background.luminance() <= .5f
     Box(Modifier.offset(x = rail + width * left, y = height * y)
         .size((width * (right - left) - 2.dp).coerceAtLeast(2.dp), height - GuideRowGap)
         .alpha(if (categoriesOpen) .52f else 1f)
-        .background(color.copy(alpha = if (darkTint) .05f else .12f), shape).border(2.dp, color, shape))
+        .guideFocusStyle(MaterialTheme.colorScheme, selected?.genre != null && genreStrength > 0))
+}
+
+private fun Modifier.guideFocusStyle(colors: ColorScheme, tinted: Boolean): Modifier {
+    val shape = RoundedCornerShape(5.dp)
+    val color = colors.onBackground
+    val darkTint = tinted && colors.background.luminance() <= .5f
+    return background(color.copy(alpha = if (darkTint) .05f else .12f), shape).border(2.dp, color, shape)
 }
 
 @Composable
@@ -801,6 +805,7 @@ private fun GuideTrack(
     days: Int,
     showCatchUp: Boolean,
     genreStrength: Int,
+    genreDarkness: Int,
     fallback: String,
     untitled: String,
 ) {
@@ -818,14 +823,14 @@ private fun GuideTrack(
             val title = p.title.ifBlank { untitled }
             val replayable = showCatchUp && p.end <= now && p.canOpenArchive(days, now)
             GuideCell(x(start), x(cursor), nowX, if (replayable) "↶  $title" else title, false,
-                p.genre, genreStrength)
+                p.genre, genreStrength, genreDarkness)
         }
         if (cursor < end) GuideCell(x(cursor), width, nowX, fallback, true)
     }
 }
 
 // Keep the hue under both the elapsed overlay and the moving focus outline.
-private fun GuideGenre.cellColor(light: Boolean): Color = when (this) {
+private fun GuideGenre.cellColor(): Color = when (this) {
     GuideGenre.Sports -> Color(0xFF045331)
     GuideGenre.News -> Color(0xFF064A89)
     GuideGenre.Movies -> Color(0xFF593183)
@@ -833,16 +838,20 @@ private fun GuideGenre.cellColor(light: Boolean): Color = when (this) {
     GuideGenre.Documentary -> Color(0xFF044D57)
     GuideGenre.Music -> Color(0xFF752148)
     GuideGenre.Entertainment -> Color(0xFF38405D)
-}.copy(alpha = if (light) .28f else .80f)
+}
 
 internal fun ColorScheme.guideProgramColor(
     genre: GuideGenre?,
     strength: Int,
+    darkness: Int,
     light: Boolean = background.luminance() > .5f,
 ): Color {
     val neutral = onBackground.copy(alpha = .13f)
     if (genre == null || strength <= 0) return neutral
-    val tint = genre.cellColor(light)
+    // Darken only the base RGB. Strength still controls the blend with the neutral cell.
+    val base = genre.cellColor()
+    val scale = if (light) 1f else 1f - darkness / 100f
+    val tint = Color(base.red * scale, base.green * scale, base.blue * scale, if (light) .28f else .80f)
     if (strength >= 100) return tint
 
     // Blend the two translucent fills in proportion to their opacity so 50%
@@ -862,12 +871,12 @@ internal fun ColorScheme.guideProgramColor(
 @Composable
 private fun GuideCell(
     left: Dp, right: Dp, nowX: Dp, title: String, gap: Boolean,
-    genre: GuideGenre? = null, genreStrength: Int = 0,
+    genre: GuideGenre? = null, genreStrength: Int = 0, genreDarkness: Int = 0,
 ) {
     val colors = MaterialTheme.colorScheme
     val light = colors.background.luminance() > .5f
     val surface = if (gap) colors.onBackground.copy(alpha = .055f)
-        else colors.guideProgramColor(genre, genreStrength, light)
+        else colors.guideProgramColor(genre, genreStrength, genreDarkness, light)
     val elapsed = Color.White.copy(alpha = when {
         light -> .62f
         genre != null && genreStrength > 0 -> .075f
@@ -880,6 +889,35 @@ private fun GuideCell(
         }.padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
         Text(title, color = colors.onBackground, style = MaterialTheme.typography.bodyMedium,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Render the same text, shading and selection as the guide without opening a playlist. */
+@Composable
+internal fun GuideGenrePreview(strength: Int, darkness: Int) {
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(colors.background).padding(6.dp)) {
+        val end = maxWidth + 2.dp
+        val split = end / 2
+        val nowX = split * .55f
+        val rowHeight = 40.dp
+        Column(verticalArrangement = Arrangement.spacedBy(GuideRowGap)) {
+            Box(Modifier.fillMaxWidth().height(rowHeight)) {
+                GuideCell(0.dp, split, nowX, stringResource(R.string.live_tv_genre_news), false,
+                    GuideGenre.News, strength, darkness)
+                GuideCell(split, end, nowX, stringResource(R.string.live_tv_genre_movies), false,
+                    GuideGenre.Movies, strength, darkness)
+                Box(Modifier.size(split - 2.dp, rowHeight).guideFocusStyle(colors, strength > 0))
+            }
+            Box(Modifier.fillMaxWidth().height(rowHeight)) {
+                GuideCell(0.dp, split, nowX, stringResource(R.string.live_tv_genre_sports), false,
+                    GuideGenre.Sports, strength, darkness)
+                GuideCell(split, end, nowX, stringResource(R.string.live_tv_genre_kids), false,
+                    GuideGenre.Children, strength, darkness)
+            }
+        }
+        Box(Modifier.offset(x = nowX).size(2.dp, rowHeight * 2 + GuideRowGap)
+            .background(colors.primary.copy(alpha = .5f)))
     }
 }
 
