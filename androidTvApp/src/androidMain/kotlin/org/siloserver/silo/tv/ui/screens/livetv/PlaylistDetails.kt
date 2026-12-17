@@ -15,7 +15,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -41,6 +45,7 @@ import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.screens.settings.PickerOption
 import org.siloserver.silo.tv.ui.screens.settings.SettingsActionRow
 import org.siloserver.silo.tv.ui.screens.settings.SettingsBackground
+import org.siloserver.silo.tv.ui.screens.settings.SettingsFooterText
 import org.siloserver.silo.tv.ui.screens.settings.SettingsGroup
 import org.siloserver.silo.tv.ui.screens.settings.SettingsInfoRow
 import org.siloserver.silo.tv.ui.screens.settings.SettingsToggleRow
@@ -55,8 +60,8 @@ internal fun PlaylistDetails(
     sources: List<EpgSource>?,
     failedSources: Set<String>,
     onSources: () -> Unit,
-    channelStatus: PlaylistUpdateStatus,
-    guideStatus: PlaylistUpdateStatus,
+    channels: PlaylistUpdateReport,
+    guide: PlaylistUpdateReport,
     manual: Set<PlaylistUpdate>,
     message: Int?,
     checkSubscription: suspend () -> XtreamSubscription,
@@ -72,7 +77,7 @@ internal fun PlaylistDetails(
     LaunchedEffect(first) { first.requestFocus() }
 
     var updates by remember(playlist.key) { mutableStateOf<LiveTvLineupFiles.UpdateTimes?>(null) }
-    LaunchedEffect(store, playlist.key, channelStatus, guideStatus, manual, sources) {
+    LaunchedEffect(store, playlist.key, channels.status, guide.status, manual, sources) {
         updates = store.updateTimes(playlist.key)
     }
     var retry by remember { mutableIntStateOf(0) }
@@ -120,17 +125,18 @@ internal fun PlaylistDetails(
                                 })
                             }
                             SubscriptionInfo(subscription, problem)
+                            UpdateSummary(channels, guide, sources, failedSources)
                         } else {
                             Text(stringResource(R.string.live_tv_subscription_disabled), Modifier.padding(12.dp),
                                 color = colors.onSurfaceVariant)
                         }
                     }
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
                     if (playlist.enabled) {
-                        UpdateGroup(PlaylistUpdate.Channels, policy, updates?.channelsMillis, channelStatus,
+                        UpdateGroup(PlaylistUpdate.Channels, policy, updates?.channelsMillis, channels.status,
                             PlaylistUpdate.Channels in manual, onRefresh, onPolicy)
-                        UpdateGroup(PlaylistUpdate.Guide, policy, updates?.guideMillis, guideStatus,
+                        UpdateGroup(PlaylistUpdate.Guide, policy, updates?.guideMillis, guide.status,
                             PlaylistUpdate.Guide in manual, onRefresh, onPolicy,
                             sources, failedSources, onSources)
                     } else SettingsGroup(stringResource(R.string.live_tv_last_updated)) {
@@ -186,6 +192,7 @@ private fun UpdateGroup(
             SettingsToggleRow(stringResource(R.string.live_tv_update_on_start), policy.onStart(kind), { checked ->
                 onPolicy(if (channels) policy.copy(channelsOnStart = checked) else policy.copy(guideOnStart = checked))
             })
+            if (!channels) GuideDaysRow(policy, onPolicy)
             if (choosing) {
                 TvSettingsPickerSheet(
                     title = stringResource(if (channels) R.string.live_tv_playlist_interval else R.string.live_tv_epg_interval),
@@ -203,8 +210,80 @@ private fun UpdateGroup(
         if (onSources != null) {
             SettingsActionRow(stringResource(R.string.live_tv_epg_sources), onSources, enabled = sources != null)
         }
-        SettingsInfoRow(stringResource(R.string.live_tv_last_updated),
-            localDateTime(lastUpdate) ?: stringResource(R.string.live_tv_not_recorded_yet), singleLine = false)
+        SettingsFooterText(stringResource(R.string.live_tv_last_update_time,
+            localDateTime(lastUpdate) ?: stringResource(R.string.live_tv_not_recorded_yet)))
+    }
+}
+
+@Composable
+private fun GuideDaysRow(policy: PlaylistUpdatePolicy, onPolicy: (PlaylistUpdatePolicy) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    val title = stringResource(R.string.live_tv_guide_days)
+    SettingsValueRow(title, guideDaysLabel(policy.guideDays), onClick = { choosing = true })
+    if (choosing) {
+        TvSettingsPickerSheet(
+            title = title,
+            options = PlaylistUpdatePolicy.guideDayOptions.map { PickerOption(it.toString(), guideDaysLabel(it)) },
+            selectedId = policy.guideDays.toString(),
+            onSelect = {
+                choosing = false
+                onPolicy(policy.copy(guideDays = it.toInt()))
+            },
+            onDismiss = { choosing = false },
+        )
+    }
+}
+
+@Composable
+private fun guideDaysLabel(days: Int) = if (days == 0) stringResource(R.string.live_tv_guide_days_all)
+    else pluralStringResource(R.plurals.live_tv_guide_days_count, days, days)
+
+@Composable
+private fun UpdateSummary(
+    channels: PlaylistUpdateReport,
+    guide: PlaylistUpdateReport,
+    sources: List<EpgSource>?,
+    failedSources: Set<String>,
+) {
+    if (channels.status != PlaylistUpdateStatus.Idle) {
+        UpdateLine(channels.status, when (channels.status) {
+            PlaylistUpdateStatus.Updating -> stringResource(R.string.live_tv_playlist_updating)
+            PlaylistUpdateStatus.Updated -> pluralStringResource(R.plurals.live_tv_playlist_updated,
+                channels.channels, channels.channels)
+            else -> stringResource(R.string.live_tv_playlist_failed)
+        })
+    }
+    val enabled = sources?.count { it.enabled } ?: 0
+    if (enabled > 0 && guide.status != PlaylistUpdateStatus.Idle) {
+        UpdateLine(guide.status, when (guide.status) {
+            PlaylistUpdateStatus.Updating -> if (guide.sources > 1)
+                stringResource(R.string.live_tv_epg_progress, guide.checked, sourceCount(guide.sources))
+                else stringResource(R.string.live_tv_epg_updating)
+            PlaylistUpdateStatus.Updated -> stringResource(R.string.live_tv_epg_updated, sourceCount(guide.sources))
+            else -> if (failedSources.size in 1 until enabled)
+                stringResource(R.string.live_tv_epg_partial_status, failedSources.size, sourceCount(enabled))
+                else stringResource(R.string.live_tv_epg_update_failed)
+        })
+    }
+}
+
+@Composable
+private fun sourceCount(count: Int) = pluralStringResource(R.plurals.live_tv_epg_source_count, count, count)
+
+@Composable
+private fun UpdateLine(status: PlaylistUpdateStatus, text: String) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.padding(start = 12.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val icon = Modifier.size(16.dp)
+        when (status) {
+            PlaylistUpdateStatus.Updating -> CircularProgressIndicator(icon, color = colors.primary, strokeWidth = 2.dp)
+            PlaylistUpdateStatus.Updated -> Icon(Icons.Filled.Check, null, icon, tint = colors.primary)
+            PlaylistUpdateStatus.Failed -> Icon(Icons.Filled.Warning, null, icon, tint = colors.error)
+            PlaylistUpdateStatus.Idle -> return
+        }
+        Text(text, color = colors.onBackground, style = MaterialTheme.typography.bodyMedium.copy(
+            fontSize = 14.sp, lineHeight = 18.sp))
     }
 }
 

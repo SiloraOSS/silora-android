@@ -17,6 +17,33 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class XmlGuideIndexTest {
+    @Test fun futureLimitKeepsHistoryAndWholeProgramsButExcludesStartsAtTheBoundary() {
+        val dir = Files.createTempDirectory("guide-window").toFile()
+        val now = Instant.parse("2026-12-13T08:00:00Z").epochSecond
+        val xml = """
+            <tv>
+              <programme channel="one" start="20261213070000" stop="20261213080000"><title>Past</title></programme>
+              <programme channel="one" start="20261213080000" stop="20261213090000"><title>Now</title></programme>
+              <programme channel="one" start="20261214073000" stop="20261214090000"><title>Crosses</title></programme>
+              <programme channel="one" start="20261214080000" stop="20261214100000"><title>Tomorrow</title></programme>
+            </tv>
+        """.trimIndent()
+        try {
+            for (external in listOf(false, true)) {
+                XmlGuideIndex(dir, mapOf(1L to "one"), historyDays = 1, retainPast = external, guideDays = 1).use { index ->
+                    index.build(xml.byteInputStream(), now)
+                    val programs = index.programs(1L)
+                    assertEquals(if (external) listOf("Past", "Now", "Crosses") else listOf("Now", "Crosses"),
+                        programs.map { it.title })
+                    assertEquals(now + 25 * 3600, programs.last().end)
+                    assertTrue(index.hasHistory("one"))
+                }
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun consecutiveShowsOnOneStationUseProgramTagsInTheIndexAndStartupCache() {
         val dir = Files.createTempDirectory("guide-genres").toFile()
         val now = Instant.parse("2026-12-13T08:00:00Z").epochSecond

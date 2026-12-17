@@ -125,6 +125,7 @@ internal suspend fun LiveSearchQuery.programs(
     var incomplete = false
     for ((source, catalog, index, _, guideIds) in playlists) {
         val schedules = source.schedules
+        val limit = PlaylistUpdatePolicy.guideEnd(now, schedules.guideDays)
         val cached = schedules.searchSnapshot()
         val byGuideId = mutableMapOf<String, MutableList<LiveChannel>>()
         for (row in catalog.orEmpty()) {
@@ -137,14 +138,18 @@ internal suspend fun LiveSearchQuery.programs(
             val api = cached[listingId]
             val verified = checked[channel.key]
             if (verified != null) {
-                for (program in verified) if (matches(program.title)) collector.add(channel, program, days)
+                for (program in verified) {
+                    if (program.start < limit && matches(program.title)) collector.add(channel, program, days)
+                }
             }
             if (api != null) {
                 val xml = guideId?.let { index?.row(it) } ?: EpgRow(schedules.enabledIds, emptyMap())
                 val native = if (assignment == null) api.programs else cached[row.id]?.programs.orEmpty()
                 val programs = xml.listings(api.programs, native)
                 for (program in programs) {
-                    if (matches(program.title) && (program.end > now || verified == null)) collector.add(channel, program, days)
+                    if (program.start < limit && (program.end > now || verified == null) && matches(program.title)) {
+                        collector.add(channel, program, days)
+                    }
                 }
             }
             if (guideId != null) byGuideId.getOrPut(guideId) { mutableListOf() }.add(channel)
@@ -153,6 +158,7 @@ internal suspend fun LiveSearchQuery.programs(
         }
         try {
             index?.searchTitles(this@programs, now) { id, start, end, title ->
+                if (start >= limit) return@searchTitles
                 for (channel in byGuideId[id].orEmpty()) {
                     val days = source.days(channel)
                     if (end <= now) {

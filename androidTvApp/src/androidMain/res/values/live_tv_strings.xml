@@ -131,6 +131,22 @@
     <string name="live_tv_subscription_retry">Check subscription again</string>
     <string name="live_tv_subscription_disabled">Enable this playlist to check its subscription.</string>
     <string name="live_tv_last_updated">Last updated</string>
+    <string name="live_tv_last_update_time">Last updated · %1$s</string>
+    <string name="live_tv_playlist_updating">Updating playlist…</string>
+    <string name="live_tv_playlist_failed">Playlist update failed</string>
+    <plurals name="live_tv_playlist_updated">
+        <item quantity="one">Playlist updated · %1$d channel</item>
+        <item quantity="other">Playlist updated · %1$d channels</item>
+    </plurals>
+    <string name="live_tv_epg_updating">Updating EPG…</string>
+    <string name="live_tv_epg_progress">Updating EPG… %1$d of %2$s checked</string>
+    <string name="live_tv_epg_update_failed">EPG update failed</string>
+    <string name="live_tv_epg_partial_status">EPG · %1$d of %2$s failed</string>
+    <string name="live_tv_epg_updated">EPG updated · %1$s</string>
+    <plurals name="live_tv_epg_source_count">
+        <item quantity="one">%1$d source</item>
+        <item quantity="other">%1$d sources</item>
+    </plurals>
     <string name="live_tv_not_recorded_yet">Not recorded</string>
     <string name="live_tv_manage_playlist">Management</string>
     <string name="live_tv_playlist_updates">Playlist updates</string>
@@ -161,6 +177,12 @@
     <string name="live_tv_update_interval">Update interval</string>
     <string name="live_tv_playlist_interval">Playlist update interval</string>
     <string name="live_tv_epg_interval">EPG update interval</string>
+    <string name="live_tv_guide_days">Guide days ahead</string>
+    <string name="live_tv_guide_days_all">All available</string>
+    <plurals name="live_tv_guide_days_count">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
     <string name="live_tv_update_on_start">Update on start</string>
     <plurals name="live_tv_update_hours">
         <item quantity="one">%1$d hour</item>

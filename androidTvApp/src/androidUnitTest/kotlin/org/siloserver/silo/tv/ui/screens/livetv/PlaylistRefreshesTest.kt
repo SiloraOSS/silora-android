@@ -123,6 +123,38 @@ class PlaylistRefreshesTest {
         assertRequests(2, 2)
     }
 
+    @Test fun bothTimersOfferSixteenHoursAndKeepTheLastSuccessfulReport() = runBlocking {
+        val policy = PlaylistUpdatePolicy(16, 16)
+        val updates = initial(policy)
+        val last = now
+        for (kind in PlaylistUpdate.entries) {
+            assertFalse(policy.due(kind, last, last + 16 * 3_600_000L - 1, false))
+            assertTrue(policy.due(kind, last, last + 16 * 3_600_000L, false))
+        }
+        updates.visit()
+        assertRequests(1, 1)
+        assertEquals(PlaylistUpdateReport(PlaylistUpdateStatus.Updated, channels = 1),
+            updates.report(owner, playlist, PlaylistUpdate.Channels))
+        assertEquals(PlaylistUpdateReport(PlaylistUpdateStatus.Updated, sources = 1, checked = 1),
+            updates.report(owner, playlist, PlaylistUpdate.Guide))
+    }
+
+    @Test fun changingTheRangeHonorsOffAndKeepsTheOldIndexUntilAValidReplacement() = runBlocking {
+        val updates = initial(off)
+        val before = owner.guideTimes(playlist)
+        val shorter = off.copy(guideDays = 1)
+        owner.saveUpdatePolicy(playlist, shorter)
+        updates.visit()
+        assertRequests(1, 1)
+        owner.saveUpdatePolicy(playlist, shorter.copy(guideHours = 16))
+        // This fixture only contains a listing in 2099, outside the new window.
+        updates.visit()
+        assertRequests(1, 2)
+        assertEquals(PlaylistUpdateStatus.Failed, updates.status(owner, playlist, PlaylistUpdate.Guide))
+        assertEquals(before, owner.guideTimes(playlist))
+        assertEquals("Evening News", owner.openGuide(playlist)?.use { it.programs("news").single().title })
+    }
+
     @Test fun intervalsUseSeparateLastSuccessTimesAcrossRestart() = runBlocking {
         initial(PlaylistUpdatePolicy(1, 6))
         val updates = session()

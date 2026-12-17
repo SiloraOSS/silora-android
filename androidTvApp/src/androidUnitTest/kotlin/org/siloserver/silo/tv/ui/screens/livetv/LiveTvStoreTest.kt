@@ -84,7 +84,9 @@ class LiveTvStoreTest {
         val defaults = PlaylistUpdatePolicy(24, 24, channelsOnStart = false, guideOnStart = false)
         assertEquals(defaults, first.updatePolicy(item))
         first.savePlaylists(listOf(item), listOf(item, other))
-        val changed = PlaylistUpdatePolicy(48, 0, channelsOnStart = false, guideOnStart = true)
+        val changed = PlaylistUpdatePolicy(48, 0, channelsOnStart = false, guideOnStart = true, guideDays = 3)
+        assertEquals(defaults, PlaylistUpdatePolicy.decode("""{"guide":24,"channels":24}"""))
+        assertEquals(0, PlaylistUpdatePolicy.decode("""{"guideDays":-1}""").guideDays)
         first.saveUpdatePolicy(item, changed)
         assertEquals(changed, second.updatePolicy(item))
         assertEquals(defaults, second.updatePolicy(other))
@@ -340,6 +342,24 @@ class LiveTvStoreTest {
         first.removePlaylist(listOf(a, b), a)
         first.cacheSchedule(news.key, expected)
         assertNull(reopened.cachedSchedule(news.key))
+    }
+
+    @Test fun channelScheduleLimitKeepsArchivedListingsAndInvalidatesAFormerlyShortRowOnExpansion() = runBlocking {
+        val first = store("a", "1", "first")
+        val playlist = LivePlaylist(login)
+        first.savePlaylists(emptyList(), listOf(playlist))
+        first.saveUpdatePolicy(playlist, PlaylistUpdatePolicy(guideDays = 1))
+        val now = clockSeconds() - 1
+        val programs = listOf(
+            GuideProgram(now - 3600, now, "Earlier", "", "recording", true),
+            GuideProgram(now, now + 900, "Now", ""),
+            GuideProgram(now + 86_400, now + 90_000, "Tomorrow", ""),
+        )
+        first.cacheSchedule(news.key, GuideSchedules.Entry(programs, now))
+        val second = store("a", "1", "second")
+        assertEquals(programs.take(2), second.cachedSchedule(news.key)?.programs)
+        second.saveUpdatePolicy(playlist, PlaylistUpdatePolicy())
+        assertTrue(checkNotNull(first.cachedSchedule(news.key)).partial)
     }
 
     @Test fun cachedSchedulePreservesIndividualProgramGenresAndUntaggedListings() = runBlocking {

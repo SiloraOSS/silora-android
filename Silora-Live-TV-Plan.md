@@ -821,12 +821,16 @@ The full file added 39.7 MiB to the 2.8 MiB lineup and startup cache. Offline co
 #### PM3. Independent playlist and EPG updates
 
 - Separate channel groups, catalog, archive capabilities and logos from XMLTV downloads. Persist the mappings needed to update either independently. Keep individual Xtream schedule lookups for visible channels and catch-up independent of the full EPG interval.
-- Give each enabled playlist separate **Update now**, interval and **Update on start** controls for the playlist and EPG. Both intervals default to **24 hours**. Both offer **Off**, 1, 3, 6, 12 and 24 hours. The playlist also offers 48 hours. Both startup switches default off.
+- Give each enabled playlist separate **Update now**, interval and **Update on start** controls for the playlist and EPG. Both intervals default to **24 hours**. Both offer **Off**, 1, 3, 6, 12, 16 and 24 hours. The playlist also offers 48 hours. Both startup switches default off.
+- Show separate playlist and EPG progress under **Connection limit**. Keep the result visible for the session, including channel count, sources checked and partial failures. Keep the last successful timestamps across restarts.
+- **Guide days ahead** applies per playlist to the provider and additional feeds. Default to **All available**. Offer 1, 3, 7 and 14 days from each refresh. Keep programs that start before the cutoff in full. XMLTV can still send the entire feed. Limit the saved guide, individual schedules, visible listings and search results without shortening catch-up history. The startup title cache remains limited to the first 24 hours.
 - Count startup once on the first Live TV visit for that account in a Silora session. A startup switch requests an update even if the interval has not elapsed. Check for due work on entry and while Live TV is active. Combine simultaneous requests, including manual updates. With both automatic options off, allow initial setup and manual refresh. Do not wake an idle TV.
 - Use the last successful update for each timer. Back off on failure, keep the previous data and report which update failed. Skip disabled playlists, cancel obsolete work after account or playlist changes, and preserve playback and focus.
 - **Exit checks.** Use a controlled clock and request counts to verify independent intervals, restart, repeated entry, overdue updates, disabled schedules, manual refresh and concurrent triggers. Confirm one failed update cannot block the other or trigger a retune.
 
 **Implementation.** Both playlist entry points open the same two sets of controls. Profiles on the same TV share each account’s settings for that playlist. A password change, rename or reorder keeps the settings. Removing the playlist clears them. **Off** disables the interval. Startup and manual updates remain independent. A missing or unusable file can still be built during setup or repair.
+
+A shorter guide range filters existing listings when returning to the guide. Changing the range makes each enabled source due on the next active guide check if periodic EPG updates are enabled. With the interval off, use **Update EPG now** or the independent startup option to replace an existing file. Keep the previous guide readable if a download fails.
 
 The guide checks for due updates on entry and every 30 seconds while resumed. It uses a separate successful file timestamp for each update. When both are due, the channel request runs first so XMLTV can include newly mapped channels. If it fails, the saved catalog can still supply the mappings. Manual and scheduled requests for the same update share the download. A failed update keeps the previous file and delays automatic retries from one minute up to one hour. A manual retry can run immediately.
 
@@ -837,6 +841,8 @@ The saved catalog includes groups, channel order, archive days, XMLTV IDs and re
 When both timers expired in the open guide, the server saw one playlist refresh and one XMLTV download. The same preview connection remained open throughout, with focus on another channel. Forcing a playlist failure still allowed the EPG to update using the previous mappings. The showcase screenshot uses simulated subscription details.
 
 **PM3 complete, December 16, 2026.** Verified the signed ARM64 IPTV test release on the bedroom SHIELD (`362cc23363f6` SHA-256 prefix). The real provider’s saved titles and full PM2 guide reopened with one working preview. After a cold restart, Settings showed both intervals at 24 hours and both startup switches off. The playlist timestamp advanced to 11:36 PM while the EPG retained its 11:14 PM timestamp.
+
+**Update controls follow-up, bedroom SHIELD.** Used an isolated test app with a local 32-channel playlist and three XMLTV feeds. Both 16-hour intervals and a one-day limit survived a cold restart. A delayed source showed two of three checked. A malformed source showed one failure, and a successful retry left both totals visible when reopening the playlist. With the one-day limit, the last saved start was about 23¾ hours ahead in all three indexes. Restoring **All available** refreshed each feed once, without a playlist download, and restored starts about 46¾ hours ahead. All three retained the original day of history. No IPTV streams were opened.
 
 #### PM4. Multiple EPG sources per playlist
 

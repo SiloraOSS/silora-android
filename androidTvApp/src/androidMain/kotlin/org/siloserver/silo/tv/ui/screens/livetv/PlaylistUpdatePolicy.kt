@@ -4,8 +4,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 internal enum class PlaylistUpdate(val intervals: List<Int>) {
-    Channels(listOf(0, 1, 3, 6, 12, 24, 48)),
-    Guide(listOf(0, 1, 3, 6, 12, 24)),
+    Channels(listOf(0, 1, 3, 6, 12, 16, 24, 48)),
+    Guide(listOf(0, 1, 3, 6, 12, 16, 24)),
 }
 
 internal data class PlaylistUpdatePolicy(
@@ -13,8 +13,10 @@ internal data class PlaylistUpdatePolicy(
     val guideHours: Int = 24,
     val channelsOnStart: Boolean = false,
     val guideOnStart: Boolean = false,
+    val guideDays: Int = 0,
 ) {
     init {
+        require(guideDays in guideDayOptions)
         require(channelsHours in PlaylistUpdate.Channels.intervals && guideHours in PlaylistUpdate.Guide.intervals)
     }
 
@@ -28,12 +30,18 @@ internal data class PlaylistUpdatePolicy(
     }
 
     fun encode() = Json.encodeToString(mapOf(
+        "guideDays" to guideDays,
         "channels" to channelsHours, "guide" to guideHours,
         "channelsOnStart" to if (channelsOnStart) 1 else 0,
         "guideOnStart" to if (guideOnStart) 1 else 0,
     ))
 
     companion object {
+        val guideDayOptions = listOf(0, 1, 3, 7, 14)
+
+        // Zero keeps the entire feed. This boundary only applies to future starts.
+        fun guideEnd(now: Long, days: Int) = if (days == 0) Long.MAX_VALUE else now + days * 86_400L
+
         fun decode(raw: String): PlaylistUpdatePolicy {
             val fields = try {
                 Json.decodeFromString<Map<String, Int>>(raw)
@@ -44,6 +52,7 @@ internal data class PlaylistUpdatePolicy(
                 fields["channels"]?.takeIf { it in PlaylistUpdate.Channels.intervals } ?: 24,
                 fields["guide"]?.takeIf { it in PlaylistUpdate.Guide.intervals } ?: 24,
                 fields["channelsOnStart"] == 1, fields["guideOnStart"] == 1,
+                fields["guideDays"]?.takeIf { it in guideDayOptions } ?: 0,
             )
         }
     }

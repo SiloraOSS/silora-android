@@ -20,12 +20,32 @@ class LiveSearchTest {
     private val now = Instant.parse("2026-12-13T07:45:00Z").epochSecond
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
-    private suspend fun source(name: String, lineup: GuideLineup): PlaylistGuide {
+    private suspend fun source(name: String, lineup: GuideLineup, guideDays: Int = 0): PlaylistGuide {
         val store = LiveTvStore(context.getSharedPreferences("search-$name", 0), context.filesDir,
             "server", "search", "profile", DefaultIdentityTransitionBarrier(), 0)
         val playlist = LivePlaylist(ProviderLogin("https://$name.invalid", "viewer", "example"))
         store.savePlaylists(emptyList(), listOf(playlist))
-        return PlaylistGuide(playlist, playlist.login.provider(), store).apply { catalogLoaded(lineup) }
+        if (guideDays > 0) store.saveUpdatePolicy(playlist, PlaylistUpdatePolicy(guideDays = guideDays))
+        return PlaylistGuide(playlist, playlist.login.provider(), store).apply {
+            catalogLoaded(lineup)
+            schedules.loadAssignments(playlist.key)
+        }
+    }
+
+    @Test fun shorterWindowAlsoFiltersOlderFullIndexesAndVerifiedSchedulesByPlaylist() = runBlocking {
+        val lineup = GuideLineup(mapOf(1L to "sport"), emptyMap(), listOf(LiveChannel(1, "Sport")))
+        val short = source("short", lineup, 1)
+        val full = source("full", lineup)
+        val provider = EpgSource.PROVIDER.id
+        lineup.newIndex(context.cacheDir).use { index ->
+            index.build("""<tv><programme channel="sport" start="20261215070000" stop="20261215080000">
+                <title>Match</title></programme></tv>""".byteInputStream(), now)
+            val reader = EpgIndex(listOf(provider), mapOf(provider to index))
+            val playlists = listOf(short, full).map { SearchPlaylist(it, it.catalog, reader, false) }
+            val verified = mapOf(ChannelKey(short.key, 1) to index.programs(1L))
+            val results = LiveSearchQuery("match").programs(playlists, now, 10, verified)
+            assertEquals(listOf(full.key), results.pages.getValue(SearchSection.Upcoming).hits.map { it.channel.playlist })
+        }
     }
 
     @Test fun searchesBeyondTheGuideLimitAndPreservesPlaylistIdentity() = runBlocking {

@@ -86,6 +86,7 @@ internal class LiveTvStore(
     private val epgPrefix = prefix + "epg."
     private val sourcesPrefix = prefix + "sources."
     private val updatePrefix = prefix + "updates."
+    private val guideChangedPrefix = prefix + "guide_days_changed."
     // Signed artwork is valid only for this account session. The catalog
     // file deliberately excludes those URLs, even when the guide is active.
     private val sessionLogos = mutableMapOf<String, Map<Long, ChannelLogo>>()
@@ -111,16 +112,22 @@ internal class LiveTvStore(
         }
     }
 
-    suspend fun updatePolicy(playlist: LivePlaylist) = access {
-        val raw = preferences.getString(updatePrefix + playlist.key, null)
-        if (raw == null) PlaylistUpdatePolicy() else PlaylistUpdatePolicy.decode(raw)
+    private fun readPolicy(key: String): PlaylistUpdatePolicy {
+        val raw = preferences.getString(updatePrefix + key, null)
+        return if (raw == null) PlaylistUpdatePolicy() else PlaylistUpdatePolicy.decode(raw)
     }
+
+    suspend fun updatePolicy(playlist: LivePlaylist) = access { readPolicy(playlist.key) }
+    suspend fun guideDays(key: String) = access { readPolicy(key).guideDays }
 
     suspend fun saveUpdatePolicy(playlist: LivePlaylist, policy: PlaylistUpdatePolicy) = access {
         if (!owns(playlist)) throw LiveTvStorageFailure()
-        if (!preferences.edit().putString(updatePrefix + playlist.key, policy.encode()).commit()) {
-            throw LiveTvStorageFailure()
+        val edit = preferences.edit().putString(updatePrefix + playlist.key, policy.encode())
+        if (policy.guideDays != readPolicy(playlist.key).guideDays) {
+            // A wider window needs new data. Keep each last good file usable while it refreshes.
+            edit.putLong(guideChangedPrefix + playlist.key, System.currentTimeMillis())
         }
+        if (!edit.commit()) throw LiveTvStorageFailure()
     }
 
     // Guide controls are shared across subscriptions for this profile on this TV.
@@ -254,9 +261,11 @@ internal class LiveTvStore(
         }
         val edit = preferences.edit().putString(playlistsKey, Json.encodeToString(rows)).remove(loginKey)
         for (playlist in playlists) if (!playlist.enabled) sessionLogos.remove(playlist.key)
-        for (old in replaced) edit.remove(updatePrefix + old.key).remove(sourcesPrefix + old.key)
+        for (old in replaced) {
+            edit.remove(updatePrefix + old.key).remove(sourcesPrefix + old.key).remove(guideChangedPrefix + old.key)
+        }
         if (removed != null) {
-            edit.remove(updatePrefix + removed).remove(sourcesPrefix + removed)
+            edit.remove(updatePrefix + removed).remove(sourcesPrefix + removed).remove(guideChangedPrefix + removed)
             edit.remove(epgPrefix + removed)
             val scopes = listOf("favorites", "history", "order").map { "$prefix$it.$removed." }
             for (key in preferences.all.keys) {
@@ -300,12 +309,15 @@ internal class LiveTvStore(
         GuideSchedules.Entry(saved.programs.map {
             GuideProgram(it.start, it.end, it.title, it.description, it.archiveStart, it.hasArchive,
                 genre = GuideGenre.fromId(it.genreId ?: 0))
-        }, saved.refreshed, partial = saved.partial)
+        }, saved.refreshed, partial = saved.partial ||
+            saved.refreshed * 1000L < preferences.getLong(guideChangedPrefix + key.playlist, 0L))
     }
 
     suspend fun cacheSchedule(key: ChannelKey, entry: GuideSchedules.Entry) = cacheAccess {
         if (readPlaylists().none { it.key == key.playlist }) return@cacheAccess
-        val programs = entry.programs.map {
+        val limit = PlaylistUpdatePolicy.guideEnd(entry.refreshed, readPolicy(key.playlist).guideDays)
+        val programs = entry.programs.mapNotNull {
+            if (it.start >= limit) return@mapNotNull null
             LiveTvLineupFiles.Program(it.start, it.end, it.title, it.description, it.archiveStart, it.hasArchive,
                 genreId = it.genre?.id)
         }
@@ -316,9 +328,10 @@ internal class LiveTvStore(
 
     // Use each file's timestamp for scheduling. A successful low-priority
     // download must never postpone retrying a stale or missing source.
-    suspend fun guideTimes(playlist: LivePlaylist) = access {
-        readSources(playlist.key).filter { it.enabled }.associateWith {
-            cache.fullUpdateTimes(playlist.key, it.fileKey)?.guideMillis
+    suspend fun guideTimes(playlist: LivePlaylist, forUpdate: Boolean = false) = access {
+        val changed = if (forUpdate) preferences.getLong(guideChangedPrefix + playlist.key, 0L) else 0L
+        readSources(playlist.key).filter { it.enabled }.associateWith { source ->
+            cache.fullUpdateTimes(playlist.key, source.fileKey)?.guideMillis?.takeIf { it >= changed }
         }
     }
 
@@ -385,8 +398,10 @@ internal class LiveTvStore(
         // Keep the lightweight startup path on TVs without room for a full
         // index, but never put a newer snapshot in front of an older index.
         if (!persisted && source.isProvider && snapshot != null) cacheAccess {
-            if (active(playlist, source)) cache.withGuideFile(playlist.key, source.fileKey) { file ->
-                if (!file.exists()) cache.writeGuideTitles(playlist.key, snapshot)
+            if (active(playlist, source) && index.guideDays == readPolicy(playlist.key).guideDays) {
+                cache.withGuideFile(playlist.key, source.fileKey) { file ->
+                    if (!file.exists()) cache.writeGuideTitles(playlist.key, snapshot)
+                }
             }
         }
         return persisted
@@ -418,7 +433,8 @@ internal class LiveTvStore(
                 output = null
             }
             return cacheAccess {
-                if (!active(playlist, source) || !cache.commitGuideWrite(playlist.key, source.fileKey, path)) return@cacheAccess false
+                if (!active(playlist, source) || index.guideDays != readPolicy(playlist.key).guideDays ||
+                    !cache.commitGuideWrite(playlist.key, source.fileKey, path)) return@cacheAccess false
                 staged = null
                 if (source.isProvider && snapshot != null) cache.writeGuideTitles(playlist.key, snapshot)
                 true

@@ -433,8 +433,16 @@ Exercise `PlaylistManager` from Settings and the guide’s category sidebar. Che
 playlists in saved order, all disabled, duplicate logins, removal across profiles and
 sign-out in `LiveTvStoreTest` and `LiveTvCacheReturnTest`. Keep the two sets
 of update controls in `PlaylistDetails`. `PlaylistUpdatePolicy` is per account
-and playlist. Both intervals default to 24 hours and startup switches default
-off. Check first use, repeated entry, overdue work and simultaneous requests
+and playlist. Both intervals offer 16 hours and default to 24 hours. Startup
+switches default off. Verify progress, channel totals, source failures and
+session results under Connection limit, with last success times across restarts.
+Keep Guide days ahead at All available for existing and new playlists. Check
+1, 3, 7 and 14 days in `XmlGuideIndexTest`, `LiveTvStoreTest` and `LiveSearchTest`.
+Apply the future start cutoff to each XMLTV import, individual schedules,
+combined listings and search. Keep whole programs and past listings. Verify
+`LiveTvStore` retains old files on failed changes, honors interval Off and
+rejects late writes from the previous range. Check first use, repeated entry,
+overdue work and simultaneous requests
 in `PlaylistRefreshesTest`. Keep the activity-scoped `PlaylistRefreshes` shared
 between Settings and Live TV. Run the automatic checks from the resumed guide,
 never a background alarm. When both updates are due, use the newest complete

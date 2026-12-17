@@ -168,8 +168,8 @@ internal fun PlaylistManager(
                         managing = true
                     }
                 },
-                channelStatus = refreshes.status(store, item, PlaylistUpdate.Channels),
-                guideStatus = refreshes.status(store, item, PlaylistUpdate.Guide),
+                channels = refreshes.report(store, item, PlaylistUpdate.Channels),
+                guide = refreshes.report(store, item, PlaylistUpdate.Guide),
                 manual = manual.toMap().keys,
                 message = message,
                 checkSubscription = { openProvider(item.login).subscription() },
@@ -190,6 +190,7 @@ internal fun PlaylistManager(
                 onPolicy = { changed ->
                     runAction {
                         store.saveUpdatePolicy(item, changed)
+                        if (policy?.guideDays != changed.guideDays) refreshes.sourcesChanged(store, item)
                         policy = changed
                     }
                 },

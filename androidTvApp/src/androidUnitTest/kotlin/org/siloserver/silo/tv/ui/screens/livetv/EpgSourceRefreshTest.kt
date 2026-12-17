@@ -167,8 +167,11 @@ class EpgSourceRefreshTest {
         try {
             withTimeout(10_000L) {
                 started.await()
-                while (title(builtIn) == null) delay(25)
+                while (session.report(store, playlist, PlaylistUpdate.Guide).checked == 0) delay(25)
             }
+            assertEquals("Provider 1", title(builtIn))
+            assertEquals(PlaylistUpdateReport(PlaylistUpdateStatus.Updating, sources = 2, checked = 1),
+                session.report(store, playlist, PlaylistUpdate.Guide))
             configure(listOf(local.copy(enabled = false), builtIn))
         } finally {
             release.countDown()

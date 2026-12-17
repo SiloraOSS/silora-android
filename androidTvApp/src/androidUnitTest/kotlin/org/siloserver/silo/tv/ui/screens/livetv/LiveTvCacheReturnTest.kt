@@ -275,15 +275,27 @@ class LiveTvCacheReturnTest {
         ui.onNodeWithText("Update playlist now").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
         ui.onNode(hasText("Update interval") and isFocused()).performSemanticsAction(SemanticsActions.OnClick)
         awaitText("Playlist update interval")
+        awaitText("16 hours")
         ui.onNodeWithText("48 hours").performSemanticsAction(SemanticsActions.OnClick)
         ui.waitUntil(5_000) { ui.onAllNodes(hasText("Playlist update interval")).fetchSemanticsNodes().isEmpty() }
         awaitText("48 hours")
+        ui.onAllNodes(hasText("Update interval"))[1].performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("EPG update interval")
+        ui.onNodeWithText("16 hours").performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitUntil(5_000) { ui.onAllNodes(hasText("EPG update interval")).fetchSemanticsNodes().isEmpty() }
+        awaitText("16 hours")
+        ui.onNodeWithText("All available").performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("3 days")
+        ui.onNodeWithText("3 days").performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitUntil(5_000) { ui.onAllNodes(hasText("7 days")).fetchSemanticsNodes().isEmpty() }
+        awaitText("3 days")
 
         ui.onAllNodes(hasText("Update on start"))[1].performSemanticsAction(SemanticsActions.OnClick)
         ui.waitUntil(5_000) {
             ui.onAllNodes(hasText("Update on start") and hasText("On")).fetchSemanticsNodes().size == 1
         }
-        assertEquals(PlaylistUpdatePolicy(channelsHours = 48, guideOnStart = true), runBlocking { store.updatePolicy(item) })
+        assertEquals(PlaylistUpdatePolicy(channelsHours = 48, guideHours = 16, guideOnStart = true, guideDays = 3),
+            runBlocking { store.updatePolicy(item) })
     }
 
     @Test fun playlistSourcesPersistInPriorityOrderWithoutShowingAddresses() {

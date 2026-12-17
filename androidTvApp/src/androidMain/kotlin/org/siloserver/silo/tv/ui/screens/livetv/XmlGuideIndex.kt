@@ -41,9 +41,15 @@ internal class XmlGuideIndex private constructor(
     private val historyDays: Int,
     private val restoredAt: Long,
     private val retainPast: Boolean,
+    val guideDays: Int = 0,
 ) : Closeable {
-    constructor(directory: File, ids: Map<Long, String>, historyDays: Int = 0, retainPast: Boolean = false) :
-        this(GuideIndexData(ids), anonymousFile(directory), directory, historyDays, 0, retainPast)
+    constructor(
+        directory: File,
+        ids: Map<Long, String>,
+        historyDays: Int = 0,
+        retainPast: Boolean = false,
+        guideDays: Int = 0,
+    ) : this(GuideIndexData(ids), anonymousFile(directory), directory, historyDays, 0, retainPast, guideDays)
 
     companion object {
         private fun anonymousFile(directory: File) = File.createTempFile("live-guide-", ".tmp", directory).let { path ->
@@ -103,6 +109,7 @@ internal class XmlGuideIndex private constructor(
         data.names.addAll(channels)
         val ordinals = data.names.withIndex().associate { it.value to it.index }
         val earliest = now - historyDays * 86_400L
+        val limit = PlaylistUpdatePolicy.guideEnd(now, guideDays)
         val parser = Xml.newPullParser()
         // Bound expanded input as well as the index, including gzip feeds.
         val bounded = object : FilterInputStream(input) {
@@ -158,7 +165,7 @@ internal class XmlGuideIndex private constructor(
                         if (id != null) {
                             start = seconds(parser.getAttributeValue(null, "start"))
                             end = seconds(parser.getAttributeValue(null, "stop"))
-                            if (start <= 0 || end <= start || (end <= now && start < earliest)) id = null
+                            if (start <= 0 || end <= start || start >= limit || (end <= now && start < earliest)) id = null
                         }
                         title = ""
                         description = ""
