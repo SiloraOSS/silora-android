@@ -120,6 +120,22 @@ class LiveTvExperimentTest {
         }
     }
 
+    @Test fun surroundPreferenceDefaultsOffAndIsIndependentOfCodecDisplayAndAdaptiveBuffering() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("live_tv_surround_test", Context.MODE_PRIVATE)
+        val liveTv = LiveTvExperiment(prefs)
+        assertFalse(liveTv.guide.value.preferSurroundSound)
+        liveTv.setGuide(liveTv.guide.value.copy(showAudioCodec = true, adaptiveBuffering = true))
+        assertFalse(LiveTvExperiment(prefs).guide.value.preferSurroundSound)
+        liveTv.setGuide(liveTv.guide.value.copy(preferSurroundSound = true))
+        val saved = LiveTvExperiment(prefs).guide.value
+        assertTrue(saved.preferSurroundSound)
+        assertTrue(saved.showAudioCodec)
+        assertTrue(saved.adaptiveBuffering)
+        liveTv.setGuide(saved.copy(preferSurroundSound = false))
+        assertFalse(LiveTvExperiment(prefs).guide.value.preferSurroundSound)
+    }
+
     @Test fun guideInactivityDefaultsToTenMinutesAndCanBeTurnedOff() {
         val prefs = ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("live_tv_guide_inactivity_test", Context.MODE_PRIVATE)

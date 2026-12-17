@@ -138,6 +138,7 @@ internal class LiveTile private constructor(
             original: ExoPlayer,
             useRewind: Boolean,
             adaptive: Boolean,
+            preferSurroundSound: Boolean,
             trace: ChannelTrace?,
             failed: (MultiviewProblem) -> Unit,
         ): LiveTile? {
@@ -149,7 +150,8 @@ internal class LiveTile private constructor(
                 val rewind = if (useRewind) TileTimeshift(transport.createDataSource()) else null
                 val renderer = if (adaptive) AdaptiveLiveAudio(context) else null
                 val builder = if (renderer != null) ExoPlayer.Builder(context, renderer) else ExoPlayer.Builder(context)
-                val player = builder.setLoadControl(reservation.loadControl).build()
+                val player = builder.setTrackSelector(LiveAudioTrackSelector(context, preferSurroundSound))
+                    .setLoadControl(reservation.loadControl).build()
                 val audio = if (adaptive || trace != null) LiveAudioMonitor(trace).also { player.addAnalyticsListener(it) } else null
                 tile = LiveTile(channel, player, transport, rewind, renderer, trace, audio,
                     primary.soundFor(original), reservation, failed)

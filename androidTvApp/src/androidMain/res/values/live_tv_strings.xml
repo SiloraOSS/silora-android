@@ -240,6 +240,8 @@
     <string name="live_tv_rewind">Back %1$d seconds</string>
     <string name="live_tv_rewind_live_duration">%1$ds</string>
     <string name="live_tv_skip_forward_interval">Skip forward interval</string>
+    <string name="live_tv_prefer_surround_sound">Select surround sound track by default</string>
+    <string name="live_tv_prefer_surround_sound_footer">When a channel offers both, Silora prefers stereo. Turn this on to prefer surround sound, such as 5.1.</string>
     <string name="live_tv_show_audio_codec">Show codec in audio badge</string>
     <string name="live_tv_show_audio_codec_footer">The badge shows 5.1 or Stereo by default. Turn this on to include the codec, such as DD 5.1 or AAC Stereo.</string>
     <string name="live_tv_forward">Forward %1$d seconds</string>

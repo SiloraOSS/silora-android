@@ -671,6 +671,17 @@ Keep 28 dp side margins in `NowPlayingBanner`. Align badges on the right
 beside Up Next in both panels. Check long listings with and without logos,
 catch-up without Up Next and each missing badge. Hide the row only when it
 has neither a listing nor any badges. Preserve Play/Pause focus and Recents.
+Keep **Select surround sound track by default** off per TV in Live TV Playback.
+Pass `preferSurroundSound` from `LiveTvExperiment` through `TvLiveScreen` to
+`LiveChannelPlayer`, `LiveTile` and the `ReplayPreloader` selector factory.
+`LiveAudioTrackSelector` prefers supported stereo or, when enabled, surround
+before decoding. Preserve explicit audio overrides, muted tiles, language and
+audio role tags. Keep Media3's fallback when the preferred layout is missing.
+Check both track orders, a single track, unavailable formats and overrides
+in `LiveAudioTrackSelectorTest`, and persistence in `LiveTvExperimentTest`.
+Verify the selected track on TV with adaptive buffering off and on. Keep
+passthrough, the badge preference and ordinary Silo playback independent.
+
 Verify **Show codec in audio badge** defaults off in Live TV Playback and
 persists through `LiveTvExperiment`. Pass `showAudioCodec` through
 `TvLiveScreen` and `LiveChannelPlayer` to `liveAudioLabel`. Switch tracks

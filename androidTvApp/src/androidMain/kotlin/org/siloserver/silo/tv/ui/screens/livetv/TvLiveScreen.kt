@@ -843,6 +843,7 @@ private fun LiveBrowser(
                 adaptiveBuffering = guide.adaptiveBuffering,
                 preloadNextReplay = guide.preloadNextReplay,
                 forwardSkip = guide.forwardSkip,
+                preferSurroundSound = guide.preferSurroundSound,
                 showAudioCodec = guide.showAudioCodec,
                 nerdStatistics = guide.nerdStatistics,
                 debugLogging = guide.debugLogging,

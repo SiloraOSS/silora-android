@@ -220,6 +220,7 @@ internal fun LiveChannelPlayer(
     rewindMinutes: Int = 30,
     preloadNextReplay: Boolean = false,
     forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
+    preferSurroundSound: Boolean = false,
     showAudioCodec: Boolean = false,
     nerdStatistics: Boolean = false,
     debugLogging: Boolean = false,
@@ -277,14 +278,14 @@ internal fun LiveChannelPlayer(
     val useAdaptive = replay == null && adaptiveBuffering
     // The preloader survives only the handoff between recordings on this tune.
     val preloading = preloadNextReplay && replay != null
-    val preloader = remember(provider, channel.key, bufferSize, preloading) {
-        if (preloading) ReplayPreloader(scope) else null
+    val preloader = remember(provider, channel.key, bufferSize, preloading, preferSurroundSound) {
+        if (preloading) ReplayPreloader(scope, preferSurroundSound) else null
     }
     if (preloader != null) LifecycleResumeEffect(preloader) {
         onPauseOrDispose { preloader.cancel("exit") }
     }
     LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer,
-        useAdaptive, requestHls, preloader, useStorage, rewindFolder, rewindMinutes, multiview) {
+        useAdaptive, preferSurroundSound, requestHls, preloader, useStorage, rewindFolder, rewindMinutes, multiview) {
         usingHls = requestHls
         var openedAt = clockSeconds()
         nextPositionMs = null
@@ -307,7 +308,8 @@ internal fun LiveChannelPlayer(
         val prepared = preloader?.take(replay)
         val engine = promoted?.player ?: prepared?.player ?: run {
             val builder = if (adaptiveAudio != null) ExoPlayer.Builder(context, adaptiveAudio) else ExoPlayer.Builder(context)
-            builder.setLoadControl(loadControl).build()
+            builder.setTrackSelector(LiveAudioTrackSelector(context, preferSurroundSound))
+                .setLoadControl(loadControl).build()
         }
         val trace = promoted?.trace ?: prepared?.media?.trace ?: ChannelTrace.create(replay == null, debugLogging, nerdStatistics)
         activeTrace = trace
@@ -797,6 +799,7 @@ internal fun LiveChannelPlayer(
                         else sources?.provider(other.playlist) ?: return@open null
                     updateBufferSpeed(false)
                     LiveTile.open(context, liveHttp, target, other, loadControl, engine, capacity > 0, useAdaptive,
+                        preferSurroundSound,
                         ChannelTrace.create(true, debugLogging, nerdStatistics), failed)
                 },
             )

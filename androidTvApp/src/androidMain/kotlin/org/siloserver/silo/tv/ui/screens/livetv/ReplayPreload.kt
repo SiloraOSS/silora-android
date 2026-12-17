@@ -109,7 +109,7 @@ internal class ReplayHandoff(
 // Main thread, scoped to one tuned channel and provider. An unclaimed preload
 // owns its transport. A handoff moves that ownership to the new player.
 @UnstableApi
-internal class ReplayPreloader(private val scope: CoroutineScope) {
+internal class ReplayPreloader(private val scope: CoroutineScope, private val preferSurroundSound: Boolean = false) {
     private class Pending(
         val media: ReplayMedia,
         val builder: DefaultPreloadManager.Builder,
@@ -130,7 +130,9 @@ internal class ReplayPreloader(private val scope: CoroutineScope) {
         }
         var manager: DefaultPreloadManager? = null
         try {
-            val builder = DefaultPreloadManager.Builder(context, goal).setLoadControl(replayLoadControl(budget, size))
+            val builder = DefaultPreloadManager.Builder(context, goal)
+                .setTrackSelectorFactory { LiveAudioTrackSelector(it, preferSurroundSound) }
+                .setLoadControl(replayLoadControl(budget, size))
             manager = builder.build()
             manager.add(media.source, 0)
             val source = checkNotNull(manager.getMediaSource(media.source.mediaItem))

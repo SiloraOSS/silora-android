@@ -74,6 +74,7 @@ internal data class LiveGuideOptions(
     val forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
     val confirmExit: Boolean = true,
     val inactivityTimeout: LiveGuideInactivityTimeout = LiveGuideInactivityTimeout.TenMinutes,
+    val preferSurroundSound: Boolean = false,
     val showAudioCodec: Boolean = false,
     val debugLogging: Boolean = false,
     val nerdStatistics: Boolean = false,
@@ -111,6 +112,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             genreColors = prefs.getBoolean(GENRE_COLORS, defaults.genreColors),
             genreColorStrength = prefs.getInt(GENRE_COLOR_STRENGTH, defaults.genreColorStrength)
                 .takeIf { it in GenreColorStrengths } ?: defaults.genreColorStrength,
+            preferSurroundSound = prefs.getBoolean(PREFER_SURROUND_SOUND, defaults.preferSurroundSound),
             showAudioCodec = prefs.getBoolean(SHOW_AUDIO_CODEC, defaults.showAudioCodec),
             debugLogging = prefs.getBoolean(DEBUG_LOGGING, defaults.debugLogging),
             nerdStatistics = prefs.getBoolean(NERD_STATISTICS, defaults.nerdStatistics),
@@ -145,6 +147,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             .putBoolean(CHANNEL_NUMBERS, options.showChannelNumbers)
             .putBoolean(GENRE_COLORS, options.genreColors)
             .putInt(GENRE_COLOR_STRENGTH, options.genreColorStrength)
+            .putBoolean(PREFER_SURROUND_SOUND, options.preferSurroundSound)
             .putBoolean(SHOW_AUDIO_CODEC, options.showAudioCodec)
             .putBoolean(DEBUG_LOGGING, options.debugLogging)
             .putBoolean(NERD_STATISTICS, options.nerdStatistics)
@@ -181,6 +184,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val CHANNEL_NUMBERS = "live_tv_guide_channel_numbers"
         const val GENRE_COLORS = "live_tv_guide_genre_colors"
         const val GENRE_COLOR_STRENGTH = "live_tv_guide_genre_color_strength"
+        const val PREFER_SURROUND_SOUND = "live_tv_prefer_surround_sound"
         const val SHOW_AUDIO_CODEC = "live_tv_show_audio_codec"
         const val DEBUG_LOGGING = "live_tv_debug_logging"
         const val NERD_STATISTICS = "live_tv_nerd_statistics"
