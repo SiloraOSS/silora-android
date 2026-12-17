@@ -445,6 +445,21 @@ days, mappings and reusable artwork across restarts in `PlaylistCatalogTest`
 and `LiveTvLineupFilesTest`. Keep signed logos in memory. Check focus,
 single-stream continuity and distinct failure states on Android TV. Leave
 individual Xtream schedule reads and replay authorization independent.
+
+Keep **EPG sources** on the playlist details screen in both entry points.
+Default to the existing provider guide. Store source URLs only in the encrypted
+account slot. Verify masked entry, list order, disable, re-enable and removal
+in `EpgSourceManager`, `LiveTvCacheReturnTest` and `EpgSourceStoreTest`.
+Keep the existing provider file and isolate external indexes by playlist and
+opaque source ID. Check plain XML, gzip, stale writes, partial failure, retry
+timers and account cleanup in `EpgSourceTest` and `EpgSourceRefreshTest`.
+Use `EpgIndex` after manual channel assignment. The grid, details, banner
+and Search must agree on overlapping times. Never use disabled titles or
+an external feed to generate a playback URL or authorize catch-up. Test
+inclusive end times, gap filling, search and the tuned channel's archive in
+`EpgPriorityTest` and `LiveSearchTest`. Recheck SHIELD cold startup and
+disk usage with several large feeds.
+
 Keep `PlaylistDetails` reachable through both routes. Check D-pad focus,
 Back, cancellation and removal confirmation. Only the selected enabled
 playlist calls `XtreamProvider.subscription`. Display recognized status,

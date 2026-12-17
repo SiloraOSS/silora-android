@@ -17,9 +17,11 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.Authenticator
 import okhttp3.CacheControl
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -277,11 +279,29 @@ internal class XtreamProvider(
     }
 
     suspend fun loadXmlGuide(index: XmlGuideIndex, now: Long): ByteArray =
-        readResponse(apiUrl("xmltv.php").build()) { source ->
-            val stream = if (source.rangeEquals(0, gzipSignature)) GZIPInputStream(source.inputStream())
-                else source.inputStream()
-            index.build(stream, now)
+        readResponse(apiUrl("xmltv.php").build()) { it.readGuide(index, now) }
+
+    // Reuse connection and timeout settings, never provider authentication or cached responses.
+    private val externalHttp by lazy {
+        http.newBuilder().authenticator(Authenticator.NONE).cookieJar(CookieJar.NO_COOKIES).cache(null).build()
+    }
+
+    suspend fun loadExternalGuide(source: EpgSource, index: XmlGuideIndex, now: Long): ByteArray {
+        val url = source.externalUrl()?.takeIf { source.enabled } ?: throw ProviderFailure(ProviderProblem.ADDRESS)
+        return try {
+            readResponse(url, fresh = true, client = externalHttp) { it.readGuide(index, now) }
+        } catch (_: ProviderFailure) {
+            // A rejected feed key says nothing about the playlist's Xtream login.
+            throw ProviderFailure(ProviderProblem.PROVIDER)
         }
+    }
+
+    // OkHttp normally decodes Content-Encoding. A .gz file can also be served
+    // directly with any MIME type. Bound expanded input inside XmlGuideIndex.
+    private fun BufferedSource.readGuide(index: XmlGuideIndex, now: Long): ByteArray {
+        val stream = if (rangeEquals(0, gzipSignature)) GZIPInputStream(inputStream()) else inputStream()
+        return stream.use { index.build(it, now) }
+    }
 
     private fun apiUrl(script: String = "player_api.php") = endpoint().addPathSegment(script)
         .addQueryParameter("username", username).addQueryParameter("password", password)
@@ -314,10 +334,15 @@ internal class XtreamProvider(
         return Json.parseToJsonElement(readUtf8())
     }
 
-    private suspend fun <T> readResponse(url: HttpUrl, fresh: Boolean = false, parse: (BufferedSource) -> T): T {
+    private suspend fun <T> readResponse(
+        url: HttpUrl,
+        fresh: Boolean = false,
+        client: OkHttpClient = http,
+        parse: (BufferedSource) -> T,
+    ): T {
         val request = Request.Builder().url(url)
         if (fresh) request.cacheControl(CacheControl.Builder().noCache().noStore().build())
-        val call = http.newCall(request.build())
+        val call = client.newCall(request.build())
         return suspendCancellableCoroutine { continuation ->
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {

@@ -52,6 +52,9 @@ internal fun PlaylistDetails(
     store: LiveTvStore,
     playlist: LivePlaylist,
     policy: PlaylistUpdatePolicy?,
+    sources: List<EpgSource>?,
+    failedSources: Set<String>,
+    onSources: () -> Unit,
     channelStatus: PlaylistUpdateStatus,
     guideStatus: PlaylistUpdateStatus,
     manual: Set<PlaylistUpdate>,
@@ -69,7 +72,7 @@ internal fun PlaylistDetails(
     LaunchedEffect(first) { first.requestFocus() }
 
     var updates by remember(playlist.key) { mutableStateOf<LiveTvLineupFiles.UpdateTimes?>(null) }
-    LaunchedEffect(store, playlist.key, channelStatus, guideStatus, manual) {
+    LaunchedEffect(store, playlist.key, channelStatus, guideStatus, manual, sources) {
         updates = store.updateTimes(playlist.key)
     }
     var retry by remember { mutableIntStateOf(0) }
@@ -87,7 +90,7 @@ internal fun PlaylistDetails(
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize().background(SettingsBackground), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 1024.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 48.dp, vertical = 24.dp)) {
+            .padding(horizontal = 48.dp, vertical = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Icon(Icons.Outlined.Tv, contentDescription = null, tint = colors.primary,
                     modifier = Modifier.size(50.dp).background(colors.primary.copy(alpha = .14f), RoundedCornerShape(12.dp))
@@ -128,7 +131,8 @@ internal fun PlaylistDetails(
                         UpdateGroup(PlaylistUpdate.Channels, policy, updates?.channelsMillis, channelStatus,
                             PlaylistUpdate.Channels in manual, onRefresh, onPolicy)
                         UpdateGroup(PlaylistUpdate.Guide, policy, updates?.guideMillis, guideStatus,
-                            PlaylistUpdate.Guide in manual, onRefresh, onPolicy)
+                            PlaylistUpdate.Guide in manual, onRefresh, onPolicy,
+                            sources, failedSources, onSources)
                     } else SettingsGroup(stringResource(R.string.live_tv_last_updated)) {
                         val none = stringResource(R.string.live_tv_not_recorded_yet)
                         SettingsInfoRow(stringResource(R.string.live_tv_search_channels),
@@ -155,20 +159,26 @@ private fun UpdateGroup(
     manual: Boolean,
     onRefresh: (PlaylistUpdate) -> Unit,
     onPolicy: (PlaylistUpdatePolicy) -> Unit,
+    sources: List<EpgSource>? = null,
+    failedSources: Set<String> = emptySet(),
+    onSources: (() -> Unit)? = null,
 ) {
     val channels = kind == PlaylistUpdate.Channels
     val title = if (channels) R.string.live_tv_playlist_updates else R.string.live_tv_epg_updates
     val update = if (channels) R.string.live_tv_update_playlist else R.string.live_tv_update_epg
-    val progress = when (status) {
+    val noSources = sources?.none { it.enabled } == true
+    val partial = failedSources.isNotEmpty() && sources?.any { it.enabled && it.id !in failedSources } == true
+    val progress = if (noSources) stringResource(R.string.live_tv_epg_none) else when (status) {
         PlaylistUpdateStatus.Idle -> ""
         PlaylistUpdateStatus.Updating -> stringResource(
             if (manual) R.string.live_tv_updating_manual else R.string.live_tv_updating)
         PlaylistUpdateStatus.Updated -> stringResource(R.string.live_tv_updated)
-        PlaylistUpdateStatus.Failed -> stringResource(R.string.live_tv_update_failed)
+        PlaylistUpdateStatus.Failed -> stringResource(
+            if (partial) R.string.live_tv_epg_partial else R.string.live_tv_update_failed)
     }
     var choosing by remember { mutableStateOf(false) }
     SettingsGroup(stringResource(title)) {
-        SettingsValueRow(stringResource(update), progress, onClick = { onRefresh(kind) })
+        SettingsValueRow(stringResource(update), progress, onClick = { onRefresh(kind) }, enabled = !noSources)
         if (policy != null) {
             val hours = policy.hours(kind)
             SettingsValueRow(stringResource(R.string.live_tv_update_interval), intervalLabel(hours),
@@ -189,6 +199,9 @@ private fun UpdateGroup(
                     onDismiss = { choosing = false },
                 )
             }
+        }
+        if (onSources != null) {
+            SettingsActionRow(stringResource(R.string.live_tv_epg_sources), onSources, enabled = sources != null)
         }
         SettingsInfoRow(stringResource(R.string.live_tv_last_updated),
             localDateTime(lastUpdate) ?: stringResource(R.string.live_tv_not_recorded_yet), singleLine = false)

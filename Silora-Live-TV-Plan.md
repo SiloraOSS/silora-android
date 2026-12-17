@@ -560,7 +560,7 @@ Record unexpected behavior from everyday viewing here, even if it happened only 
 - **EPG updates.** Give the guide its own **Update EPG interval** with a **24-hour default** and **Update EPG on start** switch, independent of playlist updates.
 - **EPG sources.** Allow multiple guide sources per playlist. Let the viewer disable and re-enable each source without removing its assignment.
 
-**PM1–PM3 complete.** Both update-on-start switches default off. Multiple EPG sources remain planned for PM4. See the [playlist management milestones](#playlist-management-milestones) for update behavior, SHIELD results and source priority.
+**PM1–PM4 complete.** Both update-on-start switches default off. Each playlist can use its own ordered set of XMLTV feeds. See the [playlist management milestones](#playlist-management-milestones) for update behavior, SHIELD results and source priority.
 
 ### Seeking through Instant Rewind history
 
@@ -844,6 +844,22 @@ When both timers expired in the open guide, the server saw one playlist refresh 
 - Honor manual channel assignments first. Otherwise match by guide ID in enabled source order. Prefer the first source with a listing and fill uncovered time with lower-priority listings. Avoid duplicates across the grid, banner, program details and Search. Disabling a feed must remove its listings from consideration, including saved titles.
 - Keep channel identity, logos, playback and catch-up rights with the original playlist. An external listing cannot create an archive or redirect a stream. Check the tuned channel’s provider schedule before offering replay.
 - **Exit checks.** Exercise overlapping and missing listings, duplicate IDs across playlists, conflicting times, disabled sources, gzip, malformed feeds, slow downloads, restart, priority changes and account removal. Confirm a bad source leaves the others usable and measure the storage and startup cost of several large guides.
+
+**Implementation.** Select a playlist under Settings → Live TV → Playlists or open Playlists from the guide. Open **EPG sources** under Program guide updates. Each playlist starts with **Provider guide** enabled. Add a name and an HTTP or HTTPS XMLTV address. Plain XML and gzip are detected by content. Press OK on a source to toggle it or change its position. An external source can also be removed after confirmation. The TV masks addresses during entry and keeps them in the same encrypted account settings as playlist credentials.
+
+Each enabled source follows the playlist’s EPG interval and startup switch with its own last successful file and retry timer. New feeds load on the next Live TV visit or with **Update EPG now**. Reordering or re-enabling a fresh feed reuses its index. Disable a feed to keep it for later. Remove it to delete its configuration and guide file. With all feeds disabled the guide still lists channels.
+
+A manual channel assignment selects the stream and guide ID used for listings. Within that ID, higher-priority sources keep their whole time slot and lower sources fill only uncovered time. The built-in provider’s individual Xtream schedules participate at its position. Hiding the provider also hides its startup titles. External matches can use the tuned stream’s archive only when the provider confirms matching program times. A clipped fragment has no catch-up action.
+
+**Bedroom SHIELD, December 16, 2026.** In an isolated test app using the production guide and settings screens, a provider and two local feeds (plain XML and gzip) supplied overlapping events, gaps and conflicting times. With the network fixture offline, moving Compass above the provider changed Atlas Nature’s listing from Polar Meridian to Compass Meridian. Disabling Vista removed its unique listing. Those choices persisted across a cold launch in a second profile. A manual assignment overrode the channel’s own guide ID. Another playlist with identical stream and guide IDs retained its own listings. Disabling all feeds hid cached titles and schedules.
+
+With a local preview running, searching for Meridian returned one current result. The grid, search details and full-screen info panel all showed Aurora Meridian from the chosen source. The local server saw one continuous video connection from preview through full screen.
+
+A malformed Compass replacement kept the previous Compass listing and identified the failed source while the provider and Vista updated. Holding one response open allowed the other two to populate the guide first. Discarding a disposable account removed its three indexes through the account file purger. Saved a 1080p showcase image with simulated source names.
+
+**Storage and startup spot check.** The isolated build loaded 3,328 channels and about 319,000 listings per feed. One saved index used 39.7 MiB. Three used 134.5 MiB total, including external history. On one offline restart each, Android activity startup measured 5.59 seconds with one feed and 5.41 seconds with three. The interval from test configuration ready to full guide restore increased from 2.78 to 4.08 seconds. The provider title snapshot was available before the full indexes in both cases. No full feed was requested on either restart.
+
+**PM4 complete, December 16, 2026.** Verified the installed SHA-256 of the signed ARM64 IPTV test release on the bedroom SHIELD (`1f0ee8dd4d3d` prefix). The existing test profile restored its saved guide and live preview. Opening Playlists from the guide showed one enabled provider guide on the inspected playlist. Both intervals remained 24 hours and both startup switches remained off. External feeds were tested with local fixtures only. The full TV suite passed 1,694 tests, plus nine shared storage checks. TV debug lint reported zero errors.
 
 ### Multiview milestones
 

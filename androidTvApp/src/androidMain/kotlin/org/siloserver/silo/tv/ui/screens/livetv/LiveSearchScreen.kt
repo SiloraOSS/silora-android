@@ -209,7 +209,7 @@ private fun SearchResults(
     var loading by remember { mutableStateOf(true) }
     var checking by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    val checked = remember { mutableMapOf<ChannelKey, List<GuideProgram>>() }
+    val checked = remember(playlists) { mutableMapOf<ChannelKey, List<GuideProgram>>() }
     LaunchedEffect(playlists, now, limit, requestedChecks) {
         checking = false
         loading = true
@@ -266,7 +266,9 @@ private fun SearchResults(
             }
         }
     }
-    val pending = loading || playlists.any { !it.failed && (it.catalog == null || it.index == null) }
+    val pending = loading || playlists.any {
+        !it.failed && (it.catalog == null || it.index == null && it.source.schedules.enabledIds.isNotEmpty())
+    }
     val status = when {
         checking -> R.string.live_tv_search_checking
         pending -> R.string.live_tv_search_loading

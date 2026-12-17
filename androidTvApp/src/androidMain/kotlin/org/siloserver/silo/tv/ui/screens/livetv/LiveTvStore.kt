@@ -61,7 +61,8 @@ internal data class LivePlaylist(
 internal class LiveTvStorageFailure : IOException("Live TV settings unavailable")
 
 internal const val LIVE_HISTORY_LIMIT = 20
-private const val PROVIDER_GUIDE = "xtream"
+// Preserve PM2's on-disk filename, never a URL or user-supplied name.
+private val EpgSource.fileKey get() = if (isProvider) "xtream" else "external-$id"
 private const val GUIDE_SPACE_RESERVE = 64L * 1024 * 1024
 
 internal data class EpgAssignment(val streamId: Long, val guideId: String?, val name: String)
@@ -83,6 +84,7 @@ internal class LiveTvStore(
     private val historyKey = prefix + "recents." + profileId
     private val categoryPrefix = prefix + "guide_category."
     private val epgPrefix = prefix + "epg."
+    private val sourcesPrefix = prefix + "sources."
     private val updatePrefix = prefix + "updates."
     // Signed artwork is valid only for this account session. The catalog
     // file deliberately excludes those URLs, even when the guide is active.
@@ -91,6 +93,23 @@ internal class LiveTvStore(
     // Profiles share both the policy and the first Live TV visit of an app session.
     val updateAccount get() = prefix
     fun updateKey(playlist: LivePlaylist) = "$updatePrefix${playlist.key}.$generation"
+
+    private fun readSources(key: String) = EpgSource.decode(preferences.getString(sourcesPrefix + key, null))
+
+    suspend fun epgSources(playlist: LivePlaylist) = access { readSources(playlist.key) }
+    suspend fun enabledSourceIds(key: String) = access { readSources(key).filter { it.enabled }.map { it.id } }
+
+    suspend fun saveEpgSources(playlist: LivePlaylist, previous: List<EpgSource>, updated: List<EpgSource>) = access {
+        if (!owns(playlist) || readSources(playlist.key) != previous) throw LiveTvStorageFailure()
+        val encoded = EpgSource.encode(updated)
+        if (EpgSource.decode(encoded) != updated) throw LiveTvStorageFailure()
+        if (!preferences.edit().putString(sourcesPrefix + playlist.key, encoded).commit()) throw LiveTvStorageFailure()
+        for (old in previous) {
+            if (!old.isProvider && updated.none { it.id == old.id && it.url == old.url }) {
+                cache.withGuideFile(playlist.key, old.fileKey) { it.delete() }
+            }
+        }
+    }
 
     suspend fun updatePolicy(playlist: LivePlaylist) = access {
         val raw = preferences.getString(updatePrefix + playlist.key, null)
@@ -235,9 +254,9 @@ internal class LiveTvStore(
         }
         val edit = preferences.edit().putString(playlistsKey, Json.encodeToString(rows)).remove(loginKey)
         for (playlist in playlists) if (!playlist.enabled) sessionLogos.remove(playlist.key)
-        for (old in replaced) edit.remove(updatePrefix + old.key)
+        for (old in replaced) edit.remove(updatePrefix + old.key).remove(sourcesPrefix + old.key)
         if (removed != null) {
-            edit.remove(updatePrefix + removed)
+            edit.remove(updatePrefix + removed).remove(sourcesPrefix + removed)
             edit.remove(epgPrefix + removed)
             val scopes = listOf("favorites", "history", "order").map { "$prefix$it.$removed." }
             for (key in preferences.all.keys) {
@@ -295,7 +314,21 @@ internal class LiveTvStore(
 
     suspend fun clearSchedules(playlist: LivePlaylist) = cacheAccess { cache.clearSchedules(playlist.key) }
 
-    suspend fun updateTimes(playlist: String) = cacheAccess { cache.updateTimes(playlist) }
+    // Use each file's timestamp for scheduling. A successful low-priority
+    // download must never postpone retrying a stale or missing source.
+    suspend fun guideTimes(playlist: LivePlaylist) = access {
+        readSources(playlist.key).filter { it.enabled }.associateWith {
+            cache.fullUpdateTimes(playlist.key, it.fileKey)?.guideMillis
+        }
+    }
+
+    suspend fun updateTimes(playlist: String) = cacheAccess {
+        val saved = cache.updateTimes(playlist) ?: return@cacheAccess null
+        val enabled = readSources(playlist).filter { it.enabled }
+        if (enabled == listOf(EpgSource.PROVIDER)) saved else saved.copy(
+            guideMillis = enabled.mapNotNull { cache.fullUpdateTimes(playlist, it.fileKey)?.guideMillis }.maxOrNull()
+        )
+    }
 
     suspend fun fullUpdateTimes(playlist: LivePlaylist) = cacheAccess { cache.fullUpdateTimes(playlist.key) }
 
@@ -315,17 +348,24 @@ internal class LiveTvStore(
 
     private fun owns(playlist: LivePlaylist) = readPlaylists().any { it.enabled && it.login == playlist.login }
 
-    suspend fun openGuide(playlist: LivePlaylist, now: Long = clockSeconds()): XmlGuideIndex? {
+    private fun active(playlist: LivePlaylist, source: EpgSource) =
+        source.enabled && owns(playlist) && source in readSources(playlist.key)
+
+    suspend fun openGuide(
+        playlist: LivePlaylist,
+        now: Long = clockSeconds(),
+        source: EpgSource = EpgSource.PROVIDER,
+    ): XmlGuideIndex? {
         var reader: RandomAccessFile? = null
         try {
             cacheAccess {
-                if (owns(playlist)) cache.withGuideFile(playlist.key, PROVIDER_GUIDE) { path ->
+                if (active(playlist, source)) cache.withGuideFile(playlist.key, source.fileKey) { path ->
                     if (path.isFile) reader = RandomAccessFile(path, "r")
                 }
             }
             val handle = reader ?: return null
-            val index = withContext(Dispatchers.IO) { XmlGuideIndex.reopen(handle, now) }
-            if (cacheAccess { owns(playlist) } != true) return null
+            val index = withContext(Dispatchers.IO) { XmlGuideIndex.reopen(handle, now, retainPast = !source.isProvider) }
+            if (cacheAccess { active(playlist, source) } != true) return null
             reader = null // Ownership passes to the session only after successful delivery.
             return index
         } catch (_: IOException) {
@@ -339,12 +379,13 @@ internal class LiveTvStore(
         playlist: LivePlaylist,
         index: XmlGuideIndex,
         snapshot: ByteArray? = null,
+        source: EpgSource = EpgSource.PROVIDER,
     ): Boolean {
-        val persisted = publishGuide(playlist, index, snapshot)
+        val persisted = publishGuide(playlist, index, snapshot, source)
         // Keep the lightweight startup path on TVs without room for a full
         // index, but never put a newer snapshot in front of an older index.
-        if (!persisted && snapshot != null) cacheAccess {
-            if (owns(playlist)) cache.withGuideFile(playlist.key, PROVIDER_GUIDE) { file ->
+        if (!persisted && source.isProvider && snapshot != null) cacheAccess {
+            if (active(playlist, source)) cache.withGuideFile(playlist.key, source.fileKey) { file ->
                 if (!file.exists()) cache.writeGuideTitles(playlist.key, snapshot)
             }
         }
@@ -355,13 +396,14 @@ internal class LiveTvStore(
         playlist: LivePlaylist,
         index: XmlGuideIndex,
         snapshot: ByteArray?,
+        source: EpgSource,
     ): Boolean {
         var staged: File? = null
         var output: FileOutputStream? = null
         try {
             cacheAccess {
-                if (!owns(playlist)) return@cacheAccess
-                val path = cache.beginGuideWrite(playlist.key, PROVIDER_GUIDE) ?: return@cacheAccess
+                if (!active(playlist, source)) return@cacheAccess
+                val path = cache.beginGuideWrite(playlist.key, source.fileKey) ?: return@cacheAccess
                 staged = path
                 val size = index.diskBytes
                 if (size <= GuideIndexData.MAX_BYTES && path.usableSpace > size + GuideIndexData.MAX_DIRECTORY + GUIDE_SPACE_RESERVE) {
@@ -376,9 +418,9 @@ internal class LiveTvStore(
                 output = null
             }
             return cacheAccess {
-                if (!owns(playlist) || !cache.commitGuideWrite(playlist.key, PROVIDER_GUIDE, path)) return@cacheAccess false
+                if (!active(playlist, source) || !cache.commitGuideWrite(playlist.key, source.fileKey, path)) return@cacheAccess false
                 staged = null
-                if (snapshot != null) cache.writeGuideTitles(playlist.key, snapshot)
+                if (source.isProvider && snapshot != null) cache.writeGuideTitles(playlist.key, snapshot)
                 true
             } == true
         } catch (_: IOException) {
@@ -398,7 +440,9 @@ internal class LiveTvStore(
     }
 
     suspend fun cachedGuideTitles(playlist: String): GuideTitleSnapshot? {
-        val bytes = cacheAccess { cache.readGuideTitles(playlist) } ?: return null
+        val bytes = cacheAccess {
+            if (readSources(playlist).firstOrNull { it.enabled }?.isProvider == true) cache.readGuideTitles(playlist) else null
+        } ?: return null
         return withContext(Dispatchers.Default) { GuideTitleSnapshot.decode(bytes, clockSeconds()) }
     }
 

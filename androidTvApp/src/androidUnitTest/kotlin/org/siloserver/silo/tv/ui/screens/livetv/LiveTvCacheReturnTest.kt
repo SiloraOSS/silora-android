@@ -8,17 +8,20 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -227,6 +230,7 @@ class LiveTvCacheReturnTest {
         awaitText("Enable this playlist to check its subscription.")
         assertTrue(ui.onAllNodes(hasText("Update playlist now")).fetchSemanticsNodes().isEmpty())
         assertTrue(ui.onAllNodes(hasText("Update EPG now")).fetchSemanticsNodes().isEmpty())
+        ui.onNodeWithText("EPG sources").assertDoesNotExist()
         closeManager()
         ui.onNodeWithText("First").assertIsFocused()
         click("Second")
@@ -280,6 +284,60 @@ class LiveTvCacheReturnTest {
             ui.onAllNodes(hasText("Update on start") and hasText("On")).fetchSemanticsNodes().size == 1
         }
         assertEquals(PlaylistUpdatePolicy(channelsHours = 48, guideOnStart = true), runBlocking { store.updatePolicy(item) })
+    }
+
+    @Test fun playlistSourcesPersistInPriorityOrderWithoutShowingAddresses() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("playlist-sources", 0), context.filesDir,
+            "server", "sources", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val item = LivePlaylist(ProviderLogin("https://first.invalid", "viewer", "example"), "First")
+        runBlocking { store.savePlaylists(emptyList(), listOf(item)) }
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        ui.setContent {
+            PlaylistManager(store, { XtreamProvider(it.address, it.username, it.password, http) }) {}
+        }
+        fun click(label: String) {
+            val row = hasText(label) and hasClickAction() and isEnabled()
+            ui.waitUntil(5_000) { ui.onAllNodes(row).fetchSemanticsNodes().size == 1 }
+            ui.onNode(row).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        fun sources() = runBlocking { store.epgSources(item) }
+        click("First")
+        awaitText("24 hours")
+        click("EPG sources")
+        awaitText("1. Provider guide")
+        click("Add EPG source")
+        ui.onNode(hasContentDescription("Source name")).performTextReplacement("Sports")
+        val address = ui.onNode(hasContentDescription("XMLTV URL (http or https)"))
+        address.performTextReplacement("invalid")
+        click("Save")
+        awaitText("Enter a name and a valid HTTP or HTTPS address.")
+        val url = "https://guide.invalid/sport.xml.gz?key=example"
+        address.performTextReplacement(url)
+        click("Save")
+        awaitText("2. Sports")
+        ui.onNodeWithText("2. Sports").assertIsFocused()
+        ui.onNode(hasText("key=example", substring = true)).assertDoesNotExist()
+        click("2. Sports")
+        click("Move up")
+        awaitText("1. Sports")
+        assertEquals(url, sources().first().url)
+        click("2. Provider guide")
+        ui.onNodeWithText("Remove source").assertDoesNotExist()
+        click("Use this source")
+        awaitText("2. Provider guide")
+        assertEquals(EpgSource.PROVIDER.copy(enabled = false), sources().last())
+        click("1. Sports")
+        click("Remove source")
+        ui.onNodeWithText("Cancel").assertIsFocused()
+        click("Cancel")
+        assertEquals(2, sources().size)
+        click("Remove source")
+        click("Remove source")
+        awaitText("1. Provider guide")
+        assertEquals(listOf(EpgSource.PROVIDER.copy(enabled = false)), sources())
+        ui.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+        awaitText("No enabled sources")
     }
 
     @Test fun sameStreamNumberUsesTheSelectedPlaylistWhileBrowsingKeepsThePreview() {

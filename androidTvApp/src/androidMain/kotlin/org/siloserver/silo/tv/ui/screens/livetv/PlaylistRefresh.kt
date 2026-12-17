@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -35,12 +36,23 @@ internal enum class PlaylistUpdateStatus { Idle, Updating, Updated, Failed }
 // player or an open guide descriptor. Each consumer owns its reader and its focus.
 internal class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis) : ViewModel() {
     private class Flight(val task: Deferred<Unit>, var readers: Int = 0)
+    private class Retry {
+        var after = 0L
+        private var failures = 0
+        fun failed(now: Long) {
+            after = now + minOf(3_600_000L, 60_000L shl failures)
+            failures = minOf(6, failures + 1)
+        }
+    }
+
     private class Update {
         var status by mutableStateOf(PlaylistUpdateStatus.Idle)
-        var revision by mutableStateOf(0L)
+        var revision by mutableLongStateOf(0L)
+        var failedSources by mutableStateOf(emptySet<String>())
         var problem by mutableStateOf<ProviderProblem?>(null)
-        var retryAt = 0L
-        var failures = 0
+        var sourcesRevision by mutableLongStateOf(0L)
+        var retry = Retry()
+        val retries = mutableMapOf<String, Retry>()
         var startupPending = false
         var flight: Flight? = null
     }
@@ -66,6 +78,25 @@ internal class PlaylistRefreshes(private val now: () -> Long = System::currentTi
     fun revision(store: LiveTvStore, playlist: LivePlaylist, kind: PlaylistUpdate) = update(store, playlist, kind).revision
     fun problem(store: LiveTvStore, playlist: LivePlaylist, kind: PlaylistUpdate) = update(store, playlist, kind).problem
 
+    fun sourcesRevision(store: LiveTvStore, playlist: LivePlaylist) =
+        update(store, playlist, PlaylistUpdate.Guide).sourcesRevision
+
+    fun failedSources(store: LiveTvStore, playlist: LivePlaylist) =
+        update(store, playlist, PlaylistUpdate.Guide).failedSources
+
+    @Synchronized fun sourcesChanged(store: LiveTvStore, playlist: LivePlaylist) {
+        val state = update(store, playlist, PlaylistUpdate.Guide)
+        state.flight?.task?.cancel()
+        state.flight = null
+        state.sourcesRevision++
+        state.retry = Retry()
+        state.retries.clear()
+        state.failedSources = emptySet()
+        state.status = PlaylistUpdateStatus.Idle
+        state.problem = null
+        state.revision++
+    }
+
     @Synchronized fun invalidate(store: LiveTvStore, playlist: LivePlaylist) {
         for (kind in PlaylistUpdate.entries) {
             updates.remove(store.updateKey(playlist) to kind)?.flight?.task?.cancel()
@@ -81,7 +112,7 @@ internal class PlaylistRefreshes(private val now: () -> Long = System::currentTi
         provider: XtreamProvider,
         startup: Boolean,
         missingCatalog: Boolean = false,
-        missingGuide: Boolean = false,
+        damagedSources: Set<String> = emptySet(),
         initialGroups: List<LiveGroup>? = null,
     ) {
         if (!playlist.enabled) return
@@ -90,13 +121,23 @@ internal class PlaylistRefreshes(private val now: () -> Long = System::currentTi
         val policy = store.updatePolicy(playlist)
         val times = store.fullUpdateTimes(playlist)
         val channels = times?.channelsMillis?.takeUnless { missingCatalog }
-        val guide = times?.guideMillis?.takeUnless { missingGuide }
         suspend fun runDue(kind: PlaylistUpdate, last: Long?, revision: Long) {
             val state = update(store, playlist, kind)
             val starting = synchronized(this) { startup || state.startupPending }
-            if (policy.due(kind, last, now(), starting)) {
+            val due = if (kind == PlaylistUpdate.Guide) {
+                store.guideTimes(playlist).filter { (source, time) ->
+                    val retryAt = synchronized(this) { state.retries[source.id]?.after ?: 0L }
+                    now() >= retryAt && policy.due(kind, time?.takeUnless { source.id in damagedSources }, now(), starting)
+                }.keys
+            } else null
+            if (due?.isNotEmpty() ?: policy.due(kind, last, now(), starting)) {
                 try {
-                    request(store, playlist, directory, kind, provider, revision, initialGroups)
+                    request(store, playlist, directory, kind, provider, revision, initialGroups, due)
+                } catch (_: CancellationException) {
+                    // Changing source priority can cancel a shared download
+                    // without cancelling the resumed guide itself.
+                    currentCoroutineContext().ensureActive()
+                    return
                 } catch (_: IOException) {
                     // The failed update keeps its last successful data and timer.
                 }
@@ -107,7 +148,7 @@ internal class PlaylistRefreshes(private val now: () -> Long = System::currentTi
         // channel call fails the EPG can still use the previous full catalog.
         runDue(PlaylistUpdate.Channels, channels, channelRevision)
         if (channels == null && status(store, playlist, PlaylistUpdate.Channels) != PlaylistUpdateStatus.Updated) return
-        runDue(PlaylistUpdate.Guide, guide, guideRevision)
+        runDue(PlaylistUpdate.Guide, null, guideRevision)
     }
 
     suspend fun refresh(
@@ -129,17 +170,18 @@ internal class PlaylistRefreshes(private val now: () -> Long = System::currentTi
         provider: XtreamProvider,
         scheduledRevision: Long? = null,
         initialGroups: List<LiveGroup>? = null,
+        due: Set<EpgSource>? = null,
     ) {
         val state = update(store, playlist, kind)
         val flight = synchronized(this) {
             // A manual update may have finished while we were checking dates.
-            if (scheduledRevision != null && (scheduledRevision != state.revision || now() < state.retryAt)) return
+            if (scheduledRevision != null && (scheduledRevision != state.revision || now() < state.retry.after)) return
             val current = state.flight?.takeUnless { it.task.isCompleted || it.task.isCancelled }
             val running = current ?: Flight(viewModelScope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
                 execute(store, playlist, state) {
                     when (kind) {
                         PlaylistUpdate.Channels -> loadChannels(store, playlist, provider, initialGroups)
-                        PlaylistUpdate.Guide -> loadGuide(store, playlist, directory, provider)
+                        PlaylistUpdate.Guide -> loadGuide(store, playlist, directory, provider, state, due)
                     }
                 }
             }).also {
@@ -175,17 +217,15 @@ internal class PlaylistRefreshes(private val now: () -> Long = System::currentTi
             block()
             synchronized(this@PlaylistRefreshes) {
                 job.ensureActive()
-                state.failures = 0
-                state.retryAt = 0L
-                state.problem = null
+                state.retry = Retry()
+                state.problem = if (state.failedSources.isEmpty()) null else ProviderProblem.PROVIDER
                 state.revision++
-                state.status = PlaylistUpdateStatus.Updated
+                state.status = if (state.problem == null) PlaylistUpdateStatus.Updated else PlaylistUpdateStatus.Failed
             }
         } catch (failure: IOException) {
             synchronized(this@PlaylistRefreshes) {
                 job.ensureActive()
-                state.retryAt = now() + minOf(3_600_000L, 60_000L shl state.failures)
-                state.failures = minOf(6, state.failures + 1)
+                if (failure !is FeedFailure) state.retry.failed(now())
                 state.problem = (failure as? ProviderFailure)?.problem ?: ProviderProblem.PROVIDER
                 state.status = PlaylistUpdateStatus.Failed
             }
@@ -207,12 +247,18 @@ internal class PlaylistRefreshes(private val now: () -> Long = System::currentTi
         store.saveCatalog(playlist, PlaylistCatalog(groups.await(), lineup))
     }
 
+    private class FeedFailure : IOException("Guide source unavailable")
+
     private suspend fun loadGuide(
         store: LiveTvStore,
         playlist: LivePlaylist,
         directory: File,
         provider: XtreamProvider,
+        state: Update,
+        due: Set<EpgSource>?,
     ) {
+        val sources = store.epgSources(playlist).filter { it.enabled && (due == null || it in due) }
+        if (sources.isEmpty()) return
         var saved = store.cachedCatalog(playlist)
         if (saved == null) {
             // First manual EPG update immediately after adding the playlist.
@@ -221,14 +267,42 @@ internal class PlaylistRefreshes(private val now: () -> Long = System::currentTi
         }
         val lineup = saved?.lineup ?: throw LiveTvStorageFailure()
         if (lineup.guideIds.isEmpty()) throw IOException("No guide mappings")
-        xmlSlots.withPermit {
-            lineup.newIndex(directory).use { index ->
-                val titles = provider.loadXmlGuide(index, clockSeconds())
-                if (!store.saveGuide(playlist, index, titles)) throw LiveTvStorageFailure()
-                if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) {
-                    Log.d(GUIDE_LOG_TAG, "saved titles bytes=${titles.size} fullGuide=true")
+        // The two XML slots are shared across all playlists. A stalled feed
+        // need not block publication of its siblings. Never discard old files
+        // on failure, and keep cancellation distinct from an invalid feed.
+        val failures = coroutineScope {
+            sources.map { source ->
+                async {
+                    try {
+                        xmlSlots.withPermit {
+                            lineup.newIndex(directory, retainPast = !source.isProvider).use { index ->
+                                val now = clockSeconds()
+                                val titles = if (source.isProvider) provider.loadXmlGuide(index, now)
+                                    else provider.loadExternalGuide(source, index, now)
+                                if (!store.saveGuide(playlist, index, titles, source)) throw LiveTvStorageFailure()
+                                if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) {
+                                    Log.d(GUIDE_LOG_TAG, "saved titles bytes=${titles.size} fullGuide=true")
+                                }
+                            }
+                        }
+                        synchronized(this@PlaylistRefreshes) {
+                            ensureActive()
+                            state.retries.remove(source.id)
+                            state.failedSources = state.retries.keys.toSet()
+                            if (sources.size > 1) state.revision++
+                        }
+                        null
+                    } catch (_: IOException) {
+                        synchronized(this@PlaylistRefreshes) {
+                            ensureActive()
+                            state.retries.getOrPut(source.id) { Retry() }.failed(now())
+                            state.failedSources = state.retries.keys.toSet()
+                        }
+                        source.id
+                    }
                 }
-            }
+            }.mapNotNull { it.await() }
         }
+        if (failures.isNotEmpty()) throw FeedFailure()
     }
 }

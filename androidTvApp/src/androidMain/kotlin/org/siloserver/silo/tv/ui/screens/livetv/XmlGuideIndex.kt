@@ -26,8 +26,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.xmlpull.v1.XmlPullParser
 
-// Past listings still come from Xtream. Retain only the XMLTV tags needed
-// to color matching archive cells, without creating new replay candidates.
+// Provider history needs only the genre tags for its Xtream schedule.
+// External guides can supply historical text but never archive rights.
 internal data class XmlGuideRow(
     val programs: List<GuideProgram>,
     val pastGenres: Map<Long, GuideGenre> = emptyMap(),
@@ -40,9 +40,10 @@ internal class XmlGuideIndex private constructor(
     private val directory: File?,
     private val historyDays: Int,
     private val restoredAt: Long,
+    private val retainPast: Boolean,
 ) : Closeable {
-    constructor(directory: File, ids: Map<Long, String>, historyDays: Int = 0) :
-        this(GuideIndexData(ids), anonymousFile(directory), directory, historyDays, 0)
+    constructor(directory: File, ids: Map<Long, String>, historyDays: Int = 0, retainPast: Boolean = false) :
+        this(GuideIndexData(ids), anonymousFile(directory), directory, historyDays, 0, retainPast)
 
     companion object {
         private fun anonymousFile(directory: File) = File.createTempFile("live-guide-", ".tmp", directory).let { path ->
@@ -54,8 +55,8 @@ internal class XmlGuideIndex private constructor(
             handle
         }
 
-        suspend fun reopen(file: RandomAccessFile, now: Long): XmlGuideIndex =
-            XmlGuideIndex(GuideIndexData.read(file), file, null, 0, now)
+        suspend fun reopen(file: RandomAccessFile, now: Long, retainPast: Boolean = false): XmlGuideIndex =
+            XmlGuideIndex(GuideIndexData.read(file), file, null, 0, now, retainPast)
     }
 
     val ids get() = data.ids
@@ -165,7 +166,7 @@ internal class XmlGuideIndex private constructor(
                         programDepth = parser.depth
                     }
                     "title" -> if (id != null && title.isEmpty()) title = parser.nextText()
-                    "desc" -> if (id != null && end > now && description.isEmpty()) description = parser.nextText()
+                    "desc" -> if (id != null && (end > now || retainPast) && description.isEmpty()) description = parser.nextText()
                     "category", "genre" -> if (id != null && parser.depth == programDepth + 1) {
                         // Only immediate program tags count. Ignore nested metadata
                         // and cap the dictionary even for feeds with unique tags.
@@ -196,7 +197,7 @@ internal class XmlGuideIndex private constructor(
                 }
                 if (end <= now) {
                     data.history.add(channel)
-                    if (genre == null) {
+                    if (!retainPast && genre == null) {
                         id = null
                         continue
                     }
@@ -208,10 +209,10 @@ internal class XmlGuideIndex private constructor(
                 }
                 // Start timestamps are positive. A negative one marks a history
                 // tag with no title, description or timing authority.
-                output.writeLong(if (end <= now) -start else start)
+                output.writeLong(if (end <= now && !retainPast) -start else start)
                 output.writeByte(genre?.id ?: 0)
-                if (end > now) {
-                    snapshot.add(channel, start, end, title, genre)
+                if (end > now || retainPast) {
+                    if (!retainPast) snapshot.add(channel, start, end, title, genre)
                     output.writeLong(end)
                     // Modified UTF-8 needs at most three bytes per UTF-16 code unit.
                     output.writeUTF(title.take(20_000))
@@ -226,7 +227,9 @@ internal class XmlGuideIndex private constructor(
         if (!closedGuide || !hasListings) throw IOException("No usable XMLTV listings")
         output.flush()
         search.flush()
-        return snapshot.encode(ids).also { complete = true }
+        val startup = if (retainPast) ByteArray(0) else snapshot.encode(ids)
+        complete = true
+        return startup
     }
 
     // The session owns the descriptor. Closing an old index during a refresh
@@ -258,6 +261,8 @@ internal class XmlGuideIndex private constructor(
         }
     }
 
+    fun cachedRow(id: String): XmlGuideRow? = rows.get(id)
+
     fun cachedRow(streamId: Long, guideId: String? = null): XmlGuideRow? =
         (guideId ?: ids[streamId])?.let { rows.get(it) }
 
@@ -271,7 +276,7 @@ internal class XmlGuideIndex private constructor(
     fun row(streamId: Long, guideId: String? = null): XmlGuideRow =
         (guideId ?: ids[streamId])?.let { row(it) } ?: XmlGuideRow(emptyList())
 
-    @Synchronized private fun row(id: String): XmlGuideRow {
+    @Synchronized fun row(id: String): XmlGuideRow {
         rows.get(id)?.let { return it }
         val locations = data.blocks[id] ?: return XmlGuideRow(emptyList())
         if (!file.channel.isOpen) return XmlGuideRow(emptyList())
@@ -296,9 +301,9 @@ internal class XmlGuideIndex private constructor(
                         val end = input.readLong()
                         val title = input.readUTF()
                         val description = input.readUTF()
-                        // Programs that ended between sessions now get their times
-                        // and catch-up eligibility from the provider schedule.
-                        if (end <= restoredAt) {
+                        // Restore past provider titles through Xtream. External
+                        // history remains visible without replay permission.
+                        if (!retainPast && end <= restoredAt) {
                             if (genre != null) pastGenres[start] = genre
                         } else add(GuideProgram(start, end, title, description, genre = genre))
                     }

@@ -144,10 +144,14 @@ internal fun PlaylistManager(
         if (page == PlaylistPage.Details) {
             val item = requireNotNull(current)
             var policy by remember(item.key) { mutableStateOf<PlaylistUpdatePolicy?>(null) }
+            var sources by remember(item.key, item.enabled) { mutableStateOf<List<EpgSource>?>(null) }
+            var managing by remember(item.key, item.enabled) { mutableStateOf(false) }
+            val failed = refreshes.failedSources(store, item)
             LaunchedEffect(store, item.key, item.enabled) {
                 if (!item.enabled) return@LaunchedEffect
                 try {
                     policy = store.updatePolicy(item)
+                    sources = store.epgSources(item)
                 } catch (_: IOException) {
                     message = R.string.live_tv_storage_error
                 }
@@ -156,6 +160,14 @@ internal fun PlaylistManager(
                 store = store,
                 playlist = item,
                 policy = policy,
+                sources = sources,
+                failedSources = failed,
+                onSources = {
+                    if (!busy) {
+                        message = null
+                        managing = true
+                    }
+                },
                 channelStatus = refreshes.status(store, item, PlaylistUpdate.Channels),
                 guideStatus = refreshes.status(store, item, PlaylistUpdate.Guide),
                 manual = manual.toMap().keys,
@@ -185,6 +197,27 @@ internal fun PlaylistManager(
                 onMoveDown = if (selected < items.lastIndex) ({ move(selected + 1) }) else null,
                 onRemove = { if (!busy) show(PlaylistPage.Remove) },
             )
+            val currentSources = sources
+            if (managing && currentSources != null) {
+                EpgSourceManager(
+                    sources = currentSources,
+                    failed = failed,
+                    busy = busy,
+                    message = message,
+                    onSave = { changed, saved ->
+                        runAction {
+                            store.saveEpgSources(item, currentSources, changed)
+                            refreshes.sourcesChanged(store, item)
+                            sources = changed
+                            saved()
+                        }
+                    },
+                    onDismiss = {
+                        message = null
+                        managing = false
+                    },
+                )
+            }
             return@Dialog
         }
         Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim).padding(24.dp), contentAlignment = Alignment.Center) {

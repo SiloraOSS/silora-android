@@ -22,7 +22,7 @@ internal data class SearchHit(val channel: LiveChannel, val program: GuideProgra
 internal data class SearchPlaylist(
     val source: PlaylistGuide,
     val catalog: List<LiveChannel>?,
-    val index: XmlGuideIndex?,
+    val index: EpgIndex?,
     val failed: Boolean,
     val guideIds: Map<Long, String> = source.schedules.lineupIds ?: index?.ids.orEmpty(),
 )
@@ -140,31 +140,26 @@ internal suspend fun LiveSearchQuery.programs(
                 for (program in verified) if (matches(program.title)) collector.add(channel, program, days)
             }
             if (api != null) {
-                val xml = try {
-                    guideId?.let { index?.programs(it) }.orEmpty()
-                } catch (_: IOException) {
-                    incomplete = true
-                    emptyList()
-                }
-                val merged = combinedPrograms(xml, api.programs)
-                val programs = if (assignment == null) merged else withChannelArchive(merged, cached[row.id]?.programs.orEmpty())
+                val xml = guideId?.let { index?.row(it) } ?: EpgRow(schedules.enabledIds, emptyMap())
+                val native = if (assignment == null) api.programs else cached[row.id]?.programs.orEmpty()
+                val programs = xml.listings(api.programs, native)
                 for (program in programs) {
                     if (matches(program.title) && (program.end > now || verified == null)) collector.add(channel, program, days)
                 }
             }
             if (guideId != null) byGuideId.getOrPut(guideId) { mutableListOf() }.add(channel)
-            if (days > 0 && verified == null && cached[row.id]?.fresh(now) != true &&
+            if (schedules.providerEnabled && days > 0 && verified == null && cached[row.id]?.fresh(now) != true &&
                 (guideId == null || index?.hasHistory(guideId) != true)) missingHistory.add(channel)
         }
         try {
-            index?.searchTitles(this@programs) { id, start, end, title ->
+            index?.searchTitles(this@programs, now) { id, start, end, title ->
                 for (channel in byGuideId[id].orEmpty()) {
                     val days = source.days(channel)
                     if (end <= now) {
                         // XMLTV can suggest a match. Only this stream's Xtream
                         // schedule can supply a recording flag and provider time.
                         if (days > 0 && start >= now - days * 86_400L && channel.key !in checked &&
-                            (cached[channel.id]?.fresh(now) != true || schedules.assignment(channel) != null)) {
+                            (cached[channel.id]?.fresh(now) != true || schedules.assignment(channel) != null || !schedules.providerOnly)) {
                             candidates.add(channel)
                         }
                     } else if (schedules.listingChannel(channel).id !in cached) {
@@ -183,7 +178,12 @@ internal suspend fun LiveSearchQuery.programs(
 internal suspend fun GuideSchedules.searchHistory(channel: LiveChannel): List<GuideProgram>? {
     val native = searchSchedule(channel)
     if (native.failed) return null
-    if (assignment(channel) == null) return native.programs
-    val assigned = searchSchedule(listingChannel(channel))
-    return if (assigned.failed) null else withChannelArchive(assigned.programs, native.programs)
+    val assignment = assignment(channel)
+    val listing = listingChannel(channel)
+    val assigned = if (assignment == null || !providerEnabled) native else searchSchedule(listing)
+    if (assigned.failed) return null
+    if (providerOnly) return if (assignment == null) native.programs else withChannelArchive(assigned.programs, native.programs)
+    val id = assignment?.guideId ?: guideIds[listing.id]
+    val row = withContext(Dispatchers.IO) { id?.let { index?.row(it) } } ?: EpgRow(enabledIds, emptyMap())
+    return row.listings(assigned.programs, native.programs)
 }

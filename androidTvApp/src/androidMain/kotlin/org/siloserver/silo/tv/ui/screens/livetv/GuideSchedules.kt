@@ -23,8 +23,8 @@ internal const val GUIDE_LOG_TAG = "SiloraGuide"
 internal const val REFRESH_SECONDS = 15 * 60L
 internal fun clockSeconds() = System.currentTimeMillis() / 1000
 
-internal fun GuideLineup.newIndex(directory: File) =
-    XmlGuideIndex(directory, guideIds, channels.maxOfOrNull { it.archiveDays } ?: 0)
+internal fun GuideLineup.newIndex(directory: File, retainPast: Boolean = false) =
+    XmlGuideIndex(directory, guideIds, channels.maxOfOrNull { it.archiveDays } ?: 0, retainPast)
 
 internal data class GuideListings(val programs: List<GuideProgram>, val api: GuideSchedules.Entry?)
 
@@ -33,46 +33,43 @@ internal data class GuideListings(val programs: List<GuideProgram>, val api: Gui
 @Composable
 internal fun GuideSchedules.listings(channel: LiveChannel, days: Int, browsingAt: Long? = null): GuideListings {
     val assigned = assignment(channel)
-    return key(this, channel.key, assigned) {
+    val order = enabledIds
+    return key(this, channel.key, assigned, order) {
         val source = remember { listingChannel(channel) }
         val guide = index
         val snapshot = if (browsingAt != null && guide == null) titles else null
         val id = assigned?.guideId ?: guideIds[source.id]
         val saved = remember(snapshot, id) {
-            XmlGuideRow(id?.let { snapshot?.programs(source.id, it, clockSeconds()) }.orEmpty())
+            val recent = id?.let { snapshot?.programs(source.id, it, clockSeconds()) }.orEmpty()
+            EpgRow(order, mapOf(EpgSource.PROVIDER.id to XmlGuideRow(recent)))
         }
         // The selected row moves between the grid and the header observer.
         // Seed both from the same XMLTV row so focus changes keep its cells.
-        val cachedXml = remember(guide, id) { if (id != null) guide?.cachedRow(source.id, id) else null }
-        // Retain the startup row until its replacement has actually been decoded.
+        val cachedXml = remember(guide, id) { id?.let { guide?.cachedRow(it) } }
         val xml by produceState(cachedXml ?: saved, guide, saved, id) {
-            value = cachedXml ?: id?.let { guide?.loadRow(source.id, it) } ?: saved
+            value = cachedXml ?: id?.let { guide?.loadRow(it) } ?: saved
         }
+        // Disabling the built-in source also hides the Xtream schedule.
+        // The tuned channel can still authenticate a matching recording.
         val api by produceState(cached(source)) {
-            // During rapid scrolling, rows with local titles can wait for the
-            // viewer to settle before asking the provider for details.
-            val covered = browsingAt != null && (cachedXml ?: saved).programs.any { browsingAt in it.start until it.end }
-            observe(source, covered) { value = it }
+            if (providerEnabled) {
+                val covered = browsingAt != null && (cachedXml ?: saved).covers(browsingAt)
+                observe(source, covered) { value = it }
+            } else value = GuideSchedules.Entry(emptyList(), clockSeconds())
         }
-        val archive = if (assigned != null && days > 0) {
+        val archive = if (days > 0 && (assigned != null || !providerEnabled) && order.isNotEmpty()) {
             val native by produceState(cached(channel)) { observe(channel) { value = it } }
             native
         } else null
         remember(xml, api, archive, guide) {
-            val programs = xml.mergeSchedule(api?.programs.orEmpty(), startup = guide == null)
-            GuideListings(if (assigned == null) programs else withChannelArchive(programs, archive?.programs.orEmpty()), api)
+            val display = api?.programs.orEmpty()
+            val native = if (assigned == null && providerEnabled) display else archive?.programs.orEmpty()
+            GuideListings(xml.listings(display, native, startup = guide == null), api)
         }
     }
 }
 
-private suspend fun XmlGuideIndex.loadRow(streamId: Long, guideId: String?) = withContext(Dispatchers.IO) {
-    try {
-        row(streamId, guideId)
-    } catch (_: IOException) {
-        // A local index read must not prevent the provider schedule from loading.
-        XmlGuideRow(emptyList())
-    }
-}
+private suspend fun EpgIndex.loadRow(id: String) = withContext(Dispatchers.IO) { row(id) }
 
 internal fun XmlGuideRow.mergeSchedule(api: List<GuideProgram>, startup: Boolean): List<GuideProgram> {
     // The startup snapshot has no descriptions. Preserve the detailed schedule
@@ -140,6 +137,7 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
 
     suspend fun loadAssignments(playlist: String) {
         assignments = store.epgAssignments(playlist)
+        enabledIds = store.enabledSourceIds(playlist)
     }
 
     suspend fun assign(target: ChannelKey, source: EpgAssignment?) {
@@ -155,14 +153,18 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
         return LiveChannel(source.streamId, source.name, playlist = channel.playlist)
     }
 
-    var index by mutableStateOf<XmlGuideIndex?>(null)
+    var enabledIds by mutableStateOf(listOf(EpgSource.PROVIDER.id))
+        private set
+    val providerEnabled get() = EpgSource.PROVIDER.id in enabledIds
+    val providerOnly get() = enabledIds == listOf(EpgSource.PROVIDER.id)
+    var index by mutableStateOf<EpgIndex?>(null)
         private set
     var titles by mutableStateOf<GuideTitleSnapshot?>(null)
         private set
 
     suspend fun restoreTitles(playlist: String) {
         val saved = store.cachedGuideTitles(playlist)
-        if (index == null && saved != null) {
+        if (index == null && saved != null && enabledIds.firstOrNull() == EpgSource.PROVIDER.id) {
             titles = saved
             if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "restored titles")
         }
@@ -172,33 +174,42 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
 
     // A refresh never takes the current reader away while it builds or
     // validates its replacement. The guide and search switch together.
-    suspend fun restoreIndex(playlist: LivePlaylist): Boolean {
-        val restored = store.openGuide(playlist) ?: return false
+    suspend fun restoreIndex(playlist: LivePlaylist): Set<String> {
+        val sources = store.guideTimes(playlist)
+        val order = sources.keys.map { it.id }
+        if (enabledIds != order) {
+            closeIndex()
+            titles = null
+            enabledIds = order
+        }
+        val readers = linkedMapOf<String, XmlGuideIndex>()
+        val damaged = mutableSetOf<String>()
         try {
-            warmRows(restored)
+            for ((source, time) in sources) {
+                if (time == null) continue
+                val reader = store.openGuide(playlist, source = source)
+                if (reader == null) damaged.add(source.id) else readers[source.id] = reader
+            }
+            if (readers.isEmpty()) return damaged
+            val restored = EpgIndex(order, readers)
+            val recent = titles?.recentIds() ?: index?.recentIds().orEmpty()
+            if (recent.isNotEmpty()) withContext(Dispatchers.IO) {
+                for (id in recent) restored.row(id)
+            }
             val previous = index
             index = restored
             titles = null
             previous?.close()
-            if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "restored full guide")
-            return true
-        } catch (_: IOException) {
-            return false
+            if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "restored full guide count=${readers.size}")
+            return damaged
         } finally {
-            if (index !== restored) restored.close()
+            if (index?.readers !== readers) readers.values.forEach { it.close() }
         }
     }
 
     fun closeIndex() {
         index?.close()
         index = null
-    }
-
-    private suspend fun warmRows(guide: XmlGuideIndex) {
-        val recent = titles?.recentIds() ?: index?.recentIds().orEmpty()
-        if (recent.isNotEmpty()) withContext(Dispatchers.IO) {
-            for (id in recent) guide.programs(id)
-        }
     }
 
     private suspend fun restore(channel: LiveChannel): Entry? {
@@ -211,10 +222,12 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
     suspend fun prefetch(target: LiveChannel, slots: Semaphore, browsingAt: Long = clockSeconds()) {
         val channel = listingChannel(target)
         val id = assignment(target)?.guideId ?: guideIds[channel.id]
-        val xml = if (id == null) null else index?.loadRow(channel.id, id)?.programs ?: titles?.let { snapshot ->
-            withContext(Dispatchers.Default) { snapshot.programs(channel.id, id, clockSeconds()) }
-        }
-        if (xml != null && xml.any { browsingAt in it.start until it.end }) return
+        val covered = id?.let { index?.loadRow(it)?.covers(browsingAt) ?: titles?.let { snapshot ->
+            withContext(Dispatchers.Default) {
+                snapshot.programs(channel.id, id, clockSeconds()).any { browsingAt in it.start until it.end }
+            }
+        } }
+        if (!providerEnabled || covered == true) return
         if (restore(channel)?.fresh(clockSeconds()) == true) return
         // A fast scroll should only read local files. Leave provider capacity
         // for newly visible rows and keep a pending read when it scrolls in.
@@ -241,9 +254,22 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
         }
         val next = cachedNext ?: program.nextReplay(refresh(channel, force = true).programs, days, clockSeconds())
             ?: return null
-        val source = assignment(channel) ?: return next
-        val listing = cache.get(source.streamId)?.programs?.firstOrNull { it.start == next.start } ?: return next
-        return next.copy(title = listing.title, description = listing.description)
+        val source = assignment(channel)
+        if (providerOnly) {
+            if (source == null) return next
+            val listing = cache.get(source.streamId)?.programs?.firstOrNull { it.start == next.start } ?: return next
+            return next.copy(title = listing.title, description = listing.description)
+        }
+        val id = source?.guideId ?: guideIds[source?.streamId ?: channel.id]
+        val row = id?.let { index?.loadRow(it) } ?: EpgRow(enabledIds, emptyMap())
+        val native = cached(channel)?.programs.orEmpty()
+        val display = if (source == null) native else cache.get(source.streamId)?.programs.orEmpty()
+        // Only transfer text from a matching program. The native stream
+        // supplies the handoff, its boundaries and all playback parameters.
+        val listing = row.listings(display, native).firstOrNull {
+            it.start == next.start && it.archiveStart == next.archiveStart
+        } ?: return if (providerEnabled) next else next.copy(title = channel.name, description = "", genre = null)
+        return next.copy(title = listing.title, description = listing.description, genre = listing.genre)
     }
 
     private suspend fun refresh(

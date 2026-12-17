@@ -79,7 +79,7 @@ internal fun PlaylistGuide.LoadGuide(
     // Never treat a successful write from another request as the failed read.
     val recheck = remember(this) { Channel<Unit>(Channel.CONFLATED) }
     var badCatalog by remember(this) { mutableStateOf<Long?>(null) }
-    var badGuide by remember(this) { mutableStateOf<Long?>(null) }
+    var badGuide by remember(this) { mutableStateOf<Pair<Long, Set<String>>?>(null) }
     val channelRevision = refreshes.revision(store, playlist, channels)
     val guideRevision = refreshes.revision(store, playlist, guide)
     val channelFailure = refreshes.problem(store, playlist, channels)
@@ -113,20 +113,25 @@ internal fun PlaylistGuide.LoadGuide(
     DisposableEffect(this) { onDispose { schedules.closeIndex() } }
     LaunchedEffect(this, guideRevision) {
         snapshotFlow(needed).first { it }
-        val hadGuide = store.fullUpdateTimes(playlist)?.guideMillis != null
-        if (!schedules.restoreIndex(playlist) && hadGuide) {
-            badGuide = guideRevision
+        val damaged = try {
+            schedules.restoreIndex(playlist)
+        } catch (_: LiveTvStorageFailure) {
+            schedules.indexFailed = true
+            return@LaunchedEffect
+        }
+        if (damaged.isNotEmpty()) {
+            badGuide = guideRevision to damaged
             recheck.trySend(Unit)
         }
     }
-    LaunchedEffect(this, lifecycle) {
+    LaunchedEffect(this, lifecycle, refreshes.sourcesRevision(store, playlist)) {
         var setupGroups = initialGroups
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 try {
                     refreshes.check(store, playlist, directory, provider, startup = false,
                         missingCatalog = badCatalog == refreshes.revision(store, playlist, channels),
-                        missingGuide = badGuide == refreshes.revision(store, playlist, guide),
+                        damagedSources = badGuide?.takeIf { it.first == refreshes.revision(store, playlist, guide) }?.second.orEmpty(),
                         initialGroups = setupGroups)
                 } catch (_: LiveTvStorageFailure) {
                     catalogProblem = ProviderProblem.PROVIDER

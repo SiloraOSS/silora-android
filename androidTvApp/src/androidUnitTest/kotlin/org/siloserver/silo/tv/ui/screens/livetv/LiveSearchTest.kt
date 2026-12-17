@@ -55,7 +55,16 @@ class LiveSearchTest {
                 </tv>
             """.trimIndent().byteInputStream(), now)
             val query = LiveSearchQuery("nba")
-            val playlists = listOf(SearchPlaylist(a, a.catalog, index, false))
+            val guide = EpgIndex(listOf(EpgSource.PROVIDER.id), mapOf(EpgSource.PROVIDER.id to index))
+            val playlists = listOf(SearchPlaylist(a, a.catalog, guide, false))
+            // Provider history has no row body after restore. A second,
+            // sparse guide must not prevent archive candidate verification.
+            val multi = EpgIndex(listOf("local", EpgSource.PROVIDER.id), guide.readers)
+            val old = LiveSearchQuery("NBA past").programs(listOf(SearchPlaylist(a, a.catalog, multi, false)),
+                now, 100, emptyMap())
+            assertEquals(1, old.suggested)
+            assertEquals(1L, old.pending.first().id)
+            assertTrue(old.pages.getValue(SearchSection.Replay).hits.isEmpty())
             val result = query.programs(playlists, now, 100, emptyMap())
             assertEquals(listOf(1L, 3L), result.pending.map { it.id })
             assertEquals(1, result.suggested)
@@ -75,9 +84,34 @@ class LiveSearchTest {
             // A refreshed catalog moved the sports feed to stream 3, but
             // its new XML failed. Stream 1 still has a manual assignment.
             a.catalogLoaded(GuideLineup(mapOf(3L to "sports"), emptyMap(), lineup.channels))
-            val changed = listOf(SearchPlaylist(a, a.catalog, index, true))
+            val changed = listOf(SearchPlaylist(a, a.catalog, guide, true))
             val remapped = query.programs(changed, now, 100, emptyMap())
             assertEquals(setOf(1L, 3L), remapped.pages.getValue(SearchSection.Now).hits.map { it.channel.id }.toSet())
+        }
+    }
+
+    @Test fun searchResolvesPriorityBeforeMatchingAndKeepsIdenticalIdsInSeparatePlaylists() = runBlocking {
+        val lineup = GuideLineup(mapOf(1L to "same"), emptyMap(), listOf(LiveChannel(1, "Local")))
+        val a = source("east", lineup)
+        val b = source("west", lineup)
+        val provider = EpgSource.PROVIDER.id
+        fun build(title: String) = lineup.newIndex(context.cacheDir).apply {
+            build("""<tv><programme channel="same" start="20261213070000" stop="20261213080000">
+                <title>$title</title></programme></tv>""".trimIndent().byteInputStream(), now)
+        }
+        build("Evening News").use { original ->
+            build("Evening Sport").use { other ->
+                val feeds = mapOf(provider to original, "backup" to other)
+                val playlists = listOf(
+                    SearchPlaylist(a, a.catalog, EpgIndex(listOf(provider, "backup"), feeds), false),
+                    SearchPlaylist(b, b.catalog, EpgIndex(listOf("backup", provider), feeds), false),
+                )
+                suspend fun results(query: String) = LiveSearchQuery(query).programs(playlists, now, 10, emptyMap())
+                    .pages.getValue(SearchSection.Now).hits.map { it.channel.key }
+                assertEquals(listOf(ChannelKey(a.key, 1)), results("news"))
+                assertEquals(listOf(ChannelKey(b.key, 1)), results("sport"))
+                assertEquals(2, results("Evening").size)
+            }
         }
     }
 

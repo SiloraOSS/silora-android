@@ -975,7 +975,7 @@ internal fun LiveChannelPlayer(
     val listings = if (bannerVisible.targetState || bannerVisible.currentState) {
         schedules.listings(channel, archiveDays)
     } else GuideListings(emptyList(), null)
-    val broadcasts = if (schedules.assignment(channel) == null) listings.api?.programs.orEmpty() else listings.programs
+    val broadcasts = if (schedules.providerOnly && schedules.assignment(channel) == null) listings.api?.programs.orEmpty() else listings.programs
     val hlsRewind = usingHls && localTimeshift
     fun behindLiveMs() = pauseDelay + if (pausedAt == 0L) 0L else SystemClock.elapsedRealtime() - pausedAt
     fun programRange(program: GuideProgram): ProgramSeekRange {
