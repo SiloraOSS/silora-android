@@ -9,6 +9,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import okio.Buffer
 import okio.ByteString.Companion.toByteString
+import org.siloserver.silo.common.livetv.clockSeconds
 
 /**
  * Some providers send a fixed-length snapshot even though the archive is growing.

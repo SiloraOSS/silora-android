@@ -34,7 +34,7 @@ JDK 21 ran 89 Live TV tests and 40 shared Android tests with zero failures or sk
   --tests '*.PlaybackSessionLifecycleTest'
 ```
 
-The new [LiveTvStoreTest](androidTvApp/src/androidUnitTest/kotlin/org/siloserver/silo/tv/ui/screens/livetv/LiveTvStoreTest.kt) case `signingOutOneSavedAccountPreservesTheOtherOnTheSameServer` creates two saved accounts using the Android registry and token manager. Both reuse the profile ID, provider login and channel ID. It verifies isolation on switch, rejects a stale write, signs out the second account and runs the file purge. The first account retains its playlist, favorites, recent channel and cached lineup. Removing the test server and purging clears the remaining playlist and cache and rejects a delayed write.
+The new [LiveTvStoreTest](android-shared/src/androidUnitTest/kotlin/org/siloserver/silo/common/livetv/LiveTvStoreTest.kt) case `signingOutOneSavedAccountPreservesTheOtherOnTheSameServer` creates two saved accounts using the Android registry and token manager. Both reuse the profile ID, provider login and channel ID. It verifies isolation on switch, rejects a stale write, signs out the second account and runs the file purge. The first account retains its playlist, favorites, recent channel and cached lineup. Removing the test server and purging clears the remaining playlist and cache and rejects a delayed write.
 
 These checks exercise local account storage and transitions. Pairing a second real login and driving the TV sign-out screens remain untested.
 

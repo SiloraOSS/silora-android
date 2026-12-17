@@ -46,13 +46,21 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.EpgAssignment
 import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.GuideTitleSnapshot
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
+import org.siloserver.silo.common.livetv.LivePlaylist
+import org.siloserver.silo.common.livetv.LiveTransport
+import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
+import org.siloserver.silo.common.livetv.ProviderLogin
+import org.siloserver.silo.common.livetv.REFRESH_SECONDS
+import org.siloserver.silo.common.livetv.ScheduleEntry
 import org.siloserver.silo.common.livetv.XtreamProvider
+import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
@@ -549,7 +557,7 @@ class LiveTvCacheReturnTest {
             store.cacheAllChannels(playlist.login, stations)
             store.recordChannel(stations.first())
             for (channel in stations) {
-                store.cacheSchedule(channel.key, GuideSchedules.Entry(listOf(
+                store.cacheSchedule(channel.key, ScheduleEntry(listOf(
                     GuideProgram(now - 900, now + 900, "Current", ""),
                     GuideProgram(now + 900, now + 4500, "Later", ""),
                 ), now))
@@ -801,7 +809,7 @@ class LiveTvCacheReturnTest {
             first.recordChannel(channels[12])
             for (channel in channels) {
                 val show = GuideProgram(now - 1200, now + 3600, "Show ${channel.id}", "")
-                first.cacheSchedule(channel.key, GuideSchedules.Entry(listOf(show), now))
+                first.cacheSchedule(channel.key, ScheduleEntry(listOf(show), now))
             }
         }
         val requests = AtomicInteger()
@@ -897,7 +905,7 @@ class LiveTvCacheReturnTest {
             store().toggle(LiveChannel(13, "Second favorite", playlist = login.lineupKey()))
             // Expired for refresh, but still covers the grid during a slow cold start.
             val now = clockSeconds()
-            store().cacheSchedule(ChannelKey(login.lineupKey(), 11), GuideSchedules.Entry(
+            store().cacheSchedule(ChannelKey(login.lineupKey(), 11), ScheduleEntry(
                 listOf(GuideProgram(now - 1800, now + 3600, "Saved broadcast", "")),
                 now - REFRESH_SECONDS - 1,
             ))

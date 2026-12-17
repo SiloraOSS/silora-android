@@ -19,23 +19,26 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.EpgAssignment
 import org.siloserver.silo.common.livetv.EpgIndex
 import org.siloserver.silo.common.livetv.EpgRow
 import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.GuideTitleSnapshot
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LivePlaylist
+import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.ProviderFailure
+import org.siloserver.silo.common.livetv.ScheduleEntry
 import org.siloserver.silo.common.livetv.XmlGuideIndex
 import org.siloserver.silo.common.livetv.XmlGuideRow
 import org.siloserver.silo.common.livetv.XtreamProvider
+import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.withinGuide
 
 internal const val GUIDE_LOG_TAG = "SiloraGuide"
-internal const val REFRESH_SECONDS = 15 * 60L
-internal fun clockSeconds() = System.currentTimeMillis() / 1000
 
-internal data class GuideListings(val programs: List<GuideProgram>, val api: GuideSchedules.Entry?)
+internal data class GuideListings(val programs: List<GuideProgram>, val api: ScheduleEntry?)
 
 // The guide and the banner must switch both feeds together. Keep native entries
 // cached under their own IDs so clearing a correction immediately restores them.
@@ -64,7 +67,7 @@ internal fun GuideSchedules.listings(channel: LiveChannel, days: Int, browsingAt
             if (providerEnabled) {
                 val covered = browsingAt != null && (cachedXml ?: saved).covers(browsingAt)
                 observe(source, covered) { value = it }
-            } else value = GuideSchedules.Entry(emptyList(), clockSeconds())
+            } else value = ScheduleEntry(emptyList(), clockSeconds())
         }
         val archive = if (days > 0 && (assigned != null || !providerEnabled) && order.isNotEmpty()) {
             val native by produceState(cached(channel)) { observe(channel) { value = it } }
@@ -83,25 +86,15 @@ internal fun GuideSchedules.listings(channel: LiveChannel, days: Int, browsingAt
 private suspend fun EpgIndex.loadRow(id: String) = withContext(Dispatchers.IO) { row(id) }
 
 internal class GuideSchedules(private val provider: XtreamProvider, private val store: LiveTvStore) {
-    data class Entry(
-        val programs: List<GuideProgram>,
-        val refreshed: Long,
-        val failed: Boolean = false,
-        val partial: Boolean = false,
-    ) {
-        val lifetime get() = if (failed) 60L else REFRESH_SECONDS
-        fun fresh(now: Long) = !partial && now - refreshed in 0 until lifetime
-    }
-
-    private val cache = LruCache<Long, Entry>(64)
+    private val cache = LruCache<Long, ScheduleEntry>(64)
     // A row, the player and a prefetch can all request the same stream.
     private val locks = object : LruCache<Long, Mutex>(64) {
         override fun create(key: Long) = Mutex()
     }
-    fun cached(channel: LiveChannel): Entry? = cache.get(channel.id)
-    fun searchSnapshot(): Map<Long, Entry> = cache.snapshot()
+    fun cached(channel: LiveChannel): ScheduleEntry? = cache.get(channel.id)
+    fun searchSnapshot(): Map<Long, ScheduleEntry> = cache.snapshot()
 
-    suspend fun searchSchedule(channel: LiveChannel): Entry {
+    suspend fun searchSchedule(channel: LiveChannel): ScheduleEntry {
         val saved = restore(channel)
         return if (saved != null && saved.fresh(clockSeconds())) saved else refresh(channel)
     }
@@ -194,7 +187,7 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
         index = null
     }
 
-    private suspend fun restore(channel: LiveChannel): Entry? {
+    private suspend fun restore(channel: LiveChannel): ScheduleEntry? {
         cached(channel)?.let { return it }
         val saved = store.cachedSchedule(channel.key) ?: return null
         if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "restored schedule")
@@ -217,7 +210,7 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
         slots.withPermit { refresh(channel) }
     }
 
-    suspend fun observe(channel: LiveChannel, covered: Boolean = false, update: (Entry) -> Unit) {
+    suspend fun observe(channel: LiveChannel, covered: Boolean = false, update: (ScheduleEntry) -> Unit) {
         restore(channel)?.let(update)
         if (covered) delay(350)
         while (true) {
@@ -257,17 +250,17 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
     private suspend fun refresh(
         channel: LiveChannel,
         force: Boolean = false,
-        onReady: (Entry) -> Unit = {},
-    ): Entry =
+        onReady: (ScheduleEntry) -> Unit = {},
+    ): ScheduleEntry =
         checkNotNull(locks.get(channel.id)).withLock {
             val previous = cached(channel)
             val now = clockSeconds()
             if (!force && previous != null && previous.fresh(now)) return previous.also(onReady)
             if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "requesting schedule")
             val entry = try {
-                Entry(provider.schedule(channel).withinGuide(guideDays, now), now)
+                ScheduleEntry(provider.schedule(channel).withinGuide(guideDays, now), now)
             } catch (_: ProviderFailure) {
-                Entry(previous?.programs.orEmpty(), now, failed = true)
+                ScheduleEntry(previous?.programs.orEmpty(), now, failed = true)
             }
             cache.put(channel.id, entry)
             // Show a completed schedule before waiting for the atomic disk write.

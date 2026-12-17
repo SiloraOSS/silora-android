@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import org.koin.compose.koinInject
+import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.network.IdentityTransitionBarrier
 import org.siloserver.silo.network.ServerRegistry
 import org.siloserver.silo.network.TokenManager
@@ -57,19 +58,9 @@ internal fun LiveTvAccount(onExit: () -> Unit, content: @Composable (LiveTvStore
     key(active?.localAccountId, active?.serverId, active?.profileId, active?.needsSignIn, generation) {
         var store by remember { mutableStateOf<LiveTvStore?>(null) }
         LaunchedEffect(Unit) {
-            val signedIn = transitions.withCurrentGeneration(generation) {
-                val identity = tokenManager.snapshotCurrentScope()
-                val profile = identity?.profileId
-                if (active != null && !active.needsSignIn && !profile.isNullOrBlank() &&
-                    identity.serverId == active.serverId && identity.accountId == active.localAccountId &&
-                    identity.credentialGenerationId == null && !tokenManager.getAccessToken().isNullOrBlank()
-                ) {
-                    store = LiveTvStore(prefs, context.filesDir, active.serverId, active.localAccountId, profile,
-                        transitions, generation, legacyLiveHls = liveTv.legacyLiveHls)
-                    true
-                } else false
-            }
-            if (signedIn == false) onExit()
+            store = LiveTvStore.open(prefs, context.filesDir, active, tokenManager, transitions, generation,
+                legacyLiveHls = liveTv.legacyLiveHls)
+            if (store == null) onExit()
         }
         store?.let { content(it) }
     }

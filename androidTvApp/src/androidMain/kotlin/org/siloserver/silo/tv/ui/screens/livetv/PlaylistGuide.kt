@@ -21,6 +21,9 @@ import org.siloserver.silo.common.livetv.ChannelLogo
 import org.siloserver.silo.common.livetv.GuideLineup
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
+import org.siloserver.silo.common.livetv.LivePlaylist
+import org.siloserver.silo.common.livetv.LiveTvStorageFailure
+import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.common.livetv.ProviderProblem
 import org.siloserver.silo.common.livetv.XtreamProvider

@@ -93,6 +93,7 @@ import org.siloserver.silo.common.livetv.ChannelLogo
 import org.siloserver.silo.common.livetv.GuideGenre
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.ui.components.TvDialog

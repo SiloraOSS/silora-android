@@ -123,6 +123,14 @@ Run shared `XtreamProviderTest` and `ExternalGuideRequestTest` for expired
 accounts, missing limits, encoded paths, XMLTV privacy and cancellation.
 Check live-only HLS, MPEG-TS replay and the TV User-Agent on hardware.
 
+Keep `LivePlaylist.kt`, `LiveTvStore.kt` and `ScheduleEntry.kt` in shared
+`common.livetv`. Supply encrypted preferences and the current registry
+generation from the app. Keep TV navigation, legacy transport lookup and
+the Favorites editor adapter in TV. Test `LiveTvStore.open` with superseded
+and temporary identities. Run shared `LiveTvStoreTest`, `EpgSourceStoreTest`
+and `ServerScopedJsonStatePurgerTest` alongside TV `LiveTvStoreIntegrationTest`
+and `LiveTvCacheReturnTest`. Repeat 9C for account and profile isolation.
+
 The two-channel MV1 experiment in `scripts/multiview/README.md` uses local
 MPEG-TS feeds and a separate test package. Keep its manifest and source set
 exclusive to builds with `-I scripts/multiview/mv1.gradle`. After Media3,
@@ -508,7 +516,7 @@ and playlist. Both intervals offer 16 hours and default to 24 hours. Startup
 switches default off. Verify progress, channel totals, source failures and
 session results under Connection limit, with last success times across restarts.
 Keep Guide days ahead at All available for existing and new playlists. Check
-1, 3, 7 and 14 days in shared `XmlGuideIndexTest` and TV `LiveTvStoreTest` and `LiveSearchTest`.
+1, 3, 7 and 14 days in shared `XmlGuideIndexTest` and `LiveTvStoreTest` and TV `LiveSearchTest`.
 Apply the future start cutoff to each XMLTV import, individual schedules,
 combined listings and search. Keep whole programs and past listings. Verify
 `LiveTvStore` retains old files on failed changes, honors interval Off and
@@ -531,8 +539,8 @@ account slot. Verify masked entry, list order, disable, re-enable and removal
 in `EpgSourceManager`, `LiveTvCacheReturnTest` and `EpgSourceStoreTest`.
 Keep the existing provider file and isolate external indexes by playlist and
 opaque source ID. Check plain XML, gzip, stale writes, partial failure, retry
-timers and account cleanup in shared `ExternalGuideRequestTest`, TV `EpgSourceStoreTest`
-and `EpgSourceRefreshTest`. Verify external requests carry no provider credentials.
+timers and account cleanup in shared `ExternalGuideRequestTest` and `EpgSourceStoreTest`
+and TV `EpgSourceRefreshTest`. Verify external requests carry no provider credentials.
 Use `EpgIndex` after manual channel assignment. The grid, details, banner
 and Search must agree on overlapping times. Never use disabled titles or
 an external feed to generate a playback URL or authorize catch-up. Test

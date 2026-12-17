@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.content.SharedPreferences
 import java.io.File
@@ -14,80 +14,23 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okio.ByteString.Companion.encodeUtf8
-import org.siloserver.silo.common.livetv.ChannelKey
-import org.siloserver.silo.common.livetv.ChannelLogo
-import org.siloserver.silo.common.livetv.EpgSource
-import org.siloserver.silo.common.livetv.GuideGenre
-import org.siloserver.silo.common.livetv.GuideProgram
-import org.siloserver.silo.common.livetv.GuideTitleSnapshot
-import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.livetv.LiveGroup
-import org.siloserver.silo.common.livetv.PlaylistCatalog
-import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
-import org.siloserver.silo.common.livetv.XmlGuideIndex
-import org.siloserver.silo.common.livetv.XtreamProvider
-import org.siloserver.silo.common.livetv.readPlaylistCatalog
-import org.siloserver.silo.common.livetv.writePlaylistCatalog
 import org.siloserver.silo.common.store.LiveTvLineupFiles
+import org.siloserver.silo.model.server.AccountEntry
 import org.siloserver.silo.network.AndroidServerRegistry.Companion.accountScopedKey
 import org.siloserver.silo.network.IdentityTransitionBarrier
+import org.siloserver.silo.network.TokenManager
 
-internal data class ProviderLogin(val address: String, val username: String, val password: String) {
-    override fun toString() = "ProviderLogin(redacted)"
+class LiveTvStorageFailure : IOException("Live TV settings unavailable")
 
-    fun provider() = XtreamProvider(address, username, password, liveTvHttpClient())
-
-    // Stream ids belong to a lineup. A password rotation keeps favorites, while a
-    // different endpoint or subscription can reuse those same numeric ids.
-    fun lineupKey(): String {
-        val endpoint = address.trim().toHttpUrl().toString().trimEnd('/').removeSuffix("/player_api.php")
-        return Json.encodeToString(listOf(endpoint, username)).encodeUtf8().sha256().hex()
-    }
-}
-
-internal enum class LiveTransport { MpegTs, Hls }
-
-internal data class LivePlaylist(
-    val login: ProviderLogin,
-    val name: String = login.address.toHttpUrl().host,
-    val enabled: Boolean = true,
-    // Only an explicit viewer confirmation belongs here. Provider counts can change.
-    val verifiedConnections: Int? = null,
-    val transport: LiveTransport = LiveTransport.MpegTs,
-) {
-    init {
-        require(verifiedConnections == null || verifiedConnections > 0)
-    }
-
-    val key = login.lineupKey()
-    override fun toString() = "LivePlaylist(redacted)"
-
-    companion object {
-        fun fromForm(login: ProviderLogin, name: String, previous: LivePlaylist?): LivePlaylist {
-            val updated = LivePlaylist(login, enabled = previous?.enabled ?: true)
-            val sameLineup = previous?.takeIf { it.key == updated.key }
-            return updated.copy(
-                name = name.trim().ifBlank { updated.name },
-                verifiedConnections = sameLineup?.verifiedConnections,
-                transport = sameLineup?.transport ?: updated.transport,
-            )
-        }
-    }
-}
-
-internal class LiveTvStorageFailure : IOException("Live TV settings unavailable")
-
-internal const val LIVE_HISTORY_LIMIT = 20
+const val LIVE_HISTORY_LIMIT = 20
 // Preserve PM2's on-disk filename, never a URL or user-supplied name.
 private val EpgSource.fileKey get() = if (isProvider) "xtream" else "external-$id"
 private const val GUIDE_SPACE_RESERVE = 64L * 1024 * 1024
 
-internal data class EpgAssignment(val streamId: Long, val guideId: String?, val name: String)
+data class EpgAssignment(val streamId: Long, val guideId: String?, val name: String)
 
 /** Uses the encrypted account slot that the Silo registry erases on sign-out or server removal. */
-internal class LiveTvStore(
+class LiveTvStore(
     private val preferences: SharedPreferences,
     filesDir: File,
     serverId: String,
@@ -97,6 +40,34 @@ internal class LiveTvStore(
     private val generation: Long,
     legacyLiveHls: Boolean = false,
 ) {
+    companion object {
+        /** Only a signed-in, persistent Silo session may open the account's encrypted settings. */
+        suspend fun open(
+            preferences: SharedPreferences,
+            filesDir: File,
+            active: AccountEntry?,
+            tokens: TokenManager,
+            transitions: IdentityTransitionBarrier,
+            generation: Long,
+            legacyLiveHls: Boolean = false,
+        ): LiveTvStore? {
+            // A superseded screen should cancel. A current screen without a login should exit.
+            val result = transitions.withCurrentGeneration(generation) {
+                val identity = tokens.snapshotCurrentScope()
+                val profile = identity?.profileId
+                val store = if (active != null && !active.needsSignIn && !profile.isNullOrBlank() &&
+                    identity.serverId == active.serverId && identity.accountId == active.localAccountId &&
+                    identity.credentialGenerationId == null && !tokens.getAccessToken().isNullOrBlank()
+                ) {
+                    LiveTvStore(preferences, filesDir, active.serverId, active.localAccountId, profile,
+                        transitions, generation, legacyLiveHls)
+                } else null
+                Result.success(store)
+            } ?: throw CancellationException("Silo identity changed")
+            return result.getOrThrow()
+        }
+    }
+
     // Only rows saved before per-playlist transport inherit the old device switch.
     private val legacyTransport = if (legacyLiveHls) LiveTransport.Hls else LiveTransport.MpegTs
     private val prefix = accountScopedKey(serverId, accountId, "live_tv.v1.")
@@ -152,7 +123,7 @@ internal class LiveTvStore(
         if (!edit.commit()) throw LiveTvStorageFailure()
     }
 
-    // Guide controls are shared across subscriptions for this profile on this TV.
+    // Guide controls are shared across subscriptions for this profile on this device.
     private val helpKey = prefix + "guide_help." + profileId
 
     suspend fun guideHelpDismissed() = access { preferences.getBoolean(helpKey, false) }
@@ -334,14 +305,14 @@ internal class LiveTvStore(
     suspend fun cachedSchedule(key: ChannelKey) = cacheAccess {
         val saved = cache.readSchedule(key.playlist, key.id) ?: return@cacheAccess null
         if (clockSeconds() - saved.refreshed !in 0 until 86_400L) return@cacheAccess null
-        GuideSchedules.Entry(saved.programs.map {
+        ScheduleEntry(saved.programs.map {
             GuideProgram(it.start, it.end, it.title, it.description, it.archiveStart, it.hasArchive,
                 genre = GuideGenre.fromId(it.genreId ?: 0))
         }, saved.refreshed, partial = saved.partial ||
             saved.refreshed * 1000L < preferences.getLong(guideChangedPrefix + key.playlist, 0L))
     }
 
-    suspend fun cacheSchedule(key: ChannelKey, entry: GuideSchedules.Entry) = cacheAccess {
+    suspend fun cacheSchedule(key: ChannelKey, entry: ScheduleEntry) = cacheAccess {
         if (readPlaylists().none { it.key == key.playlist }) return@cacheAccess
         val limit = PlaylistUpdatePolicy.guideEnd(entry.refreshed, readPolicy(key.playlist).guideDays)
         val programs = entry.programs.mapNotNull {
@@ -423,7 +394,7 @@ internal class LiveTvStore(
         source: EpgSource = EpgSource.PROVIDER,
     ): Boolean {
         val persisted = publishGuide(playlist, index, snapshot, source)
-        // Keep the lightweight startup path on TVs without room for a full
+        // Keep the lightweight startup path on devices without room for a full
         // index, but never put a newer snapshot in front of an older index.
         if (!persisted && source.isProvider && snapshot != null) cacheAccess {
             if (active(playlist, source) && index.guideDays == readPolicy(playlist.key).guideDays) {
@@ -629,8 +600,8 @@ internal class LiveTvStore(
 
     suspend fun toggle(channel: LiveChannel) = updateFavorites(listOf(channel)) { _, favorite -> !favorite }
 
-    suspend fun saveFavorites(draft: GuideEditor.Favorites) =
-        updateFavorites(draft.channels.filter { it.key in draft.changes }) { key, _ -> draft.checked(key) }
+    suspend fun saveFavorites(channels: List<LiveChannel>, changes: Map<ChannelKey, Boolean>) =
+        updateFavorites(channels.filter { it.key in changes }) { key, _ -> changes.getValue(key) }
 
     private suspend fun updateFavorites(
         channels: List<LiveChannel>,

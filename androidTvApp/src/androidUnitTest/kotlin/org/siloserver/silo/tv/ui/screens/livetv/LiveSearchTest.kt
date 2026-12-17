@@ -13,13 +13,17 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.EpgAssignment
 import org.siloserver.silo.common.livetv.EpgIndex
 import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.GuideLineup
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveSearchQuery
+import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
+import org.siloserver.silo.common.livetv.ProviderLogin
 import org.siloserver.silo.common.livetv.newIndex
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 

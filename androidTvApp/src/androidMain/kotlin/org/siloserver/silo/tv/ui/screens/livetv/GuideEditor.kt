@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveTvStore
 
 /** Resolve the saved order against current provider metadata, including any new streams. */
 internal fun List<LiveChannel>.inGuideOrder(order: List<ChannelKey>): List<LiveChannel> {
@@ -17,6 +18,9 @@ internal fun List<LiveChannel>.inGuideOrder(order: List<ChannelKey>): List<LiveC
         addAll(remaining.values)
     }
 }
+
+internal suspend fun LiveTvStore.saveFavorites(draft: GuideEditor.Favorites) =
+    saveFavorites(draft.channels, draft.changes.associateWith(draft::checked))
 
 // Freeze membership while editing so a refresh can't move a checkbox or a picked-up row.
 internal sealed class GuideEditor(initialIndex: Int) {
