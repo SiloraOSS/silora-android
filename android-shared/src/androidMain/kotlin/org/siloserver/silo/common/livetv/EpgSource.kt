@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import java.util.UUID
 import kotlinx.serialization.encodeToString
@@ -7,7 +7,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** The URL can contain a subscription key. Store this list only with the encrypted playlist settings. */
-internal data class EpgSource(
+data class EpgSource(
     val id: String,
     val name: String,
     val url: String?,

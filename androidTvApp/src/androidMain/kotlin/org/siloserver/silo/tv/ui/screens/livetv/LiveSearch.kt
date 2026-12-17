@@ -7,8 +7,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.EpgIndex
+import org.siloserver.silo.common.livetv.EpgRow
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveSearchQuery
+import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
 import org.siloserver.silo.common.livetv.withChannelArchive
 import org.siloserver.silo.tv.R
 
@@ -31,43 +35,23 @@ internal data class SearchPlaylist(
     val guideIds: Map<Long, String> = source.schedules.lineupIds ?: index?.ids.orEmpty(),
 )
 
-internal class LiveSearchQuery(text: String) {
-    private val term = text.trim()
-    private val words = term.split(Regex("""\s+"""))
-    val mask = words.fold(0L) { bits, word -> bits or titleMask(word) }
-    fun matches(title: String) = term.isNotEmpty() && words.all { title.contains(it, ignoreCase = true) }
-
-    suspend fun channels(playlists: List<SearchPlaylist>) = withContext(Dispatchers.Default) {
-        val exact = mutableListOf<SearchHit>()
-        val prefix = mutableListOf<SearchHit>()
-        val other = mutableListOf<SearchHit>()
-        for (playlist in playlists) {
-            for (channel in playlist.catalog.orEmpty()) {
-                ensureActive()
-                if (!matches(channel.name)) continue
-                val group = when {
-                    channel.name.equals(term, true) -> exact
-                    channel.name.startsWith(term, true) -> prefix
-                    else -> other
-                }
-                group.add(SearchHit(channel.copy(playlist = playlist.source.key)))
+internal suspend fun LiveSearchQuery.channels(playlists: List<SearchPlaylist>) = withContext(Dispatchers.Default) {
+    val exact = mutableListOf<SearchHit>()
+    val prefix = mutableListOf<SearchHit>()
+    val other = mutableListOf<SearchHit>()
+    for (playlist in playlists) {
+        for (channel in playlist.catalog.orEmpty()) {
+            ensureActive()
+            if (!matches(channel.name)) continue
+            val group = when {
+                channel.name.equals(term, true) -> exact
+                channel.name.startsWith(term, true) -> prefix
+                else -> other
             }
+            group.add(SearchHit(channel.copy(playlist = playlist.source.key)))
         }
-        exact + prefix + other
     }
-}
-
-// Each pair of letters sets one bit. The scan skips titles missing a required
-// pair without decoding them. Always check the full title after a possible hit.
-internal fun titleMask(title: String): Long {
-    var bits = 0L
-    var previous = 0
-    for (i in title.indices) {
-        val letter = title[i].uppercaseChar().lowercaseChar().code
-        if (i > 0) bits = bits or (1L shl ((previous * 31 + letter) and 63))
-        previous = letter
-    }
-    return bits
+    exact + prefix + other
 }
 
 // A short query can match hundreds of thousands of listings. Retain the

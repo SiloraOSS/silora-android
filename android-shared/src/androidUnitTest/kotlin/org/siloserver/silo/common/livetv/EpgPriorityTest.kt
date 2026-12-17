@@ -1,10 +1,9 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import org.siloserver.silo.common.livetv.GuideProgram
 
 class EpgPriorityTest {
     private val provider = EpgSource.PROVIDER.id

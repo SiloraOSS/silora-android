@@ -1,14 +1,14 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-internal enum class PlaylistUpdate(val intervals: List<Int>) {
+enum class PlaylistUpdate(val intervals: List<Int>) {
     Channels(listOf(0, 1, 3, 6, 12, 16, 24, 48)),
     Guide(listOf(0, 1, 3, 6, 12, 16, 24)),
 }
 
-internal data class PlaylistUpdatePolicy(
+data class PlaylistUpdatePolicy(
     val channelsHours: Int = 24,
     val guideHours: Int = 24,
     val channelsOnStart: Boolean = false,
@@ -56,4 +56,10 @@ internal data class PlaylistUpdatePolicy(
             )
         }
     }
+}
+
+fun List<GuideProgram>.withinGuide(days: Int, now: Long): List<GuideProgram> {
+    if (days == 0) return this
+    val limit = PlaylistUpdatePolicy.guideEnd(now, days)
+    return filter { it.start < limit }
 }

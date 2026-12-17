@@ -1,16 +1,12 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import java.io.Closeable
 import java.io.IOException
 import kotlin.math.abs
-import org.siloserver.silo.common.livetv.GuideProgram
-import org.siloserver.silo.common.livetv.fillGuideGaps
-import org.siloserver.silo.common.livetv.normalizedPrograms
-import org.siloserver.silo.common.livetv.withChannelArchive
 
 /** Each reader belongs to one playlist. The provider's row API occupies
  * the same priority as its XML, even if that XML is temporarily absent. */
-internal class EpgIndex(
+class EpgIndex(
     val order: List<String>,
     val readers: Map<String, XmlGuideIndex>,
 ) : Closeable {
@@ -66,7 +62,7 @@ internal class EpgIndex(
     override fun close() = readers.values.forEach { it.close() }
 }
 
-internal class EpgRow(
+class EpgRow(
     private val order: List<String>,
     private val rows: Map<String, XmlGuideRow>,
 ) {

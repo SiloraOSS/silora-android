@@ -1,6 +1,8 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.nio.file.Files
@@ -10,11 +12,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.siloserver.silo.common.livetv.GuideGenre
-import org.siloserver.silo.common.livetv.GuideProgram
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
@@ -169,6 +170,27 @@ class XmlGuideIndexTest {
             }
         } finally {
             dir.delete()
+        }
+    }
+
+    @Test fun titleScanSkipsUnrelatedBlocksAndCanBeRepeatedWithDifferentWords() = runBlocking {
+        val now = Instant.parse("2026-12-13T07:45:00Z").epochSecond
+        val xml = buildString {
+            append("<tv>")
+            repeat(2000) { i ->
+                val title = if (i == 1999) "Hockey à Montréal" else "Other listing $i"
+                append("""<programme channel="east" start="20261213070000 +0000" stop="20261213080000 +0000">""")
+                append("<title>$title</title></programme>")
+            }
+            append("</tv>")
+        }
+        XmlGuideIndex(ApplicationProvider.getApplicationContext<Context>().cacheDir, mapOf(2L to "east")).use { index ->
+            index.build(xml.byteInputStream(), now)
+            val matches = mutableListOf<String>()
+            index.searchTitles(LiveSearchQuery("montrÉal HOCK")) { _, _, _, title -> matches.add(title) }
+            index.searchTitles(LiveSearchQuery("listing 1998")) { _, _, _, title -> matches.add(title) }
+            index.searchTitles(LiveSearchQuery("No match")) { _, _, _, title -> matches.add(title) }
+            assertEquals(listOf("Hockey à Montréal", "Other listing 1998"), matches)
         }
     }
 }

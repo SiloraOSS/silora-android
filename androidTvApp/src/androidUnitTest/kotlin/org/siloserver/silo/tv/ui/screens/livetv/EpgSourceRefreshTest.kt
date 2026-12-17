@@ -12,6 +12,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -23,9 +24,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.GuideLineup
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistCatalog
+import org.siloserver.silo.common.livetv.PlaylistUpdate
+import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 
 @RunWith(RobolectricTestRunner::class)
@@ -135,6 +139,35 @@ class EpgSourceRefreshTest {
         assertRequests(2, 3)
         assertEquals("Local 3", title(local))
         assertTrue(session.failedSources(store, playlist).isEmpty())
+    }
+
+    @Test fun cancellingTheOnlyReaderPreservesTheLastGuideAndAllowsAnImmediateRetry() = runBlocking {
+        setup(listOf(builtIn.copy(enabled = false), local))
+        checkDue()
+        val saved = store.guideTimes(playlist)
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        onLocal = {
+            entered.complete(Unit)
+            if (!release.await(15, TimeUnit.SECONDS)) throw IOException("Stalled")
+        }
+        val replacement = async { checkDue(damaged = setOf(local.id)) }
+        try {
+            withTimeout(10_000) {
+                entered.await()
+                replacement.cancelAndJoin()
+            }
+        } finally {
+            release.countDown()
+        }
+        assertEquals("Local 1", title(local))
+        assertEquals(saved, store.guideTimes(playlist))
+        assertTrue(session.failedSources(store, playlist).isEmpty())
+
+        onLocal = {}
+        checkDue(damaged = setOf(local.id))
+        assertRequests(0, 3)
+        assertEquals("Local 3", title(local))
     }
 
     @Test fun priorityAndVisibilityChangesReuseFreshFilesAndManualUpdatesSkipDisabledSources() = runBlocking {

@@ -24,8 +24,13 @@ import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.ChannelLogo
 import org.siloserver.silo.common.livetv.GuideGenre
 import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.GuideTitleSnapshot
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
+import org.siloserver.silo.common.livetv.LiveSearchQuery
+import org.siloserver.silo.common.livetv.PlaylistUpdate
+import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
+import org.siloserver.silo.common.livetv.XmlGuideIndex
 import org.siloserver.silo.common.store.LiveTvLineupFiles
 import org.siloserver.silo.network.AccountSignIn
 import org.siloserver.silo.network.AndroidServerRegistry
@@ -92,8 +97,6 @@ class LiveTvStoreTest {
         assertEquals(defaults, first.updatePolicy(item))
         first.savePlaylists(listOf(item), listOf(item, other))
         val changed = PlaylistUpdatePolicy(48, 0, channelsOnStart = false, guideOnStart = true, guideDays = 3)
-        assertEquals(defaults, PlaylistUpdatePolicy.decode("""{"guide":24,"channels":24}"""))
-        assertEquals(0, PlaylistUpdatePolicy.decode("""{"guideDays":-1}""").guideDays)
         first.saveUpdatePolicy(item, changed)
         assertEquals(changed, second.updatePolicy(item))
         assertEquals(defaults, second.updatePolicy(other))

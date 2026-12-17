@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.util.LruCache
 import android.util.Xml
@@ -20,24 +20,42 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
+import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okio.BufferedSource
+import okio.ByteString.Companion.toByteString
 import org.xmlpull.v1.XmlPullParser
-import org.siloserver.silo.common.livetv.GuideGenre
-import org.siloserver.silo.common.livetv.GuideProgram
-import org.siloserver.silo.common.livetv.including
+
+private val gzipSignature = byteArrayOf(0x1f, 0x8b.toByte()).toByteString()
+
+fun GuideLineup.newIndex(directory: File, retainPast: Boolean = false, guideDays: Int = 0) =
+    XmlGuideIndex(directory, guideIds, channels.maxOfOrNull { it.archiveDays } ?: 0, retainPast, guideDays)
 
 // Provider history needs only the genre tags for its Xtream schedule.
 // External guides can supply historical text but never archive rights.
-internal data class XmlGuideRow(
+data class XmlGuideRow(
     val programs: List<GuideProgram>,
     val pastGenres: Map<Long, GuideGenre> = emptyMap(),
-)
+) {
+    fun mergeSchedule(api: List<GuideProgram>, startup: Boolean): List<GuideProgram> {
+        // The startup snapshot has no descriptions. Preserve the detailed schedule
+        // and its original times, including its priority over overlapping titles.
+        val useTitles = startup && api.isNotEmpty() && programs.isNotEmpty()
+        val genres = if (useTitles) programs.associate { it.start to it.genre } else pastGenres
+        val detailed = if (genres.isEmpty()) api else api.map { listing ->
+            val genre = genres[listing.start]
+            if (genre == null || genre == listing.genre) listing else listing.copy(genre = genre)
+        }
+        return if (useTitles) detailed + programs.dropWhile { it.start < detailed.last().end }
+        else combinedPrograms(programs, detailed)
+    }
+}
 
 /** Build into private scratch files, or serve an immutable full guide from disk. */
-internal class XmlGuideIndex private constructor(
+class XmlGuideIndex private constructor(
     private var data: GuideIndexData,
     private var file: RandomAccessFile,
     private val directory: File?,
@@ -70,7 +88,12 @@ internal class XmlGuideIndex private constructor(
 
     val ids get() = data.ids
     private var complete = false
-    val diskBytes get() = file.length() + (titles?.length() ?: 0)
+
+    // Include the directory written after the row and title payloads.
+    fun fitsOnDisk(usableBytes: Long, reserveBytes: Long): Boolean {
+        val size = file.length() + (titles?.length() ?: 0)
+        return size <= GuideIndexData.MAX_BYTES && usableBytes > size + GuideIndexData.MAX_DIRECTORY + reserveBytes
+    }
 
     // Only the builder calls this, before handing the index to the UI.
     suspend fun writeTo(target: FileOutputStream, staged: File) {
@@ -105,6 +128,13 @@ internal class XmlGuideIndex private constructor(
     private var titles: RandomAccessFile? = null
     private val titleLock = Mutex()
     fun hasHistory(id: String) = id in data.history
+
+    // HTTP can already have decoded Content-Encoding. Detect bare gzip files
+    // by their bytes and apply the same size limit after decompression.
+    fun build(source: BufferedSource, now: Long): ByteArray {
+        val stream = if (source.rangeEquals(0, gzipSignature)) GZIPInputStream(source.inputStream()) else source.inputStream()
+        return stream.use { build(it, now) }
+    }
 
     fun build(input: InputStream, now: Long): ByteArray {
         val snapshot = GuideTitleSnapshot.Builder(now)

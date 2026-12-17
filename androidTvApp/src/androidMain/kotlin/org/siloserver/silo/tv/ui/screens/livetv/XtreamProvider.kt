@@ -3,9 +3,6 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import android.util.JsonReader
 import android.util.JsonToken
 import java.io.IOException
-import java.util.zip.GZIPInputStream
-import okio.BufferedSource
-import okio.ByteString.Companion.toByteString
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,12 +24,15 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okio.BufferedSource
 import org.siloserver.silo.common.livetv.ChannelLogo
+import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.GuideGenre
 import org.siloserver.silo.common.livetv.GuideLineup
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
+import org.siloserver.silo.common.livetv.XmlGuideIndex
 import org.siloserver.silo.common.livetv.including
 import org.siloserver.silo.common.livetv.normalizedPrograms
 import org.siloserver.silo.tv.BuildConfig
@@ -266,7 +266,7 @@ internal class XtreamProvider(
     }
 
     suspend fun loadXmlGuide(index: XmlGuideIndex, now: Long): ByteArray =
-        readResponse(apiUrl("xmltv.php").build()) { it.readGuide(index, now) }
+        readResponse(apiUrl("xmltv.php").build()) { index.build(it, now) }
 
     // Reuse connection and timeout settings, never provider authentication or cached responses.
     private val externalHttp by lazy {
@@ -276,18 +276,11 @@ internal class XtreamProvider(
     suspend fun loadExternalGuide(source: EpgSource, index: XmlGuideIndex, now: Long): ByteArray {
         val url = source.externalUrl()?.takeIf { source.enabled } ?: throw ProviderFailure(ProviderProblem.ADDRESS)
         return try {
-            readResponse(url, fresh = true, client = externalHttp) { it.readGuide(index, now) }
+            readResponse(url, fresh = true, client = externalHttp) { index.build(it, now) }
         } catch (_: ProviderFailure) {
             // A rejected feed key says nothing about the playlist's Xtream login.
             throw ProviderFailure(ProviderProblem.PROVIDER)
         }
-    }
-
-    // OkHttp normally decodes Content-Encoding. A .gz file can also be served
-    // directly with any MIME type. Bound expanded input inside XmlGuideIndex.
-    private fun BufferedSource.readGuide(index: XmlGuideIndex, now: Long): ByteArray {
-        val stream = if (rangeEquals(0, gzipSignature)) GZIPInputStream(inputStream()) else inputStream()
-        return stream.use { index.build(it, now) }
     }
 
     private fun apiUrl(script: String = "player_api.php") = endpoint().addPathSegment(script)
@@ -367,5 +360,3 @@ private fun guideText(value: String?): String {
         raw
     }
 }
-
-private val gzipSignature = byteArrayOf(0x1f, 0x8b.toByte()).toByteString()

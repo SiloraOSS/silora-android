@@ -13,9 +13,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.EpgIndex
+import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.GuideLineup
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveSearchQuery
+import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
+import org.siloserver.silo.common.livetv.newIndex
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 
 @RunWith(RobolectricTestRunner::class)
@@ -136,26 +141,6 @@ class LiveSearchTest {
                 assertEquals(listOf(ChannelKey(b.key, 1)), results("sport"))
                 assertEquals(2, results("Evening").size)
             }
-        }
-    }
-
-    @Test fun titleScanSkipsUnrelatedBlocksAndCanBeRepeatedWithDifferentWords() = runBlocking {
-        val xml = buildString {
-            append("<tv>")
-            repeat(2000) { i ->
-                val title = if (i == 1999) "Hockey à Montréal" else "Other listing $i"
-                append("""<programme channel="east" start="20261213070000 +0000" stop="20261213080000 +0000">""")
-                append("<title>$title</title></programme>")
-            }
-            append("</tv>")
-        }
-        XmlGuideIndex(context.cacheDir, mapOf(2L to "east")).use { index ->
-            index.build(xml.byteInputStream(), now)
-            val matches = mutableListOf<String>()
-            index.searchTitles(LiveSearchQuery("montrÉal HOCK")) { _, _, _, title -> matches.add(title) }
-            index.searchTitles(LiveSearchQuery("listing 1998")) { _, _, _, title -> matches.add(title) }
-            index.searchTitles(LiveSearchQuery("No match")) { _, _, _, title -> matches.add(title) }
-            assertEquals(listOf("Hockey à Montréal", "Other listing 1998"), matches)
         }
     }
 }

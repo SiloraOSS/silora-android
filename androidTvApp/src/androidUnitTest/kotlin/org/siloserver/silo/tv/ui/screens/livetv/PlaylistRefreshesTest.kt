@@ -23,6 +23,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.livetv.PlaylistUpdate
+import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 
 @RunWith(RobolectricTestRunner::class)
@@ -123,14 +125,9 @@ class PlaylistRefreshesTest {
         assertRequests(2, 2)
     }
 
-    @Test fun bothTimersOfferSixteenHoursAndKeepTheLastSuccessfulReport() = runBlocking {
+    @Test fun bothUpdatesKeepTheLastSuccessfulReport() = runBlocking {
         val policy = PlaylistUpdatePolicy(16, 16)
         val updates = initial(policy)
-        val last = now
-        for (kind in PlaylistUpdate.entries) {
-            assertFalse(policy.due(kind, last, last + 16 * 3_600_000L - 1, false))
-            assertTrue(policy.due(kind, last, last + 16 * 3_600_000L, false))
-        }
         updates.visit()
         assertRequests(1, 1)
         assertEquals(PlaylistUpdateReport(PlaylistUpdateStatus.Updated, channels = 1),

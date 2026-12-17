@@ -74,6 +74,7 @@ import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.LiveSearchQuery
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField

@@ -18,6 +18,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.livetv.EpgSource
+import org.siloserver.silo.common.livetv.XmlGuideIndex
 import org.siloserver.silo.common.store.LiveTvLineupFiles
 import org.siloserver.silo.common.store.ServerScopedJsonStatePurger
 import org.siloserver.silo.network.AndroidServerRegistry

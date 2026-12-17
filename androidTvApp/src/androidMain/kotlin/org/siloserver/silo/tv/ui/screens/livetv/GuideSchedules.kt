@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -20,23 +19,19 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.livetv.ChannelKey
-import org.siloserver.silo.common.livetv.GuideLineup
+import org.siloserver.silo.common.livetv.EpgIndex
+import org.siloserver.silo.common.livetv.EpgRow
+import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.GuideTitleSnapshot
 import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.livetv.combinedPrograms
+import org.siloserver.silo.common.livetv.XmlGuideIndex
+import org.siloserver.silo.common.livetv.XmlGuideRow
+import org.siloserver.silo.common.livetv.withinGuide
 
 internal const val GUIDE_LOG_TAG = "SiloraGuide"
 internal const val REFRESH_SECONDS = 15 * 60L
 internal fun clockSeconds() = System.currentTimeMillis() / 1000
-
-internal fun GuideLineup.newIndex(directory: File, retainPast: Boolean = false, guideDays: Int = 0) =
-    XmlGuideIndex(directory, guideIds, channels.maxOfOrNull { it.archiveDays } ?: 0, retainPast, guideDays)
-
-private fun List<GuideProgram>.withinGuide(days: Int, now: Long): List<GuideProgram> {
-    if (days == 0) return this
-    val limit = PlaylistUpdatePolicy.guideEnd(now, days)
-    return filter { it.start < limit }
-}
 
 internal data class GuideListings(val programs: List<GuideProgram>, val api: GuideSchedules.Entry?)
 
@@ -84,19 +79,6 @@ internal fun GuideSchedules.listings(channel: LiveChannel, days: Int, browsingAt
 }
 
 private suspend fun EpgIndex.loadRow(id: String) = withContext(Dispatchers.IO) { row(id) }
-
-internal fun XmlGuideRow.mergeSchedule(api: List<GuideProgram>, startup: Boolean): List<GuideProgram> {
-    // The startup snapshot has no descriptions. Preserve the detailed schedule
-    // and its original times, including its priority over overlapping titles.
-    val useTitles = startup && api.isNotEmpty() && programs.isNotEmpty()
-    val genres = if (useTitles) programs.associate { it.start to it.genre } else pastGenres
-    val detailed = if (genres.isEmpty()) api else api.map { listing ->
-        val genre = genres[listing.start]
-        if (genre == null || genre == listing.genre) listing else listing.copy(genre = genre)
-    }
-    return if (useTitles) detailed + programs.dropWhile { it.start < detailed.last().end }
-    else combinedPrograms(programs, detailed)
-}
 
 internal class GuideSchedules(private val provider: XtreamProvider, private val store: LiveTvStore) {
     data class Entry(

@@ -101,6 +101,20 @@ under `android-shared/src/androidUnitTest/kotlin/org/siloserver/silo/common/live
 Keep the cursor in `GuidePosition` and remote handling in `LiveBannerState`
 on TV. Verify these interactions in the TV `GuidePositionTest`.
 
+Keep guide source validation, update rules and indexing in
+`android-shared/src/androidMain/kotlin/org/siloserver/silo/common/livetv`.
+`EpgSource` and `PlaylistUpdatePolicy` preserve the encrypted settings payloads.
+`XmlGuideIndex` handles plain and gzipped XMLTV. Keep `GuideIndexData` internal
+and preserve both the v1 full index and `GuideTitleSnapshot` formats.
+`EpgIndex` resolves source priority and `LiveSearchQuery` matches titles.
+Keep HTTP requests, account paths, refresh ownership and result navigation on TV.
+Run the shared `EpgSourceTest`, `PlaylistUpdatePolicyTest`, `EpgPriorityTest`,
+`XmlGuideIndexTest` and `GuideIndexCompatibilityTest`. The compatibility samples
+come from the TV writer before 3A.3. Reopen them without regenerating them.
+On upgrade, check offline listings, time zone offsets, priority changes and
+search. Interrupt a refresh and verify that the old files still open. When
+only one source fails, verify that the others can publish independently.
+
 The two-channel MV1 experiment in `scripts/multiview/README.md` uses local
 MPEG-TS feeds and a separate test package. Keep its manifest and source set
 exclusive to builds with `-I scripts/multiview/mv1.gradle`. After Media3,
@@ -460,7 +474,7 @@ field reaches the microphone, then Clear. Without a recognizer, skip the
 microphone. Only OK on the microphone should start recognition. Check a
 nonempty result updates the same query with the playlist filter intact,
 cancellation and empty results keep existing text, and no result auto-tunes.
-Run `LiveSearchTest` and `XmlGuideIndexTest`. Check that `LiveSearchQuery` uses the
+Run TV `LiveSearchTest` and shared `XmlGuideIndexTest`. Check that search uses the
 uncapped enabled catalogs, follows assigned listings and keeps identically
 numbered streams in different playlists separate. Scan the saved title
 index off the main thread using the same channel order as the original build. Confirm past listings with the target stream's
@@ -486,7 +500,7 @@ and playlist. Both intervals offer 16 hours and default to 24 hours. Startup
 switches default off. Verify progress, channel totals, source failures and
 session results under Connection limit, with last success times across restarts.
 Keep Guide days ahead at All available for existing and new playlists. Check
-1, 3, 7 and 14 days in `XmlGuideIndexTest`, `LiveTvStoreTest` and `LiveSearchTest`.
+1, 3, 7 and 14 days in shared `XmlGuideIndexTest` and TV `LiveTvStoreTest` and `LiveSearchTest`.
 Apply the future start cutoff to each XMLTV import, individual schedules,
 combined listings and search. Keep whole programs and past listings. Verify
 `LiveTvStore` retains old files on failed changes, honors interval Off and
@@ -509,12 +523,13 @@ account slot. Verify masked entry, list order, disable, re-enable and removal
 in `EpgSourceManager`, `LiveTvCacheReturnTest` and `EpgSourceStoreTest`.
 Keep the existing provider file and isolate external indexes by playlist and
 opaque source ID. Check plain XML, gzip, stale writes, partial failure, retry
-timers and account cleanup in `EpgSourceTest` and `EpgSourceRefreshTest`.
+timers and account cleanup in TV `ExternalGuideRequestTest`, `EpgSourceStoreTest`
+and `EpgSourceRefreshTest`. Verify external requests carry no provider credentials.
 Use `EpgIndex` after manual channel assignment. The grid, details, banner
 and Search must agree on overlapping times. Never use disabled titles or
 an external feed to generate a playback URL or authorize catch-up. Test
 inclusive end times, gap filling, search and the tuned channel's archive in
-`ProgramListingsTest`, `EpgPriorityTest` and `LiveSearchTest`. Recheck SHIELD cold startup and
+shared `ProgramListingsTest` and `EpgPriorityTest` and TV `LiveSearchTest`. Recheck SHIELD cold startup and
 disk usage with several large feeds.
 
 Keep `PlaylistDetails` reachable through both routes. Check D-pad focus,

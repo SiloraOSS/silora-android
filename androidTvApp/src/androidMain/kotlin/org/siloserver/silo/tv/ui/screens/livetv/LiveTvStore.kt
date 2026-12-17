@@ -18,11 +18,15 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okio.ByteString.Companion.encodeUtf8
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.ChannelLogo
+import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.GuideGenre
 import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.GuideTitleSnapshot
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.PlaylistCatalog
+import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
+import org.siloserver.silo.common.livetv.XmlGuideIndex
 import org.siloserver.silo.common.livetv.readPlaylistCatalog
 import org.siloserver.silo.common.livetv.writePlaylistCatalog
 import org.siloserver.silo.common.store.LiveTvLineupFiles
@@ -443,8 +447,7 @@ internal class LiveTvStore(
                 if (!active(playlist, source)) return@cacheAccess
                 val path = cache.beginGuideWrite(playlist.key, source.fileKey) ?: return@cacheAccess
                 staged = path
-                val size = index.diskBytes
-                if (size <= GuideIndexData.MAX_BYTES && path.usableSpace > size + GuideIndexData.MAX_DIRECTORY + GUIDE_SPACE_RESERVE) {
+                if (index.fitsOnDisk(path.usableSpace, GUIDE_SPACE_RESERVE)) {
                     output = FileOutputStream(path)
                 }
             }
