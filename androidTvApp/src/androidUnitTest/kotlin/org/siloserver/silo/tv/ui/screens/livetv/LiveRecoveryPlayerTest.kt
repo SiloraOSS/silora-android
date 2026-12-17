@@ -42,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import org.siloserver.silo.common.livetv.ChannelTrace
 import org.siloserver.silo.common.livetv.GuideListings
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.GuideSchedules
@@ -52,7 +53,11 @@ import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.common.livetv.LivePlaybackDelay
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.ProgramSeekRange
+import org.siloserver.silo.common.livetv.ReplayMedia
+import org.siloserver.silo.common.livetv.ReplayPreloadLimit
+import org.siloserver.silo.common.livetv.ReplayPreloader
 import org.siloserver.silo.common.livetv.ReplayRequest
+import org.siloserver.silo.common.livetv.ReplayWindow
 import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier

@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.content.Context
 import androidx.media3.common.C
@@ -20,15 +20,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
-import org.siloserver.silo.common.livetv.ChannelTransport
-import org.siloserver.silo.common.livetv.GuideProgram
-import org.siloserver.silo.common.livetv.LiveAudioTrackSelector
-import org.siloserver.silo.common.livetv.LiveBufferSize
-import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.livetv.ReplayRequest
-import org.siloserver.silo.common.livetv.XtreamProvider
-import org.siloserver.silo.common.livetv.clockSeconds
-import org.siloserver.silo.common.livetv.replayLoadControl
 
 internal const val PRELOAD_LEAD_MS = 7_500L
 private const val PRELOAD_TARGET_MS = 2_750L
@@ -45,7 +36,7 @@ internal fun GuideProgram.matchesPreload(request: ReplayRequest, openedAt: Long,
 // Fail a speculative load promptly. Once adopted, the usual replay retry policy
 // and playback budget apply to the very same source, including future seeks.
 @UnstableApi
-internal class ReplayPreloadLimit(private val limit: Int) : DefaultLoadErrorHandlingPolicy() {
+class ReplayPreloadLimit(private val limit: Int) : DefaultLoadErrorHandlingPolicy() {
     @Volatile private var preparing = true
     private var bytes = 0
 
@@ -69,7 +60,7 @@ internal class ReplayPreloadLimit(private val limit: Int) : DefaultLoadErrorHand
 // The normal player and preloader must agree on archive times, growth, TS
 // seeking and URL masking. Only the speculative load has an extra byte limit.
 @UnstableApi
-internal class ReplayMedia(
+class ReplayMedia(
     http: OkHttpClient,
     provider: XtreamProvider,
     channel: LiveChannel,
@@ -109,7 +100,7 @@ internal class ReplayMedia(
 }
 
 @UnstableApi
-internal class ReplayHandoff(
+class ReplayHandoff(
     val media: ReplayMedia,
     val player: ExoPlayer,
     val manager: DefaultPreloadManager,
@@ -119,7 +110,7 @@ internal class ReplayHandoff(
 // Main thread, scoped to one tuned channel and provider. An unclaimed preload
 // owns its transport. A handoff moves that ownership to the new player.
 @UnstableApi
-internal class ReplayPreloader(private val scope: CoroutineScope, private val preferSurroundSound: Boolean = false) {
+class ReplayPreloader(private val scope: CoroutineScope, private val preferSurroundSound: Boolean = false) {
     private class Pending(
         val media: ReplayMedia,
         val builder: DefaultPreloadManager.Builder,

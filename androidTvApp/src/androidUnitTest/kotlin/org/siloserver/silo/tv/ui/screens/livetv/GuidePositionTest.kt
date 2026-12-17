@@ -19,25 +19,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class GuidePositionTest {
-    @Test fun preloadRequiresAnEligibleUnchangedArchiveAtTheNaturalBoundary() {
-        val show = GuideProgram(100, 3700, "News", "", "2026-12-14:06-00", hasArchive = true)
-        val next = ReplayRequest(show)
-        fun matches(request: ReplayRequest, now: Long = 200, days: Int = 3) =
-            show.matchesPreload(request, openedAt = 190, now = now, days = days)
-        assertTrue(matches(next))
-        assertTrue(matches(next.copy(program = show.copy(title = "New listing"))))
-        assertFalse(matches(next.copy(paused = true)))
-        assertFalse(matches(next.step(1)))
-        assertFalse(matches(next, days = 0))
-        assertFalse(matches(next, now = 159))
-        assertFalse(matches(next, now = show.end))
-        assertFalse(matches(next.copy(program = show.copy(start = 99))))
-        assertFalse(matches(next.copy(program = show.copy(end = 3701))))
-        assertFalse(matches(next.copy(program = show.copy(archiveStart = "2026-12-14:07-00"))))
-        assertTrue(show.matchesPreload(next, 3800, 3810, 3))
-        assertFalse(show.matchesPreload(next.copy(program = show.copy(hasArchive = false)), 3800, 3810, 3))
-    }
-
     @Test fun rapidRewindAnchorsToBroadcastTimeAndOpensOnlyTheFinalRequest() = runTest {
         val show = GuideProgram(100, 3700, "News", "", "2026-12-14:06-00")
         val now = 1_000_000L
@@ -85,15 +66,6 @@ class GuidePositionTest {
             assertEquals(expected, target.nextProgramOffsetMs(300_000))
             assertTrue(target.paused)
         }
-    }
-
-    @Test fun forwardSkipUsesTheOriginalProgramClockAfterAMinuteSeek() {
-        val hour = GuideProgram(100, 3700, "News", "", "2026-12-14:10-00")
-        val window = ReplayWindow.forTarget(hour, 3_533_561, hour.end)
-        val target = ReplayRequest(hour, window.position(64_330)).step(15_000L)
-        assertEquals(3_559_330L, target.positionMs)
-        assertNull(target.nextProgramOffsetMs(5_000_000))
-        assertEquals(10_000L, target.copy(positionMs = 3_595_000).step(15_000L).nextProgramOffsetMs(5_000_000))
     }
 
     @Test fun seekbarFollowsBufferedLiveUntilRewound() {
@@ -144,19 +116,6 @@ class GuidePositionTest {
         assertEquals(limit, banner.seekTarget)
     }
 
-    @Test fun growingReplayKeepsAPreviousMinuteAndMapsBufferedSeeksToTheProgram() {
-        val program = GuideProgram(100, 3700, "News", "", "2026-12-13:05-30")
-        val window = ReplayWindow.forTarget(program, 915_000, program.start + 930)
-        assertEquals(840_000L, window.startMs)
-        assertEquals(75_000L, window.local(915_000L))
-        assertEquals(930_000L, window.duration(90_000L))
-        assertTrue(window.contains(900_000, 915_000, 930_000, 120_000))
-        assertFalse(window.contains(839_000, 915_000, 930_000, 120_000))
-        assertFalse(window.contains(931_000, 915_000, 930_000, 120_000))
-        assertFalse(window.contains(850_000, 915_000, 930_000, 30_000))
-        assertEquals(0L, ReplayWindow.forTarget(program, 32_000, program.start + 47).startMs)
-    }
-
     @Test fun halfwayThroughAnHourEveryStorageSizeCanReachTheStart() {
         val live = 121 * 60_000L
         val show = GuideProgram(91 * 60L, 151 * 60L, "News", "", "2026-12-16:16-00")
@@ -168,23 +127,6 @@ class GuidePositionTest {
             repeat(30) { banner.moveMarker(-1, 15, range.last, range) }
             assertEquals(0L, banner.liveMarker(range))
         }
-    }
-
-    @Test fun retryBackoffStopsOnAStaleRecordingAndResetsAfterProgress() {
-        val recovery = ReplayRecovery()
-        val waits = List(5) { recovery.retryDelayMs(839_000) }
-        assertEquals(listOf(250L, 500L, 1000L, 2000L, 4000L), waits)
-        assertNull(recovery.retryDelayMs(839_100))
-        assertEquals(250L, recovery.retryDelayMs(855_000))
-    }
-
-    @Test fun growingArchiveSeekDetectsAnUnexpectedJumpAfterBuffering() {
-        val recovery = ReplayRecovery()
-        val target = 3_085_000L // 51:25
-        assertTrue(recovery.missedTarget(target, 3_138_000L, 1_000L))
-        assertTrue(recovery.missedTarget(target, 0L, 1_000L))
-        assertFalse(recovery.missedTarget(target, target + 1_100L, 1_000L))
-        assertFalse(recovery.missedTarget(target, target, 1_000L))
     }
 
     @Test fun guideKeepsFocusInTheThirdSlotUntilTheLastPageIsFull() {

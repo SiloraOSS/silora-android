@@ -158,6 +158,15 @@ Check shared `LiveLoadControlTest`, `AdaptiveLiveBufferTest`,
 Smart and fixed delay, Live after a rewind, failed storage and clean shutdown.
 Check that the adaptive delay alone leaves Live and Forward disabled.
 
+Keep `ReplaySession.kt`, `ReplayPlayback.kt`, `GrowingReplaySource.kt`,
+`ReplayExtractors.kt`, `ReplayPreload.kt` and `ChannelTrace.kt` in shared
+`common.livetv`. Preserve the original time base on retries and seeks and
+reject delayed callbacks after a tune changes. Check shared `ReplayWindowTest`,
+`GrowingReplaySourceTest`, `ReplayExtractorsTest`, `ChannelTraceTest` and
+`LiveAudioMonitorTest` alongside TV `LiveRecoveryPlayerTest` and
+`GuidePositionTest`. Repeat the controlled 9B cases with preloading off.
+Keep data preloading opt-in, bounded and cancelled before a replacement request.
+
 The two-channel MV1 experiment in `scripts/multiview/README.md` uses local
 MPEG-TS feeds and a separate test package. Keep its manifest and source set
 exclusive to builds with `-I scripts/multiview/mv1.gradle`. After Media3,
