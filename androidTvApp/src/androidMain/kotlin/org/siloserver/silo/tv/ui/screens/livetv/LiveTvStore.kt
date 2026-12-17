@@ -83,6 +83,26 @@ internal class LiveTvStore(
     private val historyKey = prefix + "recents." + profileId
     private val categoryPrefix = prefix + "guide_category."
     private val epgPrefix = prefix + "epg."
+    private val updatePrefix = prefix + "updates."
+    // Signed artwork is valid only for this account session. The catalog
+    // file deliberately excludes those URLs, even when the guide is active.
+    private val sessionLogos = mutableMapOf<String, Map<Long, ChannelLogo>>()
+
+    // Profiles share both the policy and the first Live TV visit of an app session.
+    val updateAccount get() = prefix
+    fun updateKey(playlist: LivePlaylist) = "$updatePrefix${playlist.key}.$generation"
+
+    suspend fun updatePolicy(playlist: LivePlaylist) = access {
+        val raw = preferences.getString(updatePrefix + playlist.key, null)
+        if (raw == null) PlaylistUpdatePolicy() else PlaylistUpdatePolicy.decode(raw)
+    }
+
+    suspend fun saveUpdatePolicy(playlist: LivePlaylist, policy: PlaylistUpdatePolicy) = access {
+        if (!owns(playlist)) throw LiveTvStorageFailure()
+        if (!preferences.edit().putString(updatePrefix + playlist.key, policy.encode()).commit()) {
+            throw LiveTvStorageFailure()
+        }
+    }
 
     // Guide controls are shared across subscriptions for this profile on this TV.
     private val helpKey = prefix + "guide_help." + profileId
@@ -175,10 +195,14 @@ internal class LiveTvStore(
         require(updated.size >= previous.size)
         require(updated.distinctBy { it.key }.size == updated.size)
         require(updated.none { it.name.isBlank() })
-        writePlaylists(updated)
+        val replaced = previous.filter { old -> updated.none { it.key == old.key } }
+        writePlaylists(updated, replaced = replaced)
         // Changing provider or username replaces the lineup. A rename or
         // password rotation keeps the same key and the existing guide.
-        for (old in previous) if (updated.none { it.key == old.key }) cache.removeLineup(old.key)
+        for (old in replaced) {
+            sessionLogos.remove(old.key)
+            cache.removeLineup(old.key)
+        }
     }
 
     suspend fun saveConnectionLimit(playlist: String, limit: Int?) = access {
@@ -193,11 +217,12 @@ internal class LiveTvStore(
         if (readPlaylists() != previous || playlist !in previous) throw LiveTvStorageFailure()
         val updated = previous - playlist
         writePlaylists(updated, removed = playlist.key)
+        sessionLogos.remove(playlist.key)
         cache.removeLineup(playlist.key)
         updated
     }
 
-    private fun writePlaylists(playlists: List<LivePlaylist>, removed: String? = null) {
+    private fun writePlaylists(playlists: List<LivePlaylist>, removed: String? = null, replaced: List<LivePlaylist> = emptyList()) {
         val rows = playlists.map { playlist ->
             buildMap {
                 put("address", playlist.login.address)
@@ -209,7 +234,10 @@ internal class LiveTvStore(
             }
         }
         val edit = preferences.edit().putString(playlistsKey, Json.encodeToString(rows)).remove(loginKey)
+        for (playlist in playlists) if (!playlist.enabled) sessionLogos.remove(playlist.key)
+        for (old in replaced) edit.remove(updatePrefix + old.key)
         if (removed != null) {
+            edit.remove(updatePrefix + removed)
             edit.remove(epgPrefix + removed)
             val scopes = listOf("favorites", "history", "order").map { "$prefix$it.$removed." }
             for (key in preferences.all.keys) {
@@ -269,6 +297,22 @@ internal class LiveTvStore(
 
     suspend fun updateTimes(playlist: String) = cacheAccess { cache.updateTimes(playlist) }
 
+    suspend fun fullUpdateTimes(playlist: LivePlaylist) = cacheAccess { cache.fullUpdateTimes(playlist.key) }
+
+    suspend fun cachedCatalog(playlist: LivePlaylist) = cacheAccess {
+        if (!owns(playlist)) return@cacheAccess null
+        val saved = cache.readPlaylistCatalog(playlist.key) ?: return@cacheAccess null
+        val transient = sessionLogos[playlist.key].orEmpty()
+        if (transient.isEmpty()) saved else saved.copy(lineup = saved.lineup.copy(logos = transient + saved.lineup.logos))
+    }
+
+    suspend fun saveCatalog(playlist: LivePlaylist, catalog: PlaylistCatalog) = access {
+        if (!owns(playlist) || !cache.writePlaylistCatalog(playlist.key, catalog)) throw LiveTvStorageFailure()
+        sessionLogos[playlist.key] = catalog.lineup.logos.filterValues { !it.reusable }
+    }
+
+    suspend fun isCurrent(playlist: LivePlaylist) = access { owns(playlist) }
+
     private fun owns(playlist: LivePlaylist) = readPlaylists().any { it.enabled && it.login == playlist.login }
 
     suspend fun openGuide(playlist: LivePlaylist, now: Long = clockSeconds()): XmlGuideIndex? {
@@ -295,9 +339,8 @@ internal class LiveTvStore(
         playlist: LivePlaylist,
         index: XmlGuideIndex,
         snapshot: ByteArray? = null,
-        manual: Boolean = false,
     ): Boolean {
-        val persisted = publishGuide(playlist, index, snapshot, manual)
+        val persisted = publishGuide(playlist, index, snapshot)
         // Keep the lightweight startup path on TVs without room for a full
         // index, but never put a newer snapshot in front of an older index.
         if (!persisted && snapshot != null) cacheAccess {
@@ -312,7 +355,6 @@ internal class LiveTvStore(
         playlist: LivePlaylist,
         index: XmlGuideIndex,
         snapshot: ByteArray?,
-        manual: Boolean,
     ): Boolean {
         var staged: File? = null
         var output: FileOutputStream? = null
@@ -337,7 +379,6 @@ internal class LiveTvStore(
                 if (!owns(playlist) || !cache.commitGuideWrite(playlist.key, PROVIDER_GUIDE, path)) return@cacheAccess false
                 staged = null
                 if (snapshot != null) cache.writeGuideTitles(playlist.key, snapshot)
-                if (manual) cache.clearSchedules(playlist.key, keepTitles = true)
                 true
             } == true
         } catch (_: IOException) {
@@ -373,8 +414,12 @@ internal class LiveTvStore(
         }
     }
 
+    suspend fun groupNeedsUpdate(login: ProviderLogin, group: LiveGroup) =
+        cacheAccess { cache.groupNeedsUpdate(login.lineupKey(), group.id) } == true
+
     suspend fun cacheChannels(login: ProviderLogin, group: LiveGroup, channels: List<LiveChannel>) = cacheAccess {
         val key = login.lineupKey()
+        if (readPlaylists().none { it.enabled && it.login == login }) return@cacheAccess
         cache.write(key, group.id, channels.associate { it.id.toString() to it.name })
         // A group refresh may succeed even when the full catalog is unavailable.
         val saved = cache.readLogos(key).orEmpty()

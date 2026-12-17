@@ -1,15 +1,22 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import java.io.IOException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Semaphore
 
 /** All provider-native IDs, artwork and schedule caches stay inside their owning playlist. */
 internal class PlaylistGuide(
@@ -24,7 +31,6 @@ internal class PlaylistGuide(
     val schedules = GuideSchedules(provider, store)
     var groups by mutableStateOf(initialGroups)
     var groupsProblem by mutableStateOf<ProviderProblem?>(null)
-    var groupsAttempt by mutableIntStateOf(0)
     var catalog by mutableStateOf<List<LiveChannel>?>(null)
     var catalogProblem by mutableStateOf<ProviderProblem?>(null)
     var catalogAttempt by mutableIntStateOf(0)
@@ -39,7 +45,6 @@ internal class PlaylistGuide(
     }
 
     fun catalogLoaded(lineup: GuideLineup) {
-        catalogProblem = null
         catalog = lineup.channels
         schedules.lineupIds = lineup.guideIds
         logos = lineup.logos
@@ -64,37 +69,79 @@ internal class PlaylistGuide(
 internal fun PlaylistGuide.LoadGuide(
     store: LiveTvStore,
     refreshes: PlaylistRefreshes,
-    xmlSlots: Semaphore,
     needed: () -> Boolean,
 ) {
     val directory = LocalContext.current.cacheDir
-    LaunchedEffect(this, groupsAttempt) {
-        if (initialGroups != null && groupsAttempt == 0) return@LaunchedEffect
-        groupsProblem = null
-        groups = store.cachedGroups(login)
-        try {
-            val fresh = provider.groups()
-            groups = fresh
-            store.cacheGroups(login, fresh)
-        } catch (failure: ProviderFailure) {
-            groupsProblem = failure.problem
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val channels = PlaylistUpdate.Channels
+    val guide = PlaylistUpdate.Guide
+    // Recheck a corrupt cache immediately, even when periodic updates are off.
+    // Never treat a successful write from another request as the failed read.
+    val recheck = remember(this) { Channel<Unit>(Channel.CONFLATED) }
+    var badCatalog by remember(this) { mutableStateOf<Long?>(null) }
+    var badGuide by remember(this) { mutableStateOf<Long?>(null) }
+    val channelRevision = refreshes.revision(store, playlist, channels)
+    val guideRevision = refreshes.revision(store, playlist, guide)
+    val channelFailure = refreshes.problem(store, playlist, channels)
+    val guideFailure = refreshes.problem(store, playlist, guide)
+    LaunchedEffect(this, channelFailure, guideFailure, schedules.index) {
+        catalogProblem = channelFailure
+        groupsProblem = channelFailure
+        schedules.indexFailed = guideFailure != null || channelFailure != null && schedules.index == null
+    }
+    LaunchedEffect(this, channelRevision) {
+        val hadCatalog = store.fullUpdateTimes(playlist)?.channelsMillis != null
+        val saved = store.cachedCatalog(playlist)
+        if (saved == null && hadCatalog) {
+            badCatalog = channelRevision
+            recheck.trySend(Unit)
+        }
+        if (saved != null) {
+            groups = saved.groups
+            catalogLoaded(saved.lineup)
+        } else if (catalog == null) {
+            // Keep PM1/PM2 rows browsable during the first independent update.
+            if (groups == null) groups = store.cachedGroups(login)
+            catalog = store.cachedChannels(login)
+            loadLogos(store.cachedLogos(login))
         }
     }
-    // Start once when this provider is first used. Sidebars and focus alone never start playback.
     LaunchedEffect(this) {
         snapshotFlow(needed).first { it }
         schedules.restoreTitles(key)
     }
-    LaunchedEffect(this, catalogAttempt) {
+    DisposableEffect(this) { onDispose { schedules.closeIndex() } }
+    LaunchedEffect(this, guideRevision) {
         snapshotFlow(needed).first { it }
-        catalogProblem = null
-        if (catalog == null) catalog = store.cachedChannels(login)
-        loadLogos(store.cachedLogos(login))
-        schedules.maintainIndex(playlist, directory, refreshes.take(store.visitKey(login)), xmlSlots,
-            onLineupFailure = { catalogProblem = it }) { fresh ->
-            catalogLoaded(fresh)
-            store.cacheAllChannels(login, fresh.channels)
-            store.cacheLogos(login, fresh.logos)
+        val hadGuide = store.fullUpdateTimes(playlist)?.guideMillis != null
+        if (!schedules.restoreIndex(playlist) && hadGuide) {
+            badGuide = guideRevision
+            recheck.trySend(Unit)
+        }
+    }
+    LaunchedEffect(this, lifecycle) {
+        var setupGroups = initialGroups
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                try {
+                    refreshes.check(store, playlist, directory, provider, startup = false,
+                        missingCatalog = badCatalog == refreshes.revision(store, playlist, channels),
+                        missingGuide = badGuide == refreshes.revision(store, playlist, guide),
+                        initialGroups = setupGroups)
+                } catch (_: LiveTvStorageFailure) {
+                    catalogProblem = ProviderProblem.PROVIDER
+                }
+                setupGroups = null
+                withTimeoutOrNull(30_000) { recheck.receive() }
+            }
+        }
+    }
+    LaunchedEffect(this, catalogAttempt) {
+        if (catalogAttempt == 0) return@LaunchedEffect
+        try {
+            refreshes.refresh(store, playlist, directory, channels, provider)
+        } catch (_: IOException) {
+            // The same failure is reported on the grid and in playlist details.
         }
     }
 }

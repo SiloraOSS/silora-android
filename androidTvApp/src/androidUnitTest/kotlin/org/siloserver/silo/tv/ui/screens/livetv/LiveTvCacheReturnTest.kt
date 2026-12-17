@@ -225,6 +225,8 @@ class LiveTvCacheReturnTest {
         click("First")
         click("Enabled in Silora")
         awaitText("Enable this playlist to check its subscription.")
+        assertTrue(ui.onAllNodes(hasText("Update playlist now")).fetchSemanticsNodes().isEmpty())
+        assertTrue(ui.onAllNodes(hasText("Update EPG now")).fetchSemanticsNodes().isEmpty())
         closeManager()
         ui.onNodeWithText("First").assertIsFocused()
         click("Second")
@@ -237,7 +239,8 @@ class LiveTvCacheReturnTest {
         click("Playlists")
         click("First")
         click("Enabled in Silora")
-        awaitText("Refresh channels and program guide")
+        awaitText("Update playlist now")
+        awaitText("Update EPG now")
         closeManager()
         awaitText("Add playlist")
         closeManager()
@@ -245,6 +248,38 @@ class LiveTvCacheReturnTest {
         press(Key.DirectionLeft)
         awaitText("First group")
         assertEquals(listOf(second.copy(enabled = false), first), runBlocking { store.playlists() })
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun playlistAndGuideSchedulesCanBeChangedIndependently() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("playlist-updates", 0), context.filesDir,
+            "server", "updates", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val item = LivePlaylist(ProviderLogin("https://first.invalid", "viewer", "example"), "First")
+        runBlocking { store.savePlaylists(emptyList(), listOf(item)) }
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        ui.setContent {
+            PlaylistManager(store, { XtreamProvider(it.address, it.username, it.password, http) }) {}
+        }
+        awaitText("First")
+        ui.onNodeWithText("First").performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("24 hours")
+        assertEquals(2, ui.onAllNodes(hasText("24 hours")).fetchSemanticsNodes().size)
+        assertEquals(2, ui.onAllNodes(hasText("Update on start") and hasText("Off")).fetchSemanticsNodes().size)
+
+        ui.onNodeWithText("Edit playlist").assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        ui.onNodeWithText("Update playlist now").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        ui.onNode(hasText("Update interval") and isFocused()).performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Playlist update interval")
+        ui.onNodeWithText("48 hours").performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitUntil(5_000) { ui.onAllNodes(hasText("Playlist update interval")).fetchSemanticsNodes().isEmpty() }
+        awaitText("48 hours")
+
+        ui.onAllNodes(hasText("Update on start"))[1].performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitUntil(5_000) {
+            ui.onAllNodes(hasText("Update on start") and hasText("On")).fetchSemanticsNodes().size == 1
+        }
+        assertEquals(PlaylistUpdatePolicy(channelsHours = 48, guideOnStart = true), runBlocking { store.updatePolicy(item) })
     }
 
     @Test fun sameStreamNumberUsesTheSelectedPlaylistWhileBrowsingKeepsThePreview() {

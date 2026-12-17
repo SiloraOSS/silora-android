@@ -116,7 +116,6 @@
     <string name="live_tv_disabled">Disabled</string>
     <string name="live_tv_expand">Expand playlist</string>
     <string name="live_tv_collapse">Collapse playlist</string>
-    <string name="live_tv_playlist">Playlist</string>
     <string name="live_tv_subscription">Subscription</string>
     <string name="live_tv_subscription_status">Provider status</string>
     <string name="live_tv_playlist_enabled">Enabled in Silora</string>
@@ -134,10 +133,22 @@
     <string name="live_tv_last_updated">Last updated</string>
     <string name="live_tv_not_recorded_yet">Not recorded</string>
     <string name="live_tv_manage_playlist">Management</string>
-    <string name="live_tv_refresh_playlist">Refresh channels and program guide</string>
-    <string name="live_tv_refreshing">Refreshing channels and guide… Press Back to cancel.</string>
-    <string name="live_tv_refreshed">Channels and program guide refreshed.</string>
-    <string name="live_tv_refresh_error">Channels updated. Could not refresh the program guide. Try again.</string>
+    <string name="live_tv_playlist_updates">Playlist updates</string>
+    <string name="live_tv_epg_updates">Program guide updates</string>
+    <string name="live_tv_update_playlist">Update playlist now</string>
+    <string name="live_tv_update_epg">Update EPG now</string>
+    <string name="live_tv_updating">Updating…</string>
+    <string name="live_tv_updating_manual">Updating… Back to cancel</string>
+    <string name="live_tv_updated">Updated</string>
+    <string name="live_tv_update_failed">Failed · Try again</string>
+    <string name="live_tv_update_interval">Update interval</string>
+    <string name="live_tv_playlist_interval">Playlist update interval</string>
+    <string name="live_tv_epg_interval">EPG update interval</string>
+    <string name="live_tv_update_on_start">Update on start</string>
+    <plurals name="live_tv_update_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
     <string name="live_tv_move_up">Move up</string>
     <string name="live_tv_move_down">Move down</string>
     <string name="live_tv_remove_playlist">Remove playlist</string>

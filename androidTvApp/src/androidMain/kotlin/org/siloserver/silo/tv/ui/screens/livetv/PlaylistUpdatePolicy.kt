@@ -1,0 +1,50 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+internal enum class PlaylistUpdate(val intervals: List<Int>) {
+    Channels(listOf(0, 1, 3, 6, 12, 24, 48)),
+    Guide(listOf(0, 1, 3, 6, 12, 24)),
+}
+
+internal data class PlaylistUpdatePolicy(
+    val channelsHours: Int = 24,
+    val guideHours: Int = 24,
+    val channelsOnStart: Boolean = false,
+    val guideOnStart: Boolean = false,
+) {
+    init {
+        require(channelsHours in PlaylistUpdate.Channels.intervals && guideHours in PlaylistUpdate.Guide.intervals)
+    }
+
+    fun hours(kind: PlaylistUpdate) = if (kind == PlaylistUpdate.Channels) channelsHours else guideHours
+    fun onStart(kind: PlaylistUpdate) = if (kind == PlaylistUpdate.Channels) channelsOnStart else guideOnStart
+
+    fun due(kind: PlaylistUpdate, last: Long?, now: Long, startup: Boolean): Boolean {
+        if (last == null || startup && onStart(kind)) return true
+        val hours = hours(kind)
+        return hours != 0 && (now < last || now - last >= hours * 3_600_000L)
+    }
+
+    fun encode() = Json.encodeToString(mapOf(
+        "channels" to channelsHours, "guide" to guideHours,
+        "channelsOnStart" to if (channelsOnStart) 1 else 0,
+        "guideOnStart" to if (guideOnStart) 1 else 0,
+    ))
+
+    companion object {
+        fun decode(raw: String): PlaylistUpdatePolicy {
+            val fields = try {
+                Json.decodeFromString<Map<String, Int>>(raw)
+            } catch (_: IllegalArgumentException) {
+                return PlaylistUpdatePolicy()
+            }
+            return PlaylistUpdatePolicy(
+                fields["channels"]?.takeIf { it in PlaylistUpdate.Channels.intervals } ?: 24,
+                fields["guide"]?.takeIf { it in PlaylistUpdate.Guide.intervals } ?: 24,
+                fields["channelsOnStart"] == 1, fields["guideOnStart"] == 1,
+            )
+        }
+    }
+}

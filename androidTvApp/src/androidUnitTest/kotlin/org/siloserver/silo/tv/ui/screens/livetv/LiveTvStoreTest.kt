@@ -3,6 +3,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.time.Instant
 import java.util.zip.CRC32
@@ -71,6 +72,30 @@ class LiveTvStoreTest {
         assertEquals(listOf(channel), second.cachedChannels(changed))
         assertEquals(false, changed.toString().contains(changed.password))
         assertEquals(false, renamed.toString().contains(changed.password))
+    }
+
+    @Test fun updatePolicyFollowsTheSubscriptionAcrossProfilesButNotRemoval() = runBlocking {
+        val legacy = AndroidServerRegistry.accountScopedKey("a", "1", "live_tv.v1.login")
+        prefs.edit().putString(legacy, Json.encodeToString(listOf(login.address, login.username, login.password))).commit()
+        val first = store("a", "1", "first")
+        val second = store("a", "1", "second")
+        val item = first.playlists().single()
+        val other = LivePlaylist(login.copy(username = "other"))
+        val defaults = PlaylistUpdatePolicy(24, 24, channelsOnStart = false, guideOnStart = false)
+        assertEquals(defaults, first.updatePolicy(item))
+        first.savePlaylists(listOf(item), listOf(item, other))
+        val changed = PlaylistUpdatePolicy(48, 0, channelsOnStart = false, guideOnStart = true)
+        first.saveUpdatePolicy(item, changed)
+        assertEquals(changed, second.updatePolicy(item))
+        assertEquals(defaults, second.updatePolicy(other))
+        assertEquals(defaults, store("a", "2", "first").updatePolicy(item))
+        val renamed = item.copy(login = login.copy(password = "new"), name = "Renamed")
+        second.savePlaylists(listOf(item, other), listOf(other, renamed))
+        assertEquals(changed, first.updatePolicy(renamed))
+        second.removePlaylist(listOf(other, renamed), renamed)
+        assertFailsWith<LiveTvStorageFailure> { first.saveUpdatePolicy(renamed, changed) }
+        first.savePlaylists(listOf(other), listOf(other, item))
+        assertEquals(defaults, second.updatePolicy(item))
     }
 
     @Test fun verifiedConnectionsFollowTheSubscriptionAcrossEdits() = runBlocking {
@@ -528,24 +553,32 @@ class LiveTvStoreTest {
         val empty = checkNotNull(store.updateTimes(item.key))
         assertNull(empty.channelsMillis)
         assertNull(empty.guideMillis)
-        refreshes.refresh(store, item, directory, provider)
+        refreshes.refresh(store, item, directory, PlaylistUpdate.Channels, provider)
+        val channels = checkNotNull(store.fullUpdateTimes(item))
+        checkNotNull(channels.channelsMillis)
+        assertNull(channels.guideMillis)
+        val catalog = checkNotNull(store.cachedCatalog(item))
+        assertEquals(listOf(LiveGroup("1", "Local")), catalog.groups)
+        assertEquals(listOf(channel), catalog.lineup.channels)
+        assertEquals(mapOf(20L to "news"), catalog.lineup.guideIds)
+        assertNull(store.cachedCatalog(other))
+        val now = clockSeconds()
+        val row = GuideSchedules.Entry(listOf(GuideProgram(now - 200, now + 500, "News", "Details")), now)
+        store.cacheSchedule(news.key, row)
+        refreshes.refresh(store, item, directory, PlaylistUpdate.Guide, provider)
         val saved = checkNotNull(store.updateTimes(item.key))
-        checkNotNull(saved.channelsMillis)
+        assertEquals(channels.channelsMillis, saved.channelsMillis)
         checkNotNull(saved.guideMillis)
         assertEquals(saved, store("a", "1", "second").updateTimes(item.key))
         assertEquals(empty, store("a", "2", "first").updateTimes(item.key))
         assertEquals(empty, store.updateTimes(other.key))
-        assertEquals(listOf(LiveGroup("1", "Local")), store.cachedGroups(login))
-        assertEquals(listOf(channel), store.cachedChannels(login))
-        assertNull(store.cachedChannels(other.login))
-        assertNull(refreshes.take(store.visitKey(other.login)))
+        assertEquals(row, store.cachedSchedule(news.key))
+        assertNull(store.savedGuideTitle(other))
         reject = true
-        assertFailsWith<ProviderFailure> { refreshes.refresh(store, item, directory, provider) }
+        assertFailsWith<IOException> { refreshes.refresh(store, item, directory, PlaylistUpdate.Channels, provider) }
+        assertFailsWith<IOException> { refreshes.refresh(store, item, directory, PlaylistUpdate.Guide, provider) }
         assertEquals(saved, store.updateTimes(item.key))
-        checkNotNull(refreshes.take(store.visitKey(login))).use { index ->
-            assertEquals("Evening News", index.programs(channel.id).single().title)
-        }
-        assertNull(refreshes.take(store.visitKey(login)))
+        assertEquals(catalog, store.cachedCatalog(item))
         assertEquals("Evening News", store("a", "1", "second").savedGuideTitle(item))
         store.removePlaylist(listOf(item, other), item)
         assertEquals(empty, store.updateTimes(item.key))
@@ -652,6 +685,7 @@ class LiveTvStoreTest {
         val first = store("a", "1", "first")
         val second = store("a", "1", "second")
         val group = LiveGroup("20", "Local")
+        first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
         first.cacheGroups(login, listOf(group))
         first.cacheChannels(login, group, listOf(channel))
         assertEquals(listOf(group), second.cachedGroups(login))
@@ -669,6 +703,7 @@ class LiveTvStoreTest {
         val first = store("a", "1", "first")
         val second = store("a", "1", "second")
         val group = LiveGroup("g", "Locals")
+        first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
         val icon = ChannelLogo("https://images.example/news.png")
         val news = channel.copy(logo = icon)
         val signed = LiveChannel(31, "Sports", ChannelLogo("https://images.example/sport?token=private", false))

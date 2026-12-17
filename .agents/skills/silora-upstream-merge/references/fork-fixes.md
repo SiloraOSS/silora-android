@@ -431,8 +431,20 @@ order, names and enablement by Silo account on this TV. Preserve favorites,
 history and channel order per profile and provider lineup on password rotation.
 Exercise `PlaylistManager` from Settings and the guide’s category sidebar. Check enabled
 playlists in saved order, all disabled, duplicate logins, removal across profiles and
-sign-out in `LiveTvStoreTest` and `LiveTvCacheReturnTest`. A manual refresh
-in `PlaylistRefreshes` hands the XMLTV index to the matching guide visit.
+sign-out in `LiveTvStoreTest` and `LiveTvCacheReturnTest`. Keep the two sets
+of update controls in `PlaylistDetails`. `PlaylistUpdatePolicy` is per account
+and playlist. Both intervals default to 24 hours and startup switches default
+off. Check first use, repeated entry, overdue work and simultaneous requests
+in `PlaylistRefreshesTest`. Keep the activity-scoped `PlaylistRefreshes` shared
+between Settings and Live TV. Run the automatic checks from the resumed guide,
+never a background alarm. When both updates are due, use the newest complete
+catalog for XMLTV even if the playlist request fails. Use each successful
+file's own timestamp and back off failed requests independently.
+Verify `PlaylistCatalog` preserves group membership, provider order, archive
+days, mappings and reusable artwork across restarts in `PlaylistCatalogTest`
+and `LiveTvLineupFilesTest`. Keep signed logos in memory. Check focus,
+single-stream continuity and distinct failure states on Android TV. Leave
+individual Xtream schedule reads and replay authorization independent.
 Keep `PlaylistDetails` reachable through both routes. Check D-pad focus,
 Back, cancellation and removal confirmation. Only the selected enabled
 playlist calls `XtreamProvider.subscription`. Display recognized status,

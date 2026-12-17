@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,24 +35,32 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.store.LiveTvLineupFiles
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.ui.screens.settings.PickerOption
 import org.siloserver.silo.tv.ui.screens.settings.SettingsActionRow
 import org.siloserver.silo.tv.ui.screens.settings.SettingsBackground
 import org.siloserver.silo.tv.ui.screens.settings.SettingsGroup
 import org.siloserver.silo.tv.ui.screens.settings.SettingsInfoRow
 import org.siloserver.silo.tv.ui.screens.settings.SettingsToggleRow
+import org.siloserver.silo.tv.ui.screens.settings.SettingsValueRow
+import org.siloserver.silo.tv.ui.screens.settings.TvSettingsPickerSheet
 
 @Composable
 internal fun PlaylistDetails(
     store: LiveTvStore,
     playlist: LivePlaylist,
-    refreshing: Boolean,
+    policy: PlaylistUpdatePolicy?,
+    channelStatus: PlaylistUpdateStatus,
+    guideStatus: PlaylistUpdateStatus,
+    manual: Set<PlaylistUpdate>,
     message: Int?,
     checkSubscription: suspend () -> XtreamSubscription,
     onEdit: () -> Unit,
     onEnable: (Boolean) -> Unit,
-    onRefresh: () -> Unit,
+    onRefresh: (PlaylistUpdate) -> Unit,
+    onPolicy: (PlaylistUpdatePolicy) -> Unit,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
     onRemove: () -> Unit,
@@ -60,9 +69,8 @@ internal fun PlaylistDetails(
     LaunchedEffect(first) { first.requestFocus() }
 
     var updates by remember(playlist.key) { mutableStateOf<LiveTvLineupFiles.UpdateTimes?>(null) }
-    // A failed or cancelled guide refresh may still have saved a new channel list.
-    LaunchedEffect(store, playlist.key, refreshing) {
-        if (!refreshing) updates = store.updateTimes(playlist.key)
+    LaunchedEffect(store, playlist.key, channelStatus, guideStatus, manual) {
+        updates = store.updateTimes(playlist.key)
     }
     var retry by remember { mutableIntStateOf(0) }
     var subscription by remember(playlist, retry) { mutableStateOf<XtreamSubscription?>(null) }
@@ -79,7 +87,7 @@ internal fun PlaylistDetails(
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize().background(SettingsBackground), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 1024.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 48.dp, vertical = 36.dp)) {
+            .padding(horizontal = 48.dp, vertical = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Icon(Icons.Outlined.Tv, contentDescription = null, tint = colors.primary,
                     modifier = Modifier.size(50.dp).background(colors.primary.copy(alpha = .14f), RoundedCornerShape(12.dp))
@@ -91,17 +99,37 @@ internal fun PlaylistDetails(
                         color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SettingsGroup(stringResource(R.string.live_tv_manage_playlist)) {
+                        SettingsActionRow(stringResource(R.string.live_tv_edit_playlist), onEdit, focusRequester = first)
+                        SettingsToggleRow(stringResource(R.string.live_tv_playlist_enabled), playlist.enabled, onEnable)
+                        if (onMoveUp != null) SettingsActionRow(stringResource(R.string.live_tv_move_up), onMoveUp)
+                        if (onMoveDown != null) SettingsActionRow(stringResource(R.string.live_tv_move_down), onMoveDown)
+                        SettingsActionRow(stringResource(R.string.live_tv_remove_playlist), onRemove, destructive = true)
+                    }
                     SettingsGroup(stringResource(R.string.live_tv_subscription)) {
                         if (playlist.enabled) {
+                            if (problem != null) {
+                                SettingsActionRow(stringResource(R.string.live_tv_subscription_retry), onClick = {
+                                    first.requestFocus()
+                                    retry++
+                                })
+                            }
                             SubscriptionInfo(subscription, problem)
                         } else {
                             Text(stringResource(R.string.live_tv_subscription_disabled), Modifier.padding(12.dp),
                                 color = colors.onSurfaceVariant)
                         }
                     }
-                    SettingsGroup(stringResource(R.string.live_tv_last_updated)) {
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (playlist.enabled) {
+                        UpdateGroup(PlaylistUpdate.Channels, policy, updates?.channelsMillis, channelStatus,
+                            PlaylistUpdate.Channels in manual, onRefresh, onPolicy)
+                        UpdateGroup(PlaylistUpdate.Guide, policy, updates?.guideMillis, guideStatus,
+                            PlaylistUpdate.Guide in manual, onRefresh, onPolicy)
+                    } else SettingsGroup(stringResource(R.string.live_tv_last_updated)) {
                         val none = stringResource(R.string.live_tv_not_recorded_yet)
                         SettingsInfoRow(stringResource(R.string.live_tv_search_channels),
                             localDateTime(updates?.channelsMillis) ?: none, singleLine = false)
@@ -109,35 +137,67 @@ internal fun PlaylistDetails(
                             localDateTime(updates?.guideMillis) ?: none, singleLine = false)
                     }
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    SettingsGroup(stringResource(R.string.live_tv_playlist)) {
-                        SettingsActionRow(stringResource(R.string.live_tv_edit_playlist), onEdit, focusRequester = first)
-                        SettingsToggleRow(stringResource(R.string.live_tv_playlist_enabled), playlist.enabled, onEnable)
-                        if (playlist.enabled) {
-                            SettingsActionRow(stringResource(R.string.live_tv_refresh_playlist), onRefresh)
-                            if (problem != null) {
-                                SettingsActionRow(stringResource(R.string.live_tv_subscription_retry), onClick = {
-                                    first.requestFocus()
-                                    retry++
-                                })
-                            }
-                        }
-                    }
-                    SettingsGroup(stringResource(R.string.live_tv_manage_playlist)) {
-                        if (onMoveUp != null) SettingsActionRow(stringResource(R.string.live_tv_move_up), onMoveUp)
-                        if (onMoveDown != null) SettingsActionRow(stringResource(R.string.live_tv_move_down), onMoveDown)
-                        SettingsActionRow(stringResource(R.string.live_tv_remove_playlist), onRemove, destructive = true)
-                    }
-                }
             }
-            val notice = if (refreshing) R.string.live_tv_refreshing else message
-            if (notice != null) {
-                Text(stringResource(notice), Modifier.padding(top = 16.dp), color = colors.onBackground,
+            if (message != null) {
+                Text(stringResource(message), Modifier.padding(top = 12.dp), color = colors.onBackground,
                     style = MaterialTheme.typography.bodyLarge)
             }
         }
     }
 }
+
+@Composable
+private fun UpdateGroup(
+    kind: PlaylistUpdate,
+    policy: PlaylistUpdatePolicy?,
+    lastUpdate: Long?,
+    status: PlaylistUpdateStatus,
+    manual: Boolean,
+    onRefresh: (PlaylistUpdate) -> Unit,
+    onPolicy: (PlaylistUpdatePolicy) -> Unit,
+) {
+    val channels = kind == PlaylistUpdate.Channels
+    val title = if (channels) R.string.live_tv_playlist_updates else R.string.live_tv_epg_updates
+    val update = if (channels) R.string.live_tv_update_playlist else R.string.live_tv_update_epg
+    val progress = when (status) {
+        PlaylistUpdateStatus.Idle -> ""
+        PlaylistUpdateStatus.Updating -> stringResource(
+            if (manual) R.string.live_tv_updating_manual else R.string.live_tv_updating)
+        PlaylistUpdateStatus.Updated -> stringResource(R.string.live_tv_updated)
+        PlaylistUpdateStatus.Failed -> stringResource(R.string.live_tv_update_failed)
+    }
+    var choosing by remember { mutableStateOf(false) }
+    SettingsGroup(stringResource(title)) {
+        SettingsValueRow(stringResource(update), progress, onClick = { onRefresh(kind) })
+        if (policy != null) {
+            val hours = policy.hours(kind)
+            SettingsValueRow(stringResource(R.string.live_tv_update_interval), intervalLabel(hours),
+                onClick = { choosing = true })
+            SettingsToggleRow(stringResource(R.string.live_tv_update_on_start), policy.onStart(kind), { checked ->
+                onPolicy(if (channels) policy.copy(channelsOnStart = checked) else policy.copy(guideOnStart = checked))
+            })
+            if (choosing) {
+                TvSettingsPickerSheet(
+                    title = stringResource(if (channels) R.string.live_tv_playlist_interval else R.string.live_tv_epg_interval),
+                    options = kind.intervals.map { PickerOption(it.toString(), intervalLabel(it)) },
+                    selectedId = hours.toString(),
+                    onSelect = {
+                        choosing = false
+                        val selected = it.toInt()
+                        onPolicy(if (channels) policy.copy(channelsHours = selected) else policy.copy(guideHours = selected))
+                    },
+                    onDismiss = { choosing = false },
+                )
+            }
+        }
+        SettingsInfoRow(stringResource(R.string.live_tv_last_updated),
+            localDateTime(lastUpdate) ?: stringResource(R.string.live_tv_not_recorded_yet), singleLine = false)
+    }
+}
+
+@Composable
+private fun intervalLabel(hours: Int) = if (hours == 0) stringResource(CommonR.string.settings_off)
+    else pluralStringResource(R.plurals.live_tv_update_hours, hours, hours)
 
 @Composable
 private fun SubscriptionInfo(subscription: XtreamSubscription?, problem: ProviderProblem?) {

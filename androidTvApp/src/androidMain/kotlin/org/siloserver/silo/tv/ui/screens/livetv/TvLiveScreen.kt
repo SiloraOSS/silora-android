@@ -76,7 +76,6 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.launch
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
@@ -264,7 +263,7 @@ private fun LiveBrowser(
             is Category.Header -> {
                 expanded = if (item.expanded) expanded - item.playlist else expanded + item.playlist
             }
-            is Category.Retry -> sources.getValue(item.playlist).groupsAttempt++
+            is Category.Retry -> sources.getValue(item.playlist).catalogAttempt++
             else -> {
                 if (item != category) {
                     recalledChannel = null
@@ -304,9 +303,9 @@ private fun LiveBrowser(
     var history by remember(sources) { mutableStateOf(emptyList<LiveChannel>()) }
     val watched = remember(sources) { Channel<LiveChannel>(Channel.UNLIMITED) }
     val refreshes = playlistRefreshes()
-    val xmlSlots = remember { Semaphore(2) }
+    LaunchedEffect(sources) { refreshes.beginVisit(store, sources.values.map { it.playlist }) }
     for (source in sources.values) key(source.key) {
-        source.LoadGuide(store, refreshes, xmlSlots) {
+        source.LoadGuide(store, refreshes) {
             val current = category
             searching || pickerSource == source.key || current?.playlist == source.key || tuned?.channel?.playlist == source.key ||
                 current == Category.All() ||
@@ -375,18 +374,30 @@ private fun LiveBrowser(
     var error by remember(selected) { mutableStateOf<Int?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var updating by remember { mutableStateOf(false) }
-    LaunchedEffect(sources, selected, attempt) {
+    val groupRevision = if (selectedGroup != null && owner != null)
+        refreshes.revision(store, owner.playlist, PlaylistUpdate.Channels) else 0L
+    LaunchedEffect(sources, selected, attempt, if (selectedGroup != null) owner?.catalog else null, groupRevision) {
         error = null
         try {
             if (helpDismissed == null) helpDismissed = store.guideHelpDismissed()
             if (favorites == null) favorites = store.favorites(sources.keys)
             order = store.channelOrder(selected.playlist, selected.localKey())
             if (selectedGroup != null && owner != null) {
-                channels = store.cachedChannels(owner.login, selectedGroup)?.map { it.copy(playlist = owner.key) }
-                val fresh = owner.provider.channels(selectedGroup)
-                channels = fresh.map { it.copy(playlist = owner.key) }
-                owner.groupLoaded(fresh)
-                store.cacheChannels(owner.login, selectedGroup, fresh)
+                val catalog = owner.catalog
+                if (catalog != null && catalog.any { it.groupId == selectedGroup.id }) {
+                    channels = catalog.filter { it.groupId == selectedGroup.id }.map { it.copy(playlist = owner.key) }
+                } else {
+                    val saved = store.cachedChannels(owner.login, selectedGroup)
+                    if (saved != null) channels = saved.map { it.copy(playlist = owner.key) }
+                    // Some Xtream servers omit category IDs from the full list.
+                    if (catalog != null && owner.schedules.lineupIds != null &&
+                        (saved == null || attempt != 0 || store.groupNeedsUpdate(owner.login, selectedGroup))) {
+                        val fresh = owner.provider.channels(selectedGroup)
+                        channels = fresh.map { it.copy(playlist = owner.key) }
+                        owner.groupLoaded(fresh)
+                        store.cacheChannels(owner.login, selectedGroup, fresh)
+                    }
+                }
             }
         } catch (failure: ProviderFailure) {
             error = failure.problem.messageId()
@@ -445,7 +456,7 @@ private fun LiveBrowser(
             clearReplay()
         }
     }
-    val problem = error ?: if (selected is Category.All) {
+    val problem = error ?: if (selected is Category.All || selectedGroup != null) {
         when {
             included.all { it.catalogProblem != null } -> included.first().catalogProblem?.messageId()
             included.any { it.catalogProblem != null } && !lineup.isNullOrEmpty() -> R.string.live_tv_provider_error
@@ -453,7 +464,7 @@ private fun LiveBrowser(
         }
     } else null
     fun retry() {
-        if (selected is Category.All && error == null) {
+        if ((selected is Category.All || selectedGroup != null) && error == null) {
             included.filter { it.catalogProblem != null }.forEach { it.catalogAttempt++ }
         } else attempt++
     }
@@ -491,7 +502,7 @@ private fun LiveBrowser(
             }
         }
     }
-    val cached = problem == R.string.live_tv_provider_error && !lineup.isNullOrEmpty()
+    val cached = !lineup.isNullOrEmpty() && problem != null && (error == null || error == R.string.live_tv_provider_error)
     val blockingProblem = problem?.takeUnless { cached }
     val loading = blockingProblem == null && (lineup == null || favorites == null)
     val hasGrid = blockingProblem == null && !lineup.isNullOrEmpty() && favorites != null

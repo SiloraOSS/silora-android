@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,7 +56,7 @@ internal fun PlaylistManager(
     var selected by remember { mutableIntStateOf(-1) }
     var message by remember { mutableStateOf<Int?>(null) }
     var operation by remember { mutableStateOf<Job?>(null) }
-    var refreshing by remember { mutableStateOf(false) }
+    val manual = remember { mutableStateMapOf<PlaylistUpdate, Job>() }
     val scope = rememberCoroutineScope()
     val directory = LocalContext.current.cacheDir
     val refreshes = playlistRefreshes()
@@ -63,16 +64,24 @@ internal fun PlaylistManager(
     val current = items.getOrNull(selected)
     val busy = operation?.isActive == true
 
+    // Cancel only requests made from this page. Other callers may still
+    // be waiting for the same background update.
+    fun cancelUpdates() {
+        manual.values.toList().forEach { it.cancel() }
+    }
+
     fun show(next: PlaylistPage) {
+        if (page == PlaylistPage.Details) cancelUpdates()
         page = next
         message = null
     }
 
     fun back() {
-        if (busy) {
-            if (refreshing) operation?.cancel()
+        if (manual.isNotEmpty()) {
+            cancelUpdates()
             return
         }
+        if (busy) return
         when (page) {
             PlaylistPage.List -> onDismiss()
             PlaylistPage.Details -> show(PlaylistPage.List)
@@ -89,15 +98,26 @@ internal fun PlaylistManager(
                 action()
             } catch (failure: ProviderFailure) {
                 message = failure.problem.messageId()
-            } catch (_: LiveTvStorageFailure) {
-                message = R.string.live_tv_storage_error
             } catch (_: IOException) {
-                message = R.string.live_tv_refresh_error
+                message = R.string.live_tv_storage_error
             } finally {
-                refreshing = false
                 operation = null
             }
         }
+    }
+
+    fun refresh(item: LivePlaylist, kind: PlaylistUpdate) {
+        if (operation?.isActive == true || kind in manual) return
+        message = null
+        val job = scope.launch {
+            try {
+                refreshes.refresh(store, item, directory, kind, openProvider(item.login))
+            } catch (_: IOException) {
+                // The shared status reports a failure on the affected row.
+            }
+        }
+        manual[kind] = job
+        job.invokeOnCompletion { manual.remove(kind) }
     }
 
     fun update(updated: List<LivePlaylist>, index: Int) {
@@ -123,10 +143,22 @@ internal fun PlaylistManager(
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         if (page == PlaylistPage.Details) {
             val item = requireNotNull(current)
+            var policy by remember(item.key) { mutableStateOf<PlaylistUpdatePolicy?>(null) }
+            LaunchedEffect(store, item.key, item.enabled) {
+                if (!item.enabled) return@LaunchedEffect
+                try {
+                    policy = store.updatePolicy(item)
+                } catch (_: IOException) {
+                    message = R.string.live_tv_storage_error
+                }
+            }
             PlaylistDetails(
                 store = store,
                 playlist = item,
-                refreshing = refreshing,
+                policy = policy,
+                channelStatus = refreshes.status(store, item, PlaylistUpdate.Channels),
+                guideStatus = refreshes.status(store, item, PlaylistUpdate.Guide),
+                manual = manual.toMap().keys,
                 message = message,
                 checkSubscription = { openProvider(item.login).subscription() },
                 onEdit = { if (!busy) show(PlaylistPage.Edit) },
@@ -135,14 +167,18 @@ internal fun PlaylistManager(
                         val changed = items.toMutableList()
                         changed[selected] = item.copy(enabled = enabled)
                         store.savePlaylists(items, changed)
+                        if (!enabled) {
+                            cancelUpdates()
+                            refreshes.invalidate(store, item)
+                        }
                         playlists = changed
                     }
                 },
-                onRefresh = {
+                onRefresh = { refresh(item, it) },
+                onPolicy = { changed ->
                     runAction {
-                        refreshing = true
-                        refreshes.refresh(store, item, directory, openProvider(item.login))
-                        message = R.string.live_tv_refreshed
+                        store.saveUpdatePolicy(item, changed)
+                        policy = changed
                     }
                 },
                 onMoveUp = if (selected > 0) ({ move(selected - 1) }) else null,
@@ -200,6 +236,7 @@ internal fun PlaylistManager(
                                 val index = if (current == null) items.size else selected
                                 if (current == null) changed.add(item) else changed[index] = item
                                 store.savePlaylists(items, changed)
+                                if (current != null && current.login != item.login) refreshes.invalidate(store, current)
                                 if (groups != null) store.cacheGroups(item.login, groups)
                                 update(changed, index)
                             }
@@ -210,7 +247,7 @@ internal fun PlaylistManager(
                                 PlaylistButton(R.string.live_tv_remove_playlist) {
                                     runAction {
                                         val changed = store.removePlaylist(items, item)
-                                        refreshes.take(store.visitKey(item.login))?.close()
+                                        refreshes.invalidate(store, item)
                                         update(changed, selected.coerceAtMost(changed.lastIndex))
                                     }
                                 }

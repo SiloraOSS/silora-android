@@ -169,76 +169,29 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
     }
 
     var indexFailed by mutableStateOf(false)
-        private set
 
-    suspend fun maintainIndex(
-        playlist: LivePlaylist,
-        directory: File,
-        prepared: XmlGuideIndex?,
-        xmlSlots: Semaphore,
-        onLineupFailure: (ProviderProblem) -> Unit,
-        onLineup: suspend (GuideLineup) -> Unit,
-    ) {
-        var needsXml = prepared == null
-        var building: XmlGuideIndex? = null
+    // A refresh never takes the current reader away while it builds or
+    // validates its replacement. The guide and search switch together.
+    suspend fun restoreIndex(playlist: LivePlaylist): Boolean {
+        val restored = store.openGuide(playlist) ?: return false
         try {
-            index = prepared
-            if (prepared == null) {
-                val restored = store.openGuide(playlist)
-                if (restored != null) {
-                    building = restored
-                    try {
-                        warmRows(restored)
-                        index = restored
-                        indexFailed = false
-                        building = null
-                        if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "restored full guide")
-                    } catch (_: IOException) {
-                        restored.close()
-                        building = null
-                    }
-                }
-            }
-            if (index != null) titles = null
-            while (true) {
-                try {
-                    val lineup = try {
-                        provider.guideLineup()
-                    } catch (failure: ProviderFailure) {
-                        onLineupFailure(failure.problem)
-                        throw failure
-                    }
-                    onLineup(lineup)
-                    if (lineup.guideIds.isEmpty()) indexFailed = true
-                    if (needsXml && lineup.guideIds.isNotEmpty()) xmlSlots.withPermit {
-                        withContext(Dispatchers.IO) { building = lineup.newIndex(directory) }
-                        val fresh = checkNotNull(building)
-                        val snapshot = provider.loadXmlGuide(fresh, clockSeconds())
-                        warmRows(fresh)
-                        val persisted = store.saveGuide(playlist, fresh, snapshot)
-                        val previous = index
-                        index = fresh
-                        titles = null
-                        indexFailed = false
-                        building = null
-                        previous?.close()
-                        if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) {
-                            Log.d(GUIDE_LOG_TAG, "saved titles bytes=${snapshot.size} fullGuide=$persisted")
-                        }
-                    }
-                } catch (_: IOException) {
-                    indexFailed = true
-                    building?.close()
-                    building = null
-                }
-                needsXml = true
-                delay(if (index == null && lineupIds?.isEmpty() != true) 60_000L else 60 * 60_000L)
-            }
+            warmRows(restored)
+            val previous = index
+            index = restored
+            titles = null
+            previous?.close()
+            if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "restored full guide")
+            return true
+        } catch (_: IOException) {
+            return false
         } finally {
-            building?.close()
-            index?.close()
-            index = null
+            if (index !== restored) restored.close()
         }
+    }
+
+    fun closeIndex() {
+        index?.close()
+        index = null
     }
 
     private suspend fun warmRows(guide: XmlGuideIndex) {
