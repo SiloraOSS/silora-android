@@ -236,17 +236,21 @@ class LiveRecoveryPlayerTest {
             val channelName = ui.onNodeWithText("Test")
             val compactTop = channelName.fetchSemanticsNode().boundsInRoot.top
             ui.mainClock.autoAdvance = false
-            val transitionTop = try {
+            val transitionTops = try {
                 press(select)
-                ui.mainClock.advanceTimeBy(112)
-                channelName.fetchSemanticsNode().boundsInRoot.top
+                // Allow Android to measure the incoming controls between frames.
+                // A single clock jump can skip the entire size transition.
+                List(20) {
+                    ui.mainClock.advanceTimeByFrame()
+                    channelName.fetchSemanticsNode().boundsInRoot.top
+                }
             } finally {
                 ui.mainClock.autoAdvance = true
             }
             ui.onNode(restart).assertExists()
             val controlsTop = channelName.fetchSemanticsNode().boundsInRoot.top
-            assertTrue(transitionTop < compactTop && transitionTop > controlsTop,
-                "Channel header should move between compact and full positions")
+            assertTrue(transitionTops.any { it < compactTop && it > controlsTop },
+                "Expected intermediate channel header positions from $compactTop to $controlsTop, got $transitionTops")
             ui.runOnIdle { assertEquals(LiveBanner.Controls, banner.panel) }
             press(up)
             ui.runOnIdle { assertEquals(LiveBanner.Details, banner.panel) }
