@@ -140,6 +140,14 @@ and `playlistRefreshes()` supply that lifecycle. Run shared `LiveSearchTest`,
 `LiveTvCacheReturnTest` for cold and warm starts, cancelled queries, source
 priority and simultaneous updates.
 
+Keep `ChannelTransport.kt`, `LiveHls.kt`, `LiveTune.kt`, `LiveRecovery.kt`
+and `LiveMultiview.kt` in shared `common.livetv`. Keep playback URLs private
+and let each app supply the client and player release callback. Cancel the
+active transport before releasing the decoder and primary reservation.
+Check shared `LiveTuneTest`, `LiveRecoveryTest`, `LiveHlsTest` and
+`LiveMultiviewTest` and TV `LiveRecoveryPlayerTest`. Count opens and releases
+across preview, full screen, rapid changes, recovery and backgrounding.
+
 The two-channel MV1 experiment in `scripts/multiview/README.md` uses local
 MPEG-TS feeds and a separate test package. Keep its manifest and source set
 exclusive to builds with `-I scripts/multiview/mv1.gradle`. After Media3,
@@ -349,7 +357,7 @@ paused player interrupted passthrough on SHIELD. Build the compatible player
 only after releasing the old player. Verify natural handoff, retained diagnostics,
 retry policy after adoption, and cleanup on rejection, timeout, pause, seek,
 channel change and exit. Run `LiveTvExperimentTest`, `GuidePositionTest` and
-`LiveRecoveryTest`. Use `SiloraReplay` to check for preload start, ready and
+`ChannelTraceTest`. Use `SiloraReplay` to check for preload start, ready and
 handoff in order, no repeat open at the boundary and no preload events when
 disabled. Recheck completed and still-airing shows after Media3 updates.
 

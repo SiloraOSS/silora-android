@@ -15,8 +15,12 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import okhttp3.OkHttpClient
+import org.siloserver.silo.common.livetv.ChannelTransport
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveLoadErrors
+import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.XtreamProvider
+import org.siloserver.silo.common.livetv.channelUri
 
 // Only these resources cross a promotion. In particular no references to
 // the old player, its audio listener, connection checks or allocator survive.
@@ -148,7 +152,7 @@ internal class LiveTile private constructor(
             var tile: LiveTile? = null
             try {
                 val client = http.newBuilder().retryOnConnectionFailure(false).build()
-                val transport = ChannelTransport(client, provider.streamUrl(channel), trace, null, live = true)
+                val transport = ChannelTransport(client, provider.streamUrl(channel), trace, live = true)
                 val rewind = if (useRewind) TileTimeshift(transport.createDataSource()) else null
                 val renderer = if (adaptive) AdaptiveLiveAudio(context) else null
                 val builder = if (renderer != null) ExoPlayer.Builder(context, renderer) else ExoPlayer.Builder(context)

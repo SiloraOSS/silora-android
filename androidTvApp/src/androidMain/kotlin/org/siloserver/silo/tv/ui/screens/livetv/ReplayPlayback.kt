@@ -18,6 +18,7 @@ import java.util.Locale
 import javax.net.ssl.SSLException
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LIVE_THRESHOLD_MS
+import org.siloserver.silo.common.livetv.TransportTrace
 import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
 import org.siloserver.silo.common.player.PlaybackBufferPolicy
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
@@ -127,10 +128,10 @@ internal class ReplayRecovery {
 
 // One per player session, including reconnects. Only the loader writes the
 // volatile read counters. Never retain provider exceptions, headers or URLs.
-internal class ChannelTrace private constructor(private val tag: String, private val priority: Int?) {
+internal class ChannelTrace private constructor(private val tag: String, private val priority: Int?) : TransportTrace {
     val logging get() = priority != null
     var averageAheadMs: Long? = null
-    var audioOutput: String? = null
+    override var audioOutput: String? = null
         set(value) {
             field = value
             if (value != null) log { "audioOutput=$value" }
@@ -166,7 +167,7 @@ internal class ChannelTrace private constructor(private val tag: String, private
         priority?.let { Log.println(it, tag, message()) }
     }
 
-    fun rewind(event: String) {
+    override fun rewind(event: String) {
         log { "rewind $event" }
     }
 
@@ -192,7 +193,7 @@ internal class ChannelTrace private constructor(private val tag: String, private
     }
 
     @UnstableApi
-    fun transportFailure(error: IOException) {
+    override fun transportFailure(error: IOException) {
         for (cause in generateSequence<Throwable>(error) { it.cause }) {
             val reason = when (cause) {
                 is HttpDataSource.InvalidResponseCodeException -> "HTTP ${cause.responseCode}"
@@ -209,7 +210,7 @@ internal class ChannelTrace private constructor(private val tag: String, private
         failure("Network I/O")
     }
 
-    fun streamEnded() = failure("Unexpected end of stream")
+    override fun streamEnded() = failure("Unexpected end of stream")
     fun playerError(code: Int) = failure("Media3 $code")
 
     private fun failure(reason: String) {
@@ -252,7 +253,7 @@ internal class ChannelTrace private constructor(private val tag: String, private
         }
     }
 
-    fun request(position: Long, length: Long, elapsed: Long) {
+    override fun request(position: Long, length: Long, elapsed: Long) {
         opens++
         log { "open offset=$position length=$length elapsedMs=$elapsed" }
     }
@@ -289,14 +290,14 @@ internal class ChannelTrace private constructor(private val tag: String, private
 
     // Some TS tracks have no container MIME. Check sync bytes in the existing
     // read buffer without storing packets or probing the provider separately.
-    fun inspectContainer(buffer: ByteArray, offset: Int, count: Int) {
+    override fun inspectContainer(buffer: ByteArray, offset: Int, count: Int) {
         if (hasTsPackets || bytesRead >= 64 * 1024) return
         hasTsPackets = (0 until minOf(188, count - 3 * 188)).any { start ->
             (0..3).all { buffer[offset + start + it * 188] == 0x47.toByte() }
         }
     }
 
-    fun readWait(elapsed: Long, bytes: Int, failed: Boolean = false) {
+    override fun readWait(elapsed: Long, bytes: Int, failed: Boolean) {
         if (bytes > 0) bytesRead += bytes
         if (elapsed > longestReadMs) longestReadMs = elapsed
         if (failed) log { "read failed elapsedMs=$elapsed" }

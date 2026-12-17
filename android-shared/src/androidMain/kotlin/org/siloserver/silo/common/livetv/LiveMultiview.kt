@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,14 +9,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import org.siloserver.silo.common.livetv.ChannelKey
-import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.livetv.ProviderFailure
-import org.siloserver.silo.common.livetv.XtreamConnections
 
 private const val RELEASE_WAIT_MS = 2_500L
 
-internal enum class MultiviewProblem {
+enum class MultiviewProblem {
     NotReady, OtherPlaylist, Duplicate, Busy, UnknownLimit, SingleConnection, Full, Account, Resources, Playback, SavingLimit,
 }
 
@@ -37,7 +33,7 @@ internal fun XtreamConnections.blocked(
     }
 }
 
-internal class MultiviewAccount(
+class MultiviewAccount(
     val subscription: String,
     val verified: Int?,
     val limit: Int?,
@@ -45,7 +41,7 @@ internal class MultiviewAccount(
 )
 
 /** One owner for the primary and up to three secondary players on the application thread. */
-internal class LiveMultiview<T : AutoCloseable>(
+class LiveMultiview<T : AutoCloseable>(
     // The guide can outlive the full-screen player when preview is off.
     private val releaseScope: CoroutineScope? = null,
 ) {
@@ -58,9 +54,10 @@ internal class LiveMultiview<T : AutoCloseable>(
         val open: (LiveChannel, (MultiviewProblem) -> Unit) -> T?,
     )
 
-    internal class Slot<T>(val channel: LiveChannel) {
-        var check: Job? = null
+    class Slot<T> internal constructor(val channel: LiveChannel) {
+        internal var check: Job? = null
         var tile by mutableStateOf<T?>(null)
+            internal set
     }
 
     private var primary: Primary<T>? = null

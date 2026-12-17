@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 // Only the player can reopen at the live edge. A loader retry at the old byte
 // offset can silently start a second retry loop or replay unrelated data.
 @UnstableApi
-internal object LiveLoadErrors : DefaultLoadErrorHandlingPolicy(0) {
+object LiveLoadErrors : DefaultLoadErrorHandlingPolicy(0) {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long = C.TIME_UNSET
 }
 

@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.net.Uri
 import android.os.SystemClock
@@ -20,12 +20,6 @@ import okhttp3.OkHttpClient
 import okio.Buffer
 import okio.ByteString.Companion.encodeUtf8
 
-internal interface PlaybackTransport {
-    val reportedFailure: Boolean
-    val retryableFailure: Boolean?
-    fun cancel()
-}
-
 private const val PLAYLIST = "https://live.invalid/channel.m3u8"
 private const val MAX_MANIFEST_BYTES = 1024 * 1024
 private val uriAttribute = Regex("""\bURI="([^"]+)"""")
@@ -33,10 +27,10 @@ private val uriAttribute = Regex("""\bURI="([^"]+)"""")
 // Media3 includes playlist lines and DataSpecs in some errors. Keep real addresses
 // (including signed segment and key URLs) inside this tune's HTTP boundary.
 @UnstableApi
-internal class LiveHls(
+class LiveHls(
     private val http: OkHttpClient,
     private val root: HttpUrl,
-    private val trace: ChannelTrace?,
+    private val trace: TransportTrace?,
 ) : HlsDataSourceFactory, PlaybackTransport {
     private val addresses = LruCache<String, HttpUrl>(1024)
     private val calls = mutableSetOf<Call>()

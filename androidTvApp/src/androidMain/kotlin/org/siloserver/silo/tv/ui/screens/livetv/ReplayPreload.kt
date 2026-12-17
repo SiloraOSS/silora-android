@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import org.siloserver.silo.common.livetv.ChannelTransport
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.ReplayRequest
@@ -83,12 +84,14 @@ internal class ReplayMedia(
     init {
         val growing = program.end > openedAt
         val url = provider.replayUrl(channel, window.recording(program, openedAt))
-        transport = if (!growing) ChannelTransport(http, url, trace, null)
-        else ChannelTransport(http, url, trace, program.end) { previous ->
-            val now = clockSeconds()
-            // Allow for the recorder lagging the clock when the last response opened.
-            val fresh = ReplayWindow.forTarget(program, (previous - program.start - 30L) * 1000, now)
-            provider.replayUrl(channel, fresh.recording(program, now))
+        transport = if (!growing) ChannelTransport(http, url, trace)
+        else ChannelTransport(http, url, trace) { source, changeAddress ->
+            GrowingReplaySource(source, program.end, trace) { previous ->
+                val now = clockSeconds()
+                // Allow for the recorder lagging the clock when the last response opened.
+                val fresh = ReplayWindow.forTarget(program, (previous - program.start - 30L) * 1000, now)
+                changeAddress(provider.replayUrl(channel, fresh.recording(program, now)))
+            }
         }
         val data = if (limit == null) transport else DataSource.Factory { limit.wrap(transport.createDataSource()) }
         // Only completed recordings can trust a final duration.
