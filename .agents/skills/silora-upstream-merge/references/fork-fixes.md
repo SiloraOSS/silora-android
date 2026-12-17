@@ -557,14 +557,16 @@ Keep assignments in `LiveTvStore` per account and playlist across profiles
 on the TV. Test reset, cold restart, duplicate stream IDs and playlist
 removal with `LiveTvCacheReturnTest`, `GuidePositionTest`, `XmlGuideIndexTest`
 and `LiveTvStoreTest`.
-Keep **Genre colors** off by default in `LiveTvExperiment` and the Program
-Guide settings. When enabled, show **Genre color strength** (0–100%, default
+Keep **Genre colors** off by default in `LiveTvExperiment` and the Interface
+& EPG settings. When enabled, show **Genre color strength** (0–100%, default
 50%) and, on dark themes, **Genre color darkness** (0–50%, default 20%).
 In `TvSettingsScreen.GenreColorDialog`, check both entry rows, Up/Down to
 switch sliders, 5% Left/Right steps, OK to save both and Back to cancel.
 Check upgrades and persistence after disabling colors in `LiveTvExperimentTest`.
 `GuideGenrePreview` reuses `GuideCell` and `guideFocusStyle` for live feedback.
 In `guideProgramColor`, darken only the base RGB before blending with neutral.
+Keep Entertainment (including game shows) muted red in `LiveGuide.cellColor`
+with base `#B43C28`. Compare focused and unfocused cells beside untagged listings.
 Check the previous palette at 0% darkness, neutral at 0% strength, and
 unchanged light themes regardless of the saved darkness.
 In `LiveGuide`, check both sides of Now with focus on a tinted program.

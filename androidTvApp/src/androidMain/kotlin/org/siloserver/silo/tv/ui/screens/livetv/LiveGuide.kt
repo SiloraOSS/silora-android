@@ -837,7 +837,7 @@ private fun GuideGenre.cellColor(): Color = when (this) {
     GuideGenre.Children -> Color(0xFF703907)
     GuideGenre.Documentary -> Color(0xFF044D57)
     GuideGenre.Music -> Color(0xFF752148)
-    GuideGenre.Entertainment -> Color(0xFF38405D)
+    GuideGenre.Entertainment -> Color(0xFFB43C28)
 }
 
 internal fun ColorScheme.guideProgramColor(
