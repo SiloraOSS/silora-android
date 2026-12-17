@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.app.ActivityManager
 import android.content.Context
@@ -12,12 +12,10 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
-import org.siloserver.silo.tv.data.preferences.LiveBufferSize
-import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 
 // Preparation and retries count toward the same deadline. Smart can start
 // early if a burst fills the queue. Media3 still controls decoder readiness.
-internal suspend fun LivePlaybackBuffer.awaitStart(tunedAtMs: Long, bufferedMs: () -> Long = { 0L }): Boolean {
+suspend fun LivePlaybackBuffer.awaitStart(tunedAtMs: Long, bufferedMs: () -> Long = { 0L }): Boolean {
     val remaining = tunedAtMs + seconds * 1_000L - SystemClock.elapsedRealtime()
     if (this == LivePlaybackBuffer.Smart) {
         return withTimeoutOrNull(remaining) {
@@ -30,7 +28,7 @@ internal suspend fun LivePlaybackBuffer.awaitStart(tunedAtMs: Long, bufferedMs: 
 }
 
 @UnstableApi
-internal class LiveTileReservation(
+class LiveTileReservation internal constructor(
     val loadControl: LiveLoadControl,
     private val group: LiveLoadControl.Group,
 ) : AutoCloseable {
@@ -45,7 +43,7 @@ private const val MIN_TILE_BYTES = 24 * 1024 * 1024
 private const val MAX_TILES = 4
 
 @UnstableApi
-internal class LiveLoadControl(
+class LiveLoadControl(
     private val size: LiveBufferSize,
     private val budgetBytes: Int,
     private val pool: DefaultAllocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
@@ -186,4 +184,23 @@ internal class LiveLoadControl(
         waitingForTuneTimer = false
         return true
     }
+}
+
+// Budget roughly 1 MiB per second of HD video, reserving the usual 50 seconds
+// ahead first. Media3 can discard older samples early on higher bitrate streams.
+internal fun replayHistoryMs(targetBytes: Int): Int =
+    (targetBytes / (1024 * 1024) - 50).coerceIn(0, 120) * 1_000
+
+@UnstableApi
+fun replayLoadControl(bytes: Int, size: LiveBufferSize): DefaultLoadControl {
+    val history = replayHistoryMs(bytes)
+    return DefaultLoadControl.Builder()
+        .setBufferDurationsMsForStreaming(
+            size.durationMs, size.durationMs,
+            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+        )
+        .setTargetBufferBytes(bytes)
+        .setBackBuffer(history, history > 0)
+        .build()
 }

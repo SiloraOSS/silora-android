@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.app.Application
 import android.content.Context

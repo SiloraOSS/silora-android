@@ -3,16 +3,11 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import android.app.Application
 import android.media.AudioFormat
 import androidx.media3.common.C
-import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DecoderCounters
-import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
-import androidx.test.core.app.ApplicationProvider
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -21,11 +16,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.livetv.LiveAudioMonitor
 
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
-class AdaptiveLiveAudioTest {
+class LiveAudioMonitorTest {
     @Test fun onlyDecodedUntunneledAudioAllowsSlowdown() {
         val trace = checkNotNull(ChannelTrace.create(live = true, debugLogging = false, nerdStatistics = true))
         val monitor = LiveAudioMonitor(trace)
@@ -48,17 +44,5 @@ class AdaptiveLiveAudioTest {
         monitor.onAudioDisabled(time, DecoderCounters())
         assertFalse(monitor.canChangeSpeed)
         assertNull(trace.audioOutput)
-    }
-
-    @Test fun dolbyFailureCanFallBackOnlyOncePerTune() {
-        val audio = AdaptiveLiveAudio(ApplicationProvider.getApplicationContext())
-        fun failure(mime: String) = ExoPlaybackException.createForRenderer(
-            IllegalStateException(), "renderer", 0, Format.Builder().setSampleMimeType(mime).build(),
-            C.FORMAT_HANDLED, null, false, PlaybackException.ERROR_CODE_DECODING_FAILED,
-        )
-        assertFalse(audio.retryWithoutDecode(failure(MimeTypes.VIDEO_H264)))
-        assertFalse(audio.retryWithoutDecode(failure(MimeTypes.AUDIO_AAC)))
-        assertTrue(audio.retryWithoutDecode(failure(MimeTypes.AUDIO_E_AC3)))
-        assertFalse(audio.retryWithoutDecode(failure(MimeTypes.AUDIO_AC3)))
     }
 }

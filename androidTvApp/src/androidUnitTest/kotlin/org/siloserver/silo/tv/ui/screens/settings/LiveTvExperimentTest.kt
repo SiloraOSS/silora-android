@@ -16,13 +16,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.livetv.LiveBufferSize
+import org.siloserver.silo.common.livetv.LiveForwardSkip
+import org.siloserver.silo.common.livetv.LivePlaybackBuffer
+import org.siloserver.silo.common.livetv.RewindHistoryMinutes
 import org.siloserver.silo.common.watchparty.WatchPartyExperiment
-import org.siloserver.silo.tv.data.preferences.LiveBufferSize
-import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
-import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
-import org.siloserver.silo.tv.data.preferences.RewindHistoryMinutes
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

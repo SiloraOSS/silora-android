@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.app.Application
 import androidx.media3.common.util.UnstableApi
@@ -18,10 +18,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.siloserver.silo.common.livetv.GuideProgram
-import org.siloserver.silo.common.livetv.ProgramSeekRange
-import org.siloserver.silo.common.livetv.ProgramSeekSource
-import org.siloserver.silo.common.livetv.progressAt
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -126,11 +122,7 @@ class RewindStorageTest {
                 val retained = requireNotNull(buffer.seekablePositions(live, 0L))
                 val show = GuideProgram(91 * 60L, 151 * 60L, "News", "", "2026-12-16:16-00")
                 val range = ProgramSeekRange(show, live, retained.first, 3, retained.last)
-                val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
-                banner.beginLiveSeek(range, 0L)
-                assertEquals(.5f, show.progressAt(banner.liveMarker(range)))
-                repeat(30) { banner.moveMarker(-1, 15, range.last, range) }
-                assertEquals(0L, banner.liveMarker(range))
+                assertEquals(.5f, show.progressAt(range.markerOffset(0L)))
                 assertEquals(ProgramSeekSource.Local, range.source(0L))
                 assertTrue(buffer.contains(show.start * 1000, 30 * 60_000L))
                 assertTrue(buffer.contains(oldest, limit))

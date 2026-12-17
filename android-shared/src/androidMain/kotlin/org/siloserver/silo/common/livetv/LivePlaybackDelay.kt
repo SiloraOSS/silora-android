@@ -1,8 +1,8 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 // The viewer can return to the buffered live edge. Only the program clock,
 // retention checks and diagnostics need the distance back to the broadcast.
-internal data class LivePlaybackDelay(
+data class LivePlaybackDelay(
     val adaptiveMs: Long = 0L,
     private val manualMs: Long = 0L,
     private val pausedAtMs: Long? = null,

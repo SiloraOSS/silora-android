@@ -1,5 +1,8 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
+import android.os.SystemClock
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import kotlin.math.abs
 
 private const val WINDOW_SAMPLES = 30
@@ -7,7 +10,7 @@ private const val SLOWDOWN_PERCENT = 3
 private const val MAX_DELAY_MS = 90_000L
 
 /** One live connection, sampled once a second while playing. */
-internal class AdaptiveLiveBuffer(maximumMs: Int) {
+class AdaptiveLiveBuffer(maximumMs: Int) {
     private data class BufferSample(val timeMs: Long, val positionMs: Long, val aheadMs: Long)
 
     private val ceilingMs = maximumMs - 3_000L
@@ -31,7 +34,20 @@ internal class AdaptiveLiveBuffer(maximumMs: Int) {
         creditedMs = 0L
     }
 
-    fun sample(nowMs: Long, aheadMs: Long, loading: Boolean, positionMs: Long) {
+    private var hlsWindow: Timeline.Window? = null
+
+    fun observe(player: Player, canAdjust: Boolean, usingHls: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (!canAdjust || !player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) return stop()
+        // HLS currentPosition moves backwards when its playlist drops old segments.
+        val offset = if (usingHls && !player.currentTimeline.isEmpty) {
+            val window = hlsWindow ?: Timeline.Window().also { hlsWindow = it }
+            player.currentTimeline.getWindow(player.currentMediaItemIndex, window).positionInFirstPeriodMs
+        } else 0L
+        sample(now, player.totalBufferedDuration, player.isLoading, player.currentPosition + offset)
+    }
+
+    internal fun sample(nowMs: Long, aheadMs: Long, loading: Boolean, positionMs: Long) {
         if (speedIgnored || !loading || aheadMs >= ceilingMs || atLimit()) return stop()
 
         val current = BufferSample(nowMs, positionMs, aheadMs)

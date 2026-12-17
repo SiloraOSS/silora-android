@@ -23,11 +23,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import org.siloserver.silo.common.livetv.RewindHistoryMinutes
+import org.siloserver.silo.common.livetv.validateRewindFolder
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
-import org.siloserver.silo.tv.data.preferences.RewindHistoryMinutes
-import org.siloserver.silo.tv.ui.screens.livetv.validateRewindFolder
 
 private enum class RewindMode(val label: Int, val detail: Int? = null) {
     Off(R.string.live_tv_rewind_off),

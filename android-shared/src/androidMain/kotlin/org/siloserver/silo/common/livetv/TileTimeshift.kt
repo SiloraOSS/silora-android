@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -15,7 +15,7 @@ import kotlinx.coroutines.CoroutineScope
  * Never wait on a provider read from the main thread.
  */
 @UnstableApi
-internal class TileTimeshift(private val upstream: DataSource) : DataSource by upstream, SeekMap {
+class TileTimeshift(private val upstream: DataSource) : DataSource by upstream, SeekMap {
     private enum class State { New, DirectRead, Open, Writing, Closed }
 
     private var state = State.New

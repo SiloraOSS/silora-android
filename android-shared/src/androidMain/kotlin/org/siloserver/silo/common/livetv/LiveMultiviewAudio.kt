@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,11 +10,11 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 
 /**
- * One coordinator per group, on the TV application looper. Only the
+ * One coordinator per group, on the application looper. Only the
  * primary owns focus, including while listening to a different channel.
  */
 @UnstableApi
-internal class LiveMultiviewAudio(
+class LiveMultiviewAudio(
     private var primary: ExoPlayer,
 ) : Player.Listener {
     private val extras = mutableSetOf<ExoPlayer>()
@@ -38,7 +38,7 @@ internal class LiveMultiviewAudio(
     fun select(player: ExoPlayer?) {
         if (transferring || extras.isEmpty() || (player != null && player !in extras)) return
         selected = player
-        // A handoff in flight will use the latest D-pad selection.
+        // A handoff in flight will use the latest selection.
         if (switching || owner === (selected ?: primary)) return
         switching = true
         val ticket = ++generation

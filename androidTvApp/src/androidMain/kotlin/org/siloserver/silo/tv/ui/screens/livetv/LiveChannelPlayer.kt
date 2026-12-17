@@ -41,7 +41,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.C
-import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
@@ -59,32 +58,46 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.siloserver.silo.common.livetv.AdaptiveLiveAudio
+import org.siloserver.silo.common.livetv.AdaptiveLiveBuffer
 import org.siloserver.silo.common.livetv.ChannelLogo
 import org.siloserver.silo.common.livetv.ChannelTransport
 import org.siloserver.silo.common.livetv.GuideListings
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.GuideSchedules
 import org.siloserver.silo.common.livetv.LIVE_THRESHOLD_MS
+import org.siloserver.silo.common.livetv.LiveAudioMonitor
+import org.siloserver.silo.common.livetv.LiveAudioTrackSelector
+import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LiveHls
+import org.siloserver.silo.common.livetv.LiveLoadControl
 import org.siloserver.silo.common.livetv.LiveLoadErrors
 import org.siloserver.silo.common.livetv.LiveMultiview
+import org.siloserver.silo.common.livetv.LivePlaybackBuffer
+import org.siloserver.silo.common.livetv.LivePlaybackDelay
+import org.siloserver.silo.common.livetv.LiveTimeshift
+import org.siloserver.silo.common.livetv.LiveTracks
 import org.siloserver.silo.common.livetv.LiveTune
 import org.siloserver.silo.common.livetv.MultiviewAccount
 import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.ProgramSeekRange
 import org.siloserver.silo.common.livetv.ProgramSeekSource
 import org.siloserver.silo.common.livetv.ReplayRequest
+import org.siloserver.silo.common.livetv.RewindStorage
+import org.siloserver.silo.common.livetv.TimeshiftBuffer
 import org.siloserver.silo.common.livetv.XtreamProvider
+import org.siloserver.silo.common.livetv.awaitStart
 import org.siloserver.silo.common.livetv.channelUri
 import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.common.livetv.folderRewindStorage
 import org.siloserver.silo.common.livetv.forLivePlayback
 import org.siloserver.silo.common.livetv.listings
+import org.siloserver.silo.common.livetv.replayLoadControl
 import org.siloserver.silo.common.livetv.seekLimit
+import org.siloserver.silo.common.livetv.timeshiftBytes
 import org.siloserver.silo.tv.R
-import org.siloserver.silo.tv.data.preferences.LiveBufferSize
-import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
-import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 import org.siloserver.silo.tv.ui.screens.player.ProvideTvPlayerChrome
@@ -256,22 +269,10 @@ internal fun LiveChannelPlayer(
         }
 
         var adaptive: AdaptiveLiveBuffer? = null
-        val hlsWindow = if (useAdaptive && requestHls) Timeline.Window() else null
         fun updateBufferSpeed(playingLive: Boolean) {
             val buffer = adaptive ?: return
-            val now = SystemClock.elapsedRealtime()
             val speed = buffer.speed
-            if (playingLive && multiview.extra == null && audio?.canChangeSpeed == true &&
-                engine.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)
-            ) {
-                // HLS currentPosition moves backwards when its playlist drops old segments.
-                val offset = if (usingHls && hlsWindow != null && !engine.currentTimeline.isEmpty) {
-                    engine.currentTimeline.getWindow(engine.currentMediaItemIndex, hlsWindow).positionInFirstPeriodMs
-                } else 0L
-                buffer.sample(now, engine.totalBufferedDuration, engine.isLoading, engine.currentPosition + offset)
-            } else {
-                buffer.stop()
-            }
+            buffer.observe(engine, playingLive && multiview.extra == null && audio?.canChangeSpeed == true, usingHls)
             trace?.averageAheadMs = buffer.averageAheadMs
             val extraDelay = buffer.takeDelayMs()
             if (extraDelay > 0L) liveDelay = liveDelay.copy(adaptiveMs = liveDelay.adaptiveMs + extraDelay)
@@ -284,9 +285,10 @@ internal fun LiveChannelPlayer(
         fun position() = window.position(engine.currentPosition)
         fun duration() = window.duration(engine.duration, engine.bufferedPosition)
         fun storageFor(connection: ChannelTransport): RewindStorage? {
-            val storage = if (!useStorage || storageFailed) null else RewindStorage(
+            val storage = if (!useStorage || storageFailed) null else folderRewindStorage(
+                context = context,
+                folder = rewindFolder.orEmpty(),
                 minutes = rewindMinutes,
-                open = { RewindFolder.open(context, rewindFolder.orEmpty()) },
                 onFailure = {
                     scope.launch {
                         if (tune.transport === connection && player === engine) {

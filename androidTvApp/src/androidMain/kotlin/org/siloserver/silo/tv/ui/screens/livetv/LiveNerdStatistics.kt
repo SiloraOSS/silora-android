@@ -22,8 +22,10 @@ import androidx.tv.material3.Text
 import java.util.Locale
 import kotlinx.coroutines.delay
 import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.LiveBufferSize
+import org.siloserver.silo.common.livetv.LivePlaybackDelay
+import org.siloserver.silo.common.livetv.TimeshiftBuffer
 import org.siloserver.silo.tv.R
-import org.siloserver.silo.tv.data.preferences.LiveBufferSize
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable

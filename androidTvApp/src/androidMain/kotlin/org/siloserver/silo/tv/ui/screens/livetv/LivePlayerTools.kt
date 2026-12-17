@@ -34,12 +34,13 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionOverride
-import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.tv.material3.*
 import java.text.NumberFormat
 import java.util.Locale
+import org.siloserver.silo.common.livetv.LiveTrack
+import org.siloserver.silo.common.livetv.LiveTracks
+import org.siloserver.silo.common.livetv.selectLiveTrack
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
 import org.siloserver.silo.common.R as CommonR
@@ -62,14 +63,10 @@ internal fun Format.liveVideoCodec(): String? = when (sampleMimeType) {
     else -> null
 }
 
-internal data class LiveTrack(val group: Tracks.Group, val index: Int) {
-    val selected get() = group.isTrackSelected(index)
-    val format get() = group.getTrackFormat(index)
-    val label: String? get() {
-        val language = format.language?.takeUnless { it.isBlank() || it == "und" }
-            ?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.getDefault()) }
-        return format.label?.takeIf { it.isNotBlank() } ?: language?.takeIf { it.isNotBlank() }
-    }
+private val LiveTrack.label: String? get() {
+    val language = format.language?.takeUnless { it.isBlank() || it == "und" }
+        ?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.getDefault()) }
+    return format.label?.takeIf { it.isNotBlank() } ?: language?.takeIf { it.isNotBlank() }
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -83,26 +80,6 @@ private fun LiveTrack.videoLabel(): String? = with(format) {
         if (bitrate > 0) stringResource(R.string.live_tv_video_bitrate, bitrate / 1_000_000.0) else null,
         this@videoLabel.label,
     ).distinct().joinToString(" · ").ifBlank { null }
-}
-
-internal class LiveTracks(private val tracks: Tracks) {
-    private fun options(type: Int) = tracks.groups.filter { it.type == type }.flatMap { group ->
-        (0 until group.length).filter { group.isTrackSupported(it) }.map { LiveTrack(group, it) }
-    }
-    val audio = options(C.TRACK_TYPE_AUDIO)
-    val captions = options(C.TRACK_TYPE_TEXT)
-    val video = options(C.TRACK_TYPE_VIDEO)
-}
-
-@androidx.annotation.OptIn(UnstableApi::class)
-private fun Player.selectTrack(type: Int, track: LiveTrack?) {
-    val selection = trackSelectionParameters.buildUpon()
-        .clearOverridesOfType(type)
-        .setTrackTypeDisabled(type, type == C.TRACK_TYPE_TEXT && track == null)
-    if (track != null) {
-        selection.setOverrideForType(TrackSelectionOverride(track.group.mediaTrackGroup, track.index))
-    }
-    trackSelectionParameters = selection.build()
 }
 
 @Composable
@@ -120,11 +97,7 @@ internal fun LivePlayerTools(
     val audio = tracks.audio
     val video = tracks.video
     val showVideo = video.size > 1
-    // Media3 can mark several adaptive renditions selected. Only a fixed override
-    // means the viewer chose one of them instead of Auto.
-    val fixedVideo = if (showVideo) video.firstOrNull {
-        player.trackSelectionParameters.overrides[it.group.mediaTrackGroup]?.trackIndices?.singleOrNull() == it.index
-    } else null
+    val fixedVideo = if (showVideo) tracks.fixedVideo(player) else null
     val showMultiview = onMultiview != null
     val size = when {
         showMultiview && showVideo && nerdStatistics -> ToolSize.Seven
@@ -211,7 +184,7 @@ internal fun LivePlayerTools(
                             modifier = Modifier.fillMaxWidth().semantics { selected = chosen }
                                 .then(if (index == active) Modifier.focusRequester(focus) else Modifier),
                             onClick = {
-                                player.selectTrack(tool.type, track)
+                                player.selectLiveTrack(tool.type, track)
                                 state.back()
                             },
                         ) {
@@ -252,7 +225,7 @@ internal fun LivePlayerTools(
                         captionOn -> stringResource(R.string.live_tv_track_on)
                         else -> off
                     }) {
-                    if (captions.size == 1) player.selectTrack(C.TRACK_TYPE_TEXT, captions.single().takeUnless { captionOn })
+                    if (captions.size == 1) player.selectLiveTrack(C.TRACK_TYPE_TEXT, captions.single().takeUnless { captionOn })
                     else state.panel = LiveBanner.Picker
                 }
                 ToolButton(Modifier.weight(trackWeight), Icons.AutoMirrored.Rounded.VolumeUp, sound,

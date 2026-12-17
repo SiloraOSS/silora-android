@@ -1,7 +1,5 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
-import android.app.ActivityManager
-import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
@@ -18,11 +16,9 @@ import java.util.Locale
 import javax.net.ssl.SSLException
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LIVE_THRESHOLD_MS
+import org.siloserver.silo.common.livetv.LiveBufferSize
+import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.common.livetv.TransportTrace
-import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
-import org.siloserver.silo.common.player.PlaybackBufferPolicy
-import org.siloserver.silo.tv.data.preferences.LiveBufferSize
-import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 
 // Xtream addresses recordings by provider-local minute. The player counts from
 // that minute, but controls, recovery and program boundaries count from the EPG start.
@@ -74,36 +70,6 @@ internal class ReplayWindow private constructor(val startMs: Long, private val p
             }
         }
     }
-}
-
-// Budget roughly 1 MiB per second of HD video, reserving the usual 50 seconds
-// ahead first. Media3 can discard older samples early on higher bitrate streams.
-internal fun replayHistoryMs(targetBytes: Int): Int =
-    (targetBytes / (1024 * 1024) - 50).coerceIn(0, 120) * 1_000
-
-@UnstableApi
-internal fun tvPlaybackBudget(context: Context): Int {
-    val manager = context.getSystemService(ActivityManager::class.java)
-    val device = PlaybackBufferDeviceProfile(
-        heapLimitMb = (Runtime.getRuntime().maxMemory() / (1024 * 1024)).toInt(),
-        isLowRamDevice = manager?.isLowRamDevice == true,
-        totalRamBytes = manager?.let { ActivityManager.MemoryInfo().apply { it.getMemoryInfo(this) }.totalMem } ?: 0L,
-    )
-    return PlaybackBufferPolicy.forConditions(device).targetBufferBytes
-}
-
-@UnstableApi
-internal fun replayLoadControl(bytes: Int, size: LiveBufferSize): DefaultLoadControl {
-    val history = replayHistoryMs(bytes)
-    return DefaultLoadControl.Builder()
-        .setBufferDurationsMsForStreaming(
-            size.durationMs, size.durationMs,
-            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
-            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
-        )
-        .setTargetBufferBytes(bytes)
-        .setBackBuffer(history, history > 0)
-        .build()
 }
 
 // A growing recording can end at the point where the provider opened it.

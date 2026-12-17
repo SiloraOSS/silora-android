@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -34,17 +34,14 @@ internal interface RewindFile {
  * One IO worker drains those blocks and serves older reads, so no file operations
  * run under the player's lock and a slow drive cannot stall the live feed.
  */
-internal class RewindStorage(
+class RewindStorage internal constructor(
     minutes: Int,
     private val open: () -> RewindFiles,
     private val onFailure: () -> Unit,
-    private val trace: ChannelTrace? = null,
+    private val trace: TransportTrace? = null,
     private val segmentBytes: Int = REWIND_SEGMENT_BYTES,
 ) {
-    val historyUs = when (minutes) {
-        60, 120 -> minutes
-        else -> 30
-    } * 60_000_000L
+    val historyUs = (minutes.takeIf { it in RewindHistoryMinutes } ?: 30) * 60_000_000L
     private val stopped = AtomicBoolean(false)
     val active get() = !stopped.get()
     private val wake = Channel<Unit>(Channel.CONFLATED)

@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -28,8 +28,8 @@ internal const val PREROLL_US = 5_000_000L
 private const val HISTORY_US = 90_000_000L
 
 // Share the existing device budget with the player. Keep at least 24 MiB for
-// decoding ahead. On constrained TVs leave the usual live path untouched.
-internal fun timeshiftBytes(budget: Int): Int =
+// decoding ahead. On constrained devices leave the usual live path untouched.
+fun timeshiftBytes(budget: Int): Int =
     minOf(budget / 2, budget - 24 * MIB, 96 * MIB).coerceAtLeast(0) / REWIND_BLOCK * REWIND_BLOCK
 
 /**
@@ -37,7 +37,7 @@ internal fun timeshiftBytes(budget: Int): Int =
  * The writer continues on the same socket even while the decoder is paused.
  */
 @UnstableApi
-internal class LiveTimeshift(
+class LiveTimeshift(
     private val upstream: DataSource,
     private val scope: CoroutineScope,
     capacity: Int,
@@ -66,7 +66,7 @@ internal class LiveTimeshift(
 }
 
 @UnstableApi
-internal class TimeshiftBuffer(
+class TimeshiftBuffer internal constructor(
     capacity: Int,
     private val storage: RewindStorage? = null,
     // Media3 keeps absolute offsets when a split tile becomes full screen.
@@ -90,7 +90,7 @@ internal class TimeshiftBuffer(
     }
 
     // A promoted tile hands us an open source. Only ordinary tunes need open().
-    fun startWriter(scope: CoroutineScope, upstream: DataSource, dataSpec: DataSpec? = null) {
+    internal fun startWriter(scope: CoroutineScope, upstream: DataSource, dataSpec: DataSpec? = null) {
         startStorage(scope)
         scope.launch(Dispatchers.IO) {
             val packet = ByteArray(REWIND_BLOCK)
@@ -114,7 +114,7 @@ internal class TimeshiftBuffer(
         }
     }
 
-    fun startStorage(scope: CoroutineScope) {
+    internal fun startStorage(scope: CoroutineScope) {
         storage?.start(scope) { position, out ->
             synchronized(lock) {
                 // Never copy a block that the writer has started overwriting.
@@ -126,7 +126,7 @@ internal class TimeshiftBuffer(
         }
     }
 
-    fun append(bytes: ByteArray, count: Int, from: Int = 0): Boolean = synchronized(lock) {
+    internal fun append(bytes: ByteArray, count: Int, from: Int = 0): Boolean = synchronized(lock) {
         if (finished) return false
         val previous = end
         var copied = 0
@@ -144,7 +144,7 @@ internal class TimeshiftBuffer(
         true
     }
 
-    fun read(absolute: Long, out: ByteArray, offset: Int, length: Int): Int {
+    internal fun read(absolute: Long, out: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
         val position = absolute - origin
         synchronized(lock) {
@@ -185,7 +185,7 @@ internal class TimeshiftBuffer(
         throw IOException("Live rewind window expired")
     }
 
-    fun finish(failed: Boolean = false) = synchronized(lock) {
+    internal fun finish(failed: Boolean = false) = synchronized(lock) {
         this.failed = this.failed || failed
         finished = true
         lock.notifyAll()
@@ -200,7 +200,7 @@ internal class TimeshiftBuffer(
 
     // Sample timestamps, rather than download time or average bitrate, track
     // bursty feeds. Never index the same packets again during a local rewind.
-    fun sample(timeUs: Long, position: Long) = synchronized(lock) {
+    internal fun sample(timeUs: Long, position: Long) = synchronized(lock) {
         val first = this.first
         if (finished || timeUs < 0 || position < first) return
         val last = points.lastOrNull()

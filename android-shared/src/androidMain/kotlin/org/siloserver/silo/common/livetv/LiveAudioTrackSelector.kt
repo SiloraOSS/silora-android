@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.content.Context
 import android.util.Pair
@@ -11,7 +11,7 @@ import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 // Only change automatic audio selection. Media3 still applies explicit track
 // overrides and disabled renderers, including muted multiview tiles.
 @UnstableApi
-internal class LiveAudioTrackSelector(context: Context, private val preferSurround: Boolean) :
+class LiveAudioTrackSelector(context: Context, private val preferSurround: Boolean) :
     DefaultTrackSelector(context) {
     override fun selectAudioTrack(
         info: MappedTrackInfo,

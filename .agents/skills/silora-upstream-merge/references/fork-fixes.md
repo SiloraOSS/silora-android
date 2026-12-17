@@ -148,6 +148,16 @@ Check shared `LiveTuneTest`, `LiveRecoveryTest`, `LiveHlsTest` and
 `LiveMultiviewTest` and TV `LiveRecoveryPlayerTest`. Count opens and releases
 across preview, full screen, rapid changes, recovery and backgrounding.
 
+Keep playback option values, adaptive and manual delay, track selection,
+decoded audio, Timeshift storage and Multiview audio in shared `common.livetv`.
+TV supplies the audio route, playback budget, storage grants and UI.
+Check shared `LiveLoadControlTest`, `AdaptiveLiveBufferTest`,
+`AdaptiveLiveAudioTest`, `LiveAudioTrackSelectorTest`, `LiveMultiviewAudioTest`,
+`LiveTimeshiftTest` and `RewindStorageTest` with TV `LivePlayerToolsTest`,
+`LiveTvExperimentTest` and `GuidePositionTest`. Verify stereo and surround,
+Smart and fixed delay, Live after a rewind, failed storage and clean shutdown.
+Check that the adaptive delay alone leaves Live and Forward disabled.
+
 The two-channel MV1 experiment in `scripts/multiview/README.md` uses local
 MPEG-TS feeds and a separate test package. Keep its manifest and source set
 exclusive to builds with `-I scripts/multiview/mv1.gradle`. After Media3,
@@ -411,7 +421,7 @@ Keep the MPEG-TS ring and all replay URLs separate from the HLS window.
 Keep the versioned `Silora TV/<version>` User-Agent in `liveTvHttpClient` for
 `XtreamProvider` API and guide requests and `LiveChannelPlayer` live and
 catch-up requests. `LiveRecoveryPlayerTest` checks it on both HLS and MPEG-TS.
-Check `LivePlaybackBuffer` and `LiveBufferSize` in `LiveTvExperiment`.
+Check `LivePlaybackBuffer` and `LiveBufferSize` in shared `LivePlaybackOptions.kt` and their persistence in TV `LiveTvExperiment`.
 `LiveTvExperimentTest` checks the Smart default for missing or invalid values
 and preserves saved choices, including the old 3-second default.
 `LiveLoadControlTest` covers Smart, the nine fixed live startup choices,

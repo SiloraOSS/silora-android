@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.app.Application
 import android.os.SystemClock
@@ -22,8 +22,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.siloserver.silo.tv.data.preferences.LiveBufferSize
-import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -251,5 +249,12 @@ class LiveLoadControlTest {
                 control.onReleased(PlayerId.UNSET)
             }
         }
+    }
+
+    @Test fun replayHistoryReservesSpaceForForwardPlaybackAndCapsAtTwoMinutes() {
+        val mib = 1024 * 1024
+        assertEquals(0, replayHistoryMs(24 * mib))
+        assertEquals(46_000, replayHistoryMs(96 * mib))
+        assertEquals(120_000, replayHistoryMs(192 * mib))
     }
 }

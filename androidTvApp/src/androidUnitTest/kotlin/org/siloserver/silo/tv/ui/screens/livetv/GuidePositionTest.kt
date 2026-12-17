@@ -6,10 +6,12 @@ import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LIVE_REWIND_STEP_MS
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.ProgramSeekRange
 import org.siloserver.silo.common.livetv.ReplayRequest
+import org.siloserver.silo.common.livetv.RewindHistoryMinutes
+import org.siloserver.silo.common.livetv.progressAt
 import org.siloserver.silo.common.livetv.seekLimit
-import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -155,11 +157,17 @@ class GuidePositionTest {
         assertEquals(0L, ReplayWindow.forTarget(program, 32_000, program.start + 47).startMs)
     }
 
-    @Test fun replayHistoryReservesSpaceForForwardPlaybackAndCapsAtTwoMinutes() {
-        val mib = 1024 * 1024
-        assertEquals(0, replayHistoryMs(24 * mib))
-        assertEquals(46_000, replayHistoryMs(96 * mib))
-        assertEquals(120_000, replayHistoryMs(192 * mib))
+    @Test fun halfwayThroughAnHourEveryStorageSizeCanReachTheStart() {
+        val live = 121 * 60_000L
+        val show = GuideProgram(91 * 60L, 151 * 60L, "News", "", "2026-12-16:16-00")
+        for (minutes in RewindHistoryMinutes) {
+            val range = ProgramSeekRange(show, live, live - minutes * 60_000L, 3, live)
+            val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
+            banner.beginLiveSeek(range, 0L)
+            assertEquals(.5f, show.progressAt(banner.liveMarker(range)))
+            repeat(30) { banner.moveMarker(-1, 15, range.last, range) }
+            assertEquals(0L, banner.liveMarker(range))
+        }
     }
 
     @Test fun retryBackoffStopsOnAStaleRecordingAndResetsAfterProgress() {

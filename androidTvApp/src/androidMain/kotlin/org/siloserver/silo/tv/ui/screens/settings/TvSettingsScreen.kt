@@ -1,12 +1,12 @@
 package org.siloserver.silo.tv.ui.screens.settings
 
+import org.siloserver.silo.common.livetv.LiveBufferSize
+import org.siloserver.silo.common.livetv.LiveForwardSkip
+import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.GenreColorDarknesses
 import org.siloserver.silo.tv.data.preferences.GenreColorStrengths
-import org.siloserver.silo.tv.data.preferences.LiveBufferSize
-import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
 import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
-import org.siloserver.silo.tv.data.preferences.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import org.siloserver.silo.tv.ui.screens.livetv.GuideGenrePreview
@@ -4234,4 +4234,18 @@ private fun TvAppLanguageSettingsGroup(store: AppLanguageStore) {
             onDismiss = { showPicker = false },
         )
     }
+}
+
+private val LivePlaybackBuffer.label: Int get() = when (this) {
+    LivePlaybackBuffer.None -> R.string.live_tv_playback_none
+    LivePlaybackBuffer.Smart -> R.string.live_tv_playback_smart
+    LivePlaybackBuffer.One -> R.string.live_tv_playback_second
+    else -> R.string.live_tv_playback_seconds
+}
+
+private val LiveBufferSize.label: Int get() = when (this) {
+    LiveBufferSize.Small -> R.string.live_tv_buffer_small
+    LiveBufferSize.Default -> R.string.live_tv_buffer_default
+    LiveBufferSize.Large -> R.string.live_tv_buffer_large
+    LiveBufferSize.ExtraLarge -> R.string.live_tv_buffer_extra_large
 }

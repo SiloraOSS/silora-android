@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.content.ContentResolver
 import android.content.Context
@@ -219,7 +219,16 @@ internal class RewindFolder private constructor(
     }
 }
 
-internal suspend fun validateRewindFolder(context: Context, folder: String): Boolean = withContext(Dispatchers.IO) {
+/** Open lazily on the storage worker, with a folder grant supplied by the caller. */
+fun folderRewindStorage(
+    context: Context,
+    folder: String,
+    minutes: Int,
+    onFailure: () -> Unit,
+    trace: TransportTrace? = null,
+) = RewindStorage(minutes, { RewindFolder.open(context, folder) }, onFailure, trace)
+
+suspend fun validateRewindFolder(context: Context, folder: String): Boolean = withContext(Dispatchers.IO) {
     try {
         val storage = RewindFolder.open(context, folder)
         try {

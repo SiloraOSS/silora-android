@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.content.Context
 import android.media.AudioFormat
@@ -27,7 +27,7 @@ import org.siloserver.silo.common.player.PlaybackSpeedAudioPolicy
 // Keep the same audio path for the whole tune. Switching on the first slowdown
 // would require reopening an unseekable live stream and losing our reserve.
 @UnstableApi
-internal class AdaptiveLiveAudio(private val context: Context) : DefaultRenderersFactory(context) {
+class AdaptiveLiveAudio(private val context: Context) : DefaultRenderersFactory(context) {
     @Volatile private var allowDecode = true
 
     init {
@@ -90,7 +90,7 @@ internal class AdaptiveLiveAudio(private val context: Context) : DefaultRenderer
 }
 
 @UnstableApi
-internal class LiveAudioMonitor(private val trace: ChannelTrace?) : AnalyticsListener {
+class LiveAudioMonitor(private val trace: TransportTrace?) : AnalyticsListener {
     var canChangeSpeed = false
         private set
 

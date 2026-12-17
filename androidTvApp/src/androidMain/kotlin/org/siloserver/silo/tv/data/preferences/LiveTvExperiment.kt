@@ -3,39 +3,11 @@ package org.siloserver.silo.tv.data.preferences
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.siloserver.silo.common.livetv.LiveBufferSize
+import org.siloserver.silo.common.livetv.LiveForwardSkip
+import org.siloserver.silo.common.livetv.LivePlaybackBuffer
+import org.siloserver.silo.common.livetv.RewindHistoryMinutes
 import org.siloserver.silo.tv.R
-
-internal enum class LivePlaybackBuffer(
-    val seconds: Int,
-    val label: Int = R.string.live_tv_playback_seconds,
-    val savedValue: Int = seconds,
-) {
-    None(0, R.string.live_tv_playback_none),
-    Smart(4, R.string.live_tv_playback_smart, savedValue = -1),
-    One(1, R.string.live_tv_playback_second),
-    Two(2),
-    Three(3),
-    Four(4),
-    Five(5),
-    Ten(10),
-    Fifteen(15),
-    Twenty(20),
-}
-
-internal enum class LiveBufferSize(val seconds: Int, val label: Int) {
-    Small(30, R.string.live_tv_buffer_small),
-    Default(50, R.string.live_tv_buffer_default),
-    Large(70, R.string.live_tv_buffer_large),
-    ExtraLarge(90, R.string.live_tv_buffer_extra_large);
-
-    val durationMs get() = seconds * 1000
-}
-
-internal enum class LiveForwardSkip(val seconds: Int) {
-    Fifteen(15), Thirty(30), Sixty(60);
-
-    val durationMs get() = seconds * 1_000L
-}
 
 internal enum class TvStartupScreen(val label: Int) {
     Home(R.string.live_tv_startup_home),
@@ -49,7 +21,6 @@ internal enum class LiveGuideInactivityTimeout(val minutes: Int, val label: Int)
     val durationMs get() = minutes * 60_000L
 }
 
-internal val RewindHistoryMinutes = listOf(30, 60, 120)
 internal val GenreColorStrengths = 0..100 step 5
 internal val GenreColorDarknesses = 0..50 step 5
 
