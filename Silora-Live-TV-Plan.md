@@ -1003,6 +1003,10 @@ Decide separately whether to pursue provider VOD or recording.
 | 3G. Mobile lifecycle | Define picture-in-picture, background, screen lock and audio interruption behavior. Test Wi-Fi to mobile data changes, reconnects and closing the player. Verify no duplicate stream or audio after exit. |
 | 3H. Phone pilot | Test a signed phone build on different screen sizes and Android versions. Check account isolation and regular Silora playback, repeat TV regression checks on the shared code, then review phone beta feedback before wider release. |
 
+### EPG history (TV and phone, 3F)
+
+- [ ] Alongside the channel name editor, add a per-playlist **Past days to keep** setting for EPG history. Keep it independent of **Guide days ahead**. Preserve the current behavior by default and respect each channel’s actual catch-up availability.
+
 ### Channel name editor (TV and phone, 3F)
 
 - [ ] Let viewers set separate semicolon-delimited lists of prefixes and suffixes to hide per playlist. Leave both empty by default. Match only at the corresponding end of the name, preserve spaces in each rule and ignore empty entries. For example, `US ;` displays `US MS NOW` as `MS NOW` and leaves `USA Network` intact.
