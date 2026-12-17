@@ -173,6 +173,7 @@ internal fun LiveGuide(
     val schedule = listings.api
     val selectedPrograms = listings.programs
     val program = selectedPrograms.firstOrNull { selection.time >= it.start && selection.time < it.end }
+    val genreStrength = if (options.genreColors) options.genreColorStrength else 0
     // A lineup refresh can remove the highlighted channel while a dialog is open.
     var details by remember(channel.key) { mutableStateOf<GuideProgram?>(null) }
     var menuOpen by remember(channel.key) { mutableStateOf(false) }
@@ -540,8 +541,7 @@ internal fun LiveGuide(
                                         )
                                     }
                                 }
-                                GuideTrack(rowListings.programs, window, now, days, options.showCatchUp,
-                                    if (options.genreColors) options.genreColorStrength else 0,
+                                GuideTrack(rowListings.programs, window, now, days, options.showCatchUp, genreStrength,
                                     when {
                                         data == null -> loading
                                         data.failed -> unavailable
@@ -552,7 +552,8 @@ internal fun LiveGuide(
                     }
                     if (editor == null && (gridFocused || categoriesOpen)) {
                         key(rowJump, channels.size, visible) {
-                            GuideFocus(selectedPrograms, position, index - top, maxWidth - rail, rail, height, categoriesOpen)
+                            GuideFocus(selectedPrograms, position, index - top, maxWidth - rail, rail, height,
+                                categoriesOpen, genreStrength)
                         }
                     }
                 }
@@ -731,7 +732,10 @@ private fun GuideRuler(rail: Dp, window: Long, now: Long, date: (Long) -> String
 
 /** One moving outline spans program cells of unequal widths and can reverse mid-flight. */
 @Composable
-private fun GuideFocus(programs: List<GuideProgram>, position: GuidePosition, row: Int, width: Dp, rail: Dp, height: Dp, categoriesOpen: Boolean) {
+private fun GuideFocus(
+    programs: List<GuideProgram>, position: GuidePosition, row: Int, width: Dp, rail: Dp, height: Dp,
+    categoriesOpen: Boolean, genreStrength: Int,
+) {
     val selected = programs.firstOrNull { position.time in it.start until it.end }
     val start = selected?.start ?: programs.lastOrNull { it.end <= position.time }?.end ?: position.window
     val end = selected?.end ?: programs.firstOrNull { it.start > position.time }?.start ?: position.window + GUIDE_SPAN
@@ -740,11 +744,13 @@ private fun GuideFocus(programs: List<GuideProgram>, position: GuidePosition, ro
     val right by animateFloatAsState(fraction(end), tween(GUIDE_TIME_MS), label = "focus end")
     val y by animateFloatAsState(row.toFloat(), tween(GUIDE_ROW_MS), label = "focus channel")
     val shape = RoundedCornerShape(5.dp)
-    val color = MaterialTheme.colorScheme.onBackground
+    val colors = MaterialTheme.colorScheme
+    val color = colors.onBackground
+    val darkTint = selected?.genre != null && genreStrength > 0 && colors.background.luminance() <= .5f
     Box(Modifier.offset(x = rail + width * left, y = height * y)
         .size((width * (right - left) - 2.dp).coerceAtLeast(2.dp), height - 3.dp)
         .alpha(if (categoriesOpen) .52f else 1f)
-        .background(color.copy(alpha = .12f), shape).border(2.dp, color, shape))
+        .background(color.copy(alpha = if (darkTint) .075f else .12f), shape).border(2.dp, color, shape))
 }
 
 @Composable

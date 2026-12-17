@@ -492,11 +492,12 @@ choice when disabled. In `TvSettingsScreen.GenreStrengthDialog`, test 5%
 Left/Right steps, OK to save and Back to cancel. Use the same
 `guideProgramColor` in the samples and `LiveGuide`. Check neutral at 0%,
 the original palette at 100% and light and dark themes.
-In `LiveGuide.GuideCell`, check both sides of Now with focus on a tinted
-program. Dark themes use 5% white on the elapsed portion when a genre is
-present and strength is positive. Keep 16% for disabled colors, 0% strength,
-untagged listings and gaps. Light themes keep 62% throughout. Preserve the
-12% fill in `GuideFocus`, the focus outline and sidebar dimming.
+In `LiveGuide`, check both sides of Now with focus on a tinted program.
+Use the same effective genre strength in `GuideCell` and `GuideFocus`.
+On dark themes, tagged programs with positive strength use 5% elapsed
+shading and 7.5% focus fill. Disabled colors, 0% strength, untagged
+listings and gaps keep 16% and 12%. Light themes keep 62% and 12%.
+Preserve the focus outline and sidebar dimming.
 `GuideGenre` IDs are persisted. Read previous title snapshots
 without genre bytes and per-stream JSON without genre IDs. In `XmlGuideIndex`
 match repeated program categories and keep past tags separate from listings.
