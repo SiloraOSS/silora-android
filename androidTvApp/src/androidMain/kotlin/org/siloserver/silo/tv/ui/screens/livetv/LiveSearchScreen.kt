@@ -71,6 +71,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.tv.R

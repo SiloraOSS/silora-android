@@ -16,6 +16,8 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.net.ssl.SSLException
+import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.LIVE_THRESHOLD_MS
 import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
 import org.siloserver.silo.common.player.PlaybackBufferPolicy
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
@@ -61,9 +63,10 @@ internal class ReplayWindow private constructor(val startMs: Long, private val p
             // A request inside the minute being recorded may have no data yet.
             val latest = minOf(aired - 1, (now - program.start) * 1000 - LIVE_THRESHOLD_MS)
             val minute = minOf(target, latest).coerceAtLeast(0L) / 60_000
-            if (minute == 0L || program.archiveStart == null) return ReplayWindow()
+            val archiveStart = program.archiveStart
+            if (minute == 0L || archiveStart == null) return ReplayWindow()
             return try {
-                val time = LocalDateTime.parse(program.archiveStart, panelClock).plusMinutes(minute)
+                val time = LocalDateTime.parse(archiveStart, panelClock).plusMinutes(minute)
                 ReplayWindow(minute * 60_000, time.format(panelClock))
             } catch (_: java.time.DateTimeException) {
                 ReplayWindow()

@@ -25,6 +25,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.xmlpull.v1.XmlPullParser
+import org.siloserver.silo.common.livetv.GuideGenre
+import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.including
 
 // Provider history needs only the genre tags for its Xtream schedule.
 // External guides can supply historical text but never archive rights.

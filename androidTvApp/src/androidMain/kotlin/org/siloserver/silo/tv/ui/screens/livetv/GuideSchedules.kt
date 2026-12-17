@@ -21,7 +21,9 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.GuideLineup
+import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.combinedPrograms
 
 internal const val GUIDE_LOG_TAG = "SiloraGuide"
 internal const val REFRESH_SECONDS = 15 * 60L
@@ -94,27 +96,6 @@ internal fun XmlGuideRow.mergeSchedule(api: List<GuideProgram>, startup: Boolean
     }
     return if (useTitles) detailed + programs.dropWhile { it.start < detailed.last().end }
     else combinedPrograms(programs, detailed)
-}
-
-internal fun combinedPrograms(xml: List<GuideProgram>, api: List<GuideProgram>): List<GuideProgram> {
-    if (xml.isEmpty()) return api
-    return normalizedPrograms(withChannelArchive(xml, api, sameSource = true) + api)
-}
-
-// A different stream may have a longer archive, a different clock or no
-// archive at all. Only matching starts on the tuned channel authorize catch-up.
-internal fun withChannelArchive(
-    listings: List<GuideProgram>,
-    channel: List<GuideProgram>,
-    sameSource: Boolean = false,
-): List<GuideProgram> {
-    val byStart = channel.associateBy { it.start }
-    return listings.map { program ->
-        val row = byStart[program.start]
-        // An assigned EPG must not inherit the original channel's genre.
-        program.copy(archiveStart = row?.archiveStart, hasArchive = row?.hasArchive == true,
-            genre = if (sameSource) program.genre ?: row?.genre else program.genre)
-    }
 }
 
 internal class GuideSchedules(private val provider: XtreamProvider, private val store: LiveTvStore) {

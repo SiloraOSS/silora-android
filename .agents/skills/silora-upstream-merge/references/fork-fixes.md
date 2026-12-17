@@ -89,6 +89,18 @@ reads an old TV catalog and checks the output byte for byte. Run it alongside
 compile the separate Multiview probe after package changes. Phone exposure
 starts in 3B.
 
+In the same shared package, keep `GuideProgram.kt` and `ReplayRequest.kt`
+on the original program clock. Schedule timestamps are Unix seconds and
+player offsets are milliseconds. Preserve `GuideGenre.kt` IDs and tag priority.
+`ProgramListings.kt` normalizes overlapping listings and strips archive
+authorization from clipped fallback intervals. Keep the tuned channel as the source
+of archive times. In `ProgramSeekRange.kt`, use the buffered live edge for
+the marker and manual delay, and wall time for archive availability.
+Run `GuideProgramTest`, `ProgramListingsTest` and `ProgramSeekRangeTest`
+under `android-shared/src/androidUnitTest/kotlin/org/siloserver/silo/common/livetv`.
+Keep the cursor in `GuidePosition` and remote handling in `LiveBannerState`
+on TV. Verify these interactions in the TV `GuidePositionTest`.
+
 The two-channel MV1 experiment in `scripts/multiview/README.md` uses local
 MPEG-TS feeds and a separate test package. Keep its manifest and source set
 exclusive to builds with `-I scripts/multiview/mv1.gradle`. After Media3,
@@ -257,7 +269,8 @@ stop, whichever comes first. A bad partial response can fall back to the
 program start once per open. Verify the next retry or distant seek tries
 the short URL again. Keep the guide, banner, skip buttons and
 recovery on the original program clock. Check the year rollover in
-`XtreamProviderTest` and the local seek bounds in `GuidePositionTest`.
+`XtreamProviderTest`, the local seek bounds in `ProgramSeekRangeTest` and
+the replay window mapping in `GuidePositionTest`.
 Keep **Skip forward interval** under Live TV Playback. `LiveTvExperiment`
 stores 15, 30 or 60 seconds on the TV and defaults to 30. In `NowPlayingBanner`,
 use this interval for the Forward label, local video and catch-up. Rewind keeps
@@ -268,7 +281,7 @@ schedule, even after a partial seek. A short TS estimate must not change
 programs early. In `ReplayTsExtractor`, compare the estimate plus the window
 offset with the scheduled length. Keep short seekable maps open until EOF
 so buffered video can extend the marker. Keep completed requests out of
-the growing range loader. Run `GuidePositionTest` and repeat the paused
+the growing range loader. Run `GuideProgramTest` and `GuidePositionTest` and repeat the paused
 skip, marker and natural handoff checks in [9B](../../../../Silora-IPTV-Milestone-9B.md).
 Run `ReplayExtractorsTest` and verify `ReplayExtractors.kt` with the bundled
 Media3 version. A growing TS keeps its seek map, with the first snapshot's
@@ -285,7 +298,7 @@ different group. Check adjacent programs, a growing recording, a missing
 archive and an explicit Live press during a refresh. Check pause and the
 remaining skip time across the boundary. A playback error can count as
 completion only after video rendered and playback reached the end of an
-aired program. See `GuidePositionTest`.
+aired program. See `GuideProgramTest`.
 
 Keep **Preload next catch-up show** off by default in `LiveTvExperiment` and
 `TvSettingsScreen`. In `LiveChannelPlayer`, only schedule it after a complete
@@ -386,7 +399,8 @@ Keep `AdaptiveLiveAudio.kt` separate
 from library playback. Select decoded DD/DD+ only for supported PCM layouts
 at tune time. Verify six-channel PCM via AudioFlinger, the output and average
 in Nerd statistics, and normal passthrough with adaptive off and in catch-up.
-Run `AdaptiveLiveBufferTest`, `GuidePositionTest` and `LiveRecoveryPlayerTest`.
+Run `AdaptiveLiveBufferTest`, `ProgramSeekRangeTest`, `GuidePositionTest`
+and `LiveRecoveryPlayerTest`.
 Compare identical bursts on a TV with the option off and on. Check the
 program clock, Live, local rewind, preview transitions, reconnect, channel
 switch, catch-up at normal speed and one active media request at most.
@@ -500,7 +514,7 @@ Use `EpgIndex` after manual channel assignment. The grid, details, banner
 and Search must agree on overlapping times. Never use disabled titles or
 an external feed to generate a playback URL or authorize catch-up. Test
 inclusive end times, gap filling, search and the tuned channel's archive in
-`EpgPriorityTest` and `LiveSearchTest`. Recheck SHIELD cold startup and
+`ProgramListingsTest`, `EpgPriorityTest` and `LiveSearchTest`. Recheck SHIELD cold startup and
 disk usage with several large feeds.
 
 Keep `PlaylistDetails` reachable through both routes. Check D-pad focus,
@@ -573,8 +587,8 @@ XMLTV and Xtream listings together in the guide and `NowPlayingBanner`.
 Only matching starts from the original channel may supply replay data.
 Keep assignments in `LiveTvStore` per account and playlist across profiles
 on the TV. Test reset, cold restart, duplicate stream IDs and playlist
-removal with `LiveTvCacheReturnTest`, `GuidePositionTest`, `XmlGuideIndexTest`
-and `LiveTvStoreTest`.
+removal with `LiveTvCacheReturnTest`, `GuidePositionTest`, `ProgramListingsTest`,
+`XmlGuideIndexTest` and `LiveTvStoreTest`.
 Keep **Genre colors** off by default in `LiveTvExperiment` and the Interface
 & EPG settings. When enabled, show **Genre color strength** (0–100%, default
 50%) and, on dark themes, **Genre color darkness** (0–50%, default 20%).
@@ -601,7 +615,7 @@ manual assignments. Use only program metadata from XMLTV or Xtream, never the
 playlist group or another channel's archive tags. Verify `LiveGuide` colors on
 adjacent sports and news cells, neutral gaps and unknown tags, focus, elapsed
 shading and rapid scrolling. Run `XmlGuideIndexTest`, `XtreamProviderTest`,
-`GuidePositionTest`, `LiveTvStoreTest` and `LiveTvExperimentTest`.
+`GuideProgramTest`, `ProgramListingsTest`, `LiveTvStoreTest` and `LiveTvExperimentTest`.
 Match the full XMLTV feed by `epg_channel_id` for groups and favorites.
 Preserve the session-scoped `XmlGuideIndex` and its background reads.
 `GuideSchedules.listings` seeds the focused and ordinary rows from the
@@ -756,8 +770,8 @@ to the track and stop at Live. Prefer `TimeshiftBuffer.seekablePositions`
 over eligible same-channel archives and enforce the one-minute guard. Recheck
 retention on OK. Moving or canceling a marker must never open a stream.
 Check Previous and Next at a gap, at Live, across two retained shows and
-in catch-up. Keep Play/Pause centered. Run `GuidePositionTest` and
-`LiveTimeshiftTest` and verify sequential media opens on the SHIELD.
+in catch-up. Keep Play/Pause centered. Run `GuideProgramTest`, `ProgramSeekRangeTest`,
+`GuidePositionTest` and `LiveTimeshiftTest` and verify sequential media opens on the SHIELD.
 Check the progress fill and seek marker on live and catch-up over light and
 dark video, including the stock style and themes with a custom progress fill.
 In `NowPlayingBanner`, read Play/Pause availability before the first focus
@@ -800,7 +814,8 @@ gap above the description inside its `AnimatedVisibility` content. On live
 video press OK, Up, wait, then Down. Check that the format badges settle
 without a final jump and that Play/Pause regains focus.
 For seekable replay, Up first
-focuses the marker. Check `GuidePositionTest` for the seek bounds. Verify
+focuses the marker. Check `ProgramSeekRangeTest` for the seek bounds and
+`GuidePositionTest` for marker movement. Verify
 hold acceleration, cancellation, a single seek on OK and pause preservation.
 After a channel key press, check the new channel's archive days and listing.
 Test Start from beginning and Live. `GuideProgram.rewindLive` targets 75

@@ -90,6 +90,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.ChannelLogo
+import org.siloserver.silo.common.livetv.GuideGenre
+import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions

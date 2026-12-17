@@ -68,7 +68,13 @@ import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import org.siloserver.silo.common.livetv.ChannelLogo
+import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.LIVE_THRESHOLD_MS
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.ProgramSeekRange
+import org.siloserver.silo.common.livetv.ProgramSeekSource
+import org.siloserver.silo.common.livetv.ReplayRequest
+import org.siloserver.silo.common.livetv.seekLimit
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveBufferSize
 import org.siloserver.silo.tv.data.preferences.LiveForwardSkip
@@ -1002,7 +1008,7 @@ internal fun LiveChannelPlayer(
         val engine = player ?: return
         if (unavailable || tuningLive || nextPositionMs != null) return
         val program = range.program
-        val behind = range.liveEdgeMs - program.start * 1000L - offset
+        val behind = range.behindLiveMs(offset)
         val delay = behindLiveMs()
         val target = engine.currentPosition + delay - behind
         fun retained() = if (hlsRewind) target in 0L until engine.duration

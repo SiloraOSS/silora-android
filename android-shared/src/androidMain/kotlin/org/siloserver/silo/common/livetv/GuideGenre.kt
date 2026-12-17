@@ -1,8 +1,8 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 // IDs are persisted in both guide caches. Zero means no recognized program tag.
 // Prefer specific tags over generic ones such as "Series" in either feed order.
-internal enum class GuideGenre(val id: Int) {
+enum class GuideGenre(val id: Int) {
     Children(1), Documentary(2), Movies(3), Sports(4), News(5), Music(6), Entertainment(7);
 
     companion object {
@@ -33,5 +33,5 @@ internal enum class GuideGenre(val id: Int) {
     }
 }
 
-internal fun GuideGenre?.including(other: GuideGenre?): GuideGenre? =
+fun GuideGenre?.including(other: GuideGenre?): GuideGenre? =
     if (this == null || (other != null && other < this)) other else this

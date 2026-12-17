@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream
 import java.time.Duration
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -101,6 +102,7 @@ class GrowingReplaySourceTest {
             video.write(buffer, 5, count)
         }
         stream.close()
+        assertFalse(active, "Closing replay must also close the final media request")
         assertEquals(expectedOpens, opens)
         return video.toByteArray()
     }

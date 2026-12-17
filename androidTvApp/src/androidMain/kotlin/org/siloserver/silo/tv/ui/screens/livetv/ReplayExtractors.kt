@@ -11,6 +11,7 @@ import androidx.media3.extractor.ForwardingExtractorOutput
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.SeekPoint
 import androidx.media3.extractor.ts.TsExtractor
+import org.siloserver.silo.common.livetv.GuideProgram
 
 // The requested minute can be the first minute of the show. Avoid a binary
 // search over TS timestamps, which can cost dozens of HTTP requests.

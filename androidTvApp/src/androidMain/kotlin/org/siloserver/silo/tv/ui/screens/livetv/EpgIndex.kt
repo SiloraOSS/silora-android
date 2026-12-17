@@ -3,6 +3,10 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import java.io.Closeable
 import java.io.IOException
 import kotlin.math.abs
+import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.fillGuideGaps
+import org.siloserver.silo.common.livetv.normalizedPrograms
+import org.siloserver.silo.common.livetv.withChannelArchive
 
 /** Each reader belongs to one playlist. The provider's row API occupies
  * the same priority as its XML, even if that XML is temporarily absent. */
@@ -92,37 +96,4 @@ internal class EpgRow(
         }
         return result
     }
-}
-
-// Both input rows are ordered and internally non-overlapping. Keep every
-// preferred interval whole, clipping fallback fragments to uncovered time.
-// A synthetic boundary can never be used as an archive request.
-internal fun fillGuideGaps(preferred: List<GuideProgram>, fallback: List<GuideProgram>): List<GuideProgram> {
-    if (preferred.isEmpty()) return fallback
-    if (fallback.isEmpty()) return preferred
-    val result = ArrayList<GuideProgram>(preferred.size)
-    var next = 0
-    for (program in fallback) {
-        var start = program.start
-        fun appendUntil(end: Long) {
-            if (start == program.start && end == program.end) {
-                result.add(program)
-            } else if (end - start > 1) {
-                // Some providers use inclusive stop seconds. Do not create
-                // a one-second duplicate between otherwise adjacent shows.
-                result.add(program.copy(start = start, end = end, archiveStart = null, hasArchive = false))
-            }
-        }
-        while (next < preferred.size && preferred[next].start < program.end) {
-            val higher = preferred[next]
-            appendUntil(higher.start)
-            start = maxOf(start, higher.end)
-            if (higher.end > program.end) break
-            result.add(higher)
-            next++
-        }
-        appendUntil(program.end)
-    }
-    while (next < preferred.size) result.add(preferred[next++])
-    return result
 }

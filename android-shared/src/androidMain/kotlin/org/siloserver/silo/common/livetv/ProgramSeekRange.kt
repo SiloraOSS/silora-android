@@ -1,10 +1,10 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
-internal enum class ProgramSeekSource { Local, Archive, Live }
+enum class ProgramSeekSource { Local, Archive, Live }
 
 // Program offsets stay fixed while the live edge and the retained window move.
 // Only the tuned channel's listing may supply archiveStart and hasArchive.
-internal data class ProgramSeekRange(
+data class ProgramSeekRange(
     val program: GuideProgram,
     val nowMs: Long,
     val oldestLocalMs: Long?,
@@ -29,6 +29,11 @@ internal data class ProgramSeekRange(
     val first = if (archiveEnd >= 0L) 0L else local?.first ?: last
     val canSeek = last > first
 
+    // The marker and the return seek measure manual delay from the same buffered edge.
+    fun markerOffset(behindMs: Long): Long = constrain(elapsed - behindMs, forward = true)
+
+    fun behindLiveMs(offsetMs: Long): Long = elapsed - offsetMs
+
     fun source(offsetMs: Long): ProgramSeekSource? = when {
         offsetMs !in 0L..last -> null
         airing && offsetMs == last -> ProgramSeekSource.Live
@@ -47,7 +52,7 @@ internal data class ProgramSeekRange(
     }
 }
 
-internal fun GuideProgram.adjacent(programs: List<GuideProgram>, forward: Boolean): GuideProgram? {
+fun GuideProgram.adjacent(programs: List<GuideProgram>, forward: Boolean): GuideProgram? {
     // Guide end times can differ from the provider's inclusive stop by a second.
     val index = programs.indexOfFirst { it.start == start }
     if (index < 0) return null

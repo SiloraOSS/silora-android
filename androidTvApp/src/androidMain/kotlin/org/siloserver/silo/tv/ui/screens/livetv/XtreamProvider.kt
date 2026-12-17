@@ -28,9 +28,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import org.siloserver.silo.common.livetv.ChannelLogo
+import org.siloserver.silo.common.livetv.GuideGenre
 import org.siloserver.silo.common.livetv.GuideLineup
+import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
+import org.siloserver.silo.common.livetv.including
+import org.siloserver.silo.common.livetv.normalizedPrograms
 import org.siloserver.silo.tv.BuildConfig
 import kotlin.coroutines.resumeWithException
 

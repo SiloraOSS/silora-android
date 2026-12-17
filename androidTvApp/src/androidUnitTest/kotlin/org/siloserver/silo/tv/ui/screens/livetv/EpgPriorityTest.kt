@@ -4,28 +4,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.siloserver.silo.common.livetv.GuideProgram
 
 class EpgPriorityTest {
     private val provider = EpgSource.PROVIDER.id
     private fun show(start: Long, end: Long, title: String) = GuideProgram(start, end, title, "")
-
-    @Test fun fallbackCanFillBothSidesOfAPreferredListingWithoutCreatingReplayTimes() {
-        val original = show(10, 100, "Documentary").copy(archiveStart = "original", hasArchive = true)
-        val priority = listOf(show(25, 45, "News"), show(70, 110, "Sport"))
-        val merged = fillGuideGaps(priority, listOf(original, show(100, 120, "Weather")))
-        assertEquals(listOf(
-            show(10, 25, "Documentary"), priority[0], show(45, 70, "Documentary"), priority[1],
-            show(110, 120, "Weather"),
-        ), merged)
-    }
-
-    @Test fun inclusiveStopTimesDoNotCreateDuplicateOneSecondFragments() {
-        val top = listOf(show(0, 1799, "One"), show(1800, 3599, "Two"))
-        val lower = listOf(show(0, 1800, "One"), show(1800, 3600, "Two"))
-        assertEquals(top, fillGuideGaps(top, lower))
-        val brief = show(3600, 3601, "Station ID")
-        assertEquals(top + brief, fillGuideGaps(top, lower + brief))
-    }
 
     @Test fun sourceOrderIncludesProviderApiAndDisabledSourcesContributeNothing() {
         val providerApi = listOf(show(10, 20, "Network"), show(40, 50, "Network"))

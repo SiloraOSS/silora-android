@@ -8,6 +8,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.ProgramSeekRange
+import org.siloserver.silo.common.livetv.ReplayRequest
+
+private const val SKIP_DELAY_MS = 350L
 
 // A pending network skip is the starting point for the next tap. Local
 // skips can go straight to Media3, including a reversal back into its buffer.
@@ -107,7 +112,7 @@ internal class LiveBannerState {
         }
         seekProgram = range.program
         atLive = range.airing && behindMs == 0L
-        seekTarget = range.constrain(range.liveEdgeMs - behindMs - range.program.start * 1000L, forward = true)
+        seekTarget = range.markerOffset(behindMs)
         panel = LiveBanner.Seek
     }
 
@@ -140,21 +145,4 @@ internal class LiveBannerState {
         seekTarget = range?.constrain(moved, forward = direction > 0) ?: moved.coerceIn(0L, limit)
         atLive = range?.airing == true && seekTarget == limit
     }
-}
-
-// The track always represents the whole show, even when only part of it is recorded.
-internal fun GuideProgram.progressAt(positionMs: Long): Float =
-    (positionMs.toFloat() / ((end - start).coerceAtLeast(1L) * 1000L)).coerceIn(0f, 1f)
-
-internal fun GuideProgram.recordedMs(durationMs: Long, now: Long): Long {
-    if (durationMs <= 0L || now <= start) return 0L
-    return minOf(durationMs, (minOf(end, now) - start) * 1000L)
-}
-
-// A new range read can deliver frames beyond the original TS duration.
-// The playhead proves those frames are available. Never seek into future airtime.
-internal fun GuideProgram.seekLimit(durationMs: Long, now: Long, positionMs: Long = 0L): Long {
-    if (durationMs <= 0L) return 0L
-    val extent = maxOf(durationMs, positionMs + 1)
-    return (recordedMs(extent, now) - 1).coerceAtLeast(0L)
 }

@@ -6,6 +6,9 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
+import org.siloserver.silo.common.livetv.GuideGenre
+import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.normalizedPrograms
 import org.siloserver.silo.common.store.LiveTvLineupFiles.Companion.MAX_TITLE_BYTES
 
 // Keep titles, times and one genre byte for the first day. Decode just the requested row
