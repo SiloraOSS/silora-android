@@ -117,6 +117,18 @@ class RewindStorageTest {
                 val limit = minutes * 60_000L
                 assertEquals(limit, buffer.historyMs(121 * 60_000L))
                 assertEquals(15_000L, buffer.historyMs(121 * 60_000L, limit - 15_000))
+                // Halfway through an hour, every storage size can reach the start locally.
+                val live = 121 * 60_000L
+                val retained = requireNotNull(buffer.seekablePositions(live, 0L))
+                val show = GuideProgram(91 * 60L, 151 * 60L, "News", "", "2026-12-16:16-00")
+                val range = ProgramSeekRange(show, live, retained.first, 3, retained.last)
+                val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
+                banner.beginLiveSeek(range, 0L)
+                assertEquals(.5f, show.progressAt(banner.liveMarker(range)))
+                repeat(30) { banner.moveMarker(-1, 15, range.last, range) }
+                assertEquals(0L, banner.liveMarker(range))
+                assertEquals(ProgramSeekSource.Local, range.source(0L))
+                assertTrue(buffer.contains(show.start * 1000, 30 * 60_000L))
                 assertTrue(buffer.contains(oldest, limit))
                 assertFalse(buffer.contains(oldest, limit + 1))
             } finally {

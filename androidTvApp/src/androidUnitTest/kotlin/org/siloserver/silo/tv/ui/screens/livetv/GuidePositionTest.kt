@@ -189,6 +189,106 @@ class GuidePositionTest {
         assertEquals(599_999L, show.seekLimit(800_000, 900))
     }
 
+    @Test fun liveSeekUsesTheFullHourAndPrefersTheTenMinutesRetainedLocally() {
+        val hour = GuideProgram(100, 3700, "News", "", "2026-12-16:16-00")
+        val start = hour.start * 1000
+        val range = ProgramSeekRange(hour, start + 1_800_000, start + 1_200_000, archiveDays = 3)
+        assertTrue(range.canSeek)
+        assertEquals(0L, range.first)
+        assertEquals(.5f, hour.progressAt(range.last))
+        assertEquals(ProgramSeekSource.Archive, range.source(0))
+        assertEquals(ProgramSeekSource.Archive, range.source(1_199_999))
+        assertEquals(ProgramSeekSource.Local, range.source(1_200_000))
+        assertEquals(ProgramSeekSource.Local, range.source(1_799_999))
+        assertEquals(ProgramSeekSource.Live, range.source(1_800_000))
+        assertNull(range.source(1_800_001))
+        assertNull(range.source(-1))
+    }
+
+    @Test fun withoutCatchUpTheMarkerStopsAtTheOldestRetainedPoint() {
+        val hour = GuideProgram(100, 3700, "News", "", "2026-12-16:16-00")
+        val range = ProgramSeekRange(hour, nowMs = 1_900_000, oldestLocalMs = 1_300_000, archiveDays = 0)
+        assertTrue(range.canSeek)
+        assertEquals(1_200_000L, range.first)
+        assertEquals(1_800_000L, range.last)
+        assertEquals(range.first, range.constrain(0, forward = false))
+        assertNull(range.source(range.first - 1))
+        assertEquals(ProgramSeekSource.Local, range.source(range.first))
+        assertFalse(range.copy(oldestLocalMs = null).canSeek)
+        val unmatched = range.copy(program = hour.copy(archiveStart = null), archiveDays = 3)
+        assertNull(unmatched.source(0))
+        assertEquals(ProgramSeekSource.Local, unmatched.source(range.first))
+    }
+
+    @Test fun shortLocalHistoryDoesNotBypassTheArchiveGuard() {
+        val hour = GuideProgram(100, 3700, "News", "", "2026-12-16:16-00")
+        val range = ProgramSeekRange(hour, nowMs = 300_000, oldestLocalMs = 280_000, archiveDays = 3)
+        assertEquals(ProgramSeekSource.Archive, range.source(140_000))
+        assertNull(range.source(140_001))
+        assertNull(range.source(179_999))
+        assertEquals(140_000L, range.constrain(160_000, forward = false))
+        assertEquals(180_000L, range.constrain(160_000, forward = true))
+        assertEquals(range.last, range.copy(oldestLocalMs = null).constrain(160_000, forward = true))
+        assertEquals(ProgramSeekSource.Local, range.source(180_000))
+        assertNull(range.copy(oldestLocalMs = 281_000).source(180_000))
+    }
+
+    @Test fun retainedHistoryAcrossShowsStopsAtBothProgramBoundaries() {
+        val show = GuideProgram(100, 200, "Weather", "")
+        val range = ProgramSeekRange(show, nowMs = 250_000, oldestLocalMs = 50_000, archiveDays = 0)
+        assertEquals(0L, range.first)
+        assertEquals(99_999L, range.last)
+        assertEquals(ProgramSeekSource.Local, range.source(0))
+        assertEquals(ProgramSeekSource.Local, range.source(range.last))
+        assertNull(range.source(100_000))
+    }
+
+    @Test fun liveSeekKeepsItsProgramThroughDetailsThenCancelsWithoutLosingFocus() {
+        val show = GuideProgram(100, 3700, "News", "")
+        val range = ProgramSeekRange(show, 1_900_000, 1_300_000, archiveDays = 0)
+        val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
+        banner.beginLiveSeek(range, behindMs = 0)
+        assertEquals(LiveBanner.Seek, banner.panel)
+        assertEquals(1_805_000L, banner.liveMarker(range.copy(nowMs = 1_905_000)))
+        banner.moveMarker(-1, 15, range.last, range)
+        banner.up(0, 0)
+        assertEquals(LiveBanner.Details, banner.panel)
+        banner.down(null)
+        assertEquals(LiveBanner.Seek, banner.panel)
+        assertEquals(show, banner.seekProgram)
+        assertEquals(1_740_000L, banner.liveMarker(range))
+        banner.back()
+        assertEquals(LiveBanner.Controls, banner.panel)
+        assertEquals(LiveControl.PlayPause, banner.control)
+        assertNull(banner.seekTarget)
+        assertNull(banner.seekProgram)
+        banner.beginLiveSeek(range.copy(oldestLocalMs = null), 0)
+        assertEquals(LiveBanner.Details, banner.panel)
+    }
+
+    @Test fun pausedLiveCannotSeekPastTheLastIndexedPacketWithoutAnArchive() {
+        val show = GuideProgram(100, 3700, "News", "", "2026-12-16:16-00")
+        val range = ProgramSeekRange(show, 1_900_000, 1_300_000, archiveDays = 0, latestLocalMs = 1_600_000)
+        assertNull(range.source(1_600_000))
+        assertEquals(1_500_000L, range.constrain(1_600_000, forward = false))
+        assertEquals(1_800_000L, range.constrain(1_600_000, forward = true))
+        assertEquals(ProgramSeekSource.Archive, range.copy(archiveDays = 3).source(1_600_000))
+    }
+
+    @Test fun programButtonsOnlyConsiderTheImmediateContiguousNeighbor() {
+        val previous = GuideProgram(100, 199, "Weather", "")
+        val current = GuideProgram(200, 300, "News", "")
+        val next = GuideProgram(300, 400, "Game", "")
+        val programs = listOf(previous, current, next)
+        assertEquals(previous, current.adjacent(programs, forward = false))
+        assertEquals(next, current.adjacent(programs, forward = true))
+        assertNull(previous.adjacent(programs, forward = false))
+        assertNull(next.adjacent(programs, forward = true))
+        val gapped = listOf(previous.copy(end = 198), current, next.copy(start = 302))
+        assertNull(current.adjacent(gapped, forward = false))
+        assertNull(current.adjacent(gapped, forward = true))
+    }
+
     @Test fun inProgressSeekMarkerUsesTheWholeHourAndStopsAtRecordedTime() {
         val hour = GuideProgram(100, 3700, "News", "")
         val now = hour.start + 900

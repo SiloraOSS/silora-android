@@ -43,7 +43,7 @@ internal enum class LiveBanner {
     val passive get() = this == Hidden || this == Info
 }
 
-internal enum class LiveControl { Rewind, PlayPause, Forward, Restart, Live }
+internal enum class LiveControl { Previous, Rewind, PlayPause, Forward, Next, Restart, Live }
 
 // One per full-screen tune. Both Android Back and remote Back unwind this same state.
 internal class LiveBannerState {
@@ -52,6 +52,10 @@ internal class LiveBannerState {
     private var dismissedInfo = false
     val showingInfo get() = panel == LiveBanner.Info || (panel == LiveBanner.Hidden && dismissedInfo)
     var seekTarget by mutableStateOf<Long?>(null)
+    // Keep the program and the selected instant stable across a schedule boundary.
+    var seekProgram by mutableStateOf<GuideProgram?>(null)
+        private set
+    private var atLive by mutableStateOf(false)
     var recentId by mutableStateOf<ChannelKey?>(null)
     var control by mutableStateOf(LiveControl.PlayPause)
     var trackTool by mutableStateOf(LiveTrackTool.Captions)
@@ -60,6 +64,7 @@ internal class LiveBannerState {
         dismissedInfo = panel == LiveBanner.Info
         panel = LiveBanner.Hidden
         seekTarget = null
+        seekProgram = null
         recentId = null
         control = LiveControl.PlayPause
     }
@@ -75,6 +80,7 @@ internal class LiveBannerState {
             LiveBanner.Details -> panel = if (seekTarget != null) LiveBanner.Seek else LiveBanner.Controls
             LiveBanner.Seek -> {
                 seekTarget = null
+                seekProgram = null
                 panel = LiveBanner.Controls
             }
             else -> hide()
@@ -93,6 +99,22 @@ internal class LiveBannerState {
         }
     }
 
+    fun beginLiveSeek(range: ProgramSeekRange, behindMs: Long) {
+        if (!range.canSeek) {
+            up(0, 0)
+            return
+        }
+        seekProgram = range.program
+        atLive = range.airing && behindMs == 0L
+        seekTarget = range.constrain(range.nowMs - behindMs - range.program.start * 1000L, forward = true)
+        panel = LiveBanner.Seek
+    }
+
+    fun liveMarker(range: ProgramSeekRange): Long {
+        if (atLive) return range.last
+        return range.constrain(seekTarget ?: range.last, forward = true)
+    }
+
     fun down(firstRecent: ChannelKey?) {
         when (panel) {
             LiveBanner.Details, LiveBanner.Seek -> back()
@@ -105,15 +127,17 @@ internal class LiveBannerState {
         }
     }
 
-    fun moveMarker(direction: Int, repeats: Int, limit: Long) {
-        val target = seekTarget ?: return
+    fun moveMarker(direction: Int, repeats: Int, limit: Long, range: ProgramSeekRange? = null) {
+        val target = range?.let(::liveMarker) ?: seekTarget ?: return
         if (limit <= 0L) return
         val step = when {
             repeats >= 15 -> 60_000L
             repeats >= 5 -> 30_000L
             else -> 10_000L
         }
-        seekTarget = (target + direction * step).coerceIn(0L, limit)
+        val moved = target + direction * step
+        seekTarget = range?.constrain(moved, forward = direction > 0) ?: moved.coerceIn(0L, limit)
+        atLive = range?.airing == true && seekTarget == limit
     }
 }
 

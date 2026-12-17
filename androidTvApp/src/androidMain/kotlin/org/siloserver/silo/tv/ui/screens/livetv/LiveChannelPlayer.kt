@@ -6,6 +6,7 @@ import android.view.ViewConfiguration
 import android.widget.Toast
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -968,6 +969,75 @@ internal fun LiveChannelPlayer(
             bannerState.hide()
         }
     }
+    // The D-pad and the banner must use the same schedule, including any EPG assignment.
+    val bannerVisible = remember(bannerState) { MutableTransitionState(false) }
+    bannerVisible.targetState = fullscreen && !searchOpen && banner != LiveBanner.Hidden && !banner.showingTools
+    val listings = if (bannerVisible.targetState || bannerVisible.currentState) {
+        schedules.listings(channel, archiveDays)
+    } else GuideListings(emptyList(), null)
+    val broadcasts = if (schedules.assignment(channel) == null) listings.api?.programs.orEmpty() else listings.programs
+    val hlsRewind = usingHls && localTimeshift
+    fun behindLiveMs() = pauseDelay + if (pausedAt == 0L) 0L else SystemClock.elapsedRealtime() - pausedAt
+    fun programRange(program: GuideProgram): ProgramSeekRange {
+        val nowMs = System.currentTimeMillis()
+        val engine = player
+        if (replay != null || engine == null || !engine.isCurrentMediaItemSeekable ||
+            !engine.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+        ) return ProgramSeekRange(program, nowMs, null, archiveDays)
+
+        val behind = behindLiveMs()
+        val position = engine.currentPosition
+        val origin = nowMs - behind - position
+        val retained = if (hlsRewind) (0L until engine.duration).takeUnless { it.isEmpty() }
+            else timeshift?.seekablePositions(position, behind)
+        return ProgramSeekRange(program, nowMs, retained?.let { origin + it.first }, archiveDays,
+            retained?.let { origin + it.last } ?: nowMs)
+    }
+    fun seekLocal(target: Long, behind: Long) {
+        if (useAdaptive && behind == 0L) followLive = true
+        pauseDelay = behind
+        if (pausedAt != 0L) pausedAt = if (behind == 0L) 0L else SystemClock.elapsedRealtime()
+        player?.seekTo(target)
+    }
+    fun returnToLive() {
+        if (replay != null) onLive() else {
+            if (useAdaptive) followLive = true
+            // Dropping a paused live TS buffer requires a new live connection.
+            bannerState.panel = LiveBanner.Info
+            liveSession++
+        }
+    }
+    fun seekProgram(range: ProgramSeekRange, offset: Long) {
+        val engine = player ?: return
+        if (unavailable || tuningLive || nextPositionMs != null) return
+        val program = range.program
+        val behind = range.nowMs - program.start * 1000L - offset
+        val delay = behindLiveMs()
+        val target = engine.currentPosition + delay - behind
+        fun retained() = if (hlsRewind) target in 0L until engine.duration
+            else timeshift?.contains(target, behind) == true
+        val preferred = range.source(offset)
+        // The writer can evict the oldest packet between sampling and committing.
+        val source = if (preferred == ProgramSeekSource.Local && !retained()) {
+            range.copy(oldestLocalMs = null).source(offset)
+        } else preferred
+        when (source) {
+            ProgramSeekSource.Live -> {
+                if (delay > 0L) {
+                    if (retained()) {
+                        seekLocal(target, 0L)
+                        engine.play()
+                    } else returnToLive()
+                }
+            }
+            ProgramSeekSource.Local -> seekLocal(target, behind)
+            ProgramSeekSource.Archive -> {
+                preloader?.cancel("program")
+                onReplay(program.continueAt(offset, range.nowMs / 1000, paused = !engine.playWhenReady))
+            }
+            null -> Unit
+        }
+    }
     fun seekLimit(): Long {
         val engine = player ?: return 0L
         if (!engine.isCurrentMediaItemSeekable || !engine.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) return 0L
@@ -1066,7 +1136,16 @@ internal fun LiveChannelPlayer(
                     panel.passive || panel == LiveBanner.Statistics -> true
                     panel == LiveBanner.Picker -> false
                     code == AndroidKeyEvent.KEYCODE_DPAD_UP -> {
-                        if (first) bannerState.up(window.position(player?.currentPosition ?: 0L), seekLimit())
+                        if (first) {
+                            if (panel == LiveBanner.Controls && replay == null && !unavailable && !tuningLive) {
+                                val behind = behindLiveMs()
+                                val at = (System.currentTimeMillis() - behind) / 1000L
+                                val show = broadcasts.firstOrNull { at in it.start until it.end }
+                                    ?: listings.programs.firstOrNull { at in it.start until it.end }
+                                if (show != null) bannerState.beginLiveSeek(programRange(show), behind)
+                                else bannerState.up(0, 0)
+                            } else bannerState.up(window.position(player?.currentPosition ?: 0L), seekLimit())
+                        }
                         true
                     }
                     code == AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -1074,13 +1153,17 @@ internal fun LiveChannelPlayer(
                         true
                     }
                     panel == LiveBanner.Seek -> {
-                        val limit = seekLimit()
+                        val range = bannerState.seekProgram?.let(::programRange)
+                        val limit = range?.last ?: seekLimit()
                         if (down && (right || code == AndroidKeyEvent.KEYCODE_DPAD_LEFT)) {
-                            bannerState.moveMarker(if (right) 1 else -1, key.repeatCount, limit)
+                            bannerState.moveMarker(if (right) 1 else -1, key.repeatCount, limit, range)
                         } else if (first && limit > 0) {
                             openingKey = code
-                            bannerState.seekTarget?.let { seekReplay(it.coerceAtMost(limit)) }
+                            val target = range?.let(bannerState::liveMarker) ?: bannerState.seekTarget
                             bannerState.back()
+                            if (range != null) {
+                                if (range.canSeek && target != null) seekProgram(range, target)
+                            } else target?.let { seekReplay(it.coerceAtMost(limit)) }
                         }
                         true
                     }
@@ -1138,39 +1221,30 @@ internal fun LiveChannelPlayer(
                 )
             }
             AnimatedVisibility(
-                visible = banner != LiveBanner.Hidden && !banner.showingTools,
+                visibleState = bannerVisible,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
                 NowPlayingBanner(
-                    channel, logo, schedules, player, estimatedFps, !unavailable && !tuningLive, playing, bannerState, detailScroll, recent, onRecall,
+                    channel, logo, listings, broadcasts, player, estimatedFps, !unavailable && !tuningLive, playing, bannerState, detailScroll, recent, onRecall,
                     archiveDays, replay?.program, pausedAt, pauseDelay, onReplay,
                     timeshift = timeshift,
-                    hlsRewind = usingHls && localTimeshift,
+                    hlsRewind = hlsRewind,
                     adaptiveBuffering = useAdaptive,
                     forwardSkip = forwardSkip,
                     showAudioCodec = showAudioCodec,
-                    onLocalSeek = { target, behind ->
-                        if (useAdaptive && behind == 0L) followLive = true
-                        pauseDelay = behind
-                        if (pausedAt != 0L) pausedAt = if (behind == 0L) 0L else SystemClock.elapsedRealtime()
-                        player?.seekTo(target)
-                    },
+                    onLocalSeek = ::seekLocal,
+                    programRange = ::programRange,
+                    onProgramSeek = { program, offset -> seekProgram(programRange(program), offset) },
                     window = window, onSeek = seekReplay, bufferedSeek = bufferedSeek,
                     onReconnect = reconnectReplay,
                     onNextProgram = {
                         preloader?.cancel("skip")
                         nextPositionMs = it
                     },
-                ) {
-                    if (replay != null) onLive() else {
-                        if (useAdaptive) followLive = true
-                        // Dropping a paused live TS buffer requires a new live connection.
-                        bannerState.panel = LiveBanner.Info
-                        liveSession++
-                    }
-                }
+                    onLive = ::returnToLive,
+                )
             }
             val engine = player
             val trace = activeTrace

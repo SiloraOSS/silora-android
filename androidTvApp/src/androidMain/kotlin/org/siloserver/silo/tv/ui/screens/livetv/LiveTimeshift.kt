@@ -215,19 +215,24 @@ internal class TimeshiftBuffer(
     }
 
     // Use the same packet retention and decoder preroll limits as anchor().
-    fun historyMs(positionMs: Long, behindMs: Long = 0L): Long = synchronized(lock) {
-        if (finished || points.isEmpty()) return 0L
+    fun seekablePositions(positionMs: Long, behindMs: Long): LongRange? = synchronized(lock) {
+        if (finished || points.isEmpty()) return null
         val first = this.first
         val earliest = if (first == 0L) 0L else {
-            val retained = points.firstOrNull { it.position >= first } ?: return 0L
+            val retained = points.firstOrNull { it.position >= first } ?: return null
             retained.timeUs + PREROLL_US
         }
-        val start = maxOf(earliest, points.last().timeUs - historyUs)
-        val indexed = minOf(positionMs, points.last().timeUs / 1000) - start / 1000
+        // Round inward so the first selectable millisecond has enough decoder preroll.
+        val start = (maxOf(earliest, points.last().timeUs - historyUs) + 999L) / 1000L
         // When paused, the media index can stop advancing while the disk
         // writer continues. Count the time already spent behind live.
-        val remaining = if (storage?.active == true) historyUs / 1000 - behindMs else indexed
-        minOf(indexed, remaining).coerceAtLeast(0L)
+        val oldest = if (storage?.active == true) maxOf(start, positionMs + behindMs - historyUs / 1000) else start
+        (oldest..points.last().timeUs / 1000).takeUnless { it.isEmpty() }
+    }
+
+    fun historyMs(positionMs: Long, behindMs: Long = 0L): Long {
+        val range = seekablePositions(positionMs, behindMs) ?: return 0L
+        return (minOf(positionMs, range.last) - range.first).coerceAtLeast(0L)
     }
 
     // Start parsing before the target so the decoder can find a keyframe.

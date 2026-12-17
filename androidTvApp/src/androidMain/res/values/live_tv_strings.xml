@@ -42,7 +42,7 @@
     <string name="live_tv_buffer_footer">How far to load ahead for live TV and catch-up. The stream and available memory can limit this.</string>
     <string name="live_tv_playback_and_guide">Playback and guide</string>
     <string name="live_tv_timeshift">Instant rewind</string>
-    <string name="live_tv_timeshift_footer">Rewind live TV in 15-second steps, even without catch-up. History clears when you change channels or leave Live TV.</string>
+    <string name="live_tv_timeshift_footer">Skip back 15 seconds or press Up from the player controls to seek within a listed program. History clears when you change channels or leave Live TV.</string>
     <string name="live_tv_rewind_off">Off</string>
     <string name="live_tv_rewind_memory">Memory</string>
     <string name="live_tv_rewind_memory_detail">Keep recent video in RAM. Available history depends on the stream and free memory.</string>
@@ -233,6 +233,8 @@
     <string name="live_tv_no_replay">This program is unavailable for catch-up.</string>
     <string name="live_tv_replay_ended">No more catch-up is available. Choose Live or return to the guide.</string>
     <string name="live_tv_restart">Start from beginning</string>
+    <string name="live_tv_previous_program">Previous program</string>
+    <string name="live_tv_next_program">Next program</string>
     <string name="live_tv_reconnect">Reconnect</string>
     <string name="live_tv_replay_interrupted">Catch-up interrupted. Choose Reconnect to resume.</string>
     <string name="live_tv_return_live">Live</string>

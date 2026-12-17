@@ -183,6 +183,23 @@ class LiveTimeshiftTest {
         assertFalse(buffer.append(bytes, 1))
     }
 
+    @Test fun firstSelectableMillisecondIncludesTheFullDecoderPreroll() {
+        val buffer = TimeshiftBuffer(block)
+        buffer.append(ByteArray(block), block)
+        buffer.sample(0, 0)
+        buffer.sample(10_000_234, 25_000)
+        buffer.sample(20_000_999, 50_000)
+        buffer.append(ByteArray(1234), 1234)
+        val retained = requireNotNull(buffer.seekablePositions(18_000, 0))
+        assertEquals(15_001L..20_000L, retained)
+        assertTrue(buffer.contains(retained.first))
+        assertTrue(buffer.contains(retained.last))
+        assertFalse(buffer.contains(retained.first - 1))
+        assertFalse(buffer.contains(retained.last + 1))
+        buffer.release()
+        assertEquals(null, buffer.seekablePositions(18_000, 0))
+    }
+
     @Test fun limitAppliesEvenOnLowBitrateFeedsAndOldSamplesCannotMoveTheEdge() {
         val buffer = TimeshiftBuffer(block)
         buffer.append(ByteArray(block), block)

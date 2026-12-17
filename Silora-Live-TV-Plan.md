@@ -146,7 +146,7 @@ The sidebar recording showed the grid sliding out and back with the preview fixe
 
 #### 7B. Now Playing, catch-up seeking and channel history
 
-Open the on-screen display (OSD) with the standard playback controls below the progress bar. Program details expand above the bar. Recent channels share the space used by the controls. During catch-up, let viewers move focus to the progress bar and seek within the show. In full-screen live TV, holding Right recalls the previous channel by default.
+Open the on-screen display (OSD) with the standard playback controls below the progress bar. Program details expand above the bar. Recent channels share the space used by the controls. Live TV and catch-up use the same [program seekbar](#seeking-through-instant-rewind-history). In full-screen live TV, holding Right recalls the previous channel by default.
 
 **Playback status.** Show tuning and availability messages in the upper left of full-screen video. During restart or seeking, buffering leaves the progress bar and controls in place. If the banner is hidden, buffering keeps it hidden. The guide preview keeps its own caption.
 
@@ -160,8 +160,10 @@ Open the on-screen display (OSD) with the standard playback controls below the p
 | Live TV with the OSD hidden or tuning information visible | Hold Left | Show the compact tuning information by default. Repeat the hold to refresh its timeout. |
 | Live TV with the OSD hidden or tuning information visible | Hold Right | Tune the previous channel live by default. Ignore repeats and the release of that press. |
 | Standard controls | Left, Right or OK | Move between enabled actions or activate the focused one. |
-| Standard controls | Up | Show program details for live TV. During a seekable replay, focus the progress bar first. |
-| Replay progress bar | Up | Show program details. Down from details returns to the bar. |
+| Standard controls | Up | Focus the progress bar for a seekable program. Otherwise open program details directly. |
+| Live or catch-up progress bar | Up | Show program details. Down from details returns to the bar. |
+| Live or catch-up progress bar | Left or Right | Move the marker within the scheduled program. Hold to accelerate. OK confirms, Down or Back cancels. |
+| Standard controls | Previous program or Next program | Jump to the start of the adjacent available show on the same channel. |
 | Standard controls | Down | Open recent channels and focus the most recently watched alternative. If the list is empty, go directly to player tools. |
 | Recent channels | Left, Right or OK | Left and Right browse the row. OK tunes the selected channel live. |
 | Recent channels | Down | Fade out the main Now Playing banner as a row of player tools slides up from the bottom. Keep the current stream playing. |
@@ -548,6 +550,23 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 ## Observations
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
+
+### Seeking through Instant Rewind history
+
+**Reported December 16, 2026.** Storage can retain enough live TV to rewind 30 minutes or more. Repeated short skips make that awkward.
+
+**Implemented.** With the controls visible, press **Up** once to focus the seekbar whenever seeking is available and **Up** again for program details. No initial skip is required. Keep channel changes with the controls hidden.
+
+- Keep the bar scaled to the full scheduled program being watched. Mark **Live** at the current broadcast time during an airing show. The playhead can move behind that mark. Keep future airtime and unavailable history outside the selectable range.
+- Use **Instant Rewind first** for any target still in memory or storage. For an earlier target, use the tuned channel’s catch-up recording only if it covers that point. Without catch-up, stop at the later of the program start and the oldest locally playable point.
+- For a 4–5 PM show at 4:30 PM, **Live** is halfway across the bar. If local history starts at 4:20 PM, seek locally from 4:20 to 4:30. With catch-up available from the start, earlier positions back to 4 PM use the recording. Otherwise the marker stops at 4:20.
+- Hold **Left/Right** to accelerate through the program. Moving the marker leaves playback alone. **OK** rechecks availability and seeks once, keeping one provider stream. **Back** or **Down** cancels.
+
+**Crossing programs.** Keep the seekbar within one program. Preserve short skips across boundaries where footage is available. **Previous program** and **Next program** flank the skip controls and jump directly to the neighboring program’s beginning. Prefer a retained local start, then an eligible recording on the tuned channel. Disable the corresponding button for a future or missing program, a schedule gap or an unavailable start. Keep the existing one-minute archive guard.
+
+**December 16, 2026, bedroom SHIELD.** The local MPEG-TS fixture verified Up to seek, Up again for details, Down to return and Back to cancel. With no archive, the marker stopped at the oldest retained point. A 23-second rewind and return to Live shared one request. On 20-second programs both adjacent jumps worked locally and a paused jump stayed paused. The fixture logged a peak of one active media request and zero at exit.
+
+**Signed IPTV test APK `147f552ed213`, ABC West.** Previous opened the 8 PM show and Next opened the 9 PM show, each at position zero. In Memory mode, a ten-second rewind produced a frame in 917 ms without reopening live. Confirming an older target closed live before opening catch-up at 5:27 into the show. The first frame took 7.93 seconds with no retries. These are client observations on one feed. The 30-minute jump was checked with a simulated storage timeline at all three history limits. The device run used shorter seeks.
 
 ### Compact info panel jumps to the full player controls
 

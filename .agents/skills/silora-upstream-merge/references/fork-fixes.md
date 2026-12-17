@@ -631,6 +631,16 @@ Keep the trailing controls inset by `DockPadding` inside the clipped
 `PlayerDock`. Pause live playback, move Right to Live and check that the
 focused pill and its border remain rounded on the right. Keep the central
 transport controls centered.
+Keep `LiveChannelPlayer` and `NowPlayingBanner` on the same guide rows.
+Up from the controls focuses the seekbar when available. A second Up
+opens details. In `LiveBannerState` preserve the selected show and marker
+until OK, Down or Back. In `ProgramSeekRange`, map the full scheduled show
+to the track and stop at Live. Prefer `TimeshiftBuffer.seekablePositions`
+over eligible same-channel archives and enforce the one-minute guard. Recheck
+retention on OK. Moving or canceling a marker must never open a stream.
+Check Previous and Next at a gap, at Live, across two retained shows and
+in catch-up. Keep Play/Pause centered. Run `GuidePositionTest` and
+`LiveTimeshiftTest` and verify sequential media opens on the SHIELD.
 Check the progress fill and seek marker on live and catch-up over light and
 dark video, including the stock style and themes with a custom progress fill.
 In `NowPlayingBanner`, read Play/Pause availability before the first focus

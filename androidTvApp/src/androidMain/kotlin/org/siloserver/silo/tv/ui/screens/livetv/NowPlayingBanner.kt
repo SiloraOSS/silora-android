@@ -74,7 +74,8 @@ import org.siloserver.silo.tv.ui.screens.player.audioFormatShortName
 internal fun NowPlayingBanner(
     channel: LiveChannel,
     logo: ChannelLogo?,
-    schedules: GuideSchedules,
+    listings: GuideListings,
+    broadcasts: List<GuideProgram>,
     player: ExoPlayer?,
     estimatedFps: Float,
     available: Boolean,
@@ -94,6 +95,8 @@ internal fun NowPlayingBanner(
     forwardSkip: LiveForwardSkip,
     showAudioCodec: Boolean,
     onLocalSeek: (targetMs: Long, behindMs: Long) -> Unit,
+    programRange: (GuideProgram) -> ProgramSeekRange,
+    onProgramSeek: (GuideProgram, Long) -> Unit,
     window: ReplayWindow,
     onSeek: (Long) -> Unit,
     onReconnect: (() -> Unit)?,
@@ -101,7 +104,7 @@ internal fun NowPlayingBanner(
     onNextProgram: (Long) -> Unit,
     onLive: () -> Unit,
 ) = key(channel.key, replay) {
-    val (programs, api) = schedules.listings(channel, archiveDays)
+    val (programs, api) = listings
     var now by remember { mutableLongStateOf(replay?.start ?: clockSeconds()) }
     var videoFormat by remember(player) { mutableStateOf(player?.videoFormat) }
     var audioFormat by remember(player) { mutableStateOf(player?.audioFormat) }
@@ -132,12 +135,9 @@ internal fun NowPlayingBanner(
         }
     }
 
-    // Only the tuned channel's API listing has the provider-local restart time.
-    // XMLTV may use slightly different boundaries, especially after a channel change.
-    val broadcasts = if (schedules.assignment(channel) == null) api?.programs else programs
-    val broadcast = broadcasts?.firstOrNull { now in it.start until it.end }
-    val current = replay ?: broadcast ?: programs.firstOrNull { now in it.start until it.end }
-    val next = if (replay == null) programs.firstOrNull { it.start > now } else null
+    val broadcast = broadcasts.firstOrNull { now in it.start until it.end }
+    val current = state.seekProgram ?: replay ?: broadcast ?: programs.firstOrNull { now in it.start until it.end }
+    val next = if (replay == null) programs.firstOrNull { it.start > (state.seekProgram?.start ?: now) } else null
     val context = LocalContext.current
     val times = remember(context, Locale.getDefault(), DateFormat.is24HourFormat(context)) { DateFormat.getTimeFormat(context) }
     fun time(seconds: Long) = times.format(Date(seconds * 1000))
@@ -178,7 +178,7 @@ internal fun NowPlayingBanner(
     }
     val localRewind = localTarget(positionMs, -LIVE_REWIND_STEP_MS) != null
     val restartable = broadcast?.takeIf { replay == null && it.canOpenArchive(archiveDays, clockSeconds()) }
-    fun rewindLive() = broadcast?.rewindLive(broadcasts.orEmpty(), archiveDays, System.currentTimeMillis(),
+    fun rewindLive() = broadcast?.rewindLive(broadcasts, archiveDays, System.currentTimeMillis(),
         delayMs, !playing, fromTimeshift = rewindEnabled)
     val replaySeek = available && replay != null && seekable
     val canRewind = when {
@@ -196,7 +196,22 @@ internal fun NowPlayingBanner(
     val behindLive = if (adaptiveBuffering) delayMs >= 1_000L else delayMs > 0L
     val canForward = pending != null || replaySeek || (available && (localForward || restartable != null) && behindLive)
     val canGoLive = replay != null || behindLive || pending != null
-    val canRestart = onReconnect != null || (available && (restartable != null || replaySeek))
+    fun canStart(program: GuideProgram): Boolean = when (programRange(program).source(0L)) {
+        ProgramSeekSource.Local, ProgramSeekSource.Archive -> true
+        else -> false
+    }
+    val canRestart = onReconnect != null || (available && (replaySeek ||
+        replay == null && current != null && canStart(current)))
+    // Prefer native schedule boundaries. Matched XMLTV rows may also supply local-only jumps.
+    fun neighbor(forward: Boolean): GuideProgram? = if (!available) null
+        else (current?.adjacent(broadcasts, forward) ?: current?.adjacent(programs, forward))?.takeIf(::canStart)
+    val previousProgram = neighbor(false)
+    val nextProgram = neighbor(true)
+    fun jumpTo(program: GuideProgram?) {
+        if (program == null) return
+        skips.cancel()
+        onProgramSeek(program, 0L)
+    }
     fun seekLocal(delta: Long): Boolean {
         val engine = player ?: return false
         val target = localTarget(engine.currentPosition, delta) ?: return false
@@ -325,7 +340,12 @@ internal fun NowPlayingBanner(
                         val marker = state.seekTarget
                         if (panel == LiveBanner.Seek && marker != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(sectionGap)) {
-                                SeekBar(it, marker, it.seekLimit(durationMs, clockSeconds(), positionMs), accent)
+                                val range = state.seekProgram?.let(programRange)
+                                SeekBar(
+                                    it, range?.let(state::liveMarker) ?: marker,
+                                    range?.last ?: it.seekLimit(durationMs, clockSeconds(), positionMs),
+                                    accent, range?.first ?: 0L, range?.airing == true,
+                                )
                             }
                         } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("${time(it.start)} – ${time(it.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
@@ -358,6 +378,11 @@ internal fun NowPlayingBanner(
                         val forwardLabel = stringResource(R.string.live_tv_skip_duration, forwardSkip.seconds)
                         val rewindSeconds = (rewindStep + 999) / 1000
                         BannerControl(
+                            Icons.Rounded.SkipPrevious, stringResource(R.string.live_tv_previous_program),
+                            previousProgram != null, control(LiveControl.Previous),
+                        ) { jumpTo(previousProgram) }
+                        Spacer(Modifier.width(8.dp))
+                        BannerControl(
                             Icons.Rounded.FastRewind,
                             stringResource(R.string.live_tv_rewind, rewindSeconds),
                             canRewind, control(LiveControl.Rewind),
@@ -383,6 +408,11 @@ internal fun NowPlayingBanner(
                         ) {
                             skip(forwardStepMs)
                         }
+                        Spacer(Modifier.width(8.dp))
+                        BannerControl(
+                            Icons.Rounded.SkipNext, stringResource(R.string.live_tv_next_program),
+                            nextProgram != null, control(LiveControl.Next),
+                        ) { jumpTo(nextProgram) }
                         // Keep the scaled Live button and focus ring inside the dock's animation clip.
                         Row(
                             Modifier.weight(1f).padding(end = DockPadding),
@@ -401,7 +431,7 @@ internal fun NowPlayingBanner(
                                         state.control = LiveControl.PlayPause
                                         onReconnect()
                                     }
-                                    restartable != null -> onReplay(ReplayRequest(restartable))
+                                    replay == null -> jumpTo(current)
                                     else -> onSeek(0L)
                                 }
                             }
@@ -413,6 +443,8 @@ internal fun NowPlayingBanner(
                             )
                         }
                         val enabled = when (state.control) {
+                            LiveControl.Previous -> previousProgram != null
+                            LiveControl.Next -> nextProgram != null
                             LiveControl.PlayPause -> pauseAvailable
                             LiveControl.Rewind -> canRewind
                             LiveControl.Forward -> canForward
@@ -543,21 +575,35 @@ private fun PlayerDock(
 }
 
 @Composable
-private fun SeekBar(program: GuideProgram, position: Long, limit: Long, accent: Color) {
+private fun SeekBar(
+    program: GuideProgram, position: Long, limit: Long, accent: Color, first: Long, airing: Boolean,
+) {
     val chrome = TvPlayerChrome
     val fraction = program.progressAt(position)
     BoxWithConstraints(Modifier.fillMaxWidth().height(54.dp)) {
-        val x = (maxWidth - 16.dp) * fraction
+        val start = maxWidth * program.progressAt(first)
+        val end = maxWidth * program.progressAt(limit)
+        val marker = maxWidth * fraction
+        val x = (marker - 8.dp).coerceIn(0.dp, maxWidth - 16.dp)
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).fillMaxWidth()
             .height(6.dp).clip(CircleShape).background(chrome.OverlayText.copy(alpha = .14f))) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(program.progressAt(limit)).background(chrome.OverlayText.copy(alpha = .28f)))
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(accent))
+            Box(Modifier.offset(x = start).fillMaxHeight().width((end - start).coerceAtLeast(0.dp))
+                .background(chrome.OverlayText.copy(alpha = .32f)))
+            Box(Modifier.offset(x = start).fillMaxHeight().width((marker - start).coerceAtLeast(0.dp))
+                .background(accent))
         }
-        Box(Modifier.align(Alignment.BottomStart).offset(x = x).size(16.dp).background(chrome.Highlight, CircleShape))
+        if (airing) {
+            Box(Modifier.align(Alignment.BottomStart).offset(x = (end - 2.dp).coerceAtLeast(0.dp))
+                .size(4.dp, 16.dp).background(Color(0xfffa5656), CircleShape))
+        }
+        val atLive = airing && position == limit
+        Box(Modifier.align(Alignment.BottomStart).offset(x = x).size(16.dp)
+            .background(if (atLive) Color(0xfffa5656) else chrome.Highlight, CircleShape))
         Box(Modifier.offset(x = (x - 34.dp).coerceIn(0.dp, maxWidth - 84.dp)).width(84.dp)
             .background(chrome.FocusFill, RoundedCornerShape(8.dp)).padding(vertical = 4.dp),
             contentAlignment = Alignment.Center) {
-            Text(DateUtils.formatElapsedTime(position / 1000), style = MaterialTheme.typography.labelLarge, color = chrome.Ink)
+            Text(if (atLive) stringResource(R.string.live_tv_return_live) else DateUtils.formatElapsedTime(position / 1000),
+                style = MaterialTheme.typography.labelLarge, color = chrome.Ink)
         }
     }
     Text(stringResource(R.string.live_tv_seek_hint), style = MaterialTheme.typography.labelMedium, color = chrome.OverlayText)
