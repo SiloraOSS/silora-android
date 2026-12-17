@@ -71,6 +71,13 @@ class LiveSearchTest {
             assertFalse(replay.more)
             assertEquals(key, replay.hits.single().channel.key)
             assertEquals(past, replay.hits.single().program)
+
+            // A refreshed catalog moved the sports feed to stream 3, but
+            // its new XML failed. Stream 1 still has a manual assignment.
+            a.catalogLoaded(GuideLineup(mapOf(3L to "sports"), emptyMap(), lineup.channels))
+            val changed = listOf(SearchPlaylist(a, a.catalog, index, true))
+            val remapped = query.programs(changed, now, 100, emptyMap())
+            assertEquals(setOf(1L, 3L), remapped.pages.getValue(SearchSection.Now).hits.map { it.channel.id }.toSet())
         }
     }
 

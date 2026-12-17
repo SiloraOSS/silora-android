@@ -2,10 +2,12 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.content.SharedPreferences
 import java.io.File
-import org.siloserver.silo.common.store.LiveTvLineupFiles
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -14,6 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okio.ByteString.Companion.encodeUtf8
+import org.siloserver.silo.common.store.LiveTvLineupFiles
 import org.siloserver.silo.network.AndroidServerRegistry.Companion.accountScopedKey
 import org.siloserver.silo.network.IdentityTransitionBarrier
 
@@ -58,6 +61,8 @@ internal data class LivePlaylist(
 internal class LiveTvStorageFailure : IOException("Live TV settings unavailable")
 
 internal const val LIVE_HISTORY_LIMIT = 20
+private const val PROVIDER_GUIDE = "xtream"
+private const val GUIDE_SPACE_RESERVE = 64L * 1024 * 1024
 
 internal data class EpgAssignment(val streamId: Long, val guideId: String?, val name: String)
 
@@ -171,6 +176,9 @@ internal class LiveTvStore(
         require(updated.distinctBy { it.key }.size == updated.size)
         require(updated.none { it.name.isBlank() })
         writePlaylists(updated)
+        // Changing provider or username replaces the lineup. A rename or
+        // password rotation keeps the same key and the existing guide.
+        for (old in previous) if (updated.none { it.key == old.key }) cache.removeLineup(old.key)
     }
 
     suspend fun saveConnectionLimit(playlist: String, limit: Int?) = access {
@@ -260,6 +268,93 @@ internal class LiveTvStore(
     suspend fun clearSchedules(playlist: LivePlaylist) = cacheAccess { cache.clearSchedules(playlist.key) }
 
     suspend fun updateTimes(playlist: String) = cacheAccess { cache.updateTimes(playlist) }
+
+    private fun owns(playlist: LivePlaylist) = readPlaylists().any { it.enabled && it.login == playlist.login }
+
+    suspend fun openGuide(playlist: LivePlaylist, now: Long = clockSeconds()): XmlGuideIndex? {
+        var reader: RandomAccessFile? = null
+        try {
+            cacheAccess {
+                if (owns(playlist)) cache.withGuideFile(playlist.key, PROVIDER_GUIDE) { path ->
+                    if (path.isFile) reader = RandomAccessFile(path, "r")
+                }
+            }
+            val handle = reader ?: return null
+            val index = withContext(Dispatchers.IO) { XmlGuideIndex.reopen(handle, now) }
+            if (cacheAccess { owns(playlist) } != true) return null
+            reader = null // Ownership passes to the session only after successful delivery.
+            return index
+        } catch (_: IOException) {
+            return null
+        } finally {
+            reader?.let { withContext(NonCancellable + Dispatchers.IO) { it.close() } }
+        }
+    }
+
+    suspend fun saveGuide(
+        playlist: LivePlaylist,
+        index: XmlGuideIndex,
+        snapshot: ByteArray? = null,
+        manual: Boolean = false,
+    ): Boolean {
+        val persisted = publishGuide(playlist, index, snapshot, manual)
+        // Keep the lightweight startup path on TVs without room for a full
+        // index, but never put a newer snapshot in front of an older index.
+        if (!persisted && snapshot != null) cacheAccess {
+            if (owns(playlist)) cache.withGuideFile(playlist.key, PROVIDER_GUIDE) { file ->
+                if (!file.exists()) cache.writeGuideTitles(playlist.key, snapshot)
+            }
+        }
+        return persisted
+    }
+
+    private suspend fun publishGuide(
+        playlist: LivePlaylist,
+        index: XmlGuideIndex,
+        snapshot: ByteArray?,
+        manual: Boolean,
+    ): Boolean {
+        var staged: File? = null
+        var output: FileOutputStream? = null
+        try {
+            cacheAccess {
+                if (!owns(playlist)) return@cacheAccess
+                val path = cache.beginGuideWrite(playlist.key, PROVIDER_GUIDE) ?: return@cacheAccess
+                staged = path
+                val size = index.diskBytes
+                if (size <= GuideIndexData.MAX_BYTES && path.usableSpace > size + GuideIndexData.MAX_DIRECTORY + GUIDE_SPACE_RESERVE) {
+                    output = FileOutputStream(path)
+                }
+            }
+            val path = staged ?: return false
+            val target = output ?: return false
+            // Keep bulk writes and sync outside the identity and server locks.
+            withContext(Dispatchers.IO) {
+                target.use { index.writeTo(it, path) }
+                output = null
+            }
+            return cacheAccess {
+                if (!owns(playlist) || !cache.commitGuideWrite(playlist.key, PROVIDER_GUIDE, path)) return@cacheAccess false
+                staged = null
+                if (snapshot != null) cache.writeGuideTitles(playlist.key, snapshot)
+                if (manual) cache.clearSchedules(playlist.key, keepTitles = true)
+                true
+            } == true
+        } catch (_: IOException) {
+            // The fresh session is still usable. Leave the previous file in place.
+            return false
+        } finally {
+            staged?.let { path ->
+                withContext(NonCancellable + Dispatchers.IO) {
+                    try {
+                        output?.close()
+                    } finally {
+                        cache.abortGuideWrite(path)
+                    }
+                }
+            }
+        }
+    }
 
     suspend fun cachedGuideTitles(playlist: String): GuideTitleSnapshot? {
         val bytes = cacheAccess { cache.readGuideTitles(playlist) } ?: return null

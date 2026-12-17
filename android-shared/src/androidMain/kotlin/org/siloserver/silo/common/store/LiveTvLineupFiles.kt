@@ -3,6 +3,7 @@ package org.siloserver.silo.common.store
 import android.util.AtomicFile
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -45,6 +46,46 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
     fun readSchedule(lineup: String, streamId: Long): Schedule? = readFile(lineup, "schedule-$streamId")
 
     private fun guideTitles(lineup: String) = AtomicFile(File(directory(lineup), "schedule-titles.bin"))
+
+    // Open descriptors and publish under the same lock as removal. Parsing,
+    // copying and syncing a guide must happen outside this short critical section.
+    fun <T> withGuideFile(lineup: String, source: String, block: (File) -> T): T? =
+        ServerScopedJsonAccess.withWriter(root, server) {
+            val dir = directory(lineup)
+            val target = File(dir, "epg-${safePathSegment(source)}.bin")
+            // A killed process may leave an unfinished download. Other instances
+            // (including another profile) can still be writing in this directory.
+            dir.listFiles { _, name -> name.startsWith(".epg-") && name.endsWith(".tmp") }
+                ?.forEach { if (!guideWrites.containsKey(it)) it.delete() }
+            block(target)
+        }
+
+    fun beginGuideWrite(lineup: String, source: String): File? = withGuideFile(lineup, source) { target ->
+        val dir = checkNotNull(target.parentFile)
+        if (!dir.isDirectory && !dir.mkdirs()) return@withGuideFile null
+        val staged = File.createTempFile(".epg-", ".tmp", dir)
+        // Only the most recently started write for this target may publish.
+        guideWrites.values.forEach { if (it.target == target) it.superseded = true }
+        guideWrites[staged] = GuideWrite(target)
+        staged
+    }
+
+    /** Publish only the latest validated file. A failed rename leaves the old guide intact. */
+    fun commitGuideWrite(lineup: String, source: String, staged: File): Boolean =
+        withGuideFile(lineup, source) { target ->
+            val write = guideWrites[staged] ?: return@withGuideFile false
+            if (write.target != target || write.superseded || staged.length() == 0L) return@withGuideFile false
+            if (!staged.renameTo(target)) return@withGuideFile false
+            guideWrites.remove(staged)
+            true
+        } == true
+
+    /** Always call in finally, even when the account was removed while building. */
+    fun abortGuideWrite(staged: File) {
+        if (staged.parentFile?.parentFile == account && guideWrites.remove(staged) != null) staged.delete()
+    }
+
+    private class GuideWrite(val target: File, var superseded: Boolean = false)
 
     data class UpdateTimes(val channelsMillis: Long?, val guideMillis: Long?)
 
@@ -95,10 +136,10 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
         }
     }
 
-    fun clearSchedules(lineup: String) {
+    fun clearSchedules(lineup: String, keepTitles: Boolean = false) {
         ServerScopedJsonAccess.withWriter(root, server) {
             directory(lineup).listFiles()?.forEach {
-                if (it.name.startsWith("schedule-")) it.delete()
+                if (it.name.startsWith("schedule-") && !(keepTitles && it.name.startsWith("schedule-titles."))) it.delete()
             }
         }
     }
@@ -150,6 +191,7 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
     }
 
     companion object {
+        private val guideWrites = ConcurrentHashMap<File, GuideWrite>()
         private const val ALL_CHANNELS = "all-channels"
         private const val MAX_SCHEDULES = 256
         const val MAX_TITLE_BYTES = 4 * 1024 * 1024

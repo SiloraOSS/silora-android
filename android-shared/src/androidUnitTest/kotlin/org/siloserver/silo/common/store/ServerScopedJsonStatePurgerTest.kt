@@ -5,10 +5,71 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ServerScopedJsonStatePurgerTest {
+
+    @Test
+    fun `guide publication preserves active writers and rejects late replacements`() {
+        val base = Files.createTempDirectory("silo-guide-write").toFile()
+        val first = LiveTvLineupFiles(base, "server", "account")
+        val second = LiveTvLineupFiles(base, "server", "account")
+        val target = checkNotNull(first.withGuideFile("lineup", "provider") { it })
+        assertFalse(target.parentFile!!.exists(), "a read must not create the playlist directory")
+        val original = checkNotNull(first.beginGuideWrite("lineup", "provider"))
+        original.writeText("original")
+        assertTrue(first.commitGuideWrite("lineup", "provider", original))
+
+        val late = checkNotNull(first.beginGuideWrite("lineup", "provider"))
+        val abandoned = late.resolveSibling(".epg-abandoned.tmp").apply { writeText("partial") }
+        val newer = checkNotNull(second.beginGuideWrite("lineup", "provider"))
+        try {
+            assertFalse(abandoned.exists())
+            assertTrue(late.exists())
+            assertEquals("original", target.readText())
+            newer.writeText("new")
+            assertFalse(second.commitGuideWrite("lineup", "other", newer))
+            target.inputStream().use { reader ->
+                assertTrue(second.commitGuideWrite("lineup", "provider", newer))
+                assertEquals("original", reader.readBytes().decodeToString())
+            }
+            late.writeText("late")
+            assertFalse(first.commitGuideWrite("lineup", "provider", late))
+        } finally {
+            first.abortGuideWrite(late)
+            second.abortGuideWrite(newer)
+        }
+        assertFalse(late.exists())
+        first.clearSchedules("lineup")
+        assertEquals("new", target.readText())
+        first.removeLineup("lineup")
+        assertFalse(target.exists())
+    }
+
+    @Test
+    fun `guide replacement cannot cross accounts or revive a purged server`() {
+        val base = Files.createTempDirectory("silo-guide-purge").toFile()
+        val first = LiveTvLineupFiles(base, "server", "account")
+        val other = LiveTvLineupFiles(base, "server", "other")
+        val staged = checkNotNull(first.beginGuideWrite("lineup", "../source"))
+        try {
+            staged.writeText("test")
+            assertFalse(other.commitGuideWrite("lineup", "../source", staged))
+            assertFalse(first.commitGuideWrite("different", "../source", staged))
+            val target = checkNotNull(first.withGuideFile("lineup", "../source") { it })
+            assertEquals(staged.parentFile, target.parentFile)
+            ServerScopedJsonStatePurger(base).deleteAllForServer("server")
+            assertFalse(staged.exists())
+            assertFalse(first.commitGuideWrite("lineup", "../source", staged))
+            assertNull(first.beginGuideWrite("lineup", "../source"))
+            assertFalse(target.parentFile!!.exists())
+        } finally {
+            first.abortGuideWrite(staged)
+        }
+    }
 
     @Test
     fun `orphan symlink is removed without touching its target`() {

@@ -18,8 +18,8 @@ import kotlinx.coroutines.withContext
 internal fun playlistRefreshes(): PlaylistRefreshes =
     viewModel(viewModelStoreOwner = LocalActivity.current as ViewModelStoreOwner) { PlaylistRefreshes() }
 
-// Settings and Live TV have separate navigation entries. Hand the refreshed
-// anonymous XMLTV file to the next guide session, keeping at most two open.
+// Hand the already-open index to the next session so it can skip a second
+// download. Later sessions reopen the committed guide through LiveTvStore.
 internal class PlaylistRefreshes : ViewModel() {
     private class Pending(val index: XmlGuideIndex, val expiry: Job)
     private val pending = linkedMapOf<String, Pending>()
@@ -54,8 +54,7 @@ internal class PlaylistRefreshes : ViewModel() {
                 throw IOException("Guide download failed", failure)
             }
             if (playlist !in store.playlists()) throw LiveTvStorageFailure()
-            store.clearSchedules(playlist)
-            store.cacheGuideTitles(playlist.key, titles)
+            if (!store.saveGuide(playlist, index, titles, manual = true)) throw LiveTvStorageFailure()
             val key = store.visitKey(login)
             take(key)?.close()
             if (pending.size >= 2) take(pending.keys.first())?.close()

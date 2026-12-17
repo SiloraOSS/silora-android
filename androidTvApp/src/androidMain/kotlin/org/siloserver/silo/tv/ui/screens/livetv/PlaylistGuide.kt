@@ -41,7 +41,7 @@ internal class PlaylistGuide(
     fun catalogLoaded(lineup: GuideLineup) {
         catalogProblem = null
         catalog = lineup.channels
-        schedules.guideIds = lineup.guideIds
+        schedules.lineupIds = lineup.guideIds
         logos = lineup.logos
         days = lineup.channels.filter { it.archiveDays > 0 }.associate { it.id to it.archiveDays }
     }
@@ -90,7 +90,7 @@ internal fun PlaylistGuide.LoadGuide(
         catalogProblem = null
         if (catalog == null) catalog = store.cachedChannels(login)
         loadLogos(store.cachedLogos(login))
-        schedules.maintainIndex(key, directory, refreshes.take(store.visitKey(login)), xmlSlots,
+        schedules.maintainIndex(playlist, directory, refreshes.take(store.visitKey(login)), xmlSlots,
             onLineupFailure = { catalogProblem = it }) { fresh ->
             catalogLoaded(fresh)
             store.cacheAllChannels(login, fresh.channels)

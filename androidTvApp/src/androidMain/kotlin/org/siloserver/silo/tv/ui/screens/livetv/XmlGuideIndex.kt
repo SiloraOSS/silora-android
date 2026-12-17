@@ -14,6 +14,7 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.nio.channels.Channels
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -32,38 +33,74 @@ internal data class XmlGuideRow(
     val pastGenres: Map<Long, GuideGenre> = emptyMap(),
 )
 
-/** An anonymous session file holds the guide. Keep a small working set of decoded rows per index. */
-internal class XmlGuideIndex(
-    private val directory: File,
-    private val ids: Map<Long, String>,
-    private val historyDays: Int = 0,
+/** Build into private scratch files, or serve an immutable full guide from disk. */
+internal class XmlGuideIndex private constructor(
+    private var data: GuideIndexData,
+    private var file: RandomAccessFile,
+    private val directory: File?,
+    private val historyDays: Int,
+    private val restoredAt: Long,
 ) : Closeable {
-    private class Block(val offset: Int, var size: Int = 0)
-    private val blocks = HashMap<String, MutableList<Block>>()
+    constructor(directory: File, ids: Map<Long, String>, historyDays: Int = 0) :
+        this(GuideIndexData(ids), anonymousFile(directory), directory, historyDays, 0)
+
+    companion object {
+        private fun anonymousFile(directory: File) = File.createTempFile("live-guide-", ".tmp", directory).let { path ->
+            val handle = RandomAccessFile(path, "rw")
+            if (!path.delete()) {
+                handle.close()
+                throw IOException("Guide storage unavailable")
+            }
+            handle
+        }
+
+        suspend fun reopen(file: RandomAccessFile, now: Long): XmlGuideIndex =
+            XmlGuideIndex(GuideIndexData.read(file), file, null, 0, now)
+    }
+
+    val ids get() = data.ids
+    private var complete = false
+    val diskBytes get() = file.length() + (titles?.length() ?: 0)
+
+    // Only the builder calls this, before handing the index to the UI.
+    suspend fun writeTo(target: FileOutputStream, staged: File) {
+        if (!complete) throw IOException("Incomplete guide")
+        data.write(file, checkNotNull(titles), target)
+        // Validate the bytes that will actually be published. Use the same
+        // descriptor across the atomic rename and release both scratch files.
+        val saved = RandomAccessFile(staged, "r")
+        val verified = try {
+            GuideIndexData.read(saved)
+        } catch (failure: Throwable) {
+            saved.close()
+            throw failure
+        }
+        val oldRows = file
+        val oldTitles = titles
+        file = saved
+        data = verified
+        titles = null
+        complete = false
+        try {
+            oldTitles?.close()
+        } finally {
+            oldRows.close()
+        }
+    }
+
     // One visible page and its neighbors. The UI can look up a row without
     // taking the file lock while a background read is in progress.
     private val rows = LruCache<String, XmlGuideRow>(32)
-    private fun anonymousFile() = File.createTempFile("live-guide-", ".tmp", directory).let { path ->
-        val handle = RandomAccessFile(path, "rw")
-        if (!path.delete()) {
-            handle.close()
-            throw IOException("Guide storage unavailable")
-        }
-        handle
-    }
-    private val file = anonymousFile()
+    fun recentIds() = rows.snapshot().keys
     private var titles: RandomAccessFile? = null
     private val titleLock = Mutex()
-    private val guideNames = ArrayList<String>()
-    private val history = hashSetOf<String>()
-    fun hasHistory(id: String) = id in history
-    private var titleCount = 0
+    fun hasHistory(id: String) = id in data.history
 
     fun build(input: InputStream, now: Long): ByteArray {
         val snapshot = GuideTitleSnapshot.Builder(now)
         val channels = ids.values.toHashSet()
-        guideNames.addAll(channels)
-        val ordinals = guideNames.withIndex().associate { it.value to it.index }
+        data.names.addAll(channels)
+        val ordinals = data.names.withIndex().associate { it.value to it.index }
         val earliest = now - historyDays * 86_400L
         val parser = Xml.newPullParser()
         // Bound expanded input as well as the index, including gzip feeds.
@@ -98,10 +135,10 @@ internal class XmlGuideIndex(
 
         val output = DataOutputStream(BufferedOutputStream(FileOutputStream(file.fd)))
         // Scan just titles and times in order, independently of the guide's random reads.
-        val searchFile = anonymousFile().also { titles = it }
+        val searchFile = anonymousFile(checkNotNull(directory)).also { titles = it }
         val search = DataOutputStream(BufferedOutputStream(Channels.newOutputStream(searchFile.channel), 65536))
         var lastId: String? = null
-        var block: Block? = null
+        var block: GuideIndexData.Block? = null
         var id: String? = null
         var start = 0L
         var end = 0L
@@ -109,6 +146,8 @@ internal class XmlGuideIndex(
         var description = ""
         var genre: GuideGenre? = null
         var programDepth = 0
+        var hasListings = false
+        var closedGuide = false
         val categories = HashMap<String, Int>()
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             if (parser.eventType == XmlPullParser.START_TAG) {
@@ -152,18 +191,19 @@ internal class XmlGuideIndex(
                     search.writeLong(start)
                     search.writeLong(end)
                     search.write(bytes)
-                    titleCount++
+                    data.titleCount++
+                    if (end > now) hasListings = true
                 }
                 if (end <= now) {
-                    history.add(channel)
+                    data.history.add(channel)
                     if (genre == null) {
                         id = null
                         continue
                     }
                 }
                 if (lastId != channel || block == null || block.size >= 256 * 1024) {
-                    block = Block(output.size())
-                    blocks.getOrPut(channel) { mutableListOf() }.add(block)
+                    block = GuideIndexData.Block(output.size())
+                    data.blocks.getOrPut(channel) { mutableListOf() }.add(block)
                     lastId = channel
                 }
                 // Start timestamps are positive. A negative one marks a history
@@ -179,32 +219,36 @@ internal class XmlGuideIndex(
                 }
                 block.size = output.size() - block.offset
                 id = null
+            } else if (parser.eventType == XmlPullParser.END_TAG && parser.depth == 1 && parser.name == "tv") {
+                closedGuide = true
             }
         }
+        if (!closedGuide || !hasListings) throw IOException("No usable XMLTV listings")
         output.flush()
         search.flush()
-        return snapshot.encode(ids)
+        return snapshot.encode(ids).also { complete = true }
     }
 
     // The session owns the descriptor. Closing an old index during a refresh
     // can interrupt a search, but must never wait for a scan on the UI thread.
     suspend fun searchTitles(query: LiveSearchQuery, hit: (String, Long, Long, String) -> Unit) {
         titleLock.withLock {
-            val channel = titles?.channel ?: return
-            channel.position(0)
+            val channel = (titles ?: file).channel
+            channel.position(data.searchOffset)
             val input = DataInputStream(BufferedInputStream(Channels.newInputStream(channel), 65536))
             val context = currentCoroutineContext()
             val text = ByteArray(60_000)
-            repeat(titleCount) { i ->
+            repeat(data.titleCount) { i ->
                 if (i % 256 == 0) context.ensureActive()
                 val mask = input.readLong()
                 val length = input.readUnsignedShort()
+                if (length > text.size) throw IOException("Invalid title size")
                 if (mask and query.mask != query.mask) {
                     val skip = Int.SIZE_BYTES + 2 * Long.SIZE_BYTES + length
                     if (input.skipBytes(skip) != skip) throw IOException("Truncated title index")
                     return@repeat
                 }
-                val id = guideNames[input.readInt()]
+                val id = data.names.getOrNull(input.readInt()) ?: throw IOException("Invalid title channel")
                 val start = input.readLong()
                 val end = input.readLong()
                 input.readFully(text, 0, length)
@@ -229,14 +273,19 @@ internal class XmlGuideIndex(
 
     @Synchronized private fun row(id: String): XmlGuideRow {
         rows.get(id)?.let { return it }
-        val locations = blocks[id] ?: return XmlGuideRow(emptyList())
+        val locations = data.blocks[id] ?: return XmlGuideRow(emptyList())
         if (!file.channel.isOpen) return XmlGuideRow(emptyList())
         val pastGenres = mutableMapOf<Long, GuideGenre>()
         val programs = buildList {
             for (block in locations) {
-                file.seek(block.offset.toLong())
                 val bytes = ByteArray(block.size)
-                file.readFully(bytes)
+                // Positional reads leave the title scan's cursor untouched.
+                val buffer = ByteBuffer.wrap(bytes)
+                while (buffer.hasRemaining()) {
+                    if (file.channel.read(buffer, block.offset.toLong() + buffer.position()) <= 0) {
+                        throw IOException("Truncated guide row")
+                    }
+                }
                 val input = DataInputStream(ByteArrayInputStream(bytes))
                 while (input.available() > 0) {
                     val start = input.readLong()
@@ -244,7 +293,14 @@ internal class XmlGuideIndex(
                     if (start < 0L) {
                         if (genre != null) pastGenres[-start] = genre
                     } else {
-                        add(GuideProgram(start, input.readLong(), input.readUTF(), input.readUTF(), genre = genre))
+                        val end = input.readLong()
+                        val title = input.readUTF()
+                        val description = input.readUTF()
+                        // Programs that ended between sessions now get their times
+                        // and catch-up eligibility from the provider schedule.
+                        if (end <= restoredAt) {
+                            if (genre != null) pastGenres[start] = genre
+                        } else add(GuideProgram(start, end, title, description, genre = genre))
                     }
                 }
             }

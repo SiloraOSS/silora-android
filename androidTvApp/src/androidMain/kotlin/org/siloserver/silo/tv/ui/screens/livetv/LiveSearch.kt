@@ -24,6 +24,7 @@ internal data class SearchPlaylist(
     val catalog: List<LiveChannel>?,
     val index: XmlGuideIndex?,
     val failed: Boolean,
+    val guideIds: Map<Long, String> = source.schedules.lineupIds ?: index?.ids.orEmpty(),
 )
 
 internal class LiveSearchQuery(text: String) {
@@ -122,7 +123,7 @@ internal suspend fun LiveSearchQuery.programs(
     val candidates = linkedSetOf<LiveChannel>()
     val missingHistory = mutableListOf<LiveChannel>()
     var incomplete = false
-    for ((source, catalog, index) in playlists) {
+    for ((source, catalog, index, _, guideIds) in playlists) {
         val schedules = source.schedules
         val cached = schedules.searchSnapshot()
         val byGuideId = mutableMapOf<String, MutableList<LiveChannel>>()
@@ -131,7 +132,7 @@ internal suspend fun LiveSearchQuery.programs(
             val channel = row.copy(playlist = source.key)
             val assignment = schedules.assignment(channel)
             val listingId = assignment?.streamId ?: row.id
-            val guideId = assignment?.guideId ?: schedules.guideIds[listingId]
+            val guideId = assignment?.guideId ?: guideIds[listingId]
             val days = source.days(channel)
             val api = cached[listingId]
             val verified = checked[channel.key]
@@ -140,7 +141,7 @@ internal suspend fun LiveSearchQuery.programs(
             }
             if (api != null) {
                 val xml = try {
-                    index?.programs(listingId, guideId).orEmpty()
+                    guideId?.let { index?.programs(it) }.orEmpty()
                 } catch (_: IOException) {
                     incomplete = true
                     emptyList()

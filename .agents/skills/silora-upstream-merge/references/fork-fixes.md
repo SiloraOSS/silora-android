@@ -413,8 +413,8 @@ nonempty result updates the same query with the playlist filter intact,
 cancellation and empty results keep existing text, and no result auto-tunes.
 Run `LiveSearchTest` and `XmlGuideIndexTest`. Check that `LiveSearchQuery` uses the
 uncapped enabled catalogs, follows assigned listings and keeps identically
-numbered streams in different playlists separate. Scan the session title
-index off the main thread. Confirm past listings with the target stream's
+numbered streams in different playlists separate. Scan the saved title
+index off the main thread using the same channel order as the original build. Confirm past listings with the target stream's
 schedule before offering replay. Check the playlist filter, current and
 upcoming details, playback from results and Back to the guide on hardware.
 Run `LiveTvCacheReturnTest`, `TvMediaDestinationsTest` and `TvShellFocusStateTest`.
@@ -469,7 +469,19 @@ background. `LiveColumn` supplies its matching content color.
 Preserve the group and Favorites entry points to `LiveGuide`. Load visible
 rows first, then prefetch one screen in each direction with two background
 requests. In `GuideSchedules`, share `get_simple_data_table` requests for
-each stream. Use `GuideTitleSnapshot` to fill the grid while XMLTV reloads.
+each stream. Reopen the last full guide before the network refresh.
+`GuideIndexData` stores rows, search titles, ordinals, mappings, block offsets
+and history flags in one file. Keep the version, bounds, CRC and 192 MiB
+limit. In `LiveTvStore`, validate a synced file off the UI thread before
+`LiveTvLineupFiles` publishes it by rename within the same directory.
+Scope it to the server, account, lineup and source. Keep the old file on
+cancellation, a malformed or empty feed, or low storage. Check both
+`PlaylistRefreshes` and `GuideSchedules` on restart with the provider offline.
+Verify descriptions and genres after scrolling, search beyond 24 hours,
+changed channel IDs and manual assignments. Only Xtream can authorize replay.
+Check cleanup and late writes with `ServerScopedJsonStatePurgerTest` and
+`LiveTvStoreTest`. Use `GuideTitleSnapshot` to fill the grid while the
+full guide opens.
 Store times, titles, genre IDs and mappings, capped at 4 MiB per playlist
 for 24 hours. Honor manual EPG assignments. A cached title alone must never
 authorize replay. Skip background requests when local titles cover the

@@ -3,6 +3,9 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import java.nio.ByteBuffer
+import java.time.Instant
+import java.util.zip.CRC32
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
@@ -16,13 +19,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.store.LiveTvLineupFiles
 import org.siloserver.silo.network.AccountSignIn
 import org.siloserver.silo.network.AndroidServerRegistry
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.network.EncryptedTokenManagerImpl
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -347,6 +353,152 @@ class LiveTvStoreTest {
         assertNull(reopened.cachedGuideTitles(source))
     }
 
+    private val guideNow = Instant.parse("2026-12-13T08:00:00Z").epochSecond
+    private val guideIds = mapOf(20L to "east", 21L to "west", 22L to "east")
+
+    private suspend fun LiveTvStore.persistGuide(playlist: LivePlaylist, title: String): Boolean {
+        val directory = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        // Interleave rows. The last program lies beyond the lightweight snapshot's one-day horizon.
+        val xml = """
+            <tv>
+              <programme channel="west" start="20261213070000" stop="20261213080000">
+                <title>Earlier</title><category>Music</category>
+              </programme>
+              <programme channel="east" start="20261213080000" stop="20261213090000">
+                <title>$title</title><desc>Final round</desc><category>Sports</category>
+              </programme>
+              <programme channel="west" start="20261213080000" stop="20261213100000">
+                <title>West bulletin</title><category>News</category>
+              </programme>
+              <programme channel="east" start="20261214120000" stop="20261214130000">
+                <title>East bulletin</title><desc>Harbor report</desc><category>News</category>
+              </programme>
+            </tv>
+        """.trimIndent()
+        return XmlGuideIndex(directory, guideIds, historyDays = 1).use { index ->
+            index.build(xml.byteInputStream(), guideNow)
+            saveGuide(playlist, index)
+        }
+    }
+
+    private suspend fun LiveTvStore.savedGuideTitle(playlist: LivePlaylist) =
+        openGuide(playlist, guideNow)?.use { it.programs(channel.id).first().title }
+
+    @Test fun fullGuideReopensAcrossProfilesWithSearchMappingsDescriptionsAndGenres() = runBlocking {
+        val first = store("a", "1", "first")
+        val playlist = LivePlaylist(login)
+        first.savePlaylists(emptyList(), listOf(playlist))
+        assertTrue(first.persistGuide(playlist, "Tennis"))
+
+        val second = store("a", "1", "second")
+        checkNotNull(second.openGuide(playlist, guideNow)).use { index ->
+            assertEquals(guideIds, index.ids)
+            val matches = mutableListOf<Triple<String, Long, String>>()
+            index.searchTitles(LiveSearchQuery("bulletin")) { id, start, _, title ->
+                matches.add(Triple(id, start, title))
+            }
+            val later = guideNow + 28 * 3600
+            assertEquals(listOf(
+                Triple("west", guideNow, "West bulletin"),
+                Triple("east", later, "East bulletin"),
+            ), matches)
+            val east = listOf(
+                GuideProgram(guideNow, guideNow + 3600, "Tennis", "Final round", genre = GuideGenre.Sports),
+                GuideProgram(later, later + 3600, "East bulletin", "Harbor report", genre = GuideGenre.News),
+            )
+            assertEquals(east, index.programs(channel.id))
+            assertEquals(east, index.programs(22L))
+            assertEquals("West bulletin", index.programs(channel.id, "west").single().title)
+            assertTrue(index.hasHistory("west"))
+            assertEquals(GuideGenre.Music, index.row(21L).pastGenres[guideNow - 3600])
+        }
+
+        // On the next visit the game has ended. Only the provider can supply its replay and timing.
+        checkNotNull(second.openGuide(playlist, guideNow + 3600)).use { index ->
+            val row = index.row(channel.id)
+            assertEquals("East bulletin", row.programs.single().title)
+            assertEquals(GuideGenre.Sports, row.pastGenres[guideNow])
+            val archive = GuideProgram(guideNow, guideNow + 3599, "Replay", "Final set", "local-time", true)
+            assertEquals(archive.copy(genre = GuideGenre.Sports), row.mergeSchedule(listOf(archive), startup = false).first())
+        }
+    }
+
+    @Test fun corruptTruncatedAndUnsupportedGuidesCanBeReplaced() = runBlocking {
+        val store = store("a", "1", "first")
+        val playlist = LivePlaylist(login)
+        store.savePlaylists(emptyList(), listOf(playlist))
+        assertTrue(store.persistGuide(playlist, "Original"))
+        val files = LiveTvLineupFiles(ApplicationProvider.getApplicationContext<Context>().filesDir, "a", "1")
+        val path = checkNotNull(files.withGuideFile(playlist.key, "xtream") { it })
+        val bytes = path.readBytes()
+        val corrupt = bytes.copyOf().apply { this[0] = (this[0].toInt() xor 1).toByte() }
+        val truncated = bytes.copyOf(bytes.size / 2)
+        // Give the unsupported version a valid checksum so only the version check can reject it.
+        val unsupported = bytes.copyOf().apply {
+            val checksumOffset = size - Long.SIZE_BYTES
+            val footer = ByteBuffer.wrap(this)
+            footer.putInt(checksumOffset - 3 * Int.SIZE_BYTES, 0x4550477f)
+            val crc = CRC32()
+            crc.update(this, 0, checksumOffset)
+            footer.putLong(checksumOffset, crc.value)
+        }
+        for (damaged in listOf(corrupt, truncated, unsupported)) {
+            path.writeBytes(damaged)
+            assertNull(store.openGuide(playlist, guideNow))
+            assertTrue(store.persistGuide(playlist, "Replacement"))
+            assertEquals("Replacement", store.savedGuideTitle(playlist))
+        }
+    }
+
+    @Test fun incompleteAndEmptyXmlCannotReplaceUsableGuide() = runBlocking {
+        val store = store("a", "1", "first")
+        val playlist = LivePlaylist(login)
+        store.savePlaylists(emptyList(), listOf(playlist))
+        assertTrue(store.persistGuide(playlist, "Original"))
+        val directory = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        val partial = """
+            <tv><programme channel="east" start="20261213080000" stop="20261213090000">
+              <title>Partial</title></programme>
+        """.trimIndent()
+        for (xml in listOf(partial, "<tv/>")) {
+            XmlGuideIndex(directory, guideIds, historyDays = 1).use { index ->
+                assertFailsWith<Exception> { index.build(xml.byteInputStream(), guideNow) }
+                assertFalse(store.saveGuide(playlist, index))
+            }
+            assertEquals("Original", store.savedGuideTitle(playlist))
+        }
+    }
+
+    @Test fun fullGuideReplacementAndRemovalAffectOnlyTheOwningPlaylist() = runBlocking {
+        val first = store("a", "1", "first")
+        val second = store("a", "1", "second")
+        val otherAccount = store("a", "2", "first")
+        val otherServer = store("b", "1", "first")
+        val playlist = LivePlaylist(login)
+        val other = LivePlaylist(login.copy(username = "other"))
+        val both = listOf(playlist, other)
+        first.savePlaylists(emptyList(), both)
+        otherAccount.savePlaylists(emptyList(), listOf(playlist))
+        otherServer.savePlaylists(emptyList(), listOf(playlist))
+        assertTrue(first.persistGuide(playlist, "Original"))
+        assertNull(second.savedGuideTitle(other))
+        assertNull(otherAccount.savedGuideTitle(playlist))
+        assertNull(otherServer.savedGuideTitle(playlist))
+        assertTrue(second.persistGuide(other, "Other playlist"))
+        assertTrue(otherAccount.persistGuide(playlist, "Other account"))
+        checkNotNull(second.openGuide(playlist, guideNow)).use { reader ->
+            assertTrue(first.persistGuide(playlist, "Updated"))
+            assertEquals("Original", reader.programs(channel.id).first().title)
+            assertEquals("Updated", second.savedGuideTitle(playlist))
+        }
+        first.removePlaylist(both, playlist)
+        assertFalse(second.persistGuide(playlist, "Late completion"))
+        first.savePlaylists(listOf(other), both)
+        assertNull(second.savedGuideTitle(playlist))
+        assertEquals("Other playlist", first.savedGuideTitle(other))
+        assertEquals("Other account", otherAccount.savedGuideTitle(playlist))
+    }
+
     @Test fun manualRefreshSuppliesOnlyTheChosenPlaylistAndKeepsItsLastGoodGuideOnFailure() = runBlocking {
         val store = store("a", "1", "first")
         val item = LivePlaylist(login)
@@ -394,6 +546,7 @@ class LiveTvStoreTest {
             assertEquals("Evening News", index.programs(channel.id).single().title)
         }
         assertNull(refreshes.take(store.visitKey(login)))
+        assertEquals("Evening News", store("a", "1", "second").savedGuideTitle(item))
         store.removePlaylist(listOf(item, other), item)
         assertEquals(empty, store.updateTimes(item.key))
     }
@@ -561,14 +714,19 @@ class LiveTvStoreTest {
         first.toggle(news)
         first.recordChannel(news)
         first.cacheAllChannels(login, listOf(channel))
+        assertTrue(first.persistGuide(playlist, "First guide"))
 
         // Deliberately reuse the profile ID, provider login and channel ID.
         val secondId = signIn("second")
         val second = open(secondId)
         assertFailsWith<CancellationException> { first.recordChannel(news) }
+        assertFailsWith<CancellationException> { first.persistGuide(playlist, "Late update") }
         assertEquals(emptyList(), second.playlists())
         assertNull(second.cachedChannels(login))
-        second.savePlaylists(emptyList(), listOf(LivePlaylist(login, "Second")))
+        val otherPlaylist = LivePlaylist(login, "Second")
+        second.savePlaylists(emptyList(), listOf(otherPlaylist))
+        assertNull(second.savedGuideTitle(otherPlaylist))
+        assertTrue(second.persistGuide(otherPlaylist, "Second guide"))
         assertEquals(emptyMap(), second.favorites(sources))
         assertEquals(emptyList(), second.recentChannels(sources))
         second.cacheAllChannels(login, listOf(channel.copy(name = "Other")))
@@ -581,6 +739,7 @@ class LiveTvStoreTest {
         assertEquals(listOf(firstId), registry.accounts.value.map { it.localAccountId })
         assertEquals(emptyList(), open(secondId).playlists())
         assertNull(open(secondId).cachedChannels(login))
+        assertNull(open(secondId).savedGuideTitle(otherPlaylist))
 
         registry.switchToAccount(server, firstId)
         val retained = open(firstId)
@@ -588,12 +747,14 @@ class LiveTvStoreTest {
         assertEquals(mapOf(news.key to news.name), retained.favorites(sources))
         assertEquals(listOf(news), retained.recentChannels(sources))
         assertEquals(listOf(channel), retained.cachedChannels(login))
+        assertEquals("First guide", retained.savedGuideTitle(playlist))
 
         registry.remove(server)
         purger.deleteAccountsExcept(registry.accounts.value.map { it.localAccountId }.toSet())
         assertFailsWith<CancellationException> { retained.toggle(news) }
         assertEquals(emptyList(), open(firstId).playlists())
         assertNull(open(firstId).cachedChannels(login))
+        assertNull(open(firstId).savedGuideTitle(playlist))
     }
 
     @Test fun signingOutRemovesAllProfileDataAndRejectsLateWrites() = runBlocking {

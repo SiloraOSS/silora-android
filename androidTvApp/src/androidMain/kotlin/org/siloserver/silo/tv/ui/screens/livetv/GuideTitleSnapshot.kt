@@ -9,11 +9,11 @@ import java.io.IOException
 import org.siloserver.silo.common.store.LiveTvLineupFiles.Companion.MAX_TITLE_BYTES
 
 // Keep titles, times and one genre byte for the first day. Decode just the requested row
-// while the new session's full XMLTV index is being built.
+// while the full XMLTV index is being reopened or built.
 internal class GuideTitleSnapshot private constructor(
     private val bytes: ByteArray,
     private val offsets: Map<String, Int>,
-    private val streams: Map<Long, String>,
+    val streams: Map<Long, String>,
     private val hasGenres: Boolean,
 ) {
     private val recent = LruCache<String, List<GuideProgram>>(32)

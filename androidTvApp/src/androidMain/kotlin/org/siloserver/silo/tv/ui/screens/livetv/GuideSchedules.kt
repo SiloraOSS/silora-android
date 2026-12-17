@@ -38,13 +38,15 @@ internal fun GuideSchedules.listings(channel: LiveChannel, days: Int, browsingAt
         val guide = index
         val snapshot = if (browsingAt != null && guide == null) titles else null
         val id = assigned?.guideId ?: guideIds[source.id]
-        val saved = remember(snapshot, id) { XmlGuideRow(snapshot?.programs(source.id, id, clockSeconds()).orEmpty()) }
+        val saved = remember(snapshot, id) {
+            XmlGuideRow(id?.let { snapshot?.programs(source.id, it, clockSeconds()) }.orEmpty())
+        }
         // The selected row moves between the grid and the header observer.
         // Seed both from the same XMLTV row so focus changes keep its cells.
-        val cachedXml = remember(guide) { guide?.cachedRow(source.id, assigned?.guideId) }
+        val cachedXml = remember(guide, id) { if (id != null) guide?.cachedRow(source.id, id) else null }
         // Retain the startup row until its replacement has actually been decoded.
-        val xml by produceState(cachedXml ?: saved, guide, saved) {
-            value = cachedXml ?: guide?.loadRow(source.id, assigned?.guideId) ?: saved
+        val xml by produceState(cachedXml ?: saved, guide, saved, id) {
+            value = cachedXml ?: id?.let { guide?.loadRow(source.id, it) } ?: saved
         }
         val api by produceState(cached(source)) {
             // During rapid scrolling, rows with local titles can wait for the
@@ -130,7 +132,10 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
         return if (saved != null && saved.fresh(clockSeconds())) saved else refresh(channel)
     }
 
-    var guideIds by mutableStateOf<Map<Long, String>>(emptyMap())
+    // A provider may reassign a stream before its replacement XMLTV arrives.
+    // Only fall back to saved mappings until a fresh catalog is available.
+    var lineupIds by mutableStateOf<Map<Long, String>?>(null)
+    val guideIds get() = lineupIds ?: index?.ids ?: titles?.streams.orEmpty()
     private var assignments by mutableStateOf<Map<Long, EpgAssignment>>(emptyMap())
 
     suspend fun loadAssignments(playlist: String) {
@@ -167,18 +172,34 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
         private set
 
     suspend fun maintainIndex(
-        playlist: String,
+        playlist: LivePlaylist,
         directory: File,
         prepared: XmlGuideIndex?,
         xmlSlots: Semaphore,
         onLineupFailure: (ProviderProblem) -> Unit,
         onLineup: suspend (GuideLineup) -> Unit,
     ) {
-        index = prepared
-        if (prepared != null) titles = null
         var needsXml = prepared == null
         var building: XmlGuideIndex? = null
         try {
+            index = prepared
+            if (prepared == null) {
+                val restored = store.openGuide(playlist)
+                if (restored != null) {
+                    building = restored
+                    try {
+                        warmRows(restored)
+                        index = restored
+                        indexFailed = false
+                        building = null
+                        if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "restored full guide")
+                    } catch (_: IOException) {
+                        restored.close()
+                        building = null
+                    }
+                }
+            }
+            if (index != null) titles = null
             while (true) {
                 try {
                     val lineup = try {
@@ -188,24 +209,22 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
                         throw failure
                     }
                     onLineup(lineup)
-                    if (needsXml) xmlSlots.withPermit {
+                    if (lineup.guideIds.isEmpty()) indexFailed = true
+                    if (needsXml && lineup.guideIds.isNotEmpty()) xmlSlots.withPermit {
                         withContext(Dispatchers.IO) { building = lineup.newIndex(directory) }
                         val fresh = checkNotNull(building)
                         val snapshot = provider.loadXmlGuide(fresh, clockSeconds())
-                        // Seed the new index with the rows in use before handing
-                        // the grid over. A focus move can recreate a row at any time.
-                        val recent = titles?.recentIds().orEmpty()
-                        if (recent.isNotEmpty()) withContext(Dispatchers.IO) {
-                            for (id in recent) fresh.programs(id)
-                        }
+                        warmRows(fresh)
+                        val persisted = store.saveGuide(playlist, fresh, snapshot)
                         val previous = index
                         index = fresh
                         titles = null
                         indexFailed = false
                         building = null
                         previous?.close()
-                        store.cacheGuideTitles(playlist, snapshot)
-                        if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "saved titles bytes=${snapshot.size}")
+                        if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) {
+                            Log.d(GUIDE_LOG_TAG, "saved titles bytes=${snapshot.size} fullGuide=$persisted")
+                        }
                     }
                 } catch (_: IOException) {
                     indexFailed = true
@@ -213,12 +232,19 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
                     building = null
                 }
                 needsXml = true
-                delay(if (index == null) 60_000L else 60 * 60_000L)
+                delay(if (index == null && lineupIds?.isEmpty() != true) 60_000L else 60 * 60_000L)
             }
         } finally {
             building?.close()
             index?.close()
             index = null
+        }
+    }
+
+    private suspend fun warmRows(guide: XmlGuideIndex) {
+        val recent = titles?.recentIds() ?: index?.recentIds().orEmpty()
+        if (recent.isNotEmpty()) withContext(Dispatchers.IO) {
+            for (id in recent) guide.programs(id)
         }
     }
 
@@ -231,10 +257,9 @@ internal class GuideSchedules(private val provider: XtreamProvider, private val 
 
     suspend fun prefetch(target: LiveChannel, slots: Semaphore, browsingAt: Long = clockSeconds()) {
         val channel = listingChannel(target)
-        val id = assignment(target)?.guideId
-        val xml = index?.loadRow(channel.id, id)?.programs ?: titles?.let { snapshot ->
-            val guideId = id ?: guideIds[channel.id]
-            withContext(Dispatchers.Default) { snapshot.programs(channel.id, guideId, clockSeconds()) }
+        val id = assignment(target)?.guideId ?: guideIds[channel.id]
+        val xml = if (id == null) null else index?.loadRow(channel.id, id)?.programs ?: titles?.let { snapshot ->
+            withContext(Dispatchers.Default) { snapshot.programs(channel.id, id, clockSeconds()) }
         }
         if (xml != null && xml.any { browsingAt in it.start until it.end }) return
         if (restore(channel)?.fresh(clockSeconds()) == true) return
