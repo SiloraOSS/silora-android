@@ -801,8 +801,9 @@ Move Live TV from `org.silora.app.iptvtest` to `org.silora.app` or between TVs. 
 #### BR2. EPG and Live TV settings
 
 - [ ] Extend the file while keeping BR1 files readable. Include provider and external EPG sources, enabled state and priority, manual channel assignments, update schedules and guide history limits. Protect source URLs like provider credentials.
-- [ ] Add guide, playback and Live TV remote shortcut settings. Preview shared and device-specific changes separately from the current profile. Keep unsupported options local. Require a new destination folder selection before enabling storage Timeshift.
-- [ ] Test BR1 imports without changing settings omitted from the file, compare guide assignments and source priority after refresh, and verify that a failed settings import leaves earlier data usable.
+- [ ] Let users choose what to restore in the preview. Offer separate choices for **Playlists**, **Favorites**, **Channel order**, **EPG sources and assignments**, **Update schedules and history limits**, **Guide appearance**, **Playback** and **Live TV remote shortcuts**. Allow a full migration or a partial restore, such as moving Favorites and channel order while keeping the destination TV’s playback settings.
+- [ ] Show which changes affect the account, the current profile or this device. Update the preview as selections change. If Playlists is unchecked, apply playlist-dependent data only to matching playlists and show what will be skipped. Never add a missing login implicitly. Leave unchecked categories and unsupported settings untouched. Require a new destination folder selection before enabling storage Timeshift.
+- [ ] Test full and selective restores, including Favorites and order alone, missing playlists and different playback hardware. Verify that unchecked settings and settings absent from BR1 files remain unchanged after restart. Compare guide assignments and source priority after refresh and verify that a failed settings import leaves earlier data usable.
 
 #### BR3. Migration and recovery checks
 
