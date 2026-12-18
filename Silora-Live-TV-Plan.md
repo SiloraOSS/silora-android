@@ -558,6 +558,12 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Live TV overlays tint the video with the UI style
+
+**Observed December 17 on the upstairs SHIELD.** With Silora Purple, the gradient behind both the full Live TV controls and the compact info panel looks dark purple. The regular video player keeps the fade black across UI styles to preserve picture colors and black letterbox bars.
+
+**Fixed and verified December 17.** The compact panel, full controls and player tools use the regular player's black `VideoScrim` with the original gradient stops and opacity. On the bedroom SHIELD, the lower letterbox bar stayed black in Silora Purple and Silo over the same local clip, including with the audio picker open. The buttons, focus and progress bar kept their theme.
+
 ### Previous program unavailable just after a show ends
 
 **Observed December 17 on the bedroom SHIELD.** ABC West moved from the 11 AM news into *GMA3* automatically in catch-up. Both skips worked. **Previous** was disabled and the guide marked the news **Replay unavailable**, while the earlier *The View* still offered catch-up. At about 12:03:36 the visible rows refreshed. The news became replayable and **Previous** opened it in 3.2 seconds.

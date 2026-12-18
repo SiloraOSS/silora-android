@@ -283,8 +283,8 @@ internal fun NowPlayingBanner(
     val panelTransitionMs = 220
     Column(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(
-            0f to Color.Transparent, .1f to chrome.Scrim.copy(alpha = .70f),
-            .5f to chrome.Scrim.copy(alpha = .84f), 1f to chrome.Scrim.copy(alpha = .95f),
+            0f to Color.Transparent, .1f to chrome.VideoScrim.copy(alpha = .70f),
+            .5f to chrome.VideoScrim.copy(alpha = .84f), 1f to chrome.VideoScrim.copy(alpha = .95f),
         ))
             .padding(start = 28.dp, end = 28.dp, top = 36.dp),
     ) {

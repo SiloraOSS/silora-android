@@ -143,7 +143,7 @@ internal fun LivePlayerTools(
     if (state.panel == LiveBanner.Statistics) return
     Column(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(
-            0f to Color.Transparent, .3f to chrome.Scrim.copy(alpha = .7f), 1f to chrome.Scrim.copy(alpha = .94f),
+            0f to Color.Transparent, .3f to chrome.VideoScrim.copy(alpha = .7f), 1f to chrome.VideoScrim.copy(alpha = .94f),
         ))
             .padding(horizontal = if (size == ToolSize.Regular) 48.dp else 28.dp)
             .padding(top = 60.dp, bottom = 28.dp),

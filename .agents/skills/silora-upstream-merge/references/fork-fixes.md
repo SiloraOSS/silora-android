@@ -852,6 +852,10 @@ a held arrow, delayed release delivery and an intentional hold.
 In full-screen live TV, `NowPlayingBanner` shows the time range and minutes
 remaining beside the channel name and up to three description lines during
 `LiveBanner.Info`. Keep the progress bar and controls in the full OSD.
+Use `TvPlayerChrome.VideoScrim` for the fades over video in `NowPlayingBanner`
+and `LivePlayerTools`. Check the compact panel, controls, tools and track picker
+on a letterboxed clip in Silora Purple and Silo. The bars should stay black
+while the buttons, focus, timeline and picker surface keep their theme.
 Keep the shared program header mounted during the animated switch from Info
 to the controls. `LiveRecoveryPlayerTest` checks the header position partway
 through the transition after one OK press. Confirm Play/Pause receives focus
