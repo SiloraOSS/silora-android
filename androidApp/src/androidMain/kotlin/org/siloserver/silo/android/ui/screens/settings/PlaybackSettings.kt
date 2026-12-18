@@ -451,7 +451,7 @@ fun PlaybackAudioSection(
 }
 
 /**
- * Playback → Decoder: whether HEVC level limits apply. See
+ * Playback → Advanced → Decoder: whether HEVC level limits apply. See
  * [PlaybackSettingsKeys.HevcLevelOverride].
  */
 @Composable

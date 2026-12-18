@@ -576,13 +576,6 @@ private fun SettingsPlaybackHost(
                 onOpenNightModeSettings = onOpenNightModeSettings,
             )
         }
-        item(key = "decoder") {
-            PlaybackDecoderSection(
-                ignoreHevcLevelLimits = state.ignoreHevcLevelLimits,
-                onIgnoreHevcLevelLimitsChanged = viewModel::setIgnoreHevcLevelLimits,
-            )
-        }
-
         item(key = "seek-video") {
             SeekIntervalSettings(
                 media = SeekMedia.Video,
@@ -640,16 +633,7 @@ fun SettingsPlaybackAdvancedScreen(viewModel: SettingsViewModel, onBackClick: ()
         title = stringResource(CommonR.string.settings_playback_advanced),
         onBackClick = onBackClick,
     ) {
-        item(key = "advanced") {
-            PlaybackAdvancedSection(
-                hdrEnabled = state.hdrEnabled,
-                dolbyVisionEnabled = state.dolbyVisionEnabled,
-                dvProfile7HDR10Fallback = state.dvProfile7HDR10Fallback,
-                onHdrEnabledChanged = viewModel::setHdrEnabled,
-                onDolbyVisionEnabledChanged = viewModel::setDolbyVisionEnabled,
-                onDvProfile7HDR10FallbackChanged = viewModel::setDvProfile7HDR10Fallback,
-            )
-        }
+        playbackAdvancedItems(state, viewModel)
     }
 }
 
@@ -657,16 +641,26 @@ fun SettingsPlaybackAdvancedScreen(viewModel: SettingsViewModel, onBackClick: ()
 internal fun SettingsPlaybackAdvancedPane(viewModel: SettingsViewModel) {
     val state by viewModel.uiState.collectAsState()
     SettingsSplitDetailLazyColumn {
-        item(key = "advanced") {
-            PlaybackAdvancedSection(
-                hdrEnabled = state.hdrEnabled,
-                dolbyVisionEnabled = state.dolbyVisionEnabled,
-                dvProfile7HDR10Fallback = state.dvProfile7HDR10Fallback,
-                onHdrEnabledChanged = viewModel::setHdrEnabled,
-                onDolbyVisionEnabledChanged = viewModel::setDolbyVisionEnabled,
-                onDvProfile7HDR10FallbackChanged = viewModel::setDvProfile7HDR10Fallback,
-            )
-        }
+        playbackAdvancedItems(state, viewModel)
+    }
+}
+
+private fun LazyListScope.playbackAdvancedItems(state: SettingsUiState, viewModel: SettingsViewModel) {
+    item(key = "advanced") {
+        PlaybackAdvancedSection(
+            hdrEnabled = state.hdrEnabled,
+            dolbyVisionEnabled = state.dolbyVisionEnabled,
+            dvProfile7HDR10Fallback = state.dvProfile7HDR10Fallback,
+            onHdrEnabledChanged = viewModel::setHdrEnabled,
+            onDolbyVisionEnabledChanged = viewModel::setDolbyVisionEnabled,
+            onDvProfile7HDR10FallbackChanged = viewModel::setDvProfile7HDR10Fallback,
+        )
+    }
+    item(key = "decoder") {
+        PlaybackDecoderSection(
+            ignoreHevcLevelLimits = state.ignoreHevcLevelLimits,
+            onIgnoreHevcLevelLimitsChanged = viewModel::setIgnoreHevcLevelLimits,
+        )
     }
 }
 

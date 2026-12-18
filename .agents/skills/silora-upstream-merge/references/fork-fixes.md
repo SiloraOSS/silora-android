@@ -42,7 +42,10 @@ positive legacy numeric levels mean On, and new writes use 0/1. Keep it
 local-only and scoped to the profile. Follow `PlaybackSettingsKeys.kt`,
 `PlayerSettingsStore.kt`, `AndroidPlayerSettingsStore.kt`,
 `MediaCodecCapabilitiesProbe.kt`, and `IgnoreHevcLevelLimitsBinder.kt`, plus
-both startup bindings, phone Playback and TV Playback → Advanced.
+both startup bindings and Playback → Advanced on phone and TV.
+In the phone app, keep the Decoder section in the shared Advanced list in
+`SettingsPages.kt`. Check both the phone screen and split pane. Confirm the
+switch appears only in Advanced and retains its value after reopening.
 
 The binder retains the last applied value and resubscribes after transient
 `IOException`s with exponential delay capped at 30 seconds. Preserve that
