@@ -558,6 +558,12 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Phone guide genre colors look too dark
+
+**Observed December 17.** The phone channel list uses a 28% genre tint and shows elapsed time with a thin progress bar. The rows look darker than a focused TV listing.
+
+**Fixed and verified December 17.** The phone now layers the theme's `onBackground` color at 5% over the existing genre tint. Only the thin bar shows elapsed time. Compared all seven genres on Pixel 7, Pixel Tablet and Pixel Fold emulators, including both Fold screens. Untagged rows and rows with genre colors disabled retained their original backgrounds.
+
 ### Live TV overlays tint the video with the UI style
 
 **Observed December 17 on the upstairs SHIELD.** With Silora Purple, the gradient behind both the full Live TV controls and the compact info panel looks dark purple. The regular video player keeps the fade black across UI styles to preserve picture colors and black letterbox bars.

@@ -98,6 +98,10 @@ must open no video. Keep the phone resources in `res/values/phone_live*.xml`.
 Keep `PhoneChannelBrowser`, `PhoneChannelRow`, `PhoneChannelLogo` and
 `PhoneChannelSchedule` separate from TV focus handling. Preserve channel keys,
 group-relative numbers during filtering, disabled sources and guide eligibility.
+In `PhoneChannelRow`, composite `onBackground` at 5% over the 28% program
+genre tint. Check that a missing genre or disabling genre colors leaves the
+row transparent. Keep the thin progress bar without the TV elapsed fill or
+focus outline.
 Use the provider-only memory cache for logos. Verify Back, guide gaps, missing
 artwork, a program change, local day boundaries, long titles, unavailable
 catch-up and a large lineup. Opening a future listing or changing tabs must

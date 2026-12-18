@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -70,8 +71,10 @@ internal fun PhoneChannelRow(
     }
     val colors = MaterialTheme.colorScheme
     val tint = if (genres) program?.genre?.rowTint() else null
+    // Match the TV guide's focus shading on colored rows. The thin bar alone shows elapsed time.
+    val background = if (tint == null) Color.Transparent else colors.onBackground.copy(alpha = .05f).compositeOver(tint)
     Column(
-        Modifier.fillMaxWidth().background(tint ?: Color.Transparent)
+        Modifier.fillMaxWidth().background(background)
             .combinedClickable(
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.phone_live_open_schedule),
