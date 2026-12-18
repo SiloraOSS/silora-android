@@ -85,7 +85,8 @@ internal val PhonePlaylistGroup.browseKey get() = "${playlist.key}:${group.id}"
 internal val liveAccent @Composable get() = LocalUiStyle.current.palette?.link ?: MaterialTheme.colorScheme.primary
 internal val liveRule @Composable get() = LocalUiStyle.current.palette?.border?.copy(alpha = .56f)
     ?: MaterialTheme.colorScheme.outline
-internal val liveProgress @Composable get() = LocalUiStyle.current.palette?.focusOutline ?: MaterialTheme.colorScheme.primary
+internal val liveProgress @Composable get() =
+    LocalUiStyle.current.palette?.let { it.watchProgressFill ?: it.focusOutline } ?: MaterialTheme.colorScheme.primary
 
 /** Keep the lazy state out of the saved instance bundle and outside each provider's payload. */
 @Composable

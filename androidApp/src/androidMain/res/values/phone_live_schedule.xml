@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_live_schedule_live">Live</string>
+    <string name="phone_live_schedule_catch_up">Catch-up</string>
+    <string name="phone_live_schedule_now">Now</string>
+    <string name="phone_live_schedule_back_now">Back to Now</string>
+    <string name="phone_live_schedule_playing">Playing</string>
+    <string name="phone_live_schedule_missing">Guide unavailable</string>
+    <string name="phone_live_schedule_no_catch_up">Catch-up unavailable</string>
+    <string name="phone_live_schedule_no_recordings">No past programs available</string>
+    <string name="phone_live_schedule_yesterday">Yesterday</string>
+    <string name="phone_live_schedule_minutes">%1$d min</string>
+    <string name="phone_live_schedule_seconds">%1$ds</string>
+    <string name="phone_live_schedule_airtime">%1$s · %2$s</string>
+    <string name="phone_live_schedule_details_time">%1$s · %2$s – %3$s · %4$s</string>
+    <string name="phone_live_schedule_untitled">Untitled program</string>
+    <string name="phone_live_schedule_replay">Play recording</string>
+    <string name="phone_live_schedule_details">Program details</string>
+    <string name="phone_live_schedule_close">Close</string>
+</resources>

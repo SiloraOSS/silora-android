@@ -57,9 +57,10 @@ internal fun MobilePlaylists(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     startAdding: Boolean = false,
+    startAt: String? = null,
 ) {
     var adding by rememberSaveable { mutableStateOf(startAdding) }
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var selected by rememberSaveable { mutableStateOf(startAt) }
     val scroll = rememberScrollState()
     val playlists = catalog.playlists
     val item = playlists.firstOrNull { it.key == selected }
@@ -90,7 +91,9 @@ internal fun MobilePlaylists(
                 },
             )
             item != null -> key(item.key) {
-                MobilePlaylistDetails(catalog, item, onSaved = { selected = it.key }, onBack = { selected = null })
+                MobilePlaylistDetails(catalog, item, onSaved = { selected = it.key }, onBack = {
+                    if (startAt != null) onBack() else selected = null
+                })
             }
             else -> PlaylistPage(R.string.phone_live_playlist_title, onBack, scroll) {
                 if (playlists.isEmpty()) {

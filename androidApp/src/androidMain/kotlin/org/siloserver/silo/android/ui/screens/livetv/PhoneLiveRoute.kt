@@ -35,6 +35,7 @@ import org.koin.compose.koinInject
 import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.screens.settings.SettingsNavigationRow
 import org.siloserver.silo.android.ui.screens.settings.SettingsSection
+import org.siloserver.silo.android.ui.screens.settings.SettingsSwitchRow
 import org.siloserver.silo.common.livetv.GuideBrowsePosition
 import org.siloserver.silo.common.livetv.GuideBrowseState
 import org.siloserver.silo.common.livetv.LiveChannel
@@ -82,7 +83,7 @@ internal fun PhoneLiveRoute(preferences: PhoneLivePreferences, onExit: () -> Uni
                     failure = false
                 }
                 ready == null -> CircularProgressIndicator()
-                else -> PhoneLiveContent(ready.first, ready.second)
+                else -> PhoneLiveContent(ready.first, ready.second, preferences)
             }
         }
     }
@@ -96,6 +97,9 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
     var searching by mutableStateOf(false)
         private set
     var query by mutableStateOf("")
+    var searchPosition = 0 to 0
+    var focusSearch = false
+    var selectedChannel by mutableStateOf<LiveChannel?>(null)
     val playlist get() = state.selected
     val position get() = state.position
 
@@ -107,7 +111,16 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
 
     fun reconcile(catalog: PhoneLiveCatalog) {
         state = state.retaining(catalog.playlists.mapTo(mutableSetOf()) { it.key })
-        if (playlist != null && playlist !in catalog.guides) select(null)
+        val groupOwner = position.group?.substringBefore(':', missingDelimiterValue = "").orEmpty()
+        val unavailable = playlist != null && playlist !in catalog.guides
+        if (unavailable || catalog.guides.isEmpty() || (browsing &&
+                (position.group == null || (groupOwner.isNotEmpty() && groupOwner !in catalog.guides)))) {
+            if (unavailable) select(null)
+            searching = false
+            browsing = false
+            selectedChannel = null
+            query = ""
+        }
     }
 
     fun open(group: String) {
@@ -117,6 +130,8 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
 
     fun search() {
         query = ""
+        searchPosition = 0 to 0
+        focusSearch = true
         searching = true
     }
 
@@ -128,10 +143,10 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
     }
 }
 
-private enum class PlaylistPageMode { Add, Manage }
+private data class PlaylistPageMode(val adding: Boolean = false, val playlist: String? = null)
 
 @Composable
-private fun PhoneLiveContent(store: LiveTvStore, initial: GuideBrowseState) {
+private fun PhoneLiveContent(store: LiveTvStore, initial: GuideBrowseState, preferences: PhoneLivePreferences) {
     val catalog = rememberPhoneLiveCatalog(store)
     val browse = remember(store) { PhoneBrowse(initial) }
     val scope = rememberCoroutineScope()
@@ -139,6 +154,7 @@ private fun PhoneLiveContent(store: LiveTvStore, initial: GuideBrowseState) {
     val saveFailure = stringResource(R.string.phone_live_save_error)
     var settings by remember { mutableStateOf(false) }
     var playlists by remember { mutableStateOf<PlaylistPageMode?>(null) }
+    val options by preferences.guide.collectAsState()
     val toggleFavorite: (LiveChannel) -> Unit = { channel ->
         scope.launch {
             try {
@@ -165,35 +181,61 @@ private fun PhoneLiveContent(store: LiveTvStore, initial: GuideBrowseState) {
         }
     }
 
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
-        when {
-            playlists != null -> MobilePlaylists(catalog, { playlists = null }, startAdding = playlists == PlaylistPageMode.Add)
-            settings -> PhoneLiveSettings({ settings = false }, { playlists = PlaylistPageMode.Manage })
-            catalog.storageError -> PhoneLiveMessage(R.string.phone_live_storage_error, action = CommonR.string.common_retry) {
-                scope.launch { catalog.reload() }
+    ProvidePhoneChannelLogos(catalog) {
+        val channel = browse.selectedChannel
+        val guide = channel?.let { catalog.guides[it.playlist] }
+        val page = playlists
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+            when {
+                page != null -> MobilePlaylists(catalog, { playlists = null }, startAdding = page.adding, startAt = page.playlist)
+                settings -> PhoneLiveSettings(preferences, { settings = false }, { playlists = PlaylistPageMode() })
+                catalog.storageError -> PhoneLiveMessage(R.string.phone_live_storage_error, action = CommonR.string.common_retry) {
+                    scope.launch { catalog.reload() }
+                }
+                catalog.loading -> CircularProgressIndicator()
+                channel != null && guide != null -> key(channel.key) {
+                    PhoneChannelScreen(catalog, channel, guide, onFavorite = { toggleFavorite(channel) },
+                        onBack = { browse.selectedChannel = null })
+                }
+                browse.browsing || browse.searching -> {
+                    BackHandler(onBack = browse::back)
+                    PhoneChannelBrowser(catalog, browse, options, toggleFavorite,
+                        onSettings = { settings = true },
+                        onManage = { playlists = PlaylistPageMode(playlist = it) })
+                }
+                else -> PhoneLiveHome(
+                    catalog, browse, onSettings = { settings = true },
+                    onManage = { playlists = PlaylistPageMode(adding = catalog.playlists.isEmpty()) },
+                )
             }
-            catalog.loading -> CircularProgressIndicator()
-            browse.browsing || browse.searching -> {
-                BackHandler(onBack = browse::back)
-                PhoneChannelBrowser(catalog, browse, toggleFavorite)
-            }
-            else -> PhoneLiveHome(
-                catalog, browse, onSettings = { settings = true },
-                onManage = { playlists = if (catalog.playlists.isEmpty()) PlaylistPageMode.Add else PlaylistPageMode.Manage },
-            )
+            SnackbarHost(messages, modifier = Modifier.align(Alignment.BottomCenter))
         }
-        SnackbarHost(messages, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 
 @Composable
-private fun PhoneLiveSettings(onBack: () -> Unit, onManage: () -> Unit) {
+private fun PhoneLiveSettings(preferences: PhoneLivePreferences, onBack: () -> Unit, onManage: () -> Unit) {
+    val options by preferences.guide.collectAsState()
     PlaylistPage(R.string.phone_live_settings, onBack) {
         SettingsSection(title = null) {
             SettingsNavigationRow(
                 label = stringResource(R.string.phone_live_playlist_title),
                 icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                 onClick = onManage,
+            )
+        }
+        SettingsSection(title = stringResource(R.string.phone_live_guide_options)) {
+            SettingsSwitchRow(
+                label = stringResource(R.string.phone_live_numbers),
+                description = stringResource(R.string.phone_live_numbers_hint),
+                checked = options.numbers,
+                onCheckedChange = { preferences.setGuide(options.copy(numbers = it)) },
+            )
+            SettingsSwitchRow(
+                label = stringResource(R.string.phone_live_genres),
+                description = stringResource(R.string.phone_live_genres_hint),
+                checked = options.genres,
+                onCheckedChange = { preferences.setGuide(options.copy(genres = it)) },
             )
         }
     }

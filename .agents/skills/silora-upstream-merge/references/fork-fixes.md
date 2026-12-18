@@ -95,6 +95,14 @@ providers sharing IDs, check scope selection, update cancellation, disabling,
 profile changes, cold restore, deletion and sign-out. Browsing and setup
 must open no video. Keep the phone resources in `res/values/phone_live*.xml`.
 
+Keep `PhoneChannelBrowser`, `PhoneChannelRow`, `PhoneChannelLogo` and
+`PhoneChannelSchedule` separate from TV focus handling. Preserve channel keys,
+group-relative numbers during filtering, disabled sources and guide eligibility.
+Use the provider-only memory cache for logos. Verify Back, guide gaps, missing
+artwork, a program change, local day boundaries, long titles, unavailable
+catch-up and a large lineup. Opening a future listing or changing tabs must
+not tune the channel again.
+
 ## Android TV IPTV prototype (`tv-iptv`)
 
 Following [3A](../../../../Silora-Live-TV-Plan.md#3a-shared-iptv-logic), keep the

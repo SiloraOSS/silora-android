@@ -6,14 +6,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -21,6 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,8 +56,12 @@ import org.siloserver.silo.common.R as CommonR
 internal fun PhoneChannelBrowser(
     catalog: PhoneLiveCatalog,
     browse: PhoneBrowse,
+    options: PhoneGuideOptions,
     onFavorite: (LiveChannel) -> Unit,
+    onSettings: () -> Unit,
+    onManage: (String) -> Unit,
 ) {
+    var held by remember { mutableStateOf<LiveChannel?>(null) }
     val selected = browse.playlist
     val mark = browse.position
     val group = mark.group.takeIf { browse.browsing }
@@ -85,19 +91,20 @@ internal fun PhoneChannelBrowser(
         }
     }
     val query = browse.query.trim()
-    var filtered by remember { mutableStateOf<List<LiveChannel>?>(null) }
+    var filtered by remember(channels, query) { mutableStateOf<List<IndexedValue<LiveChannel>>?>(null) }
     LaunchedEffect(channels, query) {
-        filtered = null
         if (query.isNotEmpty()) {
             filtered = withContext(Dispatchers.Default) {
                 val search = LiveSearchQuery(query)
                 val context = currentCoroutineContext()
-                channels.filter { context.ensureActive(); search.matches(it.name) }
+                channels.withIndex().filter { context.ensureActive(); search.matches(it.value.name) }
             }
         }
     }
-    val rows = if (query.isEmpty()) channels else filtered.orEmpty()
-    Column(Modifier.fillMaxSize()) {
+    val results = filtered
+    val count = if (query.isEmpty()) channels.size else results?.size ?: 0
+    fun row(index: Int) = results?.get(index)?.value ?: channels[index]
+    Column(Modifier.widthIn(max = 800.dp).fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = browse::back) {
@@ -105,56 +112,62 @@ internal fun PhoneChannelBrowser(
             }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(pluralStringResource(R.plurals.phone_live_count, rows.size, NumberFormat.getIntegerInstance().format(rows.size)),
+                Text(pluralStringResource(R.plurals.phone_live_count, count, NumberFormat.getIntegerInstance().format(count)),
                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!browse.searching) IconButton(onClick = browse::search) {
                 Icon(Icons.Rounded.Search, stringResource(R.string.phone_live_search))
+            }
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Rounded.Tune, stringResource(R.string.phone_live_settings))
             }
         }
         if (browse.searching) {
             val focus = remember { FocusRequester() }
             OutlinedTextField(
                 value = browse.query,
-                onValueChange = { browse.query = it },
+                onValueChange = {
+                    browse.query = it
+                    browse.searchPosition = 0 to 0
+                },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus),
                 singleLine = true,
                 placeholder = { Text(stringResource(R.string.phone_live_search_hint)) },
             )
-            LaunchedEffect(focus) { focus.requestFocus() }
+            LaunchedEffect(focus) {
+                if (browse.focusSearch) {
+                    focus.requestFocus()
+                    browse.focusSearch = false
+                }
+            }
         }
         HorizontalDivider(color = liveRule)
         when {
-            rows.isNotEmpty() -> key(group, browse.searching) {
+            count > 0 -> key(group, browse.searching, query) {
                 val searching = browse.searching
                 val list = rememberLiveList(
-                    if (searching) 0 else mark.channelIndex, if (searching) 0 else mark.channelOffset,
+                    if (searching) browse.searchPosition.first else mark.channelIndex,
+                    if (searching) browse.searchPosition.second else mark.channelOffset,
                 ) { index, offset ->
-                    if (!searching) browse.update(browse.position.copy(channelIndex = index, channelOffset = offset))
+                    if (searching) browse.searchPosition = index to offset
+                    else browse.update(browse.position.copy(channelIndex = index, channelOffset = offset))
                 }
-                if (searching) LaunchedEffect(query) { list.scrollToItem(0) }
+                val now = rememberGuideClock()
                 LazyColumn(Modifier.fillMaxSize(), state = list) {
-                    itemsIndexed(rows, key = { _, channel -> channel.key }) { _, channel ->
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(channel.name, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (selected == null && catalog.guides.size > 1) {
-                                    Text(catalog.guides[channel.playlist]?.playlist?.name.orEmpty(), fontSize = 13.sp, color = liveAccent)
-                                }
-                            }
-                            val favorite = channel.key in catalog.favorites
-                            IconButton(onClick = { onFavorite(channel) }) {
-                                Icon(
-                                    if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                    stringResource(if (favorite) R.string.phone_live_favorite_remove else R.string.phone_live_favorite_add),
-                                    tint = liveAccent,
-                                )
-                            }
-                        }
-                        HorizontalDivider(color = liveRule)
+                    items(count, key = { row(it).key }) { index ->
+                        val channel = row(index)
+                        val guide = catalog.guides[channel.playlist] ?: return@items
+                        PhoneChannelRow(
+                            channel, guide,
+                            number = if (options.numbers) (results?.get(index)?.index ?: index) + 1 else null,
+                            playlistName = if (selected == null && entry == null && catalog.guides.size > 1)
+                                guide.playlist.name else null,
+                            favorite = channel.key in catalog.favorites,
+                            genres = options.genres,
+                            now = now.value,
+                            onOpen = { browse.selectedChannel = channel },
+                            onHold = { held = channel },
+                        )
                     }
                 }
             }
@@ -167,6 +180,37 @@ internal fun PhoneChannelBrowser(
                 group == FavoriteChannels -> R.string.phone_live_empty_favorites
                 else -> R.string.phone_live_no_channels
             })
+        }
+    }
+    held?.let { channel ->
+        val playlist = catalog.guides[channel.playlist]?.playlist
+        if (playlist == null) {
+            LaunchedEffect(channel) { held = null }
+        } else {
+            val favorite = channel.key in catalog.favorites
+            AlertDialog(
+                onDismissRequest = { held = null },
+                title = { Text(channel.name, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+                text = {
+                    Column {
+                        Text(playlist.name, Modifier.padding(bottom = 8.dp))
+                        TextButton(onClick = { held = null; onFavorite(channel) }) {
+                            Text(stringResource(if (favorite) R.string.phone_live_favorite_remove else R.string.phone_live_favorite_add))
+                        }
+                        TextButton(onClick = { held = null; onManage(playlist.key) }) {
+                            Text(stringResource(R.string.phone_live_manage_channel))
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { held = null; browse.selectedChannel = channel }) {
+                        Text(stringResource(R.string.phone_live_open_schedule))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { held = null }) { Text(stringResource(CommonR.string.common_cancel)) }
+                },
+            )
         }
     }
 }

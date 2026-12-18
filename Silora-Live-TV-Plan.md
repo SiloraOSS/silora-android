@@ -1015,7 +1015,7 @@ Decide separately whether to pursue provider VOD or recording.
 | --- | --- |
 | [3A. Shared IPTV logic](#3a-shared-iptv-logic) **Complete** | Shared provider, storage, guide and playback logic in `android-shared`. TV screens and remote handling remain in `androidTvApp`. See [upgrade and regression results](#3a10-ready-for-phone-setup). |
 | [3B. Phone setup and Live TV home](#3b-phone-setup-and-live-tv-home) **Complete** | Add opt-in access, playlist management, a playlist picker and a channel group home. Check profile isolation and sign-out. |
-| [3C. Channel browser and schedule](#3c-channel-browser-and-schedule) | Browse channels vertically, then open one channel’s schedule. Preserve the selected group, row and scroll position. |
+| [3C. Channel browser and schedule](#3c-channel-browser-and-schedule) **Complete** | Browse channels vertically, then open one channel’s schedule. Preserve the selected group, row and scroll position. |
 | [3D. Phone player](#3d-phone-player) | Put video and the schedule together in portrait and landscape. Add a dedicated full-screen Live TV overlay using Silora controls. Keep a single stream through layout changes. |
 | [3E. Catch-up and Timeshift](#3e-catch-up-and-timeshift) | Connect restart, the program timeline, local rewind, previous and next programs, catch-up and return to Live. Repeat the 9B checks on touch. |
 | 3F. Search and channel management | Adapt channel and program search, playlist filters, Favorites editing, reordering and guide assignment. Verify keyboard dismissal and Back restore the correct screen and selection. |
@@ -1143,9 +1143,11 @@ Use the Televizo references for the browsing flow. Keep Silora’s typography, i
 
 ### 3C. Channel browser and schedule
 
-- [ ] Use a vertically scrolling channel list. Show the logo, optional group-relative number, channel name, current program in the theme accent, a thin elapsed bar and a catch-up indicator where available. Make genre tinting optional. Keep channels without listings playable and omit misleading progress. Hold a row for Favorites and channel management actions.
-- [ ] Selecting a channel opens the channel player. **Live** starts at Now and lists upcoming programs. **Catch-up** lists available past programs by date. Show titles, local airtimes and durations. Open details for future listings without retuning. Keep a way back to Now. Browsing either list leaves playback alone.
-- [ ] Test long names, missing logos and guide data, unavailable catch-up, large groups and the transition between shows. Back from the player restores the same channel and scroll position. Back from the channel list restores its group.
+- [x] Use a vertically scrolling channel list. Show the logo, optional group-relative number, channel name, current program in the theme accent, a thin elapsed bar and a catch-up indicator where available. Make genre tinting optional. Keep channels without listings playable and omit misleading progress. Hold a row for Favorites and channel management actions.
+- [x] Selecting a channel opens the channel player. **Live** starts at Now and lists upcoming programs. **Catch-up** lists available past programs by date. Show titles, local airtimes and durations. Open details for future listings without retuning. Keep a way back to Now. Browsing either list leaves playback alone.
+- [x] Test long names, missing logos and guide data, unavailable catch-up, large groups and the transition between shows. Back from the player restores the same channel and scroll position. Back from the channel list restores its group.
+
+**Verified with local listings.** On the phone emulator, a one-minute listing advanced to the next show without interaction. Checked artwork fallback, missing listings, long titles, no catch-up, program details, date headings, Back to Now, two rotations with a scrolled Catch-up tab, and holding a channel for Favorites and playlist details. Searching for channel 15 kept its number. Back restored the filter, group and position. On the tablet emulator a 3,200-channel group restored its row after repeated flings and opening a schedule. Search reached channel 3,198. These checks opened zero media requests. Live playback follows in 3D and archive playback in 3E.
 
 ### 3D. Phone player
 

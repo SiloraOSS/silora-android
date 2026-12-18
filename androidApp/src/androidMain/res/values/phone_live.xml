@@ -18,6 +18,14 @@
     <string name="phone_live_no_enabled">All playlists are turned off</string>
     <string name="phone_live_no_enabled_detail">Enable a playlist to see its channels and guide.</string>
     <string name="phone_live_manage">Manage playlists</string>
+    <string name="phone_live_channel_options">Channel options</string>
+    <string name="phone_live_open_schedule">Open channel</string>
+    <string name="phone_live_manage_channel">Manage playlist</string>
+    <string name="phone_live_guide_options">Channel list</string>
+    <string name="phone_live_numbers">Show channel numbers</string>
+    <string name="phone_live_numbers_hint">Number channels by their order in the group.</string>
+    <string name="phone_live_genres">Use genre colors</string>
+    <string name="phone_live_genres_hint">Tint each channel using the current program’s genre when available.</string>
     <string name="phone_live_get_channels">Loading channels…</string>
     <string name="phone_live_group_unavailable">Couldn’t load channels. Check your playlist or try again.</string>
     <string name="phone_live_catalog_unavailable">Some channels couldn’t be updated.</string>
