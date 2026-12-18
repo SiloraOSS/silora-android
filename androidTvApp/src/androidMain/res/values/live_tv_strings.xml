@@ -277,6 +277,6 @@
     <string name="live_tv_ht_unreachable">Can’t reach this House Tuner server. Check the address and that the server is running.</string>
     <string name="live_tv_ht_not_house_tuner">That address isn’t a House Tuner server.</string>
     <string name="live_tv_ht_certificate_changed">This server’s certificate has changed. If you replaced the server, remove this source and add it again.</string>
-    <string name="live_tv_ht_revoked">The House Tuner admin page refused this TV. Try again for a new pairing code.</string>
+    <string name="live_tv_ht_revoked">This profile’s pairing was revoked on the House Tuner admin page. Remove it there, then try again.</string>
     <string name="live_tv_ht_server_error">The House Tuner server couldn’t complete the request. Try again.</string>
 </resources>

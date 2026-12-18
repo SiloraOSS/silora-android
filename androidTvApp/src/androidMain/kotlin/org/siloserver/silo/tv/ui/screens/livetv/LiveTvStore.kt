@@ -193,6 +193,7 @@ internal class LiveTvStore(
             edit.remove(epgPrefix + removed)
             val scopes = listOf("favorites", "history", "order", "house_tuner").map { "$prefix$it.$removed." }
             for (key in preferences.all.keys) {
+                if (key.startsWith("${prefix}house_tuner.$removed.")) keepDevice(edit, removed, key.removePrefix("${prefix}house_tuner.$removed."))
                 if (scopes.any { key.startsWith(it) }) edit.remove(key)
                 if (key.startsWith(categoryPrefix) && preferences.getString(key, null)?.startsWith("$removed:") == true) {
                     edit.remove(key)
@@ -295,13 +296,35 @@ internal class LiveTvStore(
     }
 
     // Each Silo profile pairs as its own House Tuner device, under the source it belongs to.
-    private fun pairingKey(source: String) = prefix + "house_tuner.$source.$profileId"
+    private fun pairingKey(source: String, profile: String = profileId) = prefix + "house_tuner.$source.$profile"
 
-    suspend fun houseTunerPairing(source: String): HouseTunerPairing? = access {
-        val json = preferences.getString(pairingKey(source), null) ?: return@access null
+    suspend fun houseTunerPairing(source: String): HouseTunerPairing? = access { readPairing(source, profileId) }
+
+    private fun readPairing(source: String, profile: String): HouseTunerPairing? {
+        val json = preferences.getString(pairingKey(source, profile), null) ?: return null
         val fields = Json.decodeFromString<List<String>>(json)
         require(fields.size == 4)
-        HouseTunerPairing(fields[0], fields[1], fields[2], fields[3])
+        return HouseTunerPairing(fields[0], fields[1], fields[2], fields[3])
+    }
+
+    // The device ID and claim secret a profile registers with. They outlive the pairing and the
+    // source: a new ID would look like a new TV to the server and get around a revoke.
+    private fun deviceKey(source: String, profile: String) = prefix + "house_tuner_device.$source.$profile"
+
+    /** This profile's device ID and claim secret for a House Tuner server, the same on every attempt. */
+    suspend fun houseTunerDevice(source: String): Pair<String, String> = access {
+        val key = deviceKey(source, profileId)
+        preferences.getString(key, null)?.let { return@access Json.decodeFromString<Pair<String, String>>(it) }
+        val device = readPairing(source, profileId)?.let { it.deviceId to it.claimSecret } ?: HouseTunerPairing.newDevice()
+        if (!preferences.edit().putString(key, Json.encodeToString(device)).commit()) throw LiveTvStorageFailure()
+        device
+    }
+
+    // Pairings saved before the device had its own entry hold the only copy of it.
+    private fun keepDevice(edit: SharedPreferences.Editor, source: String, profile: String) {
+        if (preferences.contains(deviceKey(source, profile))) return
+        val pairing = readPairing(source, profile) ?: return
+        edit.putString(deviceKey(source, profile), Json.encodeToString(pairing.deviceId to pairing.claimSecret))
     }
 
     private fun pairingValue(pairing: HouseTunerPairing) =
@@ -324,8 +347,11 @@ internal class LiveTvStore(
         if (!preferences.edit().putString(pairingKey(source), pairingValue(pairing)).commit()) throw LiveTvStorageFailure()
     }
 
+    /** Drops this profile's token but keeps its device, so the server still knows it. */
     suspend fun forgetPairing(source: String) = access {
-        if (!preferences.edit().remove(pairingKey(source)).commit()) throw LiveTvStorageFailure()
+        val edit = preferences.edit().remove(pairingKey(source))
+        keepDevice(edit, source, profileId)
+        if (!edit.commit()) throw LiveTvStorageFailure()
     }
 
     private fun favoritesKey(playlist: String) = prefix + "favorites.$playlist.$profileId"

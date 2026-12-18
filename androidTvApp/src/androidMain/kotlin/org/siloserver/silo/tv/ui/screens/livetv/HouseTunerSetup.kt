@@ -181,10 +181,10 @@ internal fun HouseTunerPair(store: LiveTvStore, login: HouseTunerLogin, onPaired
     LaunchedEffect(attempt) {
         code = null
         problem = null
-        val (deviceId, secret) = HouseTunerPairing.newDevice()
         val model = listOfNotNull(Build.MODEL?.takeIf { it.isNotBlank() }, store.profileName?.takeIf { it.isNotBlank() })
             .joinToString(" · ").ifEmpty { "Silora TV" }
         try {
+            val (deviceId, secret) = store.houseTunerDevice(login.lineupKey())
             while (true) {
                 when (val reply = client.register(deviceId, secret, model)) {
                     is HouseTunerRegistration.Pending -> code = reply.pairingCode

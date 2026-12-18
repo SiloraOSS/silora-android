@@ -171,6 +171,9 @@ Give the server a fixed address (a DHCP reservation) to avoid this.
   so account sign-out and server removal erase them with the rest of Live TV's data.
 - House Tuner has no API for a TV to unregister, so a removed source or signed-out profile leaves a
   device on the dashboard for the admin to revoke. Say so in the removal confirmation.
+- Each profile keeps its device ID and claim secret for a server after unpairing or removing the
+  source, until account sign-out. Pairing again registers the same device, so the server can deny a
+  revoked one until the admin removes it.
 - Keep tokens and proxied stream URLs out of diagnostics and debug logging, as for Xtream logins.
 
 ## Tests

@@ -143,10 +143,13 @@ internal fun PlaylistManager(
                 PairingStatus.Paired(HouseTunerClient(houseTuner).me(saved).name.ifBlank { saved.name })
             } catch (failure: HouseTunerFailure) {
                 when (failure.problem) {
-                    // The admin revoked this device or the server forgot it: pair again.
+                    // The server forgot this device or the admin revoked it. A revoked device
+                    // can't pair until the admin removes it.
                     HouseTunerProblem.UNPAIRED, HouseTunerProblem.REVOKED -> {
                         store.forgetPairing(source)
-                        PairingStatus.Problem(R.string.live_tv_ht_pairing_lost, paired = false)
+                        val revoked = failure.problem == HouseTunerProblem.REVOKED
+                        PairingStatus.Problem(
+                            if (revoked) R.string.live_tv_ht_revoked else R.string.live_tv_ht_pairing_lost, paired = false)
                     }
                     else -> PairingStatus.Problem(failure.problem.messageId(), paired = true)
                 }

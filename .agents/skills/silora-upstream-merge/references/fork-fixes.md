@@ -87,9 +87,12 @@ the interface, and keep the Xtream login form and `ProviderLogin.provider()` on
 House Tuner sources (`HouseTuner.kt`, `HouseTunerSetup.kt`) store the server address and its
 certificate in the account's source list; the lineup key is a hash of the certificate. Each profile's
 pairing (device ID, claim secret, token) is stored under `house_tuner.<source>.<profile>` and removed
-with its source. Trust only the pinned certificate, byte for byte; never fall back to trusting any
+with its source. The device ID and claim secret are also kept under `house_tuner_device.<source>.<profile>`,
+which unpairing and source removal leave alone: every attempt must register the same device, because a
+new ID would get around a revoke (`aProfileKeepsItsDeviceWhenItsPairingOrSourceGoes`). Trust only the pinned certificate, byte for byte; never fall back to trusting any
 certificate. Run `HouseTunerTest`, then pair two profiles with a real server, revoke one on its admin
-page, and check that the source manager asks that profile to pair again.
+page, and check that pairing it again is denied, also after removing and re-adding the source, until
+the admin removes the device.
 
 `HouseTunerSource` reads the whole lineup in one request with the profile's token and keeps it until
 `/lineup/version` changes (polled every minute by `PlaylistGuide.LoadGuide`). Its groups and group

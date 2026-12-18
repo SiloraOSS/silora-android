@@ -370,6 +370,35 @@ class HouseTunerTest {
         Unit
     }
 
+    @Test fun aProfileKeepsItsDeviceWhenItsPairingOrSourceGoes() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("house-tuner-device-test", 0)
+        val transitions = DefaultIdentityTransitionBarrier()
+        fun store(profile: String) =
+            LiveTvStore(prefs, context.filesDir, "a", "1", profile, transitions, transitions.generation.value)
+        val first = store("first")
+        val second = store("second")
+        val source = LivePlaylist(login)
+
+        // A first attempt keeps its device even if it never finishes.
+        val device = first.houseTunerDevice(source.key)
+        assertEquals(device, store("first").houseTunerDevice(source.key))
+
+        // A pairing saved by an earlier build holds the only copy of its device.
+        val added = first.addHouseTuner(emptyList(), source, HouseTunerPairing(device.first, device.second, "token", "Den"))
+        second.savePairing(source.key, HouseTunerPairing("old-device", "old-secret", "token-2", "Den"))
+        store("third").savePairing(source.key, HouseTunerPairing("third-device", "third-secret", "token-3", "Den"))
+        second.forgetPairing(source.key)
+        assertNull(second.houseTunerPairing(source.key))
+        assertEquals("old-device" to "old-secret", second.houseTunerDevice(source.key))
+
+        // Removing the source drops every profile's token, not its device.
+        first.removePlaylist(added, source)
+        assertNull(first.houseTunerPairing(source.key))
+        assertEquals(device, first.houseTunerDevice(source.key))
+        assertEquals("third-device" to "third-secret", store("third").houseTunerDevice(source.key))
+    }
+
     private suspend fun assertProblem(problem: HouseTunerProblem, block: suspend () -> Unit) {
         val failure = try {
             block()
