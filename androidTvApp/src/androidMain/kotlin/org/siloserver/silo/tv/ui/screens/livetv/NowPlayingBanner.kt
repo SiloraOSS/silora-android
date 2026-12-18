@@ -289,7 +289,7 @@ internal fun NowPlayingBanner(
             .padding(start = 28.dp, end = 28.dp, top = 36.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (logo != null) LiveChannelLogo(logo, Modifier.size(76.dp, 56.dp))
+            if (logo != null) LiveChannelLogo(logo, Modifier.size(88.dp, 65.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(if (replay != null) stringResource(R.string.live_tv_replay_channel, channel.name) else channel.name,
