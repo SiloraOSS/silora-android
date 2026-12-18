@@ -14,6 +14,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.livetv.LiveTvBackupCategory.ChannelOrder
+import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Epg
+import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Favorites
+import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Playback
+import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Playlists
+import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Schedules
 import org.siloserver.silo.network.AndroidServerRegistry
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.network.IdentityTransitionKind
@@ -32,11 +38,18 @@ class LiveTvBackupStoreTest {
     private val b = second.channel(LiveChannel(9, "Drama"))
     private val c = first.channel(LiveChannel(10, "Sports"))
     private val both = setOf(first.key, second.key)
+    private val sources = listOf(
+        checkNotNull(EpgSource.external("Regional", "https://epg.example/feed?key=private-token")),
+        EpgSource.PROVIDER,
+        checkNotNull(EpgSource.external("Backup", "https://backup.example/feed")).copy(enabled = false),
+    )
+    private val assignment = EpgAssignment(c.id, "regional", c.name)
+    private val policy = PlaylistUpdatePolicy(16, 6, channelsOnStart = true, guideDays = 3, pastDays = 7)
 
     private fun store(account: String, profile: String = "viewer", settings: SharedPreferences = prefs) =
         LiveTvStore(settings, context.filesDir, "server", account, profile, gate, gate.generation.value)
 
-    private suspend fun export(): ByteArray {
+    private suspend fun export(device: LiveTvBackupDevice? = null): ByteArray {
         val source = store("source")
         source.savePlaylists(emptyList(), listOf(first.copy(verifiedConnections = 3), second))
         source.toggle(a)
@@ -48,10 +61,11 @@ class LiveTvBackupStoreTest {
         source.saveChannelOrder(null, "favorites", listOf(b, c, a))
         source.saveChannelOrder(null, "all", listOf(a, b, c))
         source.recordChannel(c.copy(name = "History only"))
-        source.saveEpgSources(first, listOf(EpgSource.PROVIDER),
-            listOf(EpgSource.PROVIDER, checkNotNull(EpgSource.external("Feed", "https://epg.example/secret"))))
+        source.saveEpgSources(first, listOf(EpgSource.PROVIDER), sources)
+        source.assignEpg(a.key, assignment)
+        source.saveUpdatePolicy(first, policy)
         store("source", "different").toggle(a.copy(name = "Other profile", originalName = null))
-        return source.exportBackup()
+        return source.exportBackup(device)
     }
 
     @Test fun encryptedTransferDoesNotMigrateOrEditSourceDuringExport() = runBlocking {
@@ -75,7 +89,7 @@ class LiveTvBackupStoreTest {
 
     @Test fun offlineRoundTripKeepsDisabledLineupsAndCollidingStreamIdsSeparate() = runBlocking {
         val payload = export()
-        for (omitted in listOf("History only", "epg.example", "Other profile", "verifiedConnections", "viewer")) {
+        for (omitted in listOf("History only", "Other profile", "verifiedConnections", "viewer")) {
             assertFalse(omitted in payload.decodeToString())
         }
         val target = store("destination")
@@ -86,6 +100,9 @@ class LiveTvBackupStoreTest {
         assertEquals(0, preview.existingPlaylists)
         assertEquals(3, preview.favorites)
         assertEquals(5, preview.orders)
+        assertEquals(setOf(Playlists, Favorites, ChannelOrder, Epg, Schedules), preview.available)
+        assertEquals(preview.available, preview.selected)
+        assertFalse("epg.example" in preview.toString())
         assertFalse("private-A" in preview.toString())
         payload.fill(0)
         target.restoreBackup(preview)
@@ -97,11 +114,150 @@ class LiveTvBackupStoreTest {
         assertEquals(listOf(b.key, c.key, a.key), target.channelOrder(null, "favorites"))
         assertEquals(listOf(a.key, b.key, c.key), target.channelOrder(null, "all"))
         assertTrue(target.recentChannels(both).isEmpty())
-        assertEquals(listOf(EpgSource.PROVIDER), target.epgSources(first))
+        assertEquals(sources, target.epgSources(first))
+        assertEquals(policy, target.updatePolicy(first))
+        assertTrue(target.epgAssignments(second.key).isEmpty())
         val other = store("destination", "different")
+        assertEquals(mapOf(a.id to assignment), other.epgAssignments(first.key))
+        assertEquals(sources.filter { it.enabled }.map { it.id }, other.enabledSourceIds(first.key))
         assertEquals(target.playlists(), other.playlists())
         assertTrue(other.favorites(both).isEmpty())
         assertTrue(other.channelOrder(null, "favorites").isEmpty())
+    }
+
+    @Test fun freshIndexesUseRestoredAssignmentAndSourcePriority() = runBlocking {
+        val target = store("destination")
+        target.restoreBackup(target.previewBackup(export()))
+        val now = clockSeconds()
+        val format = java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
+            .withZone(java.time.ZoneOffset.UTC)
+        fun stamp(offset: Long) = format.format(java.time.Instant.ofEpochSecond(now + offset))
+        // Refresh two feeds with conflicting titles. No network or saved listing is involved.
+        for (source in target.epgSources(first).filter { it.enabled }) {
+            val title = if (source.isProvider) "Provider" else "Regional"
+            val xml = """<tv><programme channel="regional" start="${stamp(-600)}" stop="${stamp(3000)}">
+                <title>$title</title></programme></tv>"""
+            XmlGuideIndex(context.cacheDir, mapOf(c.id to "regional"),
+                guideDays = policy.guideDays, pastDays = policy.pastDays).use { index ->
+                index.build(xml.byteInputStream(), now)
+                assertTrue(target.saveGuide(first, index, source = source))
+            }
+        }
+        val provider = XtreamProvider(first.login.address, "member", "secret", okhttp3.OkHttpClient())
+        val schedules = GuideSchedules(provider, store("destination"))
+        schedules.loadAssignments(first.key)
+        assertEquals(c.id, schedules.listingChannel(a).id)
+        assertTrue(schedules.restoreIndex(first).isEmpty())
+        try {
+            val id = checkNotNull(schedules.assignment(a)?.guideId)
+            val row = checkNotNull(schedules.index).row(id)
+            assertEquals("Regional", row.listings(emptyList()).single().title)
+        } finally {
+            schedules.closeIndex()
+        }
+    }
+
+    @Test fun br1FileDoesNotResetSettingsItCannotContain() = runBlocking {
+        val target = store("destination")
+        target.savePlaylists(emptyList(), listOf(first))
+        target.saveEpgSources(first, listOf(EpgSource.PROVIDER), sources)
+        target.assignEpg(a.key, assignment)
+        target.saveUpdatePolicy(first, policy)
+        val password = "sample backup".toCharArray()
+        val file = LiveTvBackupFile.encrypt("""
+            {"version":1,"playlists":[{"address":"https://one.example","username":"member","password":"old",
+             "name":"Original","enabled":true,"transport":"MpegTs","prefixes":"","suffixes":"",
+             "favorites":{"9":"News"},"orders":{"all":[10,9]}}],"allChannels":[],"allFavorites":[]}
+        """.trimIndent().encodeToByteArray(), password)
+        val device = FailingDevice()
+        val preview = target.previewBackup(file, password, device)
+        assertEquals(setOf(Playlists, Favorites, ChannelOrder), preview.available)
+        target.restoreBackup(preview)
+        assertFalse(device.attempted)
+        val reopened = store("destination")
+        assertEquals(listOf(first), reopened.playlists())
+        assertEquals(mapOf(a.key to "News"), reopened.favorites(both))
+        assertEquals(listOf(c.key, a.key), reopened.channelOrder(first.key, "all"))
+        assertEquals(sources, reopened.epgSources(first))
+        assertEquals(mapOf(a.id to assignment), reopened.epgAssignments(first.key))
+        assertEquals(policy, reopened.updatePolicy(first))
+    }
+
+    @Test fun skippingPlaylistsOnlyUpdatesMatchedListsAndNeverAddsLogins() = runBlocking {
+        val target = store("destination")
+        val payload = export()
+        val categories = setOf(Favorites, ChannelOrder)
+        val none = target.selectBackup(target.previewBackup(payload), categories)
+        assertFalse(none.canRestore)
+        assertEquals(listOf(first.name, second.name), none.skippedPlaylistNames)
+        assertFailsWith<LiveTvStorageFailure> { target.restoreBackup(none) }
+        target.savePlaylists(emptyList(), listOf(first))
+        val before = prefs.all.toMap()
+        val empty = target.selectBackup(target.previewBackup(payload), emptySet())
+        assertFalse(empty.canRestore)
+        val matched = target.selectBackup(empty, categories)
+        assertEquals(before, prefs.all)
+        assertTrue(matched.canRestore)
+        assertEquals(categories, matched.selected)
+        assertEquals(listOf(second.name), matched.skippedPlaylistNames)
+        assertEquals(0, matched.newPlaylists)
+        assertEquals(2, matched.favorites)
+        target.restoreBackup(matched)
+        assertEquals(listOf(first), target.playlists())
+        assertEquals(setOf(a.key, c.key), target.favorites(both).keys)
+        assertEquals(listOf(a.key, c.key), target.channelOrder(null, "all"))
+        assertEquals(listOf(c.key, a.key), target.channelOrder(null, "favorites"))
+        assertTrue(target.channelOrder(second.key, "all").isEmpty())
+        assertEquals(listOf(EpgSource.PROVIDER), target.epgSources(first))
+        assertTrue(target.epgAssignments(first.key).isEmpty())
+        assertEquals(PlaylistUpdatePolicy(), target.updatePolicy(first))
+    }
+
+    @Test fun favoritesAndOrderCanBeRestoredIndependently() = runBlocking {
+        val target = store("destination")
+        val payload = export()
+        target.savePlaylists(emptyList(), listOf(first))
+        target.toggle(c)
+        target.restoreBackup(target.selectBackup(target.previewBackup(payload), setOf(ChannelOrder)))
+        assertEquals(setOf(c.key), target.favorites(both).keys)
+        assertEquals(listOf(c.key), target.channelOrder(first.key, "favorites"))
+        assertEquals(listOf(c.key), target.channelOrder(null, "favorites"))
+        assertEquals(listOf(c.key, a.key), target.channelOrder(first.key, "group-21"))
+
+        val old = first.channel(LiveChannel(101, "Removed"))
+        target.toggle(old)
+        target.toggle(a)
+        target.saveChannelOrder(first.key, "favorites", listOf(c, old, a))
+        target.saveChannelOrder(null, "favorites", listOf(a, old, c))
+        target.saveChannelOrder(first.key, "group-21", listOf(a, c))
+        target.restoreBackup(target.selectBackup(target.previewBackup(payload), setOf(Favorites)))
+        assertEquals(setOf(c.key, a.key), target.favorites(both).keys)
+        assertEquals(listOf(c.key, a.key), target.channelOrder(first.key, "favorites"))
+        assertEquals(listOf(a.key, c.key), target.channelOrder(null, "favorites"))
+        assertEquals(listOf(a.key, c.key), target.channelOrder(first.key, "group-21"))
+    }
+
+    @Test fun scheduleAndSourceSelectionsAreIndependentAndRejectStaleChanges() = runBlocking {
+        val target = store("destination")
+        val payload = export()
+        target.savePlaylists(emptyList(), listOf(first))
+        val stale = target.previewBackup(payload)
+        target.assignEpg(c.key, EpgAssignment(a.id, null, a.name))
+        assertFailsWith<LiveTvStorageFailure> { target.selectBackup(stale, setOf(Epg)) }
+        target.restoreBackup(target.selectBackup(target.previewBackup(payload), setOf(Epg)))
+        assertEquals(mapOf(a.id to assignment), target.epgAssignments(first.key))
+        assertEquals(sources, target.epgSources(first))
+        assertEquals(PlaylistUpdatePolicy(), target.updatePolicy(first))
+        val schedules = target.selectBackup(target.previewBackup(payload), setOf(Schedules))
+        target.saveUpdatePolicy(first, policy.copy(guideHours = 1))
+        assertFailsWith<LiveTvStorageFailure> { target.restoreBackup(schedules) }
+        target.saveEpgSources(first, sources, sources.reversed())
+        target.assignEpg(a.key, null)
+        target.restoreBackup(target.selectBackup(target.previewBackup(payload), setOf(Schedules)))
+        assertEquals(policy, target.updatePolicy(first))
+        assertEquals(sources.reversed(), target.epgSources(first))
+        assertTrue(target.epgAssignments(first.key).isEmpty())
+        assertTrue(target.favorites(both).isEmpty())
     }
 
     @Test fun restorePreservesRotatedCredentialsOtherPlaylistsAndOtherProfiles() = runBlocking {
@@ -158,7 +314,10 @@ class LiveTvBackupStoreTest {
         val before = prefs.all.toMap()
         for (invalid in listOf(
             json.dropLast(2),
-            json.replace("\"version\":1", "\"version\":2"),
+            json.replace("\"version\":2", "\"version\":3"),
+            json.replace("\"version\":2", "\"version\":1"),
+            json.replace("https://epg.example", "file:///epg.example"),
+            json.replace("\"guideDays\":3", "\"guideDays\":4"),
             json.replace("https://one.example", "https://one.example?key=secret"),
             json.replace("group-21", "playlists"),
             json.replace("\"first\":0", "\"first\":-1"),
@@ -168,6 +327,7 @@ class LiveTvBackupStoreTest {
             assertTrue(json != invalid)
             val error = assertFailsWith<IllegalArgumentException> { target.previewBackup(invalid.encodeToByteArray()) }
             assertFalse("private-" in error.message.orEmpty())
+            assertFalse("epg.example" in error.message.orEmpty())
         }
         assertEquals(before, prefs.all)
     }
@@ -194,5 +354,67 @@ class LiveTvBackupStoreTest {
         assertFailsWith<LiveTvStorageFailure> { target.restoreBackup(preview) }
         assertEquals(before, prefs.all)
         assertTrue(target.playlists().isEmpty())
+    }
+
+    private class FailingDevice : LiveTvBackupDevice {
+        val original = LiveTvBackupSettings(
+            LiveTvBackupSettings.Guide(
+                showPreview = true, showCombinedGroups = true, showLogos = true, showChannelNumbers = false,
+                genreColors = false, genreColorStrength = 50, genreColorDarkness = 20, showCatchUp = true,
+                twoLineNames = false, scrollNames = false, loopChannels = true, confirmExit = true,
+                inactivityMinutes = 10, showAudioCodec = false,
+            ),
+            LiveTvBackupSettings.Playback(
+                bufferSeconds = 50, playbackDelay = -1, adaptiveBuffering = false, preloadNextReplay = false,
+                forwardSkipSeconds = 30, preferSurroundSound = false, timeshift = LiveTvBackupSettings.Timeshift.Off,
+                rewindMinutes = 30,
+            ),
+            mapOf("left" to "default"),
+        )
+        var current = original
+        var attempted = false
+        override fun snapshot() = current
+        override fun prepare(settings: LiveTvBackupSettings, categories: Set<LiveTvBackupCategory>) =
+            object : LiveTvSettingsChange {
+                override fun apply() {
+                    attempted = true
+                    current = settings
+                    throw LiveTvStorageFailure()
+                }
+                override fun rollback() { current = original }
+            }
+    }
+
+    @Test fun staleAndFailedDeviceWritesPreserveAccountProfileAndLocalSettings() = runBlocking {
+        val device = FailingDevice()
+        val imported = device.original.playback.copy(
+            preloadNextReplay = true, timeshift = LiveTvBackupSettings.Timeshift.Storage,
+        )
+        device.current = device.original.copy(playback = imported)
+        val password = "backup password".toCharArray()
+        val file = LiveTvBackupFile.encrypt(export(device), password)
+        assertFalse("private-token" in file.decodeToString())
+        device.current = device.original
+        val target = store("destination")
+        target.savePlaylists(emptyList(), listOf(first))
+        target.toggle(a)
+        target.saveUpdatePolicy(first, policy.copy(pastDays = 1))
+        val before = prefs.all.toMap()
+        val partial = target.previewBackup(file, password, device)
+        assertEquals(LiveTvBackupCategory.entries.toSet(), partial.available)
+        assertEquals(partial.available - Playback, partial.selected)
+        assertFalse(partial.needsRewindFolder || partial.preloadsReplay)
+        device.current = device.original.copy(shortcuts = mapOf("left" to "none"))
+        assertFailsWith<LiveTvStorageFailure> { target.restoreBackup(partial) }
+        assertFalse(device.attempted)
+        assertEquals(before, prefs.all)
+
+        device.current = device.original
+        val full = target.selectBackup(partial, partial.available)
+        assertTrue(full.needsRewindFolder && full.preloadsReplay)
+        assertFailsWith<LiveTvStorageFailure> { target.restoreBackup(full) }
+        assertTrue(device.attempted)
+        assertEquals(device.original, device.current)
+        assertEquals(before, prefs.all)
     }
 }

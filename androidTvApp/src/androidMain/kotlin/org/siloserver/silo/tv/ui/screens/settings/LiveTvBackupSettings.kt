@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -52,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import org.siloserver.silo.common.livetv.LiveTvBackupCategory
 import org.siloserver.silo.common.livetv.LiveTvBackupFile
 import org.siloserver.silo.common.livetv.LiveTvBackupPreview
 import org.siloserver.silo.common.livetv.LiveTvStore
@@ -62,6 +64,9 @@ import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.model.server.AccountEntry
 import org.siloserver.silo.network.ServerRegistry
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.data.preferences.TvLiveTvBackupSettings
+import org.siloserver.silo.tv.data.preferences.TvRemoteShortcutsStore
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 import org.siloserver.silo.tv.ui.components.tvDialogSurface
@@ -128,6 +133,10 @@ private fun LiveTvBackupDialog(
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     val exporting = file == null
+    val live = koinInject<LiveTvExperiment>()
+    val shortcuts = koinInject<TvRemoteShortcutsStore>()
+    val device = remember(live, shortcuts, account) { TvLiveTvBackupSettings(live, shortcuts, account) }
+    var selecting by remember { mutableStateOf(false) }
     // Never rememberSaveable. The password, unwrapped playlists and preview die with the account sheet.
     var password by remember { mutableStateOf("") }
     var repeat by remember { mutableStateOf("") }
@@ -142,8 +151,28 @@ private fun LiveTvBackupDialog(
     val minimum = LiveTvBackupFile.MIN_PASSWORD_LENGTH
 
     val canDownload = exporting && Build.VERSION.SDK_INT >= 29
-    fun confirm(changes: LiveTvBackupPreview) {
-        if (busy || changes !== preview) return
+    fun select(category: LiveTvBackupCategory) {
+        val current = preview ?: return
+        if (busy || selecting) return
+        selecting = true
+        scope.launch {
+            try {
+                val selected = current.selected
+                preview = store.selectBackup(current, if (category in selected) selected - category else selected + category)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Toast.makeText(context, R.string.live_tv_restore_failed, Toast.LENGTH_LONG).show()
+                dismiss()
+            } finally {
+                selecting = false
+            }
+        }
+    }
+
+    fun confirm() {
+        val changes = preview ?: return
+        if (busy || selecting || !changes.canRestore) return
         busy = true
         scope.launch {
             try {
@@ -173,7 +202,7 @@ private fun LiveTvBackupDialog(
             val secret = password.toCharArray()
             try {
                 if (file == null) {
-                    val encrypted = store.createBackup(secret)
+                    val encrypted = store.createBackup(secret, device)
                     if (download && Build.VERSION.SDK_INT >= 29) {
                         withContext(Dispatchers.IO) { context.contentResolver.saveLiveTvDownload(encrypted) }
                         Toast.makeText(context, R.string.live_tv_backup_downloaded, Toast.LENGTH_LONG).show()
@@ -186,7 +215,7 @@ private fun LiveTvBackupDialog(
                     preview = withContext(Dispatchers.IO) {
                         val stream = context.contentResolver.openInputStream(file) ?: throw IOException()
                         val encrypted = stream.use(LiveTvBackupFile::read)
-                        store.previewBackup(encrypted, secret)
+                        store.previewBackup(encrypted, secret, device)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -207,78 +236,136 @@ private fun LiveTvBackupDialog(
         }
     }
 
-    val title = when {
-        review != null -> R.string.live_tv_restore_review
-        exporting -> R.string.live_tv_backup_title
-        else -> R.string.live_tv_restore_title
-    }
+    val title = if (exporting) R.string.live_tv_backup_title else R.string.live_tv_restore_title
     Dialog(
         onDismissRequest = { if (!busy || review == null) dismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(Modifier.fillMaxSize().background(colors.background).padding(24.dp), contentAlignment = Alignment.Center) {
+            if (review != null) {
+                BackupReview(account, review, busy, cancel, ::select, ::confirm) { if (!busy) dismiss() }
+                LaunchedEffect(Unit) { cancel.requestFocus() }
+                return@Box
+            }
             Column(
                 Modifier.width(500.dp).tvDialogSurface(stylePalette = LocalUiStyle.current.palette)
                     .verticalScroll(rememberScrollState()).padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 Text(stringResource(title), style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
-                if (review == null) {
-                    BackupHint(stringResource(if (exporting) R.string.live_tv_backup_info else R.string.live_tv_restore_info))
-                    if (exporting) BackupHint(stringResource(R.string.live_tv_backup_protection, minimum))
-                    TvSelectToShowImeHost {
-                        TvMarqueeField(password, { password = it; problem = null }, Icons.Filled.Lock,
-                            stringResource(R.string.live_tv_backup_password), isSecure = true, enabled = !busy,
-                            focusRequester = first, imeAction = if (exporting) ImeAction.Next else ImeAction.Done,
-                            onImeAction = { (if (exporting) second else action).requestFocus() })
-                        if (exporting) {
-                            TvMarqueeField(repeat, { repeat = it; problem = null }, Icons.Filled.Lock,
-                                stringResource(R.string.live_tv_backup_repeat), isSecure = true, enabled = !busy,
-                                focusRequester = second, imeAction = ImeAction.Done, onImeAction = { action.requestFocus() })
-                        }
-                    }
-                    problem?.let {
-                        val message = if (it == R.string.live_tv_backup_short) stringResource(it, minimum) else stringResource(it)
-                        Text(message, color = colors.onSurface, style = MaterialTheme.typography.titleSmall)
-                    }
-                } else {
-                    BackupReview(account, review)
-                }
-                // A separate focus node keeps the password form's OK event from confirming a restore.
-                if (review != null) {
-                    SettingsActionRow(
-                        stringResource(if (busy) R.string.live_tv_restore_busy else R.string.live_tv_restore),
-                        onClick = { confirm(review) },
-                    )
-                } else {
-                    val label = when {
-                        busy && exporting -> R.string.live_tv_backup_preparing
-                        busy -> R.string.live_tv_backup_opening
-                        !exporting -> R.string.live_tv_backup_unlock
-                        canDownload -> R.string.live_tv_backup_download
-                        else -> R.string.live_tv_backup_pick
-                    }
-                    SettingsActionRow(stringResource(label), { submit(canDownload) }, focusRequester = action)
-                    if (canDownload) {
-                        SettingsActionRow(stringResource(R.string.live_tv_backup_elsewhere), { submit(false) })
+                BackupHint(stringResource(if (exporting) R.string.live_tv_backup_info else R.string.live_tv_restore_info))
+                if (exporting) BackupHint(stringResource(R.string.live_tv_backup_protection, minimum))
+                TvSelectToShowImeHost {
+                    TvMarqueeField(password, { password = it; problem = null }, Icons.Filled.Lock,
+                        stringResource(R.string.live_tv_backup_password), isSecure = true, enabled = !busy,
+                        focusRequester = first, imeAction = if (exporting) ImeAction.Next else ImeAction.Done,
+                        onImeAction = { (if (exporting) second else action).requestFocus() })
+                    if (exporting) {
+                        TvMarqueeField(repeat, { repeat = it; problem = null }, Icons.Filled.Lock,
+                            stringResource(R.string.live_tv_backup_repeat), isSecure = true, enabled = !busy,
+                            focusRequester = second, imeAction = ImeAction.Done, onImeAction = { action.requestFocus() })
                     }
                 }
-                SettingsActionRow(stringResource(R.string.live_tv_cancel), onClick = {
-                    if (!busy || review == null) dismiss()
-                }, focusRequester = cancel)
+                problem?.let {
+                    val message = if (it == R.string.live_tv_backup_short) stringResource(it, minimum) else stringResource(it)
+                    Text(message, color = colors.onSurface, style = MaterialTheme.typography.titleSmall)
+                }
+                val label = when {
+                    busy && exporting -> R.string.live_tv_backup_preparing
+                    busy -> R.string.live_tv_backup_opening
+                    !exporting -> R.string.live_tv_backup_unlock
+                    canDownload -> R.string.live_tv_backup_download
+                    else -> R.string.live_tv_backup_pick
+                }
+                SettingsActionRow(stringResource(label), { submit(canDownload) }, focusRequester = action)
+                if (canDownload) {
+                    SettingsActionRow(stringResource(R.string.live_tv_backup_elsewhere), { submit(false) })
+                }
+                SettingsActionRow(stringResource(R.string.live_tv_cancel), onClick = dismiss)
             }
-            LaunchedEffect(review, busy) {
-                if (!busy) (if (review == null) first else cancel).requestFocus()
-            }
+            LaunchedEffect(busy) { if (!busy) first.requestFocus() }
         }
     }
 }
 
 @Composable
-private fun BackupReview(account: AccountEntry, preview: LiveTvBackupPreview) {
+private fun BackupReview(
+    account: AccountEntry,
+    preview: LiveTvBackupPreview,
+    busy: Boolean,
+    cancel: FocusRequester,
+    select: (LiveTvBackupCategory) -> Unit,
+    confirm: () -> Unit,
+    dismiss: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
     val current = stringResource(R.string.live_tv_restore_current)
     val profile = account.cachedProfiles.firstOrNull { it.id == account.profileId }?.name
-    BackupHint(stringResource(R.string.live_tv_restore_target, account.username ?: current, profile ?: current))
+    Row(
+        Modifier.width(790.dp).tvDialogSurface(stylePalette = LocalUiStyle.current.palette).padding(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(3.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            @Composable
+            fun choice(category: LiveTvBackupCategory, label: Int) {
+                if (category in preview.available) {
+                    SettingsToggleRow(
+                        stringResource(label), category in preview.selected, { select(category) },
+                    )
+                }
+            }
+            BackupHint(stringResource(R.string.live_tv_restore_shared))
+            choice(LiveTvBackupCategory.Playlists, R.string.live_tv_restore_playlists)
+            choice(LiveTvBackupCategory.Epg, R.string.live_tv_restore_epg)
+            choice(LiveTvBackupCategory.Schedules, R.string.live_tv_restore_schedules)
+            BackupHint(stringResource(R.string.live_tv_restore_profile))
+            choice(LiveTvBackupCategory.Favorites, R.string.live_tv_restore_favorites)
+            choice(LiveTvBackupCategory.ChannelOrder, R.string.live_tv_restore_order)
+            choice(LiveTvBackupCategory.Shortcuts, R.string.live_tv_restore_shortcuts)
+            if (LiveTvBackupCategory.Guide in preview.available) {
+                BackupHint(stringResource(R.string.live_tv_restore_device))
+                choice(LiveTvBackupCategory.Guide, R.string.live_tv_restore_guide)
+                choice(LiveTvBackupCategory.Playback, R.string.live_tv_restore_playback)
+            }
+        }
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(3.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Text(stringResource(R.string.live_tv_restore_review), style = MaterialTheme.typography.titleLarge,
+                color = colors.onSurface)
+            BackupHint(stringResource(R.string.live_tv_restore_target, account.username ?: current, profile ?: current))
+            BackupPlaylists(preview)
+            if (LiveTvBackupCategory.Favorites in preview.selected || LiveTvBackupCategory.ChannelOrder in preview.selected) {
+                val counts = listOfNotNull(
+                    if (LiveTvBackupCategory.Favorites in preview.selected)
+                        stringResource(R.string.live_tv_restore_favorite_count, preview.favorites) else null,
+                    if (LiveTvBackupCategory.ChannelOrder in preview.selected)
+                        stringResource(R.string.live_tv_restore_order_count, preview.orders) else null,
+                )
+                BackupHint(counts.joinToString("  ·  "))
+            }
+            BackupHint(stringResource(when {
+                !preview.canRestore -> R.string.live_tv_restore_nothing
+                LiveTvBackupCategory.Epg !in preview.available -> R.string.live_tv_restore_legacy
+                else -> R.string.live_tv_restore_impact
+            }))
+            if (preview.needsRewindFolder) BackupHint(stringResource(R.string.live_tv_restore_folder))
+            if (preview.preloadsReplay) BackupHint(stringResource(R.string.live_tv_restore_preload))
+            SettingsActionRow(
+                stringResource(if (busy) R.string.live_tv_restore_busy else R.string.live_tv_restore),
+                onClick = confirm, enabled = preview.canRestore,
+            )
+            SettingsActionRow(stringResource(R.string.live_tv_cancel), onClick = dismiss, focusRequester = cancel)
+        }
+    }
+}
+
+@Composable
+private fun BackupPlaylists(preview: LiveTvBackupPreview) {
     // Keep long playlist lists reachable with the remote even when Cancel has initial focus.
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -309,9 +396,11 @@ private fun BackupReview(account: AccountEntry, preview: LiveTvBackupPreview) {
             BackupHint(stringResource(R.string.live_tv_restore_match, preview.existingPlaylists))
             Text(preview.existingPlaylistNames.joinToString("  ·  "), color = MaterialTheme.colorScheme.onSurface)
         }
+        if (preview.skippedPlaylistNames.isNotEmpty()) {
+            BackupHint(stringResource(R.string.live_tv_restore_skip, preview.skippedPlaylistNames.size))
+            Text(preview.skippedPlaylistNames.joinToString("  ·  "), color = MaterialTheme.colorScheme.onSurface)
+        }
     }
-    BackupHint(stringResource(R.string.live_tv_restore_summary, preview.favorites, preview.orders))
-    BackupHint(stringResource(R.string.live_tv_restore_impact))
 }
 
 @Composable

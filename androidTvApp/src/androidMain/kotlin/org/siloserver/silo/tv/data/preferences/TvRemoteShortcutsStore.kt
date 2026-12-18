@@ -65,7 +65,7 @@ internal enum class LiveTvShortcutAction(val id: String, @StringRes val label: I
 
 /** Remote mappings belong to the active server/account/profile on this TV. */
 internal class TvRemoteShortcutsStore(
-    prefs: SharedPreferences,
+    private val prefs: SharedPreferences,
     activeServer: StateFlow<ServerEntry?>,
     accounts: StateFlow<List<AccountEntry>>? = null,
 ) {
@@ -105,6 +105,24 @@ internal class TvRemoteShortcutsStore(
 
     fun setLiveAction(button: TvRemoteButton, action: LiveTvShortcutAction) {
         preferences.edit { prefix -> putString(prefix + liveKey(button), action.id) }
+    }
+
+    internal fun backupMappings(account: AccountEntry): Map<String, String> = synchronized(prefs) {
+        val prefix = preferences.backupPrefix(account)
+        readLiveMappings(prefs, prefix).entries.associate { (button, action) -> button.id to action.id }
+    }
+
+    internal fun restoreChange(account: AccountEntry, mappings: Map<String, String>) = synchronized(prefs) {
+        val prefix = preferences.backupPrefix(account)
+        // Never use keys supplied by the file, or reset an unsupported action to Default.
+        val values = buildMap {
+            for (button in TvRemoteButton.entries) {
+                val id = mappings[button.id] ?: continue
+                val action = LiveTvShortcutAction.entries.firstOrNull { it.id == id } ?: continue
+                put(prefix + liveKey(button), action.id)
+            }
+        }
+        LiveTvPreferenceChange(prefs, values)
     }
 
     fun resetLive() {

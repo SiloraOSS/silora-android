@@ -101,11 +101,14 @@ class LiveTvStore(
         val encoded = EpgSource.encode(updated)
         if (EpgSource.decode(encoded) != updated) throw LiveTvStorageFailure()
         if (!preferences.edit().putString(sourcesPrefix + playlist.key, encoded).commit()) throw LiveTvStorageFailure()
-        for (old in previous) {
-            if (!old.isProvider && updated.none { it.id == old.id && it.url == old.url }) {
-                cache.withGuideFile(playlist.key, old.fileKey) { it.delete() }
-            }
-        }
+        removeObsoleteGuides(playlist.key, obsoleteSources(previous, updated))
+    }
+
+    private fun obsoleteSources(previous: List<EpgSource>, updated: List<EpgSource>) =
+        previous.filter { old -> !old.isProvider && updated.none { it.id == old.id && it.url == old.url } }
+
+    private fun removeObsoleteGuides(key: String, obsolete: List<EpgSource>) {
+        for (old in obsolete) cache.withGuideFile(key, old.fileKey) { it.delete() }
     }
 
     private fun readPolicy(key: String): PlaylistUpdatePolicy {
@@ -159,16 +162,19 @@ class LiveTvStore(
 
     suspend fun epgAssignments(playlist: String) = access { readAssignments(playlist) }
 
+    private fun encodeAssignments(assignments: Map<Long, EpgAssignment>): String? =
+        if (assignments.isEmpty()) null else Json.encodeToString(
+            assignments.mapValues { (_, row) -> Triple(row.streamId, row.guideId, row.name) },
+        )
+
     suspend fun assignEpg(target: ChannelKey, source: EpgAssignment?) = access {
         if (readPlaylists().none { it.key == target.playlist }) throw LiveTvStorageFailure()
         val updated = readAssignments(target.playlist).toMutableMap()
         if (source == null) updated.remove(target.id) else updated[target.id] = source
         val key = epgPrefix + target.playlist
+        val encoded = encodeAssignments(updated)
         val edit = preferences.edit()
-        if (updated.isEmpty()) edit.remove(key) else {
-            val rows = updated.mapValues { (_, row) -> Triple(row.streamId, row.guideId, row.name) }
-            edit.putString(key, Json.encodeToString(rows))
-        }
+        if (encoded == null) edit.remove(key) else edit.putString(key, encoded)
         if (!edit.commit()) throw LiveTvStorageFailure()
         updated
     }
@@ -678,6 +684,8 @@ class LiveTvStore(
 
     private fun backupState(): Map<String, *> = preferences.all.filterKeys { key ->
         key == playlistsKey || key == loginKey || key == seededKey || profileOrder(key) != null ||
+            key.startsWith(sourcesPrefix) || key.startsWith(epgPrefix) || key.startsWith(updatePrefix) ||
+            key.startsWith(guideChangedPrefix) ||
             (key.startsWith(prefix + "favorites.") &&
                 key.removePrefix(prefix + "favorites.").substringAfter('.') == profileId)
     }
@@ -693,8 +701,8 @@ class LiveTvStore(
     fun matchesProfile(id: String) = profileId == id
 
     // The file picker and other callers only handle ciphertext.
-    suspend fun createBackup(password: CharArray): ByteArray = withContext(Dispatchers.Default) {
-        val payload = exportBackup()
+    suspend fun createBackup(password: CharArray, device: LiveTvBackupDevice? = null): ByteArray = withContext(Dispatchers.Default) {
+        val payload = exportBackup(device)
         try {
             LiveTvBackupFile.encrypt(payload, password)
         } finally {
@@ -702,16 +710,20 @@ class LiveTvStore(
         }
     }
 
-    suspend fun previewBackup(file: ByteArray, password: CharArray): LiveTvBackupPreview = withContext(Dispatchers.Default) {
+    suspend fun previewBackup(
+        file: ByteArray,
+        password: CharArray,
+        device: LiveTvBackupDevice? = null,
+    ): LiveTvBackupPreview = withContext(Dispatchers.Default) {
         val payload = LiveTvBackupFile.decrypt(file, password)
         try {
-            previewBackup(payload)
+            previewBackup(payload, device)
         } finally {
             payload.fill(0)
         }
     }
 
-    internal suspend fun exportBackup(): ByteArray = access {
+    internal suspend fun exportBackup(device: LiveTvBackupDevice? = null): ByteArray = access {
         val items = readPlaylists(migrate = false)
         if (items.isEmpty()) throw NoLiveTvPlaylists()
         val indices = items.mapIndexed { i, item -> item.key to i }.toMap()
@@ -721,79 +733,187 @@ class LiveTvStore(
                 readOrder(item.key, category).map { it.id }
             }.filterValues { it.isNotEmpty() }
             BackupPlaylist(item.login.address, item.login.username, item.login.password, item.name, item.enabled,
-                item.transport.name, item.channelNames.prefixes, item.channelNames.suffixes, readFavorites(item.key), orders)
+                item.transport.name, item.channelNames.prefixes, item.channelNames.suffixes, readFavorites(item.key), orders,
+                BackupEpg.from(readSources(item.key), readAssignments(item.key), readPolicy(item.key)))
         }
         fun combined(category: String) = globalOrder(category, items).mapNotNull { key ->
             val index = indices[key.playlist] ?: return@mapNotNull null
             if (category == "favorites" && key.id !in playlists[index].favorites) return@mapNotNull null
             index to key.id
         }
-        LiveTvBackup(1, playlists, combined("all"), combined("favorites")).encode()
+        LiveTvBackup(2, playlists, combined("all"), combined("favorites"), device?.snapshot()).encode()
     }
 
-    internal suspend fun previewBackup(payload: ByteArray): LiveTvBackupPreview {
+    internal suspend fun previewBackup(
+        payload: ByteArray,
+        device: LiveTvBackupDevice? = null,
+    ): LiveTvBackupPreview {
         val backup = withContext(Dispatchers.Default) { LiveTvBackup.decode(payload) }
         val incoming = withContext(Dispatchers.Default) { backup.validatedPlaylists() }
         return access {
-            val destination = readPlaylists(migrate = false)
-            val current = destination.associateBy { it.key }
-            val affected = incoming.mapTo(mutableSetOf()) { it.key }
-            val added = incoming.filter { it.key !in current }
-            val before = backupState()
-            val changes = mutableMapOf<String, Any?>()
-            if (added.isNotEmpty()) {
-                changes[playlistsKey] = encodePlaylists(destination + added)
-                changes[loginKey] = null
-            }
-            // Replace this profile's matching groups, including orders cleared at the source.
-            for (key in before.keys) {
-                val (playlist, _) = profileOrder(key) ?: continue
-                if (playlist in affected) changes[key] = null
-            }
-            for ((i, row) in backup.playlists.withIndex()) {
-                val key = incoming[i].key
-                changes[favoritesKey(key)] = Json.encodeToString(row.favorites)
-                for ((category, ids) in row.orders) changes[orderKey(key, category)] = Json.encodeToString(ids)
-            }
-            fun combined(category: String, rows: List<Pair<Int, Long>>) {
-                val order = rows.map { (i, id) -> ChannelKey(incoming[i].key, id) }
-                val updated = mergeBackupOrder(globalOrder(category, destination), order, affected)
-                changes[orderKey(null, category)] = encodeGlobal(updated)
-            }
-            combined("all", backup.allChannels)
-            combined("favorites", backup.allFavorites)
-            changes[seededKey] = true
-            LiveTvBackupPreview(
-                added.map { it.name },
-                incoming.mapNotNull { current[it.key]?.name },
-                backup.playlists.sumOf { it.favorites.size },
-                backup.playlists.sumOf { it.orders.size } + listOf(backup.allChannels, backup.allFavorites).count { it.isNotEmpty() },
-                this, before, changes,
-            )
+            val adapter = device?.takeIf { backup.settings != null }
+            val session = BackupSession(this, backupState(), backup, incoming, adapter, adapter?.snapshot())
+            // Device playback may enable a second connection or depend on different audio hardware.
+            planRestore(session, session.available - LiveTvBackupCategory.Playback)
         }
     }
 
+    private fun checkSession(session: BackupSession) {
+        if (session.owner !== this || session.before != backupState() ||
+            session.device?.snapshot() != session.deviceBefore
+        ) throw LiveTvStorageFailure()
+    }
+
+    suspend fun selectBackup(
+        preview: LiveTvBackupPreview,
+        selected: Set<LiveTvBackupCategory>,
+    ): LiveTvBackupPreview = access {
+        checkSession(preview.session)
+        require(preview.available.containsAll(selected))
+        planRestore(preview.session, selected.toSet())
+    }
+
+    private fun planRestore(session: BackupSession, selected: Set<LiveTvBackupCategory>): LiveTvBackupPreview {
+        val destination = readPlaylists(migrate = false)
+        val current = destination.associateBy { it.key }
+        val missing = session.incoming.filter { it.key !in current }
+        val add = LiveTvBackupCategory.Playlists in selected
+        val rows = buildMap {
+            session.incoming.forEachIndexed { index, item ->
+                if (add || item.key in current) put(item.key, session.backup.playlists[index])
+            }
+        }
+        val changes = mutableMapOf<String, Any?>()
+        if (add && missing.isNotEmpty()) {
+            changes[playlistsKey] = encodePlaylists(destination + missing)
+            changes[loginKey] = null
+        }
+        val obsolete = mutableMapOf<String, List<EpgSource>>()
+        for ((key, row) in rows) {
+            val epg = row.epg ?: continue
+            if (LiveTvBackupCategory.Epg in selected) {
+                val previous = readSources(key)
+                val sources = epg.sources()
+                changes[sourcesPrefix + key] = EpgSource.encode(sources)
+                changes[epgPrefix + key] = encodeAssignments(epg.assignments())
+                obsolete[key] = obsoleteSources(previous, sources)
+            }
+            if (LiveTvBackupCategory.Schedules in selected) {
+                val policy = epg.policy()
+                changes[updatePrefix + key] = policy.encode()
+                if (policy.range != readPolicy(key).range) changes[guideChangedPrefix + key] = System.currentTimeMillis()
+            }
+        }
+        val favorites = LiveTvBackupCategory.Favorites in selected
+        val order = LiveTvBackupCategory.ChannelOrder in selected
+        val orders = if (rows.isNotEmpty() && (favorites || order)) {
+            planProfileChanges(session, destination, rows, favorites, order, changes)
+        } else 0
+        val deviceChange = if (selected.any { it == LiveTvBackupCategory.Guide ||
+                it == LiveTvBackupCategory.Playback || it == LiveTvBackupCategory.Shortcuts }) {
+            session.device?.prepare(requireNotNull(session.backup.settings), selected)
+        } else null
+        return LiveTvBackupPreview(
+            newPlaylistNames = if (add) missing.map { it.name } else emptyList(),
+            existingPlaylistNames = session.incoming.mapNotNull { current[it.key]?.name },
+            skippedPlaylistNames = if (add) emptyList() else missing.map { it.name },
+            favorites = if (favorites) rows.values.sumOf { it.favorites.size } else 0,
+            orders = orders,
+            selected = selected,
+            session = session,
+            changes = changes,
+            settingsChange = deviceChange,
+            obsoleteGuides = obsolete,
+        )
+    }
+
+    private fun planProfileChanges(
+        session: BackupSession,
+        destination: List<LivePlaylist>,
+        rows: Map<String, BackupPlaylist>,
+        favorites: Boolean,
+        order: Boolean,
+        changes: MutableMap<String, Any?>,
+    ): Int {
+        // Favorite membership and its order are independent choices. Keep the relative
+        // order of surviving favorites when importing only membership, just like an edit.
+        val membership = rows.mapValues { (key, row) -> if (favorites) row.favorites else readFavorites(key) }
+        var count = 0
+        if (order) {
+            for (key in session.before.keys) {
+                val (playlist, _) = profileOrder(key) ?: continue
+                if (playlist in rows) changes[key] = null
+            }
+        }
+        for ((key, row) in rows) {
+            if (favorites) changes[favoritesKey(key)] = Json.encodeToString(row.favorites)
+            if (order) {
+                for ((category, ids) in row.orders) {
+                    val valid = if (category == "favorites") ids.filter { it in membership.getValue(key) } else ids
+                    if (valid.isEmpty()) continue
+                    changes[orderKey(key, category)] = Json.encodeToString(valid)
+                    count++
+                }
+            } else {
+                val existing = readOrder(key, "favorites")
+                val kept = existing.mapNotNull { it.id.takeIf(row.favorites::containsKey) }
+                if (kept.size != existing.size) changes[orderKey(key, "favorites")] = Json.encodeToString(kept)
+            }
+        }
+        fun combined(category: String, imported: List<Pair<Int, Long>>) {
+            val existing = globalOrder(category, destination)
+            if (!order) {
+                val kept = existing.filter { it.playlist !in rows || it.id in membership.getValue(it.playlist) }
+                if (kept.size != existing.size) changes[orderKey(null, category)] = encodeGlobal(kept)
+                return
+            }
+            val valid = imported.mapNotNull { (i, id) ->
+                val key = session.incoming[i].key
+                if (key !in rows || category == "favorites" && id !in membership.getValue(key)) null
+                else ChannelKey(key, id)
+            }
+            if (valid.isNotEmpty()) count++
+            changes[orderKey(null, category)] = encodeGlobal(mergeBackupOrder(existing, valid, rows.keys))
+        }
+        if (order) {
+            combined("all", session.backup.allChannels)
+            changes[seededKey] = true
+        }
+        combined("favorites", session.backup.allFavorites)
+        return count
+    }
+
     suspend fun restoreBackup(preview: LiveTvBackupPreview) = access {
-        // Reject a switch, a re-opened sheet or edits made while confirmation was visible.
-        if (preview.owner !== this || preview.before != backupState()) throw LiveTvStorageFailure()
+        checkSession(preview.session)
+        if (!preview.canRestore) throw LiveTvStorageFailure()
         fun write(values: Map<String, *>): Boolean {
+            if (preview.changes.isEmpty()) return true
             val edit = preferences.edit()
             for (key in preview.changes.keys) {
                 when (val value = values[key]) {
                     null -> edit.remove(key)
                     is String -> edit.putString(key, value)
                     is Boolean -> edit.putBoolean(key, value)
+                    is Long -> edit.putLong(key, value)
                     else -> throw LiveTvStorageFailure()
                 }
             }
             return edit.commit()
         }
-        // SharedPreferences may publish the new values in memory before reporting a
-        // failed disk write. Restore exactly the touched entries while still locked.
-        if (!runCatching { write(preview.changes) }.getOrDefault(false)) {
-            write(preview.before)
+        // Even a failed commit can publish new values in memory. Undo only the
+        // touched keys, under the same identity gate, before allowing another read.
+        var applyingSettings = false
+        try {
+            if (!write(preview.changes)) throw LiveTvStorageFailure()
+            applyingSettings = true
+            preview.settingsChange?.apply()
+        } catch (failure: Exception) {
+            if (applyingSettings) runCatching { preview.settingsChange?.rollback() }
+            runCatching { write(preview.session.before) }
+            if (failure is CancellationException) throw failure
             throw LiveTvStorageFailure()
         }
+        for ((key, obsolete) in preview.obsoleteGuides) removeObsoleteGuides(key, obsolete)
     }
 
     private suspend fun <T> access(block: () -> T): T = withContext(Dispatchers.IO) {

@@ -1,0 +1,147 @@
+package org.siloserver.silo.tv.data.preferences
+
+import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.siloserver.silo.common.livetv.LivePlaybackBuffer
+import org.siloserver.silo.common.livetv.LiveTvBackupCategory
+import org.siloserver.silo.common.livetv.LiveTvBackupSettings.Timeshift
+import org.siloserver.silo.model.server.AccountEntry
+import org.siloserver.silo.model.server.ServerEntry
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class TvLiveTvBackupSettingsTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val local = context.getSharedPreferences("backup-tv", 0)
+    private val remote = context.getSharedPreferences("backup-shortcuts", 0)
+    private val account = AccountEntry("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "server", profileId = "viewer")
+    private val active = MutableStateFlow(ServerEntry(
+        account.serverId, "https://example.org", accountId = account.localAccountId, profileId = account.profileId,
+    ))
+    private val live = LiveTvExperiment(local)
+    private val shortcuts = TvRemoteShortcutsStore(remote, active)
+    private val adapter = TvLiveTvBackupSettings(live, shortcuts, account)
+
+    @Test fun deviceSettingsRespectSelectionsAndKeepLocalGrantsAndDiagnosticsPrivate() {
+        val destination = LiveGuideOptions(
+            localTimeshift = true, storageRewind = true, rewindFolder = "content://local/previous",
+            debugLogging = true, nerdStatistics = true,
+        )
+        live.setGuide(destination)
+        live.setEnabled(true)
+        live.setStartupScreen(TvStartupScreen.Guide)
+        val saved = adapter.snapshot()
+        assertTrue(saved.needsRewindFolder)
+        assertFalse("content://" in saved.toString())
+        assertFalse("debugLogging" in saved.toString())
+        val incoming = saved.copy(
+            guide = saved.guide.copy(genreColors = true, showPreview = false, genreColorDarkness = 35),
+            playback = saved.playback.copy(playbackDelay = 4, rewindMinutes = 120, preloadNextReplay = true),
+        )
+        adapter.prepare(incoming, setOf(LiveTvBackupCategory.Guide)).apply()
+        val guideOnly = destination.copy(genreColors = true, showPreview = false, genreColorDarkness = 35)
+        assertEquals(guideOnly, live.guide.value)
+        assertEquals(incoming.guide, adapter.snapshot().guide)
+        assertEquals(saved.playback, adapter.snapshot().playback)
+
+        adapter.prepare(incoming, setOf(LiveTvBackupCategory.Playback)).apply()
+        val expected = guideOnly.copy(
+            playbackBuffer = LivePlaybackBuffer.Four, rewindMinutes = 120, preloadNextReplay = true,
+            localTimeshift = false, storageRewind = false, rewindFolderNeedsSelection = true,
+        )
+        assertEquals(expected, live.guide.value)
+        assertEquals(expected, LiveTvExperiment(local).guide.value)
+        assertTrue(live.enabled.value)
+        assertEquals(TvStartupScreen.Guide, live.startupScreen.value)
+
+        val memory = incoming.copy(playback = saved.playback.copy(timeshift = Timeshift.Memory))
+        adapter.prepare(memory, setOf(LiveTvBackupCategory.Playback)).apply()
+        assertEquals(memory.playback, adapter.snapshot().playback)
+        assertEquals(LivePlaybackBuffer.Smart, live.guide.value.playbackBuffer)
+        assertTrue(live.guide.value.rewindFolderNeedsSelection)
+    }
+
+    @Test fun shortcutsOnlyAffectLiveButtonsOfTheCurrentAccountAndProfile() {
+        shortcuts.setAction(TvRemoteButton.Select, TvRemoteShortcutAction.AudioSettings)
+        shortcuts.setLiveAction(TvRemoteButton.Left, LiveTvShortcutAction.PreviousChannel)
+        val before = remote.all.toMap()
+        val settings = adapter.snapshot().copy(
+            shortcuts = mapOf("select" to "nerd_statistics", "left" to "future_action", "future_button" to "none"),
+        )
+        val change = adapter.prepare(settings, setOf(LiveTvBackupCategory.Shortcuts))
+        assertEquals(before, remote.all)
+        change.apply()
+        assertEquals(LiveTvShortcutAction.NerdStatistics, shortcuts.liveActionFor(TvRemoteButton.Select))
+        assertEquals(LiveTvShortcutAction.PreviousChannel, shortcuts.liveActionFor(TvRemoteButton.Left))
+        assertEquals(TvRemoteShortcutAction.AudioSettings, shortcuts.actionFor(TvRemoteButton.Select))
+        assertTrue(local.all.isEmpty())
+        val viewer = active.value
+        for (other in listOf(viewer.copy(profileId = "another"), viewer.copy(accountId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"))) {
+            active.value = other
+            assertFailsWith<IllegalStateException> { adapter.snapshot() }
+            assertEquals(LiveTvShortcutAction.Default, shortcuts.liveActionFor(TvRemoteButton.Select))
+        }
+        active.value = viewer
+        change.rollback()
+        assertEquals(before, remote.all)
+    }
+
+    @Test fun failedShortcutCommitRollsBackBothStoresIncludingPreviouslyUnsetKeys() {
+        val failing = object : SharedPreferences by remote {
+            var fail = true
+            override fun edit(): SharedPreferences.Editor {
+                val editor = remote.edit()
+                return object : SharedPreferences.Editor by editor {
+                    override fun commit(): Boolean {
+                        val ok = editor.commit()
+                        if (!fail) return ok
+                        fail = false
+                        return false
+                    }
+                }
+            }
+        }
+        val target = TvLiveTvBackupSettings(live, TvRemoteShortcutsStore(failing, active), account)
+        val saved = target.snapshot()
+        val incoming = saved.copy(
+            guide = saved.guide.copy(showChannelNumbers = true),
+            shortcuts = mapOf("select" to "play_pause"),
+        )
+        val before = local.all.toMap()
+        val beforeRemote = remote.all.toMap()
+        val change = target.prepare(incoming, setOf(LiveTvBackupCategory.Guide, LiveTvBackupCategory.Shortcuts))
+        assertFailsWith<IllegalStateException> { change.apply() }
+        change.rollback()
+        assertEquals(before, local.all)
+        assertEquals(beforeRemote, remote.all)
+        assertEquals(saved, target.snapshot())
+    }
+
+    @Test fun malformedOrStaleSettingsCannotOverwriteNewerChoices() {
+        val saved = adapter.snapshot()
+        val selected = setOf(LiveTvBackupCategory.Guide)
+        for (invalid in listOf(
+            saved.copy(guide = saved.guide.copy(genreColorStrength = 103)),
+            saved.copy(playback = saved.playback.copy(rewindMinutes = 999)),
+            saved.copy(shortcuts = mapOf("other.key" to "none")),
+        )) {
+            assertFailsWith<IllegalArgumentException> { adapter.prepare(invalid, selected) }
+        }
+        val pending = adapter.prepare(saved, selected)
+        live.setGuide(live.guide.value.copy(showChannelNumbers = true))
+        assertFailsWith<IllegalStateException> { pending.apply() }
+        pending.rollback()
+        assertTrue(live.guide.value.showChannelNumbers)
+    }
+}

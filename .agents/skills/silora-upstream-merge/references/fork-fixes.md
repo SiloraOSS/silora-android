@@ -171,7 +171,7 @@ backgrounding release media and that no two requests overlap.
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
-Preserve BR1 in Settings → Live TV → General. Keep `ProvideLiveTvBackupPicker` in
+Preserve BR1 and BR2 in Settings → Live TV → General. Keep `ProvideLiveTvBackupPicker` in
 `MainTvActivity` above navigation so Android file selection can return through
 the profile picker. In `TvMainShell`, resume `PendingLiveTvRestore` only for
 the selected account and profile. Check `LiveTvBackupPicker.kt`,
@@ -185,6 +185,18 @@ unrelated playlists and other profiles. Run `LiveTvBackupFileTest`,
 `LiveTvBackupStoreTest` and `LiveTvStoreTest`. Repeat the [BR1 checks](../../../../Silora-Live-TV-Plan.md#br1-playlists-favorites-and-channel-order)
 with the signed TV test app. Never substitute plaintext or an install-bound
 key for the portable file.
+
+For [BR2](../../../../Silora-Live-TV-Plan.md#br2-epg-and-live-tv-settings), keep
+the authenticated envelope compatible with BR1. Only show categories present
+in the payload. Check `LiveTvBackupEpg.kt` for source priority, assignments
+and schedules. Check the shared `LiveTvBackupSettings.kt` model and TV
+`TvLiveTvBackupSettings.kt` adapter against `LiveTvExperiment`,
+`TvRemoteShortcutsStore` and `TvProfilePreferences`. Keep the review scoped to
+account, profile and TV. Require explicit Playback selection and a new folder
+in `LiveRewindSettings.kt` for restored storage Timeshift. Test both versions,
+skipped playlists, Favorites and order separately, guide priority after refresh,
+and rollback across preference stores. Include `LiveTvBackupEpgTest` and
+`TvLiveTvBackupSettingsTest` alongside the BR1 tests.
 
 Following [3A](../../../../Silora-Live-TV-Plan.md#3a-shared-iptv-logic), keep the
 Android code in `android-shared` independent of TV resources and remote input.

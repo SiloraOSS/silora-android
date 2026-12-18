@@ -58,7 +58,9 @@ private suspend fun saveRewindFolder(context: Context, liveTv: LiveTvExperiment,
     }
     try {
         if (!validateRewindFolder(context, folder)) return false
-        liveTv.setGuide(liveTv.guide.value.copy(localTimeshift = true, storageRewind = true, rewindFolder = folder))
+        liveTv.setGuide(liveTv.guide.value.copy(
+            localTimeshift = true, storageRewind = true, rewindFolder = folder, rewindFolderNeedsSelection = false,
+        ))
         return true
     } finally {
         // On a failed probe or cancellation keep the last working folder.
@@ -144,7 +146,7 @@ internal fun LiveRewindRows(
             onSelect = {
                 choosingMode = false
                 val selected = RewindMode.valueOf(it)
-                if (selected == RewindMode.Storage && guide.rewindFolder == null) {
+                if (selected == RewindMode.Storage && (guide.rewindFolder == null || guide.rewindFolderNeedsSelection)) {
                     chooseFolder?.invoke()
                 } else {
                     liveTv.setGuide(guide.copy(

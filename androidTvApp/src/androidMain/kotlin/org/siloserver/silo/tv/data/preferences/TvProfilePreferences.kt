@@ -46,9 +46,19 @@ internal class TvProfilePreferences(
         }
     }.distinctUntilChanged()
 
-    private fun currentPrefix(): String? {
+    // Live shortcuts were introduced after account scoping. Backup operations must never
+    // trigger migration of unrelated legacy video shortcuts during export or review.
+    internal fun backupPrefix(account: AccountEntry): String {
+        check(!account.needsSignIn && !account.profileId.isNullOrBlank() && account.localAccountId.isNotBlank())
+        return checkNotNull(currentPrefix(account))
+    }
+
+    private fun currentPrefix(backup: AccountEntry? = null): String? {
         val server = activeServer.value ?: return null
         val profileId = server.profileId?.takeIf(String::isNotBlank) ?: return null
+        if (backup != null) {
+            check(server.id == backup.serverId && server.accountId == backup.localAccountId && profileId == backup.profileId)
+        }
         val identity = "${server.id.length}:${server.id}$profileId"
         val hash = MessageDigest.getInstance("SHA-256")
             .digest(identity.toByteArray(Charsets.UTF_8))
@@ -56,7 +66,7 @@ internal class TvProfilePreferences(
         val legacyPrefix = "profile_$hash."
         val accountId = server.accountId?.takeIf(String::isNotBlank) ?: return legacyPrefix
         val prefix = "${AccountScopedKeys.token(accountId)}.$legacyPrefix"
-        if (adoptsLegacyData(accountId)) {
+        if (backup == null && adoptsLegacyData(accountId)) {
             prefs.edit {
                 legacyKeys.forEach { key ->
                     val oldKey = legacyPrefix + key

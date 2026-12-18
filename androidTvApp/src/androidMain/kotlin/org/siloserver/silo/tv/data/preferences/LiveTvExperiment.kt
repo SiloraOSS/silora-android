@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
+import org.siloserver.silo.common.livetv.LiveTvBackupSettings
 import org.siloserver.silo.common.livetv.RewindHistoryMinutes
 import org.siloserver.silo.tv.R
 
@@ -39,6 +40,7 @@ internal data class LiveGuideOptions(
     val localTimeshift: Boolean = false,
     val storageRewind: Boolean = false,
     val rewindFolder: String? = null,
+    val rewindFolderNeedsSelection: Boolean = false,
     val rewindMinutes: Int = 30,
     val bufferSize: LiveBufferSize = LiveBufferSize.Default,
     val playbackBuffer: LivePlaybackBuffer = LivePlaybackBuffer.Smart,
@@ -104,6 +106,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             localTimeshift = prefs.getBoolean(TIMESHIFT, defaults.localTimeshift),
             storageRewind = prefs.getBoolean(STORAGE_REWIND, defaults.storageRewind),
             rewindFolder = prefs.getString(REWIND_FOLDER, null),
+            rewindFolderNeedsSelection = prefs.getBoolean(REWIND_FOLDER_NEEDS_SELECTION, false),
             rewindMinutes = prefs.getInt(REWIND_MINUTES, defaults.rewindMinutes)
                 .takeIf { it in RewindHistoryMinutes } ?: defaults.rewindMinutes,
             bufferSize = LiveBufferSize.entries.firstOrNull { it.seconds == maximumSeconds }
@@ -117,36 +120,57 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         )
     }
 
-    fun setGuide(options: LiveGuideOptions) {
+    private fun LiveGuideOptions.guideValues() = mapOf(
+        PREVIEW to showPreview,
+        COMBINED_GROUPS to showCombinedGroups,
+        CONFIRM_EXIT to confirmExit,
+        LOGOS to showLogos,
+        CHANNEL_NUMBERS to showChannelNumbers,
+        GENRE_COLORS to genreColors,
+        GENRE_COLOR_STRENGTH to genreColorStrength,
+        GENRE_COLOR_DARKNESS to genreColorDarkness,
+        SHOW_AUDIO_CODEC to showAudioCodec,
+        CATCH_UP to showCatchUp,
+        TWO_LINES to twoLineNames,
+        SCROLL to scrollNames,
+        LOOP to loopChannels,
+        INACTIVITY_MINUTES to inactivityTimeout.minutes,
+    )
+
+    private fun LiveGuideOptions.playbackValues() = mapOf(
+        PREFER_SURROUND_SOUND to preferSurroundSound,
+        ADAPTIVE_BUFFERING to adaptiveBuffering,
+        PRELOAD_NEXT_REPLAY to preloadNextReplay,
+        TIMESHIFT to localTimeshift,
+        STORAGE_REWIND to storageRewind,
+        REWIND_MINUTES to rewindMinutes,
+        BUFFER_SECONDS to bufferSize.seconds,
+        PLAYBACK_SECONDS to playbackBuffer.savedValue,
+        FORWARD_SKIP_SECONDS to forwardSkip.seconds,
+        REWIND_FOLDER_NEEDS_SELECTION to rewindFolderNeedsSelection,
+    )
+
+    fun setGuide(options: LiveGuideOptions) = synchronized(prefs) {
         prefs.edit()
-            .putBoolean(PREVIEW, options.showPreview)
-            .putBoolean(COMBINED_GROUPS, options.showCombinedGroups)
-            .putBoolean(CONFIRM_EXIT, options.confirmExit)
-            .putBoolean(LOGOS, options.showLogos)
-            .putBoolean(CHANNEL_NUMBERS, options.showChannelNumbers)
-            .putBoolean(GENRE_COLORS, options.genreColors)
-            .putInt(GENRE_COLOR_STRENGTH, options.genreColorStrength)
-            .putInt(GENRE_COLOR_DARKNESS, options.genreColorDarkness)
-            .putBoolean(PREFER_SURROUND_SOUND, options.preferSurroundSound)
-            .putBoolean(SHOW_AUDIO_CODEC, options.showAudioCodec)
+            .putLiveValues(options.guideValues())
+            .putLiveValues(options.playbackValues())
             .putBoolean(DEBUG_LOGGING, options.debugLogging)
             .putBoolean(NERD_STATISTICS, options.nerdStatistics)
-            .putBoolean(CATCH_UP, options.showCatchUp)
-            .putBoolean(TWO_LINES, options.twoLineNames)
-            .putBoolean(SCROLL, options.scrollNames)
-            .putBoolean(LOOP, options.loopChannels)
-            .putBoolean(ADAPTIVE_BUFFERING, options.adaptiveBuffering)
-            .putBoolean(PRELOAD_NEXT_REPLAY, options.preloadNextReplay)
-            .putBoolean(TIMESHIFT, options.localTimeshift)
-            .putBoolean(STORAGE_REWIND, options.storageRewind)
             .putString(REWIND_FOLDER, options.rewindFolder)
-            .putInt(REWIND_MINUTES, options.rewindMinutes)
-            .putInt(BUFFER_SECONDS, options.bufferSize.seconds)
-            .putInt(PLAYBACK_SECONDS, options.playbackBuffer.savedValue)
-            .putInt(FORWARD_SKIP_SECONDS, options.forwardSkip.seconds)
-            .putInt(INACTIVITY_MINUTES, options.inactivityTimeout.minutes)
             .apply()
         guideState.value = options
+    }
+
+    internal fun restoreChange(
+        guide: LiveTvBackupSettings.Guide?,
+        playback: LiveTvBackupSettings.Playback?,
+    ) = synchronized(prefs) {
+        val current = guideState.value
+        val values = buildMap {
+            if (guide != null) putAll(current.withGuide(guide).guideValues())
+            if (playback != null) putAll(current.withPlayback(playback).playbackValues())
+        }
+        LiveTvPreferenceChange(prefs, values) { guideState.value = readGuide() }
     }
 
     fun setEnabled(value: Boolean) {
@@ -179,6 +203,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val TIMESHIFT = "live_tv_local_timeshift"
         const val STORAGE_REWIND = "live_tv_storage_rewind"
         const val REWIND_FOLDER = "live_tv_rewind_folder"
+        const val REWIND_FOLDER_NEEDS_SELECTION = "live_tv_rewind_folder_needs_selection"
         const val REWIND_MINUTES = "live_tv_rewind_minutes"
         const val BUFFER_SECONDS = "live_tv_buffer_seconds"
         const val PLAYBACK_SECONDS = "live_tv_playback_buffer_seconds"

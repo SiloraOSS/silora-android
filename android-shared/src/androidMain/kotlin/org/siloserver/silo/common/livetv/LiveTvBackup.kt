@@ -8,16 +8,53 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 const val MAX_LIVE_TV_BACKUP_BYTES = 8 * 1024 * 1024
 
+enum class LiveTvBackupCategory {
+    Playlists, Favorites, ChannelOrder, Epg, Schedules, Guide, Playback, Shortcuts,
+}
+
+internal class BackupSession(
+    val owner: LiveTvStore,
+    val before: Map<String, *>,
+    val backup: LiveTvBackup,
+    val incoming: List<LivePlaylist>,
+    val device: LiveTvBackupDevice?,
+    val deviceBefore: LiveTvBackupSettings?,
+) {
+    val available = buildSet {
+        add(LiveTvBackupCategory.Playlists)
+        add(LiveTvBackupCategory.Favorites)
+        add(LiveTvBackupCategory.ChannelOrder)
+        if (backup.version >= 2) {
+            add(LiveTvBackupCategory.Epg)
+            add(LiveTvBackupCategory.Schedules)
+        }
+        if (backup.settings != null && device != null) {
+            add(LiveTvBackupCategory.Guide)
+            add(LiveTvBackupCategory.Playback)
+            add(LiveTvBackupCategory.Shortcuts)
+        }
+    }
+}
+
 /** A confirmation belongs only to the store and destination state that created it. */
 class LiveTvBackupPreview internal constructor(
     val newPlaylistNames: List<String>,
     val existingPlaylistNames: List<String>,
     val favorites: Int,
     val orders: Int,
-    internal val owner: LiveTvStore,
-    internal val before: Map<String, *>,
+    val skippedPlaylistNames: List<String>,
+    val selected: Set<LiveTvBackupCategory>,
+    internal val session: BackupSession,
     internal val changes: Map<String, Any?>,
+    internal val settingsChange: LiveTvSettingsChange?,
+    internal val obsoleteGuides: Map<String, List<EpgSource>>,
 ) {
+    val available get() = session.available
+    val canRestore get() = changes.isNotEmpty() || settingsChange != null
+    val needsRewindFolder get() = LiveTvBackupCategory.Playback in selected &&
+        session.backup.settings?.needsRewindFolder == true
+    val preloadsReplay get() = LiveTvBackupCategory.Playback in selected &&
+        session.backup.settings?.playback?.preloadNextReplay == true
     val newPlaylists get() = newPlaylistNames.size
     val existingPlaylists get() = existingPlaylistNames.size
 }
@@ -30,9 +67,15 @@ internal class LiveTvBackup(
     val playlists: List<BackupPlaylist>,
     val allChannels: List<Pair<Int, Long>>,
     val allFavorites: List<Pair<Int, Long>>,
+    val settings: LiveTvBackupSettings? = null,
 ) {
     fun validatedPlaylists(): List<LivePlaylist> {
-        require(version == 1 && playlists.size in 1..256)
+        require(version in 1..2 && playlists.size in 1..256)
+        require(version == 2 || settings == null)
+        settings?.validate()
+        for (row in playlists) {
+            if (version == 1) require(row.epg == null) else requireNotNull(row.epg).validate()
+        }
         val items = playlists.map { it.validatedPlaylist() }
         require(items.distinctBy { it.key }.size == items.size)
         for (order in listOf(allChannels, allFavorites)) {
@@ -82,6 +125,7 @@ internal class BackupPlaylist(
     val suffixes: String,
     val favorites: Map<Long, String>,
     val orders: Map<String, List<Long>>,
+    val epg: BackupEpg? = null,
 ) {
     fun validatedPlaylist(): LivePlaylist {
         require(name.isNotBlank() && name.length <= 512 && name.none { it.isISOControl() })
