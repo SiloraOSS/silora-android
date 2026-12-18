@@ -325,10 +325,16 @@ slow-provider case in `LiveTvCacheReturnTest` to verify Left and OK open groups.
 
 Keep the standard `LiveGuide.kt` header local to the TV guide. Use
 18 sp semibold for the group, 26 sp semibold for the selected program
-and 18 sp regular for the channel, time and description. Check the preview
-on and off, long titles and the narrow layout with both sidebars open.
-Keep seven visible rows in the standard layout and preserve `LiveTitle`
-on other Live TV screens.
+and 18 sp regular for the channel, time and description. Preserve seven
+visible rows in the standard layout and `LiveTitle` on other Live TV screens.
+
+In `LiveGuide`, `categoriesOpen && options.showPreview` selects the compact
+header. Keep the 26 sp semibold title on up to two lines between the 18 sp
+channel name and 18 sp time range. Fit the 18 sp description into the
+remaining height. Press Left at Now, then Back. Check short and long titles,
+missing descriptions and long channel names. Check that the channel and
+time each stay on one line and that the grid and preview stay in place.
+With preview off, opening Channel groups should keep the standard header.
 
 Keep paging in the focused `LiveGuide` grid, outside both editors. Rewind
 (key 89) moves down one visible page and Fast Forward (90) moves up.

@@ -282,26 +282,26 @@ internal fun LiveGuide(
         else -> stringResource(R.string.live_tv_not_recorded, label)
     }
     val range = program?.let { "${time(it.start)} – ${time(it.end)}" } ?: time(position.time)
+    val programTitleStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp, lineHeight = 32.sp)
     Column(header.fillMaxWidth().height(headerHeight - hintHeight)) {
         if (categoriesOpen && options.showPreview) {
-            // With both sidebars open, the preview leaves only a narrow strip for the listing.
-            Text(channelLabel, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(heading, Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.titleMedium,
-                maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Text(range, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            return@Column
-        }
-        val groupHeading = when (editor) {
-            is GuideEditor.Favorites -> "${stringResource(R.string.live_tv_manage_favorites)} · $categoryTitle"
-            is GuideEditor.Reorder -> "${stringResource(R.string.live_tv_reorder)} · $categoryTitle"
-            null -> categoryTitle
-        }
-        Text(groupHeading, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Column(Modifier.fillMaxWidth().padding(top = if (options.showPreview) 10.dp else 6.dp)) {
-            Text(heading, style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp, lineHeight = 32.sp),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("$channelLabel   ·   ${date(position.time)}   ·   $range", style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Stack the metadata so the title can wrap without moving the preview or the grid.
+            Text(channelLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(heading, Modifier.padding(vertical = 2.dp), style = programTitleStyle,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(range, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            val groupHeading = when (editor) {
+                is GuideEditor.Favorites -> "${stringResource(R.string.live_tv_manage_favorites)} · $categoryTitle"
+                is GuideEditor.Reorder -> "${stringResource(R.string.live_tv_reorder)} · $categoryTitle"
+                null -> categoryTitle
+            }
+            Text(groupHeading, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.fillMaxWidth().padding(top = if (options.showPreview) 10.dp else 6.dp)) {
+                Text(heading, style = programTitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("$channelLabel   ·   ${date(position.time)}   ·   $range", style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         Text(program?.description.orEmpty(),
             modifier = Modifier.fillMaxWidth().padding(top = if (options.showPreview) 8.dp else 0.dp),

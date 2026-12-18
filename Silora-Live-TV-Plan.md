@@ -562,7 +562,9 @@ Record unexpected behavior from everyday viewing here, even if it happened only 
 
 **Observed December 17.** The channel group heading is larger than the selected program title. The title and the line with the channel, date and start and end times both look small from the couch. See `2026-12-16-guide-now-line.png` in the Android TV Live TV showcase, with *Above the Clouds* selected under **All Channels**.
 
-**Implemented December 17.** After comparing sizes in the interactive preview, Matt chose an 18 sp semibold group heading and a 26 sp semibold program title. The channel, date, time and description stay at 18 sp regular. The standard guide keeps its existing header height and seven channel rows. The compact layout with both sidebars open retains its separate typography.
+**Implemented December 17.** After comparing sizes in the interactive preview, Matt chose an 18 sp semibold group heading and a 26 sp semibold program title. The channel, date, time and description stay at 18 sp regular. The standard guide keeps its existing header height and seven channel rows. This first change left the compact header unchanged.
+
+**Compact header follow-up, December 17.** Opening Channel groups with the preview visible shrank the title to 20 sp and hid the description. Keep the title at 26 sp semibold and allow it to wrap to two lines. Show the channel name above it and the time range below it, both at 18 sp. Use the remaining height for as much of the 18 sp description as fits. Keep the preview and grid in place.
 
 ### Phone Live TV does not enter picture-in-picture when switching apps
 
