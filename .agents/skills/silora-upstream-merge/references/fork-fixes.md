@@ -103,6 +103,19 @@ artwork, a program change, local day boundaries, long titles, unavailable
 catch-up and a large lineup. Opening a future listing or changing tabs must
 not tune the channel again.
 
+Preserve the phone layout in `PhoneChannelScreen`, `PhonePlayerControls`,
+`PhoneTimeline` and `PhoneFullScreenOverlay`. The selected channel owns
+`PhonePlayback` and one `PhoneVideoSurface`. Do not key playback on layout,
+guide refresh or sheet visibility. Account exit and leaving the player release
+the active transport. Keep the shared player controls and black fades, the
+explicit full-screen action, the icon-only restart with its accessible name,
+and no brightness gesture. Limit Cast and pairing overlay suppression to the
+open Live TV player. Check `PhonePlayerTools`, `PhonePlayerStatistics`,
+`PhonePlaybackSettings` and `PhoneLivePreferences` for track overrides, missing
+badges, private statistics, Smart startup, manual pause, device defaults and
+safe playback history. Repeat phone rotation, pause, audio, gesture and
+release checks on one local stream before a provider test.
+
 ## Android TV IPTV prototype (`tv-iptv`)
 
 Following [3A](../../../../Silora-Live-TV-Plan.md#3a-shared-iptv-logic), keep the

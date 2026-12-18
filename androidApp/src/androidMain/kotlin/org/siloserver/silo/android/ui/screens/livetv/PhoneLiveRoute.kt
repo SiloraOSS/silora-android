@@ -49,7 +49,7 @@ internal val LocalOpenLiveTv = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** No provider client is constructed until both the device switch and persistent session pass. */
 @Composable
-internal fun PhoneLiveRoute(preferences: PhoneLivePreferences, onExit: () -> Unit) {
+internal fun PhoneLiveRoute(preferences: PhoneLivePreferences, onPlayerVisible: (Boolean) -> Unit, onExit: () -> Unit) {
     val enabled by preferences.enabled.collectAsState()
     val registry: ServerRegistry = koinInject()
     val tokens: TokenManager = koinInject()
@@ -83,7 +83,7 @@ internal fun PhoneLiveRoute(preferences: PhoneLivePreferences, onExit: () -> Uni
                     failure = false
                 }
                 ready == null -> CircularProgressIndicator()
-                else -> PhoneLiveContent(ready.first, ready.second, preferences)
+                else -> PhoneLiveContent(ready.first, ready.second, preferences, onPlayerVisible)
             }
         }
     }
@@ -146,7 +146,12 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
 private data class PlaylistPageMode(val adding: Boolean = false, val playlist: String? = null)
 
 @Composable
-private fun PhoneLiveContent(store: LiveTvStore, initial: GuideBrowseState, preferences: PhoneLivePreferences) {
+private fun PhoneLiveContent(
+    store: LiveTvStore,
+    initial: GuideBrowseState,
+    preferences: PhoneLivePreferences,
+    onPlayerVisible: (Boolean) -> Unit,
+) {
     val catalog = rememberPhoneLiveCatalog(store)
     val browse = remember(store) { PhoneBrowse(initial) }
     val scope = rememberCoroutineScope()
@@ -185,7 +190,8 @@ private fun PhoneLiveContent(store: LiveTvStore, initial: GuideBrowseState, pref
         val channel = browse.selectedChannel
         val guide = channel?.let { catalog.guides[it.playlist] }
         val page = playlists
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+        val insets = if (channel != null && guide != null) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+        Box(Modifier.fillMaxSize().then(insets), contentAlignment = Alignment.Center) {
             when {
                 page != null -> MobilePlaylists(catalog, { playlists = null }, startAdding = page.adding, startAt = page.playlist)
                 settings -> PhoneLiveSettings(preferences, { settings = false }, { playlists = PlaylistPageMode() })
@@ -194,7 +200,18 @@ private fun PhoneLiveContent(store: LiveTvStore, initial: GuideBrowseState, pref
                 }
                 catalog.loading -> CircularProgressIndicator()
                 channel != null && guide != null -> key(channel.key) {
-                    PhoneChannelScreen(catalog, channel, guide, onFavorite = { toggleFavorite(channel) },
+                    val playback by preferences.playback.collectAsState()
+                    PhoneChannelScreen(catalog, channel, guide, playback, onPlayerVisible,
+                        onFavorite = { toggleFavorite(channel) },
+                        onWatched = {
+                            scope.launch {
+                                try {
+                                    catalog.recordChannel(channel)
+                                } catch (_: IOException) {
+                                    messages.showSnackbar(saveFailure)
+                                }
+                            }
+                        },
                         onBack = { browse.selectedChannel = null })
                 }
                 browse.browsing || browse.searching -> {
@@ -224,6 +241,7 @@ private fun PhoneLiveSettings(preferences: PhoneLivePreferences, onBack: () -> U
                 onClick = onManage,
             )
         }
+        PhonePlaybackSettings(preferences)
         SettingsSection(title = stringResource(R.string.phone_live_guide_options)) {
             SettingsSwitchRow(
                 label = stringResource(R.string.phone_live_numbers),

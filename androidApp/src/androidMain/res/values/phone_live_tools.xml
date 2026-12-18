@@ -1,0 +1,23 @@
+<resources>
+    <string name="phone_live_tool_video">Video track</string>
+    <string name="phone_live_tool_commentary">Commentary</string>
+    <string name="phone_live_tool_descriptive">Audio description</string>
+    <string name="phone_live_tool_statistics">Nerd Statistics</string>
+    <string name="phone_live_tool_fps">%1$s fps</string>
+    <string name="phone_live_tool_estimated_fps">≈%1$s fps</string>
+    <string name="phone_live_tool_mbps">%1$.2f Mbps</string>
+    <string name="phone_live_tool_seconds">%1$.1f s</string>
+    <string name="phone_live_tool_buffer">Buffer</string>
+    <string name="phone_live_tool_transport">Transport</string>
+    <string name="phone_live_tool_bitrate">Video bitrate</string>
+    <string name="phone_live_tool_receive">Receive rate</string>
+    <string name="phone_live_tool_output">Audio output</string>
+    <string name="phone_live_tool_average">Average buffer</string>
+    <string name="phone_live_tool_manual">Manual delay</string>
+    <string name="phone_live_tool_adaptive">Adaptive delay</string>
+    <string name="phone_live_tool_position">Replay position</string>
+    <string name="phone_live_tool_first_frame">First frame</string>
+    <string name="phone_live_tool_stalls">Stalls</string>
+    <string name="phone_live_tool_retries">Retries</string>
+    <string name="phone_live_tool_failure">Last failure</string>
+</resources>

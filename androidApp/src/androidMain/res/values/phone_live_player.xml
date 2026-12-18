@@ -1,0 +1,22 @@
+<resources>
+    <string name="phone_live_tuning">Tuning…</string>
+    <string name="phone_live_buffering">Buffering…</string>
+    <string name="phone_live_reconnecting">Reconnecting…</string>
+    <string name="phone_live_unavailable">Stream unavailable</string>
+    <string name="phone_live_reconnect">Reconnect</string>
+    <string name="phone_live_restart">Start from beginning</string>
+    <string name="phone_live_to_live">Return to Live</string>
+    <string name="phone_live_on_air">Live</string>
+    <string name="phone_live_fullscreen">Full screen</string>
+    <string name="phone_live_leave_fullscreen">Exit full screen</string>
+    <string name="phone_live_pause">Pause</string>
+    <string name="phone_live_play">Play</string>
+    <string name="phone_live_shift">%1$s behind live</string>
+    <string name="phone_live_remaining">%1$d min left</string>
+    <string name="phone_live_remaining_short">Less than a minute left</string>
+    <string name="phone_live_next_label">Up next · %1$s · %2$s</string>
+    <string name="phone_live_timeline">Program timeline</string>
+    <string name="phone_live_seek_time">%1$s of %2$s</string>
+    <string name="phone_live_skip_forward_message">+%1$ds</string>
+    <string name="phone_live_skip_back_message">−%1$ds</string>
+</resources>

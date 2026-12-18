@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_live_playback_buffer">Playback buffer</string>
+    <string name="phone_live_playback_none">No extra delay</string>
+    <string name="phone_live_playback_smart">Smart (default)</string>
+    <string name="phone_live_playback_smart_hint">Wait up to 4 seconds or start sooner if 16 seconds of video are ready.</string>
+    <string name="phone_live_playback_fixed_hint">Wait at least this long before starting a live channel.</string>
+    <plurals name="phone_live_playback_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <string name="phone_live_playback_adaptive">Adaptive buffering</string>
+    <string name="phone_live_playback_adaptive_hint">Slow live TV slightly to build a buffer. This can add up to 90 seconds of delay.</string>
+    <string name="phone_live_playback_surround">Select surround sound track by default</string>
+    <string name="phone_live_playback_surround_hint">Leave off to prefer stereo when available.</string>
+    <string name="phone_live_playback_forward">Skip forward interval</string>
+    <string name="phone_live_playback_timeshift">Timeshift</string>
+    <string name="phone_live_playback_timeshift_hint">Keep recent video in memory so you can rewind. How far you can go back depends on the stream and available memory.</string>
+    <string name="phone_live_playback_statistics">Nerd statistics</string>
+    <string name="phone_live_playback_statistics_hint">Add a player control for buffer, stream and connection details.</string>
+</resources>

@@ -288,6 +288,7 @@ fun AppNavigation(
     val tokenManager: TokenManager = koinInject()
     val livePreferences: PhoneLivePreferences = koinInject()
     val liveEnabled by livePreferences.enabled.collectAsState()
+    var livePlayerVisible by remember { mutableStateOf(false) }
     val openLiveTv: () -> Unit = remember(navController) {
         { navController.navigate(Route.LiveTv.route) { launchSingleTop = true } }
     }
@@ -1609,7 +1610,7 @@ fun AppNavigation(
             }
         }
         composable(Route.LiveTv.route) { entry ->
-            PhoneLiveRoute(livePreferences) {
+            PhoneLiveRoute(livePreferences, onPlayerVisible = { livePlayerVisible = it }) {
                 if (navController.currentBackStackEntry == entry) navController.popBackStack()
             }
         }
@@ -2478,6 +2479,7 @@ fun AppNavigation(
         // above the nav menu (iOS placement); the full remote and the local
         // player own their whole screen.
         val currentRoute = currentEntry?.destination?.route
+        val watchingLiveTv = currentRoute == Route.LiveTv.route && livePlayerVisible
         val castBarInlineRoutes = setOf(
             Route.Home.route,
             Route.Libraries.route,
@@ -2487,7 +2489,7 @@ fun AppNavigation(
             Route.SiloCastRemote.route,
             Route.Player.ROUTE,
         )
-        if (currentRoute !in castBarInlineRoutes) {
+        if (!watchingLiveTv && currentRoute !in castBarInlineRoutes) {
             SiloCastMiniBar(
                 controller = siloCastController,
                 onOpenRemote = { navController.navigate(Route.SiloCastRemote.route) },
@@ -2502,7 +2504,7 @@ fun AppNavigation(
         // stacks above MainScreen's bottom nav menu.
         val googleCastManager: SiloCastSessionManager = koinInject()
         val googleCastState by googleCastManager.castState.collectAsState()
-        if (googleCastState.isConnected && currentRoute != Route.Player.ROUTE) {
+        if (!watchingLiveTv && googleCastState.isConnected && currentRoute != Route.Player.ROUTE) {
             val tabRoutes = setOf(
                 Route.Home.route,
                 Route.Libraries.route,
@@ -2566,7 +2568,7 @@ fun AppNavigation(
             Route.SiloCastRemote.route,
         )
         org.siloserver.silo.android.ui.screens.pairing.CompanionPairingHost(
-            enabled = currentRoute != null && currentRoute !in companionHiddenRoutes,
+            enabled = !watchingLiveTv && currentRoute != null && currentRoute !in companionHiddenRoutes,
         )
         org.siloserver.silo.android.ui.screens.profiles.HouseholdReverifyHost()
 

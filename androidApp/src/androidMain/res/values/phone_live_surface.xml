@@ -1,0 +1,8 @@
+<resources>
+    <string name="phone_live_surface_open">Open full screen</string>
+    <string name="phone_live_surface_toggle">Show or hide playback controls</string>
+    <string name="phone_live_surface_fit">Fit picture</string>
+    <string name="phone_live_surface_fill">Fill screen</string>
+    <string name="phone_live_surface_release">Release to return to schedule</string>
+    <string name="phone_live_surface_volume">Volume %1$d%%</string>
+</resources>

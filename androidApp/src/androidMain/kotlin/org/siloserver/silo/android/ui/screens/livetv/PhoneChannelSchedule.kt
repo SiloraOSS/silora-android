@@ -260,7 +260,7 @@ private fun ScheduleRow(
 }
 
 @Composable
-private fun ScheduleDetails(channel: LiveChannel, program: GuideProgram, onClose: () -> Unit) {
+internal fun ScheduleDetails(channel: LiveChannel, program: GuideProgram, onClose: () -> Unit) {
     val title = programTitle(program)
     val timing = stringResource(
         R.string.phone_live_schedule_details_time,
@@ -292,7 +292,7 @@ private fun dayLabel(seconds: Long) = DateUtils.formatDateTime(
 )
 
 @Composable
-private fun clockLabel(seconds: Long) =
+internal fun clockLabel(seconds: Long) =
     DateUtils.formatDateTime(LocalContext.current, seconds * 1000L, DateUtils.FORMAT_SHOW_TIME)
 
 @Composable

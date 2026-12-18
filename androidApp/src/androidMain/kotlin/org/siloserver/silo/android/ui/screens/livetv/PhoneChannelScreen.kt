@@ -1,45 +1,68 @@
 package org.siloserver.silo.android.ui.screens.livetv
 
+import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import org.siloserver.silo.android.R
+import org.siloserver.silo.android.ui.screens.audiobook.LocalAudiobookSession
+import org.siloserver.silo.android.ui.screens.player.ProvidePlayerChrome
+import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.listings
-import org.siloserver.silo.common.R as CommonR
 
 /** A single clock for all visible rows, independent of the guide refresh interval. */
 @Composable
@@ -55,26 +78,139 @@ internal fun rememberGuideClock(): State<Long> {
     }
 }
 
+internal class PhonePanel {
+    var full by mutableStateOf(false)
+    var controls by mutableStateOf(true)
+    var menu by mutableStateOf(false)
+    var tool by mutableStateOf<PhonePlayerTool?>(null)
+    var interaction by mutableIntStateOf(0)
+    var scrubbing by mutableStateOf(false)
+    var skipSeconds by mutableIntStateOf(0)
+
+    fun restartTimer() { interaction++ }
+
+    fun expand(value: Boolean) {
+        restartTimer()
+        controls = true
+        full = value
+        menu = false
+    }
+
+    fun skip(program: PhoneProgram, forward: Boolean, seconds: Int): Boolean {
+        if (!program.skip(forward)) return false
+        interaction++
+        skipSeconds = if (forward) seconds else -15
+        return true
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PhoneChannelScreen(
     catalog: PhoneLiveCatalog,
     channel: LiveChannel,
     guide: PlaylistGuide,
+    options: PhonePlaybackOptions,
+    onPlayerVisible: (Boolean) -> Unit,
     onFavorite: () -> Unit,
+    onWatched: () -> Unit,
     onBack: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
-    val now by rememberGuideClock()
+    val context = LocalContext.current.applicationContext
+    val book = LocalAudiobookSession.current
     val state = rememberPhoneScheduleState()
+    val panel = remember { PhonePanel() }
+    val playback = remember(guide.provider, channel.key) {
+        PhonePlayback(context, catalog.http, channel, guide, options, onWatched)
+    }
+    DisposableEffect(playback) {
+        onPlayerVisible(true)
+        onDispose { onPlayerVisible(false) }
+    }
+    LifecycleStartEffect(playback) {
+        book?.stop()
+        playback.start()
+        onStopOrDispose { playback.stop() }
+    }
+    BackHandler { if (panel.full) panel.expand(false) else onBack() }
+    val tune = playback.session
     val days = guide.days(channel)
     val listings = guide.schedules.listings(channel, days)
-    Column(Modifier.fillMaxSize()) {
-        ChannelHeader(channel, guide, channel.key in catalog.favorites, onFavorite, onBack)
-        if (listings.programs.isEmpty() && listings.api == null) {
-            Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-        } else {
-            PhoneChannelSchedule(channel, listings.programs, days, now, state, onReplay = null,
-                modifier = Modifier.fillMaxSize())
+    // Read in the player scope too. The schedule is absent in full screen.
+    val now = rememberGuideClock().value
+    val program = PhoneProgram(playback, listings.programs)
+    val favorite = channel.key in catalog.favorites
+    PhonePlayerWindow(panel.full, tune?.playing == true && !tune.unavailable)
+    LaunchedEffect(panel.full, panel.controls, panel.tool, panel.menu, panel.scrubbing,
+        panel.interaction, tune?.playing, tune?.status, state.details) {
+        if (panel.full && panel.controls && !panel.menu && !panel.scrubbing && panel.tool == null &&
+            state.details == null && tune?.playing == true && tune.status == null) {
+            delay(4_500)
+            panel.controls = false
+        }
+    }
+    LaunchedEffect(panel.skipSeconds, panel.interaction) {
+        if (panel.skipSeconds != 0) {
+            delay(950)
+            panel.skipSeconds = 0
+        }
+    }
+    // A player track sheet has its own immersive window. Keep the embedded toolbar stationary.
+    val inset = if (panel.full) Modifier else Modifier.windowInsetsPadding(
+        WindowInsets.safeDrawing.union(WindowInsets.systemBarsIgnoringVisibility),
+    )
+    ProvidePlayerChrome {
+        Column(Modifier.fillMaxSize().then(inset)) {
+            if (!panel.full) ChannelHeader(channel, guide, panel, playback, favorite, onFavorite, onBack)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val split = !panel.full && maxWidth >= 540.dp && maxWidth > maxHeight
+                val compact = split && maxHeight < 320.dp
+                val height = minOf(maxWidth * (9f / 16f), maxHeight * .44f)
+                val schedule: @Composable (Modifier) -> Unit = { bounds ->
+                    if (listings.programs.isEmpty() && listings.api == null) {
+                        Box(bounds, Alignment.Center) { CircularProgressIndicator() }
+                    } else {
+                        PhoneChannelSchedule(channel, listings.programs, days, now, state, onReplay = null,
+                            modifier = bounds)
+                    }
+                }
+                Row(Modifier.fillMaxSize()) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        // Keep the same AndroidView in the same slot through every size change.
+                        val video = if (panel.full || split) Modifier.weight(1f) else Modifier.height(height)
+                        Box(video.fillMaxWidth().background(Color.Black)) {
+                            PhoneVideoSurface(
+                                tune?.engine, panel.full,
+                                onTap = {
+                                    if (panel.full) {
+                                        panel.restartTimer()
+                                        panel.controls = !panel.controls
+                                    } else panel.expand(true)
+                                },
+                                onSkip = { panel.skip(program, it, options.forward.seconds) },
+                                onDismiss = { panel.expand(false) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            if (panel.full && panel.tool != PhonePlayerTool.Statistics &&
+                                (panel.controls || tune?.unavailable == true)) {
+                                PhoneFullScreenOverlay(playback, program, panel, favorite, onFavorite,
+                                    onInfo = { state.details = program.show })
+                            }
+                            PhoneVideoStatus(playback, panel)
+                        }
+                        if (!panel.full) {
+                            PhoneProgramControls(program, panel, compact)
+                            if (!split) schedule(Modifier.weight(1f).fillMaxWidth())
+                        }
+                    }
+                    if (split) schedule(Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        }
+        if (panel.full) state.details?.let { show -> ScheduleDetails(channel, show) { state.details = null } }
+        panel.tool?.let { tool ->
+            if (tune != null) PhonePlayerTools(tool, tune.engine, tune.tracks, tune.trace,
+                tune.fps, replay = false, tune.liveDelay, onDismiss = { panel.tool = null })
         }
     }
 }
@@ -83,12 +219,14 @@ internal fun PhoneChannelScreen(
 private fun ChannelHeader(
     channel: LiveChannel,
     guide: PlaylistGuide,
+    panel: PhonePanel,
+    playback: PhonePlayback,
     favorite: Boolean,
     onFavorite: () -> Unit,
     onBack: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
@@ -97,12 +235,34 @@ private fun ChannelHeader(
         PhoneChannelLogo(channel, guide, Modifier.size(32.dp))
         Text(channel.name, Modifier.weight(1f).padding(horizontal = 9.dp), fontWeight = FontWeight.SemiBold,
             fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        IconButton(onClick = onFavorite) {
-            Icon(
-                if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                stringResource(if (favorite) R.string.phone_live_favorite_remove else R.string.phone_live_favorite_add),
-                tint = if (favorite) liveAccent else MaterialTheme.colorScheme.onSurface,
-            )
+        PhoneFavoriteButton(favorite, onFavorite)
+        PhonePlayerMenu(playback, panel)
+    }
+}
+
+@Composable
+private fun PhonePlayerWindow(fullScreen: Boolean, keepAwake: Boolean) {
+    val activity = LocalActivity.current
+    val view = LocalView.current
+    DisposableEffect(view, keepAwake) {
+        val previous = view.keepScreenOn
+        if (keepAwake) view.keepScreenOn = true
+        onDispose { if (keepAwake) view.keepScreenOn = previous }
+    }
+    DisposableEffect(activity, fullScreen) {
+        if (activity == null || !fullScreen) return@DisposableEffect onDispose { }
+        val window = activity.window
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        val oldBehavior = bars.systemBarsBehavior
+        val prior = activity.requestedOrientation
+        val rotate = !activity.isInMultiWindowMode
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+        if (rotate) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose {
+            bars.systemBarsBehavior = oldBehavior
+            bars.show(WindowInsetsCompat.Type.systemBars())
+            if (rotate) activity.requestedOrientation = prior
         }
     }
 }
