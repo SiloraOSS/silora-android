@@ -219,6 +219,15 @@ and `playlistRefreshes()` supply that lifecycle. Run shared `LiveSearchTest`,
 `LiveTvCacheReturnTest` for cold and warm starts, cancelled queries, source
 priority and simultaneous updates.
 
+In TV `LiveGuide.kt`, only the selected history row requests an archive
+recheck. Keep `GuideSchedules.kt` on the tuned stream even with assigned EPG
+text. In `ScheduleEntry.kt`, recheck missing archive flags if the cached
+schedule predates the end of the show. Allow one follow-up check per minute
+while the show remains selected during the first 15 minutes after it ends.
+Preserve failure backoff and normal cache timing elsewhere. Run shared
+`GuideProgramTest` and TV `LiveTvCacheReturnTest` for the open details dialog,
+including a delayed provider response. Never infer archive access from airtime.
+
 Keep `ChannelTransport.kt`, `LiveHls.kt`, `LiveTune.kt`, `LiveRecovery.kt`
 and `LiveMultiview.kt` in shared `common.livetv`. Keep playback URLs private
 and let each app supply the client and player release callback. Cancel the

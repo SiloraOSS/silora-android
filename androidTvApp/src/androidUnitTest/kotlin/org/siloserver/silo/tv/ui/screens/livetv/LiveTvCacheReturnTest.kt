@@ -50,6 +50,7 @@ import org.robolectric.shadows.ShadowDialog
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.EpgAssignment
 import org.siloserver.silo.common.livetv.EpgSource
+import org.siloserver.silo.common.livetv.GuideLineup
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.GuideTitleSnapshot
 import org.siloserver.silo.common.livetv.LiveChannel
@@ -57,6 +58,7 @@ import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.PlaylistCatalog
 import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
 import org.siloserver.silo.common.livetv.ProviderLogin
 import org.siloserver.silo.common.livetv.REFRESH_SECONDS
@@ -544,6 +546,68 @@ class LiveTvCacheReturnTest {
         ui.onNodeWithText("Hidden").assertDoesNotExist()
         press(Key.DirectionRight)
         ui.onNode(hasContentDescription("Weather,", substring = true)).assertIsFocused()
+    }
+
+    @Test fun justEndedShowRechecksOnlyTheSelectedChannelAndUpdatesOpenDetails() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("guide-archive", 0), context.filesDir,
+            "server", "archive", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val playlist = LivePlaylist(ProviderLogin("https://test.invalid", "viewer", "example"))
+        val channels = (1L..2L).map { LiveChannel(it, "Station $it", archiveDays = 3, playlist = playlist.key) }
+        val now = clockSeconds()
+        val ended = now - 120
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(playlist))
+            store.dismissGuideHelp()
+            store.saveCatalog(playlist, PlaylistCatalog(emptyList(), GuideLineup(emptyMap(), emptyMap(), channels)))
+            for (channel in channels) {
+                store.cacheSchedule(channel.key, ScheduleEntry(listOf(
+                    GuideProgram(ended - 3600, ended, "Earlier ${channel.id}", "", "2026-12-17:20-35"),
+                    GuideProgram(ended, now + 1800, "Current ${channel.id}", ""),
+                ), refreshed = ended - 60))
+            }
+        }
+        val requests = AtomicInteger()
+        val release = CountDownLatch(1)
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            if (url.queryParameter("action") != "get_simple_data_table") throw IOException("Offline")
+            requests.incrementAndGet()
+            if (url.queryParameter("stream_id") != "1" || !release.await(10, TimeUnit.SECONDS)) {
+                throw IOException("Unexpected request")
+            }
+            val body = """{"epg_listings":[
+                {"start_timestamp":${ended - 3600},"stop_timestamp":$ended,"title":"Earlier 1",
+                 "start":"2026-12-17 20:35:00","has_archive":1},
+                {"start_timestamp":$ended,"stop_timestamp":${now + 1800},"title":"Current 1"}
+            ]}"""
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        try {
+            ui.setContent {
+                TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
+                    XtreamProvider(it.address, it.username, it.password, http)
+                }
+            }
+            awaitText("Current 1")
+            awaitText("Current 2")
+            ui.onAllNodes(hasContentDescription("Channel supports catch-up"))[0].assertIsDisplayed()
+            assertEquals(0, requests.get())
+            hold(Key.DirectionLeft)
+            press(Key.DirectionCenter)
+            awaitText(context.getString(R.string.live_tv_no_replay))
+            ui.mainClock.advanceTimeBy(500)
+            ui.waitUntil(3_000) { requests.get() > 0 }
+            release.countDown()
+            awaitText(context.getString(R.string.live_tv_play_catch_up))
+            ui.onNodeWithText(context.getString(R.string.live_tv_no_replay)).assertDoesNotExist()
+            awaitText(context.getString(R.string.live_tv_replay_channel, "Earlier 1"))
+            assertEquals(1, requests.get())
+        } finally {
+            release.countDown()
+        }
     }
 
     @Test fun remotePagesByVisibleRowsWithoutChangingThePreviewOrTheBrowsedTime() {

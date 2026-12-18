@@ -588,7 +588,9 @@ Record unexpected behavior from everyday viewing here, even if it happened only 
 
 **Observed December 17 on the bedroom SHIELD.** ABC West moved from the 11 AM news into *GMA3* automatically in catch-up. Both skips worked. **Previous** was disabled and the guide marked the news **Replay unavailable**, while the earlier *The View* still offered catch-up. At about 12:03:36 the visible rows refreshed. The news became replayable and **Previous** opened it in 3.2 seconds.
 
-The 15-minute channel schedule cache and the completed-program requirement for a provider archive flag both predate 3A.2. The test could not tell when the provider set that flag. Recheck just-ended listings during 3A.6. Keep any availability refresh separate from the proposed fallback for unknown media duration.
+**Also observed December 17 on the upstairs SHIELD.** ABC East listed *Jimmy Kimmel Live!* from 8:35 to 9:37 PM as unavailable shortly after it ended. Playback advanced from the preceding show into a separate recording at 9:42 PM. The phone and bedroom SHIELD both offered catch-up when checked later. The original provider response was unavailable, so the exact time the recording became available is unknown.
+
+**TV guide fix.** When browsing history, recheck the selected channel if an unavailable program ended within the last 15 minutes and the cached schedule predates its end. If the provider still reports it unavailable, check at most once a minute while it stays selected within that window. Update open details for the same broadcast. Require the tuned channel's own archive timestamp and flag. Keep other rows on their normal schedule and keep playback, handoff and the proposed unknown-duration fallback separate.
 
 ### Playlist management and EPG sources
 

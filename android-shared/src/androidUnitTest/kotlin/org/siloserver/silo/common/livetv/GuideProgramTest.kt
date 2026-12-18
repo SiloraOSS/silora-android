@@ -7,6 +7,27 @@ import kotlin.test.assertTrue
 import org.junit.Test
 
 class GuideProgramTest {
+    @Test fun onlyAFocusedJustEndedRecordingCanExpireAnOtherwiseFreshSchedule() {
+        val show = GuideProgram(100, 3700, "News", "", archiveStart = "panel")
+        val cached = ScheduleEntry(listOf(show), refreshed = 3690)
+        assertTrue(cached.fresh(3699, show.start))
+        assertEquals(show.end, cached.refreshAt(3699, show.start))
+        assertTrue(cached.fresh(3700))
+        assertTrue(cached.fresh(3700, show.end))
+        assertFalse(cached.fresh(3700, show.start))
+        val checked = cached.copy(refreshed = 3705)
+        assertTrue(checked.fresh(3764, show.start))
+        assertFalse(checked.fresh(3765, show.start))
+        assertTrue(checked.fresh(show.end + REFRESH_SECONDS, show.start))
+        assertTrue(checked.copy(failed = true).fresh(3764, show.start))
+        assertFalse(checked.copy(failed = true).fresh(3765, show.start))
+        val ready = checked.copy(programs = listOf(show.copy(hasArchive = true)))
+        assertTrue(ready.fresh(3765, show.start))
+        assertFalse(ready.fresh(3705 + REFRESH_SECONDS, show.start))
+        assertFalse(ready.copy(partial = true).fresh(3705, show.start))
+        assertFalse(show.canReplay(3, 3765))
+    }
+
     @Test fun persistedGenreIdsStayStableAndUnknownIdsStayUntagged() {
         val stored = listOf(GuideGenre.Children, GuideGenre.Documentary, GuideGenre.Movies, GuideGenre.Sports,
             GuideGenre.News, GuideGenre.Music, GuideGenre.Entertainment)

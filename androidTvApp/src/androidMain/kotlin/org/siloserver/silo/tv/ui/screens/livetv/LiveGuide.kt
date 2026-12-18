@@ -179,7 +179,10 @@ internal fun LiveGuide(
     }
     val channelLabel = if (global && sources.size > 1) "${channel.name} · ${source.playlist.name}" else channel.name
     val history = source.days(channel)
-    val listings = source.schedules.listings(channel, history, selection.time)
+    val listings = source.schedules.listings(
+        channel, history, selection.time,
+        checkArchive = selection.freeScroll && !categoriesOpen && editor == null,
+    )
     val schedule = listings.api
     val selectedPrograms = listings.programs
     val program = selectedPrograms.firstOrNull { selection.time >= it.start && selection.time < it.end }
@@ -630,7 +633,11 @@ internal fun LiveGuide(
     if (assigning) {
         AssignEpgDialog(channel, source, dismiss = { assigning = false })
     }
-    details?.let { listing ->
+    details?.let { opened ->
+        // A schedule recheck can finish after OK. Keep the dialog on the
+        // same broadcast and never borrow a replacement program's recording.
+        val listing = selectedPrograms.firstOrNull { it.start == opened.start && it.end == opened.end }
+            ?: opened.copy(archiveStart = null, hasArchive = false)
         GuideProgramDetails(
             channel = channel,
             logo = if (options.showLogos) source.logo(channel) else null,

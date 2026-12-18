@@ -25,7 +25,12 @@ data class GuideListings(val programs: List<GuideProgram>, val api: ScheduleEntr
 // The guide and the banner must switch both feeds together. Keep native entries
 // cached under their own IDs so clearing a correction immediately restores them.
 @Composable
-fun GuideSchedules.listings(channel: LiveChannel, days: Int, browsingAt: Long? = null): GuideListings {
+fun GuideSchedules.listings(
+    channel: LiveChannel,
+    days: Int,
+    browsingAt: Long? = null,
+    checkArchive: Boolean = false,
+): GuideListings {
     val assigned = assignment(channel)
     val order = enabledIds
     return key(this, channel.key, assigned, order) {
@@ -45,14 +50,18 @@ fun GuideSchedules.listings(channel: LiveChannel, days: Int, browsingAt: Long? =
         }
         // Disabling the built-in source also hides the Xtream schedule.
         // The tuned channel can still authenticate a matching recording.
-        val api by produceState(cached(source)) {
+        val archiveAt = browsingAt?.takeIf { checkArchive && days > 0 }
+        val sourceArchiveAt = archiveAt.takeIf { assigned == null && providerEnabled }
+        val api by produceState(cached(source), sourceArchiveAt) {
             if (providerEnabled) {
                 val covered = browsingAt != null && (cachedXml ?: saved).covers(browsingAt)
-                observe(source, covered) { value = it }
+                observe(source, covered, sourceArchiveAt) { value = it }
             } else value = ScheduleEntry(emptyList(), clockSeconds())
         }
         val archive = if (days > 0 && (assigned != null || !providerEnabled) && order.isNotEmpty()) {
-            val native by produceState(cached(channel)) { observe(channel) { value = it } }
+            val native by produceState(cached(channel), archiveAt) {
+                observe(channel, archiveAt = archiveAt) { value = it }
+            }
             native
         } else null
         remember(xml, api, archive, guide, guideDays) {
@@ -192,12 +201,20 @@ class GuideSchedules(private val provider: XtreamProvider, private val store: Li
         slots.withPermit { refresh(channel) }
     }
 
-    suspend fun observe(channel: LiveChannel, covered: Boolean = false, update: (ScheduleEntry) -> Unit) {
-        restore(channel)?.let(update)
-        if (covered) delay(350)
+    suspend fun observe(
+        channel: LiveChannel,
+        covered: Boolean = false,
+        archiveAt: Long? = null,
+        update: (ScheduleEntry) -> Unit,
+    ) {
+        val saved = restore(channel)
+        saved?.let(update)
+        // Let focus settle before an extra check, without delaying an empty row.
+        if (covered || (archiveAt != null && saved?.fresh(clockSeconds()) == true)) delay(350)
         while (true) {
-            val entry = refresh(channel, onReady = update)
-            delay((entry.refreshed + entry.lifetime - clockSeconds()).coerceAtLeast(1L) * 1000)
+            val entry = refresh(channel, archiveAt = archiveAt, onReady = update)
+            val now = clockSeconds()
+            delay((entry.refreshAt(now, archiveAt) - now).coerceAtLeast(1L) * 1000)
         }
     }
 
@@ -232,12 +249,13 @@ class GuideSchedules(private val provider: XtreamProvider, private val store: Li
     private suspend fun refresh(
         channel: LiveChannel,
         force: Boolean = false,
+        archiveAt: Long? = null,
         onReady: (ScheduleEntry) -> Unit = {},
     ): ScheduleEntry =
         checkNotNull(locks.get(channel.id)).withLock {
             val previous = cached(channel)
             val now = clockSeconds()
-            if (!force && previous != null && previous.fresh(now)) return previous.also(onReady)
+            if (!force && previous != null && previous.fresh(now, archiveAt)) return previous.also(onReady)
             if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "requesting schedule")
             val entry = try {
                 ScheduleEntry(provider.schedule(channel).withinGuide(guideDays, now), now)
