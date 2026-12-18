@@ -1,0 +1,35 @@
+<resources>
+    <string name="phone_live_title">Live TV</string>
+    <string name="phone_live_experiment">Add Live TV to the profile menu. Connect your own IPTV subscription on this device.</string>
+    <string name="phone_live_open">Open Live TV</string>
+    <string name="phone_live_settings">Live TV settings</string>
+    <string name="phone_live_search">Search Live TV</string>
+    <string name="phone_live_search_hint">Search channels</string>
+    <string name="phone_live_empty_search">No matching channels</string>
+    <string name="phone_live_group_title">Channel groups</string>
+    <string name="phone_live_all_playlists">All Playlists</string>
+    <string name="phone_live_pick_playlist">Choose playlist</string>
+    <string name="phone_live_all">All Channels</string>
+    <string name="phone_live_recent">Recently Watched</string>
+    <string name="phone_live_favorites">Favorites</string>
+    <string name="phone_live_all_favorites">All Favorites</string>
+    <string name="phone_live_welcome">Connect your first playlist</string>
+    <string name="phone_live_welcome_detail">Use the Xtream Codes login from your TV provider. Playlists are shared by your profiles on this device. Favorites and recently watched channels stay separate.</string>
+    <string name="phone_live_no_enabled">All playlists are turned off</string>
+    <string name="phone_live_no_enabled_detail">Enable a playlist to see its channels and guide.</string>
+    <string name="phone_live_manage">Manage playlists</string>
+    <string name="phone_live_get_channels">Loading channels…</string>
+    <string name="phone_live_group_unavailable">Couldn’t load channels. Check your playlist or try again.</string>
+    <string name="phone_live_catalog_unavailable">Some channels couldn’t be updated.</string>
+    <string name="phone_live_no_channels">No channels in this group</string>
+    <string name="phone_live_empty_recent">Channels you watch will appear here.</string>
+    <string name="phone_live_empty_favorites">Add a channel to Favorites to see it here.</string>
+    <string name="phone_live_favorite_add">Add to Favorites</string>
+    <string name="phone_live_favorite_remove">Remove from Favorites</string>
+    <string name="phone_live_storage_error">Couldn’t open Live TV data on this device.</string>
+    <string name="phone_live_save_error">Couldn’t save your changes on this device.</string>
+    <plurals name="phone_live_count">
+        <item quantity="one">%1$s channel</item>
+        <item quantity="other">%1$s channels</item>
+    </plurals>
+</resources>

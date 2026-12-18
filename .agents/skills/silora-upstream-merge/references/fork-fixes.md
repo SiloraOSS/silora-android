@@ -75,6 +75,26 @@ existing Night Mode PCM fallback before that path is available. Follow the
 controller tests and signed-device checks in the
 [Night Mode guide](../../../../docs/playback/night-mode.md#automated-validation).
 
+## Phone Live TV (`phone-iptv`)
+
+Retain the device-local, default-off switch in `SettingsScreen.kt`. Keep
+`AppNavigation.kt`, `ProfileMenu.kt`, `Routes.kt` and `AndroidModule.kt` wired
+to the phone [Live TV package](../../../../androidApp/src/androidMain/kotlin/org/siloserver/silo/android/ui/screens/livetv/).
+`PhoneLiveRoute` checks the opt-in, persistent Silo session and identity generation
+before creating the catalog. Preserve account cleanup and the independent
+profile and playlist positions in `LiveTvStore` and `GuideBrowseState`.
+Keep TV controls and layout in the TV module, as described in `tv-iptv`.
+
+`PhoneLiveHome`, `PhoneLiveCatalog`, `PhonePlaylistReader`, `MobilePlaylists`,
+`MobilePlaylistDetails`, `MobilePlaylistForms` and `MobileEpgSources` reuse the
+shared encrypted store, refreshes and provider. Keep credentials out of saved
+instance state, diagnostics and screenshots. Never send Silo authentication
+to a provider or provider credentials to another guide. Run `LiveTvStoreTest`,
+`EpgSourceStoreTest` and `ServerScopedJsonStatePurgerTest`. With two simulated
+providers sharing IDs, check scope selection, update cancellation, disabling,
+profile changes, cold restore, deletion and sign-out. Browsing and setup
+must open no video. Keep the phone resources in `res/values/phone_live*.xml`.
+
 ## Android TV IPTV prototype (`tv-iptv`)
 
 Following [3A](../../../../Silora-Live-TV-Plan.md#3a-shared-iptv-logic), keep the
@@ -86,8 +106,7 @@ and stream ID. Keep the existing account path, TVC v1 bytes and checksum.
 [PlaylistCatalogTest](../../../../android-shared/src/androidUnitTest/kotlin/org/siloserver/silo/common/livetv/PlaylistCatalogTest.kt)
 reads an old TV catalog and checks the output byte for byte. Run it alongside
 `LiveTvStoreTest` and `LiveTvCacheReturnTest`. Build both Android apps and
-compile the separate Multiview probe after package changes. Phone exposure
-starts in 3B.
+compile the separate Multiview probe after package changes. For phone access see `phone-iptv`.
 
 In the same shared package, keep `GuideProgram.kt` and `ReplayRequest.kt`
 on the original program clock. Schedule timestamps are Unix seconds and
@@ -173,8 +192,8 @@ after shared playback or packaging changes. The TV host captures the existing
 preloader in the callback in `LiveChannelPlayer.kt`. Keep the eligibility and
 cancellation checks in `ReplaySession.kt`. Verify that the TV-only private
 `LiveTune` in `TvLiveScreen.kt` holds lineup selection while the shared
-`LiveTune` owns the connection. Until 3B, a phone build can include shared
-types but must have no IPTV navigation, startup requests or TV player.
+`LiveTune` owns the connection. A phone build uses its own opt-in entry and never starts provider
+requests at app launch. Keep the TV player in the TV module.
 Retest saved profile separation and ordinary library playback after an in-place
 upgrade using the matching IPTV test signing certificate.
 

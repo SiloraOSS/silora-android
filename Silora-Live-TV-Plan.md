@@ -1014,7 +1014,7 @@ Decide separately whether to pursue provider VOD or recording.
 | Milestone | Work and verification |
 | --- | --- |
 | [3A. Shared IPTV logic](#3a-shared-iptv-logic) **Complete** | Shared provider, storage, guide and playback logic in `android-shared`. TV screens and remote handling remain in `androidTvApp`. See [upgrade and regression results](#3a10-ready-for-phone-setup). |
-| [3B. Phone setup and Live TV home](#3b-phone-setup-and-live-tv-home) | Add opt-in access, playlist management, a playlist picker and a channel group home. Check profile isolation and sign-out. |
+| [3B. Phone setup and Live TV home](#3b-phone-setup-and-live-tv-home) **Complete** | Add opt-in access, playlist management, a playlist picker and a channel group home. Check profile isolation and sign-out. |
 | [3C. Channel browser and schedule](#3c-channel-browser-and-schedule) | Browse channels vertically, then open one channel’s schedule. Preserve the selected group, row and scroll position. |
 | [3D. Phone player](#3d-phone-player) | Put video and the schedule together in portrait and landscape. Add a dedicated full-screen Live TV overlay using Silora controls. Keep a single stream through layout changes. |
 | [3E. Catch-up and Timeshift](#3e-catch-up-and-timeshift) | Connect restart, the program timeline, local rewind, previous and next programs, catch-up and return to Live. Repeat the 9B checks on touch. |
@@ -1134,10 +1134,12 @@ Use the Televizo references for the browsing flow. Keep Silora’s typography, i
 
 ### 3B. Phone setup and Live TV home
 
-- [ ] Add an opt-in Live TV entry to phone navigation. Require a signed-in Silo account. Guide first-time users through adding a playlist, with a path back to playlist management for edits, refreshes and guide sources. Keep credentials encrypted on the device and verify cleanup on sign-out.
-- [ ] Show the playlist name and an **All Playlists** option, with Search and Live TV Settings in the header. Keep this area limited to channels. Leave movies and series in Silora’s existing libraries.
-- [ ] Put **All Channels**, **Recently Watched** and **Favorites** above the provider’s groups. Show channel counts and distinguish combined Favorites from one playlist’s Favorites. Preserve group order. Remember the last selected group and scroll position for each profile and playlist selection.
-- [ ] Check setup with no playlists, one playlist and multiple playlists with overlapping channel IDs. Verify that profiles share playlists within an account and keep separate Favorites, history and browsing positions.
+- [x] Add an opt-in Live TV entry to phone navigation. Require a signed-in Silo account. Guide first-time users through adding a playlist, with a path back to playlist management for edits, refreshes and guide sources. Keep credentials encrypted on the device and verify cleanup on sign-out.
+- [x] Show the playlist name and an **All Playlists** option, with Search and Live TV Settings in the header. Keep this area limited to channels. Leave movies and series in Silora’s existing libraries.
+- [x] Put **All Channels**, **Recently Watched** and **Favorites** above the provider’s groups. Show channel counts and distinguish combined Favorites from one playlist’s Favorites. Preserve group order. Remember the last selected group and scroll position for each profile and playlist selection.
+- [x] Check setup with no playlists, one playlist and multiple playlists with overlapping channel IDs. Verify that profiles share playlists within an account and keep separate Favorites, history and browsing positions.
+
+**Verified on the phone emulator.** With Live TV off there was no provider traffic. Enabled it on a dedicated test account, added two local Xtream fixtures with overlapping stream IDs, refreshed their data and edited the source order. The combined view showed 288 channels. Disabling, reordering and enabling playlists preserved identity. Two profiles shared the lineup and kept different Favorites and browsing positions. Returning to the first profile restored both Favorites with the same stream ID and the original list position. Signing out removed all seven lineup files. Signing in again opened first-run setup. Verify Recently Watched with actual playback in 3D.
 
 ### 3C. Channel browser and schedule
 

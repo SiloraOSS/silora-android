@@ -76,6 +76,7 @@ class LiveTvStore(
     private val playlistsKey = prefix + "playlists"
     private val historyKey = prefix + "recents." + profileId
     private val categoryPrefix = prefix + "guide_category."
+    private val browsePrefix = prefix + "browse."
     private val epgPrefix = prefix + "epg."
     private val sourcesPrefix = prefix + "sources."
     private val updatePrefix = prefix + "updates."
@@ -136,6 +137,15 @@ class LiveTvStore(
 
     suspend fun saveGuideCategory(key: String) = access {
         if (!preferences.edit().putString(categoryPrefix + profileId, key).commit()) throw LiveTvStorageFailure()
+    }
+
+    suspend fun browseState() = access {
+        GuideBrowseState.decode(preferences.getString(browsePrefix + profileId, null))
+    }
+
+    suspend fun saveBrowseState(state: GuideBrowseState) = access {
+        val safe = state.retaining(readPlaylists().mapTo(mutableSetOf()) { it.key })
+        if (!preferences.edit().putString(browsePrefix + profileId, safe.encode()).commit()) throw LiveTvStorageFailure()
     }
 
     // The provider's guide is shared by every profile using this subscription.
@@ -259,6 +269,14 @@ class LiveTvStore(
             }
         }
         val edit = preferences.edit().putString(playlistsKey, Json.encodeToString(rows)).remove(loginKey)
+        if (removed != null || replaced.isNotEmpty()) {
+            val remaining = playlists.mapTo(mutableSetOf()) { it.key }
+            for ((key, value) in preferences.all) if (key.startsWith(browsePrefix)) {
+                val state = GuideBrowseState.decode(value as? String).retaining(remaining)
+                if (state.positions.isEmpty() && state.selected == null) edit.remove(key)
+                else edit.putString(key, state.encode())
+            }
+        }
         for (playlist in playlists) if (!playlist.enabled) sessionLogos.remove(playlist.key)
         for (old in replaced) {
             edit.remove(updatePrefix + old.key).remove(sourcesPrefix + old.key).remove(guideChangedPrefix + old.key)

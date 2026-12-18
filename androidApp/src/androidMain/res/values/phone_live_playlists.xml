@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_live_playlist_title">Playlists</string>
+    <string name="phone_live_playlist_details">Playlist details</string>
+    <string name="phone_live_playlist_explainer">All profiles on this account share playlists on this device. Enabled playlists appear in this order.</string>
+    <string name="phone_live_playlist_empty">Add a playlist to browse your provider’s channels and program guide.</string>
+    <string name="phone_live_playlist_enabled">Enabled</string>
+    <string name="phone_live_playlist_disabled">Disabled</string>
+    <string name="phone_live_playlist_enable">Enabled in Silora</string>
+    <string name="phone_live_playlist_add">Add playlist</string>
+    <string name="phone_live_playlist_edit">Edit playlist</string>
+    <string name="phone_live_playlist_setup">Use the Xtream Codes login from your IPTV provider. Silora connects to your provider directly and encrypts your login on this device.</string>
+    <string name="phone_live_playlist_name">Playlist name (optional)</string>
+    <string name="phone_live_playlist_address">Provider address</string>
+    <string name="phone_live_playlist_address_hint">Include https:// or http:// and the port if needed.</string>
+    <string name="phone_live_playlist_username">Username</string>
+    <string name="phone_live_playlist_password">Password</string>
+    <string name="phone_live_playlist_reuse_password">Leave blank to keep your password.</string>
+    <string name="phone_live_playlist_connect">Connect</string>
+    <string name="phone_live_playlist_replace">Replace playlist?</string>
+    <string name="phone_live_playlist_replace_detail">Changing the provider or username replaces the lineup for all profiles on this account. The new playlist starts with its own Favorites, history and guide settings.</string>
+    <string name="phone_live_playlist_http">Use an unencrypted connection?</string>
+    <string name="phone_live_playlist_http_detail">This address uses HTTP. Others on the network could read the information sent to the provider. Use HTTPS if available.</string>
+    <string name="phone_live_playlist_continue">Continue</string>
+    <string name="phone_live_playlist_invalid_name">Enter a playlist name without a URL.</string>
+    <string name="phone_live_playlist_invalid_address">Enter the HTTP or HTTPS address of your Xtream Codes provider without a username, password or query.</string>
+    <string name="phone_live_playlist_login_error">Check your provider username, password and subscription status.</string>
+    <string name="phone_live_playlist_format_error">The provider returned an unreadable response. Check the Xtream Codes address.</string>
+    <string name="phone_live_playlist_connection_error">Couldn’t reach the provider. Check your connection and try again.</string>
+    <string name="phone_live_playlist_storage_error">Couldn’t access the saved playlist settings. Try again.</string>
+    <string name="phone_live_playlist_duplicate">This subscription is already in your playlists.</string>
+    <string name="phone_live_playlist_move_up">Move up</string>
+    <string name="phone_live_playlist_move_down">Move down</string>
+    <string name="phone_live_playlist_remove">Remove playlist</string>
+    <string name="phone_live_playlist_remove_title">Remove %1$s?</string>
+    <string name="phone_live_playlist_remove_detail">This removes the saved login, channels, guide, Favorites and history for this playlist from every profile on this account and device. Your subscription stays active.</string>
+    <string name="phone_live_playlist_transport">Transport method</string>
+    <string name="phone_live_playlist_transport_ts" translatable="false">MPEG-TS</string>
+    <string name="phone_live_playlist_transport_hls">HLS (experimental)</string>
+    <string name="phone_live_playlist_transport_hint">Some providers keep HLS connections open after you change channels. Catch-up always uses MPEG-TS.</string>
+
+    <string name="phone_live_playlist_subscription">Subscription</string>
+    <string name="phone_live_playlist_provider_status">Provider status</string>
+    <string name="phone_live_playlist_connection_limit">Connection limit</string>
+    <string name="phone_live_playlist_expires">Expires</string>
+    <string name="phone_live_playlist_expired">Expired</string>
+    <string name="phone_live_playlist_active">Active</string>
+    <string name="phone_live_playlist_banned">Banned</string>
+    <string name="phone_live_playlist_unknown">Unknown</string>
+    <string name="phone_live_playlist_checking">Checking…</string>
+    <string name="phone_live_playlist_check_failed">Unavailable</string>
+    <string name="phone_live_playlist_rejected">Login rejected</string>
+    <string name="phone_live_playlist_recheck">Check subscription again</string>
+    <string name="phone_live_playlist_disabled_hint">Enable this playlist to check the subscription and update listings.</string>
+    <string name="phone_live_playlist_updates">Playlist updates</string>
+    <string name="phone_live_playlist_epg_updates">Program guide updates</string>
+    <string name="phone_live_playlist_update_channels">Update playlist now</string>
+    <string name="phone_live_playlist_update_guide">Update EPG now</string>
+    <string name="phone_live_playlist_cancel_channels">Cancel playlist update</string>
+    <string name="phone_live_playlist_cancel_guide">Cancel EPG update</string>
+    <string name="phone_live_playlist_last_update">Last updated · %1$s</string>
+    <string name="phone_live_playlist_not_recorded">Not recorded yet</string>
+    <string name="phone_live_playlist_interval">Update interval</string>
+    <string name="phone_live_playlist_startup">Update on start</string>
+    <string name="phone_live_playlist_guide_days">Guide days ahead</string>
+    <string name="phone_live_playlist_guide_all">All available</string>
+    <plurals name="phone_live_playlist_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="phone_live_playlist_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="phone_live_playlist_updating">Updating playlist…</string>
+    <string name="phone_live_playlist_channels_failed">Playlist update failed</string>
+    <plurals name="phone_live_playlist_channels_updated">
+        <item quantity="one">Playlist updated · %1$d channel</item>
+        <item quantity="other">Playlist updated · %1$d channels</item>
+    </plurals>
+    <string name="phone_live_playlist_epg_updating">Updating EPG…</string>
+    <string name="phone_live_playlist_epg_progress">Updating EPG… Checked %1$d of %2$d</string>
+    <string name="phone_live_playlist_epg_failed">EPG update failed</string>
+    <string name="phone_live_playlist_epg_partial">EPG sources failed · %1$d of %2$d</string>
+    <plurals name="phone_live_playlist_epg_updated">
+        <item quantity="one">EPG updated · %1$d source</item>
+        <item quantity="other">EPG updated · %1$d sources</item>
+    </plurals>
+
+    <string name="phone_live_playlist_sources">EPG sources</string>
+    <string name="phone_live_playlist_source_order">Silora checks enabled sources from top to bottom. Lower sources fill gaps in the guide.</string>
+    <string name="phone_live_playlist_source_provider">Provider guide</string>
+    <string name="phone_live_playlist_source_none">No enabled sources</string>
+    <string name="phone_live_playlist_source_failed">Update failed</string>
+    <string name="phone_live_playlist_ordered_row">%1$d. %2$s</string>
+    <string name="phone_live_playlist_source_options">Options for %1$s</string>
+    <string name="phone_live_playlist_source_add">Add EPG source</string>
+    <string name="phone_live_playlist_source_edit">Edit EPG source</string>
+    <string name="phone_live_playlist_source_help">Add a guide in XMLTV or compressed XMLTV (.gz) format. Silora encrypts the address and keeps it hidden.</string>
+    <string name="phone_live_playlist_source_name">Source name</string>
+    <string name="phone_live_playlist_source_address">XMLTV address</string>
+    <string name="phone_live_playlist_source_keep">Leave blank to keep the current address.</string>
+    <string name="phone_live_playlist_source_invalid">Enter a name and a valid HTTP or HTTPS guide address.</string>
+    <string name="phone_live_playlist_source_duplicate">This name or address is already in use.</string>
+    <string name="phone_live_playlist_source_remove">Remove EPG source</string>
+    <string name="phone_live_playlist_source_remove_detail">This deletes the saved address and guide data for this source for all profiles on this account and device. Your channels stay available.</string>
+</resources>

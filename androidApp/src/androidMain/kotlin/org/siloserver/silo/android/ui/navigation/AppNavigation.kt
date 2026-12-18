@@ -79,6 +79,9 @@ import org.siloserver.silo.android.ui.screens.cast.SiloCastLaunchHaptics
 import org.siloserver.silo.android.ui.screens.cast.SiloCastMiniBar
 import org.siloserver.silo.android.ui.screens.cast.SiloCastRemoteScreen
 import org.siloserver.silo.android.ui.screens.MainScreen
+import org.siloserver.silo.android.ui.screens.livetv.LocalOpenLiveTv
+import org.siloserver.silo.android.ui.screens.livetv.PhoneLivePreferences
+import org.siloserver.silo.android.ui.screens.livetv.PhoneLiveRoute
 import org.siloserver.silo.android.ui.screens.audiobook.AudiobookPlaybackBridge
 import org.siloserver.silo.android.ui.screens.audiobook.AudiobookPlaybackRequest
 import org.siloserver.silo.android.ui.screens.audiobook.AudiobookSessionViewModel
@@ -283,6 +286,11 @@ fun AppNavigation(
     onRequeueExternalRoute: (String) -> Unit = {},
 ) {
     val tokenManager: TokenManager = koinInject()
+    val livePreferences: PhoneLivePreferences = koinInject()
+    val liveEnabled by livePreferences.enabled.collectAsState()
+    val openLiveTv: () -> Unit = remember(navController) {
+        { navController.navigate(Route.LiveTv.route) { launchSingleTop = true } }
+    }
     val serverRegistry: org.siloserver.silo.network.ServerRegistry = koinInject()
     val authRepository: org.siloserver.silo.repository.AuthRepository = koinInject()
     val overlayPrefsStore: OverlayPrefsStore = koinInject()
@@ -826,6 +834,7 @@ fun AppNavigation(
         LocalHeroSourceHandoff provides heroSourceHandoff,
         LocalProfileSwitch provides switchProfile,
         LocalAdminConsole provides openAdminConsole,
+        LocalOpenLiveTv provides openLiveTv.takeIf { liveEnabled && overlaySessionKey != null },
         LocalAddProfile provides addProfile,
         LocalAudiobookSession provides audiobookSession,
     ) {
@@ -1599,8 +1608,14 @@ fun AppNavigation(
                 }
             }
         }
+        composable(Route.LiveTv.route) { entry ->
+            PhoneLiveRoute(livePreferences) {
+                if (navController.currentBackStackEntry == entry) navController.popBackStack()
+            }
+        }
         composable(Route.Settings.route) {
             SettingsScreen(
+                onOpenLiveTv = openLiveTv,
                 onOpenInterface = { navController.navigate(Route.SettingsInterface.route) },
                 onOpenUpdates = if (PhoneUpdates.available) {
                     { navController.navigate(Route.SettingsUpdates.route) }

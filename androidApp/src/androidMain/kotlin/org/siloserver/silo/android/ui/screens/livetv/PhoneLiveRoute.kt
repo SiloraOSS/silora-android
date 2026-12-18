@@ -1,0 +1,200 @@
+package org.siloserver.silo.android.ui.screens.livetv
+
+import android.content.SharedPreferences
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import java.io.IOException
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+import org.siloserver.silo.android.R
+import org.siloserver.silo.android.ui.screens.settings.SettingsNavigationRow
+import org.siloserver.silo.android.ui.screens.settings.SettingsSection
+import org.siloserver.silo.common.livetv.GuideBrowsePosition
+import org.siloserver.silo.common.livetv.GuideBrowseState
+import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.network.IdentityTransitionBarrier
+import org.siloserver.silo.network.ServerRegistry
+import org.siloserver.silo.network.TokenManager
+import org.siloserver.silo.common.R as CommonR
+
+internal val LocalOpenLiveTv = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** No provider client is constructed until both the device switch and persistent session pass. */
+@Composable
+internal fun PhoneLiveRoute(preferences: PhoneLivePreferences, onExit: () -> Unit) {
+    val enabled by preferences.enabled.collectAsState()
+    val registry: ServerRegistry = koinInject()
+    val tokens: TokenManager = koinInject()
+    val transitions: IdentityTransitionBarrier = koinInject()
+    val encrypted: SharedPreferences = koinInject()
+    val active by registry.activeAccount.collectAsState()
+    val generation by transitions.generation.collectAsState()
+    val account = active
+    val files = LocalContext.current.filesDir
+    if (!enabled || account == null || account.needsSignIn || account.profileId.isNullOrBlank()) {
+        LaunchedEffect(Unit) { onExit() }
+        return
+    }
+
+    key(account.serverId, account.localAccountId, account.profileId, generation) {
+        var session by remember { mutableStateOf<Pair<LiveTvStore, GuideBrowseState>?>(null) }
+        var failure by remember { mutableStateOf(false) }
+        LaunchedEffect(failure) {
+            if (failure) return@LaunchedEffect
+            try {
+                val store = LiveTvStore.open(encrypted, files, account, tokens, transitions, generation)
+                if (store == null) onExit() else session = store to store.browseState()
+            } catch (_: IOException) {
+                failure = true
+            }
+        }
+        val ready = session
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), Alignment.Center) {
+            when {
+                failure -> PhoneLiveMessage(R.string.phone_live_storage_error, action = CommonR.string.common_retry) {
+                    failure = false
+                }
+                ready == null -> CircularProgressIndicator()
+                else -> PhoneLiveContent(ready.first, ready.second)
+            }
+        }
+    }
+}
+
+internal class PhoneBrowse(initial: GuideBrowseState) {
+    var state by mutableStateOf(initial)
+        private set
+    var browsing by mutableStateOf(false)
+        private set
+    var searching by mutableStateOf(false)
+        private set
+    var query by mutableStateOf("")
+    val playlist get() = state.selected
+    val position get() = state.position
+
+    fun update(value: GuideBrowsePosition) { state = state.at(value) }
+
+    fun select(key: String?) {
+        state = state.copy(selected = key)
+    }
+
+    fun reconcile(catalog: PhoneLiveCatalog) {
+        state = state.retaining(catalog.playlists.mapTo(mutableSetOf()) { it.key })
+        if (playlist != null && playlist !in catalog.guides) select(null)
+    }
+
+    fun open(group: String) {
+        if (group != position.group) update(position.copy(group = group, channelIndex = 0, channelOffset = 0))
+        browsing = true
+    }
+
+    fun search() {
+        query = ""
+        searching = true
+    }
+
+    fun back() {
+        if (searching) {
+            searching = false
+            query = ""
+        } else browsing = false
+    }
+}
+
+private enum class PlaylistPageMode { Add, Manage }
+
+@Composable
+private fun PhoneLiveContent(store: LiveTvStore, initial: GuideBrowseState) {
+    val catalog = rememberPhoneLiveCatalog(store)
+    val browse = remember(store) { PhoneBrowse(initial) }
+    val scope = rememberCoroutineScope()
+    val messages = remember { SnackbarHostState() }
+    val saveFailure = stringResource(R.string.phone_live_save_error)
+    var settings by remember { mutableStateOf(false) }
+    var playlists by remember { mutableStateOf<PlaylistPageMode?>(null) }
+    val toggleFavorite: (LiveChannel) -> Unit = { channel ->
+        scope.launch {
+            try {
+                catalog.toggleFavorite(channel)
+            } catch (_: IOException) {
+                messages.showSnackbar(saveFailure)
+            }
+        }
+    }
+    LaunchedEffect(catalog.playlists, catalog.loading) {
+        if (!catalog.loading && !catalog.storageError) browse.reconcile(catalog)
+    }
+    LaunchedEffect(browse) {
+        var saved = initial
+        snapshotFlow { browse.state }.collect { next ->
+            if (next != saved) {
+                try {
+                    store.saveBrowseState(next)
+                    saved = next
+                } catch (_: IOException) {
+                    messages.showSnackbar(saveFailure)
+                }
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+        when {
+            playlists != null -> MobilePlaylists(catalog, { playlists = null }, startAdding = playlists == PlaylistPageMode.Add)
+            settings -> PhoneLiveSettings({ settings = false }, { playlists = PlaylistPageMode.Manage })
+            catalog.storageError -> PhoneLiveMessage(R.string.phone_live_storage_error, action = CommonR.string.common_retry) {
+                scope.launch { catalog.reload() }
+            }
+            catalog.loading -> CircularProgressIndicator()
+            browse.browsing || browse.searching -> {
+                BackHandler(onBack = browse::back)
+                PhoneChannelBrowser(catalog, browse, toggleFavorite)
+            }
+            else -> PhoneLiveHome(
+                catalog, browse, onSettings = { settings = true },
+                onManage = { playlists = if (catalog.playlists.isEmpty()) PlaylistPageMode.Add else PlaylistPageMode.Manage },
+            )
+        }
+        SnackbarHost(messages, modifier = Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@Composable
+private fun PhoneLiveSettings(onBack: () -> Unit, onManage: () -> Unit) {
+    PlaylistPage(R.string.phone_live_settings, onBack) {
+        SettingsSection(title = null) {
+            SettingsNavigationRow(
+                label = stringResource(R.string.phone_live_playlist_title),
+                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                onClick = onManage,
+            )
+        }
+    }
+}

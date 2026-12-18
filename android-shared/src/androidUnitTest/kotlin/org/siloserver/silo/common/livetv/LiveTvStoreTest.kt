@@ -203,6 +203,32 @@ class LiveTvStoreTest {
         }
     }
 
+    @Test fun browsePositionsSurviveEditsButNotLineupRemovalOrLateSaves() = runBlocking {
+        val first = store("a", "1", "one")
+        val second = store("a", "1", "two")
+        val a = LivePlaylist(login)
+        val b = LivePlaylist(login.copy(username = "other"))
+        val both = listOf(a, b)
+        first.savePlaylists(emptyList(), both)
+        val row = GuideBrowsePosition("${a.key}:group-7", 8, 31, 42, 12)
+        val saved = GuideBrowseState().at(row).copy(selected = a.key).at(row.copy(channelIndex = 6))
+        first.saveBrowseState(saved)
+        assertEquals(saved, store("a", "1", "one").browseState())
+        assertEquals(GuideBrowseState(), second.browseState())
+        assertEquals(GuideBrowseState(), store("a", "2", "one").browseState())
+        second.saveBrowseState(GuideBrowseState(b.key).at(row.copy(group = "favorites")))
+        val changed = listOf(b, a.copy(login = login.copy(password = "updated")))
+        first.savePlaylists(both, changed)
+        assertEquals(saved, first.browseState())
+        second.removePlaylist(changed, changed.last())
+        assertNull(first.browseState().selected)
+        assertEquals(GuideBrowsePosition(), first.browseState().position)
+        first.saveBrowseState(saved)
+        assertNull(first.browseState().positions[a.key])
+        assertEquals("favorites", second.browseState().position.group)
+        assertEquals(42, second.browseState().position.channelIndex)
+    }
+
     @Test fun playlistEditsAreAccountScopedAndRemovalOnlyClearsTheChosenLineup() = runBlocking {
         val first = store("a", "1", "first")
         val second = store("a", "1", "second")

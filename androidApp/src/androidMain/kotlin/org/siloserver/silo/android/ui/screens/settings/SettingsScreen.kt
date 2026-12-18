@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Notifications
@@ -52,6 +53,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.siloserver.silo.android.BuildConfig
 import org.siloserver.silo.android.ui.components.SignOutConfirmDialog
 import org.siloserver.silo.android.ui.components.SiloTopBar
+import org.siloserver.silo.android.ui.screens.livetv.PhoneLivePreferences
 import org.siloserver.silo.android.ui.screens.settings.diagnostics.DiagnosticsViewModel
 import org.siloserver.silo.android.ui.screens.settings.diagnostics.shouldShowDiagnosticsEntry
 import org.siloserver.silo.android.ui.theme.SettingsDimens
@@ -107,6 +109,7 @@ fun SettingsScreen(
     onNavigateToCollections: () -> Unit = {},
     onNavigateToDiagnostics: () -> Unit = {},
     onOpenUpdates: (() -> Unit)? = null,
+    onOpenLiveTv: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
     diagnosticsViewModel: DiagnosticsViewModel = koinViewModel(),
     signInViewModel: SignInSettingsViewModel = koinViewModel(),
@@ -124,6 +127,8 @@ fun SettingsScreen(
     val watchPartyExperiment: org.siloserver.silo.common.watchparty.WatchPartyExperiment =
         org.koin.compose.koinInject()
     val watchPartyEnabled by watchPartyExperiment.enabled.collectAsState()
+    val livePreferences: PhoneLivePreferences = org.koin.compose.koinInject()
+    val liveTvEnabled by livePreferences.enabled.collectAsState()
     val profileLaunchPreferences: org.siloserver.silo.common.profiles.ProfileLaunchPreferences =
         org.koin.compose.koinInject()
     val profileLaunchState by profileLaunchPreferences.state.collectAsState()
@@ -158,7 +163,7 @@ fun SettingsScreen(
     // External sign-in (OIDC/LDAP): shown only on servers that have it.
     val matchesSignIn = signInState.visible &&
         search.matches(*searchTerms(CommonR.string.settings_search_terms_signIn, "sign-in", "sign in", "account", "provider", "connect", "disconnect", "sso"))
-    val matchesExperimental = search.matches(*searchTerms(CommonR.string.settings_search_terms_experimental, "experimental", "beta", "testing", "audiobooks", "navigation", "watch party", "party"))
+    val matchesExperimental = search.matches(*searchTerms(CommonR.string.settings_search_terms_experimental, "experimental", "beta", "testing", "audiobooks", "navigation", "watch party", "party"), stringResource(R.string.phone_live_title), "iptv", "playlists", "epg")
     val matchesAbout = search.matches(*searchTerms(CommonR.string.settings_search_terms_about, "about", "version", "privacy", "policy", "information"), versionLabel)
     val matchesUpdates = onOpenUpdates != null &&
         search.matches(stringResource(R.string.updates_title), "app update", "check for updates", "shizuku", "apk")
@@ -404,6 +409,20 @@ fun SettingsScreen(
                             checked = watchPartyEnabled,
                             onCheckedChange = watchPartyExperiment::setEnabled,
                         )
+                        SettingsSwitchRow(
+                            label = stringResource(R.string.phone_live_title),
+                            description = stringResource(R.string.phone_live_experiment),
+                            icon = Icons.Filled.LiveTv,
+                            checked = liveTvEnabled,
+                            onCheckedChange = livePreferences::setEnabled,
+                        )
+                        if (liveTvEnabled) {
+                            SettingsNavigationRow(
+                                label = stringResource(R.string.phone_live_open),
+                                icon = Icons.Filled.PlayArrow,
+                                onClick = onOpenLiveTv,
+                            )
+                        }
                     }
                 }
             }

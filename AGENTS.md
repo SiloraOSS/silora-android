@@ -9,6 +9,8 @@ fixes separate. See `docs/playback/` for playback decisions.
 - Reading and ebooks are phone only. Phone navigation includes Home,
   Libraries, For You, Calendar and Downloads when the profile has downloads.
   Video, Audio and Reading are library modes.
+- Enabling Settings → Experimental → Live TV on a phone adds an entry to
+  the signed-in profile menu. Keep its provider access separate from Silo.
 - TV keeps search on the left, then Home, the available media tabs, For You
   with Watchlist and Favorites, Calendar and the profile avatar on the right.
 - When `requests_enabled` is set, expose Requests in search and the profile

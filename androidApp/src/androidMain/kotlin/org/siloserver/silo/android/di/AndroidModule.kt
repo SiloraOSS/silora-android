@@ -143,6 +143,7 @@ val androidModule = module {
     // token manager — opening it twice means two MasterKey lookups + decryption
     // passes on cold start.
     single<SharedPreferences> { createSecureSharedPrefs(androidContext()) }
+    single { org.siloserver.silo.android.ui.screens.livetv.PhoneLivePreferences(androidContext()) }
 
     // External sign-in (OIDC): the one native flow the phone may have in
     // flight. Its own scope, so redeeming a code outlives the activity that

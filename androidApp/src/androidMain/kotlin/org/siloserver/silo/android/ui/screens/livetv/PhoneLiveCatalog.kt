@@ -1,0 +1,297 @@
+package org.siloserver.silo.android.ui.screens.livetv
+
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import java.io.File
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import org.siloserver.silo.android.BuildConfig
+import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.EpgSource
+import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveGroup
+import org.siloserver.silo.common.livetv.LivePlaylist
+import org.siloserver.silo.common.livetv.LiveTransport
+import org.siloserver.silo.common.livetv.LiveTvStorageFailure
+import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.PlaylistRefreshes
+import org.siloserver.silo.common.livetv.PlaylistUpdate
+import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
+import org.siloserver.silo.common.livetv.PlaylistUpdateReport
+import org.siloserver.silo.common.livetv.PlaylistUpdateStatus
+import org.siloserver.silo.common.livetv.ProviderFailure
+import org.siloserver.silo.common.livetv.ProviderLogin
+import org.siloserver.silo.common.livetv.ProviderProblem
+import org.siloserver.silo.common.livetv.XtreamProvider
+
+internal class DuplicatePlaylist : Exception()
+
+// The phone's Silo client injects account headers. Never use it for IPTV, including artwork.
+private val phoneLiveHttp by lazy {
+    OkHttpClient.Builder().addInterceptor { chain ->
+        chain.proceed(chain.request().newBuilder()
+            .header("User-Agent", "Silora Android/${BuildConfig.VERSION_NAME}").build())
+    }.build()
+}
+
+@Composable
+internal fun rememberPhoneLiveCatalog(store: LiveTvStore): PhoneLiveCatalog {
+    // Share update timers and in-flight work across visits, never credentials or open readers.
+    val owner = LocalActivity.current as ViewModelStoreOwner
+    val refreshes = viewModel(viewModelStoreOwner = owner) { PlaylistRefreshes() }
+    val directory = LocalContext.current.cacheDir
+    val catalog = remember(store, refreshes) { PhoneLiveCatalog(store, refreshes, directory) }
+    LaunchedEffect(catalog) { catalog.reload() }
+    for (reader in catalog.readers.values) key(reader) {
+        reader.ObserveUpdates()
+    }
+    return catalog
+}
+
+/** One signed-in profile's catalog. The encrypted store checks the identity generation on every operation. */
+internal class PhoneLiveCatalog(
+    private val store: LiveTvStore,
+    private val refreshes: PlaylistRefreshes,
+    private val directory: File,
+    val http: OkHttpClient = phoneLiveHttp,
+) {
+    var loading by mutableStateOf(true)
+        private set
+    var storageError by mutableStateOf(false)
+        private set
+    var playlists by mutableStateOf(emptyList<LivePlaylist>())
+        private set
+    // Map equality ignores ordering, but a playlist move also reorders groups and combined lists.
+    var readers by mutableStateOf(emptyMap<String, PhonePlaylistReader>(), referentialEqualityPolicy())
+        private set
+    val guides by derivedStateOf(referentialEqualityPolicy()) { readers.mapValues { it.value.guide } }
+    private var savedFavorites by mutableStateOf(emptyMap<ChannelKey, String>(), referentialEqualityPolicy())
+    private var history by mutableStateOf(emptyList<LiveChannel>())
+    val favorites get() = savedFavorites.keys
+    val recent by derivedStateOf { history.map { find(it.key) ?: it } }
+    private val favoriteRows by derivedStateOf {
+        savedFavorites.map { (key, name) -> find(key) ?: LiveChannel(key.id, name, playlist = key.playlist) }
+    }
+    private val playlistFavorites by derivedStateOf { favoriteRows.groupBy { it.playlist } }
+
+    // A guide refresh can change tens of thousands of rows. Merge lists of references only when
+    // the lineup or playlist order changes, independently of playback, the clock and Favorites.
+    private val allChannels by derivedStateOf {
+        readers.values.singleOrNull()?.channels ?: readers.values.flatMap { it.channels }
+    }
+    private val allGroups by derivedStateOf { readers.values.flatMap { it.groups } }
+
+    fun channels(playlist: String? = null) =
+        if (playlist == null) allChannels else readers[playlist]?.channels.orEmpty()
+    fun groups(playlist: String? = null) =
+        if (playlist == null) allGroups else readers[playlist]?.groups.orEmpty()
+    fun favoriteChannels(playlist: String? = null) =
+        if (playlist == null) favoriteRows else playlistFavorites[playlist].orEmpty()
+    fun recentChannels(playlist: String? = null) =
+        if (playlist == null) recent else recent.filter { it.playlist == playlist }
+
+    private fun find(key: ChannelKey) = readers[key.playlist]?.find(key)
+    fun providerFor(channel: LiveChannel) = guides[channel.playlist]?.provider
+    private fun provider(login: ProviderLogin) = XtreamProvider(login.address, login.username, login.password, http)
+
+    private fun reader(item: LivePlaylist) = readers[item.key]?.takeIf { it.guide.login == item.login }
+        ?: throw ProviderFailure(ProviderProblem.LOGIN)
+
+    // Manual requests are scoped to their caller. Also stop the HTTP call as soon as the
+    // identity changes, even if the navigation transition has not disposed the old UI yet.
+    private suspend fun <T> request(action: suspend () -> T): T = coroutineScope {
+        val owner = this
+        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+            store.awaitIdentityChange()
+            owner.cancel()
+        }
+        try {
+            ensureActive()
+            action()
+        } finally {
+            watcher.cancel()
+        }
+    }
+
+    suspend fun loadGroup(group: PhonePlaylistGroup) = request { reader(group.playlist).loadGroup(group) }
+
+    private val writes = Mutex()
+
+    // Use only for local writes. If the viewer closes a sheet while a commit is finishing,
+    // the catalog must still reflect what reached disk. Sign-out still invalidates the store.
+    private suspend fun <T> commit(action: suspend () -> T): T = writes.withLock {
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) { action() }
+    }
+
+    suspend fun reload() = writes.withLock {
+        loading = true
+        storageError = false
+        try {
+            install(store.playlists())
+        } catch (_: LiveTvStorageFailure) {
+            storageError = true
+        } finally {
+            loading = false
+        }
+    }
+
+    private suspend fun install(
+        items: List<LivePlaylist>,
+        checked: LivePlaylist? = null,
+        groups: List<LiveGroup>? = null,
+    ) = try {
+        val enabled = items.filter { it.enabled }
+        val next = buildMap<String, PhonePlaylistReader> {
+            for (item in enabled) {
+                val previous = readers[item.key]?.takeIf { it.guide.playlist == item }
+                if (previous != null) {
+                    put(item.key, previous)
+                    continue
+                }
+                val client = try {
+                    provider(item.login)
+                } catch (_: ProviderFailure) {
+                    // A malformed saved login must still be editable and cannot block another provider.
+                    continue
+                }
+                val initial = if (item == checked) groups else null
+                val guide = PlaylistGuide(item, client, store, initial)
+                guide.schedules.loadAssignments(item.key)
+                put(item.key, PhonePlaylistReader(guide, store, refreshes, directory))
+            }
+        }
+        val names = store.favorites(next.keys)
+        val watched = store.recentChannels(next.keys)
+        if (enabled.isNotEmpty()) refreshes.beginVisit(store, enabled)
+        playlists = items
+        readers = next
+        savedFavorites = names
+        history = watched
+    } catch (failure: LiveTvStorageFailure) {
+        // A removal or disable may already be committed. Never leave that playlist active
+        // just because a profile record failed to load. Offer a clean retry.
+        playlists = items
+        readers = emptyMap()
+        savedFavorites = emptyMap()
+        history = emptyList()
+        storageError = true
+        throw failure
+    }
+
+    suspend fun save(previous: LivePlaylist?, login: ProviderLogin, name: String): LivePlaylist {
+        if (previous != null) index(previous)
+        val address = login.address.trim()
+        val username = login.username.trim()
+        if ((!address.startsWith("https://", true) && !address.startsWith("http://", true)) ||
+            address.any { it.isISOControl() || it == '\\' }) throw ProviderFailure(ProviderProblem.ADDRESS)
+        val normalized = ProviderLogin(address, username, login.password)
+        // Validate before deriving a lineup key. No provider URL or response reaches the UI on error.
+        val provider = provider(normalized)
+        val item = LivePlaylist.fromForm(normalized, name, previous)
+        val before = playlists
+        if (before.any { it != previous && it.key == item.key }) throw DuplicatePlaylist()
+        val groups = if (previous?.login != normalized) request { provider.groups() } else null
+        commit {
+            if (playlists != before) throw LiveTvStorageFailure()
+            val updated = before.toMutableList()
+            if (previous == null) updated.add(item) else updated[index(previous)] = item
+            store.savePlaylists(before, updated)
+            if (previous != null && previous.login != item.login) refreshes.invalidate(store, previous)
+            install(updated, item, groups)
+        }
+        return item
+    }
+
+    private fun index(item: LivePlaylist) = playlists.indexOf(item).takeIf { it >= 0 } ?: throw LiveTvStorageFailure()
+
+    suspend fun setEnabled(item: LivePlaylist, enabled: Boolean) = replace(item, item.copy(enabled = enabled))
+    suspend fun setTransport(item: LivePlaylist, transport: LiveTransport) =
+        replace(item, item.copy(transport = transport))
+
+    private suspend fun replace(item: LivePlaylist, replacement: LivePlaylist) = commit {
+        val updated = playlists.toMutableList()
+        updated[index(item)] = replacement
+        store.savePlaylists(playlists, updated)
+        if (!replacement.enabled) refreshes.invalidate(store, item)
+        install(updated)
+    }
+
+    suspend fun move(item: LivePlaylist, to: Int) = commit {
+        if (to !in playlists.indices) throw LiveTvStorageFailure()
+        val updated = playlists.toMutableList()
+        updated.add(to, updated.removeAt(index(item)))
+        store.savePlaylists(playlists, updated)
+        install(updated)
+    }
+
+    suspend fun remove(item: LivePlaylist) = commit {
+        index(item)
+        val updated = store.removePlaylist(playlists, item)
+        refreshes.invalidate(store, item)
+        install(updated)
+    }
+
+    suspend fun toggleFavorite(channel: LiveChannel) = commit {
+        if (channel.playlist !in readers) throw LiveTvStorageFailure()
+        store.toggle(channel)
+        savedFavorites = store.favorites(readers.keys)
+    }
+
+    suspend fun recordChannel(channel: LiveChannel) = commit {
+        if (channel.playlist !in readers) throw LiveTvStorageFailure()
+        store.recordChannel(channel)
+        history = store.recentChannels(readers.keys)
+    }
+
+    suspend fun subscription(item: LivePlaylist) = request { reader(item).guide.provider.subscription() }
+    suspend fun updateTimes(item: LivePlaylist) = store.updateTimes(item.key)
+    fun report(item: LivePlaylist, kind: PlaylistUpdate) =
+        if (item.enabled && item.key !in readers) PlaylistUpdateReport(PlaylistUpdateStatus.Failed)
+        else refreshes.report(store, item, kind)
+    fun failedSources(item: LivePlaylist) = refreshes.failedSources(store, item)
+    suspend fun refresh(item: LivePlaylist, kind: PlaylistUpdate) =
+        refreshes.refresh(store, item, directory, kind, reader(item).guide.provider)
+
+    suspend fun policy(item: LivePlaylist) = store.updatePolicy(item)
+
+    suspend fun savePolicy(item: LivePlaylist, policy: PlaylistUpdatePolicy) = commit {
+        val reader = reader(item)
+        val previous = store.updatePolicy(item)
+        store.saveUpdatePolicy(item, policy)
+        if (previous.guideDays != policy.guideDays) refreshes.sourcesChanged(store, item)
+        reader.recheck()
+    }
+
+    suspend fun sources(item: LivePlaylist) = store.epgSources(item)
+
+    suspend fun saveSources(item: LivePlaylist, previous: List<EpgSource>, updated: List<EpgSource>) = commit {
+        val reader = reader(item)
+        store.saveEpgSources(item, previous, updated)
+        // An edited URL can retain its source ID. Never reuse that reader for the replacement.
+        reader.guide.schedules.closeIndex()
+        refreshes.sourcesChanged(store, item)
+        reader.recheck()
+    }
+}

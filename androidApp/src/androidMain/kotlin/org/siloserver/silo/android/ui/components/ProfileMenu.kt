@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Settings
@@ -22,6 +23,7 @@ import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.navigation.LocalAdminConsole
 import org.koin.compose.koinInject
 import org.siloserver.silo.android.ui.navigation.LocalAddProfile
+import org.siloserver.silo.android.ui.screens.livetv.LocalOpenLiveTv
 import org.siloserver.silo.android.ui.screens.profiles.ProfileAvatar
 import org.siloserver.silo.common.admin.AdminMenuPreferences
 import org.siloserver.silo.common.R as CommonR
@@ -45,8 +47,8 @@ import org.siloserver.silo.network.TokenManager
  *
  * Item order and gating are unchanged. A null [onRequestsClick] is a server
  * with `requests_enabled` off, and a null [onWatchPartyClick] is the
- * Settings → Experimental → Watch Party gate; neither is ever shown unconditionally, and
- * nothing new was added. Reading/ebooks are phone-only and reached from
+ * Settings → Experimental → Watch Party gate. Live TV is a separate, device-local
+ * opt-in for persistent accounts. Reading/ebooks are phone-only and reached from
  * Libraries, and Requests keeps its two entry points (this menu and search).
  *
  * Sign out is gated by [SignOutConfirmDialog] — the same dialog the settings
@@ -105,7 +107,10 @@ fun ProfileMenu(
     val adminMenuPreferences: AdminMenuPreferences = koinInject()
     val showAdmin by adminMenuPreferences.visible.collectAsState(initial = adminMenuPreferences.isVisible())
     val onAdminClick = LocalAdminConsole.current.takeIf { showAdmin }
-    val hasFeatureGroup = onRequestsClick != null || onWatchPartyClick != null || onAdminClick != null
+    val onLiveTv = LocalOpenLiveTv.current.takeIf {
+        activeAccount?.needsSignIn == false && !activeAccount?.profileId.isNullOrBlank() && !isHandoffSession
+    }
+    val hasFeatureGroup = onLiveTv != null || onRequestsClick != null || onWatchPartyClick != null || onAdminClick != null
 
     SiloDropdownMenu(
         expanded = expanded,
@@ -124,6 +129,16 @@ fun ProfileMenu(
                 },
             )
             SiloMenuDivider()
+        }
+        if (onLiveTv != null) {
+            SiloMenuItem(
+                label = stringResource(R.string.phone_live_title),
+                icon = Icons.Rounded.LiveTv,
+                onClick = {
+                    onDismissRequest()
+                    onLiveTv()
+                },
+            )
         }
         if (onRequestsClick != null) {
             SiloMenuItem(
