@@ -31,7 +31,7 @@ internal class PhoneProgram(
     val next = programs.firstOrNull { it.start > (show?.start ?: (broadcastMs / 1000L)) }
     val durationMs = show?.let { (it.end - it.start) * 1_000L } ?: 0L
     val offsetMs = when {
-        replay != null && tune != null -> tune.window.position(position).coerceIn(0L, durationMs)
+        replay != null && tune != null -> (tune.interruptedAtMs ?: tune.window.position(position)).coerceIn(0L, durationMs)
         show != null -> (broadcastMs - show.start * 1000).coerceIn(0L, durationMs)
         else -> 0L
     }

@@ -148,6 +148,10 @@ and restore the archive position and pause state on return. Keep preloading
 disabled. The opt-in `LiveTimeshift` has a bounded memory budget and no storage
 destination. Do not expose TV folder or history settings on phones.
 
+Use the shared recovery position for phone resume, including a failed
+recording with a discontinuous clock. Verify the skip message while buffering
+and the recovery limits described under `tv-iptv`.
+
 Run `ProgramSeekRangeTest`, `GuideProgramTest`, `LiveTimeshiftTest` and
 `ReplayWindowTest`. Repeat [3E](../../../../Silora-Live-TV-Plan.md#3e-catch-up-and-timeshift)
 with completed and growing recordings, a missing archive, a delayed seek
@@ -254,6 +258,17 @@ reject delayed callbacks after a tune changes. Check shared `ReplayWindowTest`,
 `LiveAudioMonitorTest` alongside TV `LiveRecoveryPlayerTest` and
 `GuidePositionTest`. Repeat the controlled 9B cases with preloading off.
 Keep data preloading opt-in, bounded and cancelled before a replacement request.
+
+Keep the shared `ReplayCheckpoint` independent of logging. A deliberate seek
+resets it. Only manual Reconnect arms `ReplayReconnect` for repeated media
+errors. Verify the exact saved target, then at most two 30-second advances,
+with one transport at a time. Preserve the live and program boundaries.
+Run `ReplaySessionTest`, `ReplayReconnectTest` and `ReplayMediaFailureTest`.
+Check the signed build too. Media3 can wrap an AC-3 parser exception as
+generic I/O and R8 can rename or inline the parser. Check that a rendered
+frame stuck with `STUCK_BUFFERING_NOT_LOADING` can advance only during
+an active decoder retry. Standalone stalls, ordinary I/O, HTTP and
+timeout failures must never trigger a skip.
 
 Repeat the [3A.10 checks](../../../../Silora-Live-TV-Plan.md#3a10-ready-for-phone-setup)
 after shared playback or packaging changes. The TV host captures the existing

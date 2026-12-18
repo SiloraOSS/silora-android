@@ -235,12 +235,15 @@ internal class PhoneTune(
                 window = next
                 rendered = false
                 reconnectReplay = null
-                if (status != R.string.phone_live_reconnecting) status = R.string.phone_live_tuning
+                if (status != R.string.phone_live_reconnecting && status != R.string.phone_live_recovery_skip) {
+                    status = R.string.phone_live_tuning
+                }
                 ReplayMedia(owner.http, provider, owner.channel, request.program, next, openedAt, trace, item)
             },
             onEvent = ::onReplayEvent,
         )
     }
+    val interruptedAtMs get() = if (unavailable && reconnectReplay != null) archive?.recoveryPositionMs else null
 
     fun start() {
         trace?.configuration(size, options.buffer.takeIf { live })
@@ -317,7 +320,7 @@ internal class PhoneTune(
         val position = if (changingProgram) {
             val offset = continuationOffset ?: return null
             (request.program.end - request.program.start) * 1000 + offset
-        } else window.position(engine.currentPosition)
+        } else archive?.recoveryPositionMs ?: return null
         return request.copy(positionMs = position, paused = resumePaused)
     }
 
@@ -337,6 +340,7 @@ internal class PhoneTune(
             ReplayEvent.Live -> continuePlayback(goLive = true)
             ReplayEvent.Next -> continuePlayback()
             ReplayEvent.Reconnecting -> status = R.string.phone_live_reconnecting
+            ReplayEvent.Skipping -> status = R.string.phone_live_recovery_skip
             is ReplayEvent.Interrupted -> {
                 reconnectReplay = event.reconnect
                 status = if (event.ended && event.reconnect == null) R.string.phone_live_ended
@@ -467,6 +471,7 @@ internal class PhoneTune(
             }
             Player.STATE_BUFFERING -> if (archive != null) {
                 archive.onBuffering(rendered)
+                if (status == R.string.phone_live_recovery_skip) return
                 if (archive.retrying) status = R.string.phone_live_reconnecting
                 else if (rendered && !changingProgram) status = R.string.phone_live_buffering
             } else if (ready && !waiting) {
@@ -486,7 +491,7 @@ internal class PhoneTune(
         if (tune.transport?.reportedFailure != true) trace?.playerError(error.errorCode)
         if (archive != null) {
             trace?.endStall()
-            archive.onError(rendered)
+            archive.onError(rendered, error)
             rendered = false
             return
         }

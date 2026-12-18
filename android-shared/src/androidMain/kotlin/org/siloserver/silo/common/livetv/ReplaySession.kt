@@ -1,6 +1,7 @@
 package org.siloserver.silo.common.livetv
 
 import android.os.SystemClock
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -12,6 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface ReplayEvent {
     data object Reconnecting : ReplayEvent
+    data object Skipping : ReplayEvent
     data object Live : ReplayEvent
     data object Next : ReplayEvent
     class Interrupted(val ended: Boolean, val reconnect: (() -> Unit)?) : ReplayEvent
@@ -48,10 +50,24 @@ class ReplaySession(
     private var offeredAt: Long? = null
     private var preloadCheck: Job? = null
     private var preloadAttempted = false
+    private val checkpoint = ReplayCheckpoint(replay.positionMs, SystemClock.elapsedRealtime())
+    private var reconnect: ReplayReconnect? = null
+    private val sampling = scope.launch {
+        while (true) {
+            delay(500L)
+            if (current() && !changingProgram() && engine.isPlaying) recordProgress()
+        }
+    }
 
     val retrying get() = recovery.attempts > 0 && resumeAtMs != null
+    val recoveryPositionMs get() = offeredAt ?: resumeAtMs ?: seekTargetMs ?: checkpoint.positionMs
     private fun position() = window.position(engine.currentPosition)
     private fun duration() = window.duration(engine.duration, engine.bufferedPosition)
+
+    private fun recordProgress() {
+        checkpoint.observe(position(), SystemClock.elapsedRealtime())
+        if (reconnect?.progressed(checkpoint.positionMs) == true) reconnect = null
+    }
 
     fun cancelPreload(reason: String) {
         preloadCheck?.cancel()
@@ -88,6 +104,7 @@ class ReplaySession(
 
     private fun open(target: Long, wholeRecording: Boolean = false) {
         offeredAt = null
+        checkpoint.reset(target, SystemClock.elapsedRealtime())
         cancelPreload("reopen")
         tune.disconnect()
         openedAt = clockSeconds()
@@ -116,7 +133,9 @@ class ReplaySession(
         return true
     }
 
-    private fun interrupt(positionMs: Long, ended: Boolean) {
+    private fun interrupt(positionMs: Long, ended: Boolean, failure: ReplayMediaFailure? = null) {
+        reconnect = null
+        offeredAt = null
         if (positionMs <= 0L || replay.reachedEnd(clockSeconds(), positionMs)) {
             onEvent(ReplayEvent.Interrupted(ended, null))
             return
@@ -124,28 +143,29 @@ class ReplaySession(
         // Capture the program position before a failed source loses its timeline.
         // A normal seek to the current position would be ignored.
         offeredAt = positionMs
-        val reconnect: () -> Unit = reconnect@{
+        val restart: () -> Unit = reconnect@{
             if (!current() || offeredAt != positionMs || changingProgram()) return@reconnect
             retry?.cancel()
             seekCheck?.cancel()
             seekTargetMs = null
             recovery = ReplayRecovery()
+            reconnect = failure?.let { ReplayReconnect(it, positionMs) }
             trace?.begin("manual-reconnect", positionMs)
             trace?.retry()
             onEvent(ReplayEvent.Reconnecting)
             open(positionMs)
         }
-        onEvent(ReplayEvent.Interrupted(ended, reconnect))
+        onEvent(ReplayEvent.Interrupted(ended, restart))
     }
 
-    private fun reopen(positionMs: Long) {
+    private fun reopen(positionMs: Long, failure: ReplayMediaFailure? = null) {
         if (retry?.isActive == true || changingProgram()) return
         seekCheck?.cancel()
         seekTargetMs = null
         val waitMs = recovery.retryDelayMs(positionMs)
         if (waitMs == null) {
             trace?.sample("exhausted", engine)
-            interrupt(positionMs, ended = true)
+            interrupt(positionMs, ended = true, failure = failure)
             return
         }
         trace?.begin("retry${recovery.attempts} waitMs=$waitMs", positionMs)
@@ -184,6 +204,8 @@ class ReplaySession(
     fun onSeek(localPositionMs: Long) {
         seeking = engine.playbackState == Player.STATE_BUFFERING
         val target = window.position(localPositionMs)
+        reconnect = null
+        checkpoint.reset(target, SystemClock.elapsedRealtime())
         trace?.begin("seek", target)
         recovery = ReplayRecovery()
         retry?.cancel()
@@ -243,18 +265,44 @@ class ReplaySession(
         }
     }
 
-    fun onError(rendered: Boolean) {
-        val target = resumeAtMs ?: seekTargetMs ?: position()
+    fun onError(rendered: Boolean, error: PlaybackException) {
+        if (!current() || changingProgram()) return
+        // Include the last fraction of a second for normal end-of-show
+        // handling, but apply the same jump check as the periodic samples.
+        if (rendered) recordProgress()
+        val target = recoveryPositionMs
+        val attempt = reconnect
+        val failure = replayMediaFailure(
+            error,
+            retryingDecoderFrame = attempt?.failure == ReplayMediaFailure.DECODER && rendered &&
+                tune.transport?.reportedFailure != true,
+        )
+        if (attempt != null && failure != null) {
+            seekCheck?.cancel()
+            seekTargetMs = null
+            val next = attempt.next(failure, replay.program, System.currentTimeMillis())
+            if (next == null) {
+                interrupt(target, ended = false, failure = failure)
+            } else {
+                // Never reuse buffered bytes from the failed source. open()
+                // disconnects it before requesting the new provider minute.
+                trace?.begin("recovery-skip", next)
+                trace?.retry()
+                onEvent(ReplayEvent.Skipping)
+                open(next)
+            }
+            return
+        }
+        reconnect = null
         when {
-            changingProgram() -> Unit
             !rendered && prepared != null && tune.transport === prepared.transport -> {
                 trace?.preload("retry")
                 open(0L)
             }
             (resumeAtMs != null || !rendered) && fallback(target) -> Unit
             rendered && replay.reachedEnd(clockSeconds(), target) -> onEvent(ReplayEvent.Next)
-            resumeAtMs != null || (replay.program.end > openedAt && target > 0L && rendered) -> reopen(target)
-            else -> interrupt(target, ended = false)
+            resumeAtMs != null || (replay.program.end > openedAt && target > 0L && rendered) -> reopen(target, failure)
+            else -> interrupt(target, ended = false, failure = failure)
         }
     }
 
@@ -268,6 +316,7 @@ class ReplaySession(
 
     fun seek(target: Long) {
         if (target == position()) return
+        reconnect = null
         cancelPreload("seek")
         if (target > position() && replay.program.nearLive(System.currentTimeMillis(), target)) {
             onEvent(ReplayEvent.Live)
@@ -285,6 +334,7 @@ class ReplaySession(
 
     override fun close() {
         offeredAt = null
+        sampling.cancel()
         preloadCheck?.cancel()
         preloader?.leave()
         retry?.cancel()

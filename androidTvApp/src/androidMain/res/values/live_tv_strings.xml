@@ -238,6 +238,7 @@
     <string name="live_tv_buffering">Buffering…</string>
     <string name="live_tv_seeking">Seeking…</string>
     <string name="live_tv_reconnecting">Reconnecting to catch-up…</string>
+    <string name="live_tv_recovery_skip">Skipping 30 seconds to recover playback…</string>
     <string name="live_tv_reconnecting_live">Reconnecting…</string>
     <string name="live_tv_preview_reconnecting">Reconnecting… · %1$s</string>
     <string name="live_tv_unavailable">Channel unavailable. Press Back twice to return to the guide.</string>

@@ -118,6 +118,7 @@ internal fun NowPlayingBanner(
     bufferedSeek: (Long) -> Boolean,
     onNextProgram: (Long) -> Unit,
     onLive: () -> Unit,
+    interruptedAtMs: Long? = null,
 ) = key(channel.key, replay) {
     val (programs, api) = listings
     var now by remember { mutableLongStateOf(replay?.start ?: clockSeconds()) }
@@ -131,10 +132,10 @@ internal fun NowPlayingBanner(
     fun canPlayPause() = player?.isCommandAvailable(Player.COMMAND_PLAY_PAUSE) == true
     var canPause by remember(player) { mutableStateOf(canPlayPause()) }
     var manualDelayMs by remember(player) { mutableLongStateOf(liveDelay.manualAt(SystemClock.elapsedRealtime())) }
-    LaunchedEffect(player, window, liveDelay) {
+    LaunchedEffect(player, window, liveDelay, interruptedAtMs) {
         while (true) {
             manualDelayMs = liveDelay.manualAt(SystemClock.elapsedRealtime())
-            positionMs = window.position(player?.currentPosition ?: 0L)
+            positionMs = interruptedAtMs ?: window.position(player?.currentPosition ?: 0L)
             // Reopening a growing recording briefly clears Media3's duration.
             // Keep the last recorded extent on screen until the new timeline arrives.
             player?.let { window.duration(it.duration, it.bufferedPosition) }

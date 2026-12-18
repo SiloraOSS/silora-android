@@ -2,6 +2,7 @@
     <string name="phone_live_tuning">Tuning…</string>
     <string name="phone_live_buffering">Buffering…</string>
     <string name="phone_live_reconnecting">Reconnecting…</string>
+    <string name="phone_live_recovery_skip">Skipping 30 seconds to recover playback…</string>
     <string name="phone_live_unavailable">Stream unavailable</string>
     <string name="phone_live_ended">Recording ended</string>
     <string name="phone_live_previous_program">Previous program</string>
