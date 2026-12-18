@@ -26,6 +26,7 @@ internal val GenreColorDarknesses = 0..50 step 5
 
 internal data class LiveGuideOptions(
     val showPreview: Boolean = true,
+    val showCombinedGroups: Boolean = true,
     val showLogos: Boolean = true,
     val showChannelNumbers: Boolean = false,
     val genreColors: Boolean = false,
@@ -81,6 +82,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         val inactivityMinutes = prefs.getInt(INACTIVITY_MINUTES, defaults.inactivityTimeout.minutes)
         return LiveGuideOptions(
             showPreview = prefs.getBoolean(PREVIEW, defaults.showPreview),
+            showCombinedGroups = prefs.getBoolean(COMBINED_GROUPS, defaults.showCombinedGroups),
             confirmExit = prefs.getBoolean(CONFIRM_EXIT, defaults.confirmExit),
             showLogos = prefs.getBoolean(LOGOS, defaults.showLogos),
             showChannelNumbers = prefs.getBoolean(CHANNEL_NUMBERS, defaults.showChannelNumbers),
@@ -118,6 +120,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
     fun setGuide(options: LiveGuideOptions) {
         prefs.edit()
             .putBoolean(PREVIEW, options.showPreview)
+            .putBoolean(COMBINED_GROUPS, options.showCombinedGroups)
             .putBoolean(CONFIRM_EXIT, options.confirmExit)
             .putBoolean(LOGOS, options.showLogos)
             .putBoolean(CHANNEL_NUMBERS, options.showChannelNumbers)
@@ -155,6 +158,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val KEY = "live_tv"
         const val STARTUP_SCREEN = "live_tv_startup_screen"
         const val PREVIEW = "live_tv_guide_preview"
+        const val COMBINED_GROUPS = "live_tv_guide_combined_groups"
         const val CONFIRM_EXIT = "live_tv_confirm_exit"
         const val LOGOS = "live_tv_guide_logos"
         const val CHANNEL_NUMBERS = "live_tv_guide_channel_numbers"

@@ -299,6 +299,21 @@ private fun LiveBrowser(
         }
     }
     var favorites by remember { mutableStateOf<Map<ChannelKey, String>?>(null) }
+    // A saved group or a tune from before a trip to Settings can still point
+    // to a combined list. Keep the channel's playlist when narrowing the view.
+    fun visibleGroup(item: Category, anchor: ChannelKey?): Category {
+        if (guide.showCombinedGroups || item.playlist != null) return item
+        val playlist = anchor?.playlist ?: sources.keys.first()
+        return when (item) {
+            is Category.All -> Category.All(playlist)
+            is Category.Favorites -> {
+                val saved = favorites
+                val owner = if (saved == null || anchor in saved) playlist else saved.keys.firstOrNull()?.playlist
+                Category.Favorites(owner ?: playlist)
+            }
+            else -> item
+        }
+    }
     var replay by visit.replay
     var fullscreen by visit.fullscreen
     var replayReturn by visit.replayReturn
@@ -350,11 +365,12 @@ private fun LiveBrowser(
             } catch (_: LiveTvStorageFailure) {
                 null
             }
-            val destination = restored ?: when {
+            val requested = restored ?: when {
                 last == null && saved.isEmpty() -> Category.All()
                 last == null || last.key in saved -> Category.Favorites()
                 else -> Category.All(last.playlist)
             }
+            val destination = visibleGroup(requested, last?.key)
             category = destination
             destination.playlist?.let { expanded = expanded + it }
             if (last != null) {
@@ -455,7 +471,7 @@ private fun LiveBrowser(
                 (it == selected && lineup != null) ||
                     (it is Category.Favorites && favorites != null && channel.key !in favorites.orEmpty())
             }
-            val destination = origin ?: Category.All(channel.playlist)
+            val destination = visibleGroup(origin ?: Category.All(channel.playlist), channel.key)
             select(destination)
             if (destination is Category.All) recalledChannel = channel
             destination.playlist?.let { expanded = expanded + it }
@@ -464,8 +480,13 @@ private fun LiveBrowser(
     }
     // The navigation entry survives a trip to Settings. Re-anchor once on return,
     // never on a schedule refresh or while the viewer browses another row.
-    LaunchedEffect(visit) {
-        if (returning && !fullscreen) reopenGuide()
+    LaunchedEffect(visit, guide.showCombinedGroups) {
+        val destination = visibleGroup(selected, tuned?.channel?.key ?: cursor.value.channelKey)
+        if (destination != selected) {
+            category = destination
+            destination.playlist?.let { expanded = expanded + it }
+            recalledChannel = tuned?.channel?.takeIf { destination is Category.All }
+        } else if (returning && !fullscreen) reopenGuide()
     }
     LaunchedEffect(guide.showPreview) {
         if (!guide.showPreview && !fullscreen) {
@@ -594,8 +615,10 @@ private fun LiveBrowser(
         }
     }
     val categories = buildList {
-        add(Category.Favorites())
-        add(Category.All())
+        if (guide.showCombinedGroups) {
+            add(Category.Favorites())
+            add(Category.All())
+        }
         add(Category.Playlists)
         for (source in sources.values) {
             val open = source.key in expanded
@@ -1111,13 +1134,17 @@ private fun CategoryList(
     var highlighted by remember(open, activeKey) { mutableStateOf(activeKey) }
     val initial = categories.indexOfFirst { it.key() == highlighted }.takeIf { it >= 0 }
         ?: categories.indexOfFirst { it is Category.Header && it.playlist == active.playlist }.coerceAtLeast(0)
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = (initial - 2).coerceAtLeast(0))
+    // With the combined rows hidden, leave room above All Channels for
+    // Playlists, the playlist name and Favorites.
+    val rowsAbove = if (categories.firstOrNull() == Category.Playlists) 3 else 2
+    val firstVisible = (initial - rowsAbove).coerceAtLeast(0)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = firstVisible)
     val focus = remember { FocusRequester() }
     var needsFocus by remember(open, navigationOpen) { mutableStateOf(open && !navigationOpen) }
     // The exit animation may still own a scrolled list when the user immediately reopens it.
     LaunchedEffect(open, navigationOpen, initial) {
         if (needsFocus && state.layoutInfo.visibleItemsInfo.none { it.index == initial }) {
-            state.scrollToItem((initial - 2).coerceAtLeast(0))
+            state.scrollToItem(firstVisible)
         }
     }
     LazyColumn(

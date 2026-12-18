@@ -223,6 +223,7 @@ The guide choices under **Interface & EPG** apply to all profiles on this TV and
 | Setting | Default | Behavior |
 | --- | --- | --- |
 | Show channel preview | On | When off, open live channels directly in full screen. Browsing the guide uses no player connection. |
+| Show combined channel groups | On | Show All Favorites and All Channels across playlists at the top of Channel groups. Turning this off keeps Playlists and each playlist’s own Favorites, All Channels and provider groups. |
 | Show channel logos | On | Show provider logos in the channel column and program details. Turning logos off gives the name more room. Full-screen artwork stays visible. |
 | Show channel numbers | Off | Show each channel’s position before its logo or name. Start at 1 in each group, including Favorites and All Channels. Numbers follow custom ordering and ignore provider numbers. |
 | Genre colors | Off | Tint each program using its guide tags. Untagged or unrecognized shows and gaps keep their usual backgrounds. |
@@ -311,7 +312,7 @@ Migrate the existing login into the first enabled playlist automatically. Keep t
 
 #### 7H. Multiple playlists in the guide
 
-- Put **Favorites** and **All Channels** across all enabled playlists at the top of the category sidebar. Below them, show playlist names in saved order. OK on a name expands or collapses its own **Favorites**, **All Channels** and provider categories.
+- By default, put **All Favorites** and **All Channels** across all enabled playlists at the top of the category sidebar. Turning off **Show combined channel groups** hides both rows. If a combined group was selected, open its playlist equivalent without changing the profile’s saved favorites or channel order. Keep **Playlists** above playlist names in saved order. OK on a name expands or collapses its own **Favorites**, **All Channels** and provider categories.
 - Each profile has one set of favorites. Adding or removing a channel updates both its playlist and global views. Keep independent channel ordering per profile and category. Combine recent channels across enabled playlists into one 20-channel history per profile. Selecting a recent channel always tunes live.
 - Limit each **All Channels** view to **10,000 channels**. The global view gets 10,000 total in playlist order and each playlist gets its own 10,000. Apply the limit when assembling the view. Keep the full catalog available for categories, Favorites, history and search. Check the boundary with a large lineup.
 - Identify channels by playlist and provider stream ID. Browsing another playlist keeps the current preview playing. Switch streams only when the viewer tunes. Verify identical stream IDs, distinct schedules and catch-up windows, and one provider going offline.

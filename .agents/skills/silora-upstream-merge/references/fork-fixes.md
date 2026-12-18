@@ -703,8 +703,13 @@ or changing playback checks or Multiview limits. Test expired, rejected,
 missing and malformed fields in `XtreamProviderTest`. In `LiveTvStoreTest`,
 check `LiveTvLineupFiles.updateTimes` for the channel and XMLTV snapshots
 across profiles, failures, account changes and playlist removal.
-Check that the sidebar shows **All Favorites** above the playlists and
-**Favorites** inside each expanded playlist. Check both All Channels views.
+In `LiveTvExperiment` and `TvSettingsScreen`, keep **Show combined channel
+groups** on by default under **Interface & EPG**. In `TvLiveScreen`, turning
+it off hides only the top-level **All Favorites** and **All Channels**.
+Keep **Playlists** and both groups inside each expanded playlist. Check
+startup, return from Settings, D-pad focus and restoring the switch in
+`LiveTvCacheReturnTest` and `LiveTvExperimentTest`. A hidden selection
+should open the corresponding playlist group without overwriting saved order.
 Keep **Guide inactivity timeout** in Live TV guide settings. Verify the
 10-minute default and **Off** in `LiveTvExperimentTest`. In `TvLiveScreen`,
 expire only while the foreground grid has a playing preview. The timeout

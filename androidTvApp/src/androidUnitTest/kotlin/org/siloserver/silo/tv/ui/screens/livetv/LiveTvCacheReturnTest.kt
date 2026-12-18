@@ -800,7 +800,23 @@ class LiveTvCacheReturnTest {
             dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
         }
         ui.onNodeWithText("Leave Live TV?").assertDoesNotExist()
+        ui.runOnIdle { options.value = options.value.copy(showCombinedGroups = false) }
+        awaitText("Favorites · East")
         press(Key.DirectionLeft)
+        awaitText("Playlists")
+        ui.onNodeWithText("All Favorites").assertDoesNotExist()
+        ui.onNode(hasContentDescription("All Channels · All playlists")).assertDoesNotExist()
+        ui.onNode(hasContentDescription("All Channels · East")).assertIsDisplayed()
+        ui.onNode(hasContentDescription("Favorites · East")).assertIsFocused()
+        press(Key.Back)
+        reopen()
+        awaitText("Favorites · East")
+        ui.runOnIdle { options.value = options.value.copy(showCombinedGroups = true) }
+        reopen()
+        awaitText("Favorites · All playlists")
+        press(Key.DirectionLeft)
+        ui.onNodeWithText("All Favorites").assertIsFocused()
+        ui.onNode(hasContentDescription("All Channels · All playlists")).assertIsDisplayed()
         ui.onNode(hasContentDescription("Favorites · East")).performSemanticsAction(SemanticsActions.OnClick)
         awaitText("Favorites · East")
         press(Key.DirectionLeft)

@@ -79,6 +79,8 @@
     <string name="live_tv_guide_inactivity_ten_minutes">10 minutes</string>
     <string name="live_tv_guide_inactivity_off">Off</string>
     <string name="live_tv_guide_inactivity_footer">Expand the playing preview to full screen after the guide sits idle.</string>
+    <string name="live_tv_show_combined_groups">Show combined channel groups</string>
+    <string name="live_tv_combined_groups_footer">Show All Favorites and All Channels across all playlists at the top of the sidebar.</string>
     <string name="live_tv_show_logos">Show channel logos</string>
     <string name="live_tv_show_channel_numbers">Show channel numbers</string>
     <string name="live_tv_channel_numbers_footer">Number channels from 1 in each group. Numbers follow your channel order.</string>
