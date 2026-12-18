@@ -111,7 +111,7 @@ class LiveTvStoreTest {
         val defaults = PlaylistUpdatePolicy(24, 24, channelsOnStart = false, guideOnStart = false)
         assertEquals(defaults, first.updatePolicy(item))
         first.savePlaylists(listOf(item), listOf(item, other))
-        val changed = PlaylistUpdatePolicy(48, 0, channelsOnStart = false, guideOnStart = true, guideDays = 3)
+        val changed = PlaylistUpdatePolicy(48, 0, channelsOnStart = false, guideOnStart = true, guideDays = 3, pastDays = 7)
         first.saveUpdatePolicy(item, changed)
         assertEquals(changed, second.updatePolicy(item))
         assertEquals(defaults, second.updatePolicy(other))
@@ -145,6 +145,39 @@ class LiveTvStoreTest {
         assertTrue(store("a", "2", "first", legacyLiveHls = true).playlists().isEmpty())
         prefs.edit().putString(key, Json.encodeToString(listOf(row + ("transport" to "unknown")))).commit()
         assertEquals(LiveTransport.MpegTs, first.playlists().single().transport)
+    }
+
+    @Test fun nameRulesArePerPlaylistAndNeverOverwriteRawChannelsOrProfileData() = runBlocking {
+        val profile = store("a", "1", "first")
+        val rules = ChannelNames(";US ;US East ;CA ;;", " HD; UHD;")
+        val playlist = LivePlaylist(login, channelNames = rules)
+        val other = LivePlaylist(login.copy(username = "other"))
+        val items = listOf(playlist, other)
+        profile.savePlaylists(emptyList(), items)
+        assertEquals(items, store("a", "1", "second").playlists())
+        assertEquals(rules, LivePlaylist.fromForm(login.copy(password = "new"), "Updated", playlist).channelNames)
+        assertEquals(ChannelNames(), LivePlaylist.fromForm(other.login, "New", playlist).channelNames)
+        val raw = LiveChannel(42, "US East News HD")
+        val channel = playlist.channel(raw)
+        assertEquals("News", channel.name)
+        assertEquals(raw.name, other.channel(raw).name)
+        assertEquals("USA Network", rules.display("USA Network"))
+        assertEquals("Local US News HD West", rules.display("Local US News HD West"))
+        assertEquals("US ", rules.display("US "))
+        assertEquals("US News", rules.display("US US News"))
+        assertEquals("us News", rules.display("us News"))
+        profile.toggle(channel)
+        profile.recordChannel(channel)
+        profile.saveChannelOrder(playlist.key, "all", listOf(channel))
+        val assignment = EpgAssignment(12, "news", "News")
+        profile.assignEpg(channel.key, assignment)
+        val cleared = playlist.copy(channelNames = ChannelNames())
+        profile.savePlaylists(items, listOf(cleared, other))
+        assertEquals(raw.name, cleared.channel(channel).name)
+        assertEquals(raw.name, profile.favorites(setOf(playlist.key))[channel.key])
+        assertEquals(raw.name, profile.recentChannels(setOf(playlist.key)).single().name)
+        assertEquals(listOf(channel.key), profile.channelOrder(playlist.key, "all"))
+        assertEquals(assignment, profile.epgAssignments(playlist.key)[channel.id])
     }
 
     @Test fun verifiedConnectionsAndTransportFollowTheSubscriptionAcrossEdits() = runBlocking {
@@ -365,6 +398,28 @@ class LiveTvStoreTest {
         assertEquals(entry, store("a", "1", "second").cachedSchedule(news.key))
     }
 
+    @Test fun shorteningHistoryFiltersOlderRowsImmediatelyAndLimitsFutureWrites() = runBlocking {
+        val first = store("a", "1", "first")
+        val playlist = LivePlaylist(login)
+        first.savePlaylists(emptyList(), listOf(playlist))
+        val now = clockSeconds() - 1
+        val shows = listOf(
+            GuideProgram(now - 90_000, now - 88_000, "Old", "", "older", true),
+            GuideProgram(now - 3_600, now, "Recent", "", "recent", true),
+            GuideProgram(now + 172_800, now + 176_400, "Future", ""),
+        )
+        val entry = ScheduleEntry(shows, now)
+        first.cacheSchedule(news.key, entry)
+        first.saveUpdatePolicy(playlist, PlaylistUpdatePolicy(pastDays = 1))
+        val second = store("a", "1", "second")
+        assertEquals(shows.drop(1), second.cachedSchedule(news.key)?.programs)
+        second.cacheSchedule(news.key, entry)
+        second.saveUpdatePolicy(playlist, PlaylistUpdatePolicy())
+        val restored = checkNotNull(first.cachedSchedule(news.key))
+        assertEquals(shows.drop(1), restored.programs)
+        assertTrue(restored.partial)
+    }
+
     @Test fun startupTitlesStayWithinTheirPlaylistAndAreRemovedWithItsSchedules() = runBlocking {
         val first = store("a", "1", "first")
         val playlist = LivePlaylist(login)
@@ -419,6 +474,16 @@ class LiveTvStoreTest {
 
     private suspend fun LiveTvStore.savedGuideTitle(playlist: LivePlaylist) =
         openGuide(playlist, guideNow)?.use { it.programs(channel.id).first().title }
+
+    @Test fun historyChangeRejectsAnInFlightOldRangeAndKeepsTheLastGoodIndex() = runBlocking {
+        val first = store("a", "1", "first")
+        val playlist = LivePlaylist(login)
+        first.savePlaylists(emptyList(), listOf(playlist))
+        assertTrue(first.persistGuide(playlist, "Tennis"))
+        first.saveUpdatePolicy(playlist, PlaylistUpdatePolicy(pastDays = 1))
+        assertFalse(first.persistGuide(playlist, "Stale"))
+        assertEquals("Tennis", first.savedGuideTitle(playlist))
+    }
 
     @Test fun fullGuideReopensAcrossProfilesWithSearchMappingsDescriptionsAndGenres() = runBlocking {
         val first = store("a", "1", "first")

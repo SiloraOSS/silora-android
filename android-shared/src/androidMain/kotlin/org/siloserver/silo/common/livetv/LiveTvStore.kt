@@ -112,12 +112,12 @@ class LiveTvStore(
     }
 
     suspend fun updatePolicy(playlist: LivePlaylist) = access { readPolicy(playlist.key) }
-    suspend fun guideDays(key: String) = access { readPolicy(key).guideDays }
+    internal suspend fun guideRange(key: String) = access { readPolicy(key).range }
 
     suspend fun saveUpdatePolicy(playlist: LivePlaylist, policy: PlaylistUpdatePolicy) = access {
         if (!owns(playlist)) throw LiveTvStorageFailure()
         val edit = preferences.edit().putString(updatePrefix + playlist.key, policy.encode())
-        if (policy.guideDays != readPolicy(playlist.key).guideDays) {
+        if (policy.range != readPolicy(playlist.key).range) {
             // A wider window needs new data. Keep each last good file usable while it refreshes.
             edit.putLong(guideChangedPrefix + playlist.key, System.currentTimeMillis())
         }
@@ -206,6 +206,7 @@ class LiveTvStore(
                     required("name"),
                     required("enabled").toBooleanStrict(),
                     verifiedConnections = field("verifiedConnections")?.toIntOrNull()?.takeIf { it > 0 },
+                    channelNames = ChannelNames(field("prefixes").orEmpty(), field("suffixes").orEmpty()),
                     transport = when {
                         "transport" !in item -> legacyTransport
                         field("transport") == LiveTransport.Hls.name -> LiveTransport.Hls
@@ -265,6 +266,8 @@ class LiveTvStore(
                 put("name", playlist.name)
                 put("enabled", playlist.enabled.toString())
                 put("transport", playlist.transport.name)
+                put("prefixes", playlist.channelNames.prefixes)
+                put("suffixes", playlist.channelNames.suffixes)
                 playlist.verifiedConnections?.let { put("verifiedConnections", it.toString()) }
             }
         }
@@ -322,8 +325,11 @@ class LiveTvStore(
 
     suspend fun cachedSchedule(key: ChannelKey) = cacheAccess {
         val saved = cache.readSchedule(key.playlist, key.id) ?: return@cacheAccess null
-        if (clockSeconds() - saved.refreshed !in 0 until 86_400L) return@cacheAccess null
-        ScheduleEntry(saved.programs.map {
+        val now = clockSeconds()
+        if (now - saved.refreshed !in 0 until 86_400L) return@cacheAccess null
+        val window = readPolicy(key.playlist).range.window(now)
+        ScheduleEntry(saved.programs.mapNotNull {
+            if (!window.includes(it.start, it.end)) return@mapNotNull null
             GuideProgram(it.start, it.end, it.title, it.description, it.archiveStart, it.hasArchive,
                 genre = GuideGenre.fromId(it.genreId ?: 0))
         }, saved.refreshed, partial = saved.partial ||
@@ -332,9 +338,9 @@ class LiveTvStore(
 
     suspend fun cacheSchedule(key: ChannelKey, entry: ScheduleEntry) = cacheAccess {
         if (readPlaylists().none { it.key == key.playlist }) return@cacheAccess
-        val limit = PlaylistUpdatePolicy.guideEnd(entry.refreshed, readPolicy(key.playlist).guideDays)
+        val window = readPolicy(key.playlist).range.window(entry.refreshed)
         val programs = entry.programs.mapNotNull {
-            if (it.start >= limit) return@mapNotNull null
+            if (!window.includes(it.start, it.end)) return@mapNotNull null
             LiveTvLineupFiles.Program(it.start, it.end, it.title, it.description, it.archiveStart, it.hasArchive,
                 genreId = it.genre?.id)
         }
@@ -415,7 +421,7 @@ class LiveTvStore(
         // Keep the lightweight startup path on devices without room for a full
         // index, but never put a newer snapshot in front of an older index.
         if (!persisted && source.isProvider && snapshot != null) cacheAccess {
-            if (active(playlist, source) && index.guideDays == readPolicy(playlist.key).guideDays) {
+            if (active(playlist, source) && index.range == readPolicy(playlist.key).range) {
                 cache.withGuideFile(playlist.key, source.fileKey) { file ->
                     if (!file.exists()) cache.writeGuideTitles(playlist.key, snapshot)
                 }
@@ -449,7 +455,7 @@ class LiveTvStore(
                 output = null
             }
             return cacheAccess {
-                if (!active(playlist, source) || index.guideDays != readPolicy(playlist.key).guideDays ||
+                if (!active(playlist, source) || index.range != readPolicy(playlist.key).range ||
                     !cache.commitGuideWrite(playlist.key, source.fileKey, path)) return@cacheAccess false
                 staged = null
                 if (source.isProvider && snapshot != null) cache.writeGuideTitles(playlist.key, snapshot)
@@ -496,7 +502,7 @@ class LiveTvStore(
     suspend fun cacheChannels(login: ProviderLogin, group: LiveGroup, channels: List<LiveChannel>) = cacheAccess {
         val key = login.lineupKey()
         if (readPlaylists().none { it.enabled && it.login == login }) return@cacheAccess
-        cache.write(key, group.id, channels.associate { it.id.toString() to it.name })
+        cache.write(key, group.id, channels.associate { it.id.toString() to it.providerName })
         // A group refresh may succeed even when the full catalog is unavailable.
         val saved = cache.readLogos(key).orEmpty()
         val changes = channels.filter { saved[it.id.toString()] != it.logo?.takeIf(ChannelLogo::reusable)?.url }
@@ -517,7 +523,7 @@ class LiveTvStore(
     }.orEmpty()
 
     suspend fun cacheAllChannels(login: ProviderLogin, channels: List<LiveChannel>) = cacheAccess {
-        cache.writeAllChannels(login.lineupKey(), channels.associate { it.id.toString() to it.name })
+        cache.writeAllChannels(login.lineupKey(), channels.associate { it.id.toString() to it.providerName })
     }
 
     suspend fun cacheLogos(login: ProviderLogin, logos: Map<Long, ChannelLogo>) = cacheAccess {
@@ -563,7 +569,7 @@ class LiveTvStore(
 
     // Persist one list per profile. Names are a fallback for offline playlists.
     private fun encodeHistory(rows: List<LiveChannel>) =
-        Json.encodeToString(rows.map { Triple(it.playlist, it.id, it.name) })
+        Json.encodeToString(rows.map { Triple(it.playlist, it.id, it.providerName) })
 
     private fun readHistory(key: String): List<LiveChannel> {
         val json = preferences.getString(key, null) ?: return emptyList()
@@ -633,7 +639,7 @@ class LiveTvStore(
             val updated = readFavorites(playlist).toMutableMap()
             for (channel in rows) {
                 if (shouldKeep(channel.key, channel.id in updated)) {
-                    updated.putIfAbsent(channel.id, channel.name)
+                    updated.putIfAbsent(channel.id, channel.providerName)
                 } else {
                     updated.remove(channel.id)
                     removed.add(channel.key)

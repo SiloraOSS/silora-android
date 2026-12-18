@@ -4,7 +4,7 @@
     <string name="phone_live_open">Open Live TV</string>
     <string name="phone_live_settings">Live TV settings</string>
     <string name="phone_live_search">Search Live TV</string>
-    <string name="phone_live_search_hint">Search channels</string>
+    <string name="phone_live_search_hint">Search channels and programs</string>
     <string name="phone_live_empty_search">No matching channels</string>
     <string name="phone_live_group_title">Channel groups</string>
     <string name="phone_live_all_playlists">All Playlists</string>

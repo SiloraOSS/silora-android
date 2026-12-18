@@ -26,15 +26,16 @@ suspend fun LiveSearchQuery.channels(playlists: List<SearchPlaylist>) = withCont
     val prefix = mutableListOf<SearchHit>()
     val other = mutableListOf<SearchHit>()
     for (playlist in playlists) {
-        for (channel in playlist.catalog.orEmpty()) {
+        for (row in playlist.catalog.orEmpty()) {
             ensureActive()
-            if (!matches(channel.name)) continue
+            val channel = if (playlist.source.playlist.channelNames.active) playlist.source.playlist.channel(row) else row
+            if (!matches(channel.name) && channel.originalName?.let(::matches) != true) continue
             val group = when {
-                channel.name.equals(term, true) -> exact
-                channel.name.startsWith(term, true) -> prefix
+                channel.name.equals(term, true) || channel.providerName.equals(term, true) -> exact
+                channel.name.startsWith(term, true) || channel.providerName.startsWith(term, true) -> prefix
                 else -> other
             }
-            group.add(SearchHit(channel.copy(playlist = playlist.source.key)))
+            group.add(SearchHit(playlist.source.playlist.channel(channel)))
         }
     }
     exact + prefix + other
@@ -99,12 +100,12 @@ suspend fun LiveSearchQuery.programs(
     var incomplete = false
     for ((source, catalog, index, _, guideIds) in playlists) {
         val schedules = source.schedules
-        val limit = PlaylistUpdatePolicy.guideEnd(now, schedules.guideDays)
+        val window = schedules.range.window(now)
         val cached = schedules.searchSnapshot()
         val byGuideId = mutableMapOf<String, MutableList<LiveChannel>>()
         for (row in catalog.orEmpty()) {
             ensureActive()
-            val channel = row.copy(playlist = source.key)
+            val channel = source.playlist.channel(row)
             val assignment = schedules.assignment(channel)
             val listingId = assignment?.streamId ?: row.id
             val guideId = assignment?.guideId ?: guideIds[listingId]
@@ -113,15 +114,18 @@ suspend fun LiveSearchQuery.programs(
             val verified = checked[channel.key]
             if (verified != null) {
                 for (program in verified) {
-                    if (program.start < limit && matches(program.title)) collector.add(channel, program, days)
+                    if (window.includes(program.start, program.end) && matches(program.title)) collector.add(channel, program, days)
                 }
             }
             if (api != null) {
                 val xml = guideId?.let { index?.row(it) } ?: EpgRow(schedules.enabledIds, emptyMap())
                 val native = if (assignment == null) api.programs else cached[row.id]?.programs.orEmpty()
                 val programs = xml.listings(api.programs, native)
+                // Playback can refresh the native schedule while Search is off screen.
+                // Keep newly authorized replays even if we checked this channel earlier.
+                // ProgramMatches deduplicates by channel and start time.
                 for (program in programs) {
-                    if (program.start < limit && (program.end > now || verified == null) && matches(program.title)) {
+                    if (window.includes(program.start, program.end) && matches(program.title)) {
                         collector.add(channel, program, days)
                     }
                 }
@@ -132,7 +136,7 @@ suspend fun LiveSearchQuery.programs(
         }
         try {
             index?.searchTitles(this@programs, now) { id, start, end, title ->
-                if (start >= limit) return@searchTitles
+                if (!window.includes(start, end)) return@searchTitles
                 for (channel in byGuideId[id].orEmpty()) {
                     val days = source.days(channel)
                     if (end <= now) {

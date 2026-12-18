@@ -150,6 +150,18 @@ class PlaylistRefreshesTest {
         assertEquals("Evening News", owner.openGuide(playlist)?.use { it.programs("news").single().title })
     }
 
+    @Test fun changingPastDaysOnlyRefreshesTheGuideAndHonorsOff() = runBlocking {
+        val updates = initial(off)
+        val shorter = off.copy(pastDays = 1)
+        owner.saveUpdatePolicy(playlist, shorter)
+        updates.visit()
+        assertRequests(1, 1)
+        owner.saveUpdatePolicy(playlist, shorter.copy(guideHours = 24))
+        updates.visit()
+        assertRequests(1, 2)
+        assertEquals(PlaylistUpdateStatus.Updated, updates.status(owner, playlist, PlaylistUpdate.Guide))
+    }
+
     @Test fun intervalsUseSeparateLastSuccessTimesAcrossRestart() = runBlocking {
         initial(PlaylistUpdatePolicy(1, 6))
         val updates = session()

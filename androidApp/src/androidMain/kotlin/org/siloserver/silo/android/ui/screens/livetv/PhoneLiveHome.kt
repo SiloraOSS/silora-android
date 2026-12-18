@@ -73,6 +73,7 @@ import java.text.NumberFormat
 import kotlinx.coroutines.flow.first
 import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.theme.SiloGroupedCell
+import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.UiWordmark
@@ -95,6 +96,7 @@ internal fun rememberLiveList(
     index: Int,
     offset: Int,
     partial: Boolean,
+    rows: List<LiveChannel>? = null,
     save: (Int, Int) -> Unit,
 ): LazyListState {
     // Each playlist arrives independently. A short first list can clamp a saved position
@@ -102,7 +104,9 @@ internal fun rememberLiveList(
     val restoring = remember { partial && (index != 0 || offset != 0) }
     var scrolled by remember { mutableStateOf(false) }
     val restoreNow = restoring && !partial && !scrolled
-    val list = remember(restoreNow) { LazyListState(index, offset) }
+    // A reordered channel list should stay at its saved position. Anchoring
+    // the old top channel by ID can hide rows the viewer just moved above it.
+    val list = remember(restoreNow, rows) { LazyListState(index, offset) }
     LaunchedEffect(list) {
         if (restoring && !restoreNow) {
             // An intentional scroll takes priority over a pending bookmark.
@@ -232,11 +236,11 @@ internal fun favoritesLabel(playlist: String?) =
     stringResource(if (playlist == null) R.string.phone_live_all_favorites else R.string.phone_live_favorites)
 
 @Composable
-private fun PlaylistPicker(
+internal fun PlaylistPicker(
     enabled: List<LivePlaylist>,
     selection: String?,
     select: (String?) -> Unit,
-    onManage: () -> Unit,
+    onManage: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.widthIn(max = 178.dp)) {
@@ -261,11 +265,13 @@ private fun PlaylistPicker(
                     trailingIcon = { if (entry?.key == selection) Icon(Icons.Rounded.Check, null) },
                 )
             }
-            HorizontalDivider(color = liveRule)
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.phone_live_manage)) },
-                onClick = { open = false; onManage() },
-            )
+            if (onManage != null) {
+                HorizontalDivider(color = liveRule)
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.phone_live_manage)) },
+                    onClick = { open = false; onManage() },
+                )
+            }
         }
     }
 }

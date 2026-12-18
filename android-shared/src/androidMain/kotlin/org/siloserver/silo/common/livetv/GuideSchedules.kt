@@ -5,7 +5,6 @@ import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -33,7 +32,7 @@ fun GuideSchedules.listings(
 ): GuideListings {
     val assigned = assignment(channel)
     val order = enabledIds
-    return key(this, channel.key, assigned, order) {
+    return key(this, channel.key, assigned, order, range) {
         val source = remember { listingChannel(channel) }
         val guide = index
         val snapshot = if (browsingAt != null && guide == null) titles else null
@@ -64,12 +63,12 @@ fun GuideSchedules.listings(
             }
             native
         } else null
-        remember(xml, api, archive, guide, guideDays) {
+        remember(xml, api, archive, guide) {
             val display = api?.programs.orEmpty()
             val native = if (assigned == null && providerEnabled) display else archive?.programs.orEmpty()
             // A wider, previously saved index stays readable until its replacement is ready.
             val listings = xml.listings(display, native, startup = guide == null)
-            GuideListings(listings.withinGuide(guideDays, clockSeconds()), api)
+            GuideListings(range.window(clockSeconds()).filter(listings), api)
         }
     }
 }
@@ -96,11 +95,19 @@ class GuideSchedules(private val provider: XtreamProvider, private val store: Li
     val guideIds get() = lineupIds ?: index?.ids ?: titles?.streams.orEmpty()
     private var assignments by mutableStateOf<Map<Long, EpgAssignment>>(emptyMap())
 
-    var guideDays by mutableIntStateOf(0)
+    internal var range by mutableStateOf(GuideRange())
         private set
 
+    private suspend fun loadRange(playlist: String) {
+        val saved = store.guideRange(playlist)
+        if (range != saved) {
+            cache.evictAll()
+            range = saved
+        }
+    }
+
     suspend fun loadAssignments(playlist: String) {
-        guideDays = store.guideDays(playlist)
+        loadRange(playlist)
         assignments = store.epgAssignments(playlist)
         enabledIds = store.enabledSourceIds(playlist)
     }
@@ -140,7 +147,7 @@ class GuideSchedules(private val provider: XtreamProvider, private val store: Li
     // A refresh never takes the current reader away while it builds or
     // validates its replacement. The guide and search switch together.
     suspend fun restoreIndex(playlist: LivePlaylist): Set<String> {
-        guideDays = store.guideDays(playlist.key)
+        loadRange(playlist.key)
         val sources = store.guideTimes(playlist)
         val order = sources.keys.map { it.id }
         if (enabledIds != order) {
@@ -258,7 +265,8 @@ class GuideSchedules(private val provider: XtreamProvider, private val store: Li
             if (!force && previous != null && previous.fresh(now, archiveAt)) return previous.also(onReady)
             if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "requesting schedule")
             val entry = try {
-                ScheduleEntry(provider.schedule(channel).withinGuide(guideDays, now), now)
+                val programs = provider.schedule(channel)
+                ScheduleEntry(range.window(now).filter(programs), now)
             } catch (_: ProviderFailure) {
                 ScheduleEntry(previous?.programs.orEmpty(), now, failed = true)
             }

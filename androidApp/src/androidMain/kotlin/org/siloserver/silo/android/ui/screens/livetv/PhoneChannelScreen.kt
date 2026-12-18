@@ -64,6 +64,7 @@ import kotlinx.coroutines.isActive
 import org.siloserver.silo.android.ui.screens.player.ProvidePlayerChrome
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.GuideListings
+import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.clockSeconds
@@ -120,12 +121,13 @@ internal fun PhoneChannelScreen(
     onFavorite: () -> Unit,
     onWatched: () -> Unit,
     onBack: () -> Unit,
+    initialRecording: GuideProgram? = null,
 ) {
     val context = LocalContext.current.applicationContext
-    val state = rememberPhoneScheduleState()
+    val state = rememberPhoneScheduleState(initialRecording)
     val panel = remember { PhonePanel() }
     val playback = remember(guide.provider, channel.key) {
-        PhonePlayback(context, catalog.http, channel, guide, options, onWatched)
+        PhonePlayback(context, catalog.http, channel, guide, options, onWatched, initialRecording)
     }
     DisposableEffect(playback) {
         onPlayerVisible(true)

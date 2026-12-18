@@ -74,7 +74,7 @@ internal class PhonePlaylistReader(
         // The shared file uses provider-local IDs. Qualify every row before the UI sees it,
         // then keep the same row objects in All Channels, provider groups and the lookup.
         val (rows, lookup, grouped) = withContext(Dispatchers.Default) {
-            val rows = saved.lineup.channels.map { it.copy(playlist = playlist.key) }
+            val rows = saved.lineup.channels.map(playlist::channel)
             ensureActive()
             val categories = rows.groupBy { it.groupId }
             val grouped = saved.groups.map { PhonePlaylistGroup(playlist, it, categories[it.id].orEmpty()) }
@@ -92,12 +92,12 @@ internal class PhonePlaylistReader(
         if (group.channels.isNotEmpty() || group !in groups) return
         val saved = store.cachedChannels(guide.login, group.group)
         if (!saved.isNullOrEmpty()) {
-            group.channels = saved.map { byKey[ChannelKey(playlist.key, it.id)] ?: it.copy(playlist = playlist.key) }
+            group.channels = saved.map { byKey[ChannelKey(playlist.key, it.id)] ?: playlist.channel(it) }
             if (!store.groupNeedsUpdate(guide.login, group.group)) return
         }
         val fresh = guide.provider.channels(group.group)
         if (group !in groups) return
-        group.channels = fresh.map { it.copy(playlist = playlist.key, groupId = group.group.id) }
+        group.channels = fresh.map { playlist.channel(it).copy(groupId = group.group.id) }
         guide.groupLoaded(fresh)
         store.cacheChannels(guide.login, group.group, fresh)
     }

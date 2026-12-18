@@ -154,6 +154,7 @@ internal fun PlaylistManager(
             var policy by remember(item.key) { mutableStateOf<PlaylistUpdatePolicy?>(null) }
             var sources by remember(item.key, item.enabled) { mutableStateOf<List<EpgSource>?>(null) }
             var managing by remember(item.key, item.enabled) { mutableStateOf(false) }
+            var editingNames by remember(item.key) { mutableStateOf(false) }
             val failed = refreshes.failedSources(store, item)
             fun saveItem(updated: LivePlaylist) = runAction {
                 val changed = items.toMutableList()
@@ -164,6 +165,7 @@ internal fun PlaylistManager(
                     refreshes.invalidate(store, item)
                 }
                 playlists = changed
+                editingNames = false
             }
 
             LaunchedEffect(store, item.key, item.enabled) {
@@ -193,13 +195,16 @@ internal fun PlaylistManager(
                 message = message,
                 checkSubscription = { openProvider(item.login).subscription() },
                 onEdit = { if (!busy) show(PlaylistPage.Edit) },
+                onNames = { if (!busy) { message = null; editingNames = true } },
                 onEnable = { saveItem(item.copy(enabled = it)) },
                 onTransport = { saveItem(item.copy(transport = it)) },
                 onRefresh = { refresh(item, it) },
                 onPolicy = { changed ->
                     runAction {
                         store.saveUpdatePolicy(item, changed)
-                        if (policy?.guideDays != changed.guideDays) refreshes.sourcesChanged(store, item)
+                        if (policy?.guideDays != changed.guideDays || policy?.pastDays != changed.pastDays) {
+                            refreshes.sourcesChanged(store, item)
+                        }
                         policy = changed
                     }
                 },
@@ -207,6 +212,11 @@ internal fun PlaylistManager(
                 onMoveDown = if (selected < items.lastIndex) ({ move(selected + 1) }) else null,
                 onRemove = { if (!busy) show(PlaylistPage.Remove) },
             )
+            if (editingNames) {
+                ChannelNameEditor(item.channelNames, busy, message,
+                    onSave = { saveItem(item.copy(channelNames = it)) },
+                    onDismiss = { message = null; editingNames = false })
+            }
             val currentSources = sources
             if (managing && currentSources != null) {
                 EpgSourceManager(

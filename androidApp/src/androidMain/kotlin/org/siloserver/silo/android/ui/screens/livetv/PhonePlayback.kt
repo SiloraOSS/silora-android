@@ -78,11 +78,13 @@ internal class PhonePlayback(
     val guide: PlaylistGuide,
     val options: PhonePlaybackOptions,
     private val onWatched: () -> Unit,
+    initialRecording: GuideProgram? = null,
 ) {
     val liveHttp = http.forLivePlayback()
     private var recorded = false
     private var resumePaused = false
-    private var resumeReplay: ReplayRequest? = null
+    // A recording selected in search must never tune the live stream on its way in.
+    private var resumeReplay = initialRecording?.let { ReplayRequest(it) }
     var session by mutableStateOf<PhoneTune?>(null)
         private set
 

@@ -78,6 +78,7 @@ internal fun PlaylistDetails(
     message: Int?,
     checkSubscription: suspend () -> XtreamSubscription,
     onEdit: () -> Unit,
+    onNames: () -> Unit,
     onEnable: (Boolean) -> Unit,
     onTransport: (LiveTransport) -> Unit,
     onRefresh: (PlaylistUpdate) -> Unit,
@@ -126,6 +127,7 @@ internal fun PlaylistDetails(
                         SettingsActionRow(stringResource(R.string.live_tv_edit_playlist), onEdit, focusRequester = first)
                         SettingsToggleRow(stringResource(R.string.live_tv_playlist_enabled), playlist.enabled, onEnable)
                         TransportRow(playlist.transport, onTransport)
+                        SettingsActionRow(stringResource(CommonR.string.playlist_channel_names), onNames)
                         // Leave room for both update results below a middle playlist.
                         if (onMoveUp != null || onMoveDown != null) {
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -213,7 +215,16 @@ private fun UpdateGroup(
             SettingsToggleRow(stringResource(R.string.live_tv_update_on_start), policy.onStart(kind), { checked ->
                 onPolicy(if (channels) policy.copy(channelsOnStart = checked) else policy.copy(guideOnStart = checked))
             })
-            if (!channels) GuideDaysRow(policy, onPolicy)
+            if (!channels) {
+                GuideDaysRow(stringResource(R.string.live_tv_guide_days), PlaylistUpdatePolicy.guideDayOptions,
+                    policy.guideDays, stringResource(R.string.live_tv_guide_days_all)) {
+                    onPolicy(policy.copy(guideDays = it))
+                }
+                GuideDaysRow(stringResource(CommonR.string.playlist_past_days), PlaylistUpdatePolicy.pastDayOptions,
+                    policy.pastDays, stringResource(CommonR.string.playlist_past_auto)) {
+                    onPolicy(policy.copy(pastDays = it))
+                }
+            }
             if (choosing) {
                 TvSettingsPickerSheet(
                     title = stringResource(if (channels) R.string.live_tv_playlist_interval else R.string.live_tv_epg_interval),
@@ -261,27 +272,26 @@ private fun TransportRow(transport: LiveTransport, onTransport: (LiveTransport) 
 }
 
 @Composable
-private fun GuideDaysRow(policy: PlaylistUpdatePolicy, onPolicy: (PlaylistUpdatePolicy) -> Unit) {
+private fun GuideDaysRow(title: String, days: List<Int>, selected: Int, defaultLabel: String, onSelect: (Int) -> Unit) {
     var choosing by remember { mutableStateOf(false) }
-    val title = stringResource(R.string.live_tv_guide_days)
-    SettingsValueRow(title, guideDaysLabel(policy.guideDays), onClick = { choosing = true })
+    val options = days.map { day ->
+        val label = if (day == 0) defaultLabel else pluralStringResource(R.plurals.live_tv_guide_days_count, day, day)
+        PickerOption(day.toString(), label)
+    }
+    SettingsValueRow(title, options[days.indexOf(selected)].label, onClick = { choosing = true })
     if (choosing) {
         TvSettingsPickerSheet(
             title = title,
-            options = PlaylistUpdatePolicy.guideDayOptions.map { PickerOption(it.toString(), guideDaysLabel(it)) },
-            selectedId = policy.guideDays.toString(),
+            options = options,
+            selectedId = selected.toString(),
             onSelect = {
                 choosing = false
-                onPolicy(policy.copy(guideDays = it.toInt()))
+                onSelect(it.toInt())
             },
             onDismiss = { choosing = false },
         )
     }
 }
-
-@Composable
-private fun guideDaysLabel(days: Int) = if (days == 0) stringResource(R.string.live_tv_guide_days_all)
-    else pluralStringResource(R.plurals.live_tv_guide_days_count, days, days)
 
 @Composable
 internal fun PlaylistUpdateSummary(

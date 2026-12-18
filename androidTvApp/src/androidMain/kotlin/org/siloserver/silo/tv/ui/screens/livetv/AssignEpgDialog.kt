@@ -67,40 +67,8 @@ import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 import org.siloserver.silo.tv.ui.components.tvDialogSurface
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
-
-private val feedQuality = Regex("""(?i)\b(?:4k|8k|uhd|fhd|hd|sd|2160p|1080[pi]|720p|hdr(?:10)?|hevc|60fps)\b""")
-private val separators = Regex("""[\s|:()\[\]{}/_-]+""")
-private val regionPrefix = Regex("""(?i)^(?:US|USA|UK|CA) """)
-
-internal fun epgSearchName(name: String): String {
-    val clean = separators.replace(feedQuality.replace(name, " "), " ").trim()
-    return regionPrefix.replaceFirst(clean, "").ifBlank { name }
-}
-
-internal fun epgMatches(
-    target: Long,
-    query: String,
-    channels: List<LiveChannel>,
-    ids: Map<Long, String>,
-): List<LiveChannel> {
-    val term = query.trim()
-    if (term.isEmpty()) return channels.filter { it.id != target }
-    val tokens = term.split(Regex("""\s+"""))
-    val exact = mutableListOf<LiveChannel>()
-    val variants = mutableListOf<LiveChannel>()
-    val other = mutableListOf<LiveChannel>()
-    for (item in channels) {
-        if (item.id == target) continue
-        val id = ids[item.id]
-        if (tokens.any { !item.name.contains(it, true) && id?.contains(it, true) != true }) continue
-        when {
-            item.name.equals(term, true) || id.equals(term, true) -> exact.add(item)
-            epgSearchName(item.name).equals(term, true) -> variants.add(item)
-            else -> other.add(item)
-        }
-    }
-    return exact + variants + other
-}
+import org.siloserver.silo.common.livetv.epgMatches
+import org.siloserver.silo.common.livetv.epgSearchName
 
 @Composable
 internal fun AssignEpgDialog(channel: LiveChannel, source: PlaylistGuide, dismiss: () -> Unit) {
@@ -122,7 +90,7 @@ internal fun AssignEpgDialog(channel: LiveChannel, source: PlaylistGuide, dismis
         failed = false
         scope.launch {
             try {
-                schedules.assign(channel.key, item?.let { EpgAssignment(it.id, ids[it.id], it.name) })
+                schedules.assign(channel.key, item?.let { EpgAssignment(it.id, ids[it.id], it.providerName) })
                 dismiss()
             } catch (_: LiveTvStorageFailure) {
                 failed = true
@@ -177,7 +145,7 @@ internal fun AssignEpgDialog(channel: LiveChannel, source: PlaylistGuide, dismis
                         }
                     }
                 }
-                val current = assigned?.name ?: stringResource(R.string.live_tv_epg_default)
+                val current = assigned?.let { source.playlist.channelNames.display(it.name) } ?: stringResource(R.string.live_tv_epg_default)
                 val id = assigned?.guideId ?: if (assigned == null) ids[channel.id] else null
                 Text(stringResource(R.string.live_tv_epg_current, listOfNotNull(current, id).joinToString("  ·  ")),
                     color = muted, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

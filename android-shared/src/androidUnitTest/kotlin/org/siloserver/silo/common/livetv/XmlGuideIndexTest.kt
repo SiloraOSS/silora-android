@@ -47,6 +47,28 @@ class XmlGuideIndexTest {
         }
     }
 
+    @Test fun pastLimitBoundsTitleSearchAndExternalRowsIndependentlyOfFutureDays() = runBlocking {
+        val dir = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        val now = Instant.parse("2026-12-13T08:00:00Z").epochSecond
+        val xml = """
+            <tv>
+              <programme channel="one" start="20261212070000" stop="20261212080000"><title>News old</title></programme>
+              <programme channel="one" start="20261212080000" stop="20261212090000"><title>News past</title></programme>
+              <programme channel="one" start="20261215080000" stop="20261215090000"><title>News later</title></programme>
+            </tv>
+        """.trimIndent()
+        for (external in listOf(false, true)) {
+            XmlGuideIndex(dir, mapOf(1L to "one"), historyDays = 7, retainPast = external, pastDays = 1).use { index ->
+                index.build(xml.byteInputStream(), now)
+                val matches = mutableListOf<String>()
+                index.searchTitles(LiveSearchQuery("News")) { _, _, _, title -> matches.add(title) }
+                assertEquals(listOf("News past", "News later"), matches)
+                val expected = if (external) matches else listOf("News later")
+                assertEquals(expected, index.programs(1).map { it.title })
+            }
+        }
+    }
+
     @Test fun consecutiveShowsOnOneStationUseProgramTagsInTheIndexAndStartupCache() {
         val dir = Files.createTempDirectory("guide-genres").toFile()
         val now = Instant.parse("2026-12-13T08:00:00Z").epochSecond

@@ -1069,7 +1069,7 @@ Decide separately whether to pursue provider VOD or recording.
 | [3C. Channel browser and schedule](#3c-channel-browser-and-schedule) **Complete** | Browse channels vertically, then open one channel’s schedule. Preserve the selected group, row and scroll position. |
 | [3D. Phone player](#3d-phone-player) **Complete** | Put video and the schedule together in portrait and landscape. Add a dedicated full-screen Live TV overlay using Silora controls. Keep a single stream through layout changes. |
 | [3E. Catch-up and Timeshift](#3e-catch-up-and-timeshift) **Complete** | Connect restart, the program timeline, optional memory-only rewind, previous and next programs, catch-up and return to Live. Repeat the 9B checks on touch. |
-| 3F. Search and channel management | Adapt channel and program search, playlist filters, Favorites editing, reordering and guide assignment. Verify keyboard dismissal and Back restore the correct screen and selection. |
+| [3F. Search and channel management](#3f-search-and-channel-management) **Complete** | Find channels and programs, edit Favorites and channel order, and assign listings on phone. Configure display names and past guide days by playlist on phone and TV. |
 | [3G. Mobile lifecycle](#3g-mobile-lifecycle) **Complete** | Keep one player through picture-in-picture, handle screen lock and audio interruptions, and verify network recovery and cleanup on exit. |
 | 3H. Phone pilot | Test a signed phone build on different screen sizes and Android versions. Check account isolation and regular Silora playback, repeat TV regression checks on the shared code, then review phone beta feedback before wider release. |
 
@@ -1230,6 +1230,15 @@ Checked both sizes of the foldable emulator. The tablet reopened a paused record
 
 All 8,073 unit tests, both debug builds, the signed phone release build, lint with the existing baselines and the supply-chain checks passed. The generated streams allowed audio track selection checks but had silent audio. Verification on physical phones, audible output and real provider playback remain for the pilot in 3H.
 
+### 3F. Search and channel management
+
+- [x] Open **Search Live TV** from the phone Live TV home or search within the current channel list. Filter combined results by playlist without changing the home selection. Show **Channels**, **On now**, **Upcoming** and **Catch-up**. Confirm recordings against the tuned channel before offering playback.
+- [x] Keep the query, selected tab, playlist filter and list position during playback. Dismiss the keyboard on Search or Back. Return from the player to results, then to the original list. Do not persist search text across sessions.
+- [x] Long-press a channel to toggle a Favorite, assign or reset its guide, or manage its playlist. In a channel list, **Manage Favorites** supports batch edits. **Reorder channels** offers arrows and direct position entry. Keep Recently Watched chronological. Confirm unsaved edits on exit.
+- [x] Keep Favorites and ordering profile-specific. Keep EPG assignments local to one playlist across profiles. Use the original channel for playback and catch-up, even with another channel’s listings.
+
+**Emulator checks.** Used two local playlists with the same stream IDs. Checked search across both, the playlist filter, keyboard dismissal, playback of a search result and Back navigation. Verified single and batch Favorites edits, both reorder controls, guide assignment and reset, and original-name search with prefixes hidden. Clearing both rules restored provider labels without losing Favorites or order. A one-day history limit removed an older recording from only the selected playlist. Checked both playlist controls in the TV app with D-pad input. Physical device and real-provider coverage remains in 3H.
+
 ### 3G. Mobile lifecycle
 
 **Playback.** When the viewer leaves Silora with live or catch-up video playing, use the existing picture-in-picture setting and Android permission. Show only the video. Expanding restores the embedded or full-screen view without retuning. Paused, buffering and unavailable streams do not trigger automatic entry. Back leaves full screen first and then closes the channel.
@@ -1244,9 +1253,9 @@ All 8,074 unit tests, both debug builds, debug and release vital lint with exist
 
 ### EPG history (TV and phone, 3F)
 
-- [ ] Alongside the channel name editor, add a per-playlist **Past days to keep** setting for EPG history. Keep it independent of **Guide days ahead**. Preserve the current behavior by default and respect each channel’s actual catch-up availability.
+- [x] **Past days to keep** is independent of **Guide days ahead**. **Automatic** keeps the provider schedule and uses the playlist’s longest catch-up window for XMLTV as before. Choose 1, 3, 7 or 14 days to limit history by program start time. Preserve a show still on air. Retaining listings never extends a channel’s archive rights.
 
 ### Channel name editor (TV and phone, 3F)
 
-- [ ] Let viewers set separate semicolon-delimited lists of prefixes and suffixes to hide per playlist. Leave both empty by default. Match only at the corresponding end of the name, preserve spaces in each rule and ignore empty entries. For example, `US ;` displays `US MS NOW` as `MS NOW` and leaves `USA Network` intact.
-- [ ] Apply the display name consistently in the guide, Favorites, Search, Recents and player. Keep the original name searchable and preserve provider data, channel IDs, favorites and EPG assignments. Clearing the rules restores the original labels.
+- [x] In playlist details, **Channel name editor** accepts separate semicolon-delimited lists of prefixes and suffixes to hide. Use the longest case-sensitive match at each end and keep the original label if the result would be blank. Leave both empty by default. Match only at the corresponding end of the name, preserve spaces in each rule and ignore empty entries. For example, `US ;` displays `US MS NOW` as `MS NOW` and leaves `USA Network` intact.
+- [x] Apply the display name consistently in the guide, Favorites, Search, Recents and player. Keep the original name searchable and preserve provider data, channel IDs, favorites and EPG assignments. Clearing the rules restores the original labels.

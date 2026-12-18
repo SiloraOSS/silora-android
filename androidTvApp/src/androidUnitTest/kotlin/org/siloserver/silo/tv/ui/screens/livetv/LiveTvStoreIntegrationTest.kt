@@ -32,6 +32,7 @@ import org.siloserver.silo.common.livetv.ProviderLogin
 import org.siloserver.silo.common.livetv.ScheduleEntry
 import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.common.livetv.inGuideOrder
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 
 @RunWith(RobolectricTestRunner::class)

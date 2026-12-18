@@ -89,16 +89,16 @@ internal class MultiviewSources(
     private val lineups = sources.mapValues { (key, source) ->
         derivedStateOf {
             fun rows(channels: List<LiveChannel>) = channels.mapNotNull {
-                if (it.playlist == key) it.copy(logo = source.logo(it)) else null
+                if (it.playlist == key) source.playlist.channel(it).copy(logo = source.logo(it)) else null
             }
             val current = rows(group)
             val all = current.isEmpty()
             val channels = if (all) source.catalog.orEmpty().asSequence().take(ALL_CHANNELS_LIMIT).map {
-                it.copy(playlist = key, logo = source.logo(it))
+                source.playlist.channel(it).copy(logo = source.logo(it))
             }.toList() else current
             val saved = favorites.mapNotNull { (id, name) ->
                 if (id.playlist != key) return@mapNotNull null
-                val channel = LiveChannel(id.id, name, playlist = key)
+                val channel = source.playlist.channel(LiveChannel(id.id, name))
                 channel.copy(logo = source.logo(channel))
             }
             MultiviewLineup(channels, saved, rows(history),

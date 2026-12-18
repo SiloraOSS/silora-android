@@ -27,6 +27,7 @@ import org.siloserver.silo.android.ui.screens.settings.SettingsNavigationRow
 import org.siloserver.silo.android.ui.screens.settings.SettingsRow
 import org.siloserver.silo.android.ui.screens.settings.SettingsSection
 import org.siloserver.silo.android.ui.screens.settings.SettingsSwitchRow
+import org.siloserver.silo.common.livetv.ChannelNames
 import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
@@ -50,6 +51,7 @@ internal fun MobilePlaylistDetails(
 ) {
     val scroll = rememberScrollState()
     var editing by rememberSaveable { mutableStateOf(false) }
+    var editingNames by rememberSaveable { mutableStateOf(false) }
     var managingSources by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     var policy by remember(item.enabled) { mutableStateOf<PlaylistUpdatePolicy?>(null) }
@@ -78,6 +80,27 @@ internal fun MobilePlaylistDetails(
         }
     }
 
+    if (editingNames) {
+        var prefixes by rememberSaveable { mutableStateOf(item.channelNames.prefixes) }
+        var suffixes by rememberSaveable { mutableStateOf(item.channelNames.suffixes) }
+        fun close() {
+            editingNames = false
+            changes.error = null
+        }
+        fun save() = changes.run {
+            val names = ChannelNames(prefixes, suffixes)
+            if (names != item.channelNames) catalog.setChannelNames(item, names)
+            close()
+        }
+        PlaylistPage(CommonR.string.playlist_channel_names, { if (!changes.busy) close() }, error = changes.error) {
+            PlaylistHint(CommonR.string.playlist_names_hint)
+            PlaylistField(CommonR.string.playlist_hide_prefixes, prefixes, changes) { prefixes = it }
+            PlaylistField(CommonR.string.playlist_hide_suffixes, suffixes, changes, onDone = ::save) { suffixes = it }
+            PlaylistHint(CommonR.string.playlist_names_reset)
+            PlaylistButton(CommonR.string.common_save, !changes.busy, ::save)
+        }
+        return
+    }
     if (editing) {
         MobilePlaylistForm(catalog, item, onBack = { editing = false }) {
             editing = false
@@ -159,6 +182,11 @@ internal fun MobilePlaylistDetails(
                     val selected = LiveTransport.entries[it]
                     if (selected != item.transport) changes.run { catalog.setTransport(item, selected) }
                 },
+            )
+            SettingsNavigationRow(
+                label = stringResource(CommonR.string.playlist_channel_names),
+                enabled = available,
+                onClick = { changes.error = null; editingNames = true },
             )
             if (position > 0) {
                 SettingsRow(stringResource(R.string.phone_live_playlist_move_up), enabled = available, onClick = {
@@ -362,6 +390,20 @@ private fun UpdateSection(
                 selectedIndex = selected,
                 enabled = available,
                 onIndexSelected = { onPolicy(policy.copy(guideDays = options[it])) },
+            )
+            val pastOptions = PlaylistUpdatePolicy.pastDayOptions
+            val pastLabels = pastOptions.map {
+                if (it == 0) stringResource(CommonR.string.playlist_past_auto)
+                else pluralStringResource(R.plurals.phone_live_playlist_days, it, it)
+            }
+            val pastIndex = pastOptions.indexOf(policy.pastDays)
+            SettingsIndexedDropdownRow(
+                label = stringResource(CommonR.string.playlist_past_days),
+                value = pastLabels[pastIndex],
+                options = pastLabels,
+                selectedIndex = pastIndex,
+                enabled = available,
+                onIndexSelected = { onPolicy(policy.copy(pastDays = pastOptions[it])) },
             )
             SettingsNavigationRow(
                 label = stringResource(R.string.phone_live_playlist_sources),

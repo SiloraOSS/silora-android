@@ -9,16 +9,6 @@ import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveTvStore
 
-/** Resolve the saved order against current provider metadata, including any new streams. */
-internal fun List<LiveChannel>.inGuideOrder(order: List<ChannelKey>): List<LiveChannel> {
-    if (order.isEmpty()) return this
-    val remaining = associateBy { it.key }.toMutableMap()
-    return buildList(size) {
-        for (id in order) remaining.remove(id)?.let { add(it) }
-        addAll(remaining.values)
-    }
-}
-
 internal suspend fun LiveTvStore.saveFavorites(draft: GuideEditor.Favorites) =
     saveFavorites(draft.channels, draft.changes.associateWith(draft::checked))
 

@@ -114,6 +114,17 @@ artwork, a program change, local day boundaries, long titles, unavailable
 catch-up and a large lineup. Opening a future listing or changing tabs must
 not tune the channel again.
 
+For [3F](../../../../Silora-Live-TV-Plan.md#3f-search-and-channel-management),
+keep `PhoneLiveSearch` and `PhoneSearchState` scoped to the active browser.
+Check keyboard dismissal, group and playlist filters, and Back from live
+and replay results with overlapping IDs in two playlists. Search must
+retain the list position and leave the home playlist selection alone.
+`PhoneChannelActions`, `PhoneChannelEditor` and `PhoneGuideAssignment` use
+`PhoneLiveCatalog` for writes. Verify single and batch Favorites, ordering
+by arrows and position, discard, and assigning and restoring a guide.
+Keep profile order separate from account-wide playlist and guide edits.
+See the shared `ChannelManagement.kt` and display rules under `tv-iptv`.
+
 Preserve the phone layout in `PhoneChannelScreen`, `PhonePlayerControls`,
 `PhoneTimeline` and `PhoneFullScreenOverlay`. The selected channel owns
 `PhonePlayback` and one `PhoneVideoSurface`. Do not key playback on layout,
@@ -222,6 +233,20 @@ and `playlistRefreshes()` supply that lifecycle. Run shared `LiveSearchTest`,
 `PlaylistRefreshesTest` and `EpgSourceRefreshTest` plus TV
 `LiveTvCacheReturnTest` for cold and warm starts, cancelled queries, source
 priority and simultaneous updates.
+
+On TV and phone, keep `ChannelNames` in `LivePlaylist.kt` and apply
+`LivePlaylist.channel` to each playlist’s catalog, saved rows and retained
+tunes. Persist the provider name in catalog files, Favorites and Recents.
+Search both labels. In TV `ChannelNameEditor` and phone `MobilePlaylistDetails`,
+check that `US ;` preserves the space and leaves USA Network intact. Clear
+the rules and check the guide, player, search and Multiview picker again.
+`PlaylistUpdatePolicy` separates past days (Automatic, 1, 3, 7 or 14)
+from days ahead. Keep `GuideRange` filtering consistent in `XmlGuideIndex`,
+`GuideSchedules`, `LiveSearch`, `PlaylistRefreshes` and `LiveTvStore`. Narrow
+then expand a playlist’s range with a cached index. Preserve current shows
+and require the original stream’s archive flags. Run `ChannelManagementTest`,
+`LiveSearchTest`, `LiveTvStoreTest`, `PlaylistUpdatePolicyTest`,
+`PlaylistRefreshesTest`, `XmlGuideIndexTest` and TV `GuidePositionTest`.
 
 In TV `LiveGuide.kt`, only the selected history row requests an archive
 recheck. Keep `GuideSchedules.kt` on the tuned stream even with assigned EPG

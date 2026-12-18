@@ -1,0 +1,18 @@
+<resources>
+    <string name="phone_live_edit_favorites">Manage Favorites</string>
+    <string name="phone_live_select_all">Select all</string>
+    <string name="phone_live_clear_all">Clear all</string>
+    <string name="phone_live_reorder">Reorder channels</string>
+    <string name="phone_live_move_hint">Use the arrows or tap a channel to enter a position.</string>
+    <string name="phone_live_move_position">Position (1–%1$d)</string>
+    <string name="phone_live_move">Move</string>
+    <string name="phone_live_assign_epg">Assign EPG</string>
+    <string name="phone_live_epg_scope">Changes listings for all profiles on this device. Playback and catch-up stay with the original channel.</string>
+    <string name="phone_live_epg_search">Channel name or EPG ID</string>
+    <string name="phone_live_epg_clear">Clear search</string>
+    <string name="phone_live_epg_default">Use default</string>
+    <string name="phone_live_epg_stream">Stream %1$d</string>
+    <string name="phone_live_epg_current">Current guide · %1$s</string>
+    <string name="phone_live_edit_confirm">Save changes?</string>
+    <string name="phone_live_edit_discard">Discard</string>
+</resources>

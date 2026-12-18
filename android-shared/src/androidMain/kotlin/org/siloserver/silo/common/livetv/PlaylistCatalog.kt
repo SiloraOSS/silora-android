@@ -35,9 +35,9 @@ fun LiveTvLineupFiles.writePlaylistCatalog(key: String, catalog: PlaylistCatalog
         }
         out.writeCount(lineup.channels.size)
         for (row in lineup.channels) {
-            validateCatalog(row.id > 0 && row.name.isNotBlank() && row.archiveDays >= 0)
+            validateCatalog(row.id > 0 && row.providerName.isNotBlank() && row.archiveDays >= 0)
             out.writeLong(row.id)
-            out.writeUTF(row.name)
+            out.writeUTF(row.providerName)
             out.writeInt(row.archiveDays)
             out.writeBoolean(row.groupId != null)
             row.groupId?.let(out::writeUTF)

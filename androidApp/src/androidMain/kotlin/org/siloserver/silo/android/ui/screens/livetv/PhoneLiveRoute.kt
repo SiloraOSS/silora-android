@@ -38,6 +38,7 @@ import org.siloserver.silo.android.ui.screens.settings.SettingsSection
 import org.siloserver.silo.android.ui.screens.settings.SettingsSwitchRow
 import org.siloserver.silo.common.livetv.GuideBrowsePosition
 import org.siloserver.silo.common.livetv.GuideBrowseState
+import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
@@ -90,17 +91,17 @@ internal fun PhoneLiveRoute(preferences: PhoneLivePreferences, onPlayerVisible: 
     }
 }
 
+internal data class PhoneSelection(val channel: LiveChannel, val recording: GuideProgram?)
+
 internal class PhoneBrowse(initial: GuideBrowseState) {
     var state by mutableStateOf(initial)
         private set
     var browsing by mutableStateOf(false)
         private set
-    var searching by mutableStateOf(false)
+    var searchState by mutableStateOf<PhoneSearchState?>(null)
         private set
-    var query by mutableStateOf("")
-    var searchPosition = 0 to 0
-    var focusSearch = false
-    var selectedChannel by mutableStateOf<LiveChannel?>(null)
+    var selection by mutableStateOf<PhoneSelection?>(null)
+        private set
     val playlist get() = state.selected
     val position get() = state.position
 
@@ -112,15 +113,16 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
 
     fun reconcile(catalog: PhoneLiveCatalog) {
         state = state.retaining(catalog.playlists.mapTo(mutableSetOf()) { it.key })
+        val filter = searchState?.playlist
+        if (filter != null && filter !in catalog.guides) searchState?.filter(null)
         val groupOwner = position.group?.substringBefore(':', missingDelimiterValue = "").orEmpty()
         val unavailable = playlist != null && playlist !in catalog.guides
         if (unavailable || catalog.guides.isEmpty() || (browsing &&
                 (position.group == null || (groupOwner.isNotEmpty() && groupOwner !in catalog.guides)))) {
             if (unavailable) select(null)
-            searching = false
+            searchState = null
             browsing = false
-            selectedChannel = null
-            query = ""
+            selection = null
         }
     }
 
@@ -129,18 +131,18 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
         browsing = true
     }
 
-    fun search() {
-        query = ""
-        searchPosition = 0 to 0
-        focusSearch = true
-        searching = true
+    fun search() { searchState = PhoneSearchState(playlist) }
+
+    fun watch(channel: LiveChannel, recording: GuideProgram? = null) {
+        selection = PhoneSelection(channel, recording)
     }
 
     fun back() {
-        if (searching) {
-            searching = false
-            query = ""
-        } else browsing = false
+        when {
+            selection != null -> selection = null
+            searchState != null -> searchState = null
+            else -> browsing = false
+        }
     }
 }
 
@@ -188,7 +190,7 @@ private fun PhoneLiveContent(
     }
 
     ProvidePhoneChannelLogos(catalog) {
-        val channel = browse.selectedChannel
+        val channel = browse.selection?.channel
         val guide = channel?.let { catalog.guides[it.playlist] }
         val page = playlists
         val insets = if (channel != null && guide != null) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
@@ -213,9 +215,9 @@ private fun PhoneLiveContent(
                                 }
                             }
                         },
-                        onBack = { browse.selectedChannel = null })
+                        onBack = browse::back, initialRecording = browse.selection?.recording)
                 }
-                browse.browsing || browse.searching -> {
+                browse.browsing || browse.searchState != null -> {
                     BackHandler(onBack = browse::back)
                     PhoneChannelBrowser(catalog, browse, options, toggleFavorite,
                         onSettings = { settings = true },

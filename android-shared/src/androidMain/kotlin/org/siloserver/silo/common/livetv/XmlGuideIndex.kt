@@ -31,8 +31,8 @@ import org.xmlpull.v1.XmlPullParser
 
 private val gzipSignature = byteArrayOf(0x1f, 0x8b.toByte()).toByteString()
 
-fun GuideLineup.newIndex(directory: File, retainPast: Boolean = false, guideDays: Int = 0) =
-    XmlGuideIndex(directory, guideIds, channels.maxOfOrNull { it.archiveDays } ?: 0, retainPast, guideDays)
+fun GuideLineup.newIndex(directory: File, retainPast: Boolean = false, guideDays: Int = 0, pastDays: Int = 0) =
+    XmlGuideIndex(directory, guideIds, channels.maxOfOrNull { it.archiveDays } ?: 0, retainPast, guideDays, pastDays)
 
 // Provider history needs only the genre tags for its Xtream schedule.
 // External guides can supply historical text but never archive rights.
@@ -62,7 +62,7 @@ class XmlGuideIndex private constructor(
     private val historyDays: Int,
     private val restoredAt: Long,
     private val retainPast: Boolean,
-    val guideDays: Int = 0,
+    internal val range: GuideRange = GuideRange(),
 ) : Closeable {
     constructor(
         directory: File,
@@ -70,7 +70,8 @@ class XmlGuideIndex private constructor(
         historyDays: Int = 0,
         retainPast: Boolean = false,
         guideDays: Int = 0,
-    ) : this(GuideIndexData(ids), anonymousFile(directory), directory, historyDays, 0, retainPast, guideDays)
+        pastDays: Int = 0,
+    ) : this(GuideIndexData(ids), anonymousFile(directory), directory, historyDays, 0, retainPast, GuideRange(guideDays, pastDays))
 
     companion object {
         private fun anonymousFile(directory: File) = File.createTempFile("live-guide-", ".tmp", directory).let { path ->
@@ -141,8 +142,7 @@ class XmlGuideIndex private constructor(
         val channels = ids.values.toHashSet()
         data.names.addAll(channels)
         val ordinals = data.names.withIndex().associate { it.value to it.index }
-        val earliest = now - historyDays * 86_400L
-        val limit = PlaylistUpdatePolicy.guideEnd(now, guideDays)
+        val window = range.window(now, automaticPast = historyDays)
         val parser = Xml.newPullParser()
         // Bound expanded input as well as the index, including gzip feeds.
         val bounded = object : FilterInputStream(input) {
@@ -198,7 +198,7 @@ class XmlGuideIndex private constructor(
                         if (id != null) {
                             start = seconds(parser.getAttributeValue(null, "start"))
                             end = seconds(parser.getAttributeValue(null, "stop"))
-                            if (start <= 0 || end <= start || start >= limit || (end <= now && start < earliest)) id = null
+                            if (start <= 0 || end <= start || !window.includes(start, end)) id = null
                         }
                         title = ""
                         description = ""

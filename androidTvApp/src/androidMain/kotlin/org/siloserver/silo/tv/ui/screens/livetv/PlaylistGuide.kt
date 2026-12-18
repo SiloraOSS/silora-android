@@ -13,7 +13,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import org.siloserver.silo.common.livetv.LiveChannel
@@ -57,11 +59,17 @@ internal fun PlaylistGuide.LoadGuide(
         }
         if (saved != null) {
             groups = saved.groups
-            catalogLoaded(saved.lineup)
+            val lineup = saved.lineup
+            catalogLoaded(if (!playlist.channelNames.active) lineup else withContext(Dispatchers.Default) {
+                lineup.copy(channels = lineup.channels.map(playlist::channel))
+            })
         } else if (catalog == null) {
             // Keep PM1/PM2 rows browsable during the first independent update.
             if (groups == null) groups = store.cachedGroups(login)
-            catalog = store.cachedChannels(login)
+            val cached = store.cachedChannels(login)
+            catalog = if (cached == null || !playlist.channelNames.active) cached else withContext(Dispatchers.Default) {
+                cached.map(playlist::channel)
+            }
             loadLogos(store.cachedLogos(login))
         }
     }
@@ -121,13 +129,14 @@ internal fun allChannels(
             val rows = source.catalog ?: continue
             for (channel in rows) {
                 if (size == ALL_CHANNELS_LIMIT) break@catalogs
-                add(channel.copy(playlist = source.key))
+                add(source.playlist.channel(channel))
             }
         }
         // Keep a history tune visible even beyond the view limit. Leave the catalog untouched.
         if (recalled != null && none { it.key == recalled.key }) {
             if (size == ALL_CHANNELS_LIMIT) removeAt(lastIndex)
-            add(recalled)
+            val owner = sources.firstOrNull { it.key == recalled.playlist }
+            add(owner?.playlist?.channel(recalled) ?: recalled)
         }
     }
 }

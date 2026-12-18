@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
@@ -27,6 +28,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.siloserver.silo.android.BuildConfig
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.ChannelNames
+import org.siloserver.silo.common.livetv.EpgAssignment
 import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
@@ -89,9 +92,11 @@ internal class PhoneLiveCatalog(
     private var savedFavorites by mutableStateOf(emptyMap<ChannelKey, String>(), referentialEqualityPolicy())
     private var history by mutableStateOf(emptyList<LiveChannel>())
     val favorites get() = savedFavorites.keys
-    val recent by derivedStateOf { history.map { find(it.key) ?: it } }
+    val recent by derivedStateOf { history.mapNotNull { find(it.key) ?: guides[it.playlist]?.playlist?.channel(it) } }
     private val favoriteRows by derivedStateOf {
-        savedFavorites.map { (key, name) -> find(key) ?: LiveChannel(key.id, name, playlist = key.playlist) }
+        savedFavorites.mapNotNull { (key, name) ->
+            find(key) ?: guides[key.playlist]?.playlist?.channel(LiveChannel(key.id, name))
+        }
     }
     private val playlistFavorites by derivedStateOf { favoriteRows.groupBy { it.playlist } }
 
@@ -227,6 +232,8 @@ internal class PhoneLiveCatalog(
     private fun index(item: LivePlaylist) = playlists.indexOf(item).takeIf { it >= 0 } ?: throw LiveTvStorageFailure()
 
     suspend fun setEnabled(item: LivePlaylist, enabled: Boolean) = replace(item, item.copy(enabled = enabled))
+    suspend fun setChannelNames(item: LivePlaylist, names: ChannelNames) =
+        replace(item, item.copy(channelNames = names))
     suspend fun setTransport(item: LivePlaylist, transport: LiveTransport) =
         replace(item, item.copy(transport = transport))
 
@@ -259,6 +266,32 @@ internal class PhoneLiveCatalog(
         savedFavorites = store.favorites(readers.keys)
     }
 
+    suspend fun saveFavorites(channels: List<LiveChannel>, changes: Map<ChannelKey, Boolean>) = commit {
+        if (changes.keys.any { it.playlist !in readers }) throw LiveTvStorageFailure()
+        store.saveFavorites(channels, changes)
+        savedFavorites = store.favorites(readers.keys)
+    }
+
+    var assignmentRevision by mutableIntStateOf(0)
+        private set
+
+    suspend fun assignGuide(channel: LiveChannel, source: EpgAssignment?) = commit {
+        val guide = guides[channel.playlist] ?: throw LiveTvStorageFailure()
+        guide.schedules.assign(channel.key, source)
+        assignmentRevision++
+    }
+
+    var orderRevision by mutableIntStateOf(0)
+        private set
+
+    suspend fun channelOrder(order: PhoneChannelOrder) = store.channelOrder(order.playlist, order.category)
+
+    suspend fun saveOrder(order: PhoneChannelOrder, channels: List<LiveChannel>) = commit {
+        if (channels.any { it.playlist !in readers }) throw LiveTvStorageFailure()
+        store.saveChannelOrder(order.playlist, order.category, channels)
+        orderRevision++
+    }
+
     suspend fun recordChannel(channel: LiveChannel) = commit {
         if (channel.playlist !in readers) throw LiveTvStorageFailure()
         store.recordChannel(channel)
@@ -280,7 +313,7 @@ internal class PhoneLiveCatalog(
         val reader = reader(item)
         val previous = store.updatePolicy(item)
         store.saveUpdatePolicy(item, policy)
-        if (previous.guideDays != policy.guideDays) refreshes.sourcesChanged(store, item)
+        if (previous.guideDays != policy.guideDays || previous.pastDays != policy.pastDays) refreshes.sourcesChanged(store, item)
         reader.recheck()
     }
 

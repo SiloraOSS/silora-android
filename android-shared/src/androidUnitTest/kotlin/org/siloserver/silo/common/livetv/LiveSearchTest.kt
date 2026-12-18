@@ -24,18 +24,43 @@ class LiveSearchTest {
     private val now = Instant.parse("2026-12-13T07:45:00Z").epochSecond
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
-    private suspend fun source(name: String, lineup: GuideLineup, guideDays: Int = 0): PlaylistGuide {
+    private suspend fun source(
+        name: String, lineup: GuideLineup, guideDays: Int = 0, pastDays: Int = 0, names: ChannelNames = ChannelNames(),
+    ): PlaylistGuide {
         val store = LiveTvStore(context.getSharedPreferences("search-$name", 0), context.filesDir,
             "server", "search", "profile", DefaultIdentityTransitionBarrier(), 0)
-        val playlist = LivePlaylist(ProviderLogin("https://$name.invalid", "viewer", "example"))
+        val playlist = LivePlaylist(ProviderLogin("https://$name.invalid", "viewer", "example"), channelNames = names)
         store.savePlaylists(emptyList(), listOf(playlist))
-        if (guideDays > 0) store.saveUpdatePolicy(playlist, PlaylistUpdatePolicy(guideDays = guideDays))
+        if (guideDays > 0 || pastDays > 0) {
+            store.saveUpdatePolicy(playlist, PlaylistUpdatePolicy(guideDays = guideDays, pastDays = pastDays))
+        }
         val login = playlist.login
         val provider = XtreamProvider(login.address, login.username, login.password, OkHttpClient())
         return PlaylistGuide(playlist, provider, store).apply {
             catalogLoaded(lineup)
             schedules.loadAssignments(playlist.key)
         }
+    }
+
+    @Test fun returningFromPlaybackIncludesNewNativeReplaysAlongsideEarlierChecks() = runBlocking {
+        val store = LiveTvStore(context.getSharedPreferences("search-return", 0), context.filesDir,
+            "server", "search", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val login = ProviderLogin("https://return.invalid", "viewer", "example")
+        val playlist = LivePlaylist(login)
+        store.savePlaylists(emptyList(), listOf(playlist))
+        val source = PlaylistGuide(playlist, XtreamProvider(login.address, login.username, login.password, OkHttpClient()), store)
+        val channel = playlist.channel(LiveChannel(1, "Sport", archiveDays = 3))
+        source.catalogLoaded(GuideLineup(emptyMap(), emptyMap(), listOf(channel)))
+        source.schedules.loadAssignments(playlist.key)
+        val time = clockSeconds()
+        val older = GuideProgram(time - 7200, time - 3600, "Match", "", "2026-12-13:06-00", true)
+        val ended = GuideProgram(time - 3600, time - 60, "Match", "", "2026-12-13:07-00", true)
+        store.cacheSchedule(channel.key, ScheduleEntry(listOf(older, ended), time))
+        source.schedules.searchSchedule(channel)
+        val result = LiveSearchQuery("match").programs(
+            listOf(SearchPlaylist(source, source.catalog, null, false)), time, 10, mapOf(channel.key to listOf(older)),
+        )
+        assertEquals(listOf(ended.start, older.start), result.pages.getValue(SearchSection.Replay).hits.map { it.program?.start })
     }
 
     @Test fun shorterWindowAlsoFiltersOlderFullIndexesAndVerifiedSchedulesByPlaylist() = runBlocking {
@@ -51,6 +76,32 @@ class LiveSearchTest {
             val verified = mapOf(ChannelKey(short.key, 1) to index.programs(1L))
             val results = LiveSearchQuery("match").programs(playlists, now, 10, verified)
             assertEquals(listOf(full.key), results.pages.getValue(SearchSection.Upcoming).hits.map { it.channel.playlist })
+        }
+    }
+
+    @Test fun shorterHistoryFiltersOldTitleScansAndVerifiedRecordingsWithoutExtendingReplayRights() = runBlocking {
+        val lineup = GuideLineup(mapOf(1L to "sport", 2L to "sport"), emptyMap(), listOf(
+            LiveChannel(1, "Sports", archiveDays = 3), LiveChannel(2, "Local", archiveDays = 1),
+        ))
+        val short = source("short", lineup, pastDays = 1)
+        val wide = source("wide", lineup, pastDays = 7)
+        val provider = EpgSource.PROVIDER.id
+        lineup.newIndex(context.cacheDir).use { index ->
+            index.build("""<tv>
+                <programme channel="sport" start="20261211070000" stop="20261211080000"><title>Match</title></programme>
+                <programme channel="sport" start="20261213070000" stop="20261213080000"><title>News</title></programme>
+            </tv>""".byteInputStream(), now)
+            val reader = EpgIndex(listOf(provider), mapOf(provider to index))
+            val playlists = listOf(short, wide).map { SearchPlaylist(it, it.catalog, reader, false) }
+            val query = LiveSearchQuery("Match")
+            val expected = listOf(ChannelKey(wide.key, 1))
+            assertEquals(expected, query.programs(playlists, now, 10, emptyMap()).pending.map { it.key })
+            val archived = GuideProgram(now - 175_500, now - 171_900, "Match", "", "2026-12-11:07-00", true)
+            val checked = listOf(short, wide).flatMap { source ->
+                lineup.channels.map { ChannelKey(source.key, it.id) to listOf(archived) }
+            }.toMap()
+            val results = query.programs(playlists, now, 10, checked)
+            assertEquals(expected, results.pages.getValue(SearchSection.Replay).hits.map { it.channel.key })
         }
     }
 
@@ -74,6 +125,18 @@ class LiveSearchTest {
         assertEquals(2, reads)
         val updated = selection.copy(catalog = owner.catalog)
         assertEquals(channel.copy(playlist = owner.key), LiveSearchQuery("news").channels(listOf(updated)).single().channel)
+    }
+
+    @Test fun hiddenPrefixesAndSuffixesRemainSearchableWithoutDuplicateHits() = runBlocking {
+        val lineup = GuideLineup(emptyMap(), emptyMap(), listOf(LiveChannel(1, "US News HD")))
+        val owner = source("alias", lineup, names = ChannelNames("US ;", " HD;"))
+        val snapshots = listOf(SearchPlaylist(owner, owner.catalog, null, false))
+        for (term in listOf("News", "US", "HD", "US News HD")) {
+            val hit = LiveSearchQuery(term).channels(snapshots).single().channel
+            assertEquals("News", hit.name)
+            assertEquals("US News HD", hit.providerName)
+            assertEquals(ChannelKey(owner.key, 1), hit.key)
+        }
     }
 
     @Test fun searchesBeyondTheGuideLimitAndPreservesPlaylistIdentity() = runBlocking {

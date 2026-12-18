@@ -1,0 +1,14 @@
+<resources>
+    <string name="phone_live_search_channels">Channels</string>
+    <string name="phone_live_search_now">On now</string>
+    <string name="phone_live_search_upcoming">Upcoming</string>
+    <string name="phone_live_search_more">Show more</string>
+    <plurals name="phone_live_search_more_history">
+        <item quantity="one">Check for catch-up (%1$d channel left)</item>
+        <item quantity="other">Check for catch-up (%1$d channels left)</item>
+    </plurals>
+    <string name="phone_live_search_checking">Checking catch-up availability…</string>
+    <string name="phone_live_search_partial">Some listings couldn’t be searched.</string>
+    <string name="phone_live_search_empty_programs">No matching programs</string>
+    <string name="phone_live_search_watch">Watch live</string>
+</resources>

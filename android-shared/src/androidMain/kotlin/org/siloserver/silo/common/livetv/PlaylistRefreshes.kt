@@ -266,7 +266,7 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
     ) {
         val sources = store.epgSources(playlist).filter { it.enabled && (due == null || it in due) }
         if (sources.isEmpty()) return
-        val guideDays = store.updatePolicy(playlist).guideDays
+        val policy = store.updatePolicy(playlist)
         val job = currentCoroutineContext().job
         synchronized(this) {
             job.ensureActive()
@@ -288,7 +288,8 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
                 async {
                     try {
                         xmlSlots.withPermit {
-                            lineup.newIndex(directory, retainPast = !source.isProvider, guideDays = guideDays).use { index ->
+                            lineup.newIndex(directory, retainPast = !source.isProvider,
+                                guideDays = policy.guideDays, pastDays = policy.pastDays).use { index ->
                                 val now = clockSeconds()
                                 val titles = if (source.isProvider) provider.loadXmlGuide(index, now)
                                     else provider.loadExternalGuide(source, index, now)

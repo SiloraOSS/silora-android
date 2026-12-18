@@ -15,8 +15,11 @@ data class LiveChannel(
     val archiveDays: Int = 0,
     val playlist: String = "",
     val groupId: String? = null,
+    // Only set when an alias hides part of the provider label.
+    val originalName: String? = null,
 ) {
     val key = ChannelKey(playlist, id)
+    val providerName get() = originalName ?: name
 }
 
 /** Raw provider IDs are scoped to this lineup, including mappings for unnamed streams. */

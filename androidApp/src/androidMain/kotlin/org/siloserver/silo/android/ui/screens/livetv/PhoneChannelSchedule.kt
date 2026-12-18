@@ -63,6 +63,7 @@ import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.theme.SiloGroupedCell
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.R as CommonR
@@ -76,7 +77,9 @@ internal class PhoneScheduleState {
 }
 
 @Composable
-internal fun rememberPhoneScheduleState(): PhoneScheduleState = remember { PhoneScheduleState() }
+internal fun rememberPhoneScheduleState(initialRecording: GuideProgram? = null): PhoneScheduleState = remember {
+    PhoneScheduleState().apply { catchUp = initialRecording != null && initialRecording.end <= clockSeconds() }
+}
 
 @Composable
 internal fun PhoneChannelSchedule(
@@ -263,7 +266,12 @@ private fun ScheduleRow(
 }
 
 @Composable
-internal fun ScheduleDetails(channel: LiveChannel, program: GuideProgram, onClose: () -> Unit) {
+internal fun ScheduleDetails(
+    channel: LiveChannel,
+    program: GuideProgram,
+    actions: (@Composable () -> Unit)? = null,
+    onClose: () -> Unit,
+) {
     val title = programTitle(program)
     val timing = stringResource(
         R.string.phone_live_schedule_details_time,
@@ -282,7 +290,11 @@ internal fun ScheduleDetails(channel: LiveChannel, program: GuideProgram, onClos
             }
         },
         confirmButton = {
-            TextButton(onClick = onClose) { Text(stringResource(R.string.phone_live_schedule_close)) }
+            if (actions == null) TextButton(onClick = onClose) { Text(stringResource(R.string.phone_live_schedule_close)) }
+            else actions()
+        },
+        dismissButton = if (actions == null) null else {
+            { TextButton(onClick = onClose) { Text(stringResource(R.string.phone_live_schedule_close)) } }
         },
     )
 }
@@ -290,7 +302,7 @@ internal fun ScheduleDetails(channel: LiveChannel, program: GuideProgram, onClos
 private fun scheduleDay(seconds: Long, zone: ZoneId) = Instant.ofEpochSecond(seconds).atZone(zone).toLocalDate()
 
 @Composable
-private fun dayLabel(seconds: Long) = DateUtils.formatDateTime(
+internal fun dayLabel(seconds: Long) = DateUtils.formatDateTime(
     LocalContext.current, seconds * 1000L, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH,
 )
 
@@ -306,5 +318,5 @@ private fun durationLabel(program: GuideProgram): String {
 }
 
 @Composable
-private fun programTitle(program: GuideProgram): String =
+internal fun programTitle(program: GuideProgram): String =
     program.title.trim().ifBlank { stringResource(R.string.phone_live_schedule_untitled) }

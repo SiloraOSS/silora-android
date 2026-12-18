@@ -94,6 +94,7 @@ import org.siloserver.silo.common.livetv.ProviderProblem
 import org.siloserver.silo.common.livetv.ReplayRequest
 import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.common.livetv.inGuideOrder
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
@@ -327,7 +328,10 @@ private fun LiveBrowser(
         replay = null
         replayReturn = null
     }
+    // A visit retains the tuned lineup across Settings. Resolve only the current
+    // row against the latest display rules, without retuning or remapping a large group.
     val tunedChannel = tuned?.channel?.takeIf { fullscreen || guide.showPreview }
+        ?.let { sources.getValue(it.playlist).playlist.channel(it) }
     val guideInteraction = remember { mutableIntStateOf(0) }
     val split = remember(sources) { MultiviewControls(LiveMultiview(scope)) }
     var pickerSource by remember(sources) { mutableStateOf<String?>(null) }
@@ -349,7 +353,7 @@ private fun LiveBrowser(
     // while an encrypted preference write is still in flight.
     LaunchedEffect(sources) {
         try {
-            history = store.recentChannels(sources.keys)
+            history = store.recentChannels(sources.keys).map { sources.getValue(it.playlist).playlist.channel(it) }
         } catch (_: LiveTvStorageFailure) {
             // Playback remains usable if local history is unavailable.
         }
@@ -418,15 +422,15 @@ private fun LiveBrowser(
             if (selectedGroup != null && owner != null) {
                 val catalog = owner.catalog
                 if (catalog != null && catalog.any { it.groupId == selectedGroup.id }) {
-                    channels = catalog.filter { it.groupId == selectedGroup.id }.map { it.copy(playlist = owner.key) }
+                    channels = catalog.filter { it.groupId == selectedGroup.id }.map(owner.playlist::channel)
                 } else {
                     val saved = store.cachedChannels(owner.login, selectedGroup)
-                    if (saved != null) channels = saved.map { it.copy(playlist = owner.key) }
+                    if (saved != null) channels = saved.map(owner.playlist::channel)
                     // Some Xtream servers omit category IDs from the full list.
                     if (catalog != null && owner.schedules.lineupIds != null &&
                         (saved == null || attempt != 0 || store.groupNeedsUpdate(owner.login, selectedGroup))) {
                         val fresh = owner.provider.channels(selectedGroup)
-                        channels = fresh.map { it.copy(playlist = owner.key) }
+                        channels = fresh.map(owner.playlist::channel)
                         owner.groupLoaded(fresh)
                         store.cacheChannels(owner.login, selectedGroup, fresh)
                     }
@@ -442,7 +446,9 @@ private fun LiveBrowser(
     val sourceChannels = when (selected) {
         is Category.Favorites -> remember(favorites, selected) {
             favorites?.mapNotNull { (key, name) ->
-                if (owner == null || key.playlist == owner.key) LiveChannel(key.id, name, playlist = key.playlist) else null
+                if (owner == null || key.playlist == owner.key) {
+                    sources[key.playlist]?.playlist?.channel(LiveChannel(key.id, name))
+                } else null
             }
         }
         is Category.All -> remember(selected, included.map { it.catalog }, recalledChannel) {
