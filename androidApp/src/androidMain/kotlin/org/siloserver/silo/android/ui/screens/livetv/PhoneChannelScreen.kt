@@ -1,6 +1,7 @@
 package org.siloserver.silo.android.ui.screens.livetv
 
 import android.content.pm.ActivityInfo
+import android.graphics.Rect
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
@@ -36,30 +37,30 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toAndroidRect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import org.siloserver.silo.android.ui.screens.audiobook.LocalAudiobookSession
 import org.siloserver.silo.android.ui.screens.player.ProvidePlayerChrome
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.GuideListings
@@ -121,7 +122,6 @@ internal fun PhoneChannelScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
-    val book = LocalAudiobookSession.current
     val state = rememberPhoneScheduleState()
     val panel = remember { PhonePanel() }
     val playback = remember(guide.provider, channel.key) {
@@ -131,17 +131,12 @@ internal fun PhoneChannelScreen(
         onPlayerVisible(true)
         onDispose { onPlayerVisible(false) }
     }
-    val scope = rememberCoroutineScope()
-    LifecycleStartEffect(playback) {
-        book?.stop()
-        val starting = scope.launch { playback.start() }
-        onStopOrDispose {
-            starting.cancel()
-            playback.stop()
-        }
-    }
+    PhonePlaybackLifecycle(playback)
     BackHandler { if (panel.full) panel.expand(false) else onBack() }
     val tune = playback.session
+    var videoBounds by remember { mutableStateOf<Rect?>(null) }
+    val inPip = phonePictureInPicture(tune, videoBounds)
+    val embedded = !inPip && !panel.full
     val days = guide.days(channel)
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val listings = if (lifecycle.isAtLeast(Lifecycle.State.STARTED)) {
@@ -167,14 +162,14 @@ internal fun PhoneChannelScreen(
         }
     }
     // A player track sheet has its own immersive window. Keep the embedded toolbar stationary.
-    val inset = if (panel.full) Modifier else Modifier.windowInsetsPadding(
+    val inset = if (!embedded) Modifier else Modifier.windowInsetsPadding(
         WindowInsets.safeDrawing.union(WindowInsets.systemBarsIgnoringVisibility),
     )
     ProvidePlayerChrome {
         Column(Modifier.fillMaxSize().then(inset)) {
-            if (!panel.full) ChannelHeader(channel, guide, panel, playback, favorite, onFavorite, onBack)
+            if (embedded) ChannelHeader(channel, guide, panel, playback, favorite, onFavorite, onBack)
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val split = !panel.full && maxWidth >= 540.dp && maxWidth > maxHeight
+                val split = embedded && maxWidth >= 540.dp && maxWidth > maxHeight
                 val compact = split && maxHeight < 320.dp
                 val height = minOf(maxWidth * (9f / 16f), maxHeight * .44f)
                 val schedule: @Composable (Modifier) -> Unit = { bounds ->
@@ -189,10 +184,10 @@ internal fun PhoneChannelScreen(
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         // Keep the same AndroidView in the same slot through every size change.
-                        val video = if (panel.full || split) Modifier.weight(1f) else Modifier.height(height)
+                        val video = if (!embedded || split) Modifier.weight(1f) else Modifier.height(height)
                         Box(video.fillMaxWidth().background(Color.Black)) {
                             PhoneVideoSurface(
-                                tune?.engine, panel.full,
+                                tune?.engine, panel.full && !inPip,
                                 onTap = {
                                     if (panel.full) {
                                         panel.restartTimer()
@@ -201,17 +196,21 @@ internal fun PhoneChannelScreen(
                                 },
                                 onSkip = { panel.skip(program, it, options.forward.seconds) },
                                 onDismiss = { panel.expand(false) },
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.fillMaxSize().onGloballyPositioned {
+                                    if (!inPip) videoBounds = it.boundsInWindow().roundToIntRect().toAndroidRect()
+                                },
                             )
-                            if (panel.full && panel.tool != PhonePlayerTool.Statistics &&
+                            if (!inPip && panel.full && panel.tool != PhonePlayerTool.Statistics &&
                                 (panel.controls || tune?.unavailable == true)) {
                                 PhoneFullScreenOverlay(playback, program, panel, favorite, onFavorite,
                                     onInfo = { state.details = program.show })
                             }
-                            if (tune == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
-                            else PhoneVideoStatus(playback, panel)
+                            if (!inPip) {
+                                if (tune == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                                else PhoneVideoStatus(playback, panel)
+                            }
                         }
-                        if (!panel.full) {
+                        if (embedded) {
                             PhoneProgramControls(program, panel, compact)
                             if (!split) schedule(Modifier.weight(1f).fillMaxWidth())
                         }
@@ -220,8 +219,8 @@ internal fun PhoneChannelScreen(
                 }
             }
         }
-        if (panel.full) state.details?.let { show -> ScheduleDetails(channel, show) { state.details = null } }
-        panel.tool?.let { tool ->
+        if (!inPip && panel.full) state.details?.let { show -> ScheduleDetails(channel, show) { state.details = null } }
+        if (!inPip) panel.tool?.let { tool ->
             if (tune != null) PhonePlayerTools(tool, tune.engine, tune.tracks, tune.trace,
                 tune.fps, replay = program.recorded, tune.liveDelay, onDismiss = { panel.tool = null })
         }

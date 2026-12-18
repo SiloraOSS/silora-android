@@ -562,9 +562,7 @@ Record unexpected behavior from everyday viewing here, even if it happened only 
 
 **Reported December 17.** A phone tester expected the channel to keep playing in a small floating window over other apps after going Home. The example screenshot shows another IPTV player.
 
-**Follow up in 3G.** The phone activity already declares Android picture-in-picture support. The regular player reports active video to `SiloPictureInPictureCoordinator`. `PhoneChannelScreen` currently stops playback when the screen stops and does not register its player with that coordinator. Enabling the Android permission alone cannot connect the two.
-
-Reuse the existing playback setting and honor Android's per-app permission. Check live and catch-up from the embedded and full-screen player. Show only the video in the floating window, keep one stream, and restore the same channel or recording when expanded. Verify that paused playback, leaving with Back and disabled PiP do not trigger the window. Closing it should release the stream and stop audio.
+**Fixed in [3G](#3g-mobile-lifecycle) and verified on an emulator December 17.** The phone activity already supported picture-in-picture. Live TV now reports playing video to the same coordinator as the regular player and respects both the playback setting and Android's per-app permission.
 
 ### Phone guide genre colors look too dark
 
@@ -1039,7 +1037,7 @@ Decide separately whether to pursue provider VOD or recording.
 | [3D. Phone player](#3d-phone-player) **Complete** | Put video and the schedule together in portrait and landscape. Add a dedicated full-screen Live TV overlay using Silora controls. Keep a single stream through layout changes. |
 | [3E. Catch-up and Timeshift](#3e-catch-up-and-timeshift) **Complete** | Connect restart, the program timeline, optional memory-only rewind, previous and next programs, catch-up and return to Live. Repeat the 9B checks on touch. |
 | 3F. Search and channel management | Adapt channel and program search, playlist filters, Favorites editing, reordering and guide assignment. Verify keyboard dismissal and Back restore the correct screen and selection. |
-| 3G. Mobile lifecycle | Define picture-in-picture, background, screen lock and audio interruption behavior. Test Wi-Fi to mobile data changes, reconnects and closing the player. Verify no duplicate stream or audio after exit. |
+| [3G. Mobile lifecycle](#3g-mobile-lifecycle) **Complete** | Keep one player through picture-in-picture, handle screen lock and audio interruptions, and verify network recovery and cleanup on exit. |
 | 3H. Phone pilot | Test a signed phone build on different screen sizes and Android versions. Check account isolation and regular Silora playback, repeat TV regression checks on the shared code, then review phone beta feedback before wider release. |
 
 ### 3A. Shared IPTV logic
@@ -1198,6 +1196,18 @@ Checked both sizes of the foldable emulator. The tablet reopened a paused record
 **Final checks, December 17.** The signed test APK upgraded in place, preserving the playlist, recent channel, theme and playback settings. The installed SHA-256 matched the build. A second playlist with the same stream ID opened the correct program. Returning to Live and leaving the player released playback. Across the mobile checks all 169 media requests closed, including archive range reads and HLS segments. The local servers saw at most one active transfer and no attempted overlaps.
 
 All 8,073 unit tests, both debug builds, the signed phone release build, lint with the existing baselines and the supply-chain checks passed. The generated streams allowed audio track selection checks but had silent audio. Verification on physical phones, audible output and real provider playback remain for the pilot in 3H.
+
+### 3G. Mobile lifecycle
+
+**Playback.** When the viewer leaves Silora with live or catch-up video playing, use the existing picture-in-picture setting and Android permission. Show only the video. Expanding restores the embedded or full-screen view without retuning. Paused, buffering and unavailable streams do not trigger automatic entry. Back leaves full screen first and then closes the channel.
+
+**Interruptions.** Release the stream, audio and pending retries when the player stops, closes or the screen turns off. Resume only when visible and unlocked. Restore the catch-up position if still available. Live returns to the live edge because leaving releases the phone's memory history. Respect manual pause through reconnects and restoration. Let Media3 handle audio focus. Temporary focus loss can resume on regain unless the viewer paused. Permanent loss leaves playback paused.
+
+**December 17 verification.** A Pixel 7 emulator ran the phone player in an isolated test activity with synthetic MPEG-TS live and catch-up streams. Entering and expanding PiP kept the same media request in both layouts. Pausing, disabling the setting or denying Android permission prevented automatic entry. Closing PiP, Back and screen off stopped the audio track and released the request. Checked wake with the player visible and in PiP, temporary and permanent focus loss, a 20-second read timeout, manual reconnect while paused and leaving during a retry.
+
+**Network handoff.** Wi-Fi to emulated mobile data and back recovered on both live and catch-up. OkHttp logged the failed read ending before the next request began. The local server briefly counted two sockets until the old network timed out. All 12 live and 28 catch-up requests closed, including range probes. During 3H repeat on a physical phone with a secure lock, audible interruptions and real mobile data, and check how long a provider counts a stale socket. No provider connection was used in these emulator checks.
+
+All 8,074 unit tests, both debug builds, debug and release vital lint with existing baselines, and supply-chain checks passed.
 
 ### EPG history (TV and phone, 3F)
 

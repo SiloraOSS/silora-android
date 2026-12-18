@@ -1,0 +1,94 @@
+package org.siloserver.silo.android.ui.screens.livetv
+
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Rect
+import android.os.PowerManager
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+import org.siloserver.silo.android.ui.screens.audiobook.LocalAudiobookSession
+import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
+import org.siloserver.silo.common.pip.SiloPictureInPicturePlaybackState
+import org.siloserver.silo.common.pip.SiloPictureInPictureSurface
+import org.siloserver.silo.common.settings.PlayerSettingsStore
+import kotlin.math.roundToInt
+
+/** PiP stays STARTED. Release on stop, disposal or screen off, including a locked floating player. */
+@Composable
+internal fun PhonePlaybackLifecycle(playback: PhonePlayback) {
+    val book = LocalAudiobookSession.current
+    val scope = rememberCoroutineScope()
+    LifecycleStartEffect(playback) {
+        val context = playback.context
+        val power = context.getSystemService(PowerManager::class.java)
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        var starting: Job? = null
+        fun stop() {
+            starting?.cancel()
+            starting = null
+            playback.stop()
+        }
+        fun startIfUnlocked() {
+            if (starting != null || power?.isInteractive == false || keyguard?.isKeyguardLocked == true) return
+            book?.stop()
+            starting = scope.launch { playback.start() }
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_SCREEN_OFF) stop() else startIfUnlocked()
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        startIfUnlocked()
+        onStopOrDispose {
+            context.unregisterReceiver(receiver)
+            stop()
+        }
+    }
+}
+
+@Composable
+internal fun phonePictureInPicture(tune: PhoneTune?, videoBounds: Rect?): Boolean {
+    val activity = LocalActivity.current
+    val coordinator: SiloPictureInPictureCoordinator = koinInject()
+    val settings: PlayerSettingsStore = koinInject()
+    val enabled by settings.pictureInPictureEnabledFlow.collectAsState(initial = false)
+    val inPip by coordinator.isInPictureInPictureMode.collectAsState()
+    val surface = SiloPictureInPictureSurface.Mobile
+    val size = tune?.videoSize?.takeIf {
+        it.width > 0 && it.height > 0 && it.pixelWidthHeightRatio.isFinite() && it.pixelWidthHeightRatio > 0f
+    }
+    val state = SiloPictureInPicturePlaybackState(
+        enabled = enabled,
+        videoActive = tune != null && tune.rendered && !tune.unavailable && size != null,
+        isPlaying = tune?.activelyPlaying == true,
+        videoWidth = size?.let { (it.width * it.pixelWidthHeightRatio).roundToInt() } ?: 0,
+        videoHeight = size?.height ?: 0,
+        sourceRectHint = videoBounds,
+        usePlaybackServiceActions = false,
+    )
+    LaunchedEffect(activity, coordinator, state) {
+        coordinator.updatePlaybackState(activity, surface, state)
+    }
+    DisposableEffect(activity, coordinator) {
+        onDispose { coordinator.clearPlaybackState(activity, surface) }
+    }
+    return inPip
+}

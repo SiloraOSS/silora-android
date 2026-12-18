@@ -40,6 +40,7 @@ import org.siloserver.silo.common.livetv.GuideBrowsePosition
 import org.siloserver.silo.common.livetv.GuideBrowseState
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
 import org.siloserver.silo.network.IdentityTransitionBarrier
 import org.siloserver.silo.network.ServerRegistry
 import org.siloserver.silo.network.TokenManager
@@ -225,7 +226,9 @@ private fun PhoneLiveContent(
                     onManage = { playlists = PlaylistPageMode(adding = catalog.playlists.isEmpty()) },
                 )
             }
-            SnackbarHost(messages, modifier = Modifier.align(Alignment.BottomCenter))
+            val coordinator: SiloPictureInPictureCoordinator = koinInject()
+            val inPip by coordinator.isInPictureInPictureMode.collectAsState()
+            if (!inPip) SnackbarHost(messages, modifier = Modifier.align(Alignment.BottomCenter))
         }
     }
 }

@@ -36,6 +36,8 @@ data class SiloPictureInPicturePlaybackState(
     val videoWidth: Int = DEFAULT_VIDEO_WIDTH,
     val videoHeight: Int = DEFAULT_VIDEO_HEIGHT,
     val sourceRectHint: Rect? = null,
+    // Only the library player is controlled by SiloPlaybackService.
+    val usePlaybackServiceActions: Boolean = true,
 ) {
     val hasVideoSize: Boolean = videoWidth > 0 && videoHeight > 0
 }
@@ -183,7 +185,7 @@ class SiloPictureInPictureCoordinator(
     ): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(aspectRatioFor(state))
-            .setActions(remoteActions(context, state.isPlaying))
+            .setActions(if (state.usePlaybackServiceActions) remoteActions(context, state.isPlaying) else emptyList())
         val rect = state.sourceRectHint
         if (rect != null && !rect.isEmpty) {
             builder.setSourceRectHint(rect)

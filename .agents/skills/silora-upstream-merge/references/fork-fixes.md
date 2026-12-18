@@ -120,6 +120,16 @@ badges, private statistics, Smart startup, manual pause, device defaults and
 safe playback history. Repeat phone rotation, pause, audio, gesture and
 release checks on one local stream before a provider test.
 
+For [3G](../../../../Silora-Live-TV-Plan.md#3g-mobile-lifecycle) check
+`PhonePlayerLifecycle.kt` against the phone activity's PiP callbacks.
+Use rendered, playing video and the existing setting. Keep the same surface
+in PiP. Hide the guide, dialogs, controls and messages until expansion.
+Keep library service actions out of Live TV, then check they return in the
+library player with `PictureInPictureActionsTest`. Verify disabled and
+denied PiP, screen off, unlock, audio focus loss, pause through reconnect,
+and exit during retry. On a network handoff compare client request lifetimes
+with server socket counts. A dropped network can delay server cleanup.
+
 Keep the same full-program clock in `PhoneProgram` and `PhoneTimeline` across
 all three player layouts. Recheck the moving live edge at touch release.
 Use `ProgramSeekRange` with local history first and only the tuned channel’s

@@ -13,6 +13,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -118,7 +119,7 @@ internal class PhonePlayback(
 
     fun stop() {
         val active = session ?: return
-        resumePaused = !active.playing
+        resumePaused = active.resumePaused
         resumeReplay = active.resumeRequest()
         session = null
         active.close()
@@ -194,6 +195,13 @@ internal class PhoneTune(
         private set
     var playing by mutableStateOf(!paused)
         private set
+    // Play intent survives buffering and transient audio focus loss. PiP needs actual playback.
+    var activelyPlaying by mutableStateOf(false)
+        private set
+    var videoSize by mutableStateOf(VideoSize.UNKNOWN)
+        private set
+    val resumePaused get() = !playing ||
+        engine.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
     var tracks by mutableStateOf(LiveTracks(Tracks.EMPTY))
         private set
     var fps by mutableFloatStateOf(-1f)
@@ -310,13 +318,13 @@ internal class PhoneTune(
             val offset = continuationOffset ?: return null
             (request.program.end - request.program.start) * 1000 + offset
         } else window.position(engine.currentPosition)
-        return request.copy(positionMs = position, paused = !playing)
+        return request.copy(positionMs = position, paused = resumePaused)
     }
 
     fun reconnect() {
         if (closed || !unavailable || owner.session !== this) return
         val reconnect = reconnectReplay
-        if (reconnect != null) reconnect() else owner.open(resumeRequest())
+        if (reconnect != null) reconnect() else owner.open(resumeRequest(), paused = resumePaused)
     }
 
     fun seekReplay(position: Long) {
@@ -348,7 +356,7 @@ internal class PhoneTune(
         scope.launch {
             yield()
             if (goLive) {
-                owner.open()
+                owner.open(paused = resumePaused)
                 return@launch
             }
             val channel = owner.channel
@@ -365,8 +373,8 @@ internal class PhoneTune(
                 }
                 return@launch
             }
-            val request = next.awaitContinuation(offsetMs) { engine.playWhenReady }
-            if (!closed && owner.session === this@PhoneTune) owner.open(request)
+            val request = next.awaitContinuation(offsetMs) { !resumePaused }
+            if (!closed && owner.session === this@PhoneTune) owner.open(request, paused = resumePaused)
         }
     }
 
@@ -412,7 +420,12 @@ internal class PhoneTune(
         if (engine.isPlaying) owner.watched()
     }
 
+    override fun onVideoSizeChanged(videoSize: VideoSize) {
+        this.videoSize = videoSize
+    }
+
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+        activelyPlaying = isPlaying
         if (live) tune.playingChanged(isPlaying, SystemClock.elapsedRealtime())
         if (!isPlaying) adapt(false)
         if (isPlaying && rendered) owner.watched()
