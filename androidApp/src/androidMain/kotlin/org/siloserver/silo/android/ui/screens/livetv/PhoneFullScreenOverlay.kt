@@ -76,10 +76,12 @@ internal fun PhoneFullScreenOverlay(
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (tune != null && !tune.unavailable) {
                     Row(verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(if (narrow) 12.dp else 28.dp)) {
+                        horizontalArrangement = Arrangement.spacedBy(if (narrow) 6.dp else 24.dp)) {
+                        if (program.show != null) PhoneProgramJump(program, panel, forward = false)
                         Jump(program, panel, playback.options.forward.seconds, false)
                         PhonePlayPause(tune, panel)
                         Jump(program, panel, playback.options.forward.seconds, true)
+                        if (program.show != null) PhoneProgramJump(program, panel, forward = true)
                     }
                 }
             }

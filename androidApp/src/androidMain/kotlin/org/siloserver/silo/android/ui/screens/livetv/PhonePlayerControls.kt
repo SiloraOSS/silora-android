@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,8 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -81,6 +84,10 @@ internal fun PhonePlayerMenu(playback: PhonePlayback, panel: PhonePanel) {
                 )
             }
             val session = playback.session
+            if (!panel.full) {
+                option(PhonePlayerTool.Audio, Icons.Rounded.GraphicEq, !session?.tracks?.audio.isNullOrEmpty())
+                option(PhonePlayerTool.Subtitles, Icons.Rounded.ClosedCaption, !session?.tracks?.captions.isNullOrEmpty())
+            }
             option(PhonePlayerTool.Video, Icons.Rounded.HighQuality, !session?.tracks?.video.isNullOrEmpty())
             if (playback.options.statistics) {
                 option(PhonePlayerTool.Statistics, Icons.Rounded.BarChart, session?.trace != null)
@@ -114,6 +121,20 @@ internal fun PhonePlayPause(tune: PhoneTune?, panel: PhonePanel) {
     ) {
         Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null,
             Modifier.size(if (panel.full) 40.dp else 27.dp))
+    }
+}
+
+@Composable
+internal fun PhoneProgramJump(program: PhoneProgram, panel: PhonePanel, forward: Boolean) {
+    val label = if (forward) R.string.phone_live_next_program else R.string.phone_live_previous_program
+    PlayerDisc(
+        contentDescription = stringResource(label),
+        onClick = { panel.restartTimer(); program.jump(forward) },
+        size = if (panel.full) 44.dp else 36.dp,
+        enabled = (if (forward) program.nextProgram else program.previousProgram) != null,
+    ) {
+        Icon(if (forward) Icons.Rounded.SkipNext else Icons.Rounded.SkipPrevious, null,
+            Modifier.size(if (panel.full) 27.dp else 22.dp))
     }
 }
 
@@ -165,13 +186,19 @@ internal fun PhoneProgramControls(
             PhoneLivePill(program, panel)
         }
         PhoneTimeline(program, panel, compact)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            PhonePlayPause(program.tune, panel)
-            if (show == null) PhoneLivePill(program, panel) else PhoneRestart(program, panel)
-            Spacer(Modifier.weight(1f))
-            PhoneTrackButtons(program.tune, panel)
-            IconButton(onClick = { panel.expand(true) }) {
-                Icon(Icons.Rounded.Fullscreen, stringResource(R.string.phone_live_fullscreen), tint = PlayerChrome.Paper)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // On a narrow split screen the channel menu still offers audio and subtitles.
+            val roomForTracks = maxWidth >= if (show == null) 276.dp else 336.dp
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (show != null) PhoneProgramJump(program, panel, forward = false)
+                PhonePlayPause(program.tune, panel)
+                if (show != null) PhoneProgramJump(program, panel, forward = true)
+                if (show == null) PhoneLivePill(program, panel) else PhoneRestart(program, panel)
+                Spacer(Modifier.weight(1f))
+                if (roomForTracks) PhoneTrackButtons(program.tune, panel)
+                IconButton(onClick = { panel.expand(true) }) {
+                    Icon(Icons.Rounded.Fullscreen, stringResource(R.string.phone_live_fullscreen), tint = PlayerChrome.Paper)
+                }
             }
         }
     }
@@ -196,7 +223,7 @@ internal fun BoxScope.PhoneVideoStatus(playback: PhonePlayback, panel: PhonePane
                 )
                 tune.unavailable -> {
                     Text(stringResource(status), style = PlayerType.PillLabel)
-                    TextButton(onClick = { panel.restartTimer(); playback.open() }) {
+                    if (!tune.ended) TextButton(onClick = { panel.restartTimer(); tune.reconnect() }) {
                         Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp), tint = liveAccent)
                         Text(stringResource(R.string.phone_live_reconnect), Modifier.padding(start = 4.dp), color = liveAccent)
                     }

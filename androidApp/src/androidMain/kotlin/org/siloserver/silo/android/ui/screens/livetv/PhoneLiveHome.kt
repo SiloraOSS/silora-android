@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.NumberFormat
+import kotlinx.coroutines.flow.first
 import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.theme.SiloGroupedCell
 import org.siloserver.silo.common.livetv.LivePlaylist
@@ -90,9 +91,24 @@ internal val liveProgress @Composable get() =
 
 /** Keep the lazy state out of the saved instance bundle and outside each provider's payload. */
 @Composable
-internal fun rememberLiveList(index: Int, offset: Int, save: (Int, Int) -> Unit): LazyListState {
-    val list = remember { LazyListState(index, offset) }
+internal fun rememberLiveList(
+    index: Int,
+    offset: Int,
+    partial: Boolean,
+    save: (Int, Int) -> Unit,
+): LazyListState {
+    // Each playlist arrives independently. A short first list can clamp a saved position
+    // or put another playlist at that index. Keep it usable without saving that layout.
+    val restoring = remember { partial && (index != 0 || offset != 0) }
+    var scrolled by remember { mutableStateOf(false) }
+    val restoreNow = restoring && !partial && !scrolled
+    val list = remember(restoreNow) { LazyListState(index, offset) }
     LaunchedEffect(list) {
+        if (restoring && !restoreNow) {
+            // An intentional scroll takes priority over a pending bookmark.
+            snapshotFlow { list.isScrollInProgress }.first { it }
+            scrolled = true
+        }
         snapshotFlow {
             if (list.isScrollInProgress || list.layoutInfo.totalItemsCount == 0) null
             else list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
@@ -161,7 +177,10 @@ internal fun PhoneLiveHome(
         key(selected) {
             val mark = browse.position
             val groups = catalog.groups(selected)
-            val list = rememberLiveList(mark.homeIndex, mark.homeOffset) { index, offset ->
+            val list = rememberLiveList(
+                mark.homeIndex, mark.homeOffset,
+                partial = sources.any { it.catalog == null },
+            ) { index, offset ->
                 browse.update(browse.position.copy(homeIndex = index, homeOffset = offset))
             }
             val recent = catalog.recentChannels(selected)

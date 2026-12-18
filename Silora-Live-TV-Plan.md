@@ -1017,7 +1017,7 @@ Decide separately whether to pursue provider VOD or recording.
 | [3B. Phone setup and Live TV home](#3b-phone-setup-and-live-tv-home) **Complete** | Add opt-in access, playlist management, a playlist picker and a channel group home. Check profile isolation and sign-out. |
 | [3C. Channel browser and schedule](#3c-channel-browser-and-schedule) **Complete** | Browse channels vertically, then open one channel’s schedule. Preserve the selected group, row and scroll position. |
 | [3D. Phone player](#3d-phone-player) **Complete** | Put video and the schedule together in portrait and landscape. Add a dedicated full-screen Live TV overlay using Silora controls. Keep a single stream through layout changes. |
-| [3E. Catch-up and Timeshift](#3e-catch-up-and-timeshift) | Connect restart, the program timeline, local rewind, previous and next programs, catch-up and return to Live. Repeat the 9B checks on touch. |
+| [3E. Catch-up and Timeshift](#3e-catch-up-and-timeshift) **Complete** | Connect restart, the program timeline, optional memory-only rewind, previous and next programs, catch-up and return to Live. Repeat the 9B checks on touch. |
 | 3F. Search and channel management | Adapt channel and program search, playlist filters, Favorites editing, reordering and guide assignment. Verify keyboard dismissal and Back restore the correct screen and selection. |
 | 3G. Mobile lifecycle | Define picture-in-picture, background, screen lock and audio interruption behavior. Test Wi-Fi to mobile data changes, reconnects and closing the player. Verify no duplicate stream or audio after exit. |
 | 3H. Phone pilot | Test a signed phone build on different screen sizes and Android versions. Check account isolation and regular Silora playback, repeat TV regression checks on the shared code, then review phone beta feedback before wider release. |
@@ -1139,7 +1139,7 @@ Use the Televizo references for the browsing flow. Keep Silora’s typography, i
 - [x] Put **All Channels**, **Recently Watched** and **Favorites** above the provider’s groups. Show channel counts and distinguish combined Favorites from one playlist’s Favorites. Preserve group order. Remember the last selected group and scroll position for each profile and playlist selection.
 - [x] Check setup with no playlists, one playlist and multiple playlists with overlapping channel IDs. Verify that profiles share playlists within an account and keep separate Favorites, history and browsing positions.
 
-**Verified on the phone emulator.** With Live TV off there was no provider traffic. Enabled it on a dedicated test account, added two local Xtream fixtures with overlapping stream IDs, refreshed their data and edited the source order. The combined view showed 288 channels. Disabling, reordering and enabling playlists preserved identity. Two profiles shared the lineup and kept different Favorites and browsing positions. Returning to the first profile restored both Favorites with the same stream ID and the original list position. Signing out removed all seven lineup files. Signing in again opened first-run setup. Verify Recently Watched with actual playback in 3D.
+**Verified on the phone emulator.** With Live TV off there was no provider traffic. Enabled it on a dedicated test account, added two local Xtream fixtures with overlapping stream IDs, refreshed their data and edited the source order. The combined view showed 288 channels. Disabling, reordering and enabling playlists preserved identity. Two profiles shared the lineup and kept different Favorites and browsing positions. Returning to the first profile restored both Favorites with the same stream ID and the original list position. Signing out removed all seven lineup files. Signing in again opened first-run setup. See 3D for the Recently Watched playback check.
 
 ### 3C. Channel browser and schedule
 
@@ -1147,7 +1147,7 @@ Use the Televizo references for the browsing flow. Keep Silora’s typography, i
 - [x] Selecting a channel opens the channel player. **Live** starts at Now and lists upcoming programs. **Catch-up** lists available past programs by date. Show titles, local airtimes and durations. Open details for future listings without retuning. Keep a way back to Now. Browsing either list leaves playback alone.
 - [x] Test long names, missing logos and guide data, unavailable catch-up, large groups and the transition between shows. Back from the player restores the same channel and scroll position. Back from the channel list restores its group.
 
-**Verified with local listings.** On the phone emulator, a one-minute listing advanced to the next show without interaction. Checked artwork fallback, missing listings, long titles, no catch-up, program details, date headings, Back to Now, two rotations with a scrolled Catch-up tab, and holding a channel for Favorites and playlist details. Searching for channel 15 kept its number. Back restored the filter, group and position. On the tablet emulator a 3,200-channel group restored its row after repeated flings and opening a schedule. Search reached channel 3,198. These checks opened zero media requests. Live playback follows in 3D and archive playback in 3E.
+**Verified with local listings.** On the phone emulator, a one-minute listing advanced to the next show without interaction. Checked artwork fallback, missing listings, long titles, no catch-up, program details, date headings, Back to Now, two rotations with a scrolled Catch-up tab, and holding a channel for Favorites and playlist details. Searching for channel 15 kept its number. Back restored the filter, group and position. On the tablet emulator a 3,200-channel group restored its row after repeated flings and opening a schedule. Search reached channel 3,198. These checks opened zero media requests. See 3D for live playback and 3E for archive playback.
 
 ### 3D. Phone player
 
@@ -1163,9 +1163,21 @@ On a channel with no archive, a 15-second rewind and the configured forward gest
 
 ### 3E. Catch-up and Timeshift
 
-- [ ] Use the entire current program for the timeline. Mark the live edge and constrain seeking to available time. Prefer local Timeshift, then provider catch-up where supported. Without catch-up, clamp rewind to stored history. Keep automatic buffering delay separate from manual rewind.
-- [ ] Connect **Start from beginning**, previous and next program controls, **Live** and reconnect. Keep live and catch-up on one active stream by default. Preserve the program clock across remote seeks and retries.
-- [ ] Repeat 9B on touch with completed and still-airing recordings, two consecutive program transitions, pause, timeout recovery, return to Live and exit. Check that rotation and full-screen changes during a seek do not start another stream.
+**Phone storage policy.** Leave Timeshift off by default. When enabled, keep only a bounded history in memory or use the stream's own HLS window. Never write a rolling video buffer to internal or removable storage on mobile. The folder picker and the 30, 60 and 120 minute storage choices stay on TV. Keep ordinary playback buffering and pause available independently.
+
+- [x] Use the entire current program for the timeline. Mark the live edge and constrain seeking to available time. Prefer local Timeshift, then provider catch-up where supported. Without catch-up, clamp rewind to stored history. Keep automatic buffering delay separate from manual rewind.
+- [x] Connect **Start from beginning**, previous and next program controls, **Live** and reconnect. Keep live and catch-up on one active stream by default. Preserve the program clock across remote seeks and retries.
+- [x] Repeat 9B on touch with completed and still-airing recordings, two consecutive program transitions, pause, timeout recovery, return to Live and exit. Check that rotation and full-screen changes during a seek do not start another stream.
+
+**Verified with generated broadcasts.** On the phone emulator, a 15-second rewind and return to Live used the same memory Timeshift connection. On a channel without an archive, rewind stopped at the retained history. A seek beyond memory used the tuned channel’s archive. Checked restart, previous and next program, Live, disabled controls over a guide gap, HLS live playback switching to a transport stream recording and back, and leaving during a slow tune.
+
+Two short recordings advanced into a third without input. When a one-minute recording reported only 30 seconds, a paused skip from 00:58 continued at 00:13 of the following show. A growing recording played past its first 25-second snapshot. A paused remote seek kept its program position through rotation and full screen. A forced timeout recovered automatically. After a sustained outage, Reconnect returned to 29:49 in a completed one-hour show. Keep the proposed unknown-duration fallback separate.
+
+Checked both sizes of the foldable emulator. The tablet reopened a paused recording at 27:36 after rotation, backgrounding and return. On the phone, a simulated provider set its archive flag only after the broadcast ended. The paused show resumed at 19:19, but the cached schedule hid the playing row. The corrected signed build kept the row visible as **Playing**. Selecting it opened details without another media request. Other programs still require an available archive.
+
+**Final checks, December 17.** The signed test APK upgraded in place, preserving the playlist, recent channel, theme and playback settings. The installed SHA-256 matched the build. A second playlist with the same stream ID opened the correct program. Returning to Live and leaving the player released playback. Across the mobile checks all 169 media requests closed, including archive range reads and HLS segments. The local servers saw at most one active transfer and no attempted overlaps.
+
+All 8,073 unit tests, both debug builds, the signed phone release build, lint with the existing baselines and the supply-chain checks passed. The generated streams allowed audio track selection checks but had silent audio. Verification on physical phones, audible output and real provider playback remain for the pilot in 3H.
 
 ### EPG history (TV and phone, 3F)
 

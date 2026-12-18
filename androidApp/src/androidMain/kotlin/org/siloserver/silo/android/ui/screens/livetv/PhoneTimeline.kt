@@ -37,19 +37,22 @@ import org.siloserver.silo.android.ui.screens.player.PlayerType
 
 internal fun elapsedLabel(ms: Long): String = DateUtils.formatElapsedTime(ms.coerceAtLeast(0) / 1000)
 
+private data class ScrubTarget(val offset: Long, val live: Boolean)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PhoneTimeline(program: PhoneProgram, panel: PhonePanel, compact: Boolean = false) {
     val show = program.show ?: return
     val duration = program.durationMs.coerceAtLeast(1L)
-    var target by remember(program.tune, show.start) { mutableStateOf<Long?>(null) }
+    var target by remember(program.tune, show.start) { mutableStateOf<ScrubTarget?>(null) }
     DisposableEffect(program.tune, show.start) { onDispose { panel.scrubbing = false } }
-    val position = target ?: program.offsetMs
+    val position = target?.let { if (it.live) program.liveMark ?: it.offset else it.offset } ?: program.offsetMs
     val remaining = duration - position
     val preview = stringResource(R.string.phone_live_seek_time, elapsedLabel(position), elapsedLabel(duration))
     val label = stringResource(R.string.phone_live_timeline)
     val middle = when {
-        target != null -> preview
+        target?.live == true -> stringResource(R.string.phone_live_on_air)
+        target != null || program.recorded -> preview
         program.behindMs >= 1000L -> stringResource(R.string.phone_live_shift, elapsedLabel(program.behindMs))
         remaining < 60_000L -> stringResource(R.string.phone_live_remaining_short)
         else -> stringResource(R.string.phone_live_remaining, (remaining + 59_999L) / 60_000L)
@@ -92,16 +95,21 @@ internal fun PhoneTimeline(program: PhoneProgram, panel: PhonePanel, compact: Bo
             enabled = program.canSeek,
             onValueChange = {
                 panel.scrubbing = true
-                target = program.constrain(it.toLong())
+                val requested = it.toLong()
+                val offset = program.constrain(requested)
+                val edge = program.liveMark
+                target = ScrubTarget(offset, edge != null && (requested >= edge || offset == edge))
             },
             onValueChangeFinished = {
-                target?.let(program::seek)
+                target?.let { program.seek(it.offset, it.live) }
                 target = null
                 panel.scrubbing = false
                 panel.restartTimer()
             },
-            thumb = { Spacer(Modifier.size(12.dp)) },
-            track = { Spacer(Modifier.fillMaxWidth()) },
+            // Size the interactive track too. Otherwise Material centers a 16 dp hit strip
+            // below the drawn line and a touch on the line reaches the video gestures.
+            thumb = { Spacer(Modifier.size(width = 12.dp, height = height)) },
+            track = { Spacer(Modifier.fillMaxWidth().height(height)) },
             modifier = Modifier.matchParentSize().then(summary),
         )
     }

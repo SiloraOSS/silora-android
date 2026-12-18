@@ -148,6 +148,8 @@ internal fun PhoneChannelBrowser(
                 val list = rememberLiveList(
                     if (searching) browse.searchPosition.first else mark.channelIndex,
                     if (searching) browse.searchPosition.second else mark.channelOffset,
+                    partial = selected == null && (group == null || group == AllChannels) &&
+                        catalog.guides.values.any { it.catalog == null },
                 ) { index, offset ->
                     if (searching) browse.searchPosition = index to offset
                     else browse.update(browse.position.copy(channelIndex = index, channelOffset = offset))

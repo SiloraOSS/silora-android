@@ -73,9 +73,6 @@ internal class PhoneScheduleState {
     val history = LazyListState()
     var catchUp by mutableStateOf(false)
     var details by mutableStateOf<GuideProgram?>(null)
-
-    // The player supplies this only after playback changes. Browsing alone never changes it.
-    var playingStart by mutableStateOf<Long?>(null)
 }
 
 @Composable
@@ -88,7 +85,8 @@ internal fun PhoneChannelSchedule(
     days: Int,
     now: Long,
     state: PhoneScheduleState,
-    onReplay: ((GuideProgram) -> Unit)?,
+    playingStart: Long?,
+    onReplay: (GuideProgram) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val catchUp = state.catchUp
@@ -103,9 +101,14 @@ internal fun PhoneChannelSchedule(
     val ordered = remember(programs) {
         programs.filter { it.start > 0 && it.end > it.start && it.end <= Long.MAX_VALUE / 1000 }
     }
-    val rows = remember(ordered, catchUp, days, now) {
-        if (catchUp) ordered.asReversed().filter { it.end <= now && it.canOpenArchive(days, now) }
-        else ordered.dropWhile { it.end <= now }
+    val rows = remember(ordered, catchUp, days, now, playingStart) {
+        if (catchUp) {
+            // A growing recording may finish before the guide refreshes its archive flag.
+            // Keep the active recording visible as Playing without offering a new tune.
+            ordered.asReversed().filter {
+                it.end <= now && (it.start == playingStart || it.canOpenArchive(days, now))
+            }
+        } else ordered.dropWhile { it.end <= now }
     }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -164,10 +167,10 @@ internal fun PhoneChannelSchedule(
                         )
                     }
                     val current = !catchUp && now in program.start until program.end
-                    val playing = catchUp && program.start == state.playingStart
-                    val replay = onReplay?.takeIf { catchUp && !playing && program.canOpenArchive(days, now) }
-                    ScheduleRow(program, narrow, current, playing, replay != null) {
-                        if (replay == null) state.details = program else replay(program)
+                    val playing = catchUp && program.start == playingStart
+                    val replay = catchUp && !playing && program.canOpenArchive(days, now)
+                    ScheduleRow(program, narrow, current, playing, replay) {
+                        if (replay) onReplay(program) else state.details = program
                     }
                     HorizontalDivider(color = liveRule)
                 }

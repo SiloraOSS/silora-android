@@ -116,6 +116,23 @@ badges, private statistics, Smart startup, manual pause, device defaults and
 safe playback history. Repeat phone rotation, pause, audio, gesture and
 release checks on one local stream before a provider test.
 
+Keep the same full-program clock in `PhoneProgram` and `PhoneTimeline` across
+all three player layouts. Recheck the moving live edge at touch release.
+Use `ProgramSeekRange` with local history first and only the tuned channel’s
+archive credentials and availability. Retain the shared `ReplaySession`,
+`ReplayWindow` and `ReplayRequest` logic for bounded seeks, retries and
+adjacent shows. Do not infer seekability from guide duration. In `PhonePlayback`
+close the transport before replacing a tune. Cancel pending starts on stop
+and restore the archive position and pause state on return. Keep preloading
+disabled. The opt-in `LiveTimeshift` has a bounded memory budget and no storage
+destination. Do not expose TV folder or history settings on phones.
+
+Run `ProgramSeekRangeTest`, `GuideProgramTest`, `LiveTimeshiftTest` and
+`ReplayWindowTest`. Repeat [3E](../../../../Silora-Live-TV-Plan.md#3e-catch-up-and-timeshift)
+with completed and growing recordings, a missing archive, a delayed seek
+during rotation, two handoffs, timeout and reconnect. Verify that exit and
+backgrounding release media and that no two requests overlap.
+
 ## Android TV IPTV prototype (`tv-iptv`)
 
 Following [3A](../../../../Silora-Live-TV-Plan.md#3a-shared-iptv-logic), keep the

@@ -16,6 +16,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.video.FixedFrameRateEstimator
 import kotlinx.coroutines.CoroutineScope
@@ -23,15 +24,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import okhttp3.OkHttpClient
 import org.siloserver.silo.android.R
 import org.siloserver.silo.common.livetv.AdaptiveLiveAudio
 import org.siloserver.silo.common.livetv.AdaptiveLiveBuffer
 import org.siloserver.silo.common.livetv.ChannelTrace
 import org.siloserver.silo.common.livetv.ChannelTransport
+import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveAudioMonitor
 import org.siloserver.silo.common.livetv.LiveAudioTrackSelector
 import org.siloserver.silo.common.livetv.LiveBufferSize
@@ -47,10 +52,19 @@ import org.siloserver.silo.common.livetv.LiveTracks
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTune
 import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.ProviderFailure
+import org.siloserver.silo.common.livetv.ReplayEvent
+import org.siloserver.silo.common.livetv.ReplayMedia
+import org.siloserver.silo.common.livetv.ReplayRequest
+import org.siloserver.silo.common.livetv.ReplaySession
+import org.siloserver.silo.common.livetv.ReplayWindow
 import org.siloserver.silo.common.livetv.TimeshiftBuffer
+import org.siloserver.silo.common.livetv.awaitContinuation
 import org.siloserver.silo.common.livetv.awaitStart
 import org.siloserver.silo.common.livetv.channelUri
+import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.forLivePlayback
+import org.siloserver.silo.common.livetv.replayLoadControl
 import org.siloserver.silo.common.livetv.timeshiftBytes
 import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
 import org.siloserver.silo.common.player.PlaybackBufferPolicy
@@ -67,22 +81,59 @@ internal class PhonePlayback(
     val liveHttp = http.forLivePlayback()
     private var recorded = false
     private var resumePaused = false
+    private var resumeReplay: ReplayRequest? = null
     var session by mutableStateOf<PhoneTune?>(null)
         private set
 
-    fun start() {
-        if (session == null) open(resumePaused)
+    suspend fun start() {
+        if (session != null) return
+        val request = resumeReplay?.let { restore(it) }
+        currentCoroutineContext().ensureActive()
+        if (session == null) open(request, resumePaused)
+    }
+
+    private suspend fun restore(request: ReplayRequest): ReplayRequest? {
+        val days = guide.days(channel)
+        val now = clockSeconds()
+        val program = request.program
+        if (days <= 0) return null
+        request.nextProgramOffsetMs(now * 1000)?.let { offset ->
+            val next = guide.schedules.nextReplay(channel, program, days) ?: return null
+            return next.awaitContinuation(offset) { !request.paused }
+        }
+        if (program.canOpenArchive(days, now)) return request
+        if (program.hasArchive || program.end > now || program.start < now - days * 86_400L) return null
+        // A panel may set has_archive only when the program finishes. Verify the same
+        // recording on the tuned channel if that happened while the app was stopped.
+        val fresh = try {
+            guide.provider.schedule(channel).firstOrNull {
+                it.start == program.start && it.archiveStart == program.archiveStart &&
+                    it.canOpenArchive(days, clockSeconds())
+            }
+        } catch (_: ProviderFailure) {
+            null
+        } ?: return null
+        return fresh.continueAt(request.positionMs, clockSeconds(), request.paused)
     }
 
     fun stop() {
-        resumePaused = session?.playing == false
-        session?.close()
+        val active = session ?: return
+        resumePaused = !active.playing
+        resumeReplay = active.resumeRequest()
         session = null
+        active.close()
     }
 
-    fun open(paused: Boolean = false) {
+    fun playRecording(program: GuideProgram) {
+        if (session != null && program.canOpenArchive(guide.days(channel), clockSeconds())) {
+            open(ReplayRequest(program))
+        }
+    }
+
+    fun open(request: ReplayRequest? = null, paused: Boolean = request?.paused == true) {
+        // Close the old request before creating a live or archive source, including on a rapid second tap.
         session?.close()
-        val next = PhoneTune(this, paused)
+        val next = PhoneTune(this, request, paused)
         session = next
         next.start()
     }
@@ -110,6 +161,7 @@ private fun playbackBudget(context: Context): Int {
 @androidx.annotation.OptIn(UnstableApi::class)
 internal class PhoneTune(
     private val owner: PhonePlayback,
+    val replay: ReplayRequest?,
     paused: Boolean,
 ) : Player.Listener, AutoCloseable {
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
@@ -117,24 +169,26 @@ internal class PhoneTune(
     private val context = owner.context
     private val provider = owner.guide.provider
     private val budget = playbackBudget(context)
-    private val capacity = if (options.timeshift) timeshiftBytes(budget) else 0
+    private val live = replay == null
+    private val capacity = if (live && options.timeshift) timeshiftBytes(budget) else 0
     private val size = LiveBufferSize.Default
-    private val adaptiveAudio = if (options.adaptive) AdaptiveLiveAudio(context) else null
+    private val loadControl = if (live) LiveLoadControl(size, budget - capacity) else replayLoadControl(budget, size)
+    private val adaptiveAudio = if (live && options.adaptive) AdaptiveLiveAudio(context) else null
     private val item = MediaItem.fromUri(channelUri)
-    val trace = ChannelTrace.create(live = true, debugLogging = false, nerdStatistics = options.statistics)
+    val trace = ChannelTrace.create(live, debugLogging = false, nerdStatistics = options.statistics)
     val engine = (if (adaptiveAudio != null) ExoPlayer.Builder(context, adaptiveAudio) else ExoPlayer.Builder(context))
         .setTrackSelector(LiveAudioTrackSelector(context, options.preferSurround))
-        .setLoadControl(LiveLoadControl(size, budget - capacity))
+        .setLoadControl(loadControl)
         .setHandleAudioBecomingNoisy(true)
         .build()
-    private val audio = if (options.adaptive || trace != null) LiveAudioMonitor(trace) else null
+    private val audio = if (adaptiveAudio != null || trace != null) LiveAudioMonitor(trace) else null
     private val tune = LiveTune(scope, LiveMultiview<AutoCloseable>()) {
         releaseRewind()
         engine.release()
     }
     var timeshift: TimeshiftBuffer? = null
         private set
-    var usingHls = owner.guide.playlist.transport == LiveTransport.Hls
+    var usingHls = live && owner.guide.playlist.transport == LiveTransport.Hls
         private set
     var status by mutableStateOf<Int?>(R.string.phone_live_tuning)
         private set
@@ -148,19 +202,41 @@ internal class PhoneTune(
         private set
     var liveDelay by mutableStateOf(LivePlaybackDelay())
         private set
-    val unavailable get() = status == R.string.phone_live_unavailable
+    val ended get() = status == R.string.phone_live_ended
+    val unavailable get() = status == R.string.phone_live_unavailable || ended
     val canSeek get() = engine.isCurrentMediaItemSeekable &&
         engine.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
     private var tunedAt = 0L
-    private var waiting = options.buffer != LivePlaybackBuffer.None
+    private var waiting = live && options.buffer != LivePlaybackBuffer.None
     private var startJob: Job? = null
     private var adaptive: AdaptiveLiveBuffer? = null
     private var ready = false
     private var closed = false
+    private var changingProgram = false
+    private var continuationOffset: Long? = null
+    private var reconnectReplay: (() -> Unit)? = null
+    var window by mutableStateOf(ReplayWindow())
+        private set
+    private val archive = replay?.let { request ->
+        ReplaySession(
+            scope, engine, tune, request, loadControl.getBackBufferDurationUs(PlayerId.UNSET) / 1000L,
+            trace, preloader = null, prepared = null,
+            current = { !closed && owner.session === this },
+            changingProgram = { changingProgram },
+            source = { next, openedAt ->
+                window = next
+                rendered = false
+                reconnectReplay = null
+                if (status != R.string.phone_live_reconnecting) status = R.string.phone_live_tuning
+                ReplayMedia(owner.http, provider, owner.channel, request.program, next, openedAt, trace, item)
+            },
+            onEvent = ::onReplayEvent,
+        )
+    }
 
     fun start() {
-        trace?.configuration(size, options.buffer)
-        trace?.begin("open", 0L)
+        trace?.configuration(size, options.buffer.takeIf { live })
+        trace?.begin("open", replay?.positionMs ?: 0L)
         audio?.let(engine::addAnalyticsListener)
         engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
@@ -169,9 +245,10 @@ internal class PhoneTune(
         engine.addListener(this)
         engine.setAudioAttributes(AudioAttributes.DEFAULT, true)
         tunedAt = SystemClock.elapsedRealtime()
-        tune.start { openLive() }
+        tune.start { if (archive != null) archive.start() else openLive() }
         if (waiting) startAfterDelay() else if (playing) engine.play()
-        if (options.adaptive) scope.launch {
+        else if (live) liveDelay = liveDelay.withPlaying(false, SystemClock.elapsedRealtime())
+        if (adaptiveAudio != null) scope.launch {
             while (isActive) {
                 delay(1_000L)
                 adapt(engine.isPlaying)
@@ -225,6 +302,74 @@ internal class PhoneTune(
         if (behindMs == 0L) engine.play()
     }
 
+    fun resumeRequest(): ReplayRequest? {
+        val request = replay ?: return null
+        // A handoff can be waiting for a guide refresh when onStop arrives. Carry the skip
+        // past the original program end so resume resolves the next show instead of playing EOF.
+        val position = if (changingProgram) {
+            val offset = continuationOffset ?: return null
+            (request.program.end - request.program.start) * 1000 + offset
+        } else window.position(engine.currentPosition)
+        return request.copy(positionMs = position, paused = !playing)
+    }
+
+    fun reconnect() {
+        if (closed || !unavailable || owner.session !== this) return
+        val reconnect = reconnectReplay
+        if (reconnect != null) reconnect() else owner.open(resumeRequest())
+    }
+
+    fun seekReplay(position: Long) {
+        if (!closed && !changingProgram && !unavailable) archive?.seek(position)
+    }
+
+    private fun onReplayEvent(event: ReplayEvent) {
+        if (closed || owner.session !== this) return
+        when (event) {
+            ReplayEvent.Live -> continuePlayback(goLive = true)
+            ReplayEvent.Next -> continuePlayback()
+            ReplayEvent.Reconnecting -> status = R.string.phone_live_reconnecting
+            is ReplayEvent.Interrupted -> {
+                reconnectReplay = event.reconnect
+                status = if (event.ended && event.reconnect == null) R.string.phone_live_ended
+                    else R.string.phone_live_unavailable
+            }
+        }
+    }
+
+    // Do not release the engine inside Media3's own event dispatch. A selection, Live or
+    // Back cancels this lookup and the wait for a still-airing show's first recorded minute.
+    fun continuePlayback(offsetMs: Long = 0L, goLive: Boolean = false) {
+        val current = replay ?: return
+        if (closed || changingProgram) return
+        continuationOffset = offsetMs.takeUnless { goLive }
+        changingProgram = true
+        status = R.string.phone_live_tuning
+        scope.launch {
+            yield()
+            if (goLive) {
+                owner.open()
+                return@launch
+            }
+            val channel = owner.channel
+            val guide = owner.guide
+            val next = guide.schedules.nextReplay(channel, current.program, guide.days(channel))
+            if (closed || owner.session !== this@PhoneTune) return@launch
+            if (next == null) {
+                changingProgram = false
+                status = when (engine.playbackState) {
+                    Player.STATE_READY -> null
+                    Player.STATE_BUFFERING -> R.string.phone_live_buffering
+                    Player.STATE_ENDED -> R.string.phone_live_ended
+                    else -> R.string.phone_live_unavailable
+                }
+                return@launch
+            }
+            val request = next.awaitContinuation(offsetMs) { engine.playWhenReady }
+            if (!closed && owner.session === this@PhoneTune) owner.open(request)
+        }
+    }
+
     private fun adapt(active: Boolean) {
         val buffer = adaptive ?: return
         val previous = buffer.speed
@@ -268,7 +413,7 @@ internal class PhoneTune(
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
-        tune.playingChanged(isPlaying, SystemClock.elapsedRealtime())
+        if (live) tune.playingChanged(isPlaying, SystemClock.elapsedRealtime())
         if (!isPlaying) adapt(false)
         if (isPlaying && rendered) owner.watched()
     }
@@ -276,7 +421,7 @@ internal class PhoneTune(
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         if (!waiting) {
             playing = playWhenReady
-            liveDelay = liveDelay.withPlaying(playWhenReady, SystemClock.elapsedRealtime())
+            if (live) liveDelay = liveDelay.withPlaying(playWhenReady, SystemClock.elapsedRealtime())
         }
     }
 
@@ -290,6 +435,10 @@ internal class PhoneTune(
         reason: Int,
     ) {
         if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+        if (archive != null) {
+            archive.onSeek(newPosition.positionMs)
+            return
+        }
         adapt(false)
         trace?.begin("local-seek", newPosition.positionMs)
     }
@@ -298,20 +447,36 @@ internal class PhoneTune(
         when (playbackState) {
             Player.STATE_IDLE -> Unit
             Player.STATE_READY -> {
-                ready = true
                 trace?.endStall()
-                if (!waiting) status = null
+                if (archive?.onReady() == false) return
+                ready = true
+                if (!waiting && !changingProgram) status = null
             }
-            Player.STATE_BUFFERING -> if (ready && !waiting) {
+            Player.STATE_BUFFERING -> if (archive != null) {
+                archive.onBuffering(rendered)
+                if (archive.retrying) status = R.string.phone_live_reconnecting
+                else if (rendered && !changingProgram) status = R.string.phone_live_buffering
+            } else if (ready && !waiting) {
                 trace?.startStall()
                 status = R.string.phone_live_buffering
             }
-            Player.STATE_ENDED -> recover(true)
+            Player.STATE_ENDED -> if (archive != null) {
+                trace?.endStall()
+                val played = rendered
+                rendered = false
+                archive.onEnded(played)
+            } else recover(true)
         }
     }
 
     override fun onPlayerError(error: PlaybackException) {
         if (tune.transport?.reportedFailure != true) trace?.playerError(error.errorCode)
+        if (archive != null) {
+            trace?.endStall()
+            archive.onError(rendered)
+            rendered = false
+            return
+        }
         recover(timeshift?.expired == true || adaptiveAudio?.retryWithoutDecode(error) == true ||
             tune.canRetry(error.errorCode))
     }
@@ -320,6 +485,7 @@ internal class PhoneTune(
         if (closed) return
         closed = true
         engine.removeListener(this)
+        archive?.close()
         scope.cancel()
         trace?.finish()
         tune.close()

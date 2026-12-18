@@ -2436,11 +2436,12 @@ fun AppNavigation(
         }
 
     }
+    val currentRoute = currentEntry?.destination?.route
+    val watchingLiveTv = currentRoute == Route.LiveTv.route && livePlayerVisible
     val membershipRepository: org.siloserver.silo.repository.PersonalDataRepository = koinInject()
     org.siloserver.silo.common.ui.MembershipNoticeHost(
         actions = membershipRepository.memberships,
-        deferred = currentEntry?.destination?.route == Route.Player.ROUTE ||
-            currentEntry?.destination?.route == Route.AudiobookPlayer.ROUTE,
+        deferred = watchingLiveTv || currentRoute == Route.Player.ROUTE || currentRoute == Route.AudiobookPlayer.ROUTE,
         legacyModifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).fillMaxWidth(),
     ) { notice ->
         org.siloserver.silo.android.ui.components.SiloDialog(
@@ -2478,8 +2479,6 @@ fun AppNavigation(
         // overlay. Tab routes render it inside MainScreen's Scaffold, stacked
         // above the nav menu (iOS placement); the full remote and the local
         // player own their whole screen.
-        val currentRoute = currentEntry?.destination?.route
-        val watchingLiveTv = currentRoute == Route.LiveTv.route && livePlayerVisible
         val castBarInlineRoutes = setOf(
             Route.Home.route,
             Route.Libraries.route,

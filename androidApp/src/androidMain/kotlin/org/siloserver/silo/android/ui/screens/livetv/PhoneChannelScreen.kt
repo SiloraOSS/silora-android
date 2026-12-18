@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,12 +54,15 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import org.siloserver.silo.android.ui.screens.audiobook.LocalAudiobookSession
 import org.siloserver.silo.android.ui.screens.player.ProvidePlayerChrome
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.GuideListings
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.clockSeconds
@@ -127,15 +131,22 @@ internal fun PhoneChannelScreen(
         onPlayerVisible(true)
         onDispose { onPlayerVisible(false) }
     }
+    val scope = rememberCoroutineScope()
     LifecycleStartEffect(playback) {
         book?.stop()
-        playback.start()
-        onStopOrDispose { playback.stop() }
+        val starting = scope.launch { playback.start() }
+        onStopOrDispose {
+            starting.cancel()
+            playback.stop()
+        }
     }
     BackHandler { if (panel.full) panel.expand(false) else onBack() }
     val tune = playback.session
     val days = guide.days(channel)
-    val listings = guide.schedules.listings(channel, days)
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val listings = if (lifecycle.isAtLeast(Lifecycle.State.STARTED)) {
+        guide.schedules.listings(channel, days)
+    } else GuideListings(emptyList(), null)
     // Read in the player scope too. The schedule is absent in full screen.
     val now = rememberGuideClock().value
     val program = PhoneProgram(playback, listings.programs)
@@ -170,8 +181,9 @@ internal fun PhoneChannelScreen(
                     if (listings.programs.isEmpty() && listings.api == null) {
                         Box(bounds, Alignment.Center) { CircularProgressIndicator() }
                     } else {
-                        PhoneChannelSchedule(channel, listings.programs, days, now, state, onReplay = null,
-                            modifier = bounds)
+                        PhoneChannelSchedule(channel, listings.programs, days, now, state,
+                            playingStart = tune?.takeUnless { it.unavailable }?.replay?.program?.start,
+                            onReplay = playback::playRecording, modifier = bounds)
                     }
                 }
                 Row(Modifier.fillMaxSize()) {
@@ -196,7 +208,8 @@ internal fun PhoneChannelScreen(
                                 PhoneFullScreenOverlay(playback, program, panel, favorite, onFavorite,
                                     onInfo = { state.details = program.show })
                             }
-                            PhoneVideoStatus(playback, panel)
+                            if (tune == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                            else PhoneVideoStatus(playback, panel)
                         }
                         if (!panel.full) {
                             PhoneProgramControls(program, panel, compact)
@@ -210,7 +223,7 @@ internal fun PhoneChannelScreen(
         if (panel.full) state.details?.let { show -> ScheduleDetails(channel, show) { state.details = null } }
         panel.tool?.let { tool ->
             if (tune != null) PhonePlayerTools(tool, tune.engine, tune.tracks, tune.trace,
-                tune.fps, replay = false, tune.liveDelay, onDismiss = { panel.tool = null })
+                tune.fps, replay = program.recorded, tune.liveDelay, onDismiss = { panel.tool = null })
         }
     }
 }
