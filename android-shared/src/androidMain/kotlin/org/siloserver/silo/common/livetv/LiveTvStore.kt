@@ -21,6 +21,7 @@ import org.siloserver.silo.network.IdentityTransitionBarrier
 import org.siloserver.silo.network.TokenManager
 
 class LiveTvStorageFailure : IOException("Live TV settings unavailable")
+class NoLiveTvPlaylists : IOException("No Live TV playlists")
 
 const val LIVE_HISTORY_LIMIT = 20
 // Preserve PM2's on-disk filename, never a URL or user-supplied name.
@@ -74,6 +75,7 @@ class LiveTvStore(
     private val cache = LiveTvLineupFiles(filesDir, serverId, accountId)
     private val loginKey = prefix + "login"
     private val playlistsKey = prefix + "playlists"
+    private val seededKey = prefix + "global_order_seeded." + profileId
     private val historyKey = prefix + "recents." + profileId
     private val categoryPrefix = prefix + "guide_category."
     private val browsePrefix = prefix + "browse."
@@ -182,10 +184,9 @@ class LiveTvStore(
     suspend fun playlists(): List<LivePlaylist> = access {
         val saved = readPlaylists()
         // Seed the two new global views once from the profile's old guide.
-        val migrated = prefix + "global_order_seeded." + profileId
         val first = saved.firstOrNull { it.enabled }
-        if (first != null && !preferences.contains(migrated)) {
-            val edit = preferences.edit().putBoolean(migrated, true)
+        if (first != null && !preferences.contains(seededKey)) {
+            val edit = preferences.edit().putBoolean(seededKey, true)
             for (category in listOf("favorites", "all")) {
                 val old = readOrder(first.key, category)
                 val key = orderKey(null, category)
@@ -196,7 +197,7 @@ class LiveTvStore(
         saved
     }
 
-    private fun readPlaylists(): List<LivePlaylist> {
+    private fun readPlaylists(migrate: Boolean = true): List<LivePlaylist> {
         preferences.getString(playlistsKey, null)?.let { json ->
             return Json.decodeFromString<List<JsonObject>>(json).map { item ->
                 fun field(key: String) = (item[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -220,7 +221,7 @@ class LiveTvStore(
         require(fields.size == 3)
         val migrated = listOf(LivePlaylist(ProviderLogin(fields[0], fields[1], fields[2]), transport = legacyTransport))
         // Replace the legacy slot in the same encrypted edit. All lineup keys stay valid.
-        writePlaylists(migrated)
+        if (migrate) writePlaylists(migrated)
         return migrated
     }
 
@@ -257,7 +258,7 @@ class LiveTvStore(
         updated
     }
 
-    private fun writePlaylists(playlists: List<LivePlaylist>, removed: String? = null, replaced: List<LivePlaylist> = emptyList()) {
+    private fun encodePlaylists(playlists: List<LivePlaylist>): String {
         val rows = playlists.map { playlist ->
             buildMap {
                 put("address", playlist.login.address)
@@ -271,7 +272,11 @@ class LiveTvStore(
                 playlist.verifiedConnections?.let { put("verifiedConnections", it.toString()) }
             }
         }
-        val edit = preferences.edit().putString(playlistsKey, Json.encodeToString(rows)).remove(loginKey)
+        return Json.encodeToString(rows)
+    }
+
+    private fun writePlaylists(playlists: List<LivePlaylist>, removed: String? = null, replaced: List<LivePlaylist> = emptyList()) {
+        val edit = preferences.edit().putString(playlistsKey, encodePlaylists(playlists)).remove(loginKey)
         if (removed != null || replaced.isNotEmpty()) {
             val remaining = playlists.mapTo(mutableSetOf()) { it.key }
             for ((key, value) in preferences.all) if (key.startsWith(browsePrefix)) {
@@ -658,6 +663,137 @@ class LiveTvStore(
             if (retained.size != order.size) edit.putString(orderKey(null, "favorites"), encodeGlobal(retained))
         }
         if (!edit.commit()) throw LiveTvStorageFailure()
+    }
+
+    // Read existing keys to discover saved group orders even when the guide is offline.
+    // Do not migrate legacy settings or write anything during export or confirmation.
+    private fun profileOrder(key: String): Pair<String, String>? {
+        val start = prefix + "order."
+        if (!key.startsWith(start)) return null
+        val suffix = key.substring(start.length)
+        val scope = Json.decodeFromString<List<String>>(suffix.substringAfter('.'))
+        if (scope.size != 2 || scope.first() != profileId) return null
+        return suffix.substringBefore('.') to scope.last()
+    }
+
+    private fun backupState(): Map<String, *> = preferences.all.filterKeys { key ->
+        key == playlistsKey || key == loginKey || key == seededKey || profileOrder(key) != null ||
+            (key.startsWith(prefix + "favorites.") &&
+                key.removePrefix(prefix + "favorites.").substringAfter('.') == profileId)
+    }
+
+    private fun globalOrder(category: String, playlists: List<LivePlaylist>): List<ChannelKey> {
+        // Mirror playlists() for an older account that has not yet opened the combined guide.
+        if (!preferences.contains(seededKey) && !preferences.contains(orderKey(null, category))) {
+            playlists.firstOrNull { it.enabled }?.let { return readOrder(it.key, category) }
+        }
+        return readOrder(null, category)
+    }
+
+    fun matchesProfile(id: String) = profileId == id
+
+    // The file picker and other callers only handle ciphertext.
+    suspend fun createBackup(password: CharArray): ByteArray = withContext(Dispatchers.Default) {
+        val payload = exportBackup()
+        try {
+            LiveTvBackupFile.encrypt(payload, password)
+        } finally {
+            payload.fill(0)
+        }
+    }
+
+    suspend fun previewBackup(file: ByteArray, password: CharArray): LiveTvBackupPreview = withContext(Dispatchers.Default) {
+        val payload = LiveTvBackupFile.decrypt(file, password)
+        try {
+            previewBackup(payload)
+        } finally {
+            payload.fill(0)
+        }
+    }
+
+    internal suspend fun exportBackup(): ByteArray = access {
+        val items = readPlaylists(migrate = false)
+        if (items.isEmpty()) throw NoLiveTvPlaylists()
+        val indices = items.mapIndexed { i, item -> item.key to i }.toMap()
+        val groups = backupState().keys.mapNotNull(::profileOrder).groupBy({ it.first }, { it.second })
+        val playlists = items.map { item ->
+            val orders = groups[item.key].orEmpty().associateWith { category ->
+                readOrder(item.key, category).map { it.id }
+            }.filterValues { it.isNotEmpty() }
+            BackupPlaylist(item.login.address, item.login.username, item.login.password, item.name, item.enabled,
+                item.transport.name, item.channelNames.prefixes, item.channelNames.suffixes, readFavorites(item.key), orders)
+        }
+        fun combined(category: String) = globalOrder(category, items).mapNotNull { key ->
+            val index = indices[key.playlist] ?: return@mapNotNull null
+            if (category == "favorites" && key.id !in playlists[index].favorites) return@mapNotNull null
+            index to key.id
+        }
+        LiveTvBackup(1, playlists, combined("all"), combined("favorites")).encode()
+    }
+
+    internal suspend fun previewBackup(payload: ByteArray): LiveTvBackupPreview {
+        val backup = withContext(Dispatchers.Default) { LiveTvBackup.decode(payload) }
+        val incoming = withContext(Dispatchers.Default) { backup.validatedPlaylists() }
+        return access {
+            val destination = readPlaylists(migrate = false)
+            val current = destination.associateBy { it.key }
+            val affected = incoming.mapTo(mutableSetOf()) { it.key }
+            val added = incoming.filter { it.key !in current }
+            val before = backupState()
+            val changes = mutableMapOf<String, Any?>()
+            if (added.isNotEmpty()) {
+                changes[playlistsKey] = encodePlaylists(destination + added)
+                changes[loginKey] = null
+            }
+            // Replace this profile's matching groups, including orders cleared at the source.
+            for (key in before.keys) {
+                val (playlist, _) = profileOrder(key) ?: continue
+                if (playlist in affected) changes[key] = null
+            }
+            for ((i, row) in backup.playlists.withIndex()) {
+                val key = incoming[i].key
+                changes[favoritesKey(key)] = Json.encodeToString(row.favorites)
+                for ((category, ids) in row.orders) changes[orderKey(key, category)] = Json.encodeToString(ids)
+            }
+            fun combined(category: String, rows: List<Pair<Int, Long>>) {
+                val order = rows.map { (i, id) -> ChannelKey(incoming[i].key, id) }
+                val updated = mergeBackupOrder(globalOrder(category, destination), order, affected)
+                changes[orderKey(null, category)] = encodeGlobal(updated)
+            }
+            combined("all", backup.allChannels)
+            combined("favorites", backup.allFavorites)
+            changes[seededKey] = true
+            LiveTvBackupPreview(
+                added.map { it.name },
+                incoming.mapNotNull { current[it.key]?.name },
+                backup.playlists.sumOf { it.favorites.size },
+                backup.playlists.sumOf { it.orders.size } + listOf(backup.allChannels, backup.allFavorites).count { it.isNotEmpty() },
+                this, before, changes,
+            )
+        }
+    }
+
+    suspend fun restoreBackup(preview: LiveTvBackupPreview) = access {
+        // Reject a switch, a re-opened sheet or edits made while confirmation was visible.
+        if (preview.owner !== this || preview.before != backupState()) throw LiveTvStorageFailure()
+        fun write(values: Map<String, *>): Boolean {
+            val edit = preferences.edit()
+            for (key in preview.changes.keys) {
+                when (val value = values[key]) {
+                    null -> edit.remove(key)
+                    is String -> edit.putString(key, value)
+                    is Boolean -> edit.putBoolean(key, value)
+                    else -> throw LiveTvStorageFailure()
+                }
+            }
+            return edit.commit()
+        }
+        // SharedPreferences may publish the new values in memory before reporting a
+        // failed disk write. Restore exactly the touched entries while still locked.
+        if (!runCatching { write(preview.changes) }.getOrDefault(false)) {
+            write(preview.before)
+            throw LiveTvStorageFailure()
+        }
     }
 
     private suspend fun <T> access(block: () -> T): T = withContext(Dispatchers.IO) {

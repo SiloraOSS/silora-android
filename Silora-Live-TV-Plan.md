@@ -783,10 +783,32 @@ These improvements can wait until after the first Live TV release. Add new “sa
 
 ### Backup and restore
 
-- [ ] **Encrypted Live TV backup and restore.** Let viewers move their setup from `org.silora.app.iptvtest` to `org.silora.app` or between TVs using a password-protected backup file. Add **Back up** and **Restore** under **Settings → Live TV → General**.
-  - Include playlists and provider credentials, EPG sources and assignments, refresh schedules, guide and playback settings, and Live TV remote shortcuts. Preserve each profile’s Favorites and channel order separately.
-  - Require Silo sign-in on the destination. Keep Silo session tokens, cached listings and Timeshift recordings out of the backup. Refresh listings after restore and ask the viewer to reselect a Timeshift folder if needed.
-  - Verify the password and file integrity before changing anything. Show which account, profiles and TV settings will be affected and confirm before replacing existing data. Test both transfer paths, including cancellation, a wrong password and a damaged file. A failed restore must leave the existing setup intact.
+Move Live TV from `org.silora.app.iptvtest` to `org.silora.app` or between TVs. Use a portable, versioned file protected by a separate backup password. Never export Silo credentials, session tokens, cached listings, artwork, watch history, Timeshift recordings or device storage grants. Sign in to Silo on the destination first. Keep the file format and import rules in shared Android code.
+
+#### BR1. Playlists, Favorites and channel order
+
+- [x] Add **Back up** and **Restore** under **Settings → Live TV → General** on Android TV. Offer **Save to Downloads** on Android 10 and later and a document picker for other destinations. Select an existing file with the system picker for restore. Require and confirm a backup password of at least eight characters. Explain that it cannot be recovered. Encrypt the complete payload before writing to the selected file. Keep passwords, provider details and file contents out of logs and saved UI state.
+- [x] Include account playlists in their saved order, including disabled playlists, IPTV logins, display names, transport and channel name rules. Export only the current profile’s Favorites and custom channel order within each group, playlist and combined list. Back up each profile separately. Keep provider limits and device-specific information local.
+- [x] Authenticate and validate the entire file before preview. Show the destination account and profile, playlists to add or match, and the Favorites and ordering affected. Require explicit confirmation. Match by provider endpoint and username, preserve the destination login and settings for a match, and append missing playlists. Keep unrelated playlists, their combined-list entries and other profiles intact. Load missing listings through the regular guide refresh path.
+- [x] Reject invalid, oversized, damaged and unsupported files. Reject stale previews after account, profile or relevant data changes. Cancel without modifying existing data. Apply the confirmed changes together. Exercise a signed build on the bedroom SHIELD, including Android file selection, cancellation, wrong password, preview, restore and persistence. Use controlled data for destructive cases and keep real provider credentials private.
+
+**Implementation.** Each `.silora` file carries a versioned header, random salt and nonce, and a single authenticated encrypted payload. Version 1 uses Argon2id (19 MiB, two passes, one lane) and AES-256-GCM. The length limit is 8 MiB before encryption. Verify the password and file together before decoding playlist data. Recheck the destination snapshot before committing and roll back the affected keys if the preference write fails. A restore resumes after Android’s picker only in the matching account and profile. Cancel has initial focus on the review screen.
+
+**Bedroom SHIELD, December 18, 2026.** Signed arm64 IPTV test build, Android 11. Checked password mismatch, incorrect password, cancellation, a truncated file and return through Who’s Watching. The system picker needed a keyboard Tab to reach Save in a populated folder. Direct Downloads worked with the remote. An independently encrypted fixture added one disabled playlist, two Favorites and four custom orders. After a restart, decrypted export matched the demo credentials, channel rules, both combined orders, the group order and Favorites order. The two original playlists were unchanged. Restoring this export matched all three without creating duplicates. After removing the demo, the decrypted backup matched the original in full. Deleted the temporary files. No IPTV playback was needed.
+
+**Automated checks.** The encryption and store tests cover an independent file vector, corruption, input limits, read-only legacy export, overlapping stream IDs, isolated profiles, rotated credentials, stale previews and failed writes. The full 8,440-test suite, both debug builds, the signed TV release build, lint with the existing baselines and the supply-chain checks passed. Real transfers between packages and TVs remain in BR3.
+
+#### BR2. EPG and Live TV settings
+
+- [ ] Extend the file while keeping BR1 files readable. Include provider and external EPG sources, enabled state and priority, manual channel assignments, update schedules and guide history limits. Protect source URLs like provider credentials.
+- [ ] Add guide, playback and Live TV remote shortcut settings. Preview shared and device-specific changes separately from the current profile. Keep unsupported options local. Require a new destination folder selection before enabling storage Timeshift.
+- [ ] Test BR1 imports without changing settings omitted from the file, compare guide assignments and source priority after refresh, and verify that a failed settings import leaves earlier data usable.
+
+#### BR3. Migration and recovery checks
+
+- [ ] Exercise test-package to regular-package migration and TV-to-TV transfers with signed builds and disposable accounts. Check a blank destination, overlapping playlists, changed passwords, disabled playlists, identical stream IDs across providers and more than one profile. Repeat restore to check for duplicates.
+- [ ] Verify cancellation, incorrect password, truncation, tampering, future format versions, missing picker, revoked file access, insufficient space and account changes during import. Check that rejected restores leave the destination intact and that no readable credentials appear outside encrypted storage.
+- [ ] Verify the refreshed guide, Favorites and custom ordering after restart, then tune and replay on the destination with one IPTV stream at a time. Record remaining device gaps and recovery instructions before recommending migration.
 
 ### Live playback settings
 

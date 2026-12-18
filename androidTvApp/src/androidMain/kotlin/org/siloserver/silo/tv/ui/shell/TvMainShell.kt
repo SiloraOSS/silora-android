@@ -174,6 +174,7 @@ import org.siloserver.silo.tv.ui.screens.livetv.LiveNavigation
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvRoute
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
+import org.siloserver.silo.tv.ui.screens.settings.PendingLiveTvRestore
 import org.siloserver.silo.tv.ui.screens.settings.TvSettingsScreen
 import org.siloserver.silo.tv.ui.theme.TvSkyline
 import org.siloserver.silo.tv.ui.util.visibleOnTv
@@ -1088,6 +1089,8 @@ fun TvMainShell(
             if (!inLiveTv) nestedNav.navigate(TvMainRoute.LiveTv.route) { launchSingleTop = true }
         }
     } else null
+
+    if (openLiveTv != null) openAccount?.let { PendingLiveTvRestore(it) }
 
     if (startupScreenPending && currentEntry != null) {
         if (startupScreen != TvStartupScreen.Guide || !liveTvEnabled || currentRoute != firstTvRoute()) {

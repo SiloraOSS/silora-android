@@ -1,0 +1,36 @@
+<resources>
+    <string name="live_tv_backup">Back up</string>
+    <string name="live_tv_restore">Restore</string>
+    <string name="live_tv_backup_title">Back up Live TV</string>
+    <string name="live_tv_restore_title">Restore Live TV</string>
+    <string name="live_tv_backup_info">Save all playlists and IPTV logins, plus this profile’s Favorites and channel order.</string>
+    <string name="live_tv_backup_protection">Use at least %1$d characters. Keep the password safe. It can’t be recovered.</string>
+    <string name="live_tv_restore_info">Enter the password you chose when you created this backup. You can review the changes before restoring.</string>
+    <string name="live_tv_backup_password">Backup password</string>
+    <string name="live_tv_backup_repeat">Confirm password</string>
+    <string name="live_tv_backup_download">Save to Downloads</string>
+    <string name="live_tv_backup_downloaded">Live TV backup saved to Downloads.</string>
+    <string name="live_tv_backup_elsewhere">Choose another location</string>
+    <string name="live_tv_backup_pick">Choose where to save</string>
+    <string name="live_tv_backup_unlock">Review backup</string>
+    <string name="live_tv_backup_short">Use at least %1$d characters.</string>
+    <string name="live_tv_backup_mismatch">The passwords don’t match. Please try again.</string>
+    <string name="live_tv_backup_empty">Add a playlist before making a backup.</string>
+    <string name="live_tv_backup_saved">Live TV backup saved.</string>
+    <string name="live_tv_backup_preparing">Preparing backup…</string>
+    <string name="live_tv_backup_opening">Checking backup…</string>
+    <string name="live_tv_backup_invalid">Check your password and make sure the file is a valid Silora Live TV backup.</string>
+    <string name="live_tv_backup_write_error">Couldn’t save the backup. Check the location and available space.</string>
+    <string name="live_tv_backup_read_error">Couldn’t read this file. Choose an accessible Live TV backup.</string>
+    <string name="live_tv_backup_picker_error">No file picker is available. Check your TV’s file manager.</string>
+    <string name="live_tv_restore_review">Review changes</string>
+    <string name="live_tv_restore_target">Account %1$s  ·  Profile %2$s</string>
+    <string name="live_tv_restore_current">Current</string>
+    <string name="live_tv_restore_add">Add to this account (%1$d)</string>
+    <string name="live_tv_restore_match">Keep current logins and settings (%1$d)</string>
+    <string name="live_tv_restore_summary">Favorites (%1$d)  ·  Custom orders (%2$d)</string>
+    <string name="live_tv_restore_impact">Replace Favorites and channel order for these playlists on the selected profile. Other profiles keep their own lists.</string>
+    <string name="live_tv_restore_busy">Restoring Live TV…</string>
+    <string name="live_tv_restore_done">Live TV restored. Open the guide to load new playlists.</string>
+    <string name="live_tv_restore_failed">Couldn’t apply this backup. Reopen the file and review the changes again.</string>
+</resources>

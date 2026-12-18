@@ -82,6 +82,7 @@ import org.siloserver.silo.tv.ui.theme.SiloTvTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import org.siloserver.silo.tv.ui.screens.settings.ProvideLiveTvBackupPicker
 import org.siloserver.silo.tv.ui.screens.settings.ProvideRewindFolderPicker
 import org.siloserver.silo.tv.ui.screens.settings.TvUpdateDialogs
 import org.siloserver.silo.updates.SiloraUpdates
@@ -233,10 +234,12 @@ class MainTvActivity : ComponentActivity() {
                         // image fade-up — mirroring tvOS "paint Home fully on
                         // first frame after startup splash".
                         ProvideRewindFolderPicker {
-                            TvAppNavigation(
-                                startDestination = resolvedRoute,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                            ProvideLiveTvBackupPicker {
+                                TvAppNavigation(
+                                    startDestination = resolvedRoute,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
                     TvUpdateDialogs(updates, ready = !splashVisible && !profileCoverVisible, launch = updateLaunch)

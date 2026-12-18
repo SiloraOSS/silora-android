@@ -70,7 +70,7 @@
     <string name="live_tv_behind_live">%1$s behind live</string>
     <string name="live_tv_guide_blurb">Manage playlists, playback and the program guide on this TV.</string>
     <string name="live_tv_interface_epg">Interface &amp; EPG</string>
-    <string name="live_tv_general_summary">Playlists, startup screen, exit confirmation and diagnostics</string>
+    <string name="live_tv_general_summary">Playlists, startup, diagnostics, backup and restore</string>
     <string name="live_tv_playback_summary">Buffering, catch-up, surround sound, skipping and Timeshift</string>
     <string name="live_tv_interface_summary">Channel preview, guide layout, genre colors and audio badge</string>
     <string name="live_tv_show_preview">Show channel preview</string>

@@ -1,0 +1,320 @@
+package org.siloserver.silo.tv.ui.screens.settings
+
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
+import org.siloserver.silo.common.livetv.LiveTvBackupFile
+import org.siloserver.silo.common.livetv.LiveTvBackupPreview
+import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.NoLiveTvPlaylists
+import org.siloserver.silo.common.profiles.ProfileAwayTracker
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.model.server.AccountEntry
+import org.siloserver.silo.network.ServerRegistry
+import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
+import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
+import org.siloserver.silo.tv.ui.components.tvDialogSurface
+import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
+
+@Composable
+internal fun LiveTvBackupRows() {
+    val documents = LocalBackupDocuments.current ?: return
+    val active by koinInject<ServerRegistry>().activeAccount.collectAsState()
+    val account = active?.takeUnless { it.needsSignIn } ?: return
+    val target = BackupTarget(account.serverId, account.localAccountId, account.profileId ?: return)
+    var backingUp by remember(target) { mutableStateOf(false) }
+    SettingsActionRow(stringResource(R.string.live_tv_backup), onClick = { backingUp = true })
+    SettingsActionRow(stringResource(R.string.live_tv_restore), onClick = { documents.open(target) })
+    if (backingUp) {
+        BackupForProfile(account, target, documents, file = null, dismiss = { backingUp = false })
+    }
+}
+
+// DocumentsUI may have caused a trip through Who's Watching. Only resume once the
+// signed-in shell is visible again, never over the profile selector or another account.
+@Composable
+internal fun PendingLiveTvRestore(account: AccountEntry) {
+    val documents = LocalBackupDocuments.current ?: return
+    val (target, file) = documents.selected ?: return
+    val state by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val selecting by koinInject<ProfileAwayTracker>().selectionRequired.collectAsState()
+    if (state != Lifecycle.State.RESUMED || selecting || account.profileId == null) return
+    if (account.serverId != target.server || account.localAccountId != target.account || account.profileId != target.profile) {
+        LaunchedEffect(file) { documents.dismiss() }
+        return
+    }
+    BackupForProfile(account, target, documents, file, documents.dismiss)
+}
+
+@Composable
+private fun BackupForProfile(
+    account: AccountEntry,
+    target: BackupTarget,
+    documents: BackupDocuments,
+    file: Uri?,
+    dismiss: () -> Unit,
+) {
+    LiveTvAccount(onExit = dismiss) { store ->
+        if (!store.matchesProfile(target.profile)) {
+            LaunchedEffect(store) { dismiss() }
+            return@LiveTvAccount
+        }
+        key(store, file) {
+            LiveTvBackupDialog(store, account, file, documents.save, dismiss)
+        }
+    }
+}
+
+@Composable
+private fun LiveTvBackupDialog(
+    store: LiveTvStore,
+    account: AccountEntry,
+    file: Uri?,
+    save: (ByteArray) -> Unit,
+    dismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
+    val exporting = file == null
+    // Never rememberSaveable. The password, unwrapped playlists and preview die with the account sheet.
+    var password by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    var preview by remember { mutableStateOf<LiveTvBackupPreview?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<Int?>(null) }
+    val first = remember { FocusRequester() }
+    val second = remember { FocusRequester() }
+    val action = remember { FocusRequester() }
+    val cancel = remember { FocusRequester() }
+    val review = preview
+    val minimum = LiveTvBackupFile.MIN_PASSWORD_LENGTH
+
+    val canDownload = exporting && Build.VERSION.SDK_INT >= 29
+    fun confirm(changes: LiveTvBackupPreview) {
+        if (busy || changes !== preview) return
+        busy = true
+        scope.launch {
+            try {
+                store.restoreBackup(changes)
+                Toast.makeText(context, R.string.live_tv_restore_done, Toast.LENGTH_LONG).show()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Toast.makeText(context, R.string.live_tv_restore_failed, Toast.LENGTH_LONG).show()
+            } finally {
+                busy = false
+                dismiss()
+            }
+        }
+    }
+
+    fun submit(download: Boolean) {
+        if (busy || preview != null) return
+        problem = when {
+            password.length < minimum || password.isBlank() -> R.string.live_tv_backup_short
+            exporting && password != repeat -> R.string.live_tv_backup_mismatch
+            else -> null
+        }
+        if (problem != null) return
+        busy = true
+        scope.launch {
+            val secret = password.toCharArray()
+            try {
+                if (file == null) {
+                    val encrypted = store.createBackup(secret)
+                    if (download && Build.VERSION.SDK_INT >= 29) {
+                        withContext(Dispatchers.IO) { context.contentResolver.saveLiveTvDownload(encrypted) }
+                        Toast.makeText(context, R.string.live_tv_backup_downloaded, Toast.LENGTH_LONG).show()
+                        dismiss()
+                    } else {
+                        dismiss()
+                        save(encrypted)
+                    }
+                } else {
+                    preview = withContext(Dispatchers.IO) {
+                        val stream = context.contentResolver.openInputStream(file) ?: throw IOException()
+                        val encrypted = stream.use(LiveTvBackupFile::read)
+                        store.previewBackup(encrypted, secret)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                problem = when {
+                    failure is NoLiveTvPlaylists -> R.string.live_tv_backup_empty
+                    exporting -> R.string.live_tv_backup_write_error
+                    failure is IllegalArgumentException -> R.string.live_tv_backup_invalid
+                    else -> R.string.live_tv_backup_read_error
+                }
+            } finally {
+                secret.fill('\u0000')
+                password = ""
+                repeat = ""
+                busy = false
+            }
+        }
+    }
+
+    val title = when {
+        review != null -> R.string.live_tv_restore_review
+        exporting -> R.string.live_tv_backup_title
+        else -> R.string.live_tv_restore_title
+    }
+    Dialog(
+        onDismissRequest = { if (!busy || review == null) dismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(Modifier.fillMaxSize().background(colors.background).padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.width(500.dp).tvDialogSurface(stylePalette = LocalUiStyle.current.palette)
+                    .verticalScroll(rememberScrollState()).padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                Text(stringResource(title), style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+                if (review == null) {
+                    BackupHint(stringResource(if (exporting) R.string.live_tv_backup_info else R.string.live_tv_restore_info))
+                    if (exporting) BackupHint(stringResource(R.string.live_tv_backup_protection, minimum))
+                    TvSelectToShowImeHost {
+                        TvMarqueeField(password, { password = it; problem = null }, Icons.Filled.Lock,
+                            stringResource(R.string.live_tv_backup_password), isSecure = true, enabled = !busy,
+                            focusRequester = first, imeAction = if (exporting) ImeAction.Next else ImeAction.Done,
+                            onImeAction = { (if (exporting) second else action).requestFocus() })
+                        if (exporting) {
+                            TvMarqueeField(repeat, { repeat = it; problem = null }, Icons.Filled.Lock,
+                                stringResource(R.string.live_tv_backup_repeat), isSecure = true, enabled = !busy,
+                                focusRequester = second, imeAction = ImeAction.Done, onImeAction = { action.requestFocus() })
+                        }
+                    }
+                    problem?.let {
+                        val message = if (it == R.string.live_tv_backup_short) stringResource(it, minimum) else stringResource(it)
+                        Text(message, color = colors.onSurface, style = MaterialTheme.typography.titleSmall)
+                    }
+                } else {
+                    BackupReview(account, review)
+                }
+                // A separate focus node keeps the password form's OK event from confirming a restore.
+                if (review != null) {
+                    SettingsActionRow(
+                        stringResource(if (busy) R.string.live_tv_restore_busy else R.string.live_tv_restore),
+                        onClick = { confirm(review) },
+                    )
+                } else {
+                    val label = when {
+                        busy && exporting -> R.string.live_tv_backup_preparing
+                        busy -> R.string.live_tv_backup_opening
+                        !exporting -> R.string.live_tv_backup_unlock
+                        canDownload -> R.string.live_tv_backup_download
+                        else -> R.string.live_tv_backup_pick
+                    }
+                    SettingsActionRow(stringResource(label), { submit(canDownload) }, focusRequester = action)
+                    if (canDownload) {
+                        SettingsActionRow(stringResource(R.string.live_tv_backup_elsewhere), { submit(false) })
+                    }
+                }
+                SettingsActionRow(stringResource(R.string.live_tv_cancel), onClick = {
+                    if (!busy || review == null) dismiss()
+                }, focusRequester = cancel)
+            }
+            LaunchedEffect(review, busy) {
+                if (!busy) (if (review == null) first else cancel).requestFocus()
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupReview(account: AccountEntry, preview: LiveTvBackupPreview) {
+    val current = stringResource(R.string.live_tv_restore_current)
+    val profile = account.cachedProfiles.firstOrNull { it.id == account.profileId }?.name
+    BackupHint(stringResource(R.string.live_tv_restore_target, account.username ?: current, profile ?: current))
+    // Keep long playlist lists reachable with the remote even when Cancel has initial focus.
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var focused by remember { mutableStateOf(false) }
+    Column(
+        Modifier.heightIn(max = 116.dp)
+            .then(if (focused) Modifier.border(1.dp, MaterialTheme.colorScheme.primary) else Modifier)
+            .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val direction = when (event.key) {
+                    Key.DirectionUp -> if (scroll.canScrollBackward) -1 else 0
+                    Key.DirectionDown -> if (scroll.canScrollForward) 1 else 0
+                    else -> 0
+                }
+                if (direction == 0) return@onPreviewKeyEvent false
+                scope.launch { scroll.scrollBy(direction * scroll.viewportSize * .75f) }
+                true
+            }
+            .focusable(scroll.canScrollForward || scroll.canScrollBackward)
+            .verticalScroll(scroll).padding(4.dp),
+    ) {
+        if (preview.newPlaylists > 0) {
+            BackupHint(stringResource(R.string.live_tv_restore_add, preview.newPlaylists))
+            Text(preview.newPlaylistNames.joinToString("  ·  "), color = MaterialTheme.colorScheme.onSurface)
+        }
+        if (preview.existingPlaylists > 0) {
+            BackupHint(stringResource(R.string.live_tv_restore_match, preview.existingPlaylists))
+            Text(preview.existingPlaylistNames.joinToString("  ·  "), color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+    BackupHint(stringResource(R.string.live_tv_restore_summary, preview.favorites, preview.orders))
+    BackupHint(stringResource(R.string.live_tv_restore_impact))
+}
+
+@Composable
+private fun BackupHint(message: String) {
+    Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+}

@@ -171,6 +171,21 @@ backgrounding release media and that no two requests overlap.
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
+Preserve BR1 in Settings → Live TV → General. Keep `ProvideLiveTvBackupPicker` in
+`MainTvActivity` above navigation so Android file selection can return through
+the profile picker. In `TvMainShell`, resume `PendingLiveTvRestore` only for
+the selected account and profile. Check `LiveTvBackupPicker.kt`,
+`LiveTvBackupSettings.kt` and the General rows in `TvSettingsScreen.kt`. Test
+Save to Downloads on Android 10+ with just the D-pad as some document pickers
+require a keyboard to reach Save. The shared `LiveTvBackupFile`
+authenticates the versioned encrypted file before `LiveTvBackup` validates its
+contents. In `LiveTvStore`, keep export and preview read-only, bind confirmation
+to the signed-in profile and current data, and preserve existing credentials,
+unrelated playlists and other profiles. Run `LiveTvBackupFileTest`,
+`LiveTvBackupStoreTest` and `LiveTvStoreTest`. Repeat the [BR1 checks](../../../../Silora-Live-TV-Plan.md#br1-playlists-favorites-and-channel-order)
+with the signed TV test app. Never substitute plaintext or an install-bound
+key for the portable file.
+
 Following [3A](../../../../Silora-Live-TV-Plan.md#3a-shared-iptv-logic), keep the
 Android code in `android-shared` independent of TV resources and remote input.
 The channel models in [GuideLineup.kt](../../../../android-shared/src/androidMain/kotlin/org/siloserver/silo/common/livetv/GuideLineup.kt)

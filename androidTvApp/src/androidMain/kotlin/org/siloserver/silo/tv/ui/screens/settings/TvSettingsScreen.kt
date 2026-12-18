@@ -3426,6 +3426,7 @@ private fun LiveTvGeneralRows(
         onCheckedChange = { liveTv.setGuide(guide.copy(debugLogging = it)) },
     )
     SettingsFooterText(stringResource(R.string.live_tv_debug_logging_footer))
+    LiveTvBackupRows()
 }
 
 @Composable
