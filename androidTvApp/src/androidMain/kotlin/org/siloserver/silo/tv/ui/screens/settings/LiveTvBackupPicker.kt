@@ -24,11 +24,19 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.siloserver.silo.common.livetv.LiveTvBackupFile
+import org.siloserver.silo.model.server.AccountEntry
 import org.siloserver.silo.tv.R
 
-internal data class BackupTarget(val server: String, val account: String, val profile: String)
+internal data class BackupTarget(val server: String, val account: String, val profile: String) {
+    fun matches(active: AccountEntry?): Boolean =
+        active != null && !active.needsSignIn && active.serverId == server &&
+            active.localAccountId == account && active.profileId == profile
+}
 
 internal class BackupDocuments(
     val save: (ByteArray) -> Unit,
@@ -44,6 +52,11 @@ private fun backupName(): String {
     return "Silora-Live-TV-$time.silora"
 }
 
+internal fun ContentResolver.readLiveTvBackup(uri: Uri): ByteArray {
+    val input = openInputStream(uri) ?: throw IOException()
+    return input.use(LiveTvBackupFile::read)
+}
+
 private fun ContentResolver.writeBackup(uri: Uri, encrypted: ByteArray) {
     val output = openOutputStream(uri, "wt") ?: throw IOException()
     output.use { it.write(encrypted) }
@@ -52,7 +65,7 @@ private fun ContentResolver.writeBackup(uri: Uri, encrypted: ByteArray) {
 // Some TV document pickers cannot reach Save with the D-pad. Publish a new file in
 // Downloads without broad storage permission, and never overwrite an older backup.
 @RequiresApi(29)
-internal fun ContentResolver.saveLiveTvDownload(encrypted: ByteArray) {
+internal suspend fun ContentResolver.saveLiveTvDownload(encrypted: ByteArray) {
     val entry = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, backupName())
         put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
@@ -62,6 +75,8 @@ internal fun ContentResolver.saveLiveTvDownload(encrypted: ByteArray) {
     val uri = insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, entry) ?: throw IOException()
     try {
         writeBackup(uri, encrypted)
+        // Cancel or an account change can dismiss the dialog while the provider is writing.
+        currentCoroutineContext().ensureActive()
         val publish = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
         if (update(uri, publish, null, null) != 1) throw IOException()
     } catch (failure: Exception) {

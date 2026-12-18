@@ -47,7 +47,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -95,7 +94,7 @@ internal fun PendingLiveTvRestore(account: AccountEntry) {
     val state by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val selecting by koinInject<ProfileAwayTracker>().selectionRequired.collectAsState()
     if (state != Lifecycle.State.RESUMED || selecting || account.profileId == null) return
-    if (account.serverId != target.server || account.localAccountId != target.account || account.profileId != target.profile) {
+    if (!target.matches(account)) {
         LaunchedEffect(file) { documents.dismiss() }
         return
     }
@@ -111,7 +110,8 @@ private fun BackupForProfile(
     dismiss: () -> Unit,
 ) {
     LiveTvAccount(onExit = dismiss) { store ->
-        if (!store.matchesProfile(target.profile)) {
+        // Opening the store is asynchronous. A different account can have the same profile ID.
+        if (!store.matchesOwner(target.server, target.account, target.profile)) {
             LaunchedEffect(store) { dismiss() }
             return@LiveTvAccount
         }
@@ -213,8 +213,7 @@ private fun LiveTvBackupDialog(
                     }
                 } else {
                     preview = withContext(Dispatchers.IO) {
-                        val stream = context.contentResolver.openInputStream(file) ?: throw IOException()
-                        val encrypted = stream.use(LiveTvBackupFile::read)
+                        val encrypted = context.contentResolver.readLiveTvBackup(file)
                         store.previewBackup(encrypted, secret, device)
                     }
                 }

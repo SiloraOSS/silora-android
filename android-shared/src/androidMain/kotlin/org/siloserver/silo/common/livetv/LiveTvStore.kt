@@ -34,8 +34,8 @@ data class EpgAssignment(val streamId: Long, val guideId: String?, val name: Str
 class LiveTvStore(
     private val preferences: SharedPreferences,
     filesDir: File,
-    serverId: String,
-    accountId: String,
+    private val serverId: String,
+    private val accountId: String,
     private val profileId: String,
     private val transitions: IdentityTransitionBarrier,
     private val generation: Long,
@@ -698,7 +698,8 @@ class LiveTvStore(
         return readOrder(null, category)
     }
 
-    fun matchesProfile(id: String) = profileId == id
+    fun matchesOwner(server: String, account: String, profile: String) =
+        serverId == server && accountId == account && profileId == profile
 
     // The file picker and other callers only handle ciphertext.
     suspend fun createBackup(password: CharArray, device: LiveTvBackupDevice? = null): ByteArray = withContext(Dispatchers.Default) {

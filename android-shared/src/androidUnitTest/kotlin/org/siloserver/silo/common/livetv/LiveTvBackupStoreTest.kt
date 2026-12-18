@@ -72,8 +72,10 @@ class LiveTvBackupStoreTest {
         val source = store("source")
         val password = "a portable backup".toCharArray()
         assertFailsWith<NoLiveTvPlaylists> { source.createBackup(password) }
-        assertTrue(source.matchesProfile("viewer"))
-        assertFalse(source.matchesProfile("someone else"))
+        assertTrue(source.matchesOwner("server", "source", "viewer"))
+        assertFalse(source.matchesOwner("other", "source", "viewer"))
+        assertFalse(source.matchesOwner("server", "other", "viewer"))
+        assertFalse(source.matchesOwner("server", "source", "someone else"))
         val key = AndroidServerRegistry.accountScopedKey("server", "source", "live_tv.v1.login")
         prefs.edit().putString(key, """["https://legacy.example","customer","secret-login"]""").commit()
         val before = prefs.all.toMap()
@@ -125,23 +127,70 @@ class LiveTvBackupStoreTest {
         assertTrue(other.channelOrder(null, "favorites").isEmpty())
     }
 
+    @Test fun repeatingAnEncryptedTransferAfterReopeningKeepsOneCopyOfEachLineupAndOrder() = runBlocking {
+        val password = "portable test".toCharArray()
+        val file = LiveTvBackupFile.encrypt(export(), password)
+        val sourceBefore = prefs.all.toMap()
+        val destination = context.getSharedPreferences("new-install", 0)
+        fun open() = store("destination", settings = destination)
+        val rotated = first.copy(login = first.login.copy(
+            address = "https://one.example:443/player_api.php", password = "rotated",
+        ))
+        open().savePlaylists(emptyList(), listOf(rotated))
+        val other = store("destination", "other", destination)
+        other.toggle(c)
+        val initial = open()
+        val preview = initial.previewBackup(LiveTvBackupFile.read(file.inputStream()), password)
+        assertEquals(listOf(second.name), preview.newPlaylistNames)
+        initial.restoreBackup(preview)
+        val afterFirst = destination.all.toMap()
+
+        val reopened = open()
+        val repeated = reopened.previewBackup(file, password)
+        assertEquals(0, repeated.newPlaylists)
+        assertEquals(2, repeated.existingPlaylists)
+        reopened.restoreBackup(repeated)
+        assertEquals(afterFirst, destination.all)
+        assertEquals(listOf(rotated, second), open().playlists())
+        assertEquals(listOf(a.key, b.key, c.key), open().channelOrder(null, "all"))
+        assertEquals(listOf(b.key, c.key, a.key), open().channelOrder(null, "favorites"))
+        assertEquals(listOf(c.key, a.key), open().channelOrder(first.key, "group-21"))
+        assertEquals(setOf(c.key), other.favorites(both).keys)
+        assertEquals(sourceBefore, prefs.all)
+    }
+
     @Test fun freshIndexesUseRestoredAssignmentAndSourcePriority() = runBlocking {
         val target = store("destination")
-        target.restoreBackup(target.previewBackup(export()))
+        val device = FailingDevice()
+        val payload = export(device)
         val now = clockSeconds()
         val format = java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
             .withZone(java.time.ZoneOffset.UTC)
         fun stamp(offset: Long) = format.format(java.time.Instant.ofEpochSecond(now + offset))
-        // Refresh two feeds with conflicting titles. No network or saved listing is involved.
-        for (source in target.epgSources(first).filter { it.enabled }) {
-            val title = if (source.isProvider) "Provider" else "Regional"
+        suspend fun publish(source: EpgSource, title: String): Boolean {
             val xml = """<tv><programme channel="regional" start="${stamp(-600)}" stop="${stamp(3000)}">
                 <title>$title</title></programme></tv>"""
-            XmlGuideIndex(context.cacheDir, mapOf(c.id to "regional"),
+            return XmlGuideIndex(context.cacheDir, mapOf(c.id to "regional"),
                 guideDays = policy.guideDays, pastDays = policy.pastDays).use { index ->
                 index.build(xml.byteInputStream(), now)
-                assertTrue(target.saveGuide(first, index, source = source))
+                target.saveGuide(first, index, source = source)
             }
+        }
+        // A source edited on a second TV can retain its ID while its feed changes.
+        val old = sources.first().copy(url = "https://old.example/feed")
+        target.savePlaylists(emptyList(), listOf(first))
+        target.saveUpdatePolicy(first, policy)
+        target.saveEpgSources(first, listOf(EpgSource.PROVIDER), listOf(old, EpgSource.PROVIDER))
+        assertTrue(publish(old, "Original"))
+        val failed = target.previewBackup(payload, device)
+        assertFailsWith<LiveTvStorageFailure> { target.restoreBackup(failed) }
+        assertEquals("Original", target.openGuide(first, source = old)?.use { it.programs("regional").single().title })
+        target.restoreBackup(target.previewBackup(payload))
+        assertTrue(target.openGuide(first, source = sources.first()) == null)
+        assertFalse(publish(old, "Late result"))
+        // Refresh two feeds with conflicting titles and reopen the destination.
+        for (source in target.epgSources(first).filter { it.enabled }) {
+            assertTrue(publish(source, if (source.isProvider) "Provider" else "Regional"))
         }
         val provider = XtreamProvider(first.login.address, "member", "secret", okhttp3.OkHttpClient())
         val schedules = GuideSchedules(provider, store("destination"))
@@ -306,6 +355,47 @@ class LiveTvBackupStoreTest {
         gate.changing(IdentityTransitionKind.PROFILE_SWITCH) {}
         assertFailsWith<CancellationException> { target.restoreBackup(latest) }
         assertEquals(before, prefs.all)
+    }
+
+    @Test fun signingOutBeforeConfirmationCannotRecreateTheErasedAccount() = runBlocking {
+        val payload = export()
+        val destination = context.getSharedPreferences("signed-out", 0)
+        val previous = store("destination", settings = destination)
+        previous.savePlaylists(emptyList(), listOf(first))
+        val preview = previous.previewBackup(payload)
+        gate.changing(IdentityTransitionKind.SIGN_OUT) { destination.edit().clear().commit() }
+        val next = store("different-account", settings = destination)
+        next.savePlaylists(emptyList(), listOf(second))
+        val before = destination.all.toMap()
+        assertFailsWith<CancellationException> { previous.selectBackup(preview, setOf(Favorites)) }
+        assertFailsWith<CancellationException> { previous.restoreBackup(preview) }
+        assertFailsWith<LiveTvStorageFailure> { next.restoreBackup(preview) }
+        assertEquals(before, destination.all)
+    }
+
+    @Test fun damagedAndFutureFilesCannotChangeAPopulatedDestinationOrExposeSecrets() = runBlocking {
+        val password = "portable test".toCharArray()
+        val payload = export()
+        val file = LiveTvBackupFile.encrypt(payload, password)
+        val future = payload.decodeToString().replace("\"version\":2", "\"version\":3")
+        val target = store("destination")
+        target.savePlaylists(emptyList(), listOf(first))
+        target.toggle(c)
+        target.saveChannelOrder(null, "favorites", listOf(c))
+        val before = prefs.all.toMap()
+        for (invalid in listOf(
+            file.copyOf(file.size - 1),
+            file.copyOf().also { it[8] = 2 }, // Future envelope.
+            file.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() },
+            LiveTvBackupFile.encrypt(future.encodeToByteArray(), password),
+        )) {
+            val error = assertFailsWith<IllegalArgumentException> { target.previewBackup(invalid, password) }
+            val trace = error.stackTraceToString()
+            for (secret in listOf("private-", "one.example", "epg.example", "portable test")) {
+                assertFalse(secret in trace)
+            }
+            assertEquals(before, prefs.all)
+        }
     }
 
     @Test fun malformedPayloadsCannotWriteOrEchoSecrets() = runBlocking {

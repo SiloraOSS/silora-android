@@ -201,6 +201,16 @@ skipped playlists, Favorites and order separately, guide priority after refresh,
 and rollback across preference stores. Include `LiveTvBackupEpgTest` and
 `TvLiveTvBackupSettingsTest` alongside the BR1 tests.
 
+Repeat [BR3](../../../../Silora-Live-TV-Plan.md#br3-migration-and-recovery-checks)
+on disposable accounts. Keep `BackupTarget.matches` at picker return and
+`LiveTvStore.matchesOwner` after the store opens. Profile IDs can repeat across
+accounts. Run `LiveTvBackupPickerTest` for missing pickers, denied reads and
+interrupted Downloads writes. Publish only after a successful close and a
+cancellation check. On failure, delete only the pending MediaStore entry
+created by this export. Never delete a user-selected document. Repeat
+`LiveTvBackupStoreTest` for signed-out sessions, damaged files, repeat imports
+and EPG replacement. Verify guide refresh, live and replay after a restart.
+
 Following [3A](../../../../Silora-Live-TV-Plan.md#3a-shared-iptv-logic), keep the
 Android code in `android-shared` independent of TV resources and remote input.
 The channel models in [GuideLineup.kt](../../../../android-shared/src/androidMain/kotlin/org/siloserver/silo/common/livetv/GuideLineup.kt)
