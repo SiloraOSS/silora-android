@@ -385,10 +385,24 @@ class LiveTvBackupStoreTest {
             }
     }
 
+    @Test fun earlierBr2PlaybackSettingsKeepAdaptiveOptInAndUseDefaultTuning() = runBlocking {
+        val device = FailingDevice()
+        device.current = device.original.copy(playback = device.original.playback.copy(adaptiveBuffering = true))
+        val payload = export(device)
+        // Default-valued optional fields are omitted, matching the original BR2 format.
+        assertFalse("adaptiveTargetMs" in payload.decodeToString())
+        assertFalse("adaptiveSlowdownPercent" in payload.decodeToString())
+        val playback = checkNotNull(LiveTvBackup.decode(payload).settings).playback
+        assertTrue(playback.adaptiveBuffering)
+        assertEquals(22_500, playback.adaptiveTargetMs)
+        assertEquals(3, playback.adaptiveSlowdownPercent)
+    }
+
     @Test fun staleAndFailedDeviceWritesPreserveAccountProfileAndLocalSettings() = runBlocking {
         val device = FailingDevice()
         val imported = device.original.playback.copy(
             preloadNextReplay = true, timeshift = LiveTvBackupSettings.Timeshift.Storage,
+            adaptiveBuffering = true, adaptiveTargetMs = 25_000, adaptiveSlowdownPercent = 5,
         )
         device.current = device.original.copy(playback = imported)
         val password = "backup password".toCharArray()
@@ -401,6 +415,7 @@ class LiveTvBackupStoreTest {
         target.saveUpdatePolicy(first, policy.copy(pastDays = 1))
         val before = prefs.all.toMap()
         val partial = target.previewBackup(file, password, device)
+        assertEquals(imported, partial.session.backup.settings?.playback)
         assertEquals(LiveTvBackupCategory.entries.toSet(), partial.available)
         assertEquals(partial.available - Playback, partial.selected)
         assertFalse(partial.needsRewindFolder || partial.preloadsReplay)

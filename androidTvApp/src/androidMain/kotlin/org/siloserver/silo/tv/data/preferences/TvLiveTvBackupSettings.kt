@@ -1,6 +1,8 @@
 package org.siloserver.silo.tv.data.preferences
 
 import android.content.SharedPreferences
+import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
+import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
@@ -40,6 +42,8 @@ internal class TvLiveTvBackupSettings(
                 bufferSeconds = bufferSize.seconds,
                 playbackDelay = playbackBuffer.savedValue,
                 adaptiveBuffering = adaptiveBuffering,
+                adaptiveTargetMs = adaptiveTarget.milliseconds,
+                adaptiveSlowdownPercent = adaptiveSpeed.slowdownPercent,
                 preloadNextReplay = preloadNextReplay,
                 forwardSkipSeconds = forwardSkip.seconds,
                 preferSurroundSound = preferSurroundSound,
@@ -101,6 +105,8 @@ internal fun LiveGuideOptions.withPlayback(settings: Playback) = copy(
     bufferSize = LiveBufferSize.entries.first { it.seconds == settings.bufferSeconds },
     playbackBuffer = LivePlaybackBuffer.entries.first { it.savedValue == settings.playbackDelay },
     adaptiveBuffering = settings.adaptiveBuffering,
+    adaptiveTarget = AdaptiveBufferTarget.entries.first { it.milliseconds == settings.adaptiveTargetMs },
+    adaptiveSpeed = AdaptiveBufferSpeed.entries.first { it.slowdownPercent == settings.adaptiveSlowdownPercent },
     preloadNextReplay = settings.preloadNextReplay,
     forwardSkip = LiveForwardSkip.entries.first { it.seconds == settings.forwardSkipSeconds },
     preferSurroundSound = settings.preferSurroundSound,

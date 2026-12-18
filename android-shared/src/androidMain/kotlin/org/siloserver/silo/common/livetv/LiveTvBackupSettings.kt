@@ -38,6 +38,9 @@ data class LiveTvBackupSettings(
         val preferSurroundSound: Boolean,
         val timeshift: Timeshift,
         val rewindMinutes: Int,
+        // Earlier BR2 backups include the adaptive switch but no tuning choices.
+        val adaptiveTargetMs: Int = AdaptiveBufferTarget.Standard.milliseconds,
+        val adaptiveSlowdownPercent: Int = AdaptiveBufferSpeed.Default.slowdownPercent,
     )
 
     @Serializable
@@ -50,6 +53,8 @@ data class LiveTvBackupSettings(
         require(guide.inactivityMinutes == 0 || guide.inactivityMinutes == 10)
         require(LiveBufferSize.entries.any { it.seconds == playback.bufferSeconds })
         require(LivePlaybackBuffer.entries.any { it.savedValue == playback.playbackDelay })
+        require(AdaptiveBufferTarget.entries.any { it.milliseconds == playback.adaptiveTargetMs })
+        require(AdaptiveBufferSpeed.entries.any { it.slowdownPercent == playback.adaptiveSlowdownPercent })
         require(LiveForwardSkip.entries.any { it.seconds == playback.forwardSkipSeconds })
         require(playback.rewindMinutes in RewindHistoryMinutes)
         // A newer remote may have more buttons or actions. Ignore unsupported IDs at restore.

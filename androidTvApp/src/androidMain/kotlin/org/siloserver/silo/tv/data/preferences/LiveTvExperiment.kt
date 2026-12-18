@@ -3,6 +3,8 @@ package org.siloserver.silo.tv.data.preferences
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
+import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
@@ -45,6 +47,8 @@ internal data class LiveGuideOptions(
     val bufferSize: LiveBufferSize = LiveBufferSize.Default,
     val playbackBuffer: LivePlaybackBuffer = LivePlaybackBuffer.Smart,
     val adaptiveBuffering: Boolean = false,
+    val adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Standard,
+    val adaptiveSpeed: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
     val preloadNextReplay: Boolean = false,
     val forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
     val confirmExit: Boolean = true,
@@ -80,6 +84,8 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         val defaults = LiveGuideOptions()
         val playbackValue = prefs.getInt(PLAYBACK_SECONDS, defaults.playbackBuffer.savedValue)
         val maximumSeconds = prefs.getInt(BUFFER_SECONDS, defaults.bufferSize.seconds)
+        val targetMs = prefs.getInt(ADAPTIVE_TARGET_MS, defaults.adaptiveTarget.milliseconds)
+        val slowdownPercent = prefs.getInt(ADAPTIVE_SLOWDOWN_PERCENT, defaults.adaptiveSpeed.slowdownPercent)
         val forwardSeconds = prefs.getInt(FORWARD_SKIP_SECONDS, defaults.forwardSkip.seconds)
         val inactivityMinutes = prefs.getInt(INACTIVITY_MINUTES, defaults.inactivityTimeout.minutes)
         return LiveGuideOptions(
@@ -102,6 +108,10 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             scrollNames = prefs.getBoolean(SCROLL, defaults.scrollNames),
             loopChannels = prefs.getBoolean(LOOP, defaults.loopChannels),
             adaptiveBuffering = prefs.getBoolean(ADAPTIVE_BUFFERING, defaults.adaptiveBuffering),
+            adaptiveTarget = AdaptiveBufferTarget.entries.firstOrNull { it.milliseconds == targetMs }
+                ?: defaults.adaptiveTarget,
+            adaptiveSpeed = AdaptiveBufferSpeed.entries.firstOrNull { it.slowdownPercent == slowdownPercent }
+                ?: defaults.adaptiveSpeed,
             preloadNextReplay = prefs.getBoolean(PRELOAD_NEXT_REPLAY, defaults.preloadNextReplay),
             localTimeshift = prefs.getBoolean(TIMESHIFT, defaults.localTimeshift),
             storageRewind = prefs.getBoolean(STORAGE_REWIND, defaults.storageRewind),
@@ -140,6 +150,8 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
     private fun LiveGuideOptions.playbackValues() = mapOf(
         PREFER_SURROUND_SOUND to preferSurroundSound,
         ADAPTIVE_BUFFERING to adaptiveBuffering,
+        ADAPTIVE_TARGET_MS to adaptiveTarget.milliseconds,
+        ADAPTIVE_SLOWDOWN_PERCENT to adaptiveSpeed.slowdownPercent,
         PRELOAD_NEXT_REPLAY to preloadNextReplay,
         TIMESHIFT to localTimeshift,
         STORAGE_REWIND to storageRewind,
@@ -198,6 +210,8 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val SCROLL = "live_tv_guide_scroll"
         const val LOOP = "live_tv_guide_loop"
         const val ADAPTIVE_BUFFERING = "live_tv_adaptive_buffering"
+        const val ADAPTIVE_TARGET_MS = "live_tv_adaptive_target_ms"
+        const val ADAPTIVE_SLOWDOWN_PERCENT = "live_tv_adaptive_slowdown_percent"
         const val PRELOAD_NEXT_REPLAY = "live_tv_preload_next_replay"
         const val LIVE_HLS = "live_tv_hls"
         const val TIMESHIFT = "live_tv_local_timeshift"

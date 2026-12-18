@@ -6,14 +6,19 @@ import androidx.media3.common.Timeline
 import kotlin.math.abs
 
 private const val WINDOW_SAMPLES = 30
-private const val SLOWDOWN_PERCENT = 3
+private const val RESTART_GAP_MS = 2_500L
 private const val MAX_DELAY_MS = 90_000L
 
 /** One live connection, sampled once a second while playing. */
-class AdaptiveLiveBuffer(maximumMs: Int) {
+class AdaptiveLiveBuffer(
+    maximumMs: Int,
+    target: AdaptiveBufferTarget = AdaptiveBufferTarget.Standard,
+    private val slowdown: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
+) {
     private data class BufferSample(val timeMs: Long, val positionMs: Long, val aheadMs: Long)
 
     private val ceilingMs = maximumMs - 3_000L
+    private val targetMs = target.milliseconds
     private val recent = ArrayDeque<BufferSample>(WINDOW_SAMPLES)
     private var slowdownStart: BufferSample? = null
     private var slowdownTimeMs = 0L
@@ -21,7 +26,7 @@ class AdaptiveLiveBuffer(maximumMs: Int) {
     private var pendingMs = 0L
     private var speedIgnored = false
 
-    val speed: Float get() = if (slowdownStart == null) 1f else (100 - SLOWDOWN_PERCENT) / 100f
+    val speed: Float get() = if (slowdownStart == null) 1f else slowdown.multiplier
     val averageAheadMs: Long?
         get() = if (recent.size == WINDOW_SAMPLES) recent.sumOf { it.aheadMs } / WINDOW_SAMPLES else null
 
@@ -66,22 +71,25 @@ class AdaptiveLiveBuffer(maximumMs: Int) {
         if (recent.size == WINDOW_SAMPLES) recent.removeFirst()
         recent.addLast(current)
         val mean = averageAheadMs ?: return
-        if (slowdownStart == null && mean < 20_000L) {
+        // Leave the same gap below either target so small dips don't toggle playback speed.
+        if (slowdownStart == null && mean < targetMs - RESTART_GAP_MS) {
             slowdownStart = current
-        } else if (slowdownStart != null && mean >= 22_500L) {
+        } else if (slowdownStart != null && mean >= targetMs) {
             slowdownStart = null
             creditedMs = 0L
         }
     }
 
-    private fun atLimit() = slowdownTimeMs * SLOWDOWN_PERCENT / 100 >= MAX_DELAY_MS
+    private fun expectedDelayMs(elapsedMs: Long) = elapsedMs * slowdown.slowdownPercent / 100
 
-    // An encoded audio path can keep playing at 1x despite a 0.97x request.
+    private fun atLimit() = expectedDelayMs(slowdownTimeMs) >= MAX_DELAY_MS
+
+    // An encoded audio path can keep playing at 1x despite a slowdown request.
     // Compare cumulative progress rather than adding noisy frame-to-frame deltas.
     private fun measureDelay(start: BufferSample, current: BufferSample) {
         val elapsedMs = current.timeMs - start.timeMs
         if (elapsedMs < 10_000L) return
-        val expectedMs = elapsedMs * SLOWDOWN_PERCENT / 100
+        val expectedMs = expectedDelayMs(elapsedMs)
         val measuredMs = elapsedMs - (current.positionMs - start.positionMs)
         if (measuredMs < expectedMs / 2) {
             speedIgnored = true

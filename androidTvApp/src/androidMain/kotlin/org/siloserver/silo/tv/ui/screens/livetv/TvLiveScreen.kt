@@ -891,6 +891,8 @@ private fun LiveBrowser(
                 playbackBuffer = guide.playbackBuffer,
                 liveHls = playing.playlist.transport == LiveTransport.Hls,
                 adaptiveBuffering = guide.adaptiveBuffering,
+                adaptiveTarget = guide.adaptiveTarget,
+                adaptiveSpeed = guide.adaptiveSpeed,
                 preloadNextReplay = guide.preloadNextReplay,
                 forwardSkip = guide.forwardSkip,
                 preferSurroundSound = guide.preferSurroundSound,

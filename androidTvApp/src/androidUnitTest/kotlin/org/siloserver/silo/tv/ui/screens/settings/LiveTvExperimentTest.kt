@@ -16,6 +16,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
+import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
@@ -118,6 +120,24 @@ class LiveTvExperimentTest {
             liveTv.setGuide(liveTv.guide.value.copy(forwardSkip = option))
             assertEquals(option, LiveTvExperiment(prefs).guide.value.forwardSkip)
         }
+    }
+
+    @Test fun adaptiveChoicesSurviveTogglingAndDefaultOnUpgradeOrInvalidValues() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("live_tv_adaptive_test", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("live_tv_adaptive_buffering", true).apply()
+        val live = LiveTvExperiment(prefs)
+        val upgraded = live.guide.value
+        assertTrue(upgraded.adaptiveBuffering)
+        assertEquals(AdaptiveBufferTarget.Standard, upgraded.adaptiveTarget)
+        assertEquals(AdaptiveBufferSpeed.Speed0970, upgraded.adaptiveSpeed)
+        val custom = upgraded.copy(adaptiveTarget = AdaptiveBufferTarget.Higher, adaptiveSpeed = AdaptiveBufferSpeed.Speed0950)
+        live.setGuide(custom)
+        live.setGuide(live.guide.value.copy(adaptiveBuffering = false))
+        assertEquals(custom.copy(adaptiveBuffering = false), LiveTvExperiment(prefs).guide.value)
+        prefs.edit().putInt("live_tv_adaptive_target_ms", 21_000)
+            .putInt("live_tv_adaptive_slowdown_percent", 0).apply()
+        assertEquals(upgraded.copy(adaptiveBuffering = false), LiveTvExperiment(prefs).guide.value)
     }
 
     @Test fun surroundPreferenceDefaultsOffAndIsIndependentOfCodecDisplayAndAdaptiveBuffering() {

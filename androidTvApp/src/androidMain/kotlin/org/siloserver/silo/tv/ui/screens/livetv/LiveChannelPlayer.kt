@@ -57,6 +57,8 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
+import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.AdaptiveLiveAudio
 import org.siloserver.silo.common.livetv.AdaptiveLiveBuffer
 import org.siloserver.silo.common.livetv.ChannelLogo
@@ -130,6 +132,8 @@ internal fun LiveChannelPlayer(
     replay: ReplayRequest?,
     onReplay: (ReplayRequest) -> Unit,
     onLive: () -> Unit,
+    adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Standard,
+    adaptiveSpeed: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
     liveHls: Boolean = false,
     storageRewind: Boolean = false,
     rewindFolder: String? = null,
@@ -195,7 +199,8 @@ internal fun LiveChannelPlayer(
         onPauseOrDispose { preloader.cancel("exit") }
     }
     LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer,
-        useAdaptive, preferSurroundSound, requestHls, preloader, useStorage, rewindFolder, rewindMinutes, multiview) {
+        adaptiveTarget.takeIf { useAdaptive }, adaptiveSpeed.takeIf { useAdaptive },
+        preferSurroundSound, requestHls, preloader, useStorage, rewindFolder, rewindMinutes, multiview) {
         usingHls = requestHls
         nextPositionMs = null
         liveDelay = LivePlaybackDelay()
@@ -273,6 +278,10 @@ internal fun LiveChannelPlayer(
             }
         }
 
+        fun newAdaptiveBuffer() = if (useAdaptive) {
+            AdaptiveLiveBuffer(bufferSize.durationMs, adaptiveTarget, adaptiveSpeed)
+        } else null
+
         var adaptive: AdaptiveLiveBuffer? = null
         fun updateBufferSpeed(playingLive: Boolean) {
             val buffer = adaptive ?: return
@@ -307,9 +316,7 @@ internal fun LiveChannelPlayer(
         }
         fun openLive() {
             tune.disconnect()
-            if (useAdaptive) {
-                adaptive = AdaptiveLiveBuffer(bufferSize.durationMs)
-            }
+            adaptive = newAdaptiveBuffer()
             rendered = false
             window = ReplayWindow()
             trace?.window = window
@@ -538,7 +545,7 @@ internal fun LiveChannelPlayer(
         if (promoted != null) {
             tune.attach(promoted.transport)
             timeshift = promoted.rewind?.promote(scope, capacity, storageFor(promoted.transport))
-            if (useAdaptive) adaptive = AdaptiveLiveBuffer(bufferSize.durationMs)
+            adaptive = newAdaptiveBuffer()
             liveReady = true
             rendered = true
             videoPlaying = engine.isPlaying

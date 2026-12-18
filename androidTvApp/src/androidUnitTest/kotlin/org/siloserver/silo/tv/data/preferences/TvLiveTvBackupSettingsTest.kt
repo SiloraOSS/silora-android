@@ -13,6 +13,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
+import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory
 import org.siloserver.silo.common.livetv.LiveTvBackupSettings.Timeshift
@@ -47,7 +49,10 @@ class TvLiveTvBackupSettingsTest {
         assertFalse("debugLogging" in saved.toString())
         val incoming = saved.copy(
             guide = saved.guide.copy(genreColors = true, showPreview = false, genreColorDarkness = 35),
-            playback = saved.playback.copy(playbackDelay = 4, rewindMinutes = 120, preloadNextReplay = true),
+            playback = saved.playback.copy(
+                playbackDelay = 4, rewindMinutes = 120, preloadNextReplay = true,
+                adaptiveBuffering = true, adaptiveTargetMs = 25_000, adaptiveSlowdownPercent = 5,
+            ),
         )
         adapter.prepare(incoming, setOf(LiveTvBackupCategory.Guide)).apply()
         val guideOnly = destination.copy(genreColors = true, showPreview = false, genreColorDarkness = 35)
@@ -58,10 +63,12 @@ class TvLiveTvBackupSettingsTest {
         adapter.prepare(incoming, setOf(LiveTvBackupCategory.Playback)).apply()
         val expected = guideOnly.copy(
             playbackBuffer = LivePlaybackBuffer.Four, rewindMinutes = 120, preloadNextReplay = true,
+            adaptiveBuffering = true, adaptiveTarget = AdaptiveBufferTarget.Higher, adaptiveSpeed = AdaptiveBufferSpeed.Speed0950,
             localTimeshift = false, storageRewind = false, rewindFolderNeedsSelection = true,
         )
         assertEquals(expected, live.guide.value)
         assertEquals(expected, LiveTvExperiment(local).guide.value)
+        assertEquals(incoming.playback.copy(timeshift = Timeshift.Off), adapter.snapshot().playback)
         assertTrue(live.enabled.value)
         assertEquals(TvStartupScreen.Guide, live.startupScreen.value)
 
@@ -134,6 +141,8 @@ class TvLiveTvBackupSettingsTest {
         for (invalid in listOf(
             saved.copy(guide = saved.guide.copy(genreColorStrength = 103)),
             saved.copy(playback = saved.playback.copy(rewindMinutes = 999)),
+            saved.copy(playback = saved.playback.copy(adaptiveTargetMs = 23_000)),
+            saved.copy(playback = saved.playback.copy(adaptiveSlowdownPercent = 4)),
             saved.copy(shortcuts = mapOf("other.key" to "none")),
         )) {
             assertFailsWith<IllegalArgumentException> { adapter.prepare(invalid, selected) }

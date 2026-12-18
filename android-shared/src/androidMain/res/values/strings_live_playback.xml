@@ -1,0 +1,6 @@
+<resources>
+    <string name="live_adaptive_target">Target buffer average</string>
+    <string name="live_adaptive_speed">Adaptive playback speed</string>
+    <string name="live_adaptive_speed_value">%1$.3f×</string>
+    <string name="live_adaptive_fractional_seconds">%1$.1f seconds</string>
+</resources>

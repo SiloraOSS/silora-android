@@ -1,5 +1,7 @@
 package org.siloserver.silo.tv.ui.screens.settings
 
+import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
+import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
@@ -3147,7 +3149,8 @@ private enum class LiveTvSection(@StringRes val title: Int, @StringRes val summa
 }
 
 private enum class LiveTvPicker {
-    StartupScreen, StartupBuffer, MaximumBuffer, ForwardSkip, GuideInactivity, GenreStrength, GenreDarkness,
+    StartupScreen, StartupBuffer, MaximumBuffer, AdaptiveTarget, AdaptiveSpeed,
+    ForwardSkip, GuideInactivity, GenreStrength, GenreDarkness,
 }
 
 @Composable
@@ -3319,6 +3322,28 @@ private fun LiveTvSettingsPane(
             },
             onDismiss = { picker = null },
         )
+        LiveTvPicker.AdaptiveTarget -> TvSettingsPickerSheet(
+            title = stringResource(CommonR.string.live_adaptive_target),
+            options = AdaptiveBufferTarget.entries.map { PickerOption(it.name, it.label()) },
+            selectedId = guide.adaptiveTarget.name,
+            onSelect = {
+                liveTv.setGuide(guide.copy(adaptiveTarget = AdaptiveBufferTarget.valueOf(it)))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
+        LiveTvPicker.AdaptiveSpeed -> TvSettingsPickerSheet(
+            title = stringResource(CommonR.string.live_adaptive_speed),
+            options = AdaptiveBufferSpeed.entries.map {
+                PickerOption(it.name, stringResource(CommonR.string.live_adaptive_speed_value, it.multiplier))
+            },
+            selectedId = guide.adaptiveSpeed.name,
+            onSelect = {
+                liveTv.setGuide(guide.copy(adaptiveSpeed = AdaptiveBufferSpeed.valueOf(it)))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
         LiveTvPicker.ForwardSkip -> TvSettingsPickerSheet(
             title = stringResource(R.string.live_tv_skip_forward_interval),
             options = LiveForwardSkip.entries.map {
@@ -3455,6 +3480,18 @@ private fun LiveTvPlaybackRows(
         onCheckedChange = { liveTv.setGuide(guide.copy(adaptiveBuffering = it)) },
     )
     SettingsFooterText(stringResource(R.string.live_tv_adaptive_buffering_footer))
+    if (guide.adaptiveBuffering) {
+        SettingsValueRow(
+            label = stringResource(CommonR.string.live_adaptive_target),
+            value = guide.adaptiveTarget.label(),
+            onClick = { onPick(LiveTvPicker.AdaptiveTarget) },
+        )
+        SettingsValueRow(
+            label = stringResource(CommonR.string.live_adaptive_speed),
+            value = stringResource(CommonR.string.live_adaptive_speed_value, guide.adaptiveSpeed.multiplier),
+            onClick = { onPick(LiveTvPicker.AdaptiveSpeed) },
+        )
+    }
     SettingsToggleRow(
         label = stringResource(R.string.live_tv_preload_next_replay),
         checked = guide.preloadNextReplay,
@@ -4586,6 +4623,13 @@ private fun TvNightModeSettingsRows(store: PlayerSettingsStore, enabled: Boolean
             onDismiss = { confirmingReset = false },
         )
     }
+}
+
+@Composable
+private fun AdaptiveBufferTarget.label() = if (milliseconds % 1_000 == 0) {
+    stringResource(R.string.live_tv_playback_seconds, milliseconds / 1_000)
+} else {
+    stringResource(CommonR.string.live_adaptive_fractional_seconds, milliseconds / 1_000f)
 }
 
 private val LivePlaybackBuffer.label: Int get() = when (this) {

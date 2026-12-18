@@ -135,7 +135,10 @@ and no brightness gesture. Limit Cast and pairing overlay suppression to the
 open Live TV player. Check `PhonePlayerTools`, `PhonePlayerStatistics`,
 `PhonePlaybackSettings` and `PhoneLivePreferences` for track overrides, missing
 badges, private statistics, Smart startup, manual pause, device defaults and
-safe playback history. Repeat phone rotation, pause, audio, gesture and
+safe playback history. Check that the adaptive target and speed pickers only
+appear when enabled, survive a toggle and restart, and reach `PhoneTune.openLive`
+on first tune and retry. Keep the same defaults and thresholds as `tv-iptv`.
+Repeat phone rotation, pause, audio, gesture and
 release checks on one local stream before a provider test.
 
 For [3G](../../../../Silora-Live-TV-Plan.md#3g-mobile-lifecycle) check
@@ -630,11 +633,17 @@ Compare 5 and 10 seconds with `SiloraLive` diagnostics. Check playing time,
 reserve, stalls and HTTP opens. Switching between preview and full screen
 must reuse the player. Check Tuning, Buffering and Seeking labels and verify
 that `SiloraReplay` uses the maximum independently of the live startup choice.
-Keep Adaptive buffering off by default in `LiveTvExperiment`. Check the
-`TvSettingsScreen` toggle and its persistence with `LiveTvExperimentTest`.
+Keep Adaptive buffering off by default in `LiveTvExperiment`. Check D-pad
+focus on the two conditional pickers in `TvSettingsScreen` and verify
+persistence with `LiveTvExperimentTest`.
+Verify both settings round-trip in Playback with `TvLiveTvBackupSettingsTest`
+and that earlier BR2 backups still load with `LiveTvBackupStoreTest`.
 Only opted-in live tunes run `AdaptiveLiveBuffer` in `LiveChannelPlayer`.
-Use 0.97× when the 30-sample mean falls below 20 seconds, returning to 1×
-at 22.5 seconds, on pause, seek, stall or loader limit. Keep the three-second
+Pass the chosen target and speed on tune, retry and promotion from Multiview.
+Use `LivePlaybackOptions.kt` for the two targets (22.5 seconds by default or
+25 seconds) and speeds (0.970× by default or 0.950×). Slow playback when
+the 30-sample mean drops more than 2.5 seconds below the selected target.
+Return to 1× at the target, on pause, seek, stall or loader limit. Keep the three-second
 headroom and roughly 90-second delay cap per connection. Verify playhead progress
 before crediting adaptive delay separately from pauses and rewinds in
 `LivePlaybackDelay`. Only manual delay drives the live OSD counter, Live and

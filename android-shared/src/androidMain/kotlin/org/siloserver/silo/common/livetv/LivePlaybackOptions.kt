@@ -20,6 +20,20 @@ enum class LiveBufferSize(val seconds: Int) {
     val durationMs get() = seconds * 1000
 }
 
+enum class AdaptiveBufferTarget(val milliseconds: Int) {
+    Standard(22_500), Higher(25_000);
+}
+
+enum class AdaptiveBufferSpeed(val slowdownPercent: Int) {
+    Speed0950(5), Speed0970(3);
+
+    val multiplier get() = (100 - slowdownPercent) / 100f
+
+    companion object {
+        val Default = Speed0970
+    }
+}
+
 enum class LiveForwardSkip(val seconds: Int) {
     Fifteen(15), Thirty(30), Sixty(60);
 

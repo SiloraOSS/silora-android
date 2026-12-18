@@ -27,8 +27,14 @@ class AdaptiveLiveBufferTest {
     }
 
     @Test fun settlesInTargetRangeOnBurstyRealtimeFeeds() {
+        for (target in AdaptiveBufferTarget.entries) {
+            for (speed in AdaptiveBufferSpeed.entries) checkBursts(target, speed)
+        }
+    }
+
+    private fun checkBursts(target: AdaptiveBufferTarget, speed: AdaptiveBufferSpeed) {
         for (period in listOf(4, 6, 10, 12)) {
-            val target = AdaptiveLiveBuffer(50_000)
+            val controller = AdaptiveLiveBuffer(50_000, target, speed)
             var position = 0L
             var finalMinuteMs = 0L
             for (second in 0 until 600) {
@@ -37,13 +43,13 @@ class AdaptiveLiveBufferTest {
                 val now = second * 1_000L
                 val available = 15_000L + (period - 1) * 500L + (second / period) * period * 1_000L
                 val ahead = available - position
-                target.sample(now, ahead, true, position)
+                controller.sample(now, ahead, true, position)
                 if (second >= 540) finalMinuteMs += ahead
-                position += if (target.speed == 0.97f) 970L else 1_000L
+                position += (controller.speed * 1_000).toLong()
             }
-            assertEquals(1f, target.speed)
-            assertTrue(finalMinuteMs / 60 in 20_000L..25_000L)
-            assertEquals(600_000L - position, target.takeDelayMs())
+            assertEquals(1f, controller.speed)
+            assertTrue(finalMinuteMs / 60 in (target.milliseconds - 2_500L)..(target.milliseconds + 2_500L))
+            assertEquals(600_000L - position, controller.takeDelayMs())
         }
     }
 
@@ -69,6 +75,25 @@ class AdaptiveLiveBufferTest {
         assertEquals(0L, buffer.takeDelayMs())
         buffer.sample(43_000, 10_000, true, 42_670)
         assertEquals(1f, buffer.speed)
+    }
+
+    @Test fun higherTargetStartsBelowTwentyTwoAndAHalfAndResumesAtTwentyFive() {
+        val higher = AdaptiveLiveBuffer(50_000, AdaptiveBufferTarget.Higher, AdaptiveBufferSpeed.Speed0950)
+        for (second in 1L..30) higher.sample(second * 1_000, 22_500, true, second * 1_000)
+        assertEquals(1f, higher.speed)
+        higher.sample(31_000, 22_470, true, 31_000)
+        assertEquals(22_499L, higher.averageAheadMs)
+        for (second in 1L..30) {
+            assertEquals(0.95f, higher.speed)
+            higher.sample(31_000 + second * 1_000, 25_000, true, 31_000 + second * 950)
+        }
+        assertEquals(25_000L, higher.averageAheadMs)
+        assertEquals(1f, higher.speed)
+        assertEquals(1_500L, higher.takeDelayMs())
+        for (second in 1L..30) higher.sample(61_000 + second * 1_000, 22_500, true, 59_500 + second * 1_000)
+        assertEquals(1f, higher.speed)
+        higher.sample(92_000, 22_470, true, 90_500)
+        assertEquals(0.95f, higher.speed)
     }
 
     @Test fun ignoresClockJitterAndStopsRequestingIneffectiveSlowdown() {
@@ -117,19 +142,21 @@ class AdaptiveLiveBufferTest {
         small.sample(31_000, 27_000, true, 30_970)
         assertEquals(1f, small.speed)
 
-        startSlowdown()
-        // At 0.97× it takes 3,000 seconds to add 90 seconds of delay.
-        var position = 30_000L
-        for (second in 1L..3_030) {
-            position += if (buffer.speed == 0.97f) 970L else 1_000L
-            buffer.sample(30_000 + second * 1_000, 8_000, true, position)
-            assertEquals(if (second < 3_000) 0.97f else 1f, buffer.speed)
+        for ((speed, limit) in listOf(AdaptiveBufferSpeed.Speed0950 to 1_800L, AdaptiveBufferSpeed.Speed0970 to 3_000L)) {
+            val controller = AdaptiveLiveBuffer(50_000, slowdown = speed)
+            startSlowdown(controller, speed.multiplier)
+            var position = 30_000L
+            for (second in 1L..limit + 30) {
+                position += (controller.speed * 1_000).toLong()
+                controller.sample(30_000 + second * 1_000, 8_000, true, position)
+                assertEquals(if (second < limit) speed.multiplier else 1f, controller.speed)
+            }
+            assertEquals(90_000L, controller.takeDelayMs())
         }
-        assertEquals(90_000L, buffer.takeDelayMs())
     }
 
-    private fun startSlowdown(target: AdaptiveLiveBuffer = buffer) {
+    private fun startSlowdown(target: AdaptiveLiveBuffer = buffer, speed: Float = 0.97f) {
         for (second in 1L..30) target.sample(second * 1_000, 14_000, true, second * 1_000)
-        assertEquals(0.97f, target.speed)
+        assertEquals(speed, target.speed)
     }
 }

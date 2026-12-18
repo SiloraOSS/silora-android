@@ -271,7 +271,9 @@ internal class PhoneTune(
 
     private fun openLive() {
         val channel = owner.channel
-        if (options.adaptive) adaptive = AdaptiveLiveBuffer(size.durationMs)
+        if (options.adaptive) {
+            adaptive = AdaptiveLiveBuffer(size.durationMs, options.adaptiveTarget, options.adaptiveSpeed)
+        }
         trace?.hls = usingHls
         if (usingHls) {
             val hls = LiveHls(owner.liveHttp, provider.streamUrl(channel, hls = true), trace)

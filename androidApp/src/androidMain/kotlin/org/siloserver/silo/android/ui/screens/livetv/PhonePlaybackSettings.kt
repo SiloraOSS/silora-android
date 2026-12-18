@@ -9,6 +9,8 @@ import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.screens.settings.SettingsIndexedDropdownRow
 import org.siloserver.silo.android.ui.screens.settings.SettingsSection
 import org.siloserver.silo.android.ui.screens.settings.SettingsSwitchRow
+import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
+import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.common.R as CommonR
@@ -42,6 +44,33 @@ internal fun PhonePlaybackSettings(preferences: PhoneLivePreferences) {
             checked = options.adaptive,
             onCheckedChange = { preferences.setPlayback(options.copy(adaptive = it)) },
         )
+        if (options.adaptive) {
+            val targets = AdaptiveBufferTarget.entries.map {
+                if (it.milliseconds % 1_000 == 0) playbackSeconds(it.milliseconds / 1_000)
+                else stringResource(CommonR.string.live_adaptive_fractional_seconds, it.milliseconds / 1_000f)
+            }
+            SettingsIndexedDropdownRow(
+                label = stringResource(CommonR.string.live_adaptive_target),
+                value = targets[options.adaptiveTarget.ordinal],
+                options = targets,
+                selectedIndex = options.adaptiveTarget.ordinal,
+                onIndexSelected = {
+                    preferences.setPlayback(options.copy(adaptiveTarget = AdaptiveBufferTarget.entries[it]))
+                },
+            )
+            val speeds = AdaptiveBufferSpeed.entries.map {
+                stringResource(CommonR.string.live_adaptive_speed_value, it.multiplier)
+            }
+            SettingsIndexedDropdownRow(
+                label = stringResource(CommonR.string.live_adaptive_speed),
+                value = speeds[options.adaptiveSpeed.ordinal],
+                options = speeds,
+                selectedIndex = options.adaptiveSpeed.ordinal,
+                onIndexSelected = {
+                    preferences.setPlayback(options.copy(adaptiveSpeed = AdaptiveBufferSpeed.entries[it]))
+                },
+            )
+        }
         SettingsSwitchRow(
             label = stringResource(R.string.phone_live_playback_surround),
             description = stringResource(R.string.phone_live_playback_surround_hint),

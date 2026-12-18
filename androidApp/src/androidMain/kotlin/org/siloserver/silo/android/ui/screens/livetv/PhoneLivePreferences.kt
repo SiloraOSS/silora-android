@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
+import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 
@@ -12,6 +14,8 @@ internal data class PhoneGuideOptions(val numbers: Boolean = false, val genres: 
 internal data class PhonePlaybackOptions(
     val buffer: LivePlaybackBuffer = LivePlaybackBuffer.Smart,
     val adaptive: Boolean = false,
+    val adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Standard,
+    val adaptiveSpeed: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
     val preferSurround: Boolean = false,
     val forward: LiveForwardSkip = LiveForwardSkip.Thirty,
     val statistics: Boolean = false,
@@ -35,10 +39,16 @@ internal class PhoneLivePreferences(context: Context) {
         val defaults = PhonePlaybackOptions()
         val saved = prefs.all
         val bufferValue = saved["playback_buffer"] as? Int
+        val targetMs = saved["adaptive_target_ms"] as? Int
+        val slowdownPercent = saved["adaptive_slowdown_percent"] as? Int
         val forwardSeconds = saved["forward_seconds"] as? Int
         return PhonePlaybackOptions(
             buffer = LivePlaybackBuffer.entries.firstOrNull { it.savedValue == bufferValue } ?: defaults.buffer,
             adaptive = saved["adaptive"] as? Boolean ?: defaults.adaptive,
+            adaptiveTarget = AdaptiveBufferTarget.entries.firstOrNull { it.milliseconds == targetMs }
+                ?: defaults.adaptiveTarget,
+            adaptiveSpeed = AdaptiveBufferSpeed.entries.firstOrNull { it.slowdownPercent == slowdownPercent }
+                ?: defaults.adaptiveSpeed,
             preferSurround = saved["prefer_surround"] as? Boolean ?: defaults.preferSurround,
             forward = LiveForwardSkip.entries.firstOrNull { it.seconds == forwardSeconds } ?: defaults.forward,
             statistics = saved["statistics"] as? Boolean ?: defaults.statistics,
@@ -51,6 +61,8 @@ internal class PhoneLivePreferences(context: Context) {
             // Smart and the fixed four-second delay share a deadline, but have different start rules.
             putInt("playback_buffer", options.buffer.savedValue)
             putBoolean("adaptive", options.adaptive)
+            putInt("adaptive_target_ms", options.adaptiveTarget.milliseconds)
+            putInt("adaptive_slowdown_percent", options.adaptiveSpeed.slowdownPercent)
             putBoolean("prefer_surround", options.preferSurround)
             putInt("forward_seconds", options.forward.seconds)
             putBoolean("statistics", options.statistics)
