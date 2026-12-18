@@ -38,6 +38,8 @@ After a successful XMLTV download, save up to 4 MiB of titles, airtimes, genre I
 
 Skip speculative schedule requests for channels with local listings at the browsed time. Allow 350 ms for those rows to settle before fetching details. Show new results before waiting for disk writes. Preserve manual guide assignments and use only the tuned channel’s own provider data for catch-up eligibility.
 
+**Bedroom SHIELD, December 18, 2026.** Played ABC East from the first playlist’s Favorites, browsed SS-TV+ Favorites without tuning, expanded the preview and restarted. Both builds restored SS-TV+ Favorites with ABC East in the preview. After holding Back and then pressing Back with the controls hidden, the previous build opened All Channels. The updated build opened the first playlist’s Favorites with ABC East focused. A separate restart restored US Entertainment with ABC East focused. That group also won over Favorites after browsing the other playlist within the same session. Automated checks cover the same stream ID on both playlists and the non-favorite fallback.
+
 **Bedroom SHIELD check.** After a cold restart, the test profile’s one favorite, ABC East, restored its listing from disk. Opening Favorites and scrolling 24 rows through All Channels took 30 per-channel requests on the first visit and five on the second, with 26 disk restores. In a separate offline test with 30 saved favorites, scrolling to row 25 displayed the expected program with zero per-channel requests.
 
 ### 4. Guide interaction and playback continuity
@@ -86,7 +88,7 @@ The trial lineup advertised catch-up on 1,005 of 25,034 channels. Of these, 1,00
 
 Seeking or continuing into the next recorded show leaves the saved guide time unchanged. Choosing **Live** or changing channels clears it. Rewinding live playback or restarting a current show from Now returns to Now.
 
-Keep the open group if it contains the tuned channel. Otherwise return to the group the channel came from. For a recent channel without a group or a removed favorite, use its playlist’s All Channels view. Reserve a row for the tuned channel if it falls outside the 10,000-channel limit. Match both the playlist and stream ID. Dismissing a dialog or sidebar keeps the highlighted guide cell.
+Keep the open group if it contains the tuned channel. Otherwise return to the group the channel came from. If the original group is unknown or no longer applies, open Favorites for the tuned playlist if the channel is a favorite. Otherwise open All Channels for that playlist. This fallback only applies on return to the guide. App startup still restores the last browsed group independently of the preview. Reserve a row for the tuned channel if it falls outside the 10,000-channel limit. Match both the playlist and stream ID. Dismissing a dialog or sidebar keeps the highlighted guide cell.
 
 **Bedroom SHIELD check.** After a cold restart, the guide restored the selected playlist’s Favorites with ABC East focused and playing. After switching to US CA UK NEWS and restarting again, the guide focused ABC News Live in that group and played ABC East in the preview. Back from a future listing returned to Now. One more press left Live TV and released the stream.
 

@@ -925,8 +925,13 @@ Verify that `LiveTune` keeps the original channel list and the player
 preserves replay position. With the banner hidden, Back from live playback
 focuses the tuned channel at Now using the same third-row rule. Check future listings and duplicate stream IDs across
 playlists in `LiveTvCacheReturnTest`. Repeat with history and preview off.
-If the browsed group excludes the tune, use the original group or the
-playlist’s All Channels view. In `PlaylistGuide`, keep a recalled channel
+If the browsed group excludes the tune, preserve a valid original group.
+In `TvLiveScreen.reopenGuide`, fall back to the tuned playlist’s Favorites
+only for a matching channel key, otherwise use its All Channels view.
+Keep startup restoration independent. In `LiveTvCacheReturnTest`, run
+`returningToARecalledFavoriteUsesItsOwnPlaylistFavorites` and
+`favoriteWithSameStreamIdOnAnotherPlaylistDoesNotChangeAllChannelsFallback`.
+In `PlaylistGuide`, keep a recalled channel
 visible without exceeding the 10,000-row limit or changing the cached catalog.
 In `TvLiveScreen` and `LiveGuide`, reserve the 16:9 preview before playback
 starts. With `standardPreview`, keep seven 43 dp rows and the 304 × 171 dp

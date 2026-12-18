@@ -477,7 +477,11 @@ private fun LiveBrowser(
                 (it == selected && lineup != null) ||
                     (it is Category.Favorites && favorites != null && channel.key !in favorites.orEmpty())
             }
-            val destination = visibleGroup(origin ?: Category.All(channel.playlist), channel.key)
+            val destination = when {
+                origin != null -> visibleGroup(origin, channel.key)
+                channel.key in favorites.orEmpty() -> Category.Favorites(channel.playlist)
+                else -> Category.All(channel.playlist)
+            }
             select(destination)
             if (destination is Category.All) recalledChannel = channel
             destination.playlist?.let { expanded = expanded + it }

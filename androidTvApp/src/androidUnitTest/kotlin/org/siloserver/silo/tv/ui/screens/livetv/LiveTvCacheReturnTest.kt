@@ -774,6 +774,45 @@ class LiveTvCacheReturnTest {
         assertEquals(listOf(last), runBlocking { store.recentChannels(setOf(east.key, west.key)) })
     }
 
+    @Test fun returningToARecalledFavoriteUsesItsOwnPlaylistFavorites() {
+        checkRecalledChannelReturn(favorite = true, expectedGroup = "Favorites")
+    }
+
+    @Test fun favoriteWithSameStreamIdOnAnotherPlaylistDoesNotChangeAllChannelsFallback() {
+        checkRecalledChannelReturn(favorite = false, expectedGroup = "All Channels")
+    }
+
+    private fun checkRecalledChannelReturn(favorite: Boolean, expectedGroup: String) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("return-group", 0), context.filesDir,
+            "server", "viewer", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val east = LivePlaylist(ProviderLogin("https://east.invalid", "viewer", "example"), "East")
+        val west = LivePlaylist(ProviderLogin("https://west.invalid", "viewer", "example"), "West")
+        val last = LiveChannel(7, "East news", playlist = east.key)
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(east, west))
+            store.dismissGuideHelp()
+            store.toggle(LiveChannel(7, "West news", playlist = west.key))
+            if (favorite) store.toggle(last)
+            store.recordChannel(last)
+            store.saveGuideCategory("${west.key}:favorites")
+        }
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
+        }
+        awaitText("Favorites · West")
+        ui.onNode(hasContentDescription("West news,", substring = true)).assertIsFocused()
+        ui.onNode(hasText("East news · East", substring = true)).assertIsDisplayed()
+        hold(Key.Back)
+        awaitText(context.getString(R.string.live_tv_unavailable))
+        press(Key.Back) // Dismiss the offline player controls.
+        press(Key.Back)
+        awaitText("$expectedGroup · East")
+        ui.onNode(hasContentDescription("East news,", substring = true)).assertIsFocused()
+    }
+
     @Test fun backExitsAndNewVisitsRestoreTheChosenGroupIndependentlyOfThePreview() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val context = ApplicationProvider.getApplicationContext<Context>()
