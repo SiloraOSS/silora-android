@@ -64,6 +64,7 @@ internal fun GuideNavigationHelp(guide: LiveGuideOptions, dismiss: () -> Unit, m
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 HelpLine(R.string.live_tv_help_left, R.string.live_tv_help_groups)
+                HelpLine(R.string.live_tv_help_hold_ok, R.string.live_tv_help_playlist_updates)
                 HelpLine(R.string.live_tv_help_hold_left, R.string.live_tv_help_history)
                 HelpLine(R.string.live_tv_help_back, if (guide.confirmExit) R.string.live_tv_help_confirm_exit else R.string.live_tv_help_now)
                 if (guide.showPreview) HelpLine(R.string.live_tv_help_hold_back, R.string.live_tv_help_expand)

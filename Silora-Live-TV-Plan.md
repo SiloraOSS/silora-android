@@ -312,7 +312,7 @@ Migrate the existing login into the first enabled playlist automatically. Keep t
 
 #### 7H. Multiple playlists in the guide
 
-- By default, put **All Favorites** and **All Channels** across all enabled playlists at the top of the category sidebar. Turning off **Show combined channel groups** hides both rows. If a combined group was selected, open its playlist equivalent without changing the profile’s saved favorites or channel order. Keep **Playlists** above playlist names in saved order. OK on a name expands or collapses its own **Favorites**, **All Channels** and provider categories.
+- By default, put **All Favorites** and **All Channels** across all enabled playlists at the top of the category sidebar. Turning off **Show combined channel groups** hides both rows. If a combined group was selected, open its playlist equivalent without changing the profile’s saved favorites or channel order. Keep **Playlists** above playlist names in saved order. OK on a name expands or collapses its own **Favorites**, **All Channels** and provider categories. Hold OK on the name to [update its playlist or EPG](#tv-playlist-and-epg-updates-take-too-many-steps) directly from the sidebar.
 - Each profile has one set of favorites. Adding or removing a channel updates both its playlist and global views. Keep independent channel ordering per profile and category. Combine recent channels across enabled playlists into one 20-channel history per profile. Selecting a recent channel always tunes live.
 - Limit each **All Channels** view to **10,000 channels**. The global view gets 10,000 total in playlist order and each playlist gets its own 10,000. Apply the limit when assembling the view. Keep the full catalog available for categories, Favorites, history and search. Check the boundary with a large lineup.
 - Identify channels by playlist and provider stream ID. Browsing another playlist keeps the current preview playing. Switch streams only when the viewer tunes. Verify identical stream IDs, distinct schedules and catch-up windows, and one provider going offline.
@@ -558,6 +558,16 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 ## Observations
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
+
+### TV playlist and EPG updates take too many steps
+
+**Observed December 17.** From the TV guide, a manual refresh requires opening **Channel groups → Playlists**, selecting a playlist and choosing **Edit** before reaching the update buttons. Going through Settings also requires opening the editor.
+
+**Implemented December 17.** In the TV guide’s **Channel groups** sidebar, hold **OK** on an expanded or collapsed playlist name. The dialog shows the playlist name, **Update playlist now** and **Update EPG now**. Both actions use the same updates and status reports as playlist details. The EPG action is disabled when no guide sources are enabled.
+
+A short **OK** press still expands or collapses the playlist. Releasing a hold leaves both buttons untouched. **Back** returns focus to the same playlist name while any requested update continues in the guide. The separate **Playlists** shortcut still opens management.
+
+**Emulator check, December 17.** With two local playlists, opening the dialog sent no requests. Each button updated only the named playlist. Repeated presses during a slow update shared one download. Closing and reopening the dialog showed the completed result.
 
 ### TV guide header makes the selected program hard to read
 

@@ -710,6 +710,13 @@ Keep **Playlists** and both groups inside each expanded playlist. Check
 startup, return from Settings, D-pad focus and restoring the switch in
 `LiveTvCacheReturnTest` and `LiveTvExperimentTest`. A hidden selection
 should open the corresponding playlist group without overwriting saved order.
+In `TvLiveScreen`, hold OK on an expanded or collapsed playlist header to
+open `PlaylistUpdateMenu` in `PlaylistRefresh.kt`. Reuse the channel menu’s
+key handling and the existing `PlaylistRefreshes` reports. Check that the
+opening hold never starts a request, a short press still toggles the group,
+and Back preserves header focus and an active refresh. Verify each action
+targets the named playlist and EPG is unavailable with no enabled sources.
+See `LiveTvCacheReturnTest` and `PlaylistRefreshesTest`.
 Keep **Guide inactivity timeout** in Live TV guide settings. Verify the
 10-minute default and **Off** in `LiveTvExperimentTest`. In `TvLiveScreen`,
 expire only while the foreground grid has a playing preview. The timeout

@@ -921,6 +921,7 @@ private fun LiveBrowser(
             GuideNavigationHelp(guide, ::dismissHelp, Modifier.align(Alignment.BottomCenter))
         }
         if (!fullscreen && !searching) {
+            var updateSource by remember(sources) { mutableStateOf<PlaylistGuide?>(null) }
             CategorySidebar(
                 slide = slide,
                 panel = panel,
@@ -933,7 +934,11 @@ private fun LiveBrowser(
                     searching = true
                 },
                 onSelect = ::select,
+                onPlaylistHold = { updateSource = sources[it] },
             )
+            updateSource?.let { source ->
+                PlaylistUpdateMenu(store, source, refreshes, scope) { updateSource = null }
+            }
         }
     }
 }
@@ -1079,6 +1084,7 @@ private fun CategorySidebar(
     onPanel: (GuidePanel) -> Unit,
     onSearch: () -> Unit,
     onSelect: (Category) -> Unit,
+    onPlaylistHold: (String) -> Unit,
 ) {
     if (panel == GuidePanel.Grid && slide.value == 0.dp) return
     LiveNavigationSidebar(
@@ -1114,7 +1120,7 @@ private fun CategorySidebar(
         Text(stringResource(R.string.live_tv_groups), style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
         CategoryList(
-            categories, active, onSelect,
+            categories, active, onSelect, onPlaylistHold,
             open = panel != GuidePanel.Grid,
             navigationOpen = panel == GuidePanel.Navigation,
         )
@@ -1126,6 +1132,7 @@ private fun CategoryList(
     categories: List<Category>,
     active: Category,
     onSelect: (Category) -> Unit,
+    onPlaylistHold: (String) -> Unit,
     open: Boolean,
     navigationOpen: Boolean,
 ) {
@@ -1165,10 +1172,29 @@ private fun CategoryList(
                 (i == 0 && code == KeyEvent.KEYCODE_DPAD_UP) ||
                     (i == categories.lastIndex && code == KeyEvent.KEYCODE_DPAD_DOWN)
             }
+            val showUpdates: (() -> Unit)? = if (item is Category.Header) {
+                { onPlaylistHold(item.playlist) }
+            } else null
+            // Use the guide's hold timing even on remotes that only send a down and an up.
+            val headerKeys = if (showUpdates != null) {
+                val press = remember { GuidePress() }
+                Modifier.onFocusChanged { if (!it.isFocused) press.cancel() }.onPreviewKeyEvent {
+                    val key = it.nativeKeyEvent
+                    when (key.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                        KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                            press.handle(key, { onSelect(item) }, showUpdates)
+                            true
+                        }
+                        else -> false
+                    }
+                }
+            } else Modifier
             Button(
                 onClick = { onSelect(item) },
+                onLongClick = showUpdates,
                 modifier = Modifier.fillMaxWidth().padding(start = if (item.playlist != null && item !is Category.Header) 14.dp else 0.dp)
-                    .then(description).then(boundary)
+                    .then(description).then(boundary).then(headerKeys)
                     .then(if (initial == i) Modifier.focusRequester(focus) else Modifier)
                     .onFocusChanged { if (it.isFocused) highlighted = item.key() },
             ) {

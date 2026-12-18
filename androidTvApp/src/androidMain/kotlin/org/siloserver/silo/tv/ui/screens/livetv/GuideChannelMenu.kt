@@ -67,6 +67,29 @@ internal fun GuideChannelMenu(
     restart: (() -> Unit)?,
     help: () -> Unit,
 ) {
+    GuideActionMenu(channel, category, dismiss) { first ->
+        GuideMenuAction(
+            if (favorite) R.string.live_tv_remove_favorite else R.string.live_tv_add_favorite,
+            if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            toggle, Modifier.focusRequester(first),
+        )
+        GuideMenuAction(R.string.live_tv_manage_favorites, Icons.AutoMirrored.Filled.PlaylistAddCheck, manage)
+        GuideMenuAction(R.string.live_tv_reorder, Icons.Filled.SwapVert, reorder)
+        GuideMenuAction(R.string.live_tv_assign_epg, Icons.Filled.Search, assign)
+        GuideMenuAction(R.string.live_tv_program_details, Icons.Filled.Info, details)
+        GuideMenuAction(R.string.live_tv_jump_now, Icons.Filled.Schedule, jump)
+        GuideMenuAction(R.string.live_tv_restart, Icons.Filled.Replay, restart)
+        GuideMenuAction(R.string.live_tv_navigation_help, Icons.AutoMirrored.Filled.HelpOutline, help)
+    }
+}
+
+@Composable
+internal fun GuideActionMenu(
+    title: String,
+    subtitle: String?,
+    dismiss: () -> Unit,
+    actions: @Composable (FocusRequester) -> Unit,
+) {
     val first = remember { FocusRequester() }
     var pressedKey by remember { mutableIntStateOf(KeyEvent.KEYCODE_UNKNOWN) }
     val colors = MaterialTheme.colorScheme
@@ -97,23 +120,12 @@ internal fun GuideChannelMenu(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Column(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 10.dp)) {
-                    Text(channel, color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleLarge,
+                    Text(title, color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleLarge,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(category, color = colors.onSurfaceVariant.copy(alpha = .72f),
+                    if (subtitle != null) Text(subtitle, color = colors.onSurfaceVariant.copy(alpha = .72f),
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                MenuAction(
-                    if (favorite) R.string.live_tv_remove_favorite else R.string.live_tv_add_favorite,
-                    if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    toggle, Modifier.focusRequester(first),
-                )
-                MenuAction(R.string.live_tv_manage_favorites, Icons.AutoMirrored.Filled.PlaylistAddCheck, manage)
-                MenuAction(R.string.live_tv_reorder, Icons.Filled.SwapVert, reorder)
-                MenuAction(R.string.live_tv_assign_epg, Icons.Filled.Search, assign)
-                MenuAction(R.string.live_tv_program_details, Icons.Filled.Info, details)
-                MenuAction(R.string.live_tv_jump_now, Icons.Filled.Schedule, jump)
-                MenuAction(R.string.live_tv_restart, Icons.Filled.Replay, restart)
-                MenuAction(R.string.live_tv_navigation_help, Icons.AutoMirrored.Filled.HelpOutline, help)
+                actions(first)
             }
         }
         LaunchedEffect(Unit) { first.requestFocus() }
@@ -121,7 +133,7 @@ internal fun GuideChannelMenu(
 }
 
 @Composable
-private fun MenuAction(label: Int, icon: ImageVector, action: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun GuideMenuAction(label: Int, icon: ImageVector, action: (() -> Unit)?, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val content = if (focused) colors.onSecondary else colors.onSurfaceVariant

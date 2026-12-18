@@ -146,7 +146,7 @@ internal fun PlaylistDetails(
                                 })
                             }
                             SubscriptionInfo(subscription, problem)
-                            UpdateSummary(channels, guide, sources, failedSources)
+                            PlaylistUpdateSummary(channels, guide, sources, failedSources)
                         } else {
                             Text(stringResource(R.string.live_tv_subscription_disabled), Modifier.padding(12.dp),
                                 color = colors.onSurfaceVariant)
@@ -284,7 +284,7 @@ private fun guideDaysLabel(days: Int) = if (days == 0) stringResource(R.string.l
     else pluralStringResource(R.plurals.live_tv_guide_days_count, days, days)
 
 @Composable
-private fun UpdateSummary(
+internal fun PlaylistUpdateSummary(
     channels: PlaylistUpdateReport,
     guide: PlaylistUpdateReport,
     sources: List<EpgSource>?,

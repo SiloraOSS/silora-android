@@ -11,6 +11,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -210,6 +211,7 @@ class LiveTvCacheReturnTest {
         val second = LivePlaylist(ProviderLogin("https://second.invalid", "viewer", "example"), "Second")
         runBlocking {
             store.savePlaylists(emptyList(), listOf(first, second))
+            store.saveEpgSources(second, store.epgSources(second), listOf(EpgSource.PROVIDER.copy(enabled = false)))
             store.cacheGroups(first.login, listOf(LiveGroup("1", "First group")))
             store.cacheGroups(second.login, listOf(LiveGroup("1", "Second group")))
         }
@@ -230,6 +232,27 @@ class LiveTvCacheReturnTest {
         awaitText("All Channels")
         press(Key.DirectionLeft)
         awaitText("First group")
+        // Holding OK on a playlist is independent of the active group and its expansion.
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        ui.onNodeWithText("First").assertIsFocused()
+        hold(Key.DirectionCenter)
+        awaitText("Update playlist now")
+        ui.onNodeWithText("Update playlist now").assertIsFocused()
+        ui.onNodeWithText("Update EPG now").assertIsDisplayed()
+        closeManager()
+        ui.onNodeWithText("First").assertIsFocused()
+        ui.onNodeWithText("First group").assertIsDisplayed()
+        press(Key.DirectionCenter)
+        ui.onNodeWithText("First group").assertDoesNotExist()
+        press(Key.DirectionDown)
+        ui.onNodeWithText("Second").assertIsFocused()
+        hold(Key.DirectionCenter)
+        awaitText("No enabled sources")
+        ui.onNodeWithText("Update EPG now").assertIsNotEnabled()
+        closeManager()
+        ui.onNodeWithText("Second").assertIsFocused()
+        ui.onNodeWithText("Second group").assertDoesNotExist()
         click("Playlists")
         click("Second")
         awaitText("Check subscription again")

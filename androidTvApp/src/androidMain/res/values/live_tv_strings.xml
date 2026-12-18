@@ -294,6 +294,7 @@
     <string name="live_tv_help_options">Channel options and Navigation Help</string>
     <string name="live_tv_help_left">Left at Now</string>
     <string name="live_tv_help_groups">Channel groups, then Left again for Silora</string>
+    <string name="live_tv_help_playlist_updates">On a playlist name, update channels or EPG</string>
     <string name="live_tv_help_hold_left">Hold Left at Now</string>
     <string name="live_tv_help_history">Browse earlier programs</string>
     <string name="live_tv_help_back">Press Back</string>
