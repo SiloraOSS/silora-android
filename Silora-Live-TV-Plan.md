@@ -1093,7 +1093,7 @@ Decide separately whether to pursue provider VOD or recording.
 | [3E. Catch-up and Timeshift](#3e-catch-up-and-timeshift) **Complete** | Connect restart, the program timeline, optional memory-only rewind, previous and next programs, catch-up and return to Live. Repeat the 9B checks on touch. |
 | [3F. Search and channel management](#3f-search-and-channel-management) **Complete** | Find channels and programs, edit Favorites and channel order, and assign listings on phone. Configure display names and past guide days by playlist on phone and TV. |
 | [3G. Mobile lifecycle](#3g-mobile-lifecycle) **Complete** | Keep one player through picture-in-picture, handle screen lock and audio interruptions, and verify network recovery and cleanup on exit. |
-| 3H. Phone pilot | Test a signed phone build on different screen sizes and Android versions. Check account isolation and regular Silora playback, repeat TV regression checks on the shared code, then review phone beta feedback before wider release. |
+| [3H. Phone pilot](#3h-phone-pilot) **Planned** | Qualify a signed build on phones, check playback, interruptions and account isolation, then repeat library and TV regressions. Keep the beta review open separately. |
 
 ### 3A. Shared IPTV logic
 
@@ -1281,3 +1281,49 @@ All 8,074 unit tests, both debug builds, debug and release vital lint with exist
 
 - [x] In playlist details, **Channel name editor** accepts separate semicolon-delimited lists of prefixes and suffixes to hide. Use the longest case-sensitive match at each end and keep the original label if the result would be blank. Leave both empty by default. Match only at the corresponding end of the name, preserve spaces in each rule and ignore empty entries. For example, `US ;` displays `US MS NOW` as `MS NOW` and leaves `USA Network` intact.
 - [x] Apply the display name consistently in the guide, Favorites, Search, Recents and player. Keep the original name searchable and preserve provider data, channel IDs, favorites and EPG assignments. Clearing the rules restores the original labels.
+
+### 3H. Phone pilot
+
+**Planned.** Run 3H.1 through 3H.5 together when Matt gives the go-ahead. Leave 3H.6 open for a separate review after normal use. The [Android TV pilot](#9d-android-tv-pilot) and Multiview endurance sessions remain separate.
+
+**How to run the checks**
+
+- Use the same source revision for phone and TV. Record the commit, signed APK names, SHA-256 hashes, device models and Android versions. Verify the test package `org.silora.app.iptvtest` and signing certificate before upgrading. Use the signed app through its normal navigation for end-to-end checks.
+- Start with controlled feeds and the dedicated Silo test account. Use **one IPTV connection at a time** across the test devices. Count TV preview as playback. Leave Multiview and catch-up preloading off. Confirm the previous stream has closed before moving to another device. Keep guide and artwork downloads separate from video counts.
+- Record each result as **Passed**, **Failed** or **Pending**, with the build, steps, expected and actual behavior, and evidence. Distinguish emulator, physical device and provider results. If a device or service is unavailable, leave that check pending and continue independent work. Keep credentials, provider URLs and personal account details out of reports and screenshots.
+
+#### 3H.1 Device compatibility and upgrades
+
+- [ ] Test a fresh install and an in-place upgrade from the previous signed test build. Use a disposable device or emulator for the fresh install. Verify regular Silora stays installed separately. Confirm the upgrade retains playlists, settings, Favorites and browsing position.
+- [ ] Cover a compact phone and a larger phone across an older supported Android version and a current one. Repeat layout checks on a tablet and both foldable screens. Record physical phone coverage separately.
+- [ ] Check the opt-in, first playlist setup, guide refresh, large groups, long labels and missing listings. Rotate with the keyboard open, results scrolled and video full screen. Verify controls remain reachable and Back restores the correct group, query, tab and row.
+
+#### 3H.2 Live TV, catch-up and Timeshift
+
+- [ ] Tune from a group, Favorites and Search. Check channel changes, a live program boundary, stereo and surround selection, subtitles, Smart startup and adaptive buffering off and on. Confirm automatic delay alone never activates **Live** or skip forward.
+- [ ] Repeat the [9B replay checks](Silora-IPTV-Milestone-9B.md) on touch. Start completed and still-airing shows, pause, seek during rotation, use Previous and Next, cross two consecutive boundaries, recover from a timeout and return to Live. Opening a recording from Search should go directly to that recording.
+- [ ] With Timeshift off and on, verify memory rewind, fallback to an eligible archive and the rewind limit on a channel without catch-up. Check that mobile writes no rolling video buffer to storage.
+- [ ] Repeat live and available replay checks on a physical phone with real provider streams and audible audio. Record provider limitations separately. Verify one active stream at most and none after exit.
+
+#### 3H.3 Interruptions and network changes
+
+- [ ] Enter and expand PiP from both layouts during live and catch-up playback. Check that the stream stays open without retuning. Repeat while paused and with PiP disabled or denied. Closing PiP or exiting during a retry must stop playback and pending retries.
+- [ ] On a physical phone, check secure lock and unlock, an incoming call, another audio app taking focus, and Bluetooth headphones connecting and disconnecting. Listen for stray or doubled audio. Preserve manual pause. After screen-off release, resume live at the live edge and catch-up at its saved position when available.
+- [ ] Switch Wi-Fi → mobile data → Wi-Fi on both live and catch-up. Compare recovery time, client request closure and provider session counts where visible. Record how long any stale session remains. Check battery use and heat during normal viewing.
+
+#### 3H.4 Account and profile isolation
+
+- [ ] Repeat [9C](Silora-IPTV-Milestone-9C.md) with two profiles and two playlists that reuse stream IDs. Verify shared playlists, guide assignments and display rules. Keep Favorites, order, Recents and browsing positions specific to each profile.
+- [ ] Check playlist filters, original and edited names, independent guide history limits and guide assignment reset. Verify playback and archive rights always belong to the selected channel.
+- [ ] Use automated accounts for switching accounts on the same server, sign-out and server removal. Check that playback stops, old credentials and cached listings cannot cross accounts, and late refreshes cannot restore removed data.
+
+#### 3H.5 Regular Silora and TV regression
+
+- [ ] Run the full debug unit suite, both app builds, debug and release-vital lint and the supply-chain checks. Record failures and rerun affected checks after fixes.
+- [ ] On phone and the bedroom SHIELD, leave Live TV, resume a library movie and episode, pause, seek and check audio. Check library PiP on phone. Return to Live TV and verify only one player opens.
+- [ ] Upgrade the bedroom SHIELD in place. Repeat guide navigation, preview to full screen, channel changes, search, Favorites, catch-up, reconnect and exit. Check the shared channel name editor and past-days setting against phone behavior. Restore temporary test settings and verify stream cleanup.
+- [ ] Summarize failures, fixes, retests and remaining physical-device or provider checks for 3H.6. Keep the pilot open until the feedback review.
+
+#### 3H.6 Beta feedback and release decision
+
+**Open.** After Matt and the phone testers have used the candidate normally, collect their build, device, Android version, network type and reproduction steps. Compare reports with 3H.1–3H.5, investigate reproducible issues and retest fixes on the affected devices. Record remaining gaps and the decision to widen testing, issue another candidate or hold.
