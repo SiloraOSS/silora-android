@@ -47,6 +47,7 @@ internal enum class LiveTvShortcutAction(val id: String, @StringRes val label: I
     ProgramDetails("program_details", R.string.live_tv_program_details),
     RecentChannels("recent_channels", R.string.live_tv_recent),
     PlayerTools("player_tools", R.string.live_tv_tools),
+    NerdStatistics("nerd_statistics", R.string.live_tv_shortcut_nerd_statistics),
     PlayPause("play_pause", R.string.live_tv_shortcut_play_pause),
     ;
 

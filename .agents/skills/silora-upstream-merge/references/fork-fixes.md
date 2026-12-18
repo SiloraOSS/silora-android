@@ -430,7 +430,10 @@ waits, opens, buffered time and playback state, then restore the tag.
 Keep the independent **Nerd statistics** and **Debug logging** switches
 off by default in `LiveTvExperiment`. Pass them through `TvLiveScreen` to
 `LiveChannelPlayer`. The first adds a `LivePlayerTools` shortcut and
-`LiveNerdStatistics` overlay. Back returns to that button. Verify one
+`LiveNerdStatistics` overlay. Back returns to that button. A mapped **Show
+nerd statistics** long press also enables live counters at tune time,
+including promoted tiles. Keep the button hidden when its switch is off.
+Back from `LiveBanner.ShortcutStatistics` returns directly to video. Verify one
 request sequence, no pause, visible-only refresh and no logcat output
 from statistics alone. Debug logging enables both trace tags at INFO.
 Preserve the existing per-tag DEBUG overrides. Capture only safe error
@@ -1108,6 +1111,9 @@ information banner. Hold Left defaults to Show program details. Keep the saved
 `program_details` action mapped to `LiveBanner.Info` on every button. OK then
 Up still opens `LiveBanner.Details`. Hold Right defaults to Previous channel.
 Check that the settings labels follow `LiveTvShortcutAction.resolve`.
+Assign `nerd_statistics` and check direct open and Back in
+`LiveRecoveryPlayerTest` with both statistics and debug switches off.
+Preserve the separate Player tools return path described under `tv-iptv`.
 Verify one action per hold, ordinary taps, visible OSD navigation, and
 profile and reset isolation in `TvProfileInputPreferencesTest`.
 

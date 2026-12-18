@@ -237,7 +237,7 @@ class LiveRecoveryPlayerTest {
             var replay by mutableStateOf<ReplayRequest?>(null)
             val recalled = mutableListOf<LiveChannel>()
             val steps = mutableListOf<Int>()
-            val shortcuts = mutableMapOf<TvRemoteButton, LiveTvShortcutAction>()
+            val shortcuts = mutableMapOf(TvRemoteButton.Select to LiveTvShortcutAction.NerdStatistics)
             val visible = mutableStateOf(true)
             val focusedWindow = object : WindowInfo { override val isWindowFocused = true }
             val schedules = GuideSchedules(provider, store)
@@ -268,6 +268,18 @@ class LiveRecoveryPlayerTest {
             val up = KeyEvent.KEYCODE_DPAD_UP
             val down = KeyEvent.KEYCODE_DPAD_DOWN
             val restart = hasContentDescription(context.getString(R.string.live_tv_restart))
+            // The shortcut is independent of the Player tools button and debug logging.
+            val stats = ui.onNodeWithText(context.getString(R.string.live_tv_stats_ahead))
+            press(select, held = true)
+            stats.assertExists()
+            press(up)
+            ui.runOnIdle {
+                assertEquals(LiveBanner.ShortcutStatistics, banner.panel)
+                assertTrue(steps.isEmpty())
+                banner.back()
+                assertEquals(LiveBanner.Hidden, banner.panel)
+            }
+            stats.assertDoesNotExist()
             press(left, held = true)
             ui.runOnIdle { assertEquals(LiveBanner.Info, banner.panel) }
             ui.onNode(restart).assertDoesNotExist()

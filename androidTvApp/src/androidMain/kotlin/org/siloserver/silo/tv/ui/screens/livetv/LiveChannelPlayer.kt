@@ -224,7 +224,12 @@ internal fun LiveChannelPlayer(
             timeshift = null
             engine.release()
         }
-        val trace = promoted?.trace ?: prepared?.media?.trace ?: ChannelTrace.create(replay == null, debugLogging, nerdStatistics)
+        // A mapped hold needs counters from the start of the tune, even when
+        // the Player tools button is hidden. Keep logging independent.
+        val collectStats = nerdStatistics || (replay == null && TvRemoteButton.entries.any {
+            liveShortcutFor(it) == LiveTvShortcutAction.NerdStatistics
+        })
+        val trace = promoted?.trace ?: prepared?.media?.trace ?: ChannelTrace.create(replay == null, debugLogging, collectStats)
         activeTrace = trace
         val audio = promoted?.audio ?: if (useAdaptive || trace != null) LiveAudioMonitor(trace).also { engine.addAnalyticsListener(it) } else null
         trace?.configuration(bufferSize, playbackBuffer.takeIf { replay == null })
@@ -524,7 +529,7 @@ internal fun LiveChannelPlayer(
                     updateBufferSpeed(false)
                     LiveTile.open(context, liveHttp, target, other, loadControl, engine, capacity > 0, useAdaptive,
                         preferSurroundSound,
-                        ChannelTrace.create(true, debugLogging, nerdStatistics), failed)
+                        ChannelTrace.create(true, debugLogging, collectStats), failed)
                 },
             )
         }
@@ -629,7 +634,7 @@ internal fun LiveChannelPlayer(
             if (!tuningLive) player?.play()
         }
         else if (!searchOpen && (banner.passive ||
-            banner == LiveBanner.Seek || banner == LiveBanner.Details || banner == LiveBanner.Statistics)) focus.requestFocus()
+            banner == LiveBanner.Seek || banner == LiveBanner.Details || banner.showingStatistics)) focus.requestFocus()
     }
     LaunchedEffect(nerdStatistics, banner) {
         if (!nerdStatistics && banner == LiveBanner.Statistics) bannerState.back()
@@ -647,7 +652,7 @@ internal fun LiveChannelPlayer(
     LaunchedEffect(bannerState, banner, status, playing, interaction) {
         if (fullscreen && status == null && playing) {
             val timeout = when (banner) {
-                LiveBanner.Hidden, LiveBanner.Seek, LiveBanner.Picker, LiveBanner.Statistics -> return@LaunchedEffect
+                LiveBanner.Hidden, LiveBanner.Seek, LiveBanner.Picker, LiveBanner.Statistics, LiveBanner.ShortcutStatistics -> return@LaunchedEffect
                 LiveBanner.Details -> 20_000L
                 LiveBanner.Recent, LiveBanner.Tools -> 12_000L
                 else -> 5_000L
@@ -760,6 +765,9 @@ internal fun LiveChannelPlayer(
                 bannerState.panel = LiveBanner.Recent
             }
             LiveTvShortcutAction.PlayerTools -> if (player != null) bannerState.panel = LiveBanner.Tools
+            LiveTvShortcutAction.NerdStatistics -> if (player != null && activeTrace != null) {
+                bannerState.panel = LiveBanner.ShortcutStatistics
+            }
             LiveTvShortcutAction.PlayPause -> player?.let { engine ->
                 if (!unavailable && !tuningLive && engine.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)) {
                     if (engine.playWhenReady) engine.pause() else engine.play()
@@ -821,7 +829,7 @@ internal fun LiveChannelPlayer(
                     return@onPreviewKeyEvent true
                 }
                 when {
-                    panel.passive || panel == LiveBanner.Statistics -> true
+                    panel.passive || panel.showingStatistics -> true
                     panel == LiveBanner.Picker -> false
                     code == AndroidKeyEvent.KEYCODE_DPAD_UP -> {
                         if (first) {
@@ -938,7 +946,7 @@ internal fun LiveChannelPlayer(
             }
             val engine = player
             val trace = activeTrace
-            if (nerdStatistics && banner == LiveBanner.Statistics && engine != null && trace != null) {
+            if (banner.showingStatistics && engine != null && trace != null) {
                 LiveNerdStatistics(
                     engine, trace, status, bufferSize, timeshift, replay?.program, liveDelay, estimatedFps,
                     Modifier.align(Alignment.TopEnd).padding(horizontal = 28.dp, vertical = 20.dp),

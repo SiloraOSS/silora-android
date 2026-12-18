@@ -177,6 +177,8 @@ class TvProfileInputPreferencesTest {
         assertEquals(LiveTvShortcutAction.None, shortcuts.liveActionFor(left).resolve(left))
         assertEquals(LiveTvShortcutAction.PreviousChannel, shortcuts.liveActionFor(right).resolve(right))
         assertEquals(null, shortcuts.liveActionFor(TvRemoteButton.Up).resolve(TvRemoteButton.Up))
+        shortcuts.setLiveAction(left, LiveTvShortcutAction.NerdStatistics)
+        assertEquals(LiveTvShortcutAction.NerdStatistics, TvRemoteShortcutsStore(shortcutPrefs, activeServer).liveActionFor(left))
         shortcuts.setAction(right, TvRemoteShortcutAction.PlayerStats)
         shortcuts.setLiveAction(right, LiveTvShortcutAction.None)
         shadowOf(Looper.getMainLooper()).idle()

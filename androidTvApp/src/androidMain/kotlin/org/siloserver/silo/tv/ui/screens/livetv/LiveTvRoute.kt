@@ -40,7 +40,8 @@ internal fun LiveTvRoute(navigation: LiveNavigation, onExit: () -> Unit) {
     val shortcuts: TvRemoteShortcutsStore = koinInject()
     LiveTvAccount(onExit) { store ->
         val guide by liveTv.guide.collectAsState()
-        TvLiveScreen(store, navigation, guide, onExit, liveShortcutFor = shortcuts::liveActionFor)
+        val mappings by shortcuts.liveMappings.collectAsState(initial = remember(shortcuts) { shortcuts.currentLiveMappings })
+        TvLiveScreen(store, navigation, guide, onExit, liveShortcutFor = mappings::getValue)
     }
 }
 

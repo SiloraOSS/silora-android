@@ -140,7 +140,7 @@ internal fun LivePlayerTools(
         target.requestFocus()
     }
     // Retain the shortcut focus while the overlay replaces the tools row.
-    if (state.panel == LiveBanner.Statistics) return
+    if (state.panel.showingStatistics) return
     Column(
         Modifier.fillMaxWidth().background(Brush.verticalGradient(
             0f to Color.Transparent, .3f to chrome.VideoScrim.copy(alpha = .7f), 1f to chrome.VideoScrim.copy(alpha = .94f),

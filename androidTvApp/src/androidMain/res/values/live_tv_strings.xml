@@ -274,6 +274,7 @@
     <string name="live_tv_shortcut_previous">Previous channel</string>
     <string name="live_tv_shortcut_channel_up">Channel up</string>
     <string name="live_tv_shortcut_channel_down">Channel down</string>
+    <string name="live_tv_shortcut_nerd_statistics">Show nerd statistics</string>
     <string name="live_tv_shortcut_play_pause">Play / pause</string>
     <string name="live_tv_shortcut_reset">Reset Live TV shortcuts</string>
     <string name="live_tv_shortcut_help">Hold a button during full-screen live playback with the controls hidden. Short presses keep their usual action. These shortcuts are saved for this profile on this TV.</string>
