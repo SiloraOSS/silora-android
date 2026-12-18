@@ -319,6 +319,13 @@ the spinner. Reserve the Channel groups button for empty results and show
 errors immediately. Check manual and startup entry frame by frame. Run the
 slow-provider case in `LiveTvCacheReturnTest` to verify Left and OK open groups.
 
+Keep the standard `LiveGuide.kt` header local to the TV guide. Use
+18 sp semibold for the group, 26 sp semibold for the selected program
+and 18 sp regular for the channel, time and description. Check the preview
+on and off, long titles and the narrow layout with both sidebars open.
+Keep seven visible rows in the standard layout and preserve `LiveTitle`
+on other Live TV screens.
+
 Keep paging in the focused `LiveGuide` grid, outside both editors. Rewind
 (key 89) moves down one visible page and Fast Forward (90) moves up.
 Ignore repeats, land on partial page boundaries before looping, and keep

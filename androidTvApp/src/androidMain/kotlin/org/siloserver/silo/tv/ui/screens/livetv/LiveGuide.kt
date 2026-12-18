@@ -291,13 +291,15 @@ internal fun LiveGuide(
             Text(range, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             return@Column
         }
-        LiveTitle(when (editor) {
+        val groupHeading = when (editor) {
             is GuideEditor.Favorites -> "${stringResource(R.string.live_tv_manage_favorites)} · $categoryTitle"
             is GuideEditor.Reorder -> "${stringResource(R.string.live_tv_reorder)} · $categoryTitle"
             null -> categoryTitle
-        })
+        }
+        Text(groupHeading, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Column(Modifier.fillMaxWidth().padding(top = if (options.showPreview) 10.dp else 6.dp)) {
-            Text(heading, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(heading, style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp, lineHeight = 32.sp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("$channelLabel   ·   ${date(position.time)}   ·   $range", style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

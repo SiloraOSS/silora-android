@@ -558,6 +558,12 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### TV guide header makes the selected program hard to read
+
+**Observed December 17.** The channel group heading is larger than the selected program title. The title and the line with the channel, date and start and end times both look small from the couch. See `2026-12-16-guide-now-line.png` in the Android TV Live TV showcase, with *Above the Clouds* selected under **All Channels**.
+
+**Implemented December 17.** After comparing sizes in the interactive preview, Matt chose an 18 sp semibold group heading and a 26 sp semibold program title. The channel, date, time and description stay at 18 sp regular. The standard guide keeps its existing header height and seven channel rows. The compact layout with both sidebars open retains its separate typography.
+
 ### Phone Live TV does not enter picture-in-picture when switching apps
 
 **Reported December 17.** A phone tester expected the channel to keep playing in a small floating window over other apps after going Home. The example screenshot shows another IPTV player.
