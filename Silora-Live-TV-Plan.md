@@ -558,6 +558,14 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Phone Live TV does not enter picture-in-picture when switching apps
+
+**Reported December 17.** A phone tester expected the channel to keep playing in a small floating window over other apps after going Home. The example screenshot shows another IPTV player.
+
+**Follow up in 3G.** The phone activity already declares Android picture-in-picture support. The regular player reports active video to `SiloPictureInPictureCoordinator`. `PhoneChannelScreen` currently stops playback when the screen stops and does not register its player with that coordinator. Enabling the Android permission alone cannot connect the two.
+
+Reuse the existing playback setting and honor Android's per-app permission. Check live and catch-up from the embedded and full-screen player. Show only the video in the floating window, keep one stream, and restore the same channel or recording when expanded. Verify that paused playback, leaving with Back and disabled PiP do not trigger the window. Closing it should release the stream and stop audio.
+
 ### Phone guide genre colors look too dark
 
 **Observed December 17.** The phone channel list uses a 28% genre tint and shows elapsed time with a thin progress bar. The rows look darker than a focused TV listing.
