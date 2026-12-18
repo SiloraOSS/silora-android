@@ -40,8 +40,8 @@
     <string name="silora_settings_profileLaunch_askEveryLaunch_detail">Hiển thị “Ai đang xem” mỗi khi bạn quay lại Silora.</string>
     <string name="silora_settings_profileSelection_footer">Chọn thời điểm Silora hỏi ai đang xem. Tùy chọn này chỉ áp dụng cho thiết bị này.</string>
     <string name="silora_settings_streaming_footer">%1$s Buộc truyền qua HDR cho phép phát HDR khi TV này không báo hỗ trợ. Tùy chọn này không buộc đầu ra HDMI chuyển sang HDR; Android vẫn có thể chuyển hình ảnh sang SDR. Chỉ bật khi bạn đã xác nhận TV hỗ trợ định dạng nguồn. Định dạng không được hỗ trợ có thể gây màn hình đen hoặc sai màu. Viền đen thực khiến Silora không vẽ các viền quanh hình ảnh khi phát. Hãy thử nếu các viền trông xám trong HDR hoặc Dolby Vision, và tắt lại nếu chúng sáng hơn hoặc hiện một đường mảnh.</string>
-    <string name="silora_settingsManifest_catalog_metadata_language_description">Ngôn ngữ dự phòng Silora ưu tiên cho tiêu đề, mô tả và ảnh minh họa.</string>
-    <string name="silora_settingsManifest_playback_audio_language_description">Chọn ngôn ngữ nói mà Silora ưu tiên trước tiên.</string>
+    <string name="silora_settingsManifest_catalog_metadata_language_description">Ngôn ngữ ưu tiên cho tiêu đề, mô tả và ảnh minh họa khi có.</string>
+    <string name="silora_settingsManifest_playback_audio_language_description">Chọn ngôn ngữ nói mà Silora phát trước tiên. Ngôn ngữ gốc sẽ chọn ngôn ngữ mà từng nội dung được sản xuất.</string>
     <string name="silora_settingsManifest_playback_buffering_quality_mode_description">Việc Silora làm ở chế độ Tự động khi phát lại liên tục phải tải vào bộ đệm. Silora luôn hỏi trước khi giảm chất lượng bạn đã chọn.</string>
     <string name="silora_settingsManifest_playback_intro_skip_mode_description">Việc Silora làm khi đoạn mở đầu bắt đầu: để nguyên, hiển thị nút Bỏ qua đoạn mở đầu, hoặc bỏ qua và cho phép hoàn tác.</string>
     <string name="silora_settingsManifest_playback_max_bitrate_kbps_description">Giới hạn băng thông mà việc phát có thể dùng. Nếu không giới hạn, Silora sẽ tự chọn theo độ phân giải đã chọn.</string>

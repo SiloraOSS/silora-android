@@ -5,63 +5,70 @@ import kotlin.test.assertEquals
 
 class TvSettingsCategoryTest {
     @Test
-    fun remoteShortcutsSitsBeforeDiagnosticsAndServer() {
+    fun railPlacesSiloraControlsBeforeAccountAndSupport() {
         assertEquals(
             listOf(
                 TvSettingsCategory.General,
+                TvSettingsCategory.Appearance,
                 TvSettingsCategory.Playback,
                 TvSettingsCategory.Subtitles,
                 TvSettingsCategory.RemoteShortcuts,
                 TvSettingsCategory.LiveTv,
                 TvSettingsCategory.Updates,
-                TvSettingsCategory.Diagnostics,
-                TvSettingsCategory.Server,
+                TvSettingsCategory.AccountServer,
+                TvSettingsCategory.SupportAbout,
             ),
             TvSettingsCategory.entries,
         )
     }
 
     @Test
-    fun anIneligibleProfileHidesTheCategoryEntirely() {
+    fun supportAndAboutStaysVisibleEvenWhenDiagnosticsIsIneligible() {
+        // Support & About always carries About (Version, Acknowledgements, Legal)
+        // even when Diagnostics reporting is hidden for an ineligible profile.
         assertEquals(
-            listOf(
-                TvSettingsCategory.General,
-                TvSettingsCategory.Playback,
-                TvSettingsCategory.Subtitles,
-                TvSettingsCategory.RemoteShortcuts,
-                TvSettingsCategory.Updates,
-                TvSettingsCategory.Server,
-            ),
+            TvSettingsCategory.entries - TvSettingsCategory.LiveTv,
             tvSettingsVisibleCategories(diagnosticsEligible = false),
         )
-    }
-
-    @Test
-    fun losingEligibilityWhileShownFallsBackToGeneral() {
         assertEquals(
-            TvSettingsCategory.General,
-            tvSettingsCategoryForEligibility(
-                current = TvSettingsCategory.Diagnostics,
-                diagnosticsEligible = false,
-            ),
+            TvSettingsCategory.entries - TvSettingsCategory.LiveTv,
+            tvSettingsVisibleCategories(diagnosticsEligible = true),
         )
     }
 
     @Test
-    fun anUnrelatedCategoryIsNeverDisturbed() {
+    fun eligibleCategoriesKeepFocusWhenDiagnosticsEligibilityChanges() {
+        for (category in TvSettingsCategory.entries) {
+            assertEquals(
+                category,
+                tvSettingsCategoryForEligibility(
+                    current = category,
+                    liveTvEnabled = true,
+                    diagnosticsEligible = false,
+                ),
+            )
+            assertEquals(
+                category,
+                tvSettingsCategoryForEligibility(
+                    current = category,
+                    liveTvEnabled = true,
+                    diagnosticsEligible = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun disablingLiveTvRemovesOnlyItsRowAndRestoresGeneralIfNeeded() {
         assertEquals(
-            TvSettingsCategory.Server,
-            tvSettingsCategoryForEligibility(
-                current = TvSettingsCategory.Server,
-                diagnosticsEligible = false,
-            ),
+            TvSettingsCategory.entries,
+            tvSettingsVisibleCategories(diagnosticsEligible = false, liveTvEnabled = true),
         )
-        assertEquals(
-            TvSettingsCategory.Diagnostics,
-            tvSettingsCategoryForEligibility(
-                current = TvSettingsCategory.Diagnostics,
-                diagnosticsEligible = true,
-            ),
-        )
+        for (category in TvSettingsCategory.entries) {
+            assertEquals(
+                if (category == TvSettingsCategory.LiveTv) TvSettingsCategory.General else category,
+                tvSettingsCategoryForEligibility(category, diagnosticsEligible = true, liveTvEnabled = false),
+            )
+        }
     }
 }

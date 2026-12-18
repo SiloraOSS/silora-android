@@ -1,5 +1,6 @@
 package org.siloserver.silo.android.ui.components
 
+import org.siloserver.silo.android.ui.theme.SiloAccent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,7 +9,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.People
@@ -24,6 +29,9 @@ import org.siloserver.silo.android.ui.navigation.LocalAdminConsole
 import org.koin.compose.koinInject
 import org.siloserver.silo.android.ui.navigation.LocalAddProfile
 import org.siloserver.silo.android.ui.screens.livetv.LocalOpenLiveTv
+import org.siloserver.silo.android.ui.navigation.LocalPersonalLibraryNavigation
+import org.siloserver.silo.android.ui.navigation.PersonalLibraryNavigation
+import org.siloserver.silo.android.ui.navigation.PhonePersonalLibraryDestinations
 import org.siloserver.silo.android.ui.screens.profiles.ProfileAvatar
 import org.siloserver.silo.common.admin.AdminMenuPreferences
 import org.siloserver.silo.common.R as CommonR
@@ -47,7 +55,7 @@ import org.siloserver.silo.network.TokenManager
  *
  * Item order and gating are unchanged. A null [onRequestsClick] is a server
  * with `requests_enabled` off, and a null [onWatchPartyClick] is the
- * Settings → Experimental → Watch Party gate. Live TV is a separate, device-local
+ * Settings → General → Features → Watch Party gate. Live TV is a separate, device-local
  * opt-in for persistent accounts. Reading/ebooks are phone-only and reached from
  * Libraries, and Requests keeps its two entry points (this menu and search).
  *
@@ -75,6 +83,7 @@ fun ProfileMenu(
     onWatchPartyClick: (() -> Unit)? = null,
     // Who is signed in, for the header. Null hides the header.
     activeProfile: Profile? = null,
+    personalLibrary: PersonalLibraryNavigation = LocalPersonalLibraryNavigation.current,
 ) {
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
     val serverRegistry: ServerRegistry = koinInject()
@@ -95,22 +104,12 @@ fun ProfileMenu(
         name.isNotBlank() && accounts.count { it.serverId == activeServer?.id } > 1
     }
 
-    // Whether anything sits above the account actions.
-    //
-    // The menu carries exactly one hairline, and this is what decides whether
-    // it is drawn at all. A settings card rules every row but its first and
-    // separates *groups* by being a different card; a single popup cannot be
-    // two cards, so ruling every row here would spend the same line on both
-    // jobs and the feature/account split would stop reading as a split. The
-    // old menu drew its divider unconditionally, so a server with requests
-    // disabled opened onto a stray rule above its first item.
     val adminMenuPreferences: AdminMenuPreferences = koinInject()
     val showAdmin by adminMenuPreferences.visible.collectAsState(initial = adminMenuPreferences.isVisible())
     val onAdminClick = LocalAdminConsole.current.takeIf { showAdmin }
     val onLiveTv = LocalOpenLiveTv.current.takeIf {
         activeAccount?.needsSignIn == false && !activeAccount?.profileId.isNullOrBlank() && !isHandoffSession
     }
-    val hasFeatureGroup = onLiveTv != null || onRequestsClick != null || onWatchPartyClick != null || onAdminClick != null
 
     SiloDropdownMenu(
         expanded = expanded,
@@ -140,10 +139,45 @@ fun ProfileMenu(
                 },
             )
         }
+        // Personal library shortcuts (moved out of Settings so every list stays 1-tap reachable).
+        SiloMenuItem(
+            label = stringResource(CommonR.string.menu_watchlist),
+            icon = Icons.Rounded.Bookmark,
+            onClick = {
+                onDismissRequest()
+                PhonePersonalLibraryDestinations.dispatch(PhonePersonalLibraryDestinations.Entry.Watchlist, personalLibrary)
+            },
+        )
+        SiloMenuItem(
+            label = stringResource(CommonR.string.menu_favorites),
+            icon = Icons.Rounded.Favorite,
+            onClick = {
+                onDismissRequest()
+                PhonePersonalLibraryDestinations.dispatch(PhonePersonalLibraryDestinations.Entry.Favorites, personalLibrary)
+            },
+        )
+        SiloMenuItem(
+            label = stringResource(CommonR.string.settings_overview_watchHistory),
+            icon = Icons.Rounded.History,
+            onClick = {
+                onDismissRequest()
+                PhonePersonalLibraryDestinations.dispatch(PhonePersonalLibraryDestinations.Entry.History, personalLibrary)
+            },
+        )
+        SiloMenuItem(
+            label = stringResource(CommonR.string.library_collections),
+            icon = Icons.Rounded.CollectionsBookmark,
+            onClick = {
+                onDismissRequest()
+                PhonePersonalLibraryDestinations.dispatch(PhonePersonalLibraryDestinations.Entry.Collections, personalLibrary)
+            },
+        )
         if (onRequestsClick != null) {
             SiloMenuItem(
                 label = stringResource(CommonR.string.menu_requests),
                 icon = Icons.Rounded.Inbox,
+                iconTint = SiloAccent.Mint,
+                showDivider = true,
                 onClick = {
                     onDismissRequest()
                     onRequestsClick()
@@ -154,6 +188,8 @@ fun ProfileMenu(
             SiloMenuItem(
                 label = stringResource(CommonR.string.menu_profileMenu_watchParty),
                 icon = Icons.Rounded.Groups,
+                iconTint = SiloAccent.Violet,
+                showDivider = onRequestsClick == null,
                 onClick = {
                     onDismissRequest()
                     onWatchPartyClick()
@@ -173,7 +209,7 @@ fun ProfileMenu(
         SiloMenuItem(
             label = stringResource(CommonR.string.menu_settings),
             icon = Icons.Rounded.Settings,
-            showDivider = hasFeatureGroup,
+            showDivider = true,
             onClick = {
                 onDismissRequest()
                 onSettingsClick()
@@ -183,6 +219,7 @@ fun ProfileMenu(
             ProfileMenuRow.SwitchProfile -> SiloMenuItem(
                 label = stringResource(CommonR.string.menu_profileMenu_switchProfile),
                 icon = Icons.Rounded.People,
+                iconTint = SiloAccent.Mint,
                 onClick = {
                     onDismissRequest()
                     onSwitchProfileClick()
@@ -192,6 +229,7 @@ fun ProfileMenu(
             ProfileMenuRow.AddProfile -> SiloMenuItem(
                 label = stringResource(CommonR.string.profiles_addProfile),
                 icon = Icons.Rounded.PersonAdd,
+                iconTint = SiloAccent.Mint,
                 onClick = {
                     onDismissRequest()
                     addProfile()
@@ -202,6 +240,7 @@ fun ProfileMenu(
         SiloMenuItem(
             label = stringResource(CommonR.string.changeAccount_menu),
             icon = Icons.Rounded.SwitchAccount,
+            iconTint = SiloAccent.Amber,
             onClick = {
                 onDismissRequest()
                 onChangeAccountClick()

@@ -233,7 +233,7 @@ class LiveTvExperimentTest {
         assertFalse(LiveTvExperiment(prefs).guide.value.showChannelNumbers)
         assertFalse(LiveTvExperiment(prefs).guide.value.showAudioCodec)
 
-        ui.setContent { TvExperimentalSettingsGroup(watchParty, liveTv) }
+        ui.setContent { TvExperimentalSettingsGroup(liveTv) }
         val toggle = ui.onNodeWithText("Live TV")
         toggle.performSemanticsAction(SemanticsActions.OnClick)
         ui.waitForIdle()

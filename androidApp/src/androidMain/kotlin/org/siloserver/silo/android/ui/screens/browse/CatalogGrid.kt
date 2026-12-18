@@ -1,6 +1,5 @@
 package org.siloserver.silo.android.ui.screens.browse
 
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
@@ -14,7 +13,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
 import org.siloserver.silo.common.ui.components.DefaultArtworkKind
 import org.siloserver.silo.common.ui.components.SpoilerImage
+import org.siloserver.silo.android.ui.components.CardMenuState
 import org.siloserver.silo.android.ui.components.MediaCardContextMenu
+import org.siloserver.silo.android.ui.components.cardMenuClickable
+import org.siloserver.silo.android.ui.components.hasMenu
 import org.siloserver.silo.common.overlays.CardWatchStatusBadge
 import org.siloserver.silo.overlays.CardWatchStatus
 
@@ -360,16 +362,21 @@ private fun CatalogGridCard(
         onItemClick(item.contentId)
     }
     if (trackIndex != null) {
-        var menu by remember(item.contentId) { mutableStateOf(false) }
+        val menu = remember(item.contentId) { CardMenuState() }
         Box {
             HiFiTrackLine(item.title, cardSubtitle?.invoke(item) ?: item.year.takeIf { it > 0 }?.toString(),
                 (trackIndex + 1).toString(), selected,
-                modifier = Modifier.height(76.dp).combinedClickable(onClick = open,
-                    onLongClick = if (actions.isEmpty) null else { { menu = true } }),
+                modifier = Modifier.height(76.dp).cardMenuClickable(menu, hasMenu = actions.hasMenu(), onClick = open),
                 leading = if (showCover) { { HiFiBrowseCover(item, Modifier.width(40.dp).height(60.dp), hideArtwork) } } else null,
                 trailing = { Box(Modifier.size(26.dp)) { CardWatchStatusBadge(CardWatchStatus.of(userState), Modifier.fillMaxSize()) } })
-            MediaCardContextMenu(menu, { menu = false }, actions, userState.played == true,
-                userState.isFavorite == true, userState.inWatchlist == true)
+            MediaCardContextMenu(
+                menu = menu,
+                actions = actions,
+                isPlayed = userState.played == true,
+                isFavorite = userState.isFavorite == true,
+                isInWatchlist = userState.inWatchlist == true,
+                isNotInterested = userState.notInterested,
+            )
         }
         return
     }

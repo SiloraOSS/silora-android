@@ -38,8 +38,8 @@
     <string name="silora_settings_profileLaunch_askEveryLaunch_detail">แสดงหน้า “ใครกำลังดู” ทุกครั้งที่คุณกลับมาที่ Silora</string>
     <string name="silora_settings_profileSelection_footer">เลือกว่าจะให้ Silora ถามว่าใครกำลังดูเมื่อใด การตั้งค่านี้มีผลในอุปกรณ์นี้เท่านั้น</string>
     <string name="silora_settings_streaming_footer">%1$s “บังคับส่งผ่าน HDR” ช่วยให้เล่น HDR ได้เมื่อทีวีเครื่องนี้ไม่ได้แจ้งว่ารองรับ ตัวเลือกนี้ไม่ได้บังคับให้เอาต์พุต HDMI เป็น HDR และ Android อาจยังแปลงภาพเป็น SDR เปิดใช้เฉพาะเมื่อคุณยืนยันแล้วว่าทีวีรองรับรูปแบบของแหล่งที่มา รูปแบบที่ไม่รองรับอาจทำให้หน้าจอดำหรือสีผิดเพี้ยน “แถบดำแท้” จะหยุดไม่ให้ Silora วาดแถบรอบภาพระหว่างการเล่น ลองใช้หากแถบดูเป็นสีเทาใน HDR หรือ Dolby Vision และปิดอีกครั้งหากแถบสว่างขึ้นหรือมีเส้นบาง ๆ ปรากฏ</string>
-    <string name="silora_settingsManifest_catalog_metadata_language_description">ภาษาสำรองที่ Silora เลือกใช้ก่อนสำหรับชื่อเรื่อง คำอธิบาย และภาพประกอบ</string>
-    <string name="silora_settingsManifest_playback_audio_language_description">เลือกภาษาพูดที่ Silora ควรเลือกใช้ก่อน</string>
+    <string name="silora_settingsManifest_catalog_metadata_language_description">ภาษาที่ต้องการสำหรับชื่อเรื่อง คำอธิบาย และภาพประกอบเมื่อมีให้ใช้</string>
+    <string name="silora_settingsManifest_playback_audio_language_description">เลือกภาษาพูดที่ Silora จะเล่นก่อน ตัวเลือก “ภาษาต้นฉบับ” จะใช้ภาษาที่แต่ละเรื่องสร้างขึ้น</string>
     <string name="silora_settingsManifest_playback_buffering_quality_mode_description">สิ่งที่ Silora ทำเมื่อใช้คุณภาพ “อัตโนมัติ” และการเล่นบัฟเฟอร์อยู่เรื่อย ๆ Silora จะถามก่อนลดคุณภาพที่คุณเลือกไว้เสมอ</string>
     <string name="silora_settingsManifest_playback_intro_skip_mode_description">สิ่งที่ Silora ทำเมื่ออินโทรเริ่ม: ปล่อยไว้ตามเดิม แสดงปุ่ม “ข้ามอินโทร” หรือข้ามให้และให้เลิกทำได้</string>
     <string name="silora_settingsManifest_playback_max_bitrate_kbps_description">จำกัดแบนด์วิดท์ที่การเล่นใช้ได้ หากไม่จำกัด Silora จะเลือกให้ตามความละเอียดที่เลือกไว้</string>

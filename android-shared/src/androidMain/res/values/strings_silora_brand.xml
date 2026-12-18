@@ -40,8 +40,8 @@
     <string name="silora_settings_profileLaunch_askEveryLaunch_detail">Show Who\'s Watching whenever you return to Silora.</string>
     <string name="silora_settings_profileSelection_footer">Choose when Silora asks who\'s watching. This applies only to this device.</string>
     <string name="silora_settings_streaming_footer">%1$s Force HDR Passthrough allows HDR playback when this TV doesn\'t report support. It does not force the HDMI output into HDR; Android may still convert the picture to SDR. Enable it only if you\'ve confirmed your TV supports the source format. Unsupported formats may produce a black screen or incorrect colors. True Black Bars stops Silora from drawing the bars around the picture during playback. Try it if they look grey in HDR or Dolby Vision, and turn it off again if they get lighter or show a thin line.</string>
-    <string name="silora_settingsManifest_catalog_metadata_language_description">Fallback language Silora prefers for titles, descriptions, and artwork.</string>
-    <string name="silora_settingsManifest_playback_audio_language_description">Choose which spoken language Silora should prefer first.</string>
+    <string name="silora_settingsManifest_catalog_metadata_language_description">Preferred language for titles, descriptions, and artwork when available.</string>
+    <string name="silora_settingsManifest_playback_audio_language_description">Choose which spoken language Silora plays first. Original language picks the language each title was made in.</string>
     <string name="silora_settingsManifest_playback_buffering_quality_mode_description">What Silora does on Auto when playback keeps buffering. Silora always asks before lowering a quality you picked.</string>
     <string name="silora_settingsManifest_playback_intro_skip_mode_description">What Silora does when an intro starts: leave it alone, offer a Skip Intro button, or skip it and offer an undo.</string>
     <string name="silora_settingsManifest_playback_max_bitrate_kbps_description">Cap how much bandwidth playback may use. No cap means Silora picks for the chosen resolution.</string>

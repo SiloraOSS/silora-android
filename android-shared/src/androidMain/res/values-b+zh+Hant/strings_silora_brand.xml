@@ -38,8 +38,8 @@
     <string name="silora_settings_profileLaunch_askEveryLaunch_detail">每次回到 Silora 時都顯示「誰在觀看」。</string>
     <string name="silora_settings_profileSelection_footer">選擇 Silora 何時詢問誰在觀看。此設定只會套用至此裝置。</string>
     <string name="silora_settings_streaming_footer">%1$s「強制 HDR 直通」可在這台電視未回報支援時允許 HDR 播放。這不會強制 HDMI 輸出切換為 HDR；Android 仍可能將畫面轉換為 SDR。請先確認你的電視支援來源格式再開啟。不支援的格式可能造成黑畫面或色彩錯誤。「真黑邊」會讓 Silora 在播放期間不繪製畫面周圍的黑邊。若黑邊在 HDR 或 Dolby Vision 下看起來偏灰，可以試試看；若黑邊變亮或出現細線，請再次關閉。</string>
-    <string name="silora_settingsManifest_catalog_metadata_language_description">Silora 在標題、簡介和圖片上優先使用的備用語言。</string>
-    <string name="silora_settingsManifest_playback_audio_language_description">選擇 Silora 優先使用的語音語言。</string>
+    <string name="silora_settingsManifest_catalog_metadata_language_description">標題、簡介和圖片優先使用的語言（如有提供）。</string>
+    <string name="silora_settingsManifest_playback_audio_language_description">選擇 Silora 優先播放的語音語言。選擇「原始語言」時，會使用每部作品製作時的語言。</string>
     <string name="silora_settingsManifest_playback_buffering_quality_mode_description">設為自動時，若播放持續緩衝，Silora 要怎麼處理。降低你手動選擇的畫質前，Silora 一律會先詢問。</string>
     <string name="silora_settingsManifest_playback_intro_skip_mode_description">片頭開始時 Silora 要怎麼處理：不處理、顯示「略過片頭」按鈕，或自動略過並提供復原選項。</string>
     <string name="silora_settingsManifest_playback_max_bitrate_kbps_description">限制播放可使用的頻寬。不設上限時，Silora 會依所選解析度自動決定。</string>

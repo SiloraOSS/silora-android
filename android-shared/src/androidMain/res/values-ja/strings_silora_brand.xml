@@ -38,8 +38,8 @@
     <string name="silora_settings_profileLaunch_askEveryLaunch_detail">Siloに戻るたびに、プロフィール選択画面を表示します。</string>
     <string name="silora_settings_profileSelection_footer">Siloがプロフィールの選択を求めるタイミングを選びます。この設定はこのデバイスにのみ適用されます。</string>
     <string name="silora_settings_streaming_footer">%1$s「HDRパススルーを強制」は、このテレビがHDR対応を報告しない場合でもHDR再生を許可します。HDMI出力をHDRに強制するものではなく、Androidが映像をSDRに変換することがあります。テレビがソースの形式に対応していることを確認した場合にのみオンにしてください。対応していない形式では、画面が真っ暗になったり色が正しく表示されなかったりすることがあります。「完全な黒帯」をオンにすると、再生中に映像の周りの帯をSiloが描画しなくなります。HDRやDolby Visionで帯がグレーに見える場合にお試しください。帯が明るくなったり細い線が表示されたりする場合は、再びオフにしてください。</string>
-    <string name="silora_settingsManifest_catalog_metadata_language_description">Siloがタイトル、説明、アートワークに優先して使う代替の言語です。</string>
-    <string name="silora_settingsManifest_playback_audio_language_description">Siloが最初に優先する音声の言語を選択します。</string>
+    <string name="silora_settingsManifest_catalog_metadata_language_description">利用できる場合に、タイトル、説明、アートワークに優先して使う言語です。</string>
+    <string name="silora_settingsManifest_playback_audio_language_description">Siloが最初に再生する音声の言語を選択します。「元の言語」を選ぶと、各タイトルが制作された言語になります。</string>
     <string name="silora_settingsManifest_playback_buffering_quality_mode_description">自動のときにバッファリングが続く場合のSiloの動作です。選択した画質を下げる前には必ず確認します。</string>
     <string name="silora_settingsManifest_playback_intro_skip_mode_description">イントロが始まったときのSiloの動作です。何もしない、「イントロをスキップ」ボタンを表示する、またはスキップして元に戻す操作を表示する、から選びます。</string>
     <string name="silora_settingsManifest_playback_max_bitrate_kbps_description">再生に使う帯域幅を制限します。制限なしの場合、Siloが選択した解像度に合わせて決めます。</string>

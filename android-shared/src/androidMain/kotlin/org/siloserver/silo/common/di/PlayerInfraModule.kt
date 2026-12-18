@@ -2,6 +2,9 @@
 
 package org.siloserver.silo.common.di
 
+import org.siloserver.silo.common.player.parallelRangeFactory
+import org.siloserver.silo.network.apiv2.PlaybackV2Api
+import org.siloserver.silo.network.createSiloClient
 import org.siloserver.silo.common.i18n.AppLanguageStore
 import org.siloserver.silo.common.network.ServerReachabilityMonitor
 import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
@@ -15,6 +18,8 @@ import org.siloserver.silo.common.player.SleepTimerController
 import org.siloserver.silo.common.settings.AndroidPlayerSettingsStore
 import org.siloserver.silo.common.settings.CardPresentationStore
 import org.siloserver.silo.common.settings.DefaultCardPresentationStore
+import org.siloserver.silo.common.settings.AdvisoryAgeStore
+import org.siloserver.silo.common.settings.DefaultAdvisoryAgeStore
 import org.siloserver.silo.common.settings.DefaultEpisodeSpoilerStore
 import org.siloserver.silo.common.settings.DefaultLibraryPlaybackPrefsStore
 import org.siloserver.silo.common.settings.DefaultOverlayPrefsStore
@@ -81,7 +86,18 @@ val playerInfraModule = module {
     single<org.siloserver.silo.repository.PlaybackJournalStore> {
         org.siloserver.silo.common.player.AndroidPlaybackJournalStore(androidContext())
     }
-    single { org.siloserver.silo.network.apiv2.PlaybackV2Api(get(), get()) }
+    single {
+        val parallelClient = createSiloClient(
+            tokenManager = get(),
+            deviceMetadataProvider = getOrNull(),
+            diagnosticsObserver = getOrNull(),
+            cleartextOriginConsent = getOrNull(),
+            accessChangeSignals = get(),
+            retryOnConnectionFailure = false,
+            http1Only = true,
+        )
+        PlaybackV2Api(get(), get(), parallelClient)
+    }
     // The plan summaries in flight, which playback starts and connection reads wait for.
     single { org.siloserver.silo.common.player.PlanSummaryWrites() }
     // The buffering-quality connection state and learned-limit reset Settings shows.
@@ -146,6 +162,7 @@ val playerInfraModule = module {
             audioNormalization = get(),
             sidecarSubtitleHttpDataSourceFactory = get(PLAYER_SIDECAR_SUBTITLE_HTTP_DATA_SOURCE_FACTORY_QUALIFIER),
             appPackedPassthrough = get(),
+            rangeFactory = parallelRangeFactory(get(PLAYER_TRANSPORT_OKHTTP_QUALIFIER)),
         )
     }
     // Video starts send the bandwidth probe's estimate, and plan summaries the
@@ -335,6 +352,7 @@ val playerInfraModule = module {
             context = androidContext(),
             repository = get<SettingsRepository>(),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            captureAuthority = { get<TokenManager>().snapshotCurrentScope() },
             getActiveProfileId = { get<ProfileRepository>().getActiveProfileId() },
             getServerUrl = { get<TokenManager>().getServerUrl() },
             getDeviceMetadata = { get<DeviceMetadataProvider>().current() },
@@ -380,6 +398,20 @@ val playerInfraModule = module {
             getServerUrl = { get<TokenManager>().getServerUrl() },
             captureAuthority = { get<TokenManager>().snapshotCurrentScope() },
             getActiveAccountId = { get<TokenManager>().getCurrentAccountId() },
+            identityChanges = identityChanges,
+        )
+    }
+
+    single<AdvisoryAgeStore> {
+        val identityChanges = get<ServerRegistry>().activeEntry
+            .map { Triple(it?.url, it?.accountId, it?.profileId) }
+            .distinctUntilChanged()
+            .map { Unit }
+        DefaultAdvisoryAgeStore(
+            context = androidContext(),
+            repository = get<SettingsRepository>(),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            captureAuthority = { get<TokenManager>().snapshotCurrentScope() },
             identityChanges = identityChanges,
         )
     }
@@ -456,6 +488,7 @@ val playerInfraModule = module {
             seekIntervalStore = get(),
             episodeSpoilerStore = get(),
             titleArtStore = get(),
+            advisoryAgeStore = get(),
             hiddenLibrariesStore = get(),
             appLanguageStore = get(),
             hasAuthenticatedProfile = {

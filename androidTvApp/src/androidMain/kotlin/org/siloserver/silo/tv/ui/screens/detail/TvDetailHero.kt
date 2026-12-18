@@ -53,10 +53,9 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import coil3.compose.AsyncImage
 import org.siloserver.silo.common.cards.LocalCardPresentation
 import org.siloserver.silo.model.settings.CardPosterSize
-import org.siloserver.silo.common.settings.titleLogoUrl
+import org.siloserver.silo.common.ui.components.DetailTitleLogo
 import org.siloserver.silo.common.ui.components.ThumbhashImage
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.common.R as CommonR
@@ -96,6 +95,7 @@ internal fun TvDetailHero(
     backdropThumbhash: String?,
     sourceTokens: List<String>,
     ratingChip: String?,
+    advisoryAgeChip: String? = null,
     overview: String?,
     tagline: String?,
     factsLine: List<TvHeroFactToken>,
@@ -121,6 +121,12 @@ internal fun TvDetailHero(
      */
     episodeTabs: (@Composable () -> Unit)? = null,
     posterArtwork: TvDetailPosterArtwork? = null,
+    /**
+     * A Series hero's focused episode keeps its name in the synopsis slot
+     * when it has no synopsis to show (hidden or empty): an upcoming or
+     * missing episode, whose hero has no other place for it.
+     */
+    namesEpisodeWithoutSynopsis: Boolean = false,
 ) {
     // tvOS 690pt on a 1080pt canvas. Android TV's 1920×1080 emulator reports
     // a 960×540dp layout canvas, so the same fraction produces 345dp.
@@ -311,6 +317,7 @@ internal fun TvDetailHero(
                 logoUrl = logoUrl,
                 sourceTokens = sourceTokens,
                 ratingChip = ratingChip,
+                advisoryAgeChip = advisoryAgeChip,
                 overview = overview,
                 tagline = tagline,
                 factsLine = factsLine,
@@ -324,6 +331,7 @@ internal fun TvDetailHero(
                 playbackSummary = playbackSummary,
                 partOfLink = partOfLink,
                 episodeTabs = episodeTabs,
+                namesEpisodeWithoutSynopsis = namesEpisodeWithoutSynopsis,
             )
 
             Box(
@@ -359,6 +367,7 @@ private fun EditorialColumn(
     logoUrl: String?,
     sourceTokens: List<String>,
     ratingChip: String?,
+    advisoryAgeChip: String? = null,
     overview: String?,
     tagline: String?,
     factsLine: List<TvHeroFactToken>,
@@ -372,6 +381,7 @@ private fun EditorialColumn(
     playbackSummary: (@Composable () -> Unit)? = null,
     partOfLink: (@Composable () -> Unit)? = null,
     episodeTabs: (@Composable () -> Unit)? = null,
+    namesEpisodeWithoutSynopsis: Boolean = false,
 ) {
     val isCombinedSeriesEpisode = compactSeries && !seriesTitle.isNullOrBlank()
     Column(
@@ -396,7 +406,7 @@ private fun EditorialColumn(
             val hasEpisodeHierarchy = !compactSeries && !seriesTitle.isNullOrBlank()
             if (hasEpisodeHierarchy && sourceTokens.isNotEmpty()) SourceRow(tokens = sourceTokens)
             val metadataSourceTokens = sourceTokens.takeUnless { hasEpisodeHierarchy }.orEmpty()
-            val hasMetadata = factsLine.isNotEmpty() || !ratingChip.isNullOrBlank() || metadataSourceTokens.isNotEmpty()
+            val hasMetadata = factsLine.isNotEmpty() || !ratingChip.isNullOrBlank() || !advisoryAgeChip.isNullOrBlank() || metadataSourceTokens.isNotEmpty()
             if (compactSeries || hasMetadata) {
                 Box(
                     modifier = Modifier.height(SERIES_METADATA_SLOT_HEIGHT).clipToBounds(),
@@ -407,6 +417,7 @@ private fun EditorialColumn(
                             tokens = factsLine,
                             sourceTokens = metadataSourceTokens,
                             ratingChip = ratingChip,
+                            advisoryAgeChip = advisoryAgeChip,
                             compactRating = true,
                         )
                     }
@@ -438,8 +449,9 @@ private fun EditorialColumn(
                             },
                         )
                     } ?: run {
-                        // A tab whose episode has no description still names it.
-                        if (episodeTabs != null && isCombinedSeriesEpisode && title.isNotBlank()) {
+                        // A tab whose episode has no description still names it,
+                        // as does a gap episode's hero.
+                        if ((episodeTabs != null || namesEpisodeWithoutSynopsis) && isCombinedSeriesEpisode && title.isNotBlank()) {
                             Text(
                                 text = title,
                                 style = TvSynopsisPreviewStyle,
@@ -518,28 +530,22 @@ private fun TitleBlock(
     logoUrl: String?,
 ) {
     val seriesContext = seriesTitle?.trim()?.takeIf { it.isNotEmpty() }
-    // "Show title art" off: every title here is text, episodes included.
-    val shownLogoUrl = titleLogoUrl(logoUrl)
-
-    when {
-        seriesContext != null -> EpisodeHierarchyTitle(
+    if (seriesContext != null) {
+        EpisodeHierarchyTitle(
             seriesTitle = seriesContext,
             episodeTitle = title,
-            logoUrl = shownLogoUrl,
+            logoUrl = logoUrl,
         )
-        !shownLogoUrl.isNullOrBlank() -> AsyncImage(
-            model = shownLogoUrl,
-            contentDescription = title,
-            contentScale = ContentScale.Fit,
+    } else {
+        DetailTitleLogo(
+            logoUrl = logoUrl,
+            title = title,
+            logoHeight = 80.dp,
+            logoModifier = Modifier.widthIn(max = 325.dp),
             alignment = Alignment.BottomStart,
-            // Reserve the framed logo area (approved tvOS maxHeight 160pt) so a
-            // loading/failed logo can't measure as 0 and collapse the editorial
-            // stack. Fixed height + Fit keeps the logo's aspect within it.
-            modifier = Modifier
-                .height(80.dp)
-                .widthIn(max = 325.dp),
-        )
-        else -> HeroTextTitle(title = title)
+        ) {
+            HeroTextTitle(title = title)
+        }
     }
 }
 
@@ -585,17 +591,13 @@ private fun EpisodeHierarchyTitle(
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        if (!logoUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = logoUrl,
-                contentDescription = seriesTitle,
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.BottomStart,
-                modifier = Modifier
-                    .height(64.dp)
-                    .widthIn(max = 325.dp),
-            )
-        } else {
+        DetailTitleLogo(
+            logoUrl = logoUrl,
+            title = seriesTitle,
+            logoHeight = 64.dp,
+            logoModifier = Modifier.widthIn(max = 325.dp),
+            alignment = Alignment.BottomStart,
+        ) {
             Text(
                 text = seriesTitle.uppercase(),
                 style = heroDisplayHero,
@@ -653,11 +655,14 @@ private fun MetadataRow(
     tokens: List<TvHeroFactToken>,
     sourceTokens: List<String>,
     ratingChip: String?,
+    advisoryAgeChip: String? = null,
     compactRating: Boolean = false,
 ) {
     // Like tvOS: the source tokens (type, genres) give way first, then
     // ratings from the end of the list, so the other facts and any playback
     // formats stay visible.
+    val validRating = ratingChip?.takeIf { it.isNotBlank() }
+    val validAdvisory = advisoryAgeChip?.takeIf { it.isNotBlank() }
     TvFactsRow(
         tokens = tokens + sourceTokens.map { TvHeroFactToken.TextToken(it, givesWayFirst = true) },
         style = LocalTextStyle.current.merge(
@@ -670,8 +675,18 @@ private fun MetadataRow(
         ),
         dividerColor = Color.White.copy(alpha = 0.45f),
         ratingsDropFirst = true,
-        leading = ratingChip?.takeIf { it.isNotBlank() }?.let { rating ->
-            { RatingChip(text = rating, compact = compactRating) }
+        leading = if (validRating != null || validAdvisory != null) {
+            {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (validRating != null) RatingChip(text = validRating, compact = compactRating)
+                    if (validAdvisory != null) RatingChip(text = validAdvisory, compact = compactRating)
+                }
+            }
+        } else {
+            null
         },
     )
 }

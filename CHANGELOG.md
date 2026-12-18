@@ -4,6 +4,86 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-17 20:21 PST — upstream 974c4b477
+
+**Merge inputs** — Silora `main` at `274be1d98b66582262eda1cfa5833d68ad608e05` and Silo Android
+`main` at `974c4b4771e0ad2b8f05e287236499c2f8fe7a27`. The 43 incoming commits reorganize Settings, phone
+navigation and TV player menus. They also change server-backed Home rows, profiles,
+metadata management, Direct Play reads, audio selection, casting and Android dependencies.
+
+**Upstream commits added**
+
+- aba4e0008 feat(sync): connect personal and shared devices on Android and Android TV (#1221)
+- d32c269a2 revert: hold Android Sync setup and preserve saved servers (#1224)
+- f5223876a feat(profiles): load avatar choices from the server on Android and TV (#1225)
+- 98df6383d feat(watch-party): prepare the next episode on Android and Android TV (#1223)
+- f57f295cd fix(player): skip damaged Dolby Vision video without switching playback routes (#1229)
+- a9b7a9732 fix(push): register once more so older phones record their login session (#838)
+- 9f87e7e59 feat(notifications): drop removed notification toggles and show watchlist.available (#662)
+- a2e9003d4 build(android): update runtime dependencies and Android build tooling (#1233)
+- d595f6cb1 fix(tv): announce the on/off state of profile form switches (#1041)
+- badb4c466 fix(playback): show Original Language for audio and drop the TV English fallback (#1217)
+- d04479a89 feat(profiles): let a household manager block a profile from requests (#610)
+- cfbe34c67 fix(home): save Home row order and visibility to the profile on the server (#664)
+- 83883aa83 fix(membership): refresh expiring tokens before Favorites and Watchlist changes (#1236)
+- 852e68318 feat(metadata): manage matches, artwork and metadata on Android phones and tablets (#1235)
+- bc030b47b test(tv): wait for library settings before checking box set search (#1237)
+- 090915d1b ci: remove unused Linux runner routing (#1238)
+- c5da26940 fix(tv): hand control back to the TV when Back leaves a phone-controlled title (#567)
+- 18a329c7e perf(player): read remote Direct Play files in parallel on Android (#1239)
+- 52867a7e9 feat(player): measure four connections in Android’s manual speed test (#1240)
+- 9399c01a3 fix(detail): show localized season numbers on Android and Android TV (#1242)
+- 759a22c04 feat(detail): show missing and upcoming episodes in season rails (#1206)
+- 758794fed ci: build phone and TV release bundles in parallel (#1244)
+- e23de5e8e fix(playback): send a picked quality's own bitrate as its cap (#1208)
+- 0d3b885da feat(tv): show audiobook covers full size and framed in the hero (#968)
+- 8319d9b6a fix(tv): ignore a media pause while HDMI settles after a mode switch (#1182)
+- a64cfc5c0 feat(navigation): move Libraries and For You to toolbar menus and simplify TV dropdowns (#1248)
+- 6e1a13ceb feat(tv): put Audio, Subtitles and Playback beside the timeline (#1251)
+- 765358ac2 fix(setup): explain when the entered address is Silo's Jellyfin API (#1256)
+- 4c9607caa perf(phone): show Manage as soon as access is confirmed (#1268)
+- 8310b9425 feat(tv): bring Home actions to Recommended library rows (#1266)
+- 89c3a90be fix(detail): show the title when logo artwork fails (#1267)
+- 9a7e10399 fix(phone): remove Manage from Home and library card menus (#1269)
+- 84710279d fix(phone): align the first row across tabs and clarify navigation (#1258)
+- bb86ceeb1 feat(phone): group Settings rows and clarify account controls (#1259)
+- 47fea593f feat(phone): open compact menus and dialogs near the tap (#1260)
+- 3a9f71b39 feat(cast): keep phone and TV controls in sync through first frame (#1261)
+- 022f3ed65 feat(phone): add collection, trailer and download actions to title menus (#1262)
+- 6b7bf8fb2 feat(phone): let viewers mark recommendations as not interested (#1265)
+- 5ce69b33a feat(detail): resume the selected version locally or on TV (#1263)
+- 2ca6321d4 feat(phone): pull down to dismiss any detail page (#1264)
+- 550368a13 fix(tv): focus the description only when text is cut off (#1272)
+- e18c119fa feat(settings): adopt Theatre Glass settings across Phone, Tablet, and Android TV (#1270)
+- 974c4b477 docs: clarify who can submit bug fixes without a new issue (#1276)
+
+**Silora merge decisions**
+
+- Kept `phone-iptv` and `tv-iptv` off by default and separate from Watch Party. Settings
+  exposes the Live TV switch under Experimental on phone and under General → Experimental
+  on TV. Retained the profile menus, TV tab, Settings shortcuts and phone PiP lifecycle.
+  The Live TV playback and provider implementations are unchanged.
+- Moved `ui-style` into the Appearance pages and carried the palettes through Theatre
+  Glass controls, the phone library toolbar and the new TV transport menus. Preserved
+  `tv-playback-settings-focus`, `tv-remote`, `tv-keyboard`, `request-search-order`,
+  `admin-console`, `trailers` and `in-app-updates` in the new layouts.
+- Kept `night-mode`, `hevc-levels`, `tv-display` and `tv-subtitle-size` alongside upstream
+  audio, HDMI and reset behavior. Kept `credits-auto-skip` independent of recap skipping
+  and retained `up-next-setting` and `up-next-fixes` with upstream Next episode choices.
+- Adopted upstream's server-backed Home editor and General → Features defaults, including
+  Watch Party for users without a saved preference. Preserved `identity`, `release-tooling`,
+  the updater dependency locks and strict dependency verification. No active Silora patch
+  was retired. Updated the TV tests to check switch semantics and Live TV isolation.
+
+**Validation**
+
+- Both apps compiled for release. All 8,383 host tests passed, with 1,079 phone, 1,565 TV
+  and 33 updater tests on debug, plus 2,799 shared and 2,907 Android shared tests on release.
+  Release lint passed for both apps, Android shared and the updater.
+- Supply-chain policy and self-tests, Silora string synchronization, 118 release and CI
+  helper tests and the staged whitespace check passed. Signed APK and device checks
+  follow the commit so their build records can identify the tested source.
+
 ## 2026-12-13 22:36 PST — upstream c415d61d2
 
 **Merge inputs** — Silora `main` at `3fcba17f3a08c4d6c1bbb1e7d9aef5a875ed5a5d` and Silo Android

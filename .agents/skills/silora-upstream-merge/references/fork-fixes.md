@@ -42,7 +42,7 @@ positive legacy numeric levels mean On, and new writes use 0/1. Keep it
 local-only and scoped to the profile. Follow `PlaybackSettingsKeys.kt`,
 `PlayerSettingsStore.kt`, `AndroidPlayerSettingsStore.kt`,
 `MediaCodecCapabilitiesProbe.kt`, and `IgnoreHevcLevelLimitsBinder.kt`, plus
-both application startup bindings and settings screens.
+both startup bindings, phone Playback and TV Playback → Advanced.
 
 The binder retains the last applied value and resubscribes after transient
 `IOException`s with exponential delay capped at 30 seconds. Preserve that
@@ -64,7 +64,8 @@ and settings controls, and compressor/limiter tuning. Show inactive tuning
 rows as disabled and skip them during TV focus navigation. Follow
 `NightModeParameters.kt`, `AudioNormalizationController.kt`,
 `AudioNormalizationEffect.kt`, player factory and service integration,
-settings stores, and phone/TV settings and player UI.
+settings stores, and phone/TV Playback settings. Verify the TV player’s
+Audio menu remains available for Night Mode on a single-track title.
 
 The effect follows the audio session and channel count, releases its resources,
 and falls back on devices without `DynamicsProcessing`. While enabled, it uses
@@ -77,7 +78,10 @@ controller tests and signed-device checks in the
 
 ## Phone Live TV (`phone-iptv`)
 
-Retain the device-local, default-off switch in `SettingsScreen.kt`. Keep
+Check `siloraSettingsItems` in `SettingsScreen.kt` on phones and tablets.
+The Experimental switch defaults off and switches independently of Watch Party
+in General → Features. Verify that Settings search also finds Live TV and that
+the profile menu entry remains available beside the personal list shortcuts. Keep
 `AppNavigation.kt`, `ProfileMenu.kt`, `Routes.kt` and `AndroidModule.kt` wired
 to the phone [Live TV package](../../../../androidApp/src/androidMain/kotlin/org/siloserver/silo/android/ui/screens/livetv/).
 `PhoneLiveRoute` checks the opt-in, persistent Silo session and identity generation
@@ -469,7 +473,7 @@ channel change and exit. Run `LiveTvExperimentTest`, `GuidePositionTest` and
 handoff in order, no repeat open at the boundary and no preload events when
 disabled. Recheck completed and still-airing shows after Media3 updates.
 
-Keep the device-local **Settings → Experimental → Live TV** toggle off by
+Keep the device-local **Settings → General → Experimental → Live TV** toggle off by
 default in every build. `LiveTvExperiment` controls both the profile menu and
 the Live TV route independently of Watch Party. Disabling Live TV preserves
 provider credentials and favorites. `LiveTvExperimentTest` exercises the
@@ -995,14 +999,14 @@ outside the visible time range. Read
 
 ## TV display and subtitle sizing (`tv-display`, `tv-subtitle-size`)
 
-- Keep separate **Match resolution** and **Match frame rate** settings and
+- In Playback → Advanced, keep independent resolution and frame-rate settings and
   runtime handling in `DisplayModeSelector.kt`, `HdrDisplayController.kt`,
   `RefreshRateSelector.kt`, settings storage, and TV settings UI. Preserve
   upstream selection/tie-tolerance fixes. Keep the resolution setting local to
   the profile and off by default. Check `DisplayModeSelectorTest` and
   `HdrDisplayControllerTest` for the two independent matching modes.
-- Keep TV's **Extra small** (`SubtitleFontSizePreset.XSmall`) option in the HUD
-  and settings picker, persistence, previews, and renderer. Follow
+- Keep TV's **Extra small** (`SubtitleFontSizePreset.XSmall`) option in the player’s
+  Subtitles menu and settings picker, persistence, previews, and renderer. Follow
   `SubtitleAppearance.kt`, `AndroidSubtitleTextSizePolicy.kt`, and
   `TvSubtitleAppearanceOptions.kt`. For bitmap subtitles, check `SubtitleManager.kt`.
   `ServerSettingsFlusher.kt` sends Small for the TV-only Extra small preset.
@@ -1030,7 +1034,7 @@ scoped to the selected category. Returning from the rail with Right or Select
 restores the control and scroll position. On fresh entry or if restoration
 fails, scroll to the top before focusing the first control.
 
-In `TvDiagnosticsSettingsPane.kt`, keep the row's bring-into-view handling so
+In Support & About → Diagnostics (`TvDiagnosticsSettingsPane.kt`), keep the row's bring-into-view handling so
 the focused control and its status or footer text are visible. The timed
 capture action stays mounted as its label changes from **Start Diagnostic
 Capture** to **Stop & Review**. Cancel returns focus to **Start Diagnostic
@@ -1048,7 +1052,8 @@ including contextual limits on actions such as Next Episode. Follow
 `TvRemoteShortcutsStore.kt`, `TvRemoteShortcutPressHandler.kt`,
 `TvRemoteShortcutsSettingsPane.kt`, and player integration.
 
-When Live TV is enabled, keep a separate Live TV playback section and reset.
+Keep the Remote Shortcuts category in the TV settings rail. When Live TV is
+enabled, keep a separate Live TV playback section and reset.
 `TvRemoteShortcutsStore` keeps these mappings beside the regular video mappings
 under distinct keys. In `LiveChannelPlayer`, apply assignments only during
 full-screen live playback with controls hidden, including the automatic
@@ -1079,7 +1084,7 @@ isolation/adoption cases in `TvProfileInputPreferencesTest.kt`.
 
 ## Requests-first search (`request-search-order`)
 
-Phone and TV default **Show available to request first** to off. The shared
+Phone Appearance and TV General default **Show available to request first** to off. The shared
 preference store clears all saved `.requests_first` choices the first time
 it opens after this update, including choices for inactive servers, accounts
 and profiles. Write `requests_first_reset_off_v1` in the same edit so choices
@@ -1192,7 +1197,8 @@ current contract in `android-shared/src/androidMain/assets/admin/openapi-admin.j
 Keep the asset source stamp and use `scripts/admin-spec.py` to regenerate the
 contract. [Edrock import history](../../../../docs/maintenance/edrock-tracking.md)
 records the separately approved imports and their source pins.
-Preserve the default-off profile menu setting, full server/account/profile
+Verify the Administrator section in phone and tablet Settings and the switch
+in TV General. Preserve the default-off profile menu setting, full server/account/profile
 credential scope, primary-profile access checks, stale-response guards and
 pagination. The dedicated phone and TV dashboards use `AdminPlaybackSession`.
 Keep the `series_name` alias and `episode_name` fallback for older servers,
@@ -1307,7 +1313,9 @@ inheritance and reset cases in `AndroidPlayerSettingsStoreTest`.
 
 Follow `NextUpPromptMode.kt`, `MarkerTimeline.kt`, `NextUpDismissal.kt`, both
 player ViewModels, phone `PlayerNextUpScreen.kt`, TV `TvPlayerScreen.kt`, settings
-stores, and phone/TV playback settings. The
+stores, and phone/TV playback settings. Next episode → Off hides the trigger
+and timing controls without changing their values. Verify both controls with
+Ask and Auto Play and with servers that do not offer Off. The
 [Up Next guide](../../../../docs/playback/up-next.md) records the
 two trigger modes, eligible-credit filtering, fallback timing, saved wire
 values, and dismissal/end-countdown behavior. New settings scopes use Time
@@ -1448,7 +1456,10 @@ filters and playback actions. On TV, check the focus ring on a movie poster
 and the Play button, then verify Back returns to the same poster. On phone,
 check light and dark button labels, circular detail actions and the library dock.
 
-Preserve **UI Style** in phone Settings → Interface and TV Settings → General.
+Preserve **UI Style** under Settings → Appearance on phone, tablet and TV.
+Check `TheatreGlassTokens.kt`, the tablet category rail and `TvSettingsScreen.kt`
+with a preset and stock Silo. Follow Libraries into `LibraryToolbar.kt` and
+the card menu in `MediaCard.kt`, including Amber controls and Hi-Fi actions.
 `UiStyleStore.kt` keeps stable preset IDs in `silora_appearance`. The unscoped
 `ui_style` key is the read-only fallback for upgrades. Profile choices use
 `AccountScopedKeys.identity` with the complete active entry from
@@ -1547,7 +1558,9 @@ provide their palette to the OSD. On TV, follow the Play/Pause call in
 roles in `PlayerOsdColors.kt` and the client-specific surfaces in
 `PlayerChrome.kt` and `TvPlayerChrome.kt`. Check Play/Pause over a bright
 frame, scrub the timeline, and open the playback settings. On TV, move focus
-from Play/Pause to an adjacent action and through the HUD tabs and rows.
+from Play/Pause into each available Audio, Subtitles and Playback menu beside
+the timeline. In `TvPlayerMenu.kt` and `TvPlayerHud.kt` verify that Back restores
+the opening control. Exercise the Remote Shortcuts actions and Player Stats.
 Verify Sigma's muted green progress fill and sage focus ring, Pokémon's
 yellow progress and red focus ring, and the monochrome controls in stock Silo.
 Subtitle previews and chapter marker bands retain their own colors.

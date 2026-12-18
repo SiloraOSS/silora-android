@@ -48,8 +48,8 @@
     <string name="silora_settings_profileLaunch_askEveryLaunch_detail">عرض «من يشاهد؟» كلما عدت إلى Silora.</string>
     <string name="silora_settings_profileSelection_footer">اختر متى يسأل Silora عمّن يشاهد. يُطبَّق هذا على هذا الجهاز فقط.</string>
     <string name="silora_settings_streaming_footer">%1$s يتيح «فرض تمرير HDR» تشغيل HDR عندما لا يُبلغ هذا التلفزيون عن دعمه. لا يفرض ذلك تحويل خرج HDMI إلى HDR؛ فقد يظل Android يحوّل الصورة إلى SDR. فعّله فقط إذا تأكدت من أن تلفزيونك يدعم تنسيق المصدر. قد تؤدي التنسيقات غير المدعومة إلى شاشة سوداء أو ألوان غير صحيحة. يمنع «أشرطة سوداء حقيقية» Silora من رسم الأشرطة حول الصورة أثناء التشغيل. جرّبه إذا بدت الأشرطة رمادية في HDR أو Dolby Vision، وعطّله مجددًا إذا أصبحت أفتح أو ظهر فيها خط رفيع.</string>
-    <string name="silora_settingsManifest_catalog_metadata_language_description">اللغة الاحتياطية التي يفضّلها Silora للعناوين والأوصاف والصور الفنية.</string>
-    <string name="silora_settingsManifest_playback_audio_language_description">اختر اللغة المنطوقة التي يفضّلها Silora أولًا.</string>
+    <string name="silora_settingsManifest_catalog_metadata_language_description">اللغة المفضّلة للعناوين والأوصاف والصور الفنية عند توفرها.</string>
+    <string name="silora_settingsManifest_playback_audio_language_description">اختر اللغة المنطوقة التي يشغّلها Silora أولًا. يختار خيار «اللغة الأصلية» اللغة التي أُنتج بها كل عنوان.</string>
     <string name="silora_settingsManifest_playback_buffering_quality_mode_description">ما يفعله Silora في وضع تلقائي عندما يستمر التخزين المؤقت أثناء التشغيل. يسأل Silora دائمًا قبل خفض جودة اخترتها.</string>
     <string name="silora_settingsManifest_playback_intro_skip_mode_description">ما يفعله Silora عند بدء المقدمة: تركها، أو عرض زر «تخطي المقدمة»، أو تخطيها مع إتاحة التراجع.</string>
     <string name="silora_settingsManifest_playback_max_bitrate_kbps_description">تحديد مقدار عرض النطاق الذي يمكن أن يستخدمه التشغيل. بلا حد يعني أن Silora يختار وفق الدقة المحددة.</string>

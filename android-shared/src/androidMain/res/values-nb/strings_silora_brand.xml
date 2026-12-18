@@ -40,8 +40,8 @@
     <string name="silora_settings_profileLaunch_askEveryLaunch_detail">Vis «Hvem ser på» hver gang du går tilbake til Silora.</string>
     <string name="silora_settings_profileSelection_footer">Velg når Silora spør hvem som ser på. Dette gjelder bare denne enheten.</string>
     <string name="silora_settings_streaming_footer">%1$s Tving HDR-gjennomgang tillater HDR-avspilling når denne TV-en ikke rapporterer støtte. Det tvinger ikke HDMI-utgangen over i HDR; Android kan fortsatt konvertere bildet til SDR. Slå det bare på hvis du har bekreftet at TV-en støtter kildeformatet. Formater som ikke støttes, kan gi svart skjerm eller feil farger. Ekte svarte felt hindrer Silora i å tegne feltene rundt bildet under avspilling. Prøv det hvis de ser grå ut i HDR eller Dolby Vision, og slå det av igjen hvis de blir lysere eller viser en tynn linje.</string>
-    <string name="silora_settingsManifest_catalog_metadata_language_description">Reservespråket Silora foretrekker for titler, beskrivelser og bilder.</string>
-    <string name="silora_settingsManifest_playback_audio_language_description">Velg hvilket talespråk Silora skal foretrekke først.</string>
+    <string name="silora_settingsManifest_catalog_metadata_language_description">Foretrukket språk for titler, beskrivelser og bilder når det er tilgjengelig.</string>
+    <string name="silora_settingsManifest_playback_audio_language_description">Velg hvilket talespråk Silora spiller av først. Med Originalspråk velges språket hver tittel ble laget på.</string>
     <string name="silora_settingsManifest_playback_buffering_quality_mode_description">Hva Silora gjør med kvaliteten Auto når avspillingen stadig bufrer. Silora spør alltid før den senker en kvalitet du har valgt.</string>
     <string name="silora_settingsManifest_playback_intro_skip_mode_description">Hva Silora gjør når en intro starter: lar den være, viser knappen «Hopp over intro» eller hopper over den og tilbyr å angre.</string>
     <string name="silora_settingsManifest_playback_max_bitrate_kbps_description">Begrens hvor mye båndbredde avspillingen kan bruke. Uten begrensning velger Silora ut fra den valgte oppløsningen.</string>

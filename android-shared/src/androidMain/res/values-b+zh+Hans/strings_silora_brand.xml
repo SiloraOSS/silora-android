@@ -38,8 +38,8 @@
     <string name="silora_settings_profileLaunch_askEveryLaunch_detail">每次返回Silo时显示“谁在观看”。</string>
     <string name="silora_settings_profileSelection_footer">选择Silo何时询问谁在观看。此设置仅适用于此设备。</string>
     <string name="silora_settings_streaming_footer">%1$s强制HDR直通：在这台电视未报告支持HDR时仍允许HDR播放。它不会强制HDMI输出切换为HDR，Android仍可能将画面转换为SDR。仅在确认你的电视支持来源格式时开启。不支持的格式可能导致黑屏或颜色异常。真黑边：让Silo在播放时不再绘制画面周围的黑边。如果在HDR或Dolby Vision下黑边看起来发灰，可以尝试开启；如果黑边变亮或出现细线，请再次关闭。</string>
-    <string name="silora_settingsManifest_catalog_metadata_language_description">Silo在标题、简介和图片上优先使用的备用语言。</string>
-    <string name="silora_settingsManifest_playback_audio_language_description">选择Silo优先使用的语音语言。</string>
+    <string name="silora_settingsManifest_catalog_metadata_language_description">有可用内容时，标题、简介和图片优先使用的语言。</string>
+    <string name="silora_settingsManifest_playback_audio_language_description">选择Silo优先播放的语音语言。选择“原始语言”时，每部作品都使用其制作时的语言。</string>
     <string name="silora_settingsManifest_playback_buffering_quality_mode_description">在自动模式下播放持续缓冲时Silo的处理方式。降低你手动选择的画质前，Silo总会先询问你。</string>
     <string name="silora_settingsManifest_playback_intro_skip_mode_description">片头开始时Silo的处理方式：不做处理、显示“跳过片头”按钮，或直接跳过并提供撤销选项。</string>
     <string name="silora_settingsManifest_playback_max_bitrate_kbps_description">限制播放可使用的带宽。不设上限时，Silo会根据所选分辨率自动选择。</string>

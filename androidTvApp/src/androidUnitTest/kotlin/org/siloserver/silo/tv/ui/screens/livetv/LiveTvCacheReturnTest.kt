@@ -17,6 +17,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isOff
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -293,7 +295,7 @@ class LiveTvCacheReturnTest {
         ui.onNodeWithText("First").performSemanticsAction(SemanticsActions.OnClick)
         awaitText("24 hours")
         assertEquals(2, ui.onAllNodes(hasText("24 hours")).fetchSemanticsNodes().size)
-        assertEquals(2, ui.onAllNodes(hasText("Update on start") and hasText("Off")).fetchSemanticsNodes().size)
+        assertEquals(2, ui.onAllNodes(hasText("Update on start") and isOff()).fetchSemanticsNodes().size)
 
         ui.onNodeWithText("Edit playlist").assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
         ui.onNodeWithText("Update playlist now").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
@@ -316,7 +318,7 @@ class LiveTvCacheReturnTest {
 
         ui.onAllNodes(hasText("Update on start"))[1].performSemanticsAction(SemanticsActions.OnClick)
         ui.waitUntil(5_000) {
-            ui.onAllNodes(hasText("Update on start") and hasText("On")).fetchSemanticsNodes().size == 1
+            ui.onAllNodes(hasText("Update on start") and isOn()).fetchSemanticsNodes().size == 1
         }
         assertEquals(PlaylistUpdatePolicy(channelsHours = 48, guideHours = 16, guideOnStart = true, guideDays = 3),
             runBlocking { store.updatePolicy(item) })

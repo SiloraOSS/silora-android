@@ -6,8 +6,10 @@ import org.siloserver.silo.domain.player.IntroSkipMode
 import org.siloserver.silo.domain.player.CreditsSkipMode
 import org.siloserver.silo.domain.player.NextUpPromptMode
 import org.siloserver.silo.model.settings.CellularQuality
+import org.siloserver.silo.model.settings.NextEpisodeMode
 import org.siloserver.silo.model.settings.SubtitleAppearance
 import org.siloserver.silo.model.settings.SubtitleBrightness
+import org.siloserver.silo.model.settings.ThemeMusicMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -79,11 +81,20 @@ interface PlayerSettingsStore {
      */
     val autoSkipIntroFlow: Flow<Boolean>
         get() = introSkipModeFlow.map { it == IntroSkipMode.ALWAYS }
+    val autoSkipRecapFlow: Flow<Boolean>
+        get() = flowOf(false)
+
     /** Device-local credits behavior; older saved booleans map to Auto or Ask. */
     val creditsSkipModeFlow: Flow<CreditsSkipMode>
         get() = autoSkipCreditsFlow.map { CreditsSkipMode.fromLegacyBoolean(it) }
     val autoSkipCreditsFlow: Flow<Boolean>
     val autoPlayNextFlow: Flow<Boolean>
+    /** `playback.next_up_enabled` (manifest rev 33+, default true). */
+    val nextUpEnabledFlow: Flow<Boolean>
+        get() = flowOf(true)
+    /** False only when the server is known to run a manifest older than rev 33. */
+    val nextUpEnabledSupportedFlow: Flow<Boolean>
+        get() = flowOf(true)
 
     /** `ui.theme_music_enabled` as this device resolves it; off by default. */
     val themeMusicEnabledFlow: Flow<Boolean>
@@ -252,9 +263,8 @@ interface PlayerSettingsStore {
         get() = flowOf(SubtitleBrightness.DEFAULT)
 
     /**
-     * Whether this device keeps its own subtitle brightness. Independent of
-     * [subtitleUsesDeviceOverrideFlow]: an OLED TV can dim HDR subtitles for
-     * itself while the profile's font and size still apply, and the reverse.
+     * Whether this device has a stored brightness row. The unified switch
+     * uses [subtitleUsesDeviceOverrideFlow] even for legacy partial overrides.
      */
     val subtitleBrightnessDeviceOverrideFlow: Flow<Boolean>
         get() = flowOf(false)
@@ -279,11 +289,30 @@ interface PlayerSettingsStore {
      */
     suspend fun setAutoSkipIntro(value: Boolean) =
         setIntroSkipMode(IntroSkipMode.fromLegacyBoolean(value))
+    suspend fun setAutoSkipRecap(value: Boolean) = Unit
+
     suspend fun setCreditsSkipMode(value: CreditsSkipMode) = Unit
     suspend fun setAutoSkipCredits(value: Boolean)
     suspend fun setAutoPlayNext(value: Boolean)
+    suspend fun setNextUpEnabled(value: Boolean) = Unit
+    /**
+     * Combined Next episode mode writing `playback.next_up_enabled` (when
+     * rev >= 33) and `playback.auto_play_next`.
+     */
+    suspend fun setNextEpisodeMode(mode: NextEpisodeMode) {
+        setNextUpEnabled(mode.nextUpEnabled)
+        setAutoPlayNext(mode.autoPlayNext)
+    }
     suspend fun setThemeMusicEnabled(value: Boolean)
     suspend fun setThemeMusicLoop(value: Boolean)
+    /**
+     * Combined Theme music mode writing `ui.theme_music_enabled` followed by
+     * `ui.theme_music_loop` in order.
+     */
+    suspend fun setThemeMusicMode(mode: ThemeMusicMode) {
+        setThemeMusicEnabled(mode.enabled)
+        setThemeMusicLoop(mode.loop)
+    }
     suspend fun setHdrEnabled(value: Boolean)
     suspend fun setDvProfile7HDR10Fallback(value: Boolean)
     suspend fun setDolbyVisionEnabled(value: Boolean)
@@ -308,7 +337,7 @@ interface PlayerSettingsStore {
     suspend fun setSleepTimerDefaultMinutes(value: Int)
     /** Set resume skip-back seconds (clamped 0..30; 0 = off). */
     suspend fun setResumeRewindSeconds(value: Int)
-    /** Set the pass-out prompt threshold (clamped 0..10; 0 = off). */
+    /** Set the pass-out prompt threshold (clamped 0..20; 0 = off). */
     suspend fun setPassOutThreshold(value: Int)
 
     suspend fun setPreferredQuality(value: String)
@@ -348,17 +377,10 @@ interface PlayerSettingsStore {
     /**
      * Applies [transform] to the stored subtitle brightness in one
      * transaction and queues the result at the scope
-     * [subtitleBrightnessDeviceOverrideFlow] names: this device's own row
+     * [subtitleUsesDeviceOverrideFlow] names: this device's own row
      * while it is on, the profile's otherwise.
      */
     suspend fun updateSubtitleBrightness(transform: (SubtitleBrightness) -> SubtitleBrightness) = Unit
-
-    /**
-     * "Only on This Device" for subtitle brightness. On pins the brightness
-     * on screen to this device; off clears this device's row so the
-     * profile's brightness applies again.
-     */
-    suspend fun setSubtitleBrightnessDeviceOverrideEnabled(enabled: Boolean) = Unit
 
     /** Every range back to 100%, at the scope [updateSubtitleBrightness] would use. */
     suspend fun resetSubtitleBrightness() = updateSubtitleBrightness { SubtitleBrightness.DEFAULT }

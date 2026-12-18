@@ -5,9 +5,7 @@ import org.siloserver.silo.common.ui.theme.isHiFi
 import org.siloserver.silo.model.catalog.seriesHeroBackdrop
 import org.siloserver.silo.domain.settings.CatalogLanguageRevision
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -75,9 +73,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.siloserver.silo.android.ui.components.EmptyStateView
 import org.siloserver.silo.android.ui.components.ErrorView
-import org.siloserver.silo.android.ui.components.MediaRowSkeleton
+import org.siloserver.silo.android.ui.components.MediaRowsSkeleton
 import org.siloserver.silo.android.ui.components.ProfileMenu
-import org.siloserver.silo.android.ui.components.rememberShimmerProgress
 import org.siloserver.silo.android.ui.screens.profiles.ProfileAvatar
 import org.siloserver.silo.common.ui.theme.batmanBackdrop
 import org.siloserver.silo.common.R as CommonR
@@ -118,11 +115,8 @@ private data class WarmedSeriesArtwork(
  *
  * Mirrors iOS `HomeView.swift` (phone) 1:1: the fixed charcoal page canvas (no hero —
  * a `featured` section renders as an ordinary row in its server order; the
- * phone apps have no hero surface at all), a runway spacer that
- * reserves room under the floating chrome, the resume-first section rows, and
- * a floating top chrome (wordmark + search + profile menu) that fades in a
- * subtle glass surface as content scrolls underneath it. The screen owns its
- * own top inset so the chrome floats over the status bar.
+ * phone apps have no hero surface at all). The wordmark scrolls with the
+ * sections while the search and profile actions stay pinned.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,26 +146,16 @@ fun HomeScreen(
         viewModel.onShown(refreshOnResume = true)
         onPauseOrDispose { viewModel.onHidden() }
     }
-    val sectionPreferences: HomeSectionPreferencesStore = koinInject()
-    val preferenceRevision by sectionPreferences.revision.collectAsState()
     val serverRegistry: ServerRegistry = koinInject()
     val activeServerId by serverRegistry.activeServerId.collectAsState()
     val activeEntry by serverRegistry.activeEntry.collectAsState()
     val sections = state.sections
     val profileScopeId = activeEntry?.profileId ?: activeProfile?.id
     val activeAccountId = activeEntry?.accountId
-    val populatedServerSections = remember(sections) { sections.filter { it.hasCards } }
     // No hero billboard on phone (matches iOS): a `featured` section is just
-    // another row, rendered in the order the server configured it.
-    val regularSections = remember(
-        sections,
-        preferenceRevision,
-        activeServerId,
-        activeAccountId,
-        profileScopeId,
-    ) {
-        sectionPreferences.arrangedSections(sections, profileId = profileScopeId)
-    }
+    // another row. The server already orders and hides rows for this
+    // profile, so Home shows its populated rows exactly in that order.
+    val regularSections = remember(sections) { sections.filter { it.hasCards } }
     val context = LocalContext.current
     val catalogRepository: CatalogRepository = koinInject()
     val catalogLanguage: CatalogLanguageRevision = koinInject()
@@ -323,24 +307,24 @@ fun HomeScreen(
             .batmanBackdrop(),
     ) {
         when {
-            state.isLoading && regularSections.isEmpty() -> HomeLoadingSkeleton()
+            state.isLoading && regularSections.isEmpty() -> MediaRowsSkeleton(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = TabContentTop),
+            )
             state.error != null && regularSections.isEmpty() -> ErrorView(
                 message = state.error?.text() ?: stringResource(CommonR.string.status_errorGeneric),
                 onRetry = { viewModel.loadSections() },
             )
-            regularSections.isEmpty() -> {
-                if (populatedServerSections.isNotEmpty()) {
-                    EmptyStateView(
-                        title = stringResource(CommonR.string.home_hiddenSections),
-                        subtitle = stringResource(CommonR.string.home_hiddenSectionsBody),
-                    )
-                } else {
-                    EmptyStateView(
-                        title = stringResource(CommonR.string.home_empty),
-                        subtitle = stringResource(CommonR.string.home_emptyBody),
-                    )
-                }
-            }
+            regularSections.isEmpty() && state.hasHiddenRows -> EmptyStateView(
+                title = stringResource(CommonR.string.home_hiddenSections),
+                subtitle = stringResource(CommonR.string.home_hiddenSectionsBody),
+            )
+            regularSections.isEmpty() -> EmptyStateView(
+                title = stringResource(CommonR.string.home_empty),
+                subtitle = stringResource(CommonR.string.home_emptyBody),
+            )
             else -> PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
                 onRefresh = { viewModel.refresh() },
@@ -357,28 +341,18 @@ fun HomeScreen(
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        // iOS `sectionSpacing` = SiloTheme.largePadding (24).
-                        verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
-                        // The wordmark sits in the header row; the space below
-                        // it covers the pill band Libraries and For You use, so
-                        // the first row starts at TabContentTop on every tab.
                         item(key = "homeIdentity") {
-                            Box(
+                            Row(
                                 modifier = Modifier
                                     .windowInsetsPadding(WindowInsets.statusBars)
                                     .fillMaxWidth()
-                                    .height(TabContentTop - TabContentGap),
+                                    .padding(top = TopBarRowTopInset, bottom = TabContentGap)
+                                    .height(TabHeaderRowHeight)
+                                    .padding(horizontal = TopBarEdgeMargin),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(TabHeaderRowHeight)
-                                        .padding(horizontal = TopBarEdgeMargin),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    SiloWordmark()
-                                }
+                                SiloWordmark()
                             }
                         }
 
@@ -472,6 +446,7 @@ fun HomeScreen(
                                 onExploreAllClick = onExploreSection?.let { open -> { open(section) } },
                                 onCollectionClick = onCollectionClick,
                                 activeProfileId = profileScopeId,
+                                modifier = Modifier.padding(bottom = 24.dp),
                             )
                         }
 
@@ -498,24 +473,6 @@ fun HomeScreen(
             onSignOutClick = onSignOutClick,
         )
 
-    }
-}
-
-@Composable
-private fun HomeLoadingSkeleton() {
-    val shimmer = rememberShimmerProgress()
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        Spacer(
-            modifier = Modifier
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .height(TabContentTop - TabContentGap),
-        )
-        repeat(4) {
-            MediaRowSkeleton(progress = shimmer)
-        }
     }
 }
 

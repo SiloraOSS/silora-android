@@ -82,6 +82,8 @@ import org.siloserver.silo.repository.WatchTogetherRepository
 import org.siloserver.silo.watchtogether.WatchPartyDestination
 import org.siloserver.silo.common.cards.ProvideCardPresentation
 import org.siloserver.silo.common.cards.ProvideEpisodeSpoilerPrefs
+import org.siloserver.silo.common.settings.AdvisoryAgeStore
+import org.siloserver.silo.common.settings.ProvideAdvisoryAge
 import org.siloserver.silo.common.settings.ProvideTitleArt
 import org.siloserver.silo.common.settings.TitleArtStore
 import org.siloserver.silo.common.overlays.ProvideCardOverlays
@@ -542,6 +544,7 @@ fun TvAppNavigation(
     val episodeSpoilerStore: org.siloserver.silo.common.settings.EpisodeSpoilerStore = koinInject()
     val seekIntervalStore: org.siloserver.silo.common.settings.SeekIntervalStore = koinInject()
     val titleArtStore: TitleArtStore = koinInject()
+    val advisoryAgeStore: AdvisoryAgeStore = koinInject()
     val libraryPlaybackPrefsStore: LibraryPlaybackPrefsStore = koinInject()
     val watchNextSeeder: WatchNextSeeder = koinInject()
     val siloCastReceiver: TvSiloCastReceiver = koinInject()
@@ -939,6 +942,7 @@ fun TvAppNavigation(
                         seekIntervalStore.clear()
                         episodeSpoilerStore.clear()
                         titleArtStore.clear()
+                        advisoryAgeStore.clear()
                         watchNextSeeder.clear()
                     }
                 }
@@ -1070,6 +1074,7 @@ fun TvAppNavigation(
     }
 
     ProvideTitleArt(store = titleArtStore, sessionKey = overlaySessionKey) {
+    ProvideAdvisoryAge(store = advisoryAgeStore, sessionKey = overlaySessionKey) {
     Box(modifier = Modifier.fillMaxSize()) {
     // The first-run screens draw over one shared brand-light backdrop that
     // lives outside the destinations, so it keeps moving while they fade.
@@ -1283,6 +1288,7 @@ fun TvAppNavigation(
                         // before the new session's rows show episode stills.
                         episodeSpoilerStore.hydrateIfNeeded()
                         titleArtStore.hydrateIfNeeded()
+                        advisoryAgeStore.hydrateIfNeeded()
                     }
                 },
                 onAddProfile = {
@@ -2356,6 +2362,7 @@ fun TvAppNavigation(
             allowAlwaysSend = diagnosticsState.allowsAutomaticUpload,
             canManageConsent = !diagnosticsState.isChild,
         )
+    }
     }
     }
     }

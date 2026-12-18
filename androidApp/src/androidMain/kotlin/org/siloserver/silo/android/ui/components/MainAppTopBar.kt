@@ -24,11 +24,6 @@ import org.siloserver.silo.common.ui.theme.UiWordmark
 import org.siloserver.silo.common.ui.theme.usesSiloArtwork
 import org.siloserver.silo.model.profile.Profile
 
-// Height of the floating top bar's body, excluding the status-bar inset: the
-// header row plus the gap above the pill row. Tab content placed at this
-// offset puts its pill row on the same line as Libraries' subtabs.
-val MainAppHeaderBodyHeight = TabHeaderRowHeight + TabHeaderPillGap
-
 /**
  * Shared floating header for the tabs that do not paint their own chrome
  * (For You, Downloads). It matches Libraries: no fill at rest, and progressive
@@ -49,6 +44,7 @@ fun MainAppTopBar(
     onSwitchProfileClick: () -> Unit,
     onChangeAccountClick: () -> Unit,
     onSignOutClick: (removeServer: Boolean) -> Unit,
+    sectionMenu: (@Composable () -> Unit)? = null,
     leadingContent: @Composable () -> Unit = {
         SiloWordmark()
     },
@@ -72,7 +68,7 @@ fun MainAppTopBar(
                     top = statusBarPadding.calculateTopPadding() + TopBarRowTopInset,
                     start = TopBarEdgeMargin,
                     end = TopBarEdgeMargin,
-                    bottom = TabHeaderPillGap,
+                    bottom = TabContentGap,
                 )
                 .fillMaxWidth()
                 .height(TabHeaderRowHeight),
@@ -85,6 +81,7 @@ fun MainAppTopBar(
                 leadingContent()
             }
 
+            sectionMenu?.invoke()
             TabTopBarActions(
                 activeProfile = activeProfile,
                 remoteControl = remoteControl,

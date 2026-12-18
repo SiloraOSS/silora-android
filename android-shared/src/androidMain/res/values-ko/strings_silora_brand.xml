@@ -38,8 +38,8 @@
     <string name="silora_settings_profileLaunch_askEveryLaunch_detail">Silo로 돌아올 때마다 “누가 보고 있나요?” 화면을 표시해요.</string>
     <string name="silora_settings_profileSelection_footer">Silo에서 누가 보고 있는지 물어볼 시점을 선택하세요. 이 설정은 이 기기에만 적용돼요.</string>
     <string name="silora_settings_streaming_footer">%1$s HDR 패스스루 강제는 이 TV가 HDR 지원을 알리지 않을 때도 HDR 재생을 허용해요. HDMI 출력을 HDR로 강제하지는 않으며, Android에서 화면을 SDR로 변환할 수도 있어요. TV가 소스 형식을 지원하는지 확인한 경우에만 켜세요. 지원되지 않는 형식은 검은 화면이나 잘못된 색상으로 표시될 수 있어요. 완전한 검은색 여백은 재생 중 Silo에서 화면 주변의 여백을 그리지 않게 해요. HDR이나 Dolby Vision에서 여백이 회색으로 보이면 사용해 보고, 여백이 더 밝아지거나 얇은 선이 보이면 다시 끄세요.</string>
-    <string name="silora_settingsManifest_catalog_metadata_language_description">Silo에서 제목, 설명, 아트워크에 우선 사용하는 대체 언어예요.</string>
-    <string name="silora_settingsManifest_playback_audio_language_description">Silo에서 가장 먼저 선택할 음성 언어를 고르세요.</string>
+    <string name="silora_settingsManifest_catalog_metadata_language_description">제목, 설명, 아트워크에 사용할 수 있으면 우선 사용할 언어예요.</string>
+    <string name="silora_settingsManifest_playback_audio_language_description">Silo에서 가장 먼저 재생할 음성 언어를 고르세요. 원어를 선택하면 각 작품이 제작된 언어로 재생해요.</string>
     <string name="silora_settingsManifest_playback_buffering_quality_mode_description">자동 화질에서 버퍼링이 계속될 때 Silo가 할 동작이에요. 직접 선택한 화질을 낮출 때는 항상 먼저 물어봐요.</string>
     <string name="silora_settingsManifest_playback_intro_skip_mode_description">인트로가 시작될 때 Silo가 할 동작이에요. 그대로 두거나, 인트로 건너뛰기 버튼을 표시하거나, 건너뛴 뒤 실행 취소를 제공해요.</string>
     <string name="silora_settingsManifest_playback_max_bitrate_kbps_description">재생에 사용할 대역폭을 제한해요. 제한이 없으면 Silo에서 선택한 해상도에 맞게 정해요.</string>

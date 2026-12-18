@@ -17,7 +17,7 @@ Legend:
 
 File pointers are repository-relative.
 
-> **Important exposure note:** Requests is live on both Android surfaces, gated by the server's `requests_enabled` flag (`/api/v2/requests/status`), and reached from the profile menu and search on both phone and TV. Silora adds a separate administrator-only Admin console on phone and TV for dashboard/now playing, request moderation, tasks/scans, logs and generic JSON admin forms; file uploads require web admin. See [admin console](docs/admin-console.md). Watch Party is experimental, behind Settings → Experimental → Watch Party.
+> **Important exposure note:** Requests is live on both Android surfaces, gated by the server's `requests_enabled` flag (`/api/v2/requests/status`), and reached from the profile menu and search on both phone and TV. Silora adds a separate administrator-only Admin console on phone and TV for dashboard/now playing, request moderation, tasks/scans, logs and generic JSON admin forms; file uploads require web admin. See [admin console](docs/admin-console.md). Watch Party defaults on under Settings → General → Features and still requires server support.
 
 ---
 
@@ -62,13 +62,16 @@ File pointers are repository-relative.
 
 ## Watch Party (experimental)
 
-Shown only while Settings → Experimental → Watch Party is on (default on in debug builds, off in release builds) and the server advertises Watch Party.
+Shown only while Settings → General → Features → Watch Party is on (the default) and the server advertises Watch Party.
 
 | Feature | Phone | TV | Notes |
 |---|:---:|:---:|---|
 | Hub: host, join by code, Return to Party, Rejoin | 🧪 | 🧪 | Profile menu; detail page party action |
 | Lobby: staged title, Host Picks or voting, lobby Ready, suggestions | 🧪 | 🧪 | Only the room's phase opens the player |
 | Invitations | 🧪 | 🧪 | Phone: share/copy link, `silo://watch-party`; TV: code and QR |
+| Episode choice and shared resume | 🧪 | 🧪 | Continue Together, personal Continue Watching, Hide for me and Undo |
+| Next episode | 🧪 | 🧪 | Ten second countdown with paused preparation, Play now, Cancel, Change title and Wait for host |
+| Guest playback controls and activity | 🧪 | 🧪 | Everyone permits seeking and manual skips. A previous play and pause grant stays limited. |
 | Synced playback (server clock, rate convergence, catch-up) | 🧪 | 🧪 | Shared `RoomPlaybackBinding` |
 | Party panel on Back: Leave, Return everyone to lobby, End | 🧪 | 🧪 | Host-only actions per role |
 | Reconnect, socket rotation, same-profile replacement | 🧪 | 🧪 | Room socket owned by `RoomSession` |
@@ -163,6 +166,10 @@ Shown only while Settings → Experimental → Watch Party is on (default on in 
 | Settings (account, appearance, playback, subtitles, notifications) | ✅ | ✅ | Effective-settings cascade synced to server |
 | Admin console | ✅ | ✅ | Profile menu → Admin; dashboard/now playing, requests, tasks/scans, logs and generic JSON forms. File uploads require web admin |
 | Admin gate (account admin **and** primary profile) | ✅ | ✅ | Administrator-only menu entry; non-primary profiles are prompted to switch; server enforces permissions |
+| Manage video metadata | ✅ | ➖ | On phones, foldables and tablets, open More on a detail page or hold a movie, series, season or episode. Administrators on their primary profile and accounts with effective `metadata_curation` permission can edit, refresh and translate when configured. Fix Match applies to movies and series. |
+| Choose Artwork | ✅ | ➖ | Administrators on their primary profile can select or upload artwork. Episode stills require server support. |
+
+Reset to Provider uses the v2 metadata refresh job with `mode=reset` and the current library when known. The server offers no separate artwork reset. The editor uses `countries` for the countries list and preserves the server’s tags lock. The v2 metadata patch has no separate `tags` member.
 
 ---
 
@@ -172,6 +179,6 @@ Shown only while Settings → Experimental → Watch Party is on (default on in 
 
 **TV** is a 10-foot, D-pad client focused on browsing and playback, including audiobooks, calendar, the subtitle suite, person detail, and system Watch Next integration. It intentionally omits ebooks/reading and downloads management.
 
-**Admin:** Silora exposes the separate administrator console on both surfaces. The normal user Requests screens keep their request, cancellation and status controls. **Experimental:** Watch Party, behind Settings → Experimental.
+**Admin:** Silora exposes the separate administrator console on both surfaces. The normal user Requests screens keep their request, cancellation and status controls. **Watch Party** is under Settings → General → Features.
 
 Both apps share the same networking, auth, repositories, most ViewModels, and the entire Media3 playback/capability stack.

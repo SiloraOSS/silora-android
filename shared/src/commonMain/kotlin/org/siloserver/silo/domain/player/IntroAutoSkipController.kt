@@ -208,15 +208,18 @@ class IntroAutoSkipController(
         playbackActive: Flow<Boolean> = flowOf(true),
         controlsVisible: Flow<Boolean> = flowOf(false),
         creditsAllowed: Flow<Boolean> = flowOf(true),
+        autoSkipRecap: Flow<Boolean> = flowOf(false),
+        onSeek: suspend (toSeconds: Double) -> Unit = {},
     ): Job {
-        val inputs = combine(
-            position, markers, playbackKey, playbackActive, creditsAllowed,
-        ) { pos, timeline, prefix, playing, allowCredits ->
+        val options = combine(creditsAllowed, autoSkipRecap) { credits, recap -> credits to recap }
+        val inputs = combine(position, markers, playbackKey, playbackActive, options) {
+                pos, timeline, prefix, playing, (allowCredits, skipRecap) ->
             val recap = timeline.active(MarkerKind.Recap, pos)
-            val (kind, range) = if (recap != null) {
-                MarkerKind.Recap to recap
+            val (kind, range, autoSkipSilent) = if (recap != null) {
+                Triple(MarkerKind.Recap, recap, skipRecap)
             } else {
-                MarkerKind.Credits to if (allowCredits) timeline.active(MarkerKind.Credits, pos) else null
+                val credits = if (allowCredits) timeline.active(MarkerKind.Credits, pos) else null
+                Triple(MarkerKind.Credits, credits, false)
             }
             Inputs(
                 position = pos,
@@ -225,9 +228,10 @@ class IntroAutoSkipController(
                 key = prefix?.let { "$it:${kind.wire}" },
                 playbackActive = playing,
                 controlsVisible = false,
+                autoSkipSilent = autoSkipSilent,
             )
         }
-        return launchHandling(inputs, controlsVisible) { }
+        return launchHandling(inputs, controlsVisible, onSeek)
     }
 
     private fun launchHandling(
@@ -298,7 +302,7 @@ class IntroAutoSkipController(
         inputs: Inputs,
         onSeek: suspend (toSeconds: Double) -> Unit,
     ) {
-        val (pos, range, mode, playbackKey, playbackActive, controls) = inputs
+        val (pos, range, mode, playbackKey, playbackActive, controls, autoSkipSilent) = inputs
         controlsVisible = controls
         // An episode may have several intros. Keying each by its range here,
         // rather than trusting a caller key derived from the same position,
@@ -347,6 +351,15 @@ class IntroAutoSkipController(
 
         if (mode == IntroSkipMode.NEVER || safeKey in resolved) {
             clearPrompt()
+            return
+        }
+
+        if (autoSkipSilent) {
+            if (!playbackActive) return
+            resolved.add(safeKey)
+            clearExpired()
+            clearPrompt()
+            onSeek(safeRange.end)
             return
         }
 
@@ -487,5 +500,6 @@ class IntroAutoSkipController(
         val key: String?,
         val playbackActive: Boolean,
         val controlsVisible: Boolean,
+        val autoSkipSilent: Boolean = false,
     )
 }

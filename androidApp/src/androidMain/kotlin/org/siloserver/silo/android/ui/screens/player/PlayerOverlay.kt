@@ -1,7 +1,6 @@
 package org.siloserver.silo.android.ui.screens.player
 
 import org.siloserver.silo.common.R as CommonR
-import org.siloserver.silo.common.i18n.LocaleFormat
 import org.siloserver.silo.model.catalog.editionLabel
 import android.graphics.Rect
 import android.widget.Toast
@@ -31,8 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -66,7 +63,6 @@ import org.siloserver.silo.domain.player.BufferingQualityNotice
 import org.siloserver.silo.domain.player.BufferingQualityPill
 import org.siloserver.silo.domain.player.IntroAutoSkipState
 import org.siloserver.silo.model.playback.PLAYBACK_QUALITY_AUTO
-import org.siloserver.silo.model.playback.PlaybackQualityOption
 import org.siloserver.silo.model.playback.playbackQualityMenu
 import org.siloserver.silo.model.playback.playbackQualityValueLabel
 import org.siloserver.silo.model.watchtogether.MemberRole
@@ -105,6 +101,7 @@ fun PlayerOverlay(
     // This member's unanswered room seek target: skips start from it and the
     // timeline holds on it until the room's command lands.
     roomPendingSeekSeconds: Double? = null,
+    onRoomMarker: (Double, RoomTransportIntent) -> Unit = { _, _ -> },
     // Where a room skip starts from the live position, read at press time:
     // the pending room seek target, else the position itself.
     roomSeekOrigin: (Double) -> Double = { it },
@@ -153,10 +150,7 @@ fun PlayerOverlay(
     var subtitleSearchVisible by remember { mutableStateOf(false) }
     var aiTranslateVisible by remember { mutableStateOf(false) }
 
-    // Watch Party transport gating. Seek is host-only (the server rejects
-    // guest seeks regardless of policy), so the scrubber, skips, chapters, and
-    // the intro pill are disabled for ALL guests — even one under
-    // guest_play_pause, who keeps play/pause. Solo playback enables both.
+    // All entry points use the effective grant, including marker buttons.
     val seekEnabled = !inRoom || roomTransportAuthorized(roomSnapshot, RoomTransportIntent.Seek)
     val playPauseEnabled = !inRoom ||
         roomSuspended ||
@@ -621,7 +615,7 @@ fun PlayerOverlay(
                     onSelect = if (inRoom) {
                         {
                             val target = viewModel.selectIntroPromptTarget()
-                            if (target != null) gatedSeek(target)
+                            if (target != null && seekEnabled) onRoomMarker(target, RoomTransportIntent.SkipIntro)
                         }
                     } else {
                         viewModel::onSelectIntroPrompt
@@ -639,7 +633,13 @@ fun PlayerOverlay(
             Box(modifier = bottomEndSlotModifier, contentAlignment = Alignment.BottomEnd) {
                 IntroAutoSkipBanner(
                     state = visibleSegmentSkipState,
-                    onSelect = { if (seekEnabled) viewModel.selectSegmentPromptTarget()?.let(gatedSeek) },
+                    onSelect = {
+                        if (seekEnabled) viewModel.selectSegmentPromptTarget()?.let { seconds ->
+                            if (inRoom && segmentTarget?.kind == ManualMarkerKind.Recap) {
+                                onRoomMarker(seconds, RoomTransportIntent.SkipRecap)
+                            } else onSeek(seconds)
+                        }
+                    },
                     totalSeconds = viewModel.introSkipTotalSeconds,
                     countdownRun = segmentSkipCountdownRun,
                     timerRunning = segmentSkipTimerRunning,
