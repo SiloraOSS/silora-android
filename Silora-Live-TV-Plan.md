@@ -763,6 +763,13 @@ These improvements can wait until after the first Live TV release. Add new “sa
 - [ ] **Parental controls.** Decide what a parent can restrict by profile, how to unlock it and whether restricted listings should be hidden. Cover the guide, preview, search, Favorites, Recents, catch-up and automatic tuning at startup.
 - [ ] **Translations.** Translate Silora’s Live TV menus, guide, player controls, help, settings and error messages. Check long labels and local date and time formats on a TV. Keep provider-supplied listings separate from the app’s translations.
 
+### Backup and restore
+
+- [ ] **Encrypted Live TV backup and restore.** Let viewers move their setup from `org.silora.app.iptvtest` to `org.silora.app` or between TVs using a password-protected backup file. Add **Back up** and **Restore** under **Settings → Live TV → General**.
+  - Include playlists and provider credentials, EPG sources and assignments, refresh schedules, guide and playback settings, and Live TV remote shortcuts. Preserve each profile’s Favorites and channel order separately.
+  - Require Silo sign-in on the destination. Keep Silo session tokens, cached listings and Timeshift recordings out of the backup. Refresh listings after restore and ask the viewer to reselect a Timeshift folder if needed.
+  - Verify the password and file integrity before changing anything. Show which account, profiles and TV settings will be affected and confirm before replacing existing data. Test both transfer paths, including cancellation, a wrong password and a damaged file. A failed restore must leave the existing setup intact.
+
 ### Live playback settings
 
 - [x] **Skip forward interval.** Under **Settings → Live TV → Playback**, choose 15, 30 or 60 seconds for the OSD Forward button. Default to 30 seconds on each TV. Use the chosen interval for local timeshift and catch-up. Keep the existing return-to-live and recording boundary behavior.
