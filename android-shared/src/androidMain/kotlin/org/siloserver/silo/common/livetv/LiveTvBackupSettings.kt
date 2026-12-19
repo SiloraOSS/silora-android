@@ -38,9 +38,9 @@ data class LiveTvBackupSettings(
         val preferSurroundSound: Boolean,
         val timeshift: Timeshift,
         val rewindMinutes: Int,
-        // Earlier BR2 backups include the adaptive switch but no tuning choices.
+        // BR2 omits fields matching these original values. Keep them stable across app default changes.
         val adaptiveTargetMs: Int = AdaptiveBufferTarget.Standard.milliseconds,
-        val adaptiveSlowdownPercent: Int = AdaptiveBufferSpeed.Default.slowdownPercent,
+        val adaptiveSlowdownPercent: Int = AdaptiveBufferSpeed.Speed0970.slowdownPercent,
     )
 
     @Serializable

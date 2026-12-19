@@ -12,7 +12,7 @@ private const val MAX_DELAY_MS = 90_000L
 /** One live connection, sampled once a second while playing. */
 class AdaptiveLiveBuffer(
     maximumMs: Int,
-    target: AdaptiveBufferTarget = AdaptiveBufferTarget.Standard,
+    target: AdaptiveBufferTarget = AdaptiveBufferTarget.Default,
     private val slowdown: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
 ) {
     private data class BufferSample(val timeMs: Long, val positionMs: Long, val aheadMs: Long)

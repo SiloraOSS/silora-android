@@ -26,6 +26,10 @@ enum class LiveBufferSize(val seconds: Int) {
 
 enum class AdaptiveBufferTarget(val milliseconds: Int) {
     Standard(22_500), Higher(25_000);
+
+    companion object {
+        val Default = Higher
+    }
 }
 
 enum class AdaptiveBufferSpeed(val slowdownPercent: Int) {
@@ -34,7 +38,7 @@ enum class AdaptiveBufferSpeed(val slowdownPercent: Int) {
     val multiplier get() = (100 - slowdownPercent) / 100f
 
     companion object {
-        val Default = Speed0970
+        val Default = Speed0950
     }
 }
 

@@ -47,7 +47,7 @@ internal data class LiveGuideOptions(
     val bufferSize: LiveBufferSize = LiveBufferSize.Default,
     val playbackBuffer: LivePlaybackBuffer = LivePlaybackBuffer.Smart,
     val adaptiveBuffering: Boolean = true,
-    val adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Standard,
+    val adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Default,
     val adaptiveSpeed: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
     val preloadNextReplay: Boolean = false,
     val forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,

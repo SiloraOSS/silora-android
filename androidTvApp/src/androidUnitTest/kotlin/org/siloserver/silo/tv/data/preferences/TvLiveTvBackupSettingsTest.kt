@@ -51,7 +51,7 @@ class TvLiveTvBackupSettingsTest {
             guide = saved.guide.copy(genreColors = true, showPreview = false, genreColorDarkness = 35),
             playback = saved.playback.copy(
                 playbackDelay = 4, rewindMinutes = 120, preloadNextReplay = true,
-                adaptiveBuffering = true, adaptiveTargetMs = 25_000, adaptiveSlowdownPercent = 5,
+                adaptiveBuffering = true, adaptiveTargetMs = 22_500, adaptiveSlowdownPercent = 3,
             ),
         )
         adapter.prepare(incoming, setOf(LiveTvBackupCategory.Guide)).apply()
@@ -63,7 +63,7 @@ class TvLiveTvBackupSettingsTest {
         adapter.prepare(incoming, setOf(LiveTvBackupCategory.Playback)).apply()
         val expected = guideOnly.copy(
             playbackBuffer = LivePlaybackBuffer.Four, rewindMinutes = 120, preloadNextReplay = true,
-            adaptiveBuffering = true, adaptiveTarget = AdaptiveBufferTarget.Higher, adaptiveSpeed = AdaptiveBufferSpeed.Speed0950,
+            adaptiveBuffering = true, adaptiveTarget = AdaptiveBufferTarget.Standard, adaptiveSpeed = AdaptiveBufferSpeed.Speed0970,
             localTimeshift = false, storageRewind = false, rewindFolderNeedsSelection = true,
         )
         assertEquals(expected, live.guide.value)

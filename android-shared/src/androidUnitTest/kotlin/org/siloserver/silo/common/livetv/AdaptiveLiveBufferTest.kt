@@ -6,7 +6,7 @@ import kotlin.test.assertTrue
 import org.junit.Test
 
 class AdaptiveLiveBufferTest {
-    private val buffer = AdaptiveLiveBuffer(50_000)
+    private val buffer = AdaptiveLiveBuffer(50_000, AdaptiveBufferTarget.Standard, AdaptiveBufferSpeed.Speed0970)
 
     @Test fun onlyManualDelayIsRecoverableAndReturningLiveKeepsTheReserve() {
         val live = LivePlaybackDelay(adaptiveMs = 12_000)
@@ -77,8 +77,8 @@ class AdaptiveLiveBufferTest {
         assertEquals(1f, buffer.speed)
     }
 
-    @Test fun higherTargetStartsBelowTwentyTwoAndAHalfAndResumesAtTwentyFive() {
-        val higher = AdaptiveLiveBuffer(50_000, AdaptiveBufferTarget.Higher, AdaptiveBufferSpeed.Speed0950)
+    @Test fun defaultSlowsBelowTwentyTwoAndAHalfAndResumesAtTwentyFive() {
+        val higher = AdaptiveLiveBuffer(50_000)
         for (second in 1L..30) higher.sample(second * 1_000, 22_500, true, second * 1_000)
         assertEquals(1f, higher.speed)
         higher.sample(31_000, 22_470, true, 31_000)
@@ -138,8 +138,8 @@ class AdaptiveLiveBufferTest {
 
     @Test fun keepsHeadroomAndBoundsAddedDelayOnAStarvedFeed() {
         val small = AdaptiveLiveBuffer(30_000)
-        startSlowdown(small)
-        small.sample(31_000, 27_000, true, 30_970)
+        startSlowdown(small, 0.95f)
+        small.sample(31_000, 27_000, true, 30_950)
         assertEquals(1f, small.speed)
 
         for ((speed, limit) in listOf(AdaptiveBufferSpeed.Speed0950 to 1_800L, AdaptiveBufferSpeed.Speed0970 to 3_000L)) {

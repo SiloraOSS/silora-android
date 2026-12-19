@@ -475,7 +475,7 @@ class LiveTvBackupStoreTest {
             }
     }
 
-    @Test fun earlierBr2PlaybackSettingsKeepAdaptiveOptInAndUseDefaultTuning() = runBlocking {
+    @Test fun earlierBr2PlaybackSettingsKeepAdaptiveOptInAndOriginalTuning() = runBlocking {
         val device = FailingDevice()
         device.current = device.original.copy(playback = device.original.playback.copy(adaptiveBuffering = true))
         val payload = export(device)

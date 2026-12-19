@@ -135,7 +135,7 @@ internal fun LiveChannelPlayer(
     replay: ReplayRequest?,
     onReplay: (ReplayRequest) -> Unit,
     onLive: () -> Unit,
-    adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Standard,
+    adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Default,
     adaptiveSpeed: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
     liveHls: Boolean = false,
     storageRewind: Boolean = false,

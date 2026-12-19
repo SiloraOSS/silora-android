@@ -14,7 +14,7 @@ internal data class PhoneGuideOptions(val numbers: Boolean = false, val genres: 
 internal data class PhonePlaybackOptions(
     val buffer: LivePlaybackBuffer = LivePlaybackBuffer.Smart,
     val adaptive: Boolean = true,
-    val adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Standard,
+    val adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Default,
     val adaptiveSpeed: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
     val preferSurround: Boolean = false,
     val forward: LiveForwardSkip = LiveForwardSkip.Thirty,

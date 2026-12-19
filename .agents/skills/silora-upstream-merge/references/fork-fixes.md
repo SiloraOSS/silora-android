@@ -708,12 +708,14 @@ Keep Adaptive buffering on by default in `LiveTvExperiment` and preserve
 a saved Off on upgrade and restore. Check D-pad
 focus on the two conditional pickers in `TvSettingsScreen` and verify
 persistence with `LiveTvExperimentTest`.
-Verify both settings round-trip in Playback with `TvLiveTvBackupSettingsTest`
-and that earlier BR2 backups still load with `LiveTvBackupStoreTest`.
+Verify both settings round-trip in Playback with `TvLiveTvBackupSettingsTest`.
+Keep the original BR2 values in `LiveTvBackupSettings` for omitted fields
+(22.5 seconds and 0.970×). Verify with `LiveTvBackupStoreTest`.
 Run `AdaptiveLiveBuffer` in `LiveChannelPlayer` only for live tunes with the setting enabled.
 Pass the chosen target and speed on tune, retry and promotion from Multiview.
-Use `LivePlaybackOptions.kt` for the two targets (22.5 seconds by default or
-25 seconds) and speeds (0.970× by default or 0.950×). Slow playback when
+Use `LivePlaybackOptions.kt` for the two targets (25 seconds by default or
+22.5 seconds) and speeds (0.950× by default or 0.970×). Preserve saved
+choices on both TV and phone. Slow playback when
 the 30-sample mean drops more than 2.5 seconds below the selected target.
 Return to 1× at the target, on pause, seek, stall or loader limit. Keep the three-second
 headroom and roughly 90-second delay cap per connection. Verify playhead progress

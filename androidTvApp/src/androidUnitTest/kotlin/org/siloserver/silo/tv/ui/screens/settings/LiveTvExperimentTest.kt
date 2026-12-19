@@ -154,9 +154,9 @@ class LiveTvExperimentTest {
         val live = LiveTvExperiment(prefs)
         val upgraded = live.guide.value
         assertTrue(upgraded.adaptiveBuffering)
-        assertEquals(AdaptiveBufferTarget.Standard, upgraded.adaptiveTarget)
-        assertEquals(AdaptiveBufferSpeed.Speed0970, upgraded.adaptiveSpeed)
-        val custom = upgraded.copy(adaptiveTarget = AdaptiveBufferTarget.Higher, adaptiveSpeed = AdaptiveBufferSpeed.Speed0950)
+        assertEquals(AdaptiveBufferTarget.Higher, upgraded.adaptiveTarget)
+        assertEquals(AdaptiveBufferSpeed.Speed0950, upgraded.adaptiveSpeed)
+        val custom = upgraded.copy(adaptiveTarget = AdaptiveBufferTarget.Standard, adaptiveSpeed = AdaptiveBufferSpeed.Speed0970)
         live.setGuide(custom)
         live.setGuide(live.guide.value.copy(adaptiveBuffering = false))
         assertEquals(custom.copy(adaptiveBuffering = false), LiveTvExperiment(prefs).guide.value)
