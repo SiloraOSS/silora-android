@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
 import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
+import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.common.livetv.LiveTvBackupSettings
@@ -43,6 +44,7 @@ internal data class LiveGuideOptions(
     val rewindFolder: String? = null,
     val rewindFolderNeedsSelection: Boolean = false,
     val rewindMinutes: Int = 30,
+    val bufferSize: LiveBufferSize = LiveBufferSize.Default,
     val playbackBuffer: LivePlaybackBuffer = LivePlaybackBuffer.Smart,
     val adaptiveBuffering: Boolean = true,
     val adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Default,
@@ -82,6 +84,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
     private fun readGuide(): LiveGuideOptions {
         val defaults = LiveGuideOptions()
         val playbackValue = prefs.getInt(PLAYBACK_SECONDS, defaults.playbackBuffer.savedValue)
+        val maximumSeconds = prefs.getInt(BUFFER_SECONDS, defaults.bufferSize.seconds)
         val targetMs = prefs.getInt(ADAPTIVE_TARGET_MS, defaults.adaptiveTarget.milliseconds)
         val slowdownPercent = prefs.getInt(ADAPTIVE_SLOWDOWN_PERCENT, defaults.adaptiveSpeed.slowdownPercent)
         val forwardSeconds = prefs.getInt(FORWARD_SKIP_SECONDS, defaults.forwardSkip.seconds)
@@ -117,6 +120,8 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             rewindFolderNeedsSelection = prefs.getBoolean(REWIND_FOLDER_NEEDS_SELECTION, false),
             rewindMinutes = prefs.getInt(REWIND_MINUTES, defaults.rewindMinutes)
                 .takeIf { it in RewindHistoryMinutes } ?: defaults.rewindMinutes,
+            bufferSize = LiveBufferSize.entries.firstOrNull { it.seconds == maximumSeconds }
+                ?: defaults.bufferSize,
             playbackBuffer = LivePlaybackBuffer.entries.firstOrNull { it.savedValue == playbackValue }
                 ?: defaults.playbackBuffer,
             forwardSkip = LiveForwardSkip.entries.firstOrNull { it.seconds == forwardSeconds }
@@ -152,6 +157,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         TIMESHIFT to localTimeshift,
         STORAGE_REWIND to storageRewind,
         REWIND_MINUTES to rewindMinutes,
+        BUFFER_SECONDS to bufferSize.seconds,
         PLAYBACK_SECONDS to playbackBuffer.savedValue,
         FORWARD_SKIP_SECONDS to forwardSkip.seconds,
         REWIND_FOLDER_NEEDS_SELECTION to rewindFolderNeedsSelection,
@@ -215,6 +221,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val REWIND_FOLDER = "live_tv_rewind_folder"
         const val REWIND_FOLDER_NEEDS_SELECTION = "live_tv_rewind_folder_needs_selection"
         const val REWIND_MINUTES = "live_tv_rewind_minutes"
+        const val BUFFER_SECONDS = "live_tv_buffer_seconds"
         const val PLAYBACK_SECONDS = "live_tv_playback_buffer_seconds"
         const val FORWARD_SKIP_SECONDS = "live_tv_forward_skip_seconds"
         const val INACTIVITY_MINUTES = "live_tv_guide_inactivity_minutes"

@@ -15,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
 import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
+import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory
 import org.siloserver.silo.common.livetv.LiveTvBackupSettings.Timeshift
@@ -67,14 +68,15 @@ class TvLiveTvBackupSettingsTest {
 
         adapter.prepare(incoming.copy(guide = saved.guide), setOf(LiveTvBackupCategory.Playback)).apply()
         val expected = guideOnly.copy(
+            bufferSize = LiveBufferSize.ExtraLarge,
             playbackBuffer = LivePlaybackBuffer.Four, rewindMinutes = 120, preloadNextReplay = true,
             adaptiveBuffering = true, adaptiveTarget = AdaptiveBufferTarget.Standard, adaptiveSpeed = AdaptiveBufferSpeed.Speed0970,
             localTimeshift = false, storageRewind = false, rewindFolderNeedsSelection = true,
         )
         assertEquals(expected, live.guide.value)
         assertEquals(expected, LiveTvExperiment(local).guide.value)
-        assertEquals(incoming.playback.copy(bufferSeconds = 50, timeshift = Timeshift.Off), adapter.snapshot().playback)
-        assertFalse(local.contains("live_tv_buffer_seconds"))
+        assertEquals(incoming.playback.copy(timeshift = Timeshift.Off), adapter.snapshot().playback)
+        assertEquals(90, local.getInt("live_tv_buffer_seconds", 0))
         assertTrue(live.enabled.value)
         assertEquals(TvStartupScreen.Guide, live.startupScreen.value)
 

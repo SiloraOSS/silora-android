@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.screens.settings
 
 import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
 import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
+import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.GenreColorDarknesses
@@ -3150,7 +3151,7 @@ private enum class LiveTvSection(@StringRes val title: Int, @StringRes val summa
 }
 
 private enum class LiveTvPicker {
-    StartupScreen, StartupBuffer, AdaptiveTarget, AdaptiveSpeed,
+    StartupScreen, StartupBuffer, MaximumBuffer, AdaptiveTarget, AdaptiveSpeed,
     ForwardSkip, GuideInactivity, GenreStrength, GenreDarkness,
 }
 
@@ -3311,6 +3312,18 @@ private fun LiveTvSettingsPane(
             },
             onDismiss = { picker = null },
         )
+        LiveTvPicker.MaximumBuffer -> TvSettingsPickerSheet(
+            title = stringResource(R.string.live_tv_buffer_size),
+            options = LiveBufferSize.entries.map {
+                PickerOption(it.name, stringResource(it.label, it.seconds))
+            },
+            selectedId = guide.bufferSize.name,
+            onSelect = {
+                liveTv.setGuide(guide.copy(bufferSize = LiveBufferSize.valueOf(it)))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
         LiveTvPicker.AdaptiveTarget -> TvSettingsPickerSheet(
             title = stringResource(CommonR.string.live_adaptive_target),
             options = AdaptiveBufferTarget.entries.map { PickerOption(it.name, it.label()) },
@@ -3463,6 +3476,12 @@ private fun LiveTvPlaybackRows(
             LivePlaybackBuffer.SMART_TARGET_SECONDS,
         ),
     )
+    SettingsValueRow(
+        label = stringResource(R.string.live_tv_buffer_size),
+        value = stringResource(guide.bufferSize.label, guide.bufferSize.seconds),
+        onClick = { onPick(LiveTvPicker.MaximumBuffer) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_buffer_footer))
     SettingsToggleRow(
         label = stringResource(R.string.live_tv_adaptive_buffering),
         checked = guide.adaptiveBuffering,
@@ -4647,4 +4666,11 @@ private val LivePlaybackBuffer.label: Int get() = when (this) {
     LivePlaybackBuffer.Smart -> R.string.live_tv_playback_smart
     LivePlaybackBuffer.One -> R.string.live_tv_playback_second
     else -> R.string.live_tv_playback_seconds
+}
+
+private val LiveBufferSize.label: Int get() = when (this) {
+    LiveBufferSize.Small -> R.string.live_tv_buffer_small
+    LiveBufferSize.Default -> R.string.live_tv_buffer_default
+    LiveBufferSize.Large -> R.string.live_tv_buffer_large
+    LiveBufferSize.ExtraLarge -> R.string.live_tv_buffer_extra_large
 }
