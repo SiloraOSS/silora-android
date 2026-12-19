@@ -156,6 +156,35 @@ class LiveTvStoreTest {
         assertEquals(LiveTransport.MpegTs, first.playlists().single().transport)
     }
 
+    @Test fun phoneGenreOptInSeedsExistingPlaylistsOncePerAccountIncludingPlaceholderValues() = runBlocking {
+        val first = store("a", "1", "first")
+        val other = store("a", "2", "first")
+        val saved = listOf(LivePlaylist(login), LivePlaylist(login.copy(username = "second"), enabled = false))
+        // The previous phone writer saved explicit false values even when the global switch was on.
+        first.savePlaylists(emptyList(), saved)
+        other.savePlaylists(emptyList(), saved)
+        first.migratePhoneGenreColors()
+        val inherited = saved.map { it.copy(genreColors = true) }
+        assertEquals(inherited, first.playlists())
+        assertEquals(saved, other.playlists())
+
+        val updated = listOf(saved.first(), inherited.last(), LivePlaylist(login.copy(username = "new")))
+        first.savePlaylists(inherited, updated)
+        val nextProfile = store("a", "1", "second")
+        nextProfile.migratePhoneGenreColors()
+        assertEquals(updated, nextProfile.playlists())
+        other.migratePhoneGenreColors()
+        assertEquals(inherited, other.playlists())
+    }
+
+    @Test fun phoneGenreOptInDoesNotApplyToFirstPlaylistAddedAfterUpgrade() = runBlocking {
+        val first = store("a", "1", "first")
+        first.migratePhoneGenreColors()
+        first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
+        first.migratePhoneGenreColors()
+        assertFalse(first.playlists().single().genreColors)
+    }
+
     @Test fun onlyEnabledPlaylistsOnTheCurrentAccountExposeGenreControls() = runBlocking {
         val first = store("a", "1", "first", legacyGenreColors = true)
         assertFalse(first.hasGenreColors())

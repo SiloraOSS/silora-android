@@ -232,6 +232,8 @@ internal class PhoneLiveCatalog(
     private fun index(item: LivePlaylist) = playlists.indexOf(item).takeIf { it >= 0 } ?: throw LiveTvStorageFailure()
 
     suspend fun setEnabled(item: LivePlaylist, enabled: Boolean) = replace(item, item.copy(enabled = enabled))
+    suspend fun setGenreColors(item: LivePlaylist, enabled: Boolean) =
+        replace(item, item.copy(genreColors = enabled))
     suspend fun setChannelNames(item: LivePlaylist, names: ChannelNames) =
         replace(item, item.copy(channelNames = names))
     suspend fun setTransport(item: LivePlaylist, transport: LiveTransport) =

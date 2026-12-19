@@ -217,7 +217,7 @@ private fun SearchResults(
                 if (hit.program == null) {
                     PhoneChannelRow(
                         channel, guide, results.numbers[channel.key], guide.playlist.name,
-                        channel.key in catalog.favorites, options.genres, clock.value,
+                        channel.key in catalog.favorites, clock.value,
                         onOpen = { onInteract(); results.selected = tab; onWatch(channel, null) },
                         onHold = { onInteract(); results.selected = tab; onHold(channel) },
                     )

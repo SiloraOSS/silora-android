@@ -9,7 +9,7 @@ import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 
-internal data class PhoneGuideOptions(val numbers: Boolean = false, val genres: Boolean = false)
+internal data class PhoneGuideOptions(val numbers: Boolean = false)
 
 internal data class PhonePlaybackOptions(
     val buffer: LivePlaybackBuffer = LivePlaybackBuffer.Smart,
@@ -27,9 +27,10 @@ internal class PhoneLivePreferences(context: Context) {
     private val prefs = context.getSharedPreferences("silora_phone_live_tv", Context.MODE_PRIVATE)
     private val isEnabled = MutableStateFlow(prefs.getBoolean("enabled", false))
     val enabled = isEnabled.asStateFlow()
+    // Keep this read-only until each local account has migrated its existing playlists.
+    val legacyGenreColors get() = prefs.getBoolean("genres", false)
     private val guideOptions = MutableStateFlow(PhoneGuideOptions(
         numbers = prefs.getBoolean("numbers", false),
-        genres = prefs.getBoolean("genres", false),
     ))
     val guide = guideOptions.asStateFlow()
     private val playbackOptions = MutableStateFlow(readPlayback())
@@ -77,10 +78,7 @@ internal class PhoneLivePreferences(context: Context) {
     }
 
     fun setGuide(options: PhoneGuideOptions) {
-        prefs.edit {
-            putBoolean("numbers", options.numbers)
-            putBoolean("genres", options.genres)
-        }
+        prefs.edit { putBoolean("numbers", options.numbers) }
         guideOptions.value = options
     }
 }

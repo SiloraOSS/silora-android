@@ -191,6 +191,20 @@ class LiveTvStore(
 
     suspend fun hasGenreColors(): Boolean = access { readPlaylists(migrate = false).any { it.enabled && it.genreColors } }
 
+    // The phone still used its global switch when the shared playlist writer began
+    // storing false for every subscription. Seed existing rows once, even those with
+    // that placeholder. An empty account must not opt in subscriptions added later.
+    suspend fun migratePhoneGenreColors() = access {
+        val key = prefix + "phone_genre_colors_migrated"
+        if (preferences.getBoolean(key, false)) return@access
+        val saved = readPlaylists(migrate = false)
+        val edit = preferences.edit().putBoolean(key, true)
+        if (saved.isNotEmpty()) {
+            edit.putString(playlistsKey, encodePlaylists(saved.map { it.copy(genreColors = true) })).remove(loginKey)
+        }
+        if (!edit.commit()) throw LiveTvStorageFailure()
+    }
+
     suspend fun playlists(): List<LivePlaylist> = access {
         val saved = readPlaylists()
         // Seed the two new global views once from the profile's old guide.

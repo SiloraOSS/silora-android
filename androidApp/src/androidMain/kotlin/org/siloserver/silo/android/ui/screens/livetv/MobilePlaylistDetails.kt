@@ -113,6 +113,8 @@ internal fun MobilePlaylistDetails(
         MobileEpgSources(
             sources = sourceList,
             failed = failed,
+            genreColors = item.genreColors,
+            onGenreColors = { catalog.setGenreColors(item, it) },
             onSave = { next ->
                 catalog.saveSources(item, sourceList, next)
                 sources = next

@@ -51,7 +51,6 @@ internal fun PhoneChannelRow(
     number: Int?,
     playlistName: String?,
     favorite: Boolean,
-    genres: Boolean,
     now: Long,
     onOpen: () -> Unit,
     onHold: () -> Unit,
@@ -70,7 +69,7 @@ internal fun PhoneChannelRow(
         else -> stringResource(R.string.phone_live_schedule_missing)
     }
     val colors = MaterialTheme.colorScheme
-    val tint = if (genres) program?.genre?.rowTint() else null
+    val tint = if (guide.playlist.genreColors) program?.genre?.rowTint() else null
     // Match the TV guide's focus shading on colored rows. The thin bar alone shows elapsed time.
     val background = if (tint == null) Color.Transparent else colors.onBackground.copy(alpha = .05f).compositeOver(tint)
     Column(

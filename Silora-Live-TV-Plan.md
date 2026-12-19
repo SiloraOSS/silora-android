@@ -607,7 +607,9 @@ Record unexpected behavior from everyday viewing here, even if it happened only 
 
 **Genre colors** now lives in each playlist’s **EPG sources**. In **All Channels** and **All Favorites**, listings and focus shading follow each channel’s playlist. Existing playlists inherit the previous TV setting until saved. New or replacement subscriptions start with colors off. Renaming a playlist or changing its password preserves the choice.
 
-**Genre color strength** and **Genre color darkness** stay global under **Interface & EPG**. Hide the sliders when no enabled playlist uses colors and remember their values. Darkness appears only on dark themes. Phone settings are unchanged.
+On TV, **Genre color strength** and **Genre color darkness** stay global under **Interface & EPG**. Hide the sliders when no enabled playlist uses colors and remember their values. Darkness appears only on dark themes.
+
+On mobile, use **Playlists → [playlist] → EPG sources → Genre colors**. The previous phone switch applies once to existing playlists on each account. New subscriptions start with colors off. Channel lists and channel search results follow the channel’s own playlist and retain the phone’s existing tint and progress bar.
 
 **Verification.** Both debug apps built and 338 targeted tests passed. An isolated Android emulator displayed two synthetic playlists with matching stream IDs and program tags. Only the selected playlist showed tints in All Channels and All Favorites. Moving focus between the two preserved the correct shading. Turning off the last switch hid both controls. Turning colors on for the other playlist restored 65% strength and 30% darkness after a restart.
 
@@ -1334,7 +1336,7 @@ Use the Televizo references for the browsing flow. Keep Silora’s typography, i
 
 ### 3C. Channel browser and schedule
 
-- [x] Use a vertically scrolling channel list. Show the logo, optional group-relative number, channel name, current program in the theme accent, a thin elapsed bar and a catch-up indicator where available. Make genre tinting optional. Keep channels without listings playable and omit misleading progress. Hold a row for Favorites and channel management actions.
+- [x] Use a vertically scrolling channel list. Show the logo, optional group-relative number, channel name, current program in the theme accent, a thin elapsed bar and a catch-up indicator where available. Enable genre tinting per playlist under **EPG sources**. Keep channels without listings playable and omit misleading progress. Hold a row for Favorites and channel management actions.
 - [x] Selecting a channel opens the channel player. **Live** starts at Now and lists upcoming programs. **Catch-up** lists available past programs by date. Show titles, local airtimes and durations. Open details for future listings without retuning. Keep a way back to Now. Browsing either list leaves playback alone.
 - [x] Test long names, missing logos and guide data, unavailable catch-up, large groups and the transition between shows. Back from the player restores the same channel and scroll position. Back from the channel list restores its group.
 

@@ -31,6 +31,8 @@ import org.siloserver.silo.common.R as CommonR
 internal fun MobileEpgSources(
     sources: List<EpgSource>,
     failed: Set<String>,
+    genreColors: Boolean,
+    onGenreColors: suspend (Boolean) -> Unit,
     onSave: suspend (List<EpgSource>) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -123,6 +125,15 @@ internal fun MobileEpgSources(
             }
         }
         PlaylistButton(R.string.phone_live_playlist_source_add, !changes.busy) { editing = "" }
+        SettingsSection(title = null) {
+            SettingsSwitchRow(
+                label = stringResource(R.string.phone_live_genres),
+                description = stringResource(R.string.phone_live_genres_hint),
+                checked = genreColors,
+                enabled = !changes.busy,
+                onCheckedChange = { enabled -> changes.run { onGenreColors(enabled) } },
+            )
+        }
     }
 
     removing?.let { source ->

@@ -73,6 +73,7 @@ internal fun PhoneLiveRoute(preferences: PhoneLivePreferences, onPlayerVisible: 
             if (failure) return@LaunchedEffect
             try {
                 val store = LiveTvStore.open(encrypted, files, account, tokens, transitions, generation)
+                if (preferences.legacyGenreColors) store?.migratePhoneGenreColors()
                 if (store == null) onExit() else session = store to store.browseState()
             } catch (_: IOException) {
                 failure = true
@@ -253,12 +254,6 @@ private fun PhoneLiveSettings(preferences: PhoneLivePreferences, onBack: () -> U
                 description = stringResource(R.string.phone_live_numbers_hint),
                 checked = options.numbers,
                 onCheckedChange = { preferences.setGuide(options.copy(numbers = it)) },
-            )
-            SettingsSwitchRow(
-                label = stringResource(R.string.phone_live_genres),
-                description = stringResource(R.string.phone_live_genres_hint),
-                checked = options.genres,
-                onCheckedChange = { preferences.setGuide(options.copy(genres = it)) },
             )
         }
     }

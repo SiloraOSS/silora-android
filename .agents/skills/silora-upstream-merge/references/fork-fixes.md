@@ -112,6 +112,13 @@ must open no video. Keep the phone resources in `res/values/phone_live*.xml`.
 Keep `PhoneChannelBrowser`, `PhoneChannelRow`, `PhoneChannelLogo` and
 `PhoneChannelSchedule` separate from TV focus handling. Preserve channel keys,
 group-relative numbers during filtering, disabled sources and guide eligibility.
+Keep **Genre colors** in each playlist’s `MobileEpgSources`. Save through
+`PhoneLiveCatalog` and read `guide.playlist.genreColors` in `PhoneChannelRow`
+for both browsing and search. When the old phone switch is on, call
+`LiveTvStore.migratePhoneGenreColors` once per account before loading the
+catalog. The first phone build with the shared field wrote false even
+when colors were on. In `LiveTvStoreTest`, verify those rows inherit the
+choice once, new playlists default off and an explicit off survives relaunch.
 In `PhoneChannelRow`, composite `onBackground` at 5% over the 28% program
 genre tint. Check that a missing genre or disabling genre colors leaves the
 row transparent. Keep the thin progress bar without the TV elapsed fill or
@@ -954,7 +961,7 @@ In All Channels and All Favorites, check alternating rows with identical stream
 IDs and opposite settings, including focus. Verify dialog persistence in
 `LiveTvCacheReturnTest`, account isolation in `LiveTvStoreTest` and selective
 EPG restore of mixed choices and older BR2 files in `LiveTvBackupStoreTest`.
-Keep the phone switch independent. Under **Interface & EPG**, show the shared
+On TV, under **Interface & EPG**, show the shared
 sliders when `LiveTvStore.hasGenreColors()` finds an enabled playlist using
 colors. Show **Genre color strength** (0–100%, default 50%) and, on dark
 themes, **Genre color darkness** (0–50%, default 20%).

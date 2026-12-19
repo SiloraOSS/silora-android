@@ -134,7 +134,6 @@ internal fun PhoneChannelBrowser(
                             playlistName = if (selected == null && entry == null && catalog.guides.size > 1)
                                 guide.playlist.name else null,
                             favorite = channel.key in catalog.favorites,
-                            genres = options.genres,
                             now = now.value,
                             onOpen = { browse.watch(channel) },
                             onHold = { held = channel },
