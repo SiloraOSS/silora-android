@@ -334,6 +334,7 @@ private fun LiveBrowser(
     val tunedChannel = tuned?.channel?.takeIf { fullscreen || guide.showPreview }
         ?.let { sources.getValue(it.playlist).playlist.channel(it) }
     val guideInteraction = remember { mutableIntStateOf(0) }
+    val pageHold = remember { GuidePageHold() }
     val split = remember(sources) { MultiviewControls(LiveMultiview(scope)) }
     var pickerSource by remember(sources) { mutableStateOf<String?>(null) }
     val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
@@ -576,6 +577,7 @@ private fun LiveBrowser(
     ) GuideInactivityTimer(guide.inactivityTimeout.durationMs, guideInteraction, ::openFullscreen) else null
 
     fun back(shortPress: Boolean = true) {
+        pageHold.cancel()
         if (exitPrompt) {
             exitPrompt = false
             return
@@ -670,6 +672,7 @@ private fun LiveBrowser(
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 if (event.type == PointerEventType.Scroll || event.changes.any { it.pressed || it.previousPressed }) {
+                    pageHold.cancel()
                     guideInteraction.intValue++
                 }
             }
@@ -677,6 +680,7 @@ private fun LiveBrowser(
     }.onPreviewKeyEvent { event ->
         if (!fullscreen) guideInteraction.intValue++
         val key = event.nativeKeyEvent
+        pageHold.onInput(key)
         if (key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
         if (searching) {
             if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) back()
@@ -761,6 +765,7 @@ private fun LiveBrowser(
                         sources = sources,
                         favorites = favorites.orEmpty(),
                         cursor = cursor,
+                        pageHold = pageHold,
                         tune = { index, expand, program ->
                             val channel = lineup[index]
                             val inPreview = tunedChannel?.key == channel.key && replay?.program == program

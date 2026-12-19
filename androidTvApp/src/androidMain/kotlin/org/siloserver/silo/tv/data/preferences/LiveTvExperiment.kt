@@ -38,6 +38,7 @@ internal data class LiveGuideOptions(
     val twoLineNames: Boolean = false,
     val scrollNames: Boolean = false,
     val loopChannels: Boolean = true,
+    val reverseGuidePaging: Boolean = false,
     val localTimeshift: Boolean = false,
     val storageRewind: Boolean = false,
     val rewindFolder: String? = null,
@@ -104,6 +105,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             twoLineNames = prefs.getBoolean(TWO_LINES, defaults.twoLineNames),
             scrollNames = prefs.getBoolean(SCROLL, defaults.scrollNames),
             loopChannels = prefs.getBoolean(LOOP, defaults.loopChannels),
+            reverseGuidePaging = prefs.getBoolean(REVERSE_GUIDE_PAGING, defaults.reverseGuidePaging),
             adaptiveBuffering = prefs.getBoolean(ADAPTIVE_BUFFERING, defaults.adaptiveBuffering),
             adaptiveTarget = AdaptiveBufferTarget.entries.firstOrNull { it.milliseconds == targetMs }
                 ?: defaults.adaptiveTarget,
@@ -139,6 +141,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         TWO_LINES to twoLineNames,
         SCROLL to scrollNames,
         LOOP to loopChannels,
+        REVERSE_GUIDE_PAGING to reverseGuidePaging,
         INACTIVITY_MINUTES to inactivityTimeout.minutes,
     )
 
@@ -203,6 +206,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val TWO_LINES = "live_tv_guide_two_lines"
         const val SCROLL = "live_tv_guide_scroll"
         const val LOOP = "live_tv_guide_loop"
+        const val REVERSE_GUIDE_PAGING = "live_tv_guide_reverse_paging"
         const val ADAPTIVE_BUFFERING = "live_tv_adaptive_buffering"
         const val ADAPTIVE_TARGET_MS = "live_tv_adaptive_target_ms"
         const val ADAPTIVE_SLOWDOWN_PERCENT = "live_tv_adaptive_slowdown_percent"

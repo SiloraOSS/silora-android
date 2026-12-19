@@ -475,14 +475,18 @@ class LiveTvBackupStoreTest {
             }
     }
 
-    @Test fun earlierBr2PlaybackSettingsKeepAdaptiveOptInAndOriginalTuning() = runBlocking {
+    @Test fun earlierBr2SettingsKeepOriginalAdaptiveTuningAndDefaultGuidePaging() = runBlocking {
         val device = FailingDevice()
         device.current = device.original.copy(playback = device.original.playback.copy(adaptiveBuffering = true))
         val payload = export(device)
         // Default-valued optional fields are omitted, matching the original BR2 format.
-        assertFalse("adaptiveTargetMs" in payload.decodeToString())
-        assertFalse("adaptiveSlowdownPercent" in payload.decodeToString())
-        val playback = checkNotNull(LiveTvBackup.decode(payload).settings).playback
+        val json = payload.decodeToString()
+        assertFalse("adaptiveTargetMs" in json)
+        assertFalse("adaptiveSlowdownPercent" in json)
+        assertFalse("reverseGuidePaging" in json)
+        val settings = checkNotNull(LiveTvBackup.decode(payload).settings)
+        assertFalse(settings.guide.reverseGuidePaging)
+        val playback = settings.playback
         assertTrue(playback.adaptiveBuffering)
         assertEquals(22_500, playback.adaptiveTargetMs)
         assertEquals(3, playback.adaptiveSlowdownPercent)
@@ -494,7 +498,9 @@ class LiveTvBackupStoreTest {
             preloadNextReplay = true, timeshift = LiveTvBackupSettings.Timeshift.Storage,
             adaptiveBuffering = true, adaptiveTargetMs = 25_000, adaptiveSlowdownPercent = 5,
         )
-        device.current = device.original.copy(playback = imported)
+        device.current = device.original.copy(
+            guide = device.original.guide.copy(reverseGuidePaging = true), playback = imported,
+        )
         val password = "backup password".toCharArray()
         val file = LiveTvBackupFile.encrypt(export(device), password)
         assertFalse("private-token" in file.decodeToString())
@@ -505,7 +511,9 @@ class LiveTvBackupStoreTest {
         target.saveUpdatePolicy(first, policy.copy(pastDays = 1))
         val before = prefs.all.toMap()
         val partial = target.previewBackup(file, password, device)
-        assertEquals(imported, partial.session.backup.settings?.playback)
+        val settings = checkNotNull(partial.session.backup.settings)
+        assertEquals(imported, settings.playback)
+        assertTrue(settings.guide.reverseGuidePaging)
         assertEquals(LiveTvBackupCategory.entries.toSet(), partial.available)
         assertEquals(partial.available - Playback, partial.selected)
         assertFalse(partial.needsRewindFolder || partial.preloadsReplay)

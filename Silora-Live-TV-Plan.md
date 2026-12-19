@@ -239,6 +239,7 @@ The guide choices under **Interface & EPG** apply to all profiles on this TV and
 | Two-line channel names | Off | Widen the channel column slightly and increase row height so names can wrap to two lines and program cells stay aligned. |
 | Scroll long channel names | Off | After a short delay, scroll only the focused channel’s name if it still does not fit. Stop when focus leaves the row. |
 | Loop channels in the guide | On | Up from the first channel goes to the last in the current group. Down from the last goes to the first. When off, focus stops at either end. |
+| Reverse guide paging | Off | By default, Rewind pages up and Fast Forward pages down. Turn on to swap the directions. Navigation Help follows the setting. Include the choice in Guide backups. |
 
 The name settings work independently. With both on, the first line stays still and only an overflowing second line scrolls. Opening a dialog or the category sidebar stops the motion.
 
@@ -599,7 +600,7 @@ Record unexpected behavior from everyday viewing here, even if it happened only 
 
 ### TV guide paging feels backwards
 
-**Open observation.** The original mapping followed the SHIELD remote’s unusual button layout. Holding **Rewind** moves down a page and holding **Fast Forward** moves up. Consider reversing the guide shortcuts so **Rewind pages up** and **Fast Forward pages down**. The guide currently moves once on the initial press and ignores repeats, so the same mapping applies to short and long presses.
+**Resolved December 19.** **Rewind** now pages up and **Fast Forward** pages down by default. For the original SHIELD layout, enable **Settings → Live TV → Interface & EPG → Reverse guide paging**.
 
 ### Move the Genre colors switch to each playlist
 
@@ -836,7 +837,7 @@ These improvements can wait until after the first Live TV release. Add new “sa
 - [x] **Custom Live TV shortcuts.** When Live TV is enabled, open **Settings → Remote Shortcuts → Live TV playback** to assign long presses of Left, Right, Up, Down and OK / Select. The choices are Previous channel, Channel up, Channel down, Show program details, Recently watched, Player tools, Show nerd statistics, Play / pause and No action. Hold Left defaults to Show program details, which opens the compact information banner on any assigned button. Hold Right defaults to Previous channel. Short presses retain their usual action. Apply shortcuts once per hold in full-screen live playback with the controls hidden, including while tuning information is visible. Save and reset these mappings independently of regular Silora playback for each profile on this TV.
 - [x] **Show nerd statistics.** Assign a long press under **Settings → Remote Shortcuts → Live TV playback** to open the statistics panel directly. Back returns to full-screen video. The shortcut works with the Player tools button hidden and leaves debug logging and the default mappings unchanged.
 - [x] **Current time.** Show the TV’s local time beside the date above the channel names. Update it each minute. Keep the clock on the actual time while the date follows the day being browsed.
-- [x] **Page through channels.** In the guide grid, tap **Rewind** to move down one page or **Fast Forward** to move up one page. Jump by the number of complete rows on screen, once per press. Stop at the first or last channel on a partial page. A further tap wraps only when channel looping is on. Keep the guide time and preview unchanged. Leave the editors and full-screen controls alone.
+- [x] **Page through channels.** In the guide grid, **Rewind** pages up and **Fast Forward** pages down unless **Reverse guide paging** is on. Move one page of complete rows immediately, then one page every 400 ms while held. Land on the first or last channel on a partial page. The next step wraps only when channel looping is on. Preserve guide time and preview. Leave editors and full-screen controls alone.
 - [x] **Faster guide loading while scrolling.** Reuse saved XMLTV titles while the guide loads and prioritize requests for rows missing listings. See the [fast-scrolling observation](#listings-briefly-show-loading-during-fast-scrolling) for SHIELD results and remaining pilot checks.
 - [x] **Genre colors.** Opt in under **Settings → Live TV → Interface & EPG** on each TV. Color individual programs by their XMLTV categories. Use explicit Xtream program tags when XMLTV has no recognized category. Leave missing genres neutral, even in a themed channel group. Multiple tags favor specific genres over Series. Preserve the focus outline, Now line, elapsed shading and catch-up arrows.
   - Sports are green, news blue, movies purple, children’s programs amber, documentaries teal, music pink and entertainment (including game shows) muted red. A manual EPG assignment supplies the displayed genres. Only the tuned channel can authorize replay.

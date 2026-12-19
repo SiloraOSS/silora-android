@@ -260,6 +260,9 @@
     <string name="live_tv_jump_now">Jump to Now</string>
     <string name="live_tv_loop_channels">Loop channels in the guide</string>
     <string name="live_tv_loop_channels_footer">Press Up on the first channel to go to the last, or Down on the last to go to the first.</string>
+    <string name="live_tv_reverse_guide_paging">Reverse guide paging</string>
+    <string name="live_tv_guide_paging_footer">Rewind pages up and Fast Forward pages down. Hold either button to keep paging.</string>
+    <string name="live_tv_guide_paging_reversed_footer">Rewind pages down and Fast Forward pages up. Hold either button to keep paging.</string>
     <string name="live_tv_guide_gap">No listing</string>
     <string name="live_tv_guide_failed">Guide unavailable</string>
     <string name="live_tv_guide_untitled">Untitled program</string>
@@ -283,7 +286,8 @@
     <string name="live_tv_help_vertical">↑ ↓</string>
     <string name="live_tv_help_channels">Browse channels</string>
     <string name="live_tv_help_page_keys">RW / FF</string>
-    <string name="live_tv_help_page_channels">Page down / page up</string>
+    <string name="live_tv_help_page_channels">Page up / page down</string>
+    <string name="live_tv_help_page_channels_reversed">Page down / page up</string>
     <string name="live_tv_help_horizontal">← →</string>
     <string name="live_tv_help_programs">Browse programs</string>
     <string name="live_tv_help_ok">OK</string>

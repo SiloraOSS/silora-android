@@ -57,7 +57,11 @@ internal fun GuideNavigationHelp(guide: LiveGuideOptions, dismiss: () -> Unit, m
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 HelpLine(R.string.live_tv_help_vertical, R.string.live_tv_help_channels)
-                HelpLine(R.string.live_tv_help_page_keys, R.string.live_tv_help_page_channels)
+                HelpLine(
+                    R.string.live_tv_help_page_keys,
+                    if (guide.reverseGuidePaging) R.string.live_tv_help_page_channels_reversed
+                    else R.string.live_tv_help_page_channels,
+                )
                 HelpLine(R.string.live_tv_help_horizontal, R.string.live_tv_help_programs)
                 HelpLine(R.string.live_tv_help_ok, if (guide.showPreview) R.string.live_tv_help_preview else R.string.live_tv_help_watch)
                 HelpLine(R.string.live_tv_help_hold_ok, R.string.live_tv_help_options)

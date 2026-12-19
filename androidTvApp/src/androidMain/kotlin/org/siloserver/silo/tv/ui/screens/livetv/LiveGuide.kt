@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -79,6 +81,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.tv.material3.ColorScheme
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -86,7 +89,10 @@ import androidx.tv.material3.Text
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.ChannelLogo
@@ -105,7 +111,37 @@ import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 
 private const val GUIDE_ROW_MS = 158
 private const val GUIDE_TIME_MS = 179
+private const val GUIDE_PAGE_REPEAT_MS = 400L
 private val GuideRowGap = 3.dp
+
+/** The grid starts paging. Its parent also sees releases and keys intercepted before the grid, such as Back. */
+internal class GuidePageHold {
+    private var code: Int? = null
+    private var repeatJob: Job? = null
+
+    fun cancel() {
+        repeatJob?.cancel()
+        repeatJob = null
+        code = null
+    }
+
+    fun onInput(key: KeyEvent) {
+        if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0 ||
+            key.keyCode == code && (key.action == KeyEvent.ACTION_UP || key.isCanceled)
+        ) cancel()
+    }
+
+    fun start(keyCode: Int, scope: CoroutineScope, step: () -> Boolean) {
+        if (!step()) return
+        code = keyCode
+        // Native repeat rates differ by remote. Only the initial down starts this clock.
+        repeatJob = scope.launch {
+            do {
+                delay(GUIDE_PAGE_REPEAT_MS)
+            } while (step())
+        }
+    }
+}
 
 /** One action per physical press, even when focus changes before the key is released. */
 internal class GuidePress {
@@ -152,6 +188,7 @@ internal fun LiveGuide(
     sources: Map<String, PlaylistGuide>,
     favorites: Map<ChannelKey, String>,
     cursor: MutableState<GuidePosition>,
+    pageHold: GuidePageHold,
     panel: GuidePanel,
     openCategories: () -> Unit,
     tune: (index: Int, expand: Boolean, replay: GuideProgram?) -> Unit,
@@ -359,9 +396,34 @@ internal fun LiveGuide(
                 val current = position
                 position = current.row(current.indexIn(channels), channels)
             }
+            val pageScope = rememberCoroutineScope()
+            val windowInfo = LocalWindowInfo.current
+            val pagingEnabled = !updating && editor == null && !categoriesOpen && !helpOpen &&
+                details == null && !menuOpen && !assigning && windowInfo.isWindowFocused
+            LifecycleResumeEffect(channels, page, pagingEnabled, loop, options.reverseGuidePaging) {
+                onPauseOrDispose { pageHold.cancel() }
+            }
+            fun movePage(down: Boolean): Boolean {
+                if (!gridFocused || !windowInfo.isWindowFocused) return false
+                val row = position.indexIn(channels)
+                // Stop at the end of a partial page before wrapping on the next step.
+                val target = when {
+                    loop && down && row == channels.lastIndex -> 0
+                    loop && !down && row == 0 -> channels.lastIndex
+                    down -> (row + page).coerceAtMost(channels.lastIndex)
+                    else -> (row - page).coerceAtLeast(0)
+                }
+                if (target == row) return false
+                rowJump++
+                position = position.row(target, channels)
+                return true
+            }
             Column(Modifier.fillMaxSize().focusRequester(grid).onFocusChanged {
                 gridFocused = it.isFocused
-                if (!it.isFocused) press.cancel()
+                if (!it.isFocused) {
+                    press.cancel()
+                    pageHold.cancel()
+                }
             }
                 .onPreviewKeyEvent { event ->
                     val key = event.nativeKeyEvent
@@ -405,21 +467,10 @@ internal fun LiveGuide(
                     }
                     when (key.keyCode) {
                         KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                            if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
+                            if (pagingEnabled && key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0 && !key.isCanceled) {
                                 press.cancel()
-                                val row = position.indexIn(channels)
-                                val down = key.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
-                                // Land on the end of a partial page before wrapping on a second tap.
-                                val target = when {
-                                    loop && down && row == channels.lastIndex -> 0
-                                    loop && !down && row == 0 -> channels.lastIndex
-                                    down -> (row + page).coerceAtMost(channels.lastIndex)
-                                    else -> (row - page).coerceAtLeast(0)
-                                }
-                                if (target != row) {
-                                    rowJump++
-                                    position = position.row(target, channels)
-                                }
+                                val down = (key.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) != options.reverseGuidePaging
+                                pageHold.start(key.keyCode, pageScope) { movePage(down) }
                             }
                         }
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,

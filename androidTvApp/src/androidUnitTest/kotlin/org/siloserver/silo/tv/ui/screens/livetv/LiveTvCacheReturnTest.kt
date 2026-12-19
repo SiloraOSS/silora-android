@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsFocused
@@ -653,23 +655,28 @@ class LiveTvCacheReturnTest {
             }
         }
         val options = mutableStateOf(LiveGuideOptions())
+        val focused = mutableStateOf(true)
+        val window = object : WindowInfo { override val isWindowFocused get() = focused.value }
         val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
         ui.setContent {
-            TvLiveScreen(store, navigation, options.value, onExit = {}) {
-                XtreamProvider(it.address, it.username, it.password, http)
+            CompositionLocalProvider(LocalWindowInfo provides window) {
+                TvLiveScreen(store, navigation, options.value, onExit = {}) {
+                    XtreamProvider(it.address, it.username, it.password, http)
+                }
             }
         }
-        fun page(code: Int, expected: Int, held: Boolean = false) {
+        fun send(code: Int, action: Int, repeat: Int = 0) {
+            val time = SystemClock.uptimeMillis()
+            ui.activity.dispatchKeyEvent(KeyEvent(time, time, action, code, repeat))
+        }
+        fun later(number: Int) = hasContentDescription("${stations[number - 1].name}, Later,", substring = true)
+        fun page(code: Int, expected: Int) {
             ui.runOnIdle {
-                val start = SystemClock.uptimeMillis()
-                ui.activity.dispatchKeyEvent(KeyEvent(start, start, KeyEvent.ACTION_DOWN, code, 0))
-                if (held) ui.activity.dispatchKeyEvent(KeyEvent(start, start + 600, KeyEvent.ACTION_DOWN, code, 1))
-                val end = start + if (held) 650 else 50
-                ui.activity.dispatchKeyEvent(KeyEvent(start, end, KeyEvent.ACTION_UP, code, 0))
+                send(code, KeyEvent.ACTION_DOWN)
+                send(code, KeyEvent.ACTION_UP)
             }
-            val name = stations[expected - 1].name
-            val listing = hasContentDescription("$name, Later,", substring = true)
+            val listing = later(expected)
             ui.waitUntil(5_000) { ui.onAllNodes(listing).fetchSemanticsNodes().isNotEmpty() }
             ui.onNode(listing).assertIsFocused()
         }
@@ -681,26 +688,66 @@ class LiveTvCacheReturnTest {
         val ff = KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
         val standard = rows()
         assertTrue(standard > 2)
-        page(rw, 1 + standard, held = true)
-        ui.onNode(hasText(stations.first().name, substring = true)).assertIsDisplayed()
-        page(ff, 1)
-        page(ff, 18)
+        ui.mainClock.autoAdvance = false
+        try {
+            // Native repeats must not add steps or reset the 400 ms timer.
+            ui.runOnUiThread { send(ff, KeyEvent.ACTION_DOWN) }
+            ui.mainClock.advanceTimeBy(80)
+            ui.onNode(later(1 + standard)).assertIsFocused()
+            ui.runOnUiThread { send(ff, KeyEvent.ACTION_DOWN, repeat = 1) }
+            ui.mainClock.advanceTimeBy(288)
+            ui.onNode(later(1 + standard)).assertIsFocused()
+            ui.mainClock.advanceTimeBy(96)
+            val second = (1 + 2 * standard).coerceAtMost(stations.size)
+            ui.onNode(later(second)).assertIsFocused()
+            ui.mainClock.advanceTimeBy(400)
+            val third = (second + standard).coerceAtMost(stations.size)
+            ui.onNode(later(third)).assertIsFocused()
+            ui.runOnUiThread { send(ff, KeyEvent.ACTION_UP) }
+            ui.mainClock.advanceTimeBy(800)
+            ui.onNode(later(third)).assertIsFocused()
+
+            // Android may send the release to another window if focus changes mid-hold.
+            ui.runOnUiThread { send(rw, KeyEvent.ACTION_DOWN) }
+            ui.mainClock.advanceTimeBy(464)
+            ui.onNode(later(third - 2 * standard)).assertIsFocused()
+            ui.runOnUiThread { focused.value = false }
+            ui.mainClock.advanceTimeBy(480)
+            ui.runOnUiThread { focused.value = true }
+            ui.mainClock.advanceTimeBy(480)
+            ui.onNode(later(third - 2 * standard)).assertIsFocused()
+            ui.runOnUiThread { send(rw, KeyEvent.ACTION_UP) }
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
         page(rw, 1)
-        ui.runOnIdle { options.value = options.value.copy(twoLineNames = true, loopChannels = false) }
+        page(ff, 1 + standard)
+        ui.onNode(hasText(stations.first().name, substring = true)).assertIsDisplayed()
+        page(rw, 1)
+        page(rw, 18)
         page(ff, 1)
-        page(rw, 1 + rows())
+        ui.runOnIdle { options.value = options.value.copy(reverseGuidePaging = true) }
+        ui.waitForIdle()
+        page(rw, 1 + standard)
         page(ff, 1)
+        ui.runOnIdle { options.value = LiveGuideOptions(twoLineNames = true, loopChannels = false) }
+        ui.waitForIdle()
+        page(rw, 1)
+        page(ff, 1 + rows())
+        page(rw, 1)
         ui.runOnIdle { options.value = options.value.copy(twoLineNames = false, showPreview = false) }
         val expanded = rows()
         assertTrue(expanded > standard)
-        page(rw, 1 + expanded)
-        page(ff, 1)
+        page(ff, 1 + expanded)
+        page(rw, 1)
         ui.runOnIdle { options.value = options.value.copy(loopChannels = true) }
-        page(ff, 18)
+        ui.waitForIdle()
+        page(rw, 18)
         press(Key.DirectionUp)
-        page(rw, 18)
+        page(ff, 18)
         ui.runOnIdle { options.value = options.value.copy(loopChannels = false) }
-        page(rw, 18)
+        ui.waitForIdle()
+        page(ff, 18)
         press(Key.Back)
         ui.onNodeWithText("Leave Live TV?").assertDoesNotExist()
         ui.onNode(hasContentDescription("Station 18, Current,", substring = true)).assertIsFocused()
@@ -1071,6 +1118,8 @@ class LiveTvCacheReturnTest {
             awaitText("Favorite channel")
             assertTrue(pending.await(3, TimeUnit.SECONDS))
             awaitText("Navigation Help")
+            ui.onNodeWithText("RW / FF").assertIsDisplayed()
+            ui.onNodeWithText("Page up / page down").assertIsDisplayed()
             press(Key.DirectionCenter)
             ui.onNodeWithText("Navigation Help").assertDoesNotExist()
             awaitText("Saved broadcast")
@@ -1099,9 +1148,11 @@ class LiveTvCacheReturnTest {
             awaitText("Showing the saved lineup. The provider could not refresh it.")
             ui.onNodeWithText("Match channel").assertIsDisplayed()
             ui.onNodeWithText("Navigation Help").assertDoesNotExist()
+            ui.runOnIdle { guide.value = guide.value.copy(reverseGuidePaging = true) }
             hold(Key.DirectionCenter)
             ui.onNodeWithText("Navigation Help").performSemanticsAction(SemanticsActions.OnClick)
             awaitText("OK · Got it")
+            ui.onNodeWithText("Page down / page up").assertIsDisplayed()
             press(Key.Back)
             ui.onNodeWithText("Navigation Help").assertDoesNotExist()
             ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()

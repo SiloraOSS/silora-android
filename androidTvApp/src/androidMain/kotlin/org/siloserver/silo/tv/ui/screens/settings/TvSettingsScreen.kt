@@ -3533,6 +3533,15 @@ private fun LiveTvInterfaceRows(
     )
     SettingsFooterText(stringResource(R.string.live_tv_loop_channels_footer))
     SettingsToggleRow(
+        label = stringResource(R.string.live_tv_reverse_guide_paging),
+        checked = guide.reverseGuidePaging,
+        onCheckedChange = { liveTv.setGuide(guide.copy(reverseGuidePaging = it)) },
+    )
+    SettingsFooterText(stringResource(
+        if (guide.reverseGuidePaging) R.string.live_tv_guide_paging_reversed_footer
+        else R.string.live_tv_guide_paging_footer,
+    ))
+    SettingsToggleRow(
         label = stringResource(R.string.live_tv_show_logos),
         checked = guide.showLogos,
         onCheckedChange = { liveTv.setGuide(guide.copy(showLogos = it)) },

@@ -48,19 +48,23 @@ class TvLiveTvBackupSettingsTest {
         assertFalse("content://" in saved.toString())
         assertFalse("debugLogging" in saved.toString())
         val incoming = saved.copy(
-            guide = saved.guide.copy(genreColors = true, showPreview = false, genreColorDarkness = 35),
+            guide = saved.guide.copy(
+                genreColors = true, showPreview = false, genreColorDarkness = 35, reverseGuidePaging = true,
+            ),
             playback = saved.playback.copy(
                 bufferSeconds = 90, playbackDelay = 4, rewindMinutes = 120, preloadNextReplay = true,
                 adaptiveBuffering = true, adaptiveTargetMs = 22_500, adaptiveSlowdownPercent = 3,
             ),
         )
         adapter.prepare(incoming, setOf(LiveTvBackupCategory.Guide)).apply()
-        val guideOnly = destination.copy(genreColors = true, showPreview = false, genreColorDarkness = 35)
+        val guideOnly = destination.copy(
+            genreColors = true, showPreview = false, genreColorDarkness = 35, reverseGuidePaging = true,
+        )
         assertEquals(guideOnly, live.guide.value)
         assertEquals(incoming.guide, adapter.snapshot().guide)
         assertEquals(saved.playback, adapter.snapshot().playback)
 
-        adapter.prepare(incoming, setOf(LiveTvBackupCategory.Playback)).apply()
+        adapter.prepare(incoming.copy(guide = saved.guide), setOf(LiveTvBackupCategory.Playback)).apply()
         val expected = guideOnly.copy(
             playbackBuffer = LivePlaybackBuffer.Four, rewindMinutes = 120, preloadNextReplay = true,
             adaptiveBuffering = true, adaptiveTarget = AdaptiveBufferTarget.Standard, adaptiveSpeed = AdaptiveBufferSpeed.Speed0970,

@@ -480,10 +480,13 @@ time each stay on one line and that the grid and preview stay in place.
 With preview off, opening Channel groups should keep the standard header.
 
 Keep paging in the focused `LiveGuide` grid, outside both editors. Rewind
-(key 89) moves down one visible page and Fast Forward (90) moves up.
-Ignore repeats, land on partial page boundaries before looping, and keep
-`GuideNavigationHelp` in sync. Run the paging case in `LiveTvCacheReturnTest`
-with preview on and off and check guide time, preview and focus after a jump.
+(89) pages up and Fast Forward (90) pages down by default. **Interface & EPG →
+Reverse guide paging** swaps them. Keep it off by default, persist it per TV
+in `LiveTvExperiment`, include it in Guide backups and update `GuideNavigationHelp`
+to match. Move immediately, then every 400 ms until release. On a partial page,
+land on the first or last channel. Only loop on the next step if enabled. Check both directions,
+release, guide time, preview and focus in `LiveTvCacheReturnTest`. Verify
+persistence and restore in `LiveTvExperimentTest` and `TvLiveTvBackupSettingsTest`.
 
 In `LiveGuide`, keep OK bound to the cursor at activation. If a direction
 and OK arrive before recomposition, consume the pending press once on the
