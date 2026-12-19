@@ -19,7 +19,7 @@ suspend fun LivePlaybackBuffer.awaitStart(tunedAtMs: Long, bufferedMs: () -> Lon
     val remaining = tunedAtMs + seconds * 1_000L - SystemClock.elapsedRealtime()
     if (this == LivePlaybackBuffer.Smart) {
         return withTimeoutOrNull(remaining) {
-            while (bufferedMs() < 16_000L) delay(100L)
+            while (bufferedMs() < LivePlaybackBuffer.SMART_TARGET_SECONDS * 1_000L) delay(100L)
             true
         } ?: false
     }

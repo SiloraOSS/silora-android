@@ -1,9 +1,9 @@
 package org.siloserver.silo.common.livetv
 
-// Smart and Four share a deadline but must remain distinct in saved preferences.
+// Smart has its own saved value so a change to its deadline never changes a fixed delay.
 enum class LivePlaybackBuffer(val seconds: Int, val savedValue: Int = seconds) {
     None(0),
-    Smart(4, savedValue = -1),
+    Smart(3, savedValue = -1),
     One(1),
     Two(2),
     Three(3),
@@ -11,7 +11,11 @@ enum class LivePlaybackBuffer(val seconds: Int, val savedValue: Int = seconds) {
     Five(5),
     Ten(10),
     Fifteen(15),
-    Twenty(20),
+    Twenty(20);
+
+    companion object {
+        const val SMART_TARGET_SECONDS = 15
+    }
 }
 
 enum class LiveBufferSize(val seconds: Int) {

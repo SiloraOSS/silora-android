@@ -30,7 +30,7 @@ data class LiveTvBackupSettings(
     @Serializable
     data class Playback(
         val bufferSeconds: Int,
-        // Smart (-1) and a fixed four-second delay must remain distinct.
+        // Smart (-1) and fixed delays must remain distinct.
         val playbackDelay: Int,
         val adaptiveBuffering: Boolean,
         val preloadNextReplay: Boolean,

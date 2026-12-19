@@ -30,7 +30,7 @@
     <string name="live_tv_playback_none">No buffer</string>
     <string name="live_tv_playback_second">%1$d second</string>
     <string name="live_tv_playback_seconds">%1$d seconds</string>
-    <string name="live_tv_playback_buffer_footer">Smart waits up to 4 seconds or starts sooner with 16 seconds of video queued. A slow stream may take longer to start.</string>
+    <string name="live_tv_playback_buffer_footer">Smart waits up to %1$d seconds or starts sooner with %2$d seconds of video queued. A slow stream may take longer to start.</string>
     <string name="live_tv_adaptive_buffering">Adaptive buffering</string>
     <string name="live_tv_adaptive_buffering_footer">Slows live TV slightly to build a reserve, adding up to 90 seconds of delay. On supported devices, Dolby audio plays as decoded PCM instead of passthrough.</string>
     <string name="live_tv_preload_next_replay">Preload next catch-up show</string>

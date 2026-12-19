@@ -107,7 +107,10 @@ class ChannelTrace private constructor(private val tag: String, private val prio
     @UnstableApi
     fun configuration(size: LiveBufferSize, playbackBuffer: LivePlaybackBuffer?) {
         if (playbackBuffer == LivePlaybackBuffer.Smart) {
-            log { "buffer targetMs=${size.durationMs} smartTargetMs=16000 startupMs=4000" }
+            log {
+                "buffer targetMs=${size.durationMs} smartTargetMs=${LivePlaybackBuffer.SMART_TARGET_SECONDS * 1_000} " +
+                    "startupMs=${playbackBuffer.seconds * 1_000}"
+            }
             return
         }
         val startupMs = playbackBuffer?.let { it.seconds * 1000 } ?: DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS

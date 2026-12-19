@@ -50,16 +50,21 @@ class LiveLoadControlTest {
         assertEquals(before, testScheduler.currentTime)
     }
 
-    @Test fun smartStartsAtSixteenSecondsOrTheOriginalFourSecondDeadline() = runTest {
+    @Test fun smartStartsAtFifteenSecondsQueuedOrThreeSecondsFromTune() = runTest {
         val smart = LivePlaybackBuffer.Smart
         assertTrue(smart.awaitStart(SystemClock.elapsedRealtime()) {
-            if (testScheduler.currentTime < 1_800L) 15_999L else 16_000L
+            if (testScheduler.currentTime < 1_800L) 14_999L else 15_000L
         })
         assertEquals(1_800L, testScheduler.currentTime)
-        assertFalse(smart.awaitStart(SystemClock.elapsedRealtime() - 3_500L) { 12_000L })
+        assertFalse(smart.awaitStart(SystemClock.elapsedRealtime() - 2_500L) { 12_000L })
         assertEquals(2_300L, testScheduler.currentTime)
+    }
+
+    @Test fun fixedDelaysDoNotStartEarlyWithAFullQueue() = runTest {
+        assertFalse(LivePlaybackBuffer.Three.awaitStart(SystemClock.elapsedRealtime()) { 18_000L })
+        assertEquals(3_000L, testScheduler.currentTime)
         assertFalse(LivePlaybackBuffer.Four.awaitStart(SystemClock.elapsedRealtime()) { 18_000L })
-        assertEquals(6_300L, testScheduler.currentTime)
+        assertEquals(7_000L, testScheduler.currentTime)
     }
 
     @Test fun leavingATuneCancelsItsWaitAndTheNextTuneGetsItsOwnClock() = runTest {

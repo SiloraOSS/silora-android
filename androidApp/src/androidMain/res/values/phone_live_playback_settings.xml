@@ -3,7 +3,7 @@
     <string name="phone_live_playback_buffer">Playback buffer</string>
     <string name="phone_live_playback_none">No extra delay</string>
     <string name="phone_live_playback_smart">Smart (default)</string>
-    <string name="phone_live_playback_smart_hint">Wait up to 4 seconds or start sooner if 16 seconds of video are ready.</string>
+    <string name="phone_live_playback_smart_hint">Wait up to %1$d seconds or start sooner if %2$d seconds of video are ready.</string>
     <string name="phone_live_playback_fixed_hint">Wait at least this long before starting a live channel.</string>
     <plurals name="phone_live_playback_seconds">
         <item quantity="one">%1$d second</item>

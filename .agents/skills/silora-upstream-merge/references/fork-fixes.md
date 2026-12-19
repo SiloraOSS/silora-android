@@ -135,7 +135,8 @@ and no brightness gesture. Limit Cast and pairing overlay suppression to the
 open Live TV player. Check `PhonePlayerTools`, `PhonePlayerStatistics`,
 `PhonePlaybackSettings` and `PhoneLivePreferences` for track overrides, missing
 badges, private statistics, Smart startup, manual pause, device defaults and
-safe playback history. In `PhoneLivePreferences`, default adaptive buffering
+safe playback history. Keep `PhonePlaybackSettings` aligned with the shared
+Smart deadline and queue threshold. In `PhoneLivePreferences`, default adaptive buffering
 to on and preserve a saved Off. Check that the adaptive target and speed pickers only
 appear when enabled, survive a toggle and restart, and reach `PhoneTune.openLive`
 on first tune and retry. Keep the same defaults and thresholds as `tv-iptv`.
@@ -640,9 +641,10 @@ and preserves saved choices, including the old 3-second default.
 `LiveLoadControlTest` covers Smart, the nine fixed live startup choices,
 the memory limit and all four maximums for live and catch-up.
 Keep `LiveLoadControl` scoped to a single tune. In `LiveChannelPlayer`,
-prepare immediately. Smart releases on 16 seconds
-queued or 4 seconds elapsed from tune start, including preparation and retries.
-Keep its stored value distinct from fixed 4 seconds. Fixed delays wait until
+prepare immediately. Smart releases on 15 seconds
+queued or 3 seconds elapsed from tune start, including preparation and retries.
+Keep its stored value (-1) distinct from fixed 3 seconds. Use the shared
+values for both settings hints and `ChannelTrace`. Fixed delays wait until
 `awaitStart` reaches the elapsed-time deadline. A full buffer must never
 shorten that wait. Verify `smart-ready` and `smart-deadline` against the first
 `playing` event. Compare startup and sustained reserve separately.

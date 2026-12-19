@@ -3467,7 +3467,13 @@ private fun LiveTvPlaybackRows(
         onClick = { onPick(LiveTvPicker.StartupBuffer) },
         focusRequester = firstFocusRequester,
     )
-    SettingsFooterText(stringResource(R.string.live_tv_playback_buffer_footer))
+    SettingsFooterText(
+        stringResource(
+            R.string.live_tv_playback_buffer_footer,
+            LivePlaybackBuffer.Smart.seconds,
+            LivePlaybackBuffer.SMART_TARGET_SECONDS,
+        ),
+    )
     SettingsValueRow(
         label = stringResource(R.string.live_tv_buffer_size),
         value = stringResource(guide.bufferSize.label, guide.bufferSize.seconds),

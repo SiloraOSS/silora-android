@@ -58,7 +58,7 @@ internal class PhoneLivePreferences(context: Context) {
 
     fun setPlayback(options: PhonePlaybackOptions) {
         prefs.edit {
-            // Smart and the fixed four-second delay share a deadline, but have different start rules.
+            // Save the choice, since Smart can share a deadline with a fixed delay.
             putInt("playback_buffer", options.buffer.savedValue)
             putBoolean("adaptive", options.adaptive)
             putInt("adaptive_target_ms", options.adaptiveTarget.milliseconds)

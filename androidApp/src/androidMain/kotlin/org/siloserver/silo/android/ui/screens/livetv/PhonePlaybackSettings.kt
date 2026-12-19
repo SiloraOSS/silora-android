@@ -30,7 +30,11 @@ internal fun PhonePlaybackSettings(preferences: PhoneLivePreferences) {
             label = stringResource(R.string.phone_live_playback_buffer),
             description = when (options.buffer) {
                 LivePlaybackBuffer.None -> null
-                LivePlaybackBuffer.Smart -> stringResource(R.string.phone_live_playback_smart_hint)
+                LivePlaybackBuffer.Smart -> stringResource(
+                    R.string.phone_live_playback_smart_hint,
+                    LivePlaybackBuffer.Smart.seconds,
+                    LivePlaybackBuffer.SMART_TARGET_SECONDS,
+                )
                 else -> stringResource(R.string.phone_live_playback_fixed_hint)
             },
             value = buffers[options.buffer.ordinal],
