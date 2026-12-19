@@ -60,7 +60,7 @@ class LiveTvExperimentTest {
         assertTrue(restored.localTimeshift)
         assertFalse(restored.storageRewind)
         assertNull(restored.rewindFolder)
-        assertFalse(restored.adaptiveBuffering)
+        assertTrue(restored.adaptiveBuffering)
         assertFalse(restored.preloadNextReplay)
     }
 
@@ -219,9 +219,9 @@ class LiveTvExperimentTest {
         assertFalse(LiveTvExperiment(prefs).guide.value.nerdStatistics)
         assertTrue(LiveTvExperiment(prefs).guide.value.debugLogging)
         assertFalse(liveTv.guide.value.localTimeshift)
-        assertFalse(liveTv.guide.value.adaptiveBuffering)
+        assertTrue(liveTv.guide.value.adaptiveBuffering)
         assertFalse(liveTv.guide.value.preloadNextReplay)
-        liveTv.setGuide(liveTv.guide.value.copy(preloadNextReplay = true))
+        liveTv.setGuide(liveTv.guide.value.copy(adaptiveBuffering = false, preloadNextReplay = true))
         assertTrue(LiveTvExperiment(prefs).guide.value.preloadNextReplay)
         assertFalse(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         liveTv.setGuide(liveTv.guide.value.copy(adaptiveBuffering = true, showAudioCodec = true))

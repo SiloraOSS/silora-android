@@ -135,7 +135,8 @@ and no brightness gesture. Limit Cast and pairing overlay suppression to the
 open Live TV player. Check `PhonePlayerTools`, `PhonePlayerStatistics`,
 `PhonePlaybackSettings` and `PhoneLivePreferences` for track overrides, missing
 badges, private statistics, Smart startup, manual pause, device defaults and
-safe playback history. Check that the adaptive target and speed pickers only
+safe playback history. In `PhoneLivePreferences`, default adaptive buffering
+to on and preserve a saved Off. Check that the adaptive target and speed pickers only
 appear when enabled, survive a toggle and restart, and reach `PhoneTune.openLive`
 on first tune and retry. Keep the same defaults and thresholds as `tv-iptv`.
 Repeat phone rotation, pause, audio, gesture and
@@ -652,12 +653,13 @@ Compare 5 and 10 seconds with `SiloraLive` diagnostics. Check playing time,
 reserve, stalls and HTTP opens. Switching between preview and full screen
 must reuse the player. Check Tuning, Buffering and Seeking labels and verify
 that `SiloraReplay` uses the maximum independently of the live startup choice.
-Keep Adaptive buffering off by default in `LiveTvExperiment`. Check D-pad
+Keep Adaptive buffering on by default in `LiveTvExperiment` and preserve
+a saved Off on upgrade and restore. Check D-pad
 focus on the two conditional pickers in `TvSettingsScreen` and verify
 persistence with `LiveTvExperimentTest`.
 Verify both settings round-trip in Playback with `TvLiveTvBackupSettingsTest`
 and that earlier BR2 backups still load with `LiveTvBackupStoreTest`.
-Only opted-in live tunes run `AdaptiveLiveBuffer` in `LiveChannelPlayer`.
+Run `AdaptiveLiveBuffer` in `LiveChannelPlayer` only for live tunes with the setting enabled.
 Pass the chosen target and speed on tune, retry and promotion from Multiview.
 Use `LivePlaybackOptions.kt` for the two targets (22.5 seconds by default or
 25 seconds) and speeds (0.970× by default or 0.950×). Slow playback when

@@ -46,7 +46,7 @@ internal data class LiveGuideOptions(
     val rewindMinutes: Int = 30,
     val bufferSize: LiveBufferSize = LiveBufferSize.Default,
     val playbackBuffer: LivePlaybackBuffer = LivePlaybackBuffer.Smart,
-    val adaptiveBuffering: Boolean = false,
+    val adaptiveBuffering: Boolean = true,
     val adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Standard,
     val adaptiveSpeed: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
     val preloadNextReplay: Boolean = false,
