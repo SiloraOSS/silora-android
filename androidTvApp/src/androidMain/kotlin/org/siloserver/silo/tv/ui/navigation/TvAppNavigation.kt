@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.setValue
@@ -43,6 +44,7 @@ import org.siloserver.silo.repository.ProfilePromptAction
 import org.siloserver.silo.repository.ProfileRepository
 import org.siloserver.silo.repository.ProfileVerificationRecovery
 import org.siloserver.silo.tv.MainTvActivity
+import org.siloserver.silo.tv.diagnostics.TvPlaybackReturnTrace
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.shell.TvMainShell
 import org.siloserver.silo.tv.ui.screens.audiobook.TvAudiobookPlayerScreen
@@ -956,6 +958,17 @@ fun TvAppNavigation(
     val currentEntry by navController.currentBackStackEntryAsState()
     LaunchedEffect(currentEntry?.destination?.route) {
         DiagnosticsLifecycleLogger.route(currentEntry?.destination?.route)
+    }
+    // Bind a player's return to this entry only. A second detail page shares
+    // the route pattern but its focus and metadata belong to another title.
+    DisposableEffect(currentEntry) {
+        val trace = TvPlaybackReturnTrace.current
+        when (currentEntry?.destination?.route) {
+            TvRoute.ItemDetail.ROUTE -> trace?.mark("destination", "detail")
+            TvRoute.Main.route -> trace?.mark("destination", "main")
+            else -> trace?.end()
+        }
+        onDispose { trace?.end() }
     }
     val overlaySessionKey by produceState<String?>(
         initialValue = null,

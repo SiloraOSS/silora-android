@@ -26,6 +26,7 @@ import org.siloserver.silo.common.watchparty.WatchPartyExperiment
 import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
+import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -256,7 +257,15 @@ class LiveTvExperimentTest {
         assertFalse(LiveTvExperiment(prefs).guide.value.showChannelNumbers)
         assertFalse(LiveTvExperiment(prefs).guide.value.showAudioCodec)
 
-        ui.setContent { TvExperimentalSettingsGroup(liveTv) }
+        val trailerButton = TvTrailerButtonPreference(prefs)
+        ui.setContent { TvExperimentalSettingsGroup(liveTv, trailerButton) }
+        assertTrue(trailerButton.enabled.value)
+        val trailerToggle = ui.onNodeWithText("Show Trailer button")
+        trailerToggle.performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitForIdle()
+        assertFalse(trailerButton.enabled.value)
+        assertFalse(TvTrailerButtonPreference(prefs).enabled.value)
+        assertFalse(liveTv.enabled.value)
         val toggle = ui.onNodeWithText("Live TV")
         toggle.performSemanticsAction(SemanticsActions.OnClick)
         ui.waitForIdle()
@@ -265,6 +274,10 @@ class LiveTvExperimentTest {
         toggle.performSemanticsAction(SemanticsActions.OnClick)
         ui.waitForIdle()
         assertFalse(LiveTvExperiment(prefs).enabled.value)
+        assertFalse(trailerButton.enabled.value)
+        trailerToggle.performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitForIdle()
+        assertTrue(TvTrailerButtonPreference(prefs).enabled.value)
         assertTrue(WatchPartyExperiment(prefs, defaultEnabled = false, onDisabled = {}).enabled.value)
     }
 }

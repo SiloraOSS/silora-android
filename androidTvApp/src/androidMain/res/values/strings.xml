@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings_show_trailer_button">Show Trailer button</string>
+    <string name="settings_show_trailer_button_caption">Show a Trailer button next to the playback controls on movie and series pages. Trailers are still available further down the page when this is off.</string>
     <string name="settings_credits_skip_title">Skip Credits</string>
     <string name="settings_credits_skip_warning">Incorrectly marked episodes may skip content or cause playback issues. Use automatic skipping at your own risk.</string>
 </resources>

@@ -1411,9 +1411,30 @@ poster path is a text field in the same record view.
 ## Trailers (`trailers`)
 
 Keep embedded YouTube playback, external fallback, and the detail-page Trailer
-action. On TV, keep the Trailer button in the detail hero’s last-action focus restoration, with Play as the fallback if Trailer disappears. Follow `YoutubeTrailerActivity.kt`, `YoutubeTrailerLauncher.kt`, both
+action. On TV, keep the Trailer button in the detail hero’s last-action focus
+restoration, with Play as the fallback if Trailer disappears. Follow
+`YoutubeTrailerActivity.kt`, `YoutubeTrailerLauncher.kt`, both
 manifests, `TrailerRail.kt`/`primaryTrailer()`, phone `TrailersRail.kt` and detail
 components, and `TvItemDetailScreen.kt`.
+
+Keep **General → Experimental → Show Trailer button** on by default per TV.
+`TvTrailerButtonPreference.kt` uses the device's experimental preferences in
+`AndroidTvModule.kt`. Check persistence and isolation with
+`LiveTvExperimentTest` and `TvSettingsScreen.kt`. Off skips `primaryTrailer()`
+and the hero focus stop. Keep the separate rail and phone actions unchanged.
+Check Play on movie return, Trailer → Down → Up while available, removal and
+reappearance of trailer metadata, and navigation past the absent action.
+
+For the intermittent return stall, preserve `TvPlaybackReturnTrace.kt` in
+`TvPlayerScreen.kt`, `TvAppNavigation.kt`, `MainTvActivity.kt`,
+`TvItemDetailScreen.kt` and `TvItemDetailViewModel.kt`. Check both settings
+in a local **Send Diagnostics Now** review. Look for `TvPlaybackReturn` in
+`logs.jsonl` within 12 seconds of exit. Compare actual focus with the request,
+trailer availability with the refresh, and input queue delay with player
+consumption and late main-thread callbacks. Limit sampling to six navigation
+presses and 40 events, ending on navigation or backgrounding. Exclude titles,
+IDs and raw key values. Confirm the multi-second symptom before attributing it
+to Trailer or retiring the comparison.
 
 Preserve the HTTPS origin/referrer needed by embeds, upstream's external
 handoff behavior, local-trailer playback, TV remote controls, close-on-end,

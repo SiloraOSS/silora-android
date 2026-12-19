@@ -71,6 +71,7 @@ import org.siloserver.silo.tv.ui.screens.search.TvSearchViewModel
 import org.siloserver.silo.tv.data.preferences.TvLibraryScopeStore
 import org.siloserver.silo.tv.data.preferences.TvRemoteShortcutsStore
 import org.siloserver.silo.tv.data.preferences.TvSearchKeyboardStore
+import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
 import org.siloserver.silo.common.profiles.ProfileLaunchBehavior
 import org.siloserver.silo.common.profiles.ProfileLaunchPreferences
 import org.siloserver.silo.tv.profiles.TvActiveProfileReset
@@ -222,6 +223,12 @@ val androidTvModule = module {
     single { SiloClientBuildIdentity(BuildConfig.BUILD_NUMBER, BuildConfig.RELEASE_CHANNEL) }
     single {
         LiveTvExperiment(androidContext().getSharedPreferences(
+            org.siloserver.silo.common.watchparty.WatchPartyExperiment.PREFS_NAME,
+            android.content.Context.MODE_PRIVATE,
+        ))
+    }
+    single {
+        TvTrailerButtonPreference(androidContext().getSharedPreferences(
             org.siloserver.silo.common.watchparty.WatchPartyExperiment.PREFS_NAME,
             android.content.Context.MODE_PRIVATE,
         ))

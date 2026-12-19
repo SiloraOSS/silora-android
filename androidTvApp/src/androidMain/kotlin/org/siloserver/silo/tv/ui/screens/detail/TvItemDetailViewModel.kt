@@ -61,6 +61,7 @@ import org.siloserver.silo.repository.ProfileRepository
 import org.siloserver.silo.repository.port.LocalTrackSelection
 import org.siloserver.silo.repository.port.NoOpUserItemStatePort
 import org.siloserver.silo.repository.port.UserItemStatePort
+import org.siloserver.silo.tv.diagnostics.TvPlaybackReturnTrace
 import org.siloserver.silo.tv.ui.util.isTvHiddenMediaType
 import org.siloserver.silo.tv.ui.util.visibleOnTv
 import org.siloserver.silo.tv.ui.util.withTvShownCollections
@@ -1215,6 +1216,7 @@ class TvItemDetailViewModel(
         quietDetailJob?.cancel()
         quietDetailShowsRefusal = showRefusal
         quietPlaybackReturn = playbackReturn
+        val trace = TvPlaybackReturnTrace.current
         quietDetailJob = viewModelScope.launch {
             // Local overlay first: the player's final position write is already
             // on disk, so the label corrects before the server round-trip.
@@ -1227,6 +1229,14 @@ class TvItemDetailViewModel(
             // includes it; a stalled stop only delays the read.
             val settled = playbackReturn == null ||
                 withTimeoutOrNull(PLAYBACK_SETTLE_WAIT_MS) { awaitPlaybackSettled() } != null
+            trace?.mark(
+                "detail_read",
+                when {
+                    playbackReturn == null -> "no_pending_return"
+                    settled -> "stop_settled"
+                    else -> "stop_timeout"
+                },
+            )
             when (val result = catalogRepository.getItemDetail(
                 contentId,
                 libraryId = libraryId,
@@ -1237,6 +1247,10 @@ class TvItemDetailViewModel(
                 fresh = playbackReturn != null,
             )) {
                 is ApiResult.Success -> {
+                    trace?.mark(
+                        "detail_result", "success",
+                        "videos=${!result.data.videos.isNullOrEmpty()} extras=${!result.data.extras.isNullOrEmpty()}",
+                    )
                     // The playback just closed finished the title: the server
                     // reset its resume point (#842). Neither the player's exit
                     // spot nor a local sample from before it may bring one back.
@@ -1264,17 +1278,20 @@ class TvItemDetailViewModel(
                         if (playbackReturn != null) restartTrackPicksIfShownFileChanged(before, _uiState.value)
                     }
                 }
-                is ApiResult.Error -> if (showRefusal && result.isAccessRefusal()) {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            detail = null,
-                            error = result.errorText(CommonR.string.detail_error_loadFailed),
-                        )
+                is ApiResult.Error -> {
+                    trace?.mark("detail_result", "error")
+                    if (showRefusal && result.isAccessRefusal()) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                detail = null,
+                                error = result.errorText(CommonR.string.detail_error_loadFailed),
+                            )
+                        }
                     }
                 }
                 // Quiet refresh: on failure keep showing what we have.
-                is ApiResult.NetworkError -> Unit
+                is ApiResult.NetworkError -> trace?.mark("detail_result", "network_error")
             }
             // The stop outlasted the wait: read again once it lands. A newer
             // refresh cancels this one, so it cannot overwrite a later answer.

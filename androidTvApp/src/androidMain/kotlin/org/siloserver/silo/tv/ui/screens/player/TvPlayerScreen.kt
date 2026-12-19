@@ -209,6 +209,7 @@ import org.siloserver.silo.tv.cast.SiloCastVolumeState
 import org.siloserver.silo.tv.cast.TvSiloCastPlayerAdapter
 import org.siloserver.silo.tv.cast.TvSiloCastReceiver
 import org.siloserver.silo.tv.data.preferences.PlaybackQuality
+import org.siloserver.silo.tv.diagnostics.TvPlaybackReturnTrace
 import org.siloserver.silo.tv.ui.screens.cast.TvRemotePlaybackTransition
 import org.siloserver.silo.tv.ui.components.TvErrorScreen
 import org.siloserver.silo.tv.ui.components.TvMediaCard
@@ -683,6 +684,7 @@ fun TvPlayerScreen(
     val exitPlayer: (Boolean, (() -> Unit)?) -> Unit = { leaveRoom, destination ->
         if (!exitRequested) {
             exitRequested = true
+            val trace = if (destination == null) TvPlaybackReturnTrace.begin() else null
             if (leaveRoom) watchParty?.leave()
             mediaController?.let { controller ->
                 viewModel.stopSessionForExitAsync(
@@ -693,6 +695,7 @@ fun TvPlayerScreen(
                 controller.stop()
                 controller.clearMediaItems()
             } ?: viewModel.stopSessionForExitAsync()
+            trace?.mark("player", "navigate_back")
             (destination ?: latestOnExit)()
         }
     }
@@ -1871,6 +1874,7 @@ fun TvPlayerScreen(
                 playerComposeView.viewTreeObserver.removeOnWindowFocusChangeListener(windowFocusObserver)
             }
             TvPlayerRemoteKeyBridge.clear(handler)
+            TvPlaybackReturnTrace.current?.mark("player", "bridge_disposed")
         }
     }
 

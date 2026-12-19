@@ -151,6 +151,8 @@ import org.siloserver.silo.model.metadata.MetadataAiOnView
 import org.siloserver.silo.model.section.SectionItem
 import org.siloserver.silo.model.settings.EpisodeSpoilerPrefs
 import org.siloserver.silo.model.settings.EpisodeSpoilers
+import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
+import org.siloserver.silo.tv.diagnostics.TvPlaybackReturnTrace
 import org.siloserver.silo.tv.ui.navigation.TvSubtitleLaunchSelection
 import org.siloserver.silo.tv.ui.navigation.explicitTvSubtitleLaunchSelection
 import org.siloserver.silo.tv.ui.components.TvDialogOption
@@ -360,6 +362,7 @@ fun TvItemDetailScreen(
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                TvPlaybackReturnTrace.current?.mark("detail", "resumed")
                 viewModel.refreshOnReturn()
             }
         }
@@ -610,8 +613,11 @@ private fun TvDetailContent(
     val trailerEntries = remember(detail.videos, detail.extras) {
         trailerRailEntries(detail)
     }
-    // Fork: the hero Trailer button plays the item's main trailer.
-    val heroTrailer = remember(trailerEntries) { primaryTrailer(trailerEntries) }
+    // Keep the rail independent. A null action omits the button and its focus target.
+    val showTrailerButton by koinInject<TvTrailerButtonPreference>().enabled.collectAsState()
+    val heroTrailer = if (showTrailerButton && !isAudiobook) {
+        remember(trailerEntries) { primaryTrailer(trailerEntries) }
+    } else null
     val detailContext = LocalContext.current
 
     // Default focus → Play (user-initiated), mirroring Apple's
@@ -664,7 +670,8 @@ private fun TvDetailContent(
         // the hero fallback itself if the target never turns up.
         if (pendingSimilarContentId != null) return@LaunchedEffect
         listState.scrollToItem(0)
-        playFocus.claimFocusOrReport(target = "detail_play", action = "entry_fallback")
+        val accepted = playFocus.claimFocusOrReport(target = "detail_play", action = "entry_fallback")
+        TvPlaybackReturnTrace.current?.mark("play_request", if (accepted) "accepted" else "failed")
         // Play's initial focus claim can enqueue its own bring-into-view before
         // heroHasFocus observes the node. Let that request settle, then restore
         // the approved top framing (most visible on the compact Series hero).
@@ -1109,6 +1116,7 @@ private fun TvDetailContent(
             // is not, because the rail's own enter redirect produces one.
             // Returns false throughout: this observes, it never consumes.
             .onPreviewKeyEvent { event ->
+                TvPlaybackReturnTrace.current?.reachedDetail()
                 if (
                     pendingSimilarContentId != null &&
                     event.type == KeyEventType.KeyDown &&
@@ -1254,6 +1262,7 @@ private fun TvDetailContent(
                                     state = state,
                                     viewModel = viewModel,
                                     focus = heroActionFocus,
+                                    showTrailerButton = showTrailerButton,
                                     onPlay = onPlay,
                                     onSeriesClick = onSeriesClick,
                                     onSeasonClick = onSeasonClick,
@@ -1293,26 +1302,24 @@ private fun TvDetailContent(
                                             season.contentId,
                                         )
                                     },
-                                    onPlayTrailer = heroTrailer
-                                        ?.takeIf { !isAudiobook }
-                                        ?.let { trailer ->
-                                            {
-                                                when (trailer) {
-                                                    is TrailerRailEntry.Remote ->
-                                                        openYoutubeTrailer(detailContext, trailer.video)
-                                                    is TrailerRailEntry.Local -> onPlay(
-                                                        trailer.extra.contentId,
-                                                        trailer.extra.fileId,
-                                                        false,
-                                                        null,
-                                                        false,
-                                                        null,
-                                                        "extra",
-                                                        0.0,
-                                                    )
-                                                }
+                                    onPlayTrailer = heroTrailer?.let { trailer ->
+                                        {
+                                            when (trailer) {
+                                                is TrailerRailEntry.Remote ->
+                                                    openYoutubeTrailer(detailContext, trailer.video)
+                                                is TrailerRailEntry.Local -> onPlay(
+                                                    trailer.extra.contentId,
+                                                    trailer.extra.fileId,
+                                                    false,
+                                                    null,
+                                                    false,
+                                                    null,
+                                                    "extra",
+                                                    0.0,
+                                                )
                                             }
-                                        },
+                                        }
+                                    },
                                     // As on tvOS, More > Show Series Info is the
                                     // way back from an episode to the series.
                                     onShowSeriesInfo = if (isSeriesDetail && !isShowingSeriesOverview) {
@@ -2086,10 +2093,28 @@ private class TvHeroActionFocus(val play: FocusRequester) {
     val more = FocusRequester()
     // Fork: the hero Trailer button.
     val trailer = FocusRequester()
-    var last by mutableStateOf(play)
+    private var last by mutableStateOf(play)
     var startOverShown by mutableStateOf(false)
     var editionShown by mutableStateOf(false)
     var trailerShown by mutableStateOf(false)
+
+    fun focused(action: FocusRequester) {
+        last = action
+        TvPlaybackReturnTrace.current?.mark("action_focus", label(action))
+    }
+
+    private fun label(action: FocusRequester) = when (action) {
+        play -> "play"
+        startOver -> "start_over"
+        trailer -> "trailer"
+        edition -> "edition"
+        version -> "version"
+        audio -> "audio"
+        subtitles -> "subtitles"
+        watchlist -> "watchlist"
+        more -> "more"
+        else -> "other"
+    }
 
     /**
      * Where focus returns: [last], unless that control is hidden right now.
@@ -2109,13 +2134,14 @@ private class TvHeroActionFocus(val play: FocusRequester) {
     /** Focuses [target], else Play; false when neither is attached. */
     fun claim(action: String): Boolean {
         val requester = target
+        TvPlaybackReturnTrace.current?.mark("focus_restore", label(requester), "last=${label(last)}")
         return (requester !== play && requester.claimFocusOrReport(target = "detail_hero_action", action = action)) ||
             play.claimFocusOrReport(target = "detail_play", action = action)
     }
 }
 
 private fun Modifier.rememberHeroAction(focus: TvHeroActionFocus, target: FocusRequester): Modifier =
-    onFocusChanged { state -> if (state.hasFocus) focus.last = target }
+    onFocusChanged { state -> if (state.hasFocus) focus.focused(target) }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -2124,6 +2150,7 @@ private fun HeroActionRow(
     state: TvItemDetailUiState,
     viewModel: TvItemDetailViewModel,
     focus: TvHeroActionFocus,
+    showTrailerButton: Boolean,
     onPlay: (contentId: String, fileId: Int?, versionChosen: Boolean, audioTrackIndex: Int?, audioPickedThisSession: Boolean, subtitleSelection: TvSubtitleLaunchSelection?, itemType: String?, resumePositionSeconds: Double?) -> Unit,
     onSeriesClick: (seriesId: String) -> Unit,
     onSeasonClick: (seriesId: String, seasonNumber: Int) -> Unit,
@@ -2306,6 +2333,20 @@ private fun HeroActionRow(
         focus.startOverShown = hasResume
         focus.trailerShown = onPlayTrailer != null
     }
+    // Only log committed row changes. The availability of a matching trailer,
+    // the user switch and the presence of Start Over can change independently.
+    LaunchedEffect(showTrailerButton, onPlayTrailer != null, hasResume, state.isProvisional) {
+        TvPlaybackReturnTrace.current?.mark(
+            "trailer_button",
+            when {
+                !showTrailerButton -> "disabled"
+                onPlayTrailer == null -> "no_match"
+                else -> "shown"
+            },
+            "provisional=${state.isProvisional} start_over=$hasResume " +
+                "videos=${!detail.videos.isNullOrEmpty()} extras=${!detail.extras.isNullOrEmpty()}",
+        )
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Action row — approved tvOS `HStack(spacing: 18)` mapped through the
@@ -2314,6 +2355,9 @@ private fun HeroActionRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusChanged { state ->
+                    if (!state.hasFocus) TvPlaybackReturnTrace.current?.mark("action_focus", "outside_row")
+                }
                 .focusProperties {
                     // Entering the cluster from outside (Down from the
                     // synopsis/facts, Up from the body) lands on the action
@@ -2466,7 +2510,7 @@ private fun HeroActionRow(
                     versionFocusRequester = focus.version,
                     audioFocusRequester = focus.audio,
                     subtitleFocusRequester = focus.subtitles,
-                    onTriggerFocused = { focus.last = it },
+                    onTriggerFocused = focus::focused,
                     onEditionsShown = { focus.editionShown = it },
                 )
 

@@ -64,6 +64,7 @@ import org.siloserver.silo.repository.ProfileRepository
 import org.siloserver.silo.repository.SectionRepository
 import org.siloserver.silo.repository.port.HomeCachePort
 import org.siloserver.silo.tv.cast.TvSiloCastReceiver
+import org.siloserver.silo.tv.diagnostics.TvPlaybackReturnTrace
 import org.siloserver.silo.common.profiles.ProfileLaunchBehavior
 import org.siloserver.silo.common.profiles.ProfileLaunchPreferences
 import org.siloserver.silo.common.profiles.ProfileSelectionPrompt
@@ -142,6 +143,7 @@ class MainTvActivity : ComponentActivity() {
         // input is going to whichever window took focus (typically the Google
         // TV launcher), not to this app — an OS/emulator condition, not ours.
         TvFocusLog.d { "window focus ${if (hasFocus) "GAINED" else "LOST"}" }
+        TvPlaybackReturnTrace.current?.mark("window_focus", if (hasFocus) "gained" else "lost")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -387,8 +389,12 @@ class MainTvActivity : ComponentActivity() {
         } else {
             event
         }
-        if (TvPlayerRemoteKeyBridge.dispatch(translatedEvent)) return true
-        return super.dispatchKeyEvent(translatedEvent)
+        val trace = TvPlaybackReturnTrace.current
+        val inputStarted = trace?.beginInput(translatedEvent)
+        val playerHandled = TvPlayerRemoteKeyBridge.dispatch(translatedEvent)
+        val handled = playerHandled || super.dispatchKeyEvent(translatedEvent)
+        if (inputStarted != null) trace.finishInput(translatedEvent, inputStarted, playerHandled, handled)
+        return handled
     }
 
     /**
@@ -427,6 +433,7 @@ class MainTvActivity : ComponentActivity() {
      * the debounce window doesn't lose what they just toggled.
      */
     override fun onStop() {
+        TvPlaybackReturnTrace.current?.end()
         DiagnosticsLifecycleLogger.state("background")
         super.onStop()
         // A configuration-change recreation is not leaving Silo.

@@ -10,6 +10,7 @@ import org.siloserver.silo.tv.data.preferences.GenreColorStrengths
 import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import org.siloserver.silo.tv.ui.screens.livetv.GuideGenrePreview
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
@@ -3606,14 +3607,24 @@ private fun LiveTvInterfaceRows(
 }
 
 @Composable
-internal fun TvExperimentalSettingsGroup(liveTvExperiment: LiveTvExperiment = koinInject()) {
+internal fun TvExperimentalSettingsGroup(
+    liveTvExperiment: LiveTvExperiment = koinInject(),
+    trailerButton: TvTrailerButtonPreference = koinInject(),
+) {
     val liveTvEnabled by liveTvExperiment.enabled.collectAsState()
+    val showTrailerButton by trailerButton.enabled.collectAsState()
     SettingsGroup(title = stringResource(CommonR.string.settings_experimental_title)) {
         SettingsToggleRow(
             label = stringResource(R.string.live_tv),
             checked = liveTvEnabled,
             onCheckedChange = liveTvExperiment::setEnabled,
             caption = stringResource(R.string.live_tv_experimental_footer),
+        )
+        SettingsToggleRow(
+            label = stringResource(R.string.settings_show_trailer_button),
+            checked = showTrailerButton,
+            onCheckedChange = trailerButton::setEnabled,
+            caption = stringResource(R.string.settings_show_trailer_button_caption),
         )
     }
 }
