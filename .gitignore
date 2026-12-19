@@ -34,9 +34,12 @@ captures/
 google-services.json
 *.jks
 *.keystore
+/sstv-trial-creds.txt
+/sstv-plus-trial-creds.txt
 
 # Local agent/tooling state
 /.claude/
+/.codex-attachments/
 .codex/
 .cursor/
 .worktrees/
@@ -58,6 +61,10 @@ media-fixtures/*
 # Local review notes (not for publishing)
 docs/reviews/
 ui-validation/
+
+# Live TV planning and test reports live in ../silora-livetv-plan/
+/Silora-Live-TV-Plan.md
+/Silora-IPTV-Milestone-*.md
 
 # Ruby / Fastlane
 vendor/bundle/

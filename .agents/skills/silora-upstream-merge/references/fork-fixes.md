@@ -81,6 +81,9 @@ controller tests and signed-device checks in the
 
 ## Phone Live TV (`phone-iptv`)
 
+Live TV milestone numbers below refer to the plan and reports in
+`../silora-livetv-plan/`, relative to the Android repository root.
+
 Check `siloraSettingsItems` in `SettingsScreen.kt` on phones and tablets.
 The Experimental switch defaults off and switches independently of Watch Party
 in General → Features. Verify that Settings search also finds Live TV and that
@@ -138,7 +141,7 @@ flag arrives after rollover. Check the tab and Previous without a retune,
 including unchanged false flags, no archive days and confirmed listings.
 Preserve the bounded retries in `ScheduleEntry` and the native channel check.
 
-For [3F](../../../../Silora-Live-TV-Plan.md#3f-search-and-channel-management),
+For 3F,
 keep `PhoneLiveSearch` and `PhoneSearchState` scoped to the active browser.
 Check keyboard dismissal, group and playlist filters, and Back from live
 and replay results with overlapping IDs in two playlists. Search must
@@ -171,7 +174,7 @@ buffering off and on, including when the surround preference is off.
 Repeat phone rotation, pause, audio, gesture and
 release checks on one local stream before a provider test.
 
-For [3G](../../../../Silora-Live-TV-Plan.md#3g-mobile-lifecycle) check
+For 3G check
 `PhonePlayerLifecycle.kt` against the phone activity's PiP callbacks.
 Use rendered, playing video and the existing setting. Keep the same surface
 in PiP. Hide the guide, dialogs, controls and messages until expansion.
@@ -204,7 +207,7 @@ recording with a discontinuous clock. Verify the skip message while buffering
 and the recovery limits described under `tv-iptv`.
 
 Run `ProgramSeekRangeTest`, `GuideProgramTest`, `LiveTimeshiftTest` and
-`ReplayWindowTest`. Repeat [3E](../../../../Silora-Live-TV-Plan.md#3e-catch-up-and-timeshift)
+`ReplayWindowTest`. Repeat 3E
 with completed and growing recordings, a missing archive, a delayed seek
 during rotation, two handoffs, timeout and reconnect. Verify that exit and
 backgrounding release media and that no two requests overlap.
@@ -230,11 +233,11 @@ authenticates the versioned encrypted file before `LiveTvBackup` validates its
 contents. In `LiveTvStore`, keep export and preview read-only, bind confirmation
 to the signed-in profile and current data, and preserve existing credentials,
 unrelated playlists and other profiles. Run `LiveTvBackupFileTest`,
-`LiveTvBackupStoreTest` and `LiveTvStoreTest`. Repeat the [BR1 checks](../../../../Silora-Live-TV-Plan.md#br1-playlists-favorites-and-channel-order)
+`LiveTvBackupStoreTest` and `LiveTvStoreTest`. Repeat the BR1 checks
 with the signed TV test app. Never substitute plaintext or an install-bound
 key for the portable file.
 
-For [BR2](../../../../Silora-Live-TV-Plan.md#br2-epg-and-live-tv-settings), keep
+For BR2, keep
 the authenticated envelope compatible with BR1. Only show categories present
 in the payload. Check `LiveTvBackupEpg.kt` for source priority, assignments
 and schedules. Check the shared `LiveTvBackupSettings.kt` model and TV
@@ -246,7 +249,7 @@ skipped playlists, Favorites and order separately, guide priority after refresh,
 and rollback across preference stores. Include `LiveTvBackupEpgTest` and
 `TvLiveTvBackupSettingsTest` alongside the BR1 tests.
 
-Repeat [BR3](../../../../Silora-Live-TV-Plan.md#br3-migration-and-recovery-checks)
+Repeat BR3
 on disposable accounts. Keep `BackupTarget.matches` at picker return and
 `LiveTvStore.matchesOwner` after the store opens. Profile IDs can repeat across
 accounts. Run `LiveTvBackupPickerTest` for missing pickers, denied reads and
@@ -256,7 +259,7 @@ created by this export. Never delete a user-selected document. Repeat
 `LiveTvBackupStoreTest` for signed-out sessions, damaged files, repeat imports
 and EPG replacement. Verify guide refresh, live and replay after a restart.
 
-For [BR4](../../../../Silora-Live-TV-Plan.md#br4-restore-from-downloads-without-a-working-file-picker),
+For BR4,
 keep `LiveTvBackupDownloads.kt` limited to one exact published default in
 primary Downloads. Verify encrypted bytes before publication and keep the old
 file when replacing. Test collisions and rollback in `LiveTvBackupPickerTest`.
@@ -265,7 +268,7 @@ missing picker from an empty result. Check the TV manifest, `MainTvActivity`
 and `LiveTvBackupPicker.kt` for a granted content URI, a .silora display name
 and the same account checks and confirmation as the picker. No broad file access.
 
-Following [3A](../../../../Silora-Live-TV-Plan.md#3a-shared-iptv-logic), keep the
+Following 3A, keep the
 Android code in `android-shared` independent of TV resources and remote input.
 The channel models in [GuideLineup.kt](../../../../android-shared/src/androidMain/kotlin/org/siloserver/silo/common/livetv/GuideLineup.kt)
 and the [catalog reader and writer](../../../../android-shared/src/androidMain/kotlin/org/siloserver/silo/common/livetv/PlaylistCatalog.kt)
@@ -396,7 +399,7 @@ frame stuck with `STUCK_BUFFERING_NOT_LOADING` can advance only during
 an active decoder retry. Standalone stalls, ordinary I/O, HTTP and
 timeout failures must never trigger a skip.
 
-Repeat the [3A.10 checks](../../../../Silora-Live-TV-Plan.md#3a10-ready-for-phone-setup)
+Repeat the 3A.10 checks
 after shared playback or packaging changes. The TV host captures the existing
 preloader in the callback in `LiveChannelPlayer.kt`. Keep the eligibility and
 cancellation checks in `ReplaySession.kt`. Verify that the TV-only private
@@ -503,7 +506,7 @@ and OK arrive before recomposition, consume the pending press once on the
 matching channel and time. Discard it if the selection moves or the grid
 loses focus. Test `input keyevent 19 23` and `input keyevent 20 23` with
 preview on and off. Check rows with and without listings, future details,
-and replay eligibility on the selected channel. See [9A](../../../../Silora-IPTV-Milestone-9A.md).
+and replay eligibility on the selected channel. See the 9A report.
 
 For guide history, preserve the distinction between following the clock and
 free scrolling in `GuidePosition`. In `LiveGuide`, tap Left at Now for groups.
@@ -606,7 +609,7 @@ programs early. In `ReplayTsExtractor`, compare the estimate plus the window
 offset with the scheduled length. Keep short seekable maps open until EOF
 so buffered video can extend the marker. Keep completed requests out of
 the growing range loader. Run `GuideProgramTest` and `GuidePositionTest` and repeat the paused
-skip, marker and natural handoff checks in [9B](../../../../Silora-IPTV-Milestone-9B.md).
+skip, marker and natural handoff checks in the 9B report.
 Run `ReplayExtractorsTest` and verify `ReplayExtractors.kt` with the bundled
 Media3 version. A growing TS keeps its seek map, with the first snapshot's
 duration available to the banner and the final duration left open until EOF.

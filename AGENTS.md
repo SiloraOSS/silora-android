@@ -25,6 +25,10 @@ fixes separate. See `docs/playback/` for playback decisions.
 
 ## Fork maintenance
 
+Keep the Live TV plan, observations and milestone reports in the separate
+local repository `../silora-livetv-plan/`. Its main document is
+`Silora-Live-TV-Plan.md`. Commit planning updates in that repository.
+
 Before finishing a source change, check whether it affects an intentional
 Silora fork difference. When explicitly requested work adds, changes, or
 retires a difference, update both files in the same change using the same ID.
