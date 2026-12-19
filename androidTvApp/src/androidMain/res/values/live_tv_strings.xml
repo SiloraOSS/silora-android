@@ -35,12 +35,6 @@
     <string name="live_tv_adaptive_buffering_footer">Slows live TV slightly to build a reserve, adding up to 90 seconds of delay. On supported devices, Dolby audio plays as decoded PCM instead of passthrough.</string>
     <string name="live_tv_preload_next_replay">Preload next catch-up show</string>
     <string name="live_tv_preload_next_replay_footer">Reduces the pause between shows by loading the next one into memory once the current show finishes downloading.</string>
-    <string name="live_tv_buffer_size">Maximum buffer size</string>
-    <string name="live_tv_buffer_small">Small · %1$d seconds</string>
-    <string name="live_tv_buffer_default">Default · %1$d seconds</string>
-    <string name="live_tv_buffer_large">Large · %1$d seconds</string>
-    <string name="live_tv_buffer_extra_large">Extra Large · %1$d seconds</string>
-    <string name="live_tv_buffer_footer">How far to load ahead for live TV and catch-up. The stream and available memory can limit this.</string>
     <string name="live_tv_playback_and_guide">Playback and guide</string>
     <string name="live_tv_timeshift">Timeshift</string>
     <string name="live_tv_timeshift_footer">Skip back 15 seconds or press Up from the player controls to seek within a listed program. MPEG-TS history clears when you change channels or leave Live TV. HLS uses the provider’s rewind window.</string>

@@ -39,7 +39,8 @@ internal class TvLiveTvBackupSettings(
                 showAudioCodec = showAudioCodec,
             ),
             Playback(
-                bufferSeconds = bufferSize.seconds,
+                // BR2 requires this field. Accept older sizes on restore without applying them.
+                bufferSeconds = LiveBufferSize.Default.seconds,
                 playbackDelay = playbackBuffer.savedValue,
                 adaptiveBuffering = adaptiveBuffering,
                 adaptiveTargetMs = adaptiveTarget.milliseconds,
@@ -102,7 +103,6 @@ internal fun LiveGuideOptions.withGuide(settings: Guide) = copy(
 )
 
 internal fun LiveGuideOptions.withPlayback(settings: Playback) = copy(
-    bufferSize = LiveBufferSize.entries.first { it.seconds == settings.bufferSeconds },
     playbackBuffer = LivePlaybackBuffer.entries.first { it.savedValue == settings.playbackDelay },
     adaptiveBuffering = settings.adaptiveBuffering,
     adaptiveTarget = AdaptiveBufferTarget.entries.first { it.milliseconds == settings.adaptiveTargetMs },

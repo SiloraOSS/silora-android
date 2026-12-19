@@ -50,7 +50,7 @@ class TvLiveTvBackupSettingsTest {
         val incoming = saved.copy(
             guide = saved.guide.copy(genreColors = true, showPreview = false, genreColorDarkness = 35),
             playback = saved.playback.copy(
-                playbackDelay = 4, rewindMinutes = 120, preloadNextReplay = true,
+                bufferSeconds = 90, playbackDelay = 4, rewindMinutes = 120, preloadNextReplay = true,
                 adaptiveBuffering = true, adaptiveTargetMs = 22_500, adaptiveSlowdownPercent = 3,
             ),
         )
@@ -68,7 +68,8 @@ class TvLiveTvBackupSettingsTest {
         )
         assertEquals(expected, live.guide.value)
         assertEquals(expected, LiveTvExperiment(local).guide.value)
-        assertEquals(incoming.playback.copy(timeshift = Timeshift.Off), adapter.snapshot().playback)
+        assertEquals(incoming.playback.copy(bufferSeconds = 50, timeshift = Timeshift.Off), adapter.snapshot().playback)
+        assertFalse(local.contains("live_tv_buffer_seconds"))
         assertTrue(live.enabled.value)
         assertEquals(TvStartupScreen.Guide, live.startupScreen.value)
 

@@ -79,6 +79,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LIVE_HISTORY_LIMIT
+import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.LiveMultiview
@@ -888,7 +889,7 @@ private fun LiveBrowser(
                 storageRewind = guide.storageRewind,
                 rewindFolder = guide.rewindFolder,
                 rewindMinutes = guide.rewindMinutes,
-                bufferSize = guide.bufferSize,
+                bufferSize = LiveBufferSize.Default,
                 playbackBuffer = guide.playbackBuffer,
                 liveHls = playing.playlist.transport == LiveTransport.Hls,
                 adaptiveBuffering = guide.adaptiveBuffering,

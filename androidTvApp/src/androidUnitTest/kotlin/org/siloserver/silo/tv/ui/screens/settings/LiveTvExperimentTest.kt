@@ -19,7 +19,6 @@ import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
 import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.INTERNAL_REWIND_FOLDER
-import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.common.livetv.RewindHistoryMinutes
@@ -257,16 +256,12 @@ class LiveTvExperimentTest {
         assertEquals(LivePlaybackBuffer.Smart, LiveTvExperiment(prefs).guide.value.playbackBuffer)
         prefs.edit().putInt("live_tv_playback_buffer_seconds", 3).apply()
         assertEquals(LivePlaybackBuffer.Three, LiveTvExperiment(prefs).guide.value.playbackBuffer)
-        assertEquals(LiveBufferSize.Default, liveTv.guide.value.bufferSize)
-        for (size in LiveBufferSize.entries) {
-            for (startup in LivePlaybackBuffer.entries) {
-                liveTv.setGuide(liveTv.guide.value.copy(bufferSize = size, playbackBuffer = startup))
-                val saved = LiveTvExperiment(prefs).guide.value
-                assertEquals(size, saved.bufferSize)
-                assertEquals(startup, saved.playbackBuffer)
-                assertTrue(saved.showAudioCodec)
-                assertFalse(saved.localTimeshift)
-            }
+        assertFalse(prefs.contains("live_tv_buffer_seconds"))
+        prefs.edit().putInt("live_tv_buffer_seconds", 90).apply()
+        for (startup in LivePlaybackBuffer.entries) {
+            val options = liveTv.guide.value.copy(playbackBuffer = startup)
+            liveTv.setGuide(options)
+            assertEquals(options, LiveTvExperiment(prefs).guide.value)
         }
         assertTrue(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         assertTrue(LiveTvExperiment(prefs).legacyLiveHls)

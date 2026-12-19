@@ -684,11 +684,16 @@ Keep the MPEG-TS ring and all replay URLs separate from the HLS window.
 Keep the versioned `Silora TV/<version>` User-Agent in `liveTvHttpClient` for
 `XtreamProvider` API and guide requests and `LiveChannelPlayer` live and
 catch-up requests. `LiveRecoveryPlayerTest` checks it on both HLS and MPEG-TS.
-Check `LivePlaybackBuffer` and `LiveBufferSize` in shared `LivePlaybackOptions.kt` and their persistence in TV `LiveTvExperiment`.
-`LiveTvExperimentTest` checks the Smart default for missing or invalid values
-and preserves saved choices, including the old 3-second default.
-`LiveLoadControlTest` covers Smart, the nine fixed live startup choices,
-the memory limit and all four maximums for live and catch-up.
+Keep `LivePlaybackBuffer` in shared `LivePlaybackOptions.kt` and persist the
+startup choice in TV `LiveTvExperiment`. Check the Smart default for missing
+or invalid values and preserve saved choices, including the old 3-second
+default, with `LiveTvExperimentTest`. Ignore the retired maximum buffer
+preference. Keep the 50-second forward limit internal for live and catch-up,
+including preloaded recordings. Verify it in `LiveNerdStatistics` and retain
+the 30-second limit for secondary Multiview tiles. Check startup choices,
+memory limits and loading with `LiveLoadControlTest`. Verify with
+`TvLiveTvBackupSettingsTest` that valid older Playback backups still restore,
+their maximum cannot override the limit and new exports write 50 to `bufferSeconds`.
 Keep `LiveLoadControl` scoped to a single tune. In `LiveChannelPlayer`,
 prepare immediately. Smart releases on 15 seconds
 queued or 3 seconds elapsed from tune start, including preparation and retries.
