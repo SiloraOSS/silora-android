@@ -24,6 +24,15 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import org.siloserver.silo.common.player.FfmpegAudioSupport
 import org.siloserver.silo.common.player.PlaybackSpeedAudioPolicy
 
+// Keep normal decoding and passthrough first. A Dolby-only channel still
+// needs the bundled fallback during catch-up or with adaptive buffering off.
+@UnstableApi
+fun standardLiveRenderers(context: Context) = DefaultRenderersFactory(context).apply {
+    if (FfmpegAudioSupport.isAvailable()) {
+        setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+    }
+}
+
 // Keep the same audio path for the whole tune. Switching on the first slowdown
 // would require reopening an unseekable live stream and losing our reserve.
 @UnstableApi

@@ -132,6 +132,7 @@ class ReplayPreloader(private val scope: CoroutineScope, private val preferSurro
         var manager: DefaultPreloadManager? = null
         try {
             val builder = DefaultPreloadManager.Builder(context, goal)
+                .setRenderersFactory(standardLiveRenderers(context))
                 .setTrackSelectorFactory { LiveAudioTrackSelector(it, preferSurroundSound) }
                 .setLoadControl(replayLoadControl(budget, size))
             manager = builder.build()

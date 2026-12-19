@@ -147,6 +147,10 @@ Smart deadline and queue threshold. In `PhoneLivePreferences`, default adaptive 
 to on and preserve a saved Off. Check that the adaptive target and speed pickers only
 appear when enabled, survive a toggle and restart, and reach `PhoneTune.openLive`
 on first tune and retry. Keep the same defaults and thresholds as `tv-iptv`.
+Verify `PhonePlayback` uses `standardLiveRenderers` for replay and
+nonadaptive live audio. Test an AC-3-only channel and its replay on an
+emulator without a platform Dolby decoder. Verify sound with adaptive
+buffering off and on, including when the surround preference is off.
 Repeat phone rotation, pause, audio, gesture and
 release checks on one local stream before a provider test.
 
@@ -692,6 +696,12 @@ Keep `AdaptiveLiveAudio.kt` separate
 from library playback. Select decoded DD/DD+ only for supported PCM layouts
 at tune time. Verify six-channel PCM via AudioFlinger, the output and average
 in Nerd statistics, and normal passthrough with adaptive off and in catch-up.
+Preserve `standardLiveRenderers` in `AdaptiveLiveAudio.kt` for the
+nonadaptive branches in `LiveChannelPlayer`, `LiveTile` and `PhonePlayback`,
+and the `ReplayPreloader` builder in `ReplayPreload.kt`. Register the
+available FFmpeg extension after platform renderers. Check the order with
+`AdaptiveLiveAudioTest`, an AC-3-only channel without system decoding, and
+a stereo alternative. Verify Dolby passthrough on supported TV outputs.
 Run `AdaptiveLiveBufferTest`, `ProgramSeekRangeTest`, `GuidePositionTest`
 and `LiveRecoveryPlayerTest`.
 Compare identical bursts on a TV with the option off and on. Check the

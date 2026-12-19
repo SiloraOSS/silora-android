@@ -29,6 +29,7 @@ import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.TileTimeshift
 import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.common.livetv.channelUri
+import org.siloserver.silo.common.livetv.standardLiveRenderers
 
 // Only these resources cross a promotion. In particular no references to
 // the old player, its audio listener, connection checks or allocator survive.
@@ -163,7 +164,7 @@ internal class LiveTile private constructor(
                 val transport = ChannelTransport(client, provider.streamUrl(channel), trace, live = true)
                 val rewind = if (useRewind) TileTimeshift(transport.createDataSource()) else null
                 val renderer = if (adaptive) AdaptiveLiveAudio(context) else null
-                val builder = if (renderer != null) ExoPlayer.Builder(context, renderer) else ExoPlayer.Builder(context)
+                val builder = ExoPlayer.Builder(context, renderer ?: standardLiveRenderers(context))
                 val player = builder.setTrackSelector(LiveAudioTrackSelector(context, preferSurroundSound))
                     .setLoadControl(reservation.loadControl).build()
                 val audio = if (adaptive || trace != null) LiveAudioMonitor(trace).also { player.addAnalyticsListener(it) } else null

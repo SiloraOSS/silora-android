@@ -66,6 +66,7 @@ import org.siloserver.silo.common.livetv.channelUri
 import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.forLivePlayback
 import org.siloserver.silo.common.livetv.replayLoadControl
+import org.siloserver.silo.common.livetv.standardLiveRenderers
 import org.siloserver.silo.common.livetv.timeshiftBytes
 import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
 import org.siloserver.silo.common.player.PlaybackBufferPolicy
@@ -179,7 +180,7 @@ internal class PhoneTune(
     private val adaptiveAudio = if (live && options.adaptive) AdaptiveLiveAudio(context) else null
     private val item = MediaItem.fromUri(channelUri)
     val trace = ChannelTrace.create(live, debugLogging = false, nerdStatistics = options.statistics)
-    val engine = (if (adaptiveAudio != null) ExoPlayer.Builder(context, adaptiveAudio) else ExoPlayer.Builder(context))
+    val engine = ExoPlayer.Builder(context, adaptiveAudio ?: standardLiveRenderers(context))
         .setTrackSelector(LiveAudioTrackSelector(context, options.preferSurround))
         .setLoadControl(loadControl)
         .setHandleAudioBecomingNoisy(true)

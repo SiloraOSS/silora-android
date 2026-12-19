@@ -103,6 +103,7 @@ import org.siloserver.silo.common.livetv.forLivePlayback
 import org.siloserver.silo.common.livetv.listings
 import org.siloserver.silo.common.livetv.replayLoadControl
 import org.siloserver.silo.common.livetv.seekLimit
+import org.siloserver.silo.common.livetv.standardLiveRenderers
 import org.siloserver.silo.common.livetv.timeshiftBytes
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
@@ -219,7 +220,7 @@ internal fun LiveChannelPlayer(
         val adaptiveAudio = promoted?.adaptiveAudio ?: if (useAdaptive) AdaptiveLiveAudio(context) else null
         val prepared = preloader?.take(replay)
         val engine = promoted?.player ?: prepared?.player ?: run {
-            val builder = if (adaptiveAudio != null) ExoPlayer.Builder(context, adaptiveAudio) else ExoPlayer.Builder(context)
+            val builder = ExoPlayer.Builder(context, adaptiveAudio ?: standardLiveRenderers(context))
             builder.setTrackSelector(LiveAudioTrackSelector(context, preferSurroundSound))
                 .setLoadControl(loadControl).build()
         }
