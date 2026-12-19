@@ -593,6 +593,14 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Subscription status rechecks when returning to playlist details
+
+**Reported on mobile.** Open **Live TV settings → Playlists → SS-TV** and wait for the subscription details to load. Open **Channel name editor** or **EPG sources**, then go back. Provider status returns to **Checking…** and sometimes shows **Unavailable**. The most reliable way to reproduce it is to open and close **Channel name editor** twice in quick succession. The second return almost always fails for the reporter.
+
+**Possible TV overlap.** A similar status failure may have occurred once on TV. Separately, one **Update playlist** attempt failed after several rapid manual updates. Provider rate limiting is a possibility. Check whether the two actions make the same requests before attributing both failures to one cause.
+
+**Investigate later.** Count subscription requests during navigation on phone and TV and check the failure responses. Consider caching the last successful result briefly per account and playlist, sharing any request already in progress and refreshing when the result expires or the provider login changes. Keep manual playlist and EPG updates independent of the status cache.
+
 ### Maximum buffer size may be confusing
 
 **Restored December 19.** SS-TV+ was observed buffering more live video than the first provider. Keep **Maximum buffer size** under **Live TV → Playback**, with the original choices and saved preference. The limit controls how far ahead the player can load when video is available.
