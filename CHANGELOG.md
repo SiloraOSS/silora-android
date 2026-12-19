@@ -4,6 +4,56 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-19 11:39 PST — upstream ee5370fbe
+
+**Merge inputs** — Silora `main` at `870e23fe1eef037d6771b15709c46c8c5f1d0c24` and Silo Android
+`main` at `ee5370fbe436bac748aa22a1513ad194ed6f81ee`. These five commits simplify the mobile
+profile menu, improve ASS subtitle placement, make card badges easier to read and
+add release-variant library tests to pull request CI.
+
+**Upstream commits added**
+
+- e4b8fda25 fix(phone): match the iOS profile menu actions (#1286)
+- 18c6f604a fix(tv): draw ASS subtitles over the whole video, not the title-safe area (#1012)
+- 7fa2cd801 ci: run the release-variant unit tests on pull requests (#1278)
+- 6d9b7c23d fix(cards): keep watch status and metadata readable on Android (#1288)
+- ee5370fbe fix(tv): fit card badges beside the watched check or episode count (#1287)
+
+**Silora merge decisions**
+
+- Resolved the only conflict in `ProfileMenu.kt`. Adopted upstream's removal of the
+  Watchlist, Favorites and Collections shortcuts. At Matt's request, retained
+  **Watch history** under `phone-watch-history` until another path to the full
+  history screen is verified. Preserved the signed-in `phone-iptv` entry,
+  `admin-console` visibility checks, profile avatar, Requests and Watch Party.
+- Kept `tv-iptv` and phone Live TV playback, guide, playlist and provider code
+  unchanged. The regular TV player's On Deck cards now receive upstream watch
+  status and metadata. Preserved Silora's Up Next behavior and player controls.
+- Kept `ui-style` card treatments with upstream badge layout. Let Hi-Fi title
+  rows expand the status slot for localized episode counts. Use TV sizing on
+  the Hi-Fi preview without reserving space for a duplicate status.
+- Adopted upstream's full-video ASS placement while preserving `tv-subtitle-size`
+  for bitmap subtitles. Retained `identity`, `release-tooling` and dependency
+  verification. No active fork difference was retired.
+
+**Validation**
+
+- Both apps compiled for release. The host suites passed with 14,323 executions
+  and no failures, errors or skips. Debug ran 1,077 phone and 1,586 TV tests.
+  Both debug and release ran 2,800 shared, 2,979 Android shared, 18 libass
+  bridge and 33 updater tests per variant. These totals include 602 Live TV
+  executions across variants.
+- Release lint passed for both apps and Android shared with warnings under
+  the existing baselines. The ASS overlay uses physical left coordinates for
+  video positioning, so the new `Gravity.LEFT` warning was reviewed and retained.
+- Supply-chain checks and self-tests, Silora string synchronization, 242 CI
+  and release helper tests, both isolated cache invalidation probes and the
+  staged whitespace check passed. Compared the result to both parents and
+  traced the mobile menu callbacks in source and the compiled navigation classes.
+- No APK or device testing was performed. Mobile menu interaction, Hi-Fi badge
+  layout at enlarged text sizes, ASS placement and live provider playback
+  remain unverified on hardware.
+
 ## 2026-12-17 20:21 PST — upstream 974c4b477
 
 **Merge inputs** — Silora `main` at `274be1d98b66582262eda1cfa5833d68ad608e05` and Silo Android

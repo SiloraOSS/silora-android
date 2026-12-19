@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -22,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -29,7 +32,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.siloserver.silo.common.overlays.CardOverlayVariant
+import org.siloserver.silo.common.overlays.WatchStatusContent
+import org.siloserver.silo.common.overlays.WatchStatusMetrics
 import org.siloserver.silo.common.settings.UiStyle
+import org.siloserver.silo.overlays.CardWatchStatus
 
 val HiFiIvory = Color(0xFFEFEBDD)
 val HiFiAmber = Color(0xFFE1AD62)
@@ -75,6 +82,16 @@ fun HiFiTuningScale(index: Int, count: Int, modifier: Modifier = Modifier) {
             val x = start + span * if (layoutDirection == LayoutDirection.Ltr) fraction else (1f - fraction)
             drawLine(HiFiAmber, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
         }
+    }
+}
+
+/** Keep the track's minimum space, but let localized episode counts measure at their full width. */
+@Composable
+fun HiFiWatchStatus(status: CardWatchStatus, isTv: Boolean = false) {
+    val slot = 26.dp
+    Box(Modifier.sizeIn(minWidth = slot, minHeight = slot), contentAlignment = Alignment.CenterEnd) {
+        val metrics = WatchStatusMetrics(slot, slot, CardOverlayVariant.Poster, isTv, LocalConfiguration.current.fontScale)
+        WatchStatusContent(status, metrics)
     }
 }
 

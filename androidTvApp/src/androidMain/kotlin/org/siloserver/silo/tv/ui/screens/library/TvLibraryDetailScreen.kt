@@ -1,6 +1,5 @@
 package org.siloserver.silo.tv.ui.screens.library
 
-import androidx.compose.foundation.layout.size
 
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,12 +13,12 @@ import org.siloserver.silo.model.catalog.MediaItemUserState
 import org.siloserver.silo.common.overlays.LocalCardOverlayUiState
 import org.siloserver.silo.common.overlays.CardOverlays
 import org.siloserver.silo.common.overlays.CardOverlayVariant
-import org.siloserver.silo.common.overlays.CardWatchStatusBadge
 import org.siloserver.silo.overlays.CardWatchStatus
 import org.siloserver.silo.overlays.OverlayDataExtractor
 
 import org.siloserver.silo.common.ui.theme.hiFiFaceplate
 import org.siloserver.silo.common.ui.theme.HiFiTrackLine
+import org.siloserver.silo.common.ui.theme.HiFiWatchStatus
 import org.siloserver.silo.common.ui.theme.HiFiIvory
 
 import org.siloserver.silo.viewmodel.DetailSeeds
@@ -718,7 +717,7 @@ private fun LibraryPreview(item: BrowseItem, modifier: Modifier = Modifier, rece
                     val overlays = LocalCardOverlayUiState.current
                     if (overlays.enabled) CardOverlays(data = OverlayDataExtractor.fromBrowseItem(item),
                         prefs = overlays.prefs, variant = CardOverlayVariant.Poster, modifier = Modifier.fillMaxSize(),
-                        cardWidth = width)
+                        cardWidth = width, isTv = true, watchStatus = CardWatchStatus.None)
                 }
                 Text(content.title, style = MaterialTheme.typography.titleLarge, color = HiFiIvory,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -761,7 +760,7 @@ private fun HiFiLibraryTrack(
         HiFiTrackLine(item.title, listOfNotNull(item.year.takeIf { it > 0 }?.toString(), item.genres.firstOrNull())
             .joinToString(" · "), (index + 1).toString(), focused,
             modifier = Modifier.heightIn(min = 46.dp),
-            trailing = { Box(Modifier.size(26.dp)) { CardWatchStatusBadge(CardWatchStatus.of(userState), Modifier.fillMaxSize()) } })
+            trailing = { HiFiWatchStatus(CardWatchStatus.of(userState), isTv = true) })
     }
     TvMediaCardContextMenu(menu, { menu = false }, actions, userState?.played == true,
         userState?.isFavorite == true, userState?.inWatchlist == true)

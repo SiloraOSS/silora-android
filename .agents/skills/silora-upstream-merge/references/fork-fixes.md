@@ -1,6 +1,6 @@
 # Silora fork preservation checklist
 
-Updated December 10, 2026. This is the source/test map for active IDs in
+Updated December 19, 2026. This is the source/test map for active IDs in
 [FORK_DIFFERENCES.md](../../../../FORK_DIFFERENCES.md), not a separate approval
 list. Required behavior and status belong in that manifest. Recheck these
 pointers against current code when integrating upstream; do not use an old
@@ -84,7 +84,7 @@ controller tests and signed-device checks in the
 Check `siloraSettingsItems` in `SettingsScreen.kt` on phones and tablets.
 The Experimental switch defaults off and switches independently of Watch Party
 in General → Features. Verify that Settings search also finds Live TV and that
-the profile menu entry remains available beside the personal list shortcuts. Keep
+the profile menu entry remains available independently of Watch history. Keep
 `AppNavigation.kt`, `ProfileMenu.kt`, `Routes.kt` and `AndroidModule.kt` wired
 to the phone [Live TV package](../../../../androidApp/src/androidMain/kotlin/org/siloserver/silo/android/ui/screens/livetv/).
 `PhoneLiveRoute` checks the opt-in, persistent Silo session and identity generation
@@ -1507,6 +1507,18 @@ transports, rollback after refusal/reload, duplicate requests, profile changes,
 Home refresh and audiobook isolation. Existing `HomeDismissal*` tests cover the
 Home-row contract. TV focus and menu interaction still need device validation.
 
+## Mobile Watch history shortcut (`phone-watch-history`)
+
+Upstream #1286 removed the personal list menu group. Keep only its Watch history
+shortcut. In `AppNavigation.kt`, provide `LocalOpenWatchHistory` from
+`LocalProfileSwitch.kt` to open `Route.History`. From the profile menu in
+`TopBarActions.kt` and `ProfileMenu.kt`, check that selecting Watch history
+dismisses the menu, opens `HistoryScreen` for the current profile and lets
+Back return to the previous screen. Check with Live TV and Admin both hidden
+and visible. The entry is independent of both. Before retiring the shortcut,
+verify the alternate navigation on phone and tablet. A registered route or
+a Continue Watching row alone does not provide access to full history.
+
 ## Android TV Watch History (`watch-history-paging`)
 
 Fork commit `b2964e389` changes shared `viewmodel/HistoryViewModel.kt` and
@@ -1692,6 +1704,10 @@ and text. The phone Home readout follows the leading cover and `CatalogGrid.kt`
 keeps position-based paging, letter jumps and single-tap entry in its title
 list. Wide layouts show a separate cover. Movie details use the smoked
 receiver panel while retaining the existing actions and full metadata.
+Check the `HiFiWatchStatus` slot in both lists with a three-digit remaining
+episode count at 115% text size. It should expand past its 26dp minimum.
+Use TV metrics on TV and keep the status on the row so the separate cover
+preview has room for metadata without a second indicator.
 
 **Silora Video Club** (`video_club`) is selectable on both Android clients.
 `VideoClub.kt` supplies the shelf lips, section tabs, paper labels and case

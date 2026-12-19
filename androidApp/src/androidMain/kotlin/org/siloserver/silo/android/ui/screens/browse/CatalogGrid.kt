@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,10 +16,10 @@ import org.siloserver.silo.android.ui.components.CardMenuState
 import org.siloserver.silo.android.ui.components.MediaCardContextMenu
 import org.siloserver.silo.android.ui.components.cardMenuClickable
 import org.siloserver.silo.android.ui.components.hasMenu
-import org.siloserver.silo.common.overlays.CardWatchStatusBadge
 import org.siloserver.silo.overlays.CardWatchStatus
 
 import org.siloserver.silo.common.ui.theme.HiFiTrackLine
+import org.siloserver.silo.common.ui.theme.HiFiWatchStatus
 import org.siloserver.silo.common.ui.theme.hiFiFaceplate
 import org.siloserver.silo.common.ui.theme.HiFiIvory
 
@@ -368,7 +367,7 @@ private fun CatalogGridCard(
                 (trackIndex + 1).toString(), selected,
                 modifier = Modifier.height(76.dp).cardMenuClickable(menu, hasMenu = actions.hasMenu(), onClick = open),
                 leading = if (showCover) { { HiFiBrowseCover(item, Modifier.width(40.dp).height(60.dp), hideArtwork) } } else null,
-                trailing = { Box(Modifier.size(26.dp)) { CardWatchStatusBadge(CardWatchStatus.of(userState), Modifier.fillMaxSize()) } })
+                trailing = { HiFiWatchStatus(CardWatchStatus.of(userState)) })
             MediaCardContextMenu(
                 menu = menu,
                 actions = actions,
