@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Guard local release signing against fallback keys and incompatible APKs."""
+import base64
 import contextlib
 import datetime as dt
 import io
@@ -13,11 +14,58 @@ import subprocess
 import sys
 import unittest
 from unittest import mock
+from zipfile import ZipFile
 
 
 spec = importlib.util.spec_from_file_location("build_local_release", Path(__file__).with_name("build-local-release.py"))
 build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)
+highlights = build.highlights
+
+
+class ReleaseHighlightsTests(unittest.TestCase):
+    def test_standard_limits_still_apply_without_opt_in(self):
+        bullet = b"- " + b"x" * 120 + b" *(Silora)*\n"
+        highlights.validate(bullet * 4)
+        for invalid in (b"", bullet * 5, bullet.replace(b"- ", b"- x"), bullet + b"\n" * 2048):
+            with self.subTest(size=len(invalid)), self.assertRaises(ValueError):
+                highlights.validate(invalid)
+
+    def test_extended_bullet_length_and_source(self):
+        header = (highlights.EXTENDED_HEADER + "\n").encode()
+        bullet = b"- " + b"x" * 240 + b" *(Silo upstream)*"
+        highlights.validate(header + bullet)
+        for invalid in (bullet.replace(b"- ", b"- x"), b"- Missing source", b"- Wrong *(GitHub)*"):
+            with self.subTest(bullet=invalid), self.assertRaises(ValueError):
+                highlights.validate(header + invalid)
+
+    def test_extended_draft_survives_dispatch_and_both_apks_byte_for_byte(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            draft, output = root / "draft.md", root / "release-highlights.md"
+            draft.write_bytes("".join(f"- {i}. {'é' * 140} *(Silora)*\r\n" for i in range(16)).encode())
+            result = subprocess.run(
+                [sys.executable, "-B", highlights.__file__, draft, "--extended-highlights", "--output", output],
+                check=True, text=True, capture_output=True,
+            )
+            data = output.read_bytes()
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            self.assertGreater(len(data), 2048)
+            self.assertEqual(data, (highlights.EXTENDED_HEADER + "\n").encode() + draft.read_bytes())
+            digest = hashlib.sha256(data).hexdigest()
+            self.assertIn(digest, result.stdout)
+            encoded = base64.b64encode(data).decode()
+            with self.assertRaises(ValueError):
+                highlights.decode(encoded, "0" * 64)
+            assets = root / "assets"
+            self.assertEqual(highlights.stage(highlights.decode(encoded, digest), assets), digest)
+            for target in ("phone", "tv"):
+                apk = root / f"silora-{target}.apk"
+                with ZipFile(apk, "w") as archive:
+                    archive.write(assets / highlights.ASSET, "assets/silora-release-highlights.md")
+                highlights.verify(apk, digest)
+                with self.assertRaises(ValueError):
+                    highlights.verify(apk, "0" * 64)
 
 
 class LocalReleaseTests(unittest.TestCase):

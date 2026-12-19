@@ -1,6 +1,5 @@
 package org.siloserver.silo.tv.ui.screens.detail
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,13 +30,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -53,7 +47,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +57,7 @@ import kotlinx.coroutines.launch
 import org.siloserver.silo.tv.ui.components.TvDialogDefaults
 import org.siloserver.silo.tv.ui.components.TvSquareToggleButton
 import org.siloserver.silo.tv.ui.components.rememberTvDialogInitialFocus
+import org.siloserver.silo.tv.ui.components.tvDialogScrollIndicators
 import org.siloserver.silo.tv.ui.components.tvDialogSurface
 import org.siloserver.silo.tv.ui.focus.claimFocusOrReport
 import org.siloserver.silo.tv.ui.focus.tvModalFocusBoundary
@@ -235,7 +229,7 @@ private fun TvSynopsisDialog(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .fillMaxWidth()
-                        .synopsisScrollIndicators(scrollState)
+                        .tvDialogScrollIndicators(scrollState)
                         .verticalScroll(scrollState),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -257,33 +251,6 @@ private fun TvSynopsisDialog(
                     )
                 }
             }
-        }
-    }
-}
-
-/** Fade cut lines at the edges and draw the thumb in the card's end padding. */
-@Composable
-private fun Modifier.synopsisScrollIndicators(state: ScrollState): Modifier {
-    val chrome = TvPlayerChrome
-    return drawWithCache {
-        val fade = 20.dp.toPx().coerceAtMost(size.height / 3)
-        val clear = chrome.Card.copy(alpha = 0f)
-        val top = Brush.verticalGradient(listOf(chrome.Card, clear), endY = fade)
-        val bottom = Brush.verticalGradient(listOf(clear, chrome.Card), startY = size.height - fade)
-        val width = 3.dp.toPx()
-        val inset = 12.dp.toPx()
-        val x = if (layoutDirection == LayoutDirection.Ltr) size.width + inset else -inset - width
-        val radius = CornerRadius(width / 2)
-        onDrawWithContent {
-            drawContent()
-            if (state.maxValue <= 0 || size.height <= 0f) return@onDrawWithContent
-            if (state.canScrollBackward) drawRect(top)
-            if (state.canScrollForward) drawRect(bottom)
-            val thumb = (size.height * size.height / (size.height + state.maxValue))
-                .coerceAtLeast(20.dp.toPx()).coerceAtMost(size.height)
-            val y = (size.height - thumb) * state.value / state.maxValue
-            drawRoundRect(chrome.PanelStroke, Offset(x, 0f), Size(width, size.height), radius)
-            drawRoundRect(chrome.Graphite, Offset(x, y), Size(width, thumb), radius)
         }
     }
 }

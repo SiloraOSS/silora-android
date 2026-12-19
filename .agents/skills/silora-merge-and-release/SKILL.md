@@ -1,6 +1,6 @@
 ---
 name: silora-merge-and-release
-description: Merge upstream and release Silora, or release unpublished main commits when upstream is current. Use --no-publish to merge and build signed APKs locally for testing. Use --github (default) for GitHub releases, --local to publish locally built APKs, or --release-only for the current branch. Use --edrock-sync for maintenance of adopted Edrock changes, --unattended for one approved live release, or --dry-run to preview. Use silora-upstream-merge for merge-only requests.
+description: Merge upstream and release Silora, or release unpublished main commits when upstream is current. Use --extended-highlights for detailed What Changed notes in the apps and Discord. Use --no-publish for signed local test APKs, --github (default) for GitHub releases, --local for locally built APKs, or --release-only for the current branch. Use --edrock-sync for adopted Edrock changes, --unattended for one approved live release, or --dry-run to preview. Use silora-upstream-merge for merge-only requests.
 ---
 
 # Silora merge and release
@@ -10,6 +10,13 @@ tooling.
 
 ## Select the mode first
 
+- `--extended-highlights` opts this run into [detailed What Changed notes](references/release-announcement.md#extended-highlights)
+  for Discord and both APKs. For example, `$silora-merge-and-release --local --extended-highlights`.
+  It works with every route, including dry runs and test builds. Show the
+  proposed wording **before the signed build** and wait for edits or acceptance
+  on interactive runs. This wording check grants no push or publication
+  approval. A live `--unattended` invocation shows the notes without pausing.
+  Omit the option for the usual short summary and review flow.
 - `--no-publish` selects the [local build for testing](references/no-publish.md).
   Merge upstream as needed, run the signed phone and TV builds, and finish with
   the local APKs. With `--release-only`, build the current committed branch.
@@ -22,7 +29,7 @@ tooling.
   It builds both signed APKs locally and reports progress to the existing
   Discord staff log. Follow that reference for source selection and execution
   and use the shared approval rules below.
-- **Live** mode defaults to one confirmation. `--github` selects the
+- **Live** mode defaults to one publication confirmation. `--github` selects the
   **cloud** route, the default for a merge-and-release invocation. **Silora
   Automation Release** builds and publishes the exact validated commit.
 - `--local` selects the **local** route. GitHub verifies and publishes the
@@ -62,8 +69,8 @@ tooling.
 Resolve unrecognized mode flags and conflicting route choices before starting
 live work. In particular, `--github` and `--local` select different routes.
 
-Record the selected operation, mode, release route, Edrock opt-in and any
-invocation approval before any notification or merge. Older receipts default to the merge
+Record the operation, mode, release route, Edrock and extended highlights
+choices and any invocation approval before any notification or merge. Older receipts default to the merge
 operation and cloud route when those fields are absent. Dry-run restrictions
 apply through errors and resumptions until Matt explicitly selects Release
 this result for the concrete review. An unambiguous "Continue with release"
@@ -182,21 +189,21 @@ For the local route, follow the
 before running the build below. Add `--output-file` to the build command
 and bind the resulting archive to the review.
 
-For a live `--local` run, send the first
-[local APK milestone](references/local-release.md#staff-milestones) after the
-final release commit is pinned and before building.
-
-Before the signed release build, write the [shared What Changed summary](references/release-announcement.md#write-the-shared-highlights-before-building)
+Before the signed release build, prepare and, when extended, review the
+[shared What Changed summary](references/release-announcement.md#write-the-shared-highlights-before-building)
 from the full range between verified GitHub Latest and the candidate. Use the private
 execution directory for the file and pass it to the signed local validation
-build for both routes. Omit the flag when there is no summary file.
+build for both routes. Omit `--highlights-file` when there is no summary file.
+For a live `--local` run, send the first
+[local APK milestone](references/local-release.md#staff-milestones) after the
+final release commit is pinned and the highlights are ready, before building.
 
 For every new upstream merge, including documentation-only merges, require
 both signed local release builds with tests and full release lint:
 
 ```sh
 ./build.sh --release=both --tests --lint \
-  --highlights-file "$execution_dir/release-highlights.md" \
+  --highlights-file "$highlights_file" \
   --signing-dir /home/albinoman887/Workspace/SigmaStreams/Silo/source/silora-signing
 ```
 
@@ -262,7 +269,7 @@ with the same approval rules.
 - The meaningful upstream changes, conflict decisions, and retained fork fixes.
   With `--edrock-sync`, include the pinned Edrock source, imports and their
   commit SHAs, and any deferred or already-covered changes.
-- The verified GitHub Latest baseline, shared What Changed bullets and
+- The verified GitHub Latest baseline, highlights mode, shared What Changed bullets and
   SHA-256, or the choice to omit the summary.
 - Local checks and their actual results, with device-testing limits.
 - The full local source and pinned upstream SHAs, recovery ref, reviewed remote
@@ -341,7 +348,7 @@ and substitute its full lowercase SHAs. No second release confirmation is needed
 python3 scripts/dispatch-automation-release.py \
   --source-sha FULL_VALIDATED_RESULT_SHA \
   --upstream-sha FULL_PINNED_UPSTREAM_SHA \
-  --highlights-file "$execution_dir/release-highlights.md" \
+  --highlights-file "$highlights_file" \
   --receipt-dir /home/albinoman887/Workspace/SigmaStreams/Staging/silora-upstream-automation/handoffs \
   --publish
 ```

@@ -1629,7 +1629,14 @@ Sideloaded phone and TV builds use the same installer and update rules.
 - Check the one-time standalone updater notice, the opt-in system notification
   after an automatic install, and per-build `What Changed` delivery in
   `SiloraUpdates.kt`. Preserve the shared release highlights asset and the
-  phone's picture-in-picture dialog suppression.
+  phone's picture-in-picture dialog suppression. Read every bullet and omit
+  the extended file marker and origin labels on both clients. In
+  `TvUpdatesSettingsPane.kt`, `TvWhatChangedDialog` opts into reserving action
+  space in `TvDialog.kt` and shares `tvDialogScrollIndicators` with
+  `TvExpandableSynopsis.kt`. Check short and overflowing notes on TV. Verify
+  Up/Down reach both ends with the title, version and focused **Got it** fixed,
+  the scroll thumb follows the text, and Select and Back each dismiss once.
+  Keep touch scrolling in `PhoneUpdates.kt`.
 
 `UpdatePolicyTest`, `UpdateHttpTest`, `UpdateStorageTest`, and
 `ShellPackageInstallerTest` cover these paths. When installer device testing
@@ -1878,6 +1885,13 @@ Follow the [release skill](../../silora-merge-and-release/SKILL.md) for
 GitHub and local archive handoffs. Preserve the verified GitHub Latest baseline
 for the shared What Changed summary, the exact highlights through APK staging
 and Discord publication, and the separately generated GitHub commit list.
+Keep `--extended-highlights` opt-in and the pre-build wording review in
+`references/release-announcement.md` under the release skill. Preserve
+`scripts/silora_release_highlights.py`'s marked file format, default limits,
+full-embed length check and shared renderer used by
+`scripts/announce-silora-release.py`. Check `test-build-local-release.py` and
+`test-announce-silora-release.py` for byte-identical local and cloud notes,
+hidden marker, origin labels and rejection of oversized announcements.
 Use the release scripts' tests for source and archive identity, release order,
 dependency retries, and verified announcements.
 Preserving these files does not authorize running a release or changing its

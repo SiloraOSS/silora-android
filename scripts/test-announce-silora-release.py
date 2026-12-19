@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -75,9 +76,27 @@ class ReleaseAnnouncementTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "differ from the summary bundled"):
                 announce.verify_published_highlights(TAG, SOURCE, data + b"\n")
 
-    def test_oversized_highlights_are_rejected_in_utf16_units(self):
+    def test_extended_header_is_hashed_but_only_the_bullets_are_shown(self):
+        notes = "\n".join(f"- {i}. {'x' * 140} *(Silora)*" for i in range(16))
+        summary = f"{announce.highlights.EXTENDED_HEADER}\n{notes}"
+        data = summary.encode()
+        info = dict(tag=TAG, source_sha=SOURCE, release_highlights_sha256=hashlib.sha256(data).hexdigest())
+        with patch.object(announce.release, "run", return_value=json.dumps(info)):
+            announce.verify_published_highlights(TAG, SOURCE, data)
+            with self.assertRaisesRegex(ValueError, "differ from the summary bundled"):
+                announce.verify_published_highlights(TAG, SOURCE, data + b"\n")
+        body = announce.embed_body(RELEASE, summary)
+        self.assertIn(f"### What changed\n\n{notes}\n\n", body)
+        self.assertNotIn(announce.highlights.EXTENDED_HEADER, body)
+
+    def test_preflight_and_final_embed_count_utf16_units_including_links(self):
+        # The bullets alone fit. Adding the three release URLs pushes the embed over 4,000.
+        notes = f"- {'📺' * 115} *(Silora)*\n" * 15
+        summary = f"{announce.highlights.EXTENDED_HEADER}\n{notes}"
         with self.assertRaisesRegex(ValueError, "fit one Discord embed"):
-            announce.embed_body(RELEASE, f"- {'📺' * 2000} *(Silora)*")
+            announce.highlights.validate(summary.encode())
+        with self.assertRaisesRegex(ValueError, "fit one Discord embed"):
+            announce.embed_body(RELEASE, summary)
 
     def test_highlights_require_a_source_label_for_each_bullet(self):
         for line in ("- Missing source.", "- Unrecognized source. *(GitHub)*", "## Another list"):

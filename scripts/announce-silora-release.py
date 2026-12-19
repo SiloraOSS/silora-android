@@ -30,7 +30,6 @@ MESSAGE = re.compile(
     rf"^Posted and verified: (https://discord\.com/channels/{receipts.GUILD}/{CHANNEL}/[0-9]+)$",
     re.MULTILINE,
 )
-LIMIT = 4000
 
 
 def verified_release(tag, source):
@@ -44,10 +43,6 @@ def verified_release(tag, source):
             or release.sha(release.api(f"commits/{tag}")["sha"]) != source):
         raise ValueError("GitHub does not show a complete public release of this source.")
     return result
-
-
-def length(text):
-    return len(text.encode("utf-16-le")) // 2
 
 
 def verify_published_highlights(tag, source, data):
@@ -65,25 +60,11 @@ def embed_body(result, summary):
     title = " ".join(result["name"].split())
     if not title or not (result.get("body") or "").strip():
         raise ValueError("The release needs a title and published notes.")
-    bullets = [line.strip() for line in summary.splitlines() if line.strip()]
-    if not bullets:
-        raise ValueError("Add at least one verified release highlight.")
-    if not all(highlights.BULLET.fullmatch(bullet) for bullet in bullets):
-        raise ValueError("Use one bullet per line ending in *(Silora)* or *(Silo upstream)*.")
-    notes = "\n".join(bullets)
+    _, bullets = highlights.parse(summary)
     published = dt.datetime.fromisoformat(result["published_at"].replace("Z", "+00:00"))
     published = published.astimezone(ZoneInfo("America/Los_Angeles"))
     date = f"{published:%b} {published.day}, {published.year}"
-    url = result["html_url"]
-    downloads = url.replace("/releases/tag/", "/releases/download/", 1)
-    footer = (f"[Phone and tablet APK]({downloads}/silora-phone.apk) · "
-              f"[Android TV APK]({downloads}/silora-tv.apk) · "
-              f"[Full release notes]({url})")
-    body = (f"## 📢 {title}\n{date} · Android phones, tablets, and TV\n\n"
-            f"### What changed\n\n{notes}\n\n{footer}")
-    if length(body) > LIMIT:
-        raise ValueError("Shorten the release highlights to fit one Discord embed.")
-    return body + "\n"
+    return highlights.embed_body(title, date, result["html_url"], bullets)
 
 
 def announcement_args(body_file, nonce, *, updates_enabled=False):

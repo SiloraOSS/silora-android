@@ -35,6 +35,12 @@ reference in the new receipt as authorization for that execution. Bind it to
 the prepared result only after validation. For an interactive run, record the
 actual reply or a reliable reference after presenting the review.
 
+Record `extended_highlights` (default false for older receipts). For
+[extended notes](release-announcement.md#extended-highlights), keep the
+baseline, candidate SHA or staged tree, file path, digest and wording
+decision together. Resume `awaiting_highlights_review` before the signed
+build. Keep this decision separate from approval of a push or release.
+
 Record whether `--edrock-sync` was selected. For that run, record the Edrock
 snapshot, pre-import commit, recovery refs, scope, validation, and import
 commit SHAs or the verified no-op. Keep the upstream merge SHA distinct from
@@ -69,7 +75,7 @@ and actual validation results. Record `build_only_complete` when the signed
 APKs are ready. A build-only run has no publication approval, handoff, or
 delivery intent. Resuming an interrupted build-only run preserves its mode.
 
-Suggested stages are preparing, merging, validating, committed,
+Suggested stages are preparing, merging, awaiting_highlights_review, validating, committed,
 awaiting_approval, approved, push_pending, pushed, dispatch_pending, handed_off,
 published, failed, unchanged, declined, dry_run_complete, dry_run_kept,
 build_only_complete, or discarded.

@@ -7,18 +7,24 @@ import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -27,6 +33,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -37,14 +48,17 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.siloserver.silo.common.player.ActivePlayerHolder
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.tv.ui.components.TvDialogActionStyle
+import org.siloserver.silo.tv.ui.components.tvDialogScrollIndicators
 import org.siloserver.silo.tv.ui.focus.claimFocusOrReport
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
+import org.siloserver.silo.tv.ui.theme.TvRailScrollSpec
 import org.siloserver.silo.updates.InstallMethod
 import org.siloserver.silo.updates.ShizukuState
 import org.siloserver.silo.updates.SiloraUpdates
@@ -378,24 +392,53 @@ internal fun TvUpdateDialogs(updates: SiloraUpdates, ready: Boolean, launch: Int
             onDismissRequest = dismiss,
         )
     } else if (ready && prompt == UpdatePrompt.WHAT_CHANGED && whatChanged != null && state.canShowForegroundPrompt) {
-        val dismiss = {
+        TvWhatChangedDialog(state.currentVersion, whatChanged) {
             updates.dismissWhatChanged()
             prompt = null
         }
-        TvDialog(
-            title = stringResource(UpdatesR.string.updates_what_changed_title),
-            width = 640.dp,
-            actions = listOf(TvDialogAction(stringResource(UpdatesR.string.updates_got_it), dismiss)),
-            onDismissRequest = dismiss,
-        ) {
-            if (state.currentVersion.isNotBlank()) {
-                Text(
-                    text = stringResource(UpdatesR.string.updates_what_changed_version, state.currentVersion),
-                    style = TvPlayerType.RowDetail,
-                )
+    }
+}
+
+@Composable
+internal fun TvWhatChangedDialog(version: String, whatChanged: String, onDismissRequest: () -> Unit) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    TvDialog(
+        title = stringResource(UpdatesR.string.updates_what_changed_title),
+        width = 640.dp,
+        reserveActionSpace = true,
+        actions = listOf(TvDialogAction(stringResource(UpdatesR.string.updates_got_it), onDismissRequest)),
+        onDismissRequest = onDismissRequest,
+        modifier = Modifier.padding(vertical = 32.dp).onPreviewKeyEvent { event ->
+            // Keep focus on Got it and overlap each page so readers can follow wrapped bullets.
+            val direction = when (event.key) {
+                Key.Back, Key.Escape -> {
+                    if (event.type == KeyEventType.KeyUp && !event.nativeKeyEvent.isCanceled) onDismissRequest()
+                    return@onPreviewKeyEvent true
+                }
+                Key.DirectionUp -> -1
+                Key.DirectionDown -> 1
+                else -> return@onPreviewKeyEvent false
             }
-            Text(text = whatChanged, style = TvPlayerType.Body)
+            if (event.type == KeyEventType.KeyDown && scroll.maxValue > 0 &&
+                (event.nativeKeyEvent.repeatCount == 0 || !scroll.isScrollInProgress)
+            ) {
+                scope.launch { scroll.animateScrollBy(direction * scroll.viewportSize * 0.65f, TvRailScrollSpec) }
+            }
+            true
+        },
+    ) {
+        if (version.isNotBlank()) {
+            Text(
+                text = stringResource(UpdatesR.string.updates_what_changed_version, version),
+                style = TvPlayerType.RowDetail,
+            )
         }
+        Text(
+            text = whatChanged,
+            style = TvPlayerType.Body,
+            modifier = Modifier.fillMaxWidth().tvDialogScrollIndicators(scroll).verticalScroll(scroll),
+        )
     }
 }
 

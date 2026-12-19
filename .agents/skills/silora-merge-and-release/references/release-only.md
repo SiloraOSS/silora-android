@@ -31,15 +31,16 @@ operation, mode, approval rules and progress notifications.
    Record the remote SHA as the review baseline.
 4. In live mode build from the pinned clean checkout. In dry-run mode use the
    [preview checkout](dry-run.md#prepare-the-preview) starting at the pinned
-   branch commit, and leave the original checkout alone. For live runs, send
-   `release_building` per the [local APK milestones](local-release.md#staff-milestones).
+   branch commit, and leave the original checkout alone.
    Prepare the [shared release highlights](release-announcement.md#write-the-shared-highlights-before-building)
-   against the pinned commit. Run the full release build once, omitting
+   against the pinned commit, including the extended wording review when selected.
+   For live runs, send `release_building` per the [local APK milestones](local-release.md#staff-milestones).
+   Run the full release build once, omitting
    `--highlights-file` only if there is no summary:
 
    ```sh
    ./build.sh --release=both --tests --lint --output-file "$build_receipt" \
-     --highlights-file "$execution_dir/release-highlights.md" \
+     --highlights-file "$highlights_file" \
      --signing-dir /home/albinoman887/Workspace/SigmaStreams/Silo/source/silora-signing
    ```
 
@@ -55,8 +56,10 @@ If Matt explicitly selects an existing archive, reuse it after the same
 source and archive checks and review its actual validation evidence. If the
 archive metadata records a highlights SHA-256, recover its exact
 `assets/silora-release-highlights.md` from the verified TV APK into the
-private execution directory and confirm the hash before review. Skip
-`release_building` when no build runs.
+private execution directory and confirm the hash before review. With
+`--extended-highlights`, require a verified extended file in the archive.
+If absent, explain that a fresh build is needed and preserve the selected
+archive. Skip `release_building` when no build runs.
 
 ## Review and publish
 

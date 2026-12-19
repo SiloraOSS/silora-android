@@ -1,6 +1,7 @@
 package org.siloserver.silo.tv.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,14 +28,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -91,6 +98,7 @@ fun TvDialog(
     message: String? = null,
     initialFocusIndex: Int = defaultTvDialogFocusIndex(actions),
     width: Dp = TvDialogDefaults.Width,
+    reserveActionSpace: Boolean = false,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     BackHandler(onBack = onDismissRequest)
@@ -111,6 +119,7 @@ fun TvDialog(
                 message = message,
                 initialFocusIndex = initialFocusIndex,
                 width = width,
+                reserveActionSpace = reserveActionSpace,
                 content = content,
             )
         }
@@ -133,6 +142,7 @@ fun TvDialogCard(
     message: String? = null,
     initialFocusIndex: Int = defaultTvDialogFocusIndex(actions),
     width: Dp = TvDialogDefaults.Width,
+    reserveActionSpace: Boolean = false,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val initialFocus = remember { FocusRequester() }
@@ -160,8 +170,10 @@ fun TvDialogCard(
             Text(text = message, style = TvPlayerType.Body, modifier = Modifier.padding(top = 8.dp))
         }
         if (content != null) {
+            // Measure the actions first for scrollable content. A short body still wraps.
+            val body = if (reserveActionSpace) Modifier.weight(1f, fill = false) else Modifier
             Column(
-                modifier = Modifier.padding(top = 16.dp),
+                modifier = body.padding(top = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 content = content,
             )
@@ -239,5 +251,32 @@ fun TvDialogButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(text = label, style = TvPlayerType.Button, color = textColor, maxLines = 1)
+    }
+}
+
+/** Fade cut lines at the edges and draw the thumb in the card's end padding. */
+@Composable
+internal fun Modifier.tvDialogScrollIndicators(state: ScrollState): Modifier {
+    val chrome = TvPlayerChrome
+    return drawWithCache {
+        val fade = 20.dp.toPx().coerceAtMost(size.height / 3)
+        val clear = chrome.Card.copy(alpha = 0f)
+        val top = Brush.verticalGradient(listOf(chrome.Card, clear), endY = fade)
+        val bottom = Brush.verticalGradient(listOf(clear, chrome.Card), startY = size.height - fade)
+        val width = 3.dp.toPx()
+        val inset = 12.dp.toPx()
+        val x = if (layoutDirection == LayoutDirection.Ltr) size.width + inset else -inset - width
+        val radius = CornerRadius(width / 2)
+        onDrawWithContent {
+            drawContent()
+            if (state.maxValue <= 0 || size.height <= 0f) return@onDrawWithContent
+            if (state.canScrollBackward) drawRect(top)
+            if (state.canScrollForward) drawRect(bottom)
+            val thumb = (size.height * size.height / (size.height + state.maxValue))
+                .coerceAtLeast(20.dp.toPx()).coerceAtMost(size.height)
+            val y = (size.height - thumb) * state.value / state.maxValue
+            drawRoundRect(chrome.PanelStroke, Offset(x, 0f), Size(width, size.height), radius)
+            drawRoundRect(chrome.Graphite, Offset(x, y), Size(width, thumb), radius)
+        }
     }
 }

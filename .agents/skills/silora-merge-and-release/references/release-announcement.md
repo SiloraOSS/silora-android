@@ -22,15 +22,19 @@ changes list is a separate commit log. For a staged cloud merge, compare
 the staged tree against the same baseline, then recheck the summary against
 the final commit before binding approval.
 
-Write up to four plain-language bullets in the private execution directory
-as `release-highlights.md`. Keep each bullet to 120 characters before its
-origin label. Use one `- ` bullet per line and end each with
+By default, write up to four plain-language bullets in the private execution
+directory as `release-highlights.md`. Keep each to 120 characters before its
+origin label. For `--extended-highlights`, follow [Extended highlights](#extended-highlights)
+instead. In both modes use one `- ` bullet per line and end each with
 `*(Silo upstream)*` for an official upstream change or `*(Silora)*` for a
 fork change, including an imported patch. Use plain text within each bullet
-so it reads well in the Android TV dialog. If the candidate has no highlights
-worth showing, omit the input and record that choice.
+so it reads well in the Android TV dialog. Both apps hide the origin labels.
+If the candidate has no highlights worth showing, omit the input and
+explain why in the receipt and review. Do not invent changes to fill a quota.
 
-Use `--highlights-file "$execution_dir/release-highlights.md"` on the local
+Set `highlights_file` to the recorded absolute path of the accepted summary
+(default `$execution_dir/release-highlights.md`). Restore it from the receipt
+on resumption. Use `--highlights-file "$highlights_file"` on the local
 build and, for the GitHub route, on the cloud dispatch. Keep the file outside
 the checkout and preserve the exact bytes through validation, review,
 publication and announcement. Record its SHA-256, the baseline tag and SHA,
@@ -39,6 +43,50 @@ Latest before approval and before publication. If it advanced, verify the new
 baseline and review the full range again. Changed bullets require a fresh
 build and review. On resumption or retry, check the file against the recorded
 hash.
+
+### Extended highlights
+
+Give major features their own bullets. Explain what changed for members,
+which devices it affects and where to find new options when useful. Include
+important fixes as well as new features. Group related minor changes by
+origin. Aim for 8–15 bullets for a large release, using fewer or more as the
+changes warrant. Allow up to 240 characters per bullet before its origin.
+Avoid extra headings, code, commit lists and implementation details.
+
+Write only the labeled bullet lines to a private `highlights-draft.md`.
+Before any signed build, run the offline check below in the selected checkout
+under the [reservation](execution.md#coordinate-with-other-local-runs).
+
+```sh
+umask 077
+highlights_file="$execution_dir/release-highlights-v1.md"
+python3 -B scripts/silora_release_highlights.py --extended-highlights \
+  "$execution_dir/highlights-draft.md" --output "$highlights_file"
+```
+
+The helper checks the **whole** single embed, reserving space for the title,
+date and three links within 4,000 UTF-16 units. Tighten the wording and retry
+if it does not fit. It creates a new file with a hidden mode marker covered by
+the checksum. For each revision increment the filename (`v2`, `v3`, etc.)
+and update `highlights_file`. Use only the accepted version and checksum for
+the build, verification, handoff and announcement.
+Only this preparation helper takes the skill's `--extended-highlights` switch.
+The marker is invisible in Discord and both apps.
+
+Show Matt the full proposed bullets and baseline in chat. For an interactive
+run, save `awaiting_highlights_review`, release the reservation and wait for
+wording acceptance or edits. On resumption reclaim the reservation and
+recheck the pinned source (including any staged merge tree), Latest and
+file hash. Recheck and show revisions before compiling. Record the accepted
+file path and digest. A live `--unattended` run shows the same preview as
+progress and continues automatically. Dry runs and build-only runs remain
+interactive and silent on Discord. Wording acceptance authorizes only
+continuing preparation. Retain the normal release review and approval rules.
+
+Use the recorded file on retries and dry-run promotion. If the text changes,
+repeat this check, rebuild both APKs and renew the review. When reusing an
+archive, verify the exact embedded summary. An archive without the requested
+extended notes needs a new build to include them.
 
 ## Post after publication
 
@@ -53,7 +101,7 @@ helper from the repository checkout.
 ```sh
 python3 -B scripts/announce-silora-release.py \
   FULL_PUBLIC_RELEASE_TAG FULL_VERIFIED_SOURCE_SHA \
-  --highlights-file "$execution_dir/release-highlights.md" --publish
+  --highlights-file "$highlights_file" --publish
 ```
 
 This applies to GitHub builds and local APK releases, including current-branch
@@ -64,14 +112,15 @@ verified release published by that execution.
 
 The helper verifies the exact published GitHub tag and both APKs before
 sending. It uses the SigmaUtils `discord-tools announce` command for a
-single teal embed with the release title and Pacific publication date, short
+single teal embed with the release title and Pacific publication date, reviewed
 highlights, build-specific APK links and the full GitHub release notes.
 After SigmaUtils's persistent view is deployed and verified, the post pings
 only **Silora Updates** (`1573885206174371840`) and includes **Get Silora
 Updates** and **Stop Silora Updates** on the same embed. The buttons add or
 remove only that role for the member who clicks. Before deployment the helper
-can still post the release embed with no pings or buttons. Shorten the
-highlights if they exceed the embed limit.
+can still post the release embed with no pings or buttons. If the final
+metadata causes overflow, report a blocked announcement. Preserve the
+published text and do not split the embed or silently shorten the summary.
 
 The local readiness marker is
 `Staging/silora-upstream-automation/config/silora-updates.ready`. Record the

@@ -39,6 +39,12 @@ Build from the final commit with a clean index and tracked tree and no
 untracked build inputs. Use a fresh output receipt in the private execution
 directory, the usual SDK, JDK 21 and persistent signing key.
 
+With `--extended-highlights`, [prepare and review the extended summary](release-announcement.md#write-the-shared-highlights-before-building)
+from verified Latest through the selected commit first. Pass the accepted
+`--highlights-file` to the build, verify the hash in both APKs, and keep the
+file with the receipt. This is still a test build with no Discord delivery.
+Without this opt-in, keep the usual test build below.
+
 ```sh
 ./build.sh --release=both --tests --lint --output-file "$build_receipt" \
   --signing-dir /home/albinoman887/Workspace/SigmaStreams/Silo/source/silora-signing
