@@ -164,6 +164,13 @@ denied PiP, screen off, unlock, audio focus loss, pause through reconnect,
 and exit during retry. On a network handoff compare client request lifetimes
 with server socket counts. A dropped network can delay server cleanup.
 
+Test a secure PIN lock while playing live and while a recording is paused.
+The activity can restart while the keyguard is still up. System UI can
+send `ACTION_USER_PRESENT` under its own UID. Keep the lifecycle receiver
+in `PhonePlayerLifecycle.kt` limited to the three protected screen and
+unlock actions and able to receive that broadcast. Verify no stream
+while locked, one player after unlock and no restart after leaving.
+
 Keep the same full-program clock in `PhoneProgram` and `PhoneTimeline` across
 all three player layouts. Recheck the moving live edge at touch release.
 Use `ProgramSeekRange` with local history first and only the tuned channel’s

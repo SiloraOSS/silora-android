@@ -48,14 +48,19 @@ internal fun PhonePlaybackLifecycle(playback: PhonePlayback) {
         }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (intent.action == Intent.ACTION_SCREEN_OFF) stop() else startIfUnlocked()
+                when (intent.action) {
+                    Intent.ACTION_SCREEN_OFF -> stop()
+                    Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> startIfUnlocked()
+                }
             }
         }
         val filter = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
         }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // System UI can send USER_PRESENT from a different UID after onStart ran
+        // under the keyguard. Keep this filter limited to protected system actions.
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         startIfUnlocked()
         onStopOrDispose {
             context.unregisterReceiver(receiver)
