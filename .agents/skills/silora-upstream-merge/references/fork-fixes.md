@@ -174,6 +174,14 @@ buffering off and on, including when the surround preference is off.
 Repeat phone rotation, pause, audio, gesture and
 release checks on one local stream before a provider test.
 
+For mobile Multiview (3I), keep a single `LiveMultiview<LiveTile>` across
+phone tunes, with `LiveMultiviewAudio` managing all sound changes. Keep
+single-attempt tile requests isolated from the catalog connection pool.
+Run `scripts/multiview/mobile.gradle` with the loopback feeds after Media3,
+audio or lifecycle changes. Check both pictures through rotation, only
+one audible track, no retune and zero streams after exit. Keep probe
+activities and fixtures out of regular and signed builds.
+
 For 3G check
 `PhonePlayerLifecycle.kt` against the phone activity's PiP callbacks.
 Use rendered, playing video and the existing setting. Keep the same surface
@@ -420,7 +428,7 @@ MV2 uses the real `LiveChannelPlayer` for preview and full-screen tests. Keep
 one `LiveMultiview` owner across both and through bounded primary recovery.
 Only an explicit add checks `XtreamProvider.connections`. Count the original
 once, reserve the extra while checking and recheck after releasing a tile.
-Preserve the verified cap on same-lineup edits only. The extra `LiveTile`
+Preserve the verified cap on same-lineup edits only. The extra `LiveTile` in shared `common.livetv`
 shares the remaining `LiveLoadControl` budget after rewind and has no audio
 focus or retry loop. Check immediate secondary replacement, primary retune,
 Home during preparation, a full account and a stale reply in the local MV2

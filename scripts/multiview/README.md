@@ -126,3 +126,37 @@ curl --noproxy '*' http://127.0.0.1:18761/stall-b
 The generator stops sending B but holds the socket open. Check for a `stall` event with the current B request ID. Allow queued video to drain. Record the time to failure and whether A keeps moving and retains or regains sound. Check for a `close` with the same ID and byte count, and note any retries. A new tune gets a healthy feed. Press Home and verify zero open requests.
 
 Use `/stall-a` through `/stall-d` to stall all **currently open** requests for that letter across playlists. For example, Horizons 2 and Harbor 3 both use B. A successful HTTP response alone does not confirm a match. If the client never disconnects, use `/drop-b` for cleanup and record that closure as forced.
+
+## Mobile Multiview probe
+
+Use a disposable phone emulator, the loopback server and an explicit ADB serial.
+This build uses a separate application ID, output directory, manifest and synthetic
+profile. No login or playlist entry is needed. Leave off the Gradle init script
+for all normal builds.
+
+```sh
+./gradlew --no-configuration-cache -I scripts/multiview/mobile.gradle :androidApp:assembleDebug
+adb -s "$ANDROID_SERIAL" install -r build/mobile-multiview/outputs/apk/debug/androidApp-x86_64-debug.apk
+adb -s "$ANDROID_SERIAL" reverse tcp:18761 tcp:18763
+python3 -B scripts/multiview/feeds.py --a aac --b aac --scenario four --port 18763 --showcase
+```
+
+In another terminal with the same serial, run the two-player check.
+
+```sh
+component=org.silora.app.mobilemv/org.siloserver.silo.android.ui.screens.livetv.MobileMultiviewProbe
+adb -s "$ANDROID_SERIAL" shell am start -S -n "$component" --ez pair true
+adb -s "$ANDROID_SERIAL" logcat -s SiloraPhoneMV:I
+```
+
+After A begins moving, tap the picture to add B. Tap either picture to hear
+it. Rotate, repeat and compare the frame and audio events with media opens
+on the local server. Back removes B. Home releases both. Check the decoder
+and buffer limits on the test device if the second player is refused.
+Stop the server, remove the reverse mapping and uninstall only the probe
+when finished.
+
+```sh
+adb -s "$ANDROID_SERIAL" reverse --remove tcp:18761
+adb -s "$ANDROID_SERIAL" uninstall org.silora.app.mobilemv
+```

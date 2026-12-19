@@ -80,6 +80,7 @@ import org.siloserver.silo.common.livetv.LiveLoadErrors
 import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.common.livetv.LivePlaybackDelay
+import org.siloserver.silo.common.livetv.LiveTile
 import org.siloserver.silo.common.livetv.LiveTimeshift
 import org.siloserver.silo.common.livetv.LiveTracks
 import org.siloserver.silo.common.livetv.LiveTune

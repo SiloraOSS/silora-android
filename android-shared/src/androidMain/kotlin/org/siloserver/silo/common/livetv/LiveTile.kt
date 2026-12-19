@@ -1,4 +1,4 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import android.content.Context
 import android.os.Handler
@@ -15,26 +15,11 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import okhttp3.OkHttpClient
-import org.siloserver.silo.common.livetv.AdaptiveLiveAudio
-import org.siloserver.silo.common.livetv.ChannelTrace
-import org.siloserver.silo.common.livetv.ChannelTransport
-import org.siloserver.silo.common.livetv.LiveAudioMonitor
-import org.siloserver.silo.common.livetv.LiveAudioTrackSelector
-import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.livetv.LiveLoadControl
-import org.siloserver.silo.common.livetv.LiveLoadErrors
-import org.siloserver.silo.common.livetv.LiveMultiviewAudio
-import org.siloserver.silo.common.livetv.LiveTileReservation
-import org.siloserver.silo.common.livetv.MultiviewProblem
-import org.siloserver.silo.common.livetv.TileTimeshift
-import org.siloserver.silo.common.livetv.XtreamProvider
-import org.siloserver.silo.common.livetv.channelUri
-import org.siloserver.silo.common.livetv.standardLiveRenderers
 
 // Only these resources cross a promotion. In particular no references to
 // the old player, its audio listener, connection checks or allocator survive.
 @UnstableApi
-internal class PromotedChannel(
+class PromotedChannel(
     val player: ExoPlayer,
     val transport: ChannelTransport,
     val rewind: TileTimeshift?,
@@ -50,7 +35,7 @@ internal class PromotedChannel(
  * control to the original player instead of starting another retry loop.
  */
 @UnstableApi
-internal class LiveTile private constructor(
+class LiveTile private constructor(
     val channel: LiveChannel,
     val player: ExoPlayer,
     private val transport: ChannelTransport,

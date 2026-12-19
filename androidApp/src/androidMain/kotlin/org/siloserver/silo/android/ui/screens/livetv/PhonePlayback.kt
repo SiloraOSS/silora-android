@@ -31,6 +31,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import org.siloserver.silo.android.R
 import org.siloserver.silo.common.livetv.AdaptiveLiveAudio
@@ -48,10 +49,13 @@ import org.siloserver.silo.common.livetv.LiveLoadErrors
 import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.common.livetv.LivePlaybackDelay
+import org.siloserver.silo.common.livetv.LiveTile
 import org.siloserver.silo.common.livetv.LiveTimeshift
 import org.siloserver.silo.common.livetv.LiveTracks
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTune
+import org.siloserver.silo.common.livetv.MultiviewAccount
+import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.ProviderFailure
 import org.siloserver.silo.common.livetv.ReplayEvent
@@ -80,8 +84,12 @@ internal class PhonePlayback(
     val options: PhonePlaybackOptions,
     private val onWatched: () -> Unit,
     initialRecording: GuideProgram? = null,
+    val multiview: LiveMultiview<LiveTile>,
 ) {
     val liveHttp = http.forLivePlayback()
+    // A short account response can leave an already closed HTTP/1.0 socket in
+    // the catalog pool. The single-attempt tile must not inherit that socket.
+    val tileHttp by lazy { liveHttp.newBuilder().connectionPool(ConnectionPool()).build() }
     private var recorded = false
     private var resumePaused = false
     // A recording selected in search must never tune the live stream on its way in.
@@ -186,7 +194,7 @@ internal class PhoneTune(
         .setHandleAudioBecomingNoisy(true)
         .build()
     private val audio = if (adaptiveAudio != null || trace != null) LiveAudioMonitor(trace) else null
-    private val tune = LiveTune(scope, LiveMultiview<AutoCloseable>()) {
+    private val tune = LiveTune(scope, owner.multiview) {
         releaseRewind()
         engine.release()
     }
@@ -258,6 +266,26 @@ internal class PhoneTune(
         engine.setVideoFrameMetadataListener { presentationUs, _, _, _ -> estimator.onNextFrame(presentationUs * 1000) }
         engine.addListener(this)
         engine.setAudioAttributes(AudioAttributes.DEFAULT, true)
+        if (live && !usingHls && loadControl is LiveLoadControl) {
+            owner.multiview.begin(
+                owner.channel.key, scope,
+                ready = { !closed && rendered && engine.isPlaying && tune.transport is ChannelTransport &&
+                    liveDelay.manualAt(SystemClock.elapsedRealtime()) == 0L },
+                source = { key ->
+                    if (key != owner.channel.playlist) null else {
+                        val verified = owner.guide.verifiedConnections
+                        MultiviewAccount(key, verified, provider.knownLimit) { provider.connections(verified) }
+                    }
+                },
+                capacity = { loadControl.tileCapacity(context, engine.videoFormat?.sampleMimeType) },
+                open = { other, failed ->
+                    adapt(false)
+                    LiveTile.open(context, owner.tileHttp, provider, other, loadControl, engine,
+                        capacity > 0, options.adaptive, options.preferSurround,
+                        ChannelTrace.create(true, debugLogging = false, nerdStatistics = options.statistics), failed)
+                },
+            )
+        }
         tunedAt = SystemClock.elapsedRealtime()
         tune.start { if (archive != null) archive.start() else openLive() }
         if (waiting) startAfterDelay() else if (playing) engine.play()
@@ -390,7 +418,7 @@ internal class PhoneTune(
     private fun adapt(active: Boolean) {
         val buffer = adaptive ?: return
         val previous = buffer.speed
-        buffer.observe(engine, active && audio?.canChangeSpeed == true, usingHls)
+        buffer.observe(engine, active && owner.multiview.extra == null && audio?.canChangeSpeed == true, usingHls)
         trace?.averageAheadMs = buffer.averageAheadMs
         val delay = buffer.takeDelayMs()
         if (delay > 0L) liveDelay = liveDelay.copy(adaptiveMs = liveDelay.adaptiveMs + delay)
@@ -402,14 +430,14 @@ internal class PhoneTune(
         timeshift = null
     }
 
-    private fun recover(temporary: Boolean) {
+    private fun recover(temporary: Boolean, problem: MultiviewProblem? = null) {
         if (tune.transport == null || closed) return
         startJob?.cancel()
         adapt(false)
         adaptive = null
         rendered = false
         trace?.endStall()
-        val wait = tune.recover(temporary, null, SystemClock.elapsedRealtime(), releaseSource = { failed ->
+        val wait = tune.recover(temporary, problem, SystemClock.elapsedRealtime(), releaseSource = { failed ->
             releaseRewind()
             if (failed is LiveHls) usingHls = false
         }) {
@@ -498,6 +526,12 @@ internal class PhoneTune(
             trace?.endStall()
             archive.onError(rendered, error)
             rendered = false
+            return
+        }
+        if (owner.multiview.extra != null && (error.errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED)) {
+            recover(true, MultiviewProblem.Resources)
             return
         }
         recover(timeshift?.expired == true || adaptiveAudio?.retryWithoutDecode(error) == true ||

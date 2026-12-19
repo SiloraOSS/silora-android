@@ -30,14 +30,13 @@ class MultiviewControlsProbe : ComponentActivity() {
             if (intent.getBooleanExtra("alias", false)) {
                 add(LivePlaylist(login.copy(address = "${login.address}/mirror"), "Horizons Mirror"))
             }
-        }
+        }.map { it.copy(genreColors = true) }
         val guide = LiveGuideOptions(
             showPreview = intent.getBooleanExtra("preview", true),
             localTimeshift = intent.getBooleanExtra("rewind", false),
             adaptiveBuffering = intent.getBooleanExtra("adaptive", false),
             showChannelNumbers = true,
             showLogos = false,
-            genreColors = true,
             debugLogging = true,
         )
         val navigation = LiveNavigation(

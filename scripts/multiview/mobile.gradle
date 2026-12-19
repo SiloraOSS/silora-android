@@ -1,0 +1,15 @@
+// Opt-in phone test app. Neither its launcher nor the local channels ship in Silora.
+beforeProject { p ->
+    if (p.path != ':androidApp') return
+    def probe = p.rootProject.file('scripts/multiview/phone')
+    p.layout.buildDirectory.set(p.rootProject.layout.buildDirectory.dir('mobile-multiview'))
+    p.pluginManager.withPlugin('com.android.application') {
+        p.androidComponents.finalizeDsl { android ->
+            android.defaultConfig.applicationId = 'org.silora.app.mobilemv'
+            android.sourceSets.main.manifest.srcFile(new File(probe, 'AndroidManifest.xml'))
+        }
+    }
+    p.afterEvaluate {
+        p.kotlin.sourceSets.getByName('androidMain').kotlin.srcDir(probe)
+    }
+}
