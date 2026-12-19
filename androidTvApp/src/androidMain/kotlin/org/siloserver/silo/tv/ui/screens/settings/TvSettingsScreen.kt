@@ -75,6 +75,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -3568,13 +3569,15 @@ private fun LiveTvInterfaceRows(
         checked = guide.showCatchUp,
         onCheckedChange = { liveTv.setGuide(guide.copy(showCatchUp = it)) },
     )
-    SettingsToggleRow(
-        label = stringResource(R.string.live_tv_genre_colors),
-        checked = guide.genreColors,
-        onCheckedChange = { liveTv.setGuide(guide.copy(genreColors = it)) },
-    )
-    SettingsFooterText(stringResource(R.string.live_tv_genre_colors_footer))
-    if (guide.genreColors) {
+    LiveTvAccount(onExit = {}) { store ->
+        val hasColors by produceState(false, store) {
+            value = try {
+                store.hasGenreColors()
+            } catch (_: java.io.IOException) {
+                false
+            }
+        }
+        if (!hasColors) return@LiveTvAccount
         SettingsValueRow(
             label = stringResource(R.string.live_tv_genre_color_strength),
             value = stringResource(CommonR.string.settings_subtitles_percent, guide.genreColorStrength),

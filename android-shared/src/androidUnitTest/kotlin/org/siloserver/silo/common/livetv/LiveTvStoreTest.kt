@@ -41,9 +41,11 @@ class LiveTvStoreTest {
     private val news = channel.copy(playlist = source)
     private val sources = setOf(source)
 
-    private fun store(server: String, account: String, profile: String, legacyLiveHls: Boolean = false) =
-        LiveTvStore(prefs, ApplicationProvider.getApplicationContext<Context>().filesDir, server, account, profile,
-            transitions, transitions.generation.value, legacyLiveHls)
+    private fun store(
+        server: String, account: String, profile: String,
+        legacyLiveHls: Boolean = false, legacyGenreColors: Boolean = false,
+    ) = LiveTvStore(prefs, ApplicationProvider.getApplicationContext<Context>().filesDir, server, account, profile,
+        transitions, transitions.generation.value, legacyLiveHls, legacyGenreColors)
 
     @Test fun openingTheStoreRequiresTheCurrentAccountAndPersistentProfile() = runBlocking {
         val registry = AndroidServerRegistry(prefs, transitions)
@@ -76,17 +78,20 @@ class LiveTvStoreTest {
         val legacy = AndroidServerRegistry.accountScopedKey("a", "1", "live_tv.v1.login")
         val fields = listOf(login.address, login.username, login.password)
         prefs.edit().putString(legacy, Json.encodeToString(fields)).commit()
-        val first = store("a", "1", "first")
-        val second = store("a", "1", "second")
+        val first = store("a", "1", "first", legacyGenreColors = true)
+        val second = store("a", "1", "second", legacyGenreColors = true)
+        assertTrue(first.hasGenreColors())
+        assertTrue(prefs.contains(legacy))
         first.toggle(news)
         first.cacheAllChannels(login, listOf(channel))
         second.recordChannel(news)
         second.saveChannelOrder(source, "all", listOf(news))
 
         val migrated = first.playlists()
-        assertEquals(listOf(LivePlaylist(login, "provider.example")), migrated)
+        assertEquals(listOf(LivePlaylist(login, "provider.example", genreColors = true)), migrated)
         assertEquals(false, prefs.contains(legacy))
         assertEquals(migrated, second.playlists())
+        assertEquals(migrated, store("a", "1", "first").playlists())
         assertEquals(emptyList(), store("a", "2", "first").playlists())
         val changed = login.copy(password = "new-password")
         val renamed = LivePlaylist(changed, "My TV")
@@ -125,26 +130,51 @@ class LiveTvStoreTest {
         assertEquals(defaults, second.updatePolicy(item))
     }
 
-    @Test fun onlyOldPlaylistsInheritTheDeviceTransportAndNewChoicesAreIndependent() = runBlocking {
+    @Test fun onlyOldPlaylistsInheritDeviceTransportAndGenreColors() = runBlocking {
         val key = AndroidServerRegistry.accountScopedKey("a", "1", "live_tv.v1.playlists")
         val row = mapOf("address" to login.address, "username" to login.username, "password" to login.password,
             "name" to "First", "enabled" to "true")
         val disabled = row + mapOf("username" to "second", "enabled" to "false")
         prefs.edit().putString(key, Json.encodeToString(listOf(row, disabled))).commit()
         val defaultStore = store("a", "1", "first")
-        assertTrue(defaultStore.playlists().all { it.transport == LiveTransport.MpegTs })
-        val first = store("a", "1", "first", legacyLiveHls = true)
+        assertTrue(defaultStore.playlists().all { it.transport == LiveTransport.MpegTs && !it.genreColors })
+        val first = store("a", "1", "first", legacyLiveHls = true, legacyGenreColors = true)
         val saved = first.playlists()
         assertEquals(listOf(LiveTransport.Hls, LiveTransport.Hls), saved.map { it.transport })
+        assertTrue(saved.all { it.genreColors })
         val added = LivePlaylist.fromForm(login.copy(username = "third"), "", null)
         assertEquals(LiveTransport.MpegTs, added.transport)
-        val changed = listOf(saved[0].copy(transport = LiveTransport.MpegTs), saved[1].copy(enabled = true), added)
+        assertFalse(added.genreColors)
+        val changed = listOf(
+            saved[0].copy(transport = LiveTransport.MpegTs), saved[1].copy(enabled = true, genreColors = false), added,
+        )
         first.savePlaylists(saved, changed)
-        assertEquals(changed, store("a", "1", "second", legacyLiveHls = true).playlists())
+        assertEquals(changed, store("a", "1", "second", legacyLiveHls = true, legacyGenreColors = true).playlists())
         assertEquals(changed, store("a", "1", "second").playlists())
         assertTrue(store("a", "2", "first", legacyLiveHls = true).playlists().isEmpty())
         prefs.edit().putString(key, Json.encodeToString(listOf(row + ("transport" to "unknown")))).commit()
         assertEquals(LiveTransport.MpegTs, first.playlists().single().transport)
+    }
+
+    @Test fun onlyEnabledPlaylistsOnTheCurrentAccountExposeGenreControls() = runBlocking {
+        val first = store("a", "1", "first", legacyGenreColors = true)
+        assertFalse(first.hasGenreColors())
+        val plain = LivePlaylist(login)
+        val colored = LivePlaylist(login.copy(username = "other"), genreColors = true)
+        val disabled = listOf(plain, colored.copy(enabled = false))
+        val enabled = listOf(plain, colored)
+        first.savePlaylists(emptyList(), disabled)
+        assertFalse(first.hasGenreColors())
+        first.savePlaylists(disabled, enabled)
+        assertTrue(store("a", "1", "second").hasGenreColors())
+        assertFalse(store("a", "2", "first").hasGenreColors())
+        val cleared = listOf(plain, colored.copy(genreColors = false))
+        first.savePlaylists(enabled, cleared)
+        assertFalse(first.hasGenreColors())
+        assertTrue(first.isCurrent(colored))
+        first.savePlaylists(cleared, enabled)
+        first.removePlaylist(enabled, colored)
+        assertFalse(first.hasGenreColors())
     }
 
     @Test fun nameRulesArePerPlaylistAndNeverOverwriteRawChannelsOrProfileData() = runBlocking {
@@ -180,10 +210,11 @@ class LiveTvStoreTest {
         assertEquals(assignment, profile.epgAssignments(playlist.key)[channel.id])
     }
 
-    @Test fun verifiedConnectionsAndTransportFollowTheSubscriptionAcrossEdits() = runBlocking {
+    @Test fun subscriptionChoicesFollowTheSameLineupAcrossEdits() = runBlocking {
         val first = store("a", "1", "first")
         val second = store("a", "1", "second")
-        val original = LivePlaylist(login, enabled = false, verifiedConnections = 3, transport = LiveTransport.Hls)
+        val original = LivePlaylist(login, enabled = false, verifiedConnections = 3,
+            transport = LiveTransport.Hls, genreColors = true)
         val other = LivePlaylist(login.copy(username = "other"))
         val both = listOf(original, other)
         first.savePlaylists(emptyList(), both)
@@ -199,6 +230,7 @@ class LiveTvStoreTest {
         val replaced = LivePlaylist.fromForm(login.copy(address = "https://new.example"), "", edited)
         assertNull(replaced.verifiedConnections)
         assertEquals(LiveTransport.MpegTs, replaced.transport)
+        assertFalse(replaced.genreColors)
         first.savePlaylists(reordered, listOf(other, replaced))
         assertEquals(listOf(other, replaced), second.playlists())
     }

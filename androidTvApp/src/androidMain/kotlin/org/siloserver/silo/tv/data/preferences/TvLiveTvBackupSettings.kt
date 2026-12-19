@@ -27,7 +27,8 @@ internal class TvLiveTvBackupSettings(
                 showCombinedGroups = showCombinedGroups,
                 showLogos = showLogos,
                 showChannelNumbers = showChannelNumbers,
-                genreColors = genreColors,
+                // The store supplies the BR2 fallback from the account's playlists on export.
+                genreColors = false,
                 genreColorStrength = genreColorStrength,
                 genreColorDarkness = genreColorDarkness,
                 showCatchUp = showCatchUp,
@@ -91,7 +92,6 @@ internal fun LiveGuideOptions.withGuide(settings: Guide) = copy(
     showCombinedGroups = settings.showCombinedGroups,
     showLogos = settings.showLogos,
     showChannelNumbers = settings.showChannelNumbers,
-    genreColors = settings.genreColors,
     genreColorStrength = settings.genreColorStrength,
     genreColorDarkness = settings.genreColorDarkness,
     showCatchUp = settings.showCatchUp,

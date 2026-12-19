@@ -222,9 +222,9 @@ Enable Live TV in Experimental to open **Settings → Live TV**. Select a sectio
 
 - **General** includes Playlists, Startup screen, exit confirmation, Nerd statistics and Debug logging.
 - **Playback** includes Playback buffer, Adaptive buffering, catch-up preloading, surround sound, the skip interval and Timeshift.
-- **Interface & EPG** includes the channel preview, guide inactivity timeout, channel layout and navigation, genre colors, catch-up indicators and the audio badge.
+- **Interface & EPG** includes the channel preview, guide inactivity timeout, channel layout and navigation, genre color strength and darkness, catch-up indicators and the audio badge.
 
-The guide choices under **Interface & EPG** apply to all profiles on this TV and persist when Live TV is turned off.
+The guide choices under **Interface & EPG** apply to all profiles on this TV and persist when Live TV is turned off. Enable **Genre colors** separately under **Playlists → [playlist] → EPG sources**. New playlists start with colors off. The sliders below appear when an enabled playlist on the current account uses genre colors.
 
 | Setting | Default | Behavior |
 | --- | --- | --- |
@@ -232,7 +232,6 @@ The guide choices under **Interface & EPG** apply to all profiles on this TV and
 | Show combined channel groups | On | Show All Favorites and All Channels across playlists at the top of Channel groups. Turning this off keeps Playlists and each playlist’s own Favorites, All Channels and provider groups. |
 | Show channel logos | On | Show provider logos in the channel column and program details. Turning logos off gives the name more room. Full-screen artwork stays visible. |
 | Show channel numbers | Off | Show each channel’s position before its logo or name. Start at 1 in each group, including Favorites and All Channels. Numbers follow custom ordering and ignore provider numbers. |
-| Genre colors | Off | Tint each program using its guide tags. Untagged or unrecognized shows and gaps keep their usual backgrounds. |
 | Genre color strength | 50% | With Genre colors on, preview the tint from 0% to 100% in 5% steps. Each TV remembers the last saved strength. |
 | Genre color darkness | 20% | On dark themes, darken the base colors from 0% to 50% in 5% steps. Set it to 0% for the previous palette. |
 | Show catch-up indicators | On | Show the channel clocks and program replay arrows. Hiding the icons keeps replay available. |
@@ -604,11 +603,13 @@ Record unexpected behavior from everyday viewing here, even if it happened only 
 
 ### Move the Genre colors switch to each playlist
 
-**Requested for later.** With the same setting, SS-TV showed colors and SS-TV+ did not. A provider could also supply recognizable but inaccurate genre tags. Viewers should be able to turn off colors for that playlist without losing them elsewhere.
+**Resolved December 19.** SS-TV showed colors while SS-TV+ lacked recognized tags. A provider could also supply recognizable but inaccurate tags. Viewers can turn off colors for that playlist without losing them elsewhere.
 
-**Proposed behavior.** Move **Genre colors** to each playlist’s **EPG sources** and remove the global switch. In **All Channels** and **All Favorites**, use the setting from each channel’s playlist. On upgrade, copy the previous global choice to existing playlists so the guide keeps its current appearance.
+**Genre colors** now lives in each playlist’s **EPG sources**. In **All Channels** and **All Favorites**, listings and focus shading follow each channel’s playlist. Existing playlists inherit the previous TV setting until saved. New or replacement subscriptions start with colors off. Renaming a playlist or changing its password preserves the choice.
 
-Keep **Genre color strength** and **Genre color darkness** global under **Interface & EPG**. Show the sliders when at least one playlist has genre colors enabled, keeping darkness specific to dark themes. Hide them when the last playlist switches colors off and remember their values.
+**Genre color strength** and **Genre color darkness** stay global under **Interface & EPG**. Hide the sliders when no enabled playlist uses colors and remember their values. Darkness appears only on dark themes. Phone settings are unchanged.
+
+**Verification.** Both debug apps built and 338 targeted tests passed. An isolated Android emulator displayed two synthetic playlists with matching stream IDs and program tags. Only the selected playlist showed tints in All Channels and All Favorites. Moving focus between the two preserved the correct shading. Turning off the last switch hid both controls. Turning colors on for the other playlist restored 65% strength and 30% darkness after a restart.
 
 Separately, consider showing whether the current guide contains recognized XMLTV categories or Xtream program tags. Distinguish a guide that is still loading from one with no recognized genres.
 
@@ -839,7 +840,7 @@ These improvements can wait until after the first Live TV release. Add new “sa
 - [x] **Current time.** Show the TV’s local time beside the date above the channel names. Update it each minute. Keep the clock on the actual time while the date follows the day being browsed.
 - [x] **Page through channels.** In the guide grid, **Rewind** pages up and **Fast Forward** pages down unless **Reverse guide paging** is on. Move one page of complete rows immediately, then one page every 400 ms while held. Land on the first or last channel on a partial page. The next step wraps only when channel looping is on. Preserve guide time and preview. Leave editors and full-screen controls alone.
 - [x] **Faster guide loading while scrolling.** Reuse saved XMLTV titles while the guide loads and prioritize requests for rows missing listings. See the [fast-scrolling observation](#listings-briefly-show-loading-during-fast-scrolling) for SHIELD results and remaining pilot checks.
-- [x] **Genre colors.** Opt in under **Settings → Live TV → Interface & EPG** on each TV. Color individual programs by their XMLTV categories. Use explicit Xtream program tags when XMLTV has no recognized category. Leave missing genres neutral, even in a themed channel group. Multiple tags favor specific genres over Series. Preserve the focus outline, Now line, elapsed shading and catch-up arrows.
+- [x] **Genre colors.** Opt in for each TV playlist under **EPG sources**. Color individual programs by their XMLTV categories. Use explicit Xtream program tags when XMLTV has no recognized category. Leave missing genres neutral, even in a themed channel group. Multiple tags favor specific genres over Series. Preserve the focus outline, Now line, elapsed shading and catch-up arrows.
   - Sports are green, news blue, movies purple, children’s programs amber, documentaries teal, music pink and entertainment (including game shows) muted red. A manual EPG assignment supplies the displayed genres. Only the tuned channel can authorize replay.
   - **Genre color strength** defaults to **50%**. Set it to **0%** for neutral listings or **100%** for the full tint. On dark themes, **Genre color darkness** defaults to **20%** and adjusts the base colors before blending. At **0% darkness** the previous palette is unchanged. Light themes keep their original palette and only show strength.
   - Open either setting to preview both sides of the Now line and a focused program. **Up/Down** selects the slider and **Left/Right** adjusts it in 5% steps. **OK** saves both values on this TV and **Back** cancels both. Turning colors off keeps the saved choices. On dark themes, tinted listings use 7.5% elapsed shading and 5% focus fill. Neutral listings keep 16% elapsed shading and 12% focus fill. The focus border stays the same.
@@ -871,8 +872,10 @@ Move Live TV from `org.silora.app.iptvtest` to `org.silora.app` or between TVs. 
 
 #### BR2. EPG and Live TV settings
 
+**December 19 update.** Restore each playlist’s Genre colors switch with **EPG sources, assignments and genre colors**. Older BR2 files supply their single choice to the playlists included in that restore. **Guide appearance** still controls strength and darkness. A mixed selection of on and off uses an optional per-playlist field and needs a destination build that understands it.
+
 - [x] Extend the file while keeping BR1 files readable. Include provider and external EPG sources, enabled state and priority, manual channel assignments, update schedules and guide history limits. Protect source URLs like provider credentials.
-- [x] Let users choose what to restore in the preview. Offer separate choices for **Playlists**, **Favorites**, **Channel order**, **EPG sources and assignments**, **Update schedules and history limits**, **Guide appearance**, **Playback** and **Live TV remote shortcuts**. Allow a full migration or a partial restore, such as moving Favorites and channel order while keeping the destination TV’s playback settings.
+- [x] Let users choose what to restore in the preview. Offer separate choices for **Playlists**, **Favorites**, **Channel order**, **EPG sources, assignments and genre colors**, **Update schedules and history limits**, **Guide appearance**, **Playback** and **Live TV remote shortcuts**. Allow a full migration or a partial restore, such as moving Favorites and channel order while keeping the destination TV’s playback settings.
 - [x] Show which changes affect the account, the current profile or this device. Update the preview as selections change. If Playlists is unchecked, apply playlist-dependent data only to matching playlists and show what will be skipped. Never add a missing login implicitly. Leave unchecked categories and unsupported settings untouched. Require a new storage location choice before enabling storage Timeshift.
 - [x] Test full and selective restores, including Favorites and order alone, missing playlists and different playback preferences. Verify that unchecked settings and settings absent from BR1 files remain unchanged after restart. Compare guide assignments and source priority after refresh and verify that a failed settings import leaves earlier data usable.
 

@@ -49,9 +49,11 @@ private enum class SourcePage { List, Actions, Add, Remove }
 @Composable
 internal fun EpgSourceManager(
     sources: List<EpgSource>,
+    genreColors: Boolean,
     failed: Set<String>,
     busy: Boolean,
     message: Int?,
+    onGenreColors: (Boolean) -> Unit,
     onSave: (List<EpgSource>, () -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -118,6 +120,8 @@ internal fun EpgSourceManager(
                                 onClick = { selected = sources.size; page = SourcePage.Add },
                                 focusRequester = first.takeIf { selected == sources.size })
                             SourceHint(stringResource(R.string.live_tv_epg_when))
+                            SettingsToggleRow(stringResource(R.string.live_tv_genre_colors), genreColors, onGenreColors)
+                            SourceHint(stringResource(R.string.live_tv_genre_colors_footer))
                         }
                         SourcePage.Actions -> {
                             val source = sources[selected]

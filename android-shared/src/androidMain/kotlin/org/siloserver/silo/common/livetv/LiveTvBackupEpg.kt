@@ -13,6 +13,7 @@ internal class BackupEpg private constructor(
     private val guideOnStart: Boolean,
     private val guideDays: Int,
     private val pastDays: Int,
+    val genreColors: Boolean? = null,
 ) {
     // A source URL may contain a subscription key. Avoid generated data class string representations.
     @Serializable
@@ -44,11 +45,16 @@ internal class BackupEpg private constructor(
     fun policy() = PlaylistUpdatePolicy(channelsHours, guideHours, channelsOnStart, guideOnStart, guideDays, pastDays)
 
     companion object {
-        fun from(sources: List<EpgSource>, assignments: Map<Long, EpgAssignment>, policy: PlaylistUpdatePolicy) = BackupEpg(
+        fun from(
+            sources: List<EpgSource>,
+            assignments: Map<Long, EpgAssignment>,
+            policy: PlaylistUpdatePolicy,
+            genreColors: Boolean? = null,
+        ) = BackupEpg(
             sources.map { Source(it.id, it.name, it.url, it.enabled) },
             assignments.map { (target, row) -> Assignment(target, row.streamId, row.guideId, row.name) },
             policy.channelsHours, policy.guideHours, policy.channelsOnStart, policy.guideOnStart,
-            policy.guideDays, policy.pastDays,
+            policy.guideDays, policy.pastDays, genreColors,
         )
     }
 }

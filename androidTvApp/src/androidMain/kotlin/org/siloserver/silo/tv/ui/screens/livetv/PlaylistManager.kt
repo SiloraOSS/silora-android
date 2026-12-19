@@ -221,9 +221,11 @@ internal fun PlaylistManager(
             if (managing && currentSources != null) {
                 EpgSourceManager(
                     sources = currentSources,
+                    genreColors = item.genreColors,
                     failed = failed,
                     busy = busy,
                     message = message,
+                    onGenreColors = { saveItem(item.copy(genreColors = it)) },
                     onSave = { changed, saved ->
                         runAction {
                             store.saveEpgSources(item, currentSources, changed)

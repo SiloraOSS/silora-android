@@ -351,12 +351,14 @@ class LiveTvCacheReturnTest {
             runBlocking { store.updatePolicy(item) })
     }
 
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test fun playlistSourcesPersistInPriorityOrderWithoutShowingAddresses() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = LiveTvStore(context.getSharedPreferences("playlist-sources", 0), context.filesDir,
             "server", "sources", "profile", DefaultIdentityTransitionBarrier(), 0)
         val item = LivePlaylist(ProviderLogin("https://first.invalid", "viewer", "example"), "First")
-        runBlocking { store.savePlaylists(emptyList(), listOf(item)) }
+        val other = LivePlaylist(ProviderLogin("https://second.invalid", "viewer", "example"), "Second")
+        runBlocking { store.savePlaylists(emptyList(), listOf(item, other)) }
         val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
         ui.setContent {
             PlaylistManager(store, { XtreamProvider(it.address, it.username, it.password, http) }) {}
@@ -371,6 +373,14 @@ class LiveTvCacheReturnTest {
         awaitText("24 hours")
         click("EPG sources")
         awaitText("1. Provider guide")
+        ui.onNodeWithText("1. Provider guide").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        ui.onNodeWithText("Add EPG source").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        val colors = hasText("Genre colors")
+        ui.onNode(colors and isOff()).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        ui.waitUntil(5_000) { ui.onAllNodes(colors and isOn()).fetchSemanticsNodes().size == 1 }
+        ui.onNode(colors).assertIsFocused()
+        assertEquals(listOf(item.copy(genreColors = true), other), runBlocking { store.playlists() })
+        assertEquals(listOf(EpgSource.PROVIDER), sources())
         click("Add EPG source")
         ui.onNode(hasContentDescription("Source name")).performTextReplacement("Sports")
         val address = ui.onNode(hasContentDescription("XMLTV URL (http or https)"))
@@ -401,6 +411,10 @@ class LiveTvCacheReturnTest {
         click("Remove source")
         awaitText("1. Provider guide")
         assertEquals(listOf(EpgSource.PROVIDER.copy(enabled = false)), sources())
+        ui.onNode(colors and isOn()).assertExists()
+        click("Genre colors")
+        ui.waitUntil(5_000) { ui.onAllNodes(colors and isOff()).fetchSemanticsNodes().size == 1 }
+        assertEquals(listOf(item, other), runBlocking { store.playlists() })
         ui.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
         awaitText("No enabled sources")
     }

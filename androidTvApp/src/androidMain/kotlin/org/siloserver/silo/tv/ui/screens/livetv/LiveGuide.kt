@@ -223,7 +223,8 @@ internal fun LiveGuide(
     val schedule = listings.api
     val selectedPrograms = listings.programs
     val program = selectedPrograms.firstOrNull { selection.time >= it.start && selection.time < it.end }
-    val genreStrength = if (options.genreColors) options.genreColorStrength else 0
+    // Combined groups can mix tinted and neutral rows, even for the same stream ID.
+    fun PlaylistGuide.genreStrength() = if (playlist.genreColors) options.genreColorStrength else 0
     // A lineup refresh can remove the highlighted channel while a dialog is open.
     var details by remember(channel.key) { mutableStateOf<GuideProgram?>(null) }
     var menuOpen by remember(channel.key) { mutableStateOf(false) }
@@ -610,7 +611,7 @@ internal fun LiveGuide(
                                     }
                                 }
                                 GuideTrack(rowListings.programs, window, now, nowX, days, options.showCatchUp,
-                                    genreStrength, options.genreColorDarkness,
+                                    owner.genreStrength(), options.genreColorDarkness,
                                     when {
                                         data == null -> loading
                                         data.failed -> unavailable
@@ -622,7 +623,7 @@ internal fun LiveGuide(
                     if (editor == null && (gridFocused || categoriesOpen)) {
                         key(rowJump, channels.size, visible) {
                             GuideFocus(selectedPrograms, position, index - top, trackWidth, rail, height,
-                                categoriesOpen, genreStrength)
+                                categoriesOpen, source.genreStrength())
                         }
                     }
                     // Keep the marker continuous through row gaps, even while the rows scroll.

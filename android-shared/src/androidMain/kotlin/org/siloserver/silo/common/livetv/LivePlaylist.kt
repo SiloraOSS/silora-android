@@ -44,6 +44,7 @@ data class LivePlaylist(
     val verifiedConnections: Int? = null,
     val transport: LiveTransport = LiveTransport.MpegTs,
     val channelNames: ChannelNames = ChannelNames(),
+    val genreColors: Boolean = false,
 ) {
     init {
         require(verifiedConnections == null || verifiedConnections > 0)
@@ -69,6 +70,7 @@ data class LivePlaylist(
                 verifiedConnections = sameLineup?.verifiedConnections,
                 transport = sameLineup?.transport ?: updated.transport,
                 channelNames = sameLineup?.channelNames ?: updated.channelNames,
+                genreColors = sameLineup?.genreColors ?: updated.genreColors,
             )
         }
     }

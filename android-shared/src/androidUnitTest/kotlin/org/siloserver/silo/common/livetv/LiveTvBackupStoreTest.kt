@@ -208,7 +208,8 @@ class LiveTvBackupStoreTest {
 
     @Test fun br1FileDoesNotResetSettingsItCannotContain() = runBlocking {
         val target = store("destination")
-        target.savePlaylists(emptyList(), listOf(first))
+        val colored = first.copy(genreColors = true)
+        target.savePlaylists(emptyList(), listOf(colored))
         target.saveEpgSources(first, listOf(EpgSource.PROVIDER), sources)
         target.assignEpg(a.key, assignment)
         target.saveUpdatePolicy(first, policy)
@@ -224,12 +225,41 @@ class LiveTvBackupStoreTest {
         target.restoreBackup(preview)
         assertFalse(device.attempted)
         val reopened = store("destination")
-        assertEquals(listOf(first), reopened.playlists())
+        assertEquals(listOf(colored), reopened.playlists())
         assertEquals(mapOf(a.key to "News"), reopened.favorites(both))
         assertEquals(listOf(c.key, a.key), reopened.channelOrder(first.key, "all"))
         assertEquals(sources, reopened.epgSources(first))
         assertEquals(mapOf(a.id to assignment), reopened.epgAssignments(first.key))
         assertEquals(policy, reopened.updatePolicy(first))
+    }
+
+    @Test fun epgRestoreAppliesMixedAndLegacyColorsOnlyToIncludedPlaylists() = runBlocking {
+        val source = store("source")
+        val device = FailingDevice()
+        val colored = first.copy(genreColors = true)
+        source.savePlaylists(emptyList(), listOf(colored, second))
+        val payload = source.exportBackup(device)
+        val target = store("destination")
+        val local = first.copy(name = "Local", login = first.login.copy(password = "rotated"))
+        val unrelated = LivePlaylist(ProviderLogin("https://three.example", "third", "other"))
+        target.savePlaylists(emptyList(), listOf(unrelated, local))
+        suspend fun restore(bytes: ByteArray, vararg categories: LiveTvBackupCategory) {
+            val preview = target.previewBackup(bytes, device)
+            target.restoreBackup(target.selectBackup(preview, categories.toSet()))
+        }
+        restore(payload, Playlists)
+        assertEquals(listOf(unrelated, local, second), target.playlists())
+        val localColored = local.copy(genreColors = true)
+        val secondColored = second.copy(genreColors = true)
+        source.savePlaylists(listOf(colored, second), listOf(colored, secondColored))
+        // Uniform choices use the original BR2 device field with no playlist overrides.
+        val legacy = source.exportBackup(device)
+        assertTrue(LiveTvBackup.decode(legacy).playlists.all { it.epg?.genreColors == null })
+        restore(legacy, Epg)
+        assertEquals(listOf(unrelated, localColored, secondColored), target.playlists())
+        restore(payload, Epg)
+        assertEquals(listOf(unrelated, localColored, second), target.playlists())
+        assertFalse(device.attempted)
     }
 
     @Test fun skippingPlaylistsOnlyUpdatesMatchedListsAndNeverAddsLogins() = runBlocking {

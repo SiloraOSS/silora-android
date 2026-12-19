@@ -946,9 +946,18 @@ Keep assignments in `LiveTvStore` per account and playlist across profiles
 on the TV. Test reset, cold restart, duplicate stream IDs and playlist
 removal with `LiveTvCacheReturnTest`, `GuidePositionTest`, `ProgramListingsTest`,
 `XmlGuideIndexTest` and `LiveTvStoreTest`.
-Keep **Genre colors** off by default in `LiveTvExperiment` and the Interface
-& EPG settings. When enabled, show **Genre color strength** (0–100%, default
-50%) and, on dark themes, **Genre color darkness** (0–50%, default 20%).
+Keep **Genre colors** in the TV playlist’s `EpgSourceManager`. Store the
+choice on `LivePlaylist` and default new subscriptions to off. `LiveTvAccount`
+passes `LiveTvExperiment.legacyGenreColors` to `LiveTvStore.open` for existing
+playlists without the field. Leave that legacy key read-only for other accounts.
+In All Channels and All Favorites, check alternating rows with identical stream
+IDs and opposite settings, including focus. Verify dialog persistence in
+`LiveTvCacheReturnTest`, account isolation in `LiveTvStoreTest` and selective
+EPG restore of mixed choices and older BR2 files in `LiveTvBackupStoreTest`.
+Keep the phone switch independent. Under **Interface & EPG**, show the shared
+sliders when `LiveTvStore.hasGenreColors()` finds an enabled playlist using
+colors. Show **Genre color strength** (0–100%, default 50%) and, on dark
+themes, **Genre color darkness** (0–50%, default 20%).
 In `TvSettingsScreen.GenreColorDialog`, check both entry rows, Up/Down to
 switch sliders, 5% Left/Right steps, OK to save both and Back to cancel.
 Check upgrades and persistence after disabling colors in `LiveTvExperimentTest`.

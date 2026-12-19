@@ -40,6 +40,7 @@ class LiveTvStore(
     private val transitions: IdentityTransitionBarrier,
     private val generation: Long,
     legacyLiveHls: Boolean = false,
+    private val legacyGenreColors: Boolean = false,
 ) {
     companion object {
         /** Only a signed-in, persistent Silo session may open the account's encrypted settings. */
@@ -51,6 +52,7 @@ class LiveTvStore(
             transitions: IdentityTransitionBarrier,
             generation: Long,
             legacyLiveHls: Boolean = false,
+            legacyGenreColors: Boolean = false,
         ): LiveTvStore? {
             // A superseded screen should cancel. A current screen without a login should exit.
             val result = transitions.withCurrentGeneration(generation) {
@@ -61,7 +63,7 @@ class LiveTvStore(
                     identity.credentialGenerationId == null && !tokens.getAccessToken().isNullOrBlank()
                 ) {
                     LiveTvStore(preferences, filesDir, active.serverId, active.localAccountId, profile,
-                        transitions, generation, legacyLiveHls)
+                        transitions, generation, legacyLiveHls, legacyGenreColors)
                 } else null
                 Result.success(store)
             } ?: throw CancellationException("Silo identity changed")
@@ -69,7 +71,7 @@ class LiveTvStore(
         }
     }
 
-    // Only rows saved before per-playlist transport inherit the old device switch.
+    // Only rows missing a per-playlist choice inherit the corresponding old device switch.
     private val legacyTransport = if (legacyLiveHls) LiveTransport.Hls else LiveTransport.MpegTs
     private val prefix = accountScopedKey(serverId, accountId, "live_tv.v1.")
     private val cache = LiveTvLineupFiles(filesDir, serverId, accountId)
@@ -187,6 +189,8 @@ class LiveTvStore(
 
     suspend fun hasEnabledPlaylist(): Boolean = access { readPlaylists().any { it.enabled } }
 
+    suspend fun hasGenreColors(): Boolean = access { readPlaylists(migrate = false).any { it.enabled && it.genreColors } }
+
     suspend fun playlists(): List<LivePlaylist> = access {
         val saved = readPlaylists()
         // Seed the two new global views once from the profile's old guide.
@@ -214,6 +218,7 @@ class LiveTvStore(
                     required("enabled").toBooleanStrict(),
                     verifiedConnections = field("verifiedConnections")?.toIntOrNull()?.takeIf { it > 0 },
                     channelNames = ChannelNames(field("prefixes").orEmpty(), field("suffixes").orEmpty()),
+                    genreColors = if ("genreColors" in item) field("genreColors") == "true" else legacyGenreColors,
                     transport = when {
                         "transport" !in item -> legacyTransport
                         field("transport") == LiveTransport.Hls.name -> LiveTransport.Hls
@@ -225,7 +230,8 @@ class LiveTvStore(
         val legacy = preferences.getString(loginKey, null) ?: return emptyList()
         val fields = Json.decodeFromString<List<String>>(legacy)
         require(fields.size == 3)
-        val migrated = listOf(LivePlaylist(ProviderLogin(fields[0], fields[1], fields[2]), transport = legacyTransport))
+        val login = ProviderLogin(fields[0], fields[1], fields[2])
+        val migrated = listOf(LivePlaylist(login, transport = legacyTransport, genreColors = legacyGenreColors))
         // Replace the legacy slot in the same encrypted edit. All lineup keys stay valid.
         if (migrate) writePlaylists(migrated)
         return migrated
@@ -273,6 +279,7 @@ class LiveTvStore(
                 put("name", playlist.name)
                 put("enabled", playlist.enabled.toString())
                 put("transport", playlist.transport.name)
+                put("genreColors", playlist.genreColors.toString())
                 put("prefixes", playlist.channelNames.prefixes)
                 put("suffixes", playlist.channelNames.suffixes)
                 playlist.verifiedConnections?.let { put("verifiedConnections", it.toString()) }
@@ -729,20 +736,25 @@ class LiveTvStore(
         if (items.isEmpty()) throw NoLiveTvPlaylists()
         val indices = items.mapIndexed { i, item -> item.key to i }.toMap()
         val groups = backupState().keys.mapNotNull(::profileOrder).groupBy({ it.first }, { it.second })
+        // Preserve the original BR2 format when all playlists agree. Only mixed choices need overrides.
+        val settings = device?.snapshot()?.let {
+            it.copy(guide = it.guide.copy(genreColors = items.all { playlist -> playlist.genreColors }))
+        }
         val playlists = items.map { item ->
             val orders = groups[item.key].orEmpty().associateWith { category ->
                 readOrder(item.key, category).map { it.id }
             }.filterValues { it.isNotEmpty() }
             BackupPlaylist(item.login.address, item.login.username, item.login.password, item.name, item.enabled,
                 item.transport.name, item.channelNames.prefixes, item.channelNames.suffixes, readFavorites(item.key), orders,
-                BackupEpg.from(readSources(item.key), readAssignments(item.key), readPolicy(item.key)))
+                BackupEpg.from(readSources(item.key), readAssignments(item.key), readPolicy(item.key),
+                    item.genreColors.takeUnless { it == settings?.guide?.genreColors }))
         }
         fun combined(category: String) = globalOrder(category, items).mapNotNull { key ->
             val index = indices[key.playlist] ?: return@mapNotNull null
             if (category == "favorites" && key.id !in playlists[index].favorites) return@mapNotNull null
             index to key.id
         }
-        LiveTvBackup(2, playlists, combined("all"), combined("favorites"), device?.snapshot()).encode()
+        LiveTvBackup(2, playlists, combined("all"), combined("favorites"), settings).encode()
     }
 
     internal suspend fun previewBackup(
@@ -785,8 +797,15 @@ class LiveTvStore(
             }
         }
         val changes = mutableMapOf<String, Any?>()
-        if (add && missing.isNotEmpty()) {
-            changes[playlistsKey] = encodePlaylists(destination + missing)
+        // Never apply the old device-wide choice to an unrelated account or playlist.
+        val merged = if (add) destination + missing else destination
+        val restored = if (LiveTvBackupCategory.Epg in selected) merged.map { playlist ->
+            val epg = rows[playlist.key]?.epg ?: return@map playlist
+            val colors = epg.genreColors ?: session.backup.settings?.guide?.genreColors
+            if (colors == null || colors == playlist.genreColors) playlist else playlist.copy(genreColors = colors)
+        } else merged
+        if (restored != destination) {
+            changes[playlistsKey] = encodePlaylists(restored)
             changes[loginKey] = null
         }
         val obsolete = mutableMapOf<String, List<EpgSource>>()

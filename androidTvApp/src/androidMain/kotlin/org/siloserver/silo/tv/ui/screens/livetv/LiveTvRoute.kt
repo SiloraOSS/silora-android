@@ -62,7 +62,7 @@ internal fun LiveTvAccount(onExit: () -> Unit, content: @Composable (LiveTvStore
         var store by remember { mutableStateOf<LiveTvStore?>(null) }
         LaunchedEffect(Unit) {
             store = LiveTvStore.open(prefs, context.filesDir, active, tokenManager, transitions, generation,
-                legacyLiveHls = liveTv.legacyLiveHls)
+                legacyLiveHls = liveTv.legacyLiveHls, legacyGenreColors = liveTv.legacyGenreColors)
             if (store == null) onExit()
         }
         store?.let { content(it) }

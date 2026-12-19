@@ -31,7 +31,6 @@ internal data class LiveGuideOptions(
     val showCombinedGroups: Boolean = true,
     val showLogos: Boolean = true,
     val showChannelNumbers: Boolean = false,
-    val genreColors: Boolean = false,
     val genreColorStrength: Int = 50,
     val genreColorDarkness: Int = 20,
     val showCatchUp: Boolean = true,
@@ -76,8 +75,9 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
     private val guideState = MutableStateFlow(readGuide())
     val guide = guideState.asStateFlow()
 
-    // Other accounts on this TV can still have playlists saved without a transport.
+    // Other accounts on this TV can still have playlists saved before these switches moved.
     internal val legacyLiveHls get() = prefs.getBoolean(LIVE_HLS, false)
+    internal val legacyGenreColors get() = prefs.getBoolean(GENRE_COLORS, false)
 
     private fun readGuide(): LiveGuideOptions {
         val defaults = LiveGuideOptions()
@@ -92,7 +92,6 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             confirmExit = prefs.getBoolean(CONFIRM_EXIT, defaults.confirmExit),
             showLogos = prefs.getBoolean(LOGOS, defaults.showLogos),
             showChannelNumbers = prefs.getBoolean(CHANNEL_NUMBERS, defaults.showChannelNumbers),
-            genreColors = prefs.getBoolean(GENRE_COLORS, defaults.genreColors),
             genreColorStrength = prefs.getInt(GENRE_COLOR_STRENGTH, defaults.genreColorStrength)
                 .takeIf { it in GenreColorStrengths } ?: defaults.genreColorStrength,
             genreColorDarkness = prefs.getInt(GENRE_COLOR_DARKNESS, defaults.genreColorDarkness)
@@ -133,7 +132,6 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         CONFIRM_EXIT to confirmExit,
         LOGOS to showLogos,
         CHANNEL_NUMBERS to showChannelNumbers,
-        GENRE_COLORS to genreColors,
         GENRE_COLOR_STRENGTH to genreColorStrength,
         GENRE_COLOR_DARKNESS to genreColorDarkness,
         SHOW_AUDIO_CODEC to showAudioCodec,

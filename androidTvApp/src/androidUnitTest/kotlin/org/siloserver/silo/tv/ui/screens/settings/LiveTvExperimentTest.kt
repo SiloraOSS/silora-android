@@ -189,26 +189,24 @@ class LiveTvExperimentTest {
         assertEquals(LiveGuideInactivityTimeout.Off, LiveTvExperiment(prefs).guide.value.inactivityTimeout)
     }
 
-    @Test fun genreColorsDefaultOffAndPersistIndependentlyOfChannelNumbers() {
+    @Test fun savingGuideAppearancePreservesTheLegacyGenreChoiceForOtherAccounts() {
         val prefs = ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("live_tv_genre_colors_test", Context.MODE_PRIVATE)
         val liveTv = LiveTvExperiment(prefs)
         assertEquals(50, liveTv.guide.value.genreColorStrength)
         assertEquals(20, liveTv.guide.value.genreColorDarkness)
         liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = true))
-        assertFalse(liveTv.guide.value.genreColors)
-        val colors = liveTv.guide.value.copy(genreColors = true, genreColorStrength = 65)
+        assertFalse(liveTv.legacyGenreColors)
+        assertFalse(prefs.contains("live_tv_guide_genre_colors"))
+        prefs.edit().putBoolean("live_tv_guide_genre_colors", true).apply()
+        val colors = liveTv.guide.value.copy(genreColorStrength = 65)
         for (darkness in 0..50 step 5) {
             val choice = colors.copy(genreColorDarkness = darkness)
             liveTv.setGuide(choice)
             assertEquals(choice, LiveTvExperiment(prefs).guide.value)
         }
-        val restored = LiveTvExperiment(prefs)
-        assertTrue(restored.guide.value.genreColors)
-        assertEquals(65, restored.guide.value.genreColorStrength)
-        restored.setGuide(restored.guide.value.copy(genreColors = false))
+        assertTrue(LiveTvExperiment(prefs).legacyGenreColors)
         val guide = LiveTvExperiment(prefs).guide.value
-        assertFalse(guide.genreColors)
         assertEquals(65, guide.genreColorStrength)
         assertEquals(50, guide.genreColorDarkness)
         assertTrue(guide.showChannelNumbers)

@@ -45,7 +45,7 @@
     <string name="live_tv_restore_profile">This profile</string>
     <string name="live_tv_restore_device">Everyone on this TV</string>
     <string name="live_tv_restore_playlists">Add missing playlists and logins</string>
-    <string name="live_tv_restore_epg">EPG sources and assignments</string>
+    <string name="live_tv_restore_epg">EPG sources, assignments and genre colors</string>
     <string name="live_tv_restore_schedules">Update schedules and guide history</string>
     <string name="live_tv_restore_favorites">Favorites</string>
     <string name="live_tv_restore_order">Channel order</string>

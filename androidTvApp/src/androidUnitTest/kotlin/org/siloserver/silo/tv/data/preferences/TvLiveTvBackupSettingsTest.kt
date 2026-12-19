@@ -58,10 +58,11 @@ class TvLiveTvBackupSettingsTest {
         )
         adapter.prepare(incoming, setOf(LiveTvBackupCategory.Guide)).apply()
         val guideOnly = destination.copy(
-            genreColors = true, showPreview = false, genreColorDarkness = 35, reverseGuidePaging = true,
+            showPreview = false, genreColorDarkness = 35, reverseGuidePaging = true,
         )
         assertEquals(guideOnly, live.guide.value)
-        assertEquals(incoming.guide, adapter.snapshot().guide)
+        assertEquals(incoming.guide.copy(genreColors = false), adapter.snapshot().guide)
+        assertFalse(local.contains("live_tv_guide_genre_colors"))
         assertEquals(saved.playback, adapter.snapshot().playback)
 
         adapter.prepare(incoming.copy(guide = saved.guide), setOf(LiveTvBackupCategory.Playback)).apply()
