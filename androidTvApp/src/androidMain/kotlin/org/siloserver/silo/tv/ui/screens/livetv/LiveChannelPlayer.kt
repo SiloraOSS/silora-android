@@ -56,6 +56,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
 import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
@@ -154,6 +156,7 @@ internal fun LiveChannelPlayer(
     multiview: LiveMultiview<LiveTile> = remember { LiveMultiview() },
     split: MultiviewControls = remember(multiview) { MultiviewControls(multiview) },
     multiviewSources: MultiviewSources? = null,
+    profileSelectionRequired: StateFlow<Boolean>? = null,
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -201,7 +204,17 @@ internal fun LiveChannelPlayer(
     }
     LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer,
         adaptiveTarget.takeIf { useAdaptive }, adaptiveSpeed.takeIf { useAdaptive },
-        preferSurroundSound, requestHls, preloader, useStorage, rewindFolder, rewindMinutes, multiview) {
+        preferSurroundSound, requestHls, preloader, useStorage, rewindFolder, rewindMinutes, multiview,
+        profileSelectionRequired) {
+        // onResume can precede the profile picker's first composition. Read the current
+        // flag here. Only a retained route (e.g. a single unlocked profile) may retry.
+        if (profileSelectionRequired?.value == true) {
+            val waiting = scope.launch {
+                profileSelectionRequired.first { !it }
+                liveSession++
+            }
+            return@LifecycleResumeEffect onPauseOrDispose { waiting.cancel() }
+        }
         usingHls = requestHls
         nextPositionMs = null
         liveDelay = LivePlaybackDelay()

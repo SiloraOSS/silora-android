@@ -92,6 +92,13 @@ before creating the catalog. Preserve account cleanup and the independent
 profile and playlist positions in `LiveTvStore` and `GuideBrowseState`.
 Keep TV controls and layout in the TV module, as described in `tv-iptv`.
 
+Pass `ProfileAwayTracker.selectionRequired` from `PhoneChannelScreen` to
+`PhonePlaybackLifecycle`. Wait before restoring media and check the keyguard
+again after waiting. With PiP disabled, select Every Time, leave an active
+recording with Home, and reopen from the launcher. Verify zero media requests
+until a profile is chosen. Preserve the previous position on an allowed
+return and cancel pending starts on screen off or disposal.
+
 `PhoneLiveHome`, `PhoneLiveCatalog`, `PhonePlaylistReader`, `MobilePlaylists`,
 `MobilePlaylistDetails`, `MobilePlaylistForms` and `MobileEpgSources` reuse the
 shared encrypted store, refreshes and provider. Keep credentials out of saved
@@ -193,6 +200,14 @@ during rotation, two handoffs, timeout and reconnect. Verify that exit and
 backgrounding release media and that no two requests overlap.
 
 ## Android TV IPTV prototype (`tv-iptv`)
+
+Pass `ProfileAwayTracker.selectionRequired` through `TvMainShell`,
+`LiveNavigation` and `TvLiveScreen` to `LiveChannelPlayer`. Check its current
+value at resume, before creating a player. With Every Time and two test
+profiles, return from Home using the launcher during preview, full-screen
+live and catch-up. The old channel must make no new requests. Verify an
+allowed same-profile return still opens once and a second exit cancels
+any wait. Keep standalone Multiview checks independent of a Silo login.
 
 Preserve BR1 and BR2 in Settings → Live TV → General. Keep `ProvideLiveTvBackupPicker` in
 `MainTvActivity` above navigation so Android file selection can return through

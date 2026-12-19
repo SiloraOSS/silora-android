@@ -845,6 +845,7 @@ private fun LiveBrowser(
             val recent = history.filterNot { it.key == channel.key }.map(::playerLabel)
             val activeReplay = replay
             LiveChannelPlayer(
+                profileSelectionRequired = navigation.profileSelectionRequired,
                 recent = recent,
                 onWatched = { watched.trySend(channel) },
                 onRecall = { target ->

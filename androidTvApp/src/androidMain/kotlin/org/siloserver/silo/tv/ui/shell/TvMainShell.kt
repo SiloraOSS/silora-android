@@ -174,6 +174,7 @@ import org.siloserver.silo.tv.ui.screens.livetv.LiveNavigation
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvRoute
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
+import org.siloserver.silo.common.profiles.ProfileAwayTracker
 import org.siloserver.silo.tv.ui.screens.settings.PendingLiveTvRestore
 import org.siloserver.silo.tv.ui.screens.settings.TvSettingsScreen
 import org.siloserver.silo.tv.ui.theme.TvSkyline
@@ -1308,6 +1309,7 @@ fun TvMainShell(
             roots = visibleRoots,
             account = accountSnapshot,
             profileOpen = focusState.profileMenuOpen,
+            profileSelectionRequired = koinInject<ProfileAwayTracker>().selectionRequired,
             onProfile = focusState::enterProfileMenu,
             onSettings = { nestedNav.navigate(TvMainRoute.Settings.route) { launchSingleTop = true } },
             onRoot = { destination ->

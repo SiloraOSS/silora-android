@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import org.koin.compose.koinInject
 import org.siloserver.silo.android.ui.screens.player.ProvidePlayerChrome
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.GuideListings
@@ -69,6 +70,7 @@ import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.listings
+import org.siloserver.silo.common.profiles.ProfileAwayTracker
 
 /** A single clock for all visible rows, independent of the guide refresh interval. */
 @Composable
@@ -133,7 +135,7 @@ internal fun PhoneChannelScreen(
         onPlayerVisible(true)
         onDispose { onPlayerVisible(false) }
     }
-    PhonePlaybackLifecycle(playback)
+    PhonePlaybackLifecycle(playback, koinInject<ProfileAwayTracker>().selectionRequired)
     BackHandler { if (panel.full) panel.expand(false) else onBack() }
     val tune = playback.session
     var videoBounds by remember { mutableStateOf<Rect?>(null) }

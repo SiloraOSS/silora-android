@@ -17,6 +17,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.siloserver.silo.android.ui.screens.audiobook.LocalAudiobookSession
@@ -28,10 +30,10 @@ import kotlin.math.roundToInt
 
 /** PiP stays STARTED. Release on stop, disposal or screen off, including a locked floating player. */
 @Composable
-internal fun PhonePlaybackLifecycle(playback: PhonePlayback) {
+internal fun PhonePlaybackLifecycle(playback: PhonePlayback, profileSelectionRequired: StateFlow<Boolean>? = null) {
     val book = LocalAudiobookSession.current
     val scope = rememberCoroutineScope()
-    LifecycleStartEffect(playback) {
+    LifecycleStartEffect(playback, profileSelectionRequired) {
         val context = playback.context
         val power = context.getSystemService(PowerManager::class.java)
         val keyguard = context.getSystemService(KeyguardManager::class.java)
@@ -41,10 +43,20 @@ internal fun PhonePlaybackLifecycle(playback: PhonePlayback) {
             starting = null
             playback.stop()
         }
+        fun unlocked() = power?.isInteractive != false && keyguard?.isKeyguardLocked != true
         fun startIfUnlocked() {
-            if (starting != null || power?.isInteractive == false || keyguard?.isKeyguardLocked == true) return
-            book?.stop()
-            starting = scope.launch { playback.start() }
+            if (starting != null || !unlocked()) return
+            starting = scope.launch {
+                // Navigation removes this route before clearing the flag if a picker is needed.
+                // A return that keeps the same profile can continue without another onStart.
+                profileSelectionRequired?.first { !it }
+                if (!unlocked()) {
+                    starting = null
+                    return@launch
+                }
+                book?.stop()
+                playback.start()
+            }
         }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {

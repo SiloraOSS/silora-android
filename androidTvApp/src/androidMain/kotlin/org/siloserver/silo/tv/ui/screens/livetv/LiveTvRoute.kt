@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.flow.StateFlow
 import org.koin.compose.koinInject
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.network.IdentityTransitionBarrier
@@ -27,6 +28,7 @@ internal class LiveNavigation(
     val onProfile: () -> Unit,
     val onSettings: () -> Unit,
     val onRoot: (TvRootDestination) -> Unit,
+    val profileSelectionRequired: StateFlow<Boolean>? = null,
 )
 
 @Composable
