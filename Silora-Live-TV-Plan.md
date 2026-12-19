@@ -530,15 +530,17 @@ The first provider passed the sampled restart, growing recording and return-to-l
 
 #### 9D. Android TV pilot
 
-**Planned.** Find problems that the bedroom SHIELD and automated tests missed, especially installation, physical remote behavior and playback on lower-powered TVs. Start while provider two’s catch-up is unavailable. Test live TV there and leave its replay checks open in [9B](#9b-replay-accuracy-and-growing-recordings).
+**Beta underway, December 18, 2026.** Matt has distributed the universal TV test APK to a small group for normal viewing. Collect reports against the build each person actually installed. The [Google TV Streamer run](Silora-IPTV-Milestone-9D.1.md) covers the 32-bit device and compares it with the bedroom SHIELD. Both providers supplied live video. Field coverage and the [first-release review](#first-release-review) remain open. Keep provider two’s replay checks open in [9B](#9b-replay-accuracy-and-growing-recordings) until catch-up is available and verified.
+
+**December 18 reference build.** The universal `Silora-TV-IPTVtest.apk` with the Previous Program fix came from `c27aeab1f` (1.2.0, code 3). The public download and upstairs SHIELD matched SHA-256 `d113f66cc8303b8cb1df02b581810c947e18c062c15d0a427864524ff7332a43`. The download link stays the same across updates, so record the hash or build label for each report where possible. Mark an unknown build as such.
 
 **Prepare one candidate**
 
 1. Record the source commit and rerun the TV and shared checks from [9C](Silora-IPTV-Milestone-9C.md#automated-account-and-playback-checks). Build the signed, minified **universal Android TV test APK**. Verify both 32-bit ARM (`armeabi-v7a`) and 64-bit ARM (`arm64-v8a`) are present. An ARM64-only APK failed to install on an Onn box.
 2. Verify the test package `org.silora.app.iptvtest`, signing certificate, version and APK SHA-256. Give each candidate a distinct build label for reports. Check that it installs alongside regular Silora, updates the previous test build without losing settings and leaves the regular app untouched. Check the startup update prompt so testers can stay on the assigned build.
-3. Run the checklist below on the bedroom SHIELD before inviting testers. Use a controlled feed to verify one active media request at most during rapid tuning, recovery and exit. Confirm zero requests remain after exit. Repeat the affected 9A–9C checks if the candidate includes playback or account changes.
+3. For each replacement candidate, run the checklist below on the bedroom SHIELD before wider distribution. Use a controlled feed to verify one active media request at most during rapid tuning, recovery and exit. Confirm zero requests remain after exit. Repeat the affected 9A–9C checks if the candidate includes playback or account changes.
 
-**Choose testers and devices.** Matt and Kyle select a small private group with Silo access and their own IPTV subscriptions. Suggested starting group is three to five testers, including someone new to setup. Cover the SHIELD, a 32-bit Android TV device if available, and a lower-powered box such as an Onn. One device can cover multiple cases. Include Wi-Fi, physical remotes, both providers across the group and at least one working catch-up service. Record any coverage gaps.
+**Tester and device coverage.** Matt and Kyle track which devices and workflows the current group covers. Include someone new to setup, the SHIELD, a 32-bit Android TV device if available, and a lower-powered box such as an Onn. One device can cover multiple cases. Include Wi-Fi, physical remotes, both providers across the group and at least one working catch-up service. Record any coverage gaps.
 
 **Pilot handoff.** Give selected testers the universal APK, build label, instructions for identifying the test app, known provider limitations and a private way to report issues. Ask for a first-run report and a follow-up after normal viewing. Keep fixes tied to a specific build so testers know what to repeat.
 
@@ -546,7 +548,7 @@ The first provider passed the sampled restart, growing recording and return-to-l
 
 | Check | What to try and what to look for |
 | --- | --- |
-| First visit | Sign in to Silo. Enable **Settings → Experimental → Live TV**, open Live TV from the profile menu and add a playlist. Restart the app. The saved playlist and selected group should return without another login. |
+| First visit | Sign in to Silo. Enable **Settings → General → Experimental → Live TV**, open Live TV from the top bar and add a playlist. Restart the app. The saved playlist and selected group should return without another login. |
 | Guide and remote | Try both row heights and long names. Press Up repeatedly, then Down, watching the third row for flicker. Quickly press Down then OK. The highlighted channel should open. Check Favorites, Recents and holding Right with the controls hidden to recall the previous channel. |
 | Search and preview | With preview on, tap Left twice from Now, then Up and OK to open **Search**. Compare titles, channel names and times with the guide. Try a channel with missing listings if available. Back should restore the guide cell. Repeat with preview off and confirm browsing starts no playback. |
 | Live playback | Watch through a program change. Switch channels, move between preview and full screen, then exit. Report stalls, slow tunes, audio from the previous channel or playback continuing after exit. |
@@ -557,6 +559,32 @@ The first provider passed the sampled restart, growing recording and return-to-l
 
 **Decide whether to expand.** Pause rollout for exposed credentials, cross-account data, overlapping streams, playback that survives exit, crashes, persistent freezes, or broken setup or regular playback. Reproduce on the affected hardware, fix and repeat the failed check plus adjacent workflows on the replacement build. Keep provider outages distinct from app failures.
 
+##### 9D.1. Google TV Streamer qualification
+
+**Device run completed with coverage limits, December 18.** See the [qualification report](Silora-IPTV-Milestone-9D.1.md) and [build identities](Silora-IPTV-Milestone-3H.md#builds). The final local candidate `e6c0e1688` updated both TVs in place after the Streamer's initial fresh install. Both passed ten controlled tunes and the repeat guide sweeps. The Streamer completed the agreed 45 + 20 minutes of viewing across a host interruption. The SHIELD provided storage Timeshift coverage because the Streamer's folder picker returned no folder. The 115% Live label, physical remote checks, listening, provider counters and remaining hardware coverage carry into review. No change to the distributed beta or upstairs SHIELD.
+
+**Setup and connection limits**
+
+- Confirm the ADB target, Android version, supported ABIs, app process architecture, available storage, memory, display and audio capabilities. Record the installed package, version, signer and hash before upgrading. Note the original power state, profile, playlist, guide selection and settings. Distinguish ADB key events from a physical remote and selected audio tracks from audible output.
+- Use the dedicated Silo test account. Keep the existing bedroom playlists. Use the separate provider trials on the Streamer or emulator if needed. Never copy personal logins between devices. Keep credentials, provider URLs and raw logs out of Git, reports and screenshots.
+- Start with controlled feeds. Coordinate **one IPTV test stream at a time** across devices, including guide preview. Disable catch-up preloading and confirm closure before switching devices. Respect each line’s available slots, including other viewers. If uncertain, use a local feed. Only the isolated local Multiview checks below may use simultaneous streams. Separate client request counts from provider session counts and mark the latter unknown when unavailable.
+
+**Device checklist**
+
+| Check | Procedure and evidence |
+| --- | --- |
+| Install and upgrade | Verify both ARM variants, the test ID and matching signer. Install in place and compare the installed hash. Check first launch, cold restart, retained playlists, Favorites and preferences, and coexistence with regular Silora. If the Streamer has no prior test install, record the fresh install separately. Never clear an existing profile to simulate one. |
+| Guide and remote | Run the 9D checklist. Compare the first and repeat scroll through the same large group on both TVs. Count visible loading placeholders, time to complete listings, missed selections and flicker. Exercise both row heights, genre colors, numbers, sidebar, Search, edited names, history limits and long presses. Check preview on and off. |
+| Live playback | Compare ten completed tunes and a rapid switching burst on identical feeds. Record median and slowest time to moving video, stalls, dropped frames and peak media requests. Check Smart startup at 15 seconds queued or 3 seconds elapsed, adaptive buffering on and off, and the Live and skip-forward buttons after automatic delay. Verify stereo, surround, captions, track changes and return to Auto where supported. Check Nerd statistics and logging independently without a retune. |
+| Catch-up and recovery | Restart an airing show and play a completed one. Exercise pause, seek, Previous, Next, two program boundaries and return to Live. Use a controlled late archive flag to check Previous after a mid-show tune. Inject a timeout and verify reconnect, bounded skip recovery and cancellation on exit. Repeat available cases on a working provider. |
+| Timeshift | Compare Off, Memory and Storage using a disposable folder where the picker works. Test local rewind before archive fallback, partial versus complete history, a channel without replay, return to live and cleanup after retune or exit. Record unavailable storage paths separately. |
+| Backup and restore | Use only synthetic playlists and an isolated test account for [BR4](#br4-restore-from-downloads-without-a-working-file-picker). Check the system picker, Downloads lookup after restart, cancellation, wrong password and a transfer between TVs where possible. Preserve existing backups. Verify Favorites and channel order after restore. Report simulated picker failure separately from a device with no working picker. |
+| Multiview | Use [local feeds](scripts/multiview/README.md) only. Try two pictures, swap audio and layout, then add a third and fourth only as supported. Verify one audible selection, safe refusal or recovery at decoder limits, and release on Back, Home and sleep. Record actual limits and any decoder reclamation seen. Leave the four [MV5B endurance runs](#mv5b-endurance-runs-saved-for-last) separate. |
+| Extended viewing and recovery | Play one controlled channel for 60 minutes across a program change. Sample memory, progression, buffer, dropped frames, stalls and request counts every five minutes. Repeat the initial tunes. Exercise Home, sleep and wake, a stalled feed and exit during retry. Check for lingering audio, requests or memory growth across repeated cycles. |
+| Regular Silora | Leave Live TV, resume a library movie and an episode, pause and seek. Check audio and return to Live TV. Verify a single player starts and all test playback stops on exit. |
+
+**Completion and evidence.** Record **Passed**, **Failed** or **Pending** per build, device and check, with expected and actual behavior, measurements and reproduction steps. Distinguish the signed candidate from any isolated test app. Report differences against the SHIELD and distinguish app defects from missing hardware, unavailable provider features and manual checks. Apply the 9D rollout criteria above. Retest fixes on affected devices and repeat related shared checks on the replacement build. Restore temporary settings and original power states, remove test fixtures and verify zero remaining test streams. Carry unresolved items to Matt and Kyle for review. Completing 9D.1 does not close the beta.
+
 ## First-release review
 
 Matt and Kyle review the 9D results together. Record the candidate, devices tested, unresolved issues, provider limitations and the decision to expand, run another pilot build or hold. Recommend expansion when setup, guide navigation, live playback and return to regular Silora pass on the SHIELD and a lower-powered device, catch-up passes on a working provider and no blocking defects remain. Keep provider two’s catch-up explicitly unverified until 9B is complete. Record any accepted coverage gaps and the next check for each.
@@ -564,6 +592,18 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 ## Observations
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
+
+### TV player labels at larger system text sizes
+
+**Observed December 18, deferred.** Matt noticed the Live button label on the Google TV Streamer looked wrong at 115% system text size. The device reported a font scale of 1.15. The controls showed “Li” on live and replay. The system preference stayed intact throughout qualification. Compare the full controls and player tools at 100% and 115% in a later layout review. Check label fit and focus outlines before deciding whether individual controls need more room or a limit on scaling. No app-wide override has been applied.
+
+**Follow-up for the player panels.** Compare the current sp text with a prototype sized from dp on the full OSD and compact info panel. Measure the rendered text and button bounds at both scales to see whether the dp approach keeps the same size. Check accessibility, long labels and the option of giving text more room before deciding on a fix.
+
+### Timeshift folder selection on the Google TV Streamer
+
+**Observed December 18, investigate later.** Selecting Storage for Timeshift on the Streamer opened the system folder picker and immediately returned without a folder. Timeshift stayed Off. A backup file could be selected on the same device. During [9D.1](Silora-IPTV-Milestone-9D.1.md#timeshift-and-audio), only a system stub handled the folder request. The bedroom SHIELD returned a writable folder and successfully replayed video from it.
+
+Reproduce with the physical remote and check which component handles Android's `ACTION_OPEN_DOCUMENT_TREE` versus `ACTION_OPEN_DOCUMENT`. Find out whether the device lacks a usable directory picker, whether a supported file manager or connected storage changes the result, and whether Silora receives a URI and a persistable write grant. Check cancellation and any user-facing explanation before proposing a workaround.
 
 ### TV playlist and EPG updates take too many steps
 
@@ -1109,13 +1149,15 @@ Run MV5A and MV5C before the four endurance sessions. Keep the one-stream defaul
 - A temporary fixture supplied a fourth channel with 720p and 360p H.264 video at 24 fps, two AAC audio tracks and an archive. Holding OK expanded it without reopening the stream. Adaptive buffering resumed at 0.97×, reset during a track change and resumed again for 42 seconds before the next change. Long-term buffer performance remains for MV5B.
 - Changing from English stereo to Spanish mono changed PCM output from two channels to one. Selecting 360p changed the picture and returning to Auto restored 720p. Live TV Search found Coast Travel for `Coast`. Back returned to playback. Neither track selection nor Search opened another media request.
 - The first archive attempt used cached listings from the live-only fixture and showed replay unavailable. After clearing only the isolated probe and repeating the promotion with fresh listings, holding Left at Now offered the previous program. Catch-up played, skipped forward 30 seconds and returned to Live. The live player released before the replay player started. The loopback server briefly counted three HTTP handlers during the transition, including a range read at the end of the file. This count includes requests finishing after player release. It does not establish a provider connection count. Home left no open requests or started audio.
-- The TV debug build, debug lint and all 1,652 TV unit tests passed. The tests cover low-memory and insufficient decoder limits. A physical lower-memory TV and actual decoder reclamation remain unverified. The Google TV Streamer check was deferred.
+- The TV debug build, debug lint and all 1,652 TV unit tests passed. The tests cover low-memory and insufficient decoder limits. A physical lower-memory TV and actual decoder reclamation remain unverified. The Google TV Streamer check was deferred at that point.
 
 **Provider check, December 16, 2026.** A signed IPTV test build from the same revision with temporary counters played ABC West in the guide, then full screen. Adding ABC East brought the bedroom total to two players for about 39 seconds. Both pictures advanced and Android reported one started audio track at each sound-switch check. Back released the extra player. The original returned to guide preview without a new player. Leaving Live TV released it and left zero started audio tracks.
 
 **Still open.** The provider accepted the second stream. Background account requests timed out during playback and after exit. We ran without the reseller panel, so the provider's active count and time to release a slot remain unknown. Keep counting local reservations even when provider data is missing or stale. Check panel counts separately when an observer is available.
 
 The local generator, ADB reverse mapping and probe were removed. The original bedroom IPTV test APK was restored and verified by SHA-256.
+
+**Google TV Streamer, December 18.** The [9D.1 local Multiview run](Silora-IPTV-Milestone-9D.1.md#multiview) on the signed TV candidate covered two, inset, three and four pictures, audio selection, promotion and release. Four hardware decoders remained active. The 60 fps picture varied under load. On a real-time source without an initial burst the first sound selection into a new tile could briefly pause its picture for up to a second. Later selections and sources with an initial burst fared better. Revisit the startup tradeoff with a viewer. These were short checks.
 
 ##### MV5B. Endurance runs saved for last
 
@@ -1143,7 +1185,7 @@ Decide separately whether to pursue provider VOD or recording.
 | [3E. Catch-up and Timeshift](#3e-catch-up-and-timeshift) **Complete** | Connect restart, the program timeline, optional memory-only rewind, previous and next programs, catch-up and return to Live. Repeat the 9B checks on touch. |
 | [3F. Search and channel management](#3f-search-and-channel-management) **Complete** | Find channels and programs, edit Favorites and channel order, and assign listings on phone. Configure display names and past guide days by playlist on phone and TV. |
 | [3G. Mobile lifecycle](#3g-mobile-lifecycle) **Complete** | Keep one player through picture-in-picture, handle screen lock and audio interruptions, and verify network recovery and cleanup on exit. |
-| [3H. Phone pilot](#3h-phone-pilot) **Planned** | Qualify a signed build on phones, check playback, interruptions and account isolation, then repeat library and TV regressions. Keep the beta review open separately. |
+| [3H. Phone pilot](#3h-phone-pilot) **In progress** | Qualify a signed build on phones, check playback, interruptions and account isolation, then repeat library and TV regressions. Keep the beta review open separately. |
 
 ### 3A. Shared IPTV logic
 
@@ -1334,7 +1376,7 @@ All 8,074 unit tests, both debug builds, debug and release vital lint with exist
 
 ### 3H. Phone pilot
 
-**Planned.** Run 3H.1 through 3H.5 together when Matt gives the go-ahead. Leave 3H.6 open for a separate review after normal use. The [Android TV pilot](#9d-android-tv-pilot) and Multiview endurance sessions remain separate.
+**3H.1–3H.5 automated and emulator run completed December 18.** [Test results, build hashes and remaining coverage](Silora-IPTV-Milestone-3H.md). The final local phone and TV APKs use `e6c0e1688`. Rechecked late archive availability, unsupported AC-3 playback, secure unlock and profile selection after fixes. The [TV report](Silora-IPTV-Milestone-9D.1.md) records the matching SHIELD regression. Hardware checks below still need a physical phone. Keep 3H.6, the Android TV beta review and the four MV5B runs open.
 
 **How to run the checks**
 
@@ -1344,35 +1386,37 @@ All 8,074 unit tests, both debug builds, debug and release vital lint with exist
 
 #### 3H.1 Device compatibility and upgrades
 
-- [ ] Test a fresh install and an in-place upgrade from the previous signed test build. Use a disposable device or emulator for the fresh install. Verify regular Silora stays installed separately. Confirm the upgrade retains playlists, settings, Favorites and browsing position.
-- [ ] Cover a compact phone and a larger phone across an older supported Android version and a current one. Repeat layout checks on a tablet and both foldable screens. Record physical phone coverage separately.
-- [ ] Check the opt-in, first playlist setup, guide refresh, large groups, long labels and missing listings. Rotate with the keyboard open, results scrolled and video full screen. Verify controls remain reachable and Back restores the correct group, query, tab and row.
+- [x] Test a fresh install and an in-place upgrade from the previous signed test build. Use a disposable device or emulator for the fresh install. Verify regular Silora stays installed separately. Confirm the upgrade retains playlists, settings, Favorites and browsing position.
+- [x] Cover a compact phone and a larger phone across an older supported Android version and a current one. Repeat layout checks on a tablet and both foldable screens. Record physical phone coverage separately.
+- [x] Check the opt-in, first playlist setup, guide refresh, large groups, long labels and missing listings. Rotate with the keyboard open, results scrolled and video full screen. Verify controls remain reachable and Back restores the correct group, query, tab and row.
 
 #### 3H.2 Live TV, catch-up and Timeshift
 
-- [ ] Tune from a group, Favorites and Search. Check channel changes, a live program boundary, stereo and surround selection, subtitles, Smart startup and adaptive buffering off and on. Confirm automatic delay alone never activates **Live** or skip forward.
-- [ ] Repeat the [9B replay checks](Silora-IPTV-Milestone-9B.md) on touch. Start completed and still-airing shows, pause, seek during rotation, use Previous and Next, cross two consecutive boundaries, recover from a timeout and return to Live. Opening a recording from Search should go directly to that recording.
-- [ ] With Timeshift off and on, verify memory rewind, fallback to an eligible archive and the rewind limit on a channel without catch-up. Check that mobile writes no rolling video buffer to storage.
+- [x] Tune from a group, Favorites and Search. Check channel changes, a live program boundary, stereo and surround selection, subtitles, Smart startup and adaptive buffering off and on. Confirm automatic delay alone never activates **Live** or skip forward.
+- [x] Repeat the [9B replay checks](Silora-IPTV-Milestone-9B.md) on touch. Start completed and still-airing shows, pause, seek during rotation, use Previous and Next, cross two consecutive boundaries, recover from a timeout and return to Live. Opening a recording from Search should go directly to that recording.
+- [x] With Timeshift off and on, verify memory rewind, fallback to an eligible archive and the rewind limit on a channel without catch-up. Check that mobile writes no rolling video buffer to storage.
 - [ ] Repeat live and available replay checks on a physical phone with real provider streams and audible audio. Record provider limitations separately. Verify one active stream at most and none after exit.
 
 #### 3H.3 Interruptions and network changes
 
-- [ ] Enter and expand PiP from both layouts during live and catch-up playback. Check that the stream stays open without retuning. Repeat while paused and with PiP disabled or denied. Closing PiP or exiting during a retry must stop playback and pending retries.
+- [x] Enter and expand PiP from both layouts during live and catch-up playback. Check that the stream stays open without retuning. Repeat while paused and with PiP disabled or denied. Closing PiP or exiting during a retry must stop playback and pending retries.
+- [x] On an emulator, check secure unlock while playing and paused, incoming calls, and transient and permanent focus loss.
 - [ ] On a physical phone, check secure lock and unlock, an incoming call, another audio app taking focus, and Bluetooth headphones connecting and disconnecting. Listen for stray or doubled audio. Preserve manual pause. After screen-off release, resume live at the live edge and catch-up at its saved position when available.
-- [ ] Switch Wi-Fi → mobile data → Wi-Fi on both live and catch-up. Compare recovery time, client request closure and provider session counts where visible. Record how long any stale session remains. Check battery use and heat during normal viewing.
+- [x] Switch Wi-Fi → emulated LTE → Wi-Fi on both live and catch-up. Compare recovery time, Android socket closure and stale local server requests.
+- [ ] Repeat on real cellular data. Check provider session counts where visible, battery use and heat during normal viewing.
 
 #### 3H.4 Account and profile isolation
 
-- [ ] Repeat [9C](Silora-IPTV-Milestone-9C.md) with two profiles and two playlists that reuse stream IDs. Verify shared playlists, guide assignments and display rules. Keep Favorites, order, Recents and browsing positions specific to each profile.
-- [ ] Check playlist filters, original and edited names, independent guide history limits and guide assignment reset. Verify playback and archive rights always belong to the selected channel.
-- [ ] Use automated accounts for switching accounts on the same server, sign-out and server removal. Check that playback stops, old credentials and cached listings cannot cross accounts, and late refreshes cannot restore removed data.
+- [x] Repeat [9C](Silora-IPTV-Milestone-9C.md) with two profiles and two playlists that reuse stream IDs. Verify shared playlists, guide assignments and display rules. Keep Favorites, order, Recents and browsing positions specific to each profile.
+- [x] Check playlist filters, original and edited names, independent guide history limits and guide assignment reset. Verify playback and archive rights always belong to the selected channel.
+- [x] Use automated accounts for switching accounts on the same server, sign-out and server removal. Check that playback stops, old credentials and cached listings cannot cross accounts, and late refreshes cannot restore removed data.
 
 #### 3H.5 Regular Silora and TV regression
 
-- [ ] Run the full debug unit suite, both app builds, debug and release-vital lint and the supply-chain checks. Record failures and rerun affected checks after fixes.
-- [ ] On phone and the bedroom SHIELD, leave Live TV, resume a library movie and episode, pause, seek and check audio. Check library PiP on phone. Return to Live TV and verify only one player opens.
-- [ ] Upgrade the bedroom SHIELD in place. Repeat guide navigation, preview to full screen, channel changes, search, Favorites, catch-up, reconnect and exit. Check the shared channel name editor and past-days setting against phone behavior. Restore temporary test settings and verify stream cleanup.
-- [ ] Summarize failures, fixes, retests and remaining physical-device or provider checks for 3H.6. Keep the pilot open until the feedback review.
+- [x] Run the full debug unit suite, both app builds, debug and release-vital lint and the supply-chain checks. Record failures and rerun affected checks after fixes.
+- [x] On phone and the bedroom SHIELD, leave Live TV, resume a library movie and episode, pause, seek and check audio. Check library PiP on phone. Return to Live TV and verify only one player opens.
+- [x] Upgrade the bedroom SHIELD in place. Repeat guide navigation, preview to full screen, channel changes, search, Favorites, catch-up, reconnect and exit. Check the shared channel name editor and past-days setting against phone behavior. Restore temporary test settings and verify stream cleanup.
+- [x] Summarize failures, fixes, retests and remaining physical-device or provider checks for 3H.6. Keep the pilot open until the feedback review.
 
 #### 3H.6 Beta feedback and release decision
 
