@@ -1175,6 +1175,15 @@ retention on OK. Moving or canceling a marker must never open a stream.
 Check Previous and Next at a gap, at Live, across two retained shows and
 in catch-up. Keep Play/Pause centered. Run `GuideProgramTest`, `ProgramSeekRangeTest`,
 `GuidePositionTest` and `LiveTimeshiftTest` and verify sequential media opens on the SHIELD.
+With both schedules empty after loading, `TimeshiftHour.kt` gives the TV
+player a local clock hour only when Timeshift has playable history. Use
+the delayed playhead for both the controls and Up. Keep the selected hour
+through details and rollover. Check Previous into a partially retained
+hour, Next to the following recorded boundary and Back to cancel.
+Recheck local coverage on OK. Never use a clock span for archive checks,
+Start from beginning, guide listings or navigation across real schedule gaps.
+Verify Timeshift off and a scheduled channel in `GuidePositionTest` and
+`LiveRecoveryPlayerTest`, then exercise the controls on a TV.
 Check the progress fill and seek marker on live and catch-up over light and
 dark video, including the stock style and themes with a custom progress fill.
 In `NowPlayingBanner`, read Play/Pause availability before the first focus

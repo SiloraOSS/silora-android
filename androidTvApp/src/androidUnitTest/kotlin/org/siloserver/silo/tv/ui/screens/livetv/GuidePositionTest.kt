@@ -1,15 +1,20 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.GuideListings
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LIVE_REWIND_STEP_MS
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.ProgramSeekRange
+import org.siloserver.silo.common.livetv.ProgramSeekSource
 import org.siloserver.silo.common.livetv.ReplayRequest
 import org.siloserver.silo.common.livetv.RewindHistoryMinutes
+import org.siloserver.silo.common.livetv.ScheduleEntry
 import org.siloserver.silo.common.livetv.progressAt
 import org.siloserver.silo.common.livetv.seekLimit
 import kotlin.test.Test
@@ -21,6 +26,74 @@ import org.siloserver.silo.common.livetv.epgMatches
 import org.siloserver.silo.common.livetv.epgSearchName
 
 class GuidePositionTest {
+    private val onePm = ZonedDateTime.of(2026, 12, 17, 13, 0, 0, 0, ZoneId.systemDefault()).toEpochSecond()
+    private val unlisted = GuideListings(emptyList(), ScheduleEntry(emptyList(), onePm))
+
+    @Test fun hourUsesPlayheadAndLimitsSelectionToRetainedVideoThroughBufferedLive() {
+        val at = onePm + 47 * 60
+        val hour = checkNotNull(unlisted.timeshiftHour(at, emptyList()) {
+            ProgramSeekRange(it, at * 1000 + 8000, (at - 120) * 1000, 7, adaptiveDelayMs = 8000)
+        })
+        assertEquals(onePm, hour.program.start)
+        assertEquals(onePm + 3600, hour.program.end)
+        assertEquals(45 * 60_000L, hour.first)
+        assertEquals(47 * 60_000L, hour.last)
+        assertNull(hour.source(hour.first - 1))
+        assertEquals(ProgramSeekSource.Local, hour.source(hour.first))
+        assertEquals(ProgramSeekSource.Live, hour.source(hour.last))
+        assertNull(hour.source(hour.last + 1))
+        assertNull(hour.adjacentHour(false))
+        assertNull(hour.adjacentHour(true))
+    }
+
+    @Test fun twoHoursOfHistoryCanSpanThreeBlocksIncludingAPartialOldestHour() {
+        val live = (onePm + 47 * 60) * 1000
+        val oldest = live - 120 * 60_000L
+        val current = checkNotNull(unlisted.timeshiftHour(live / 1000, emptyList()) {
+            ProgramSeekRange(it, live, oldest, archiveDays = 7)
+        })
+        val noon = checkNotNull(current.adjacentHour(false))
+        assertEquals(onePm - 3600, noon.program.start)
+        assertEquals(0L, noon.first)
+        val eleven = checkNotNull(noon.adjacentHour(false))
+        assertEquals(47 * 60_000L, eleven.first)
+        assertEquals(120 * 60_000L, eleven.behindLiveMs(eleven.first))
+        assertNull(eleven.adjacentHour(false))
+        assertEquals(noon, eleven.adjacentHour(true))
+        assertEquals(current, noon.adjacentHour(true))
+        assertNull(current.adjacentHour(true))
+        assertNull(noon.copy(oldestLocalMs = noon.program.start * 1000).adjacentHour(false))
+        assertNull(noon.copy(latestLocalMs = onePm * 1000 - 1).adjacentHour(true))
+    }
+
+    @Test fun missingHistoryLoadingAndGapsInRealSchedulesNeverEnableHourBlocks() {
+        fun range(span: GuideProgram) = ProgramSeekRange(span, onePm * 1000, (onePm - 90) * 1000, 3)
+        val future = listOf(GuideProgram(onePm + 600, onePm + 900, "Later", ""))
+        assertNull(unlisted.copy(api = null).timeshiftHour(onePm, emptyList(), ::range))
+        assertNull(unlisted.copy(programs = future).timeshiftHour(onePm, emptyList(), ::range))
+        assertNull(unlisted.timeshiftHour(onePm, future, ::range))
+        assertNull(unlisted.timeshiftHour(onePm, emptyList()) { range(it).copy(oldestLocalMs = null) })
+        assertNull(unlisted.timeshiftHour(onePm, emptyList()) { range(it).copy(oldestLocalMs = onePm * 1000) })
+    }
+
+    @Test fun hourlyMarkerStaysInTheOriginalHourThroughRolloverAndDetails() {
+        val at = onePm - 5
+        val hour = checkNotNull(unlisted.timeshiftHour(at, emptyList()) {
+            ProgramSeekRange(it, (onePm + 5) * 1000, (at - 120) * 1000, 0, adaptiveDelayMs = 10_000)
+        })
+        val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
+        banner.beginLiveSeek(hour, 0, hourly = true)
+        banner.moveMarker(-1, 0, hour.last, hour)
+        banner.up(0, 0)
+        banner.down(null)
+        assertNull(banner.seekProgram)
+        assertEquals(onePm, banner.seekSpan?.end)
+        assertEquals(3585_000L, banner.liveMarker(hour.copy(nowMs = hour.nowMs + 15_000)))
+        banner.back()
+        assertNull(banner.seekSpan)
+        assertEquals(LiveBanner.Controls, banner.panel)
+    }
+
     @Test fun rapidRewindAnchorsToBroadcastTimeAndOpensOnlyTheFinalRequest() = runTest {
         val show = GuideProgram(100, 3700, "News", "", "2026-12-14:06-00")
         val now = 1_000_000L

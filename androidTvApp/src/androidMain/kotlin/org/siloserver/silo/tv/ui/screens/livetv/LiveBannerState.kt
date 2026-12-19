@@ -62,6 +62,9 @@ internal class LiveBannerState {
     // Keep the program and the selected instant stable across a schedule boundary.
     var seekProgram by mutableStateOf<GuideProgram?>(null)
         private set
+    var seekHour by mutableStateOf<GuideProgram?>(null)
+        private set
+    val seekSpan get() = seekHour ?: seekProgram
     private var atLive by mutableStateOf(false)
     var recentId by mutableStateOf<ChannelKey?>(null)
     var control by mutableStateOf(LiveControl.PlayPause)
@@ -73,6 +76,7 @@ internal class LiveBannerState {
         panel = LiveBanner.Hidden
         seekTarget = null
         seekProgram = null
+        seekHour = null
         recentId = null
         control = LiveControl.PlayPause
     }
@@ -89,6 +93,7 @@ internal class LiveBannerState {
             LiveBanner.Seek -> {
                 seekTarget = null
                 seekProgram = null
+                seekHour = null
                 panel = LiveBanner.Controls
             }
             else -> hide()
@@ -107,12 +112,13 @@ internal class LiveBannerState {
         }
     }
 
-    fun beginLiveSeek(range: ProgramSeekRange, behindMs: Long) {
+    fun beginLiveSeek(range: ProgramSeekRange, behindMs: Long, hourly: Boolean = false) {
         if (!range.canSeek) {
             up(0, 0)
             return
         }
-        seekProgram = range.program
+        seekProgram = range.program.takeUnless { hourly }
+        seekHour = range.program.takeIf { hourly }
         atLive = range.airing && behindMs == 0L
         seekTarget = range.markerOffset(behindMs)
         panel = LiveBanner.Seek

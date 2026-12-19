@@ -43,7 +43,7 @@
     <string name="live_tv_buffer_footer">How far to load ahead for live TV and catch-up. The stream and available memory can limit this.</string>
     <string name="live_tv_playback_and_guide">Playback and guide</string>
     <string name="live_tv_timeshift">Timeshift</string>
-    <string name="live_tv_timeshift_footer">Skip back 15 seconds or press Up from the player controls to seek within a listed program. MPEG-TS history clears when you change channels or leave Live TV. HLS uses the provider’s rewind window.</string>
+    <string name="live_tv_timeshift_footer">Skip back 15 seconds or press Up from the controls to seek. On channels without listings, Previous and Next move between recorded hours. MPEG-TS history clears when you change channels or leave Live TV. HLS uses the provider’s rewind window.</string>
     <string name="live_tv_rewind_off">Off</string>
     <string name="live_tv_rewind_memory">Memory</string>
     <string name="live_tv_rewind_memory_detail">Keep recent video in RAM. Available history depends on the stream and free memory.</string>

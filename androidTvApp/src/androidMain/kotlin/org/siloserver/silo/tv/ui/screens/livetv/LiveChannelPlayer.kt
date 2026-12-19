@@ -859,7 +859,9 @@ internal fun LiveChannelPlayer(
                                 val at = (System.currentTimeMillis() - liveDelay.adaptiveMs - behind) / 1000L
                                 val show = broadcasts.firstOrNull { at in it.start until it.end }
                                     ?: listings.programs.firstOrNull { at in it.start until it.end }
-                                if (show != null) bannerState.beginLiveSeek(programRange(show), behind)
+                                val range = show?.let(::programRange)
+                                    ?: listings.timeshiftHour(at, broadcasts, ::programRange)
+                                if (range != null) bannerState.beginLiveSeek(range, behind, hourly = show == null)
                                 else bannerState.up(0, 0)
                             } else bannerState.up(window.position(player?.currentPosition ?: 0L), seekLimit())
                         }
@@ -870,11 +872,12 @@ internal fun LiveChannelPlayer(
                         true
                     }
                     panel == LiveBanner.Seek -> {
-                        val range = bannerState.seekProgram?.let(::programRange)
+                        val range = bannerState.seekSpan?.let(::programRange)
                         val limit = range?.last ?: seekLimit()
                         if (down && (right || code == AndroidKeyEvent.KEYCODE_DPAD_LEFT)) {
                             bannerState.moveMarker(if (right) 1 else -1, key.repeatCount, limit, range)
-                        } else if (first && limit > 0) {
+                        } else if (first && (limit > 0 || bannerState.seekHour != null)) {
+                            // If the entire pinned hour expired, OK still closes the marker.
                             openingKey = code
                             val target = range?.let(bannerState::liveMarker) ?: bannerState.seekTarget
                             bannerState.back()
@@ -954,7 +957,7 @@ internal fun LiveChannelPlayer(
                     showAudioCodec = showAudioCodec,
                     onLocalSeek = ::seekLocal,
                     programRange = ::programRange,
-                    onProgramSeek = { program, offset -> seekProgram(programRange(program), offset) },
+                    onProgramSeek = ::seekProgram,
                     window = window, onSeek = ::seekReplay, bufferedSeek = { activeReplay?.bufferedSeek(it) == true },
                     onReconnect = reconnectReplay,
                     interruptedAtMs = if (reconnectReplay != null) activeReplay?.recoveryPositionMs else null,

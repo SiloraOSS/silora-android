@@ -114,7 +114,7 @@ internal fun NowPlayingBanner(
     showAudioCodec: Boolean,
     onLocalSeek: (targetMs: Long, behindMs: Long) -> Unit,
     programRange: (GuideProgram) -> ProgramSeekRange,
-    onProgramSeek: (GuideProgram, Long) -> Unit,
+    onProgramSeek: (ProgramSeekRange, Long) -> Unit,
     window: ReplayWindow,
     onSeek: (Long) -> Unit,
     onReconnect: (() -> Unit)?,
@@ -225,6 +225,14 @@ internal fun NowPlayingBanner(
     val previousSource = previous?.let { programRange(it).source(0L) }
     val previousProgram = previous?.takeIf { previousSource.canStart() }
     val nextProgram = neighbor(true)?.takeIf(::canStart)
+    val hour = state.seekHour?.let(programRange) ?: if (available && rewindEnabled && replay == null && current == null) {
+        listings.timeshiftHour(now, broadcasts, programRange)
+    } else null
+    val timeline = hour?.program ?: current
+    // Playback can cross the hour while the viewer is still scrubbing the old one.
+    val timelineNow = if (hour == null) now else now.coerceIn(hour.program.start, hour.program.end)
+    val canPrevious = previousProgram != null || hour?.adjacentHour(forward = false) != null
+    val canNext = nextProgram != null || hour?.adjacentHour(forward = true) != null
 
     // Follow the show at the playhead, including pause and adaptive delay. Keep the
     // observer keyed to the same start when the provider confirms the recording.
@@ -239,7 +247,14 @@ internal fun NowPlayingBanner(
     fun jumpTo(program: GuideProgram?) {
         if (program == null) return
         skips.cancel()
-        onProgramSeek(program, 0L)
+        onProgramSeek(programRange(program), 0L)
+    }
+    fun jumpAdjacent(forward: Boolean) {
+        if (hour == null) return jumpTo(if (forward) nextProgram else previousProgram)
+        // The oldest point can move between focusing the button and pressing OK.
+        val target = programRange(hour.program).adjacentHour(forward) ?: return
+        skips.cancel()
+        onProgramSeek(target, target.first)
     }
     fun seekLocal(delta: Long): Boolean {
         val engine = player ?: return false
@@ -359,12 +374,12 @@ internal fun NowPlayingBanner(
                             }
                         }
                     }
-                    current?.let { program ->
+                    timeline?.let { program ->
                         Spacer(Modifier.height(sectionGap))
                         val target = state.seekTarget?.takeIf { panel == LiveBanner.Seek }
-                        val range = if (target != null) state.seekProgram?.let(programRange) else null
+                        val range = if (target != null) hour ?: state.seekProgram?.let(programRange) else null
                         val aimed = pending?.takeIf { it.program == program }?.positionMs
-                        val playback = if (replay == null) (now - program.start) * 1000L else positionMs
+                        val playback = if (replay == null) (timelineNow - program.start) * 1000L else positionMs
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("${time(program.start)} – ${time(program.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
                             ProgramProgress(
@@ -373,7 +388,7 @@ internal fun NowPlayingBanner(
                                 limit = if (target == null) null else range?.last ?: program.seekLimit(durationMs, clockSeconds(), positionMs),
                                 first = range?.first ?: 0L, airing = range?.airing == true,
                             )
-                            Text(stringResource(R.string.live_tv_minutes_left, (program.end - now + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.live_tv_minutes_left, (program.end - timelineNow + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                     Spacer(Modifier.height(sectionGap))
@@ -388,8 +403,8 @@ internal fun NowPlayingBanner(
                             } else if ((rewindEnabled || adaptiveBuffering) && behindLive) {
                                 Text(stringResource(R.string.live_tv_behind_live, DateUtils.formatElapsedTime(manualDelayMs / 1000)),
                                     color = text, style = MaterialTheme.typography.labelLarge)
-                            } else current?.let {
-                                val elapsed = DateUtils.formatElapsedTime((now - it.start).coerceAtLeast(0))
+                            } else timeline?.let {
+                                val elapsed = DateUtils.formatElapsedTime((timelineNow - it.start).coerceAtLeast(0))
                                 val length = DateUtils.formatElapsedTime(it.end - it.start)
                                 Text("$elapsed / $length", color = secondary, style = MaterialTheme.typography.labelLarge)
                             }
@@ -398,8 +413,8 @@ internal fun NowPlayingBanner(
                         val rewindSeconds = (rewindStep + 999) / 1000
                         BannerControl(
                             Icons.Rounded.SkipPrevious, stringResource(R.string.live_tv_previous_program),
-                            previousProgram != null, control(LiveControl.Previous),
-                        ) { jumpTo(previousProgram) }
+                            canPrevious, control(LiveControl.Previous),
+                        ) { jumpAdjacent(forward = false) }
                         Spacer(Modifier.width(8.dp))
                         BannerControl(
                             Icons.Rounded.FastRewind,
@@ -430,8 +445,8 @@ internal fun NowPlayingBanner(
                         Spacer(Modifier.width(8.dp))
                         BannerControl(
                             Icons.Rounded.SkipNext, stringResource(R.string.live_tv_next_program),
-                            nextProgram != null, control(LiveControl.Next),
-                        ) { jumpTo(nextProgram) }
+                            canNext, control(LiveControl.Next),
+                        ) { jumpAdjacent(forward = true) }
                         // Keep the scaled Live button and focus ring inside the dock's animation clip.
                         Row(
                             Modifier.weight(1f).padding(end = DockPadding),
@@ -462,8 +477,8 @@ internal fun NowPlayingBanner(
                             )
                         }
                         val enabled = when (state.control) {
-                            LiveControl.Previous -> previousProgram != null
-                            LiveControl.Next -> nextProgram != null
+                            LiveControl.Previous -> canPrevious
+                            LiveControl.Next -> canNext
                             LiveControl.PlayPause -> pauseAvailable
                             LiveControl.Rewind -> canRewind
                             LiveControl.Forward -> canForward
