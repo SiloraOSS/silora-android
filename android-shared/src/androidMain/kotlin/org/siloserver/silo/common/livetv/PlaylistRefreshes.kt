@@ -244,7 +244,9 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
         initialGroups: List<LiveGroup>?,
         state: Update,
     ) = coroutineScope {
-        val groups = async { initialGroups ?: provider.groups() }
+        val groups = async {
+            initialGroups ?: provider.playlistSetup { store.cacheSubscription(playlist, it) }.groups
+        }
         val lineup = provider.guideLineup()
         if (lineup.channels.isEmpty()) throw ProviderFailure(ProviderProblem.PROVIDER)
         store.saveCatalog(playlist, PlaylistCatalog(groups.await(), lineup))

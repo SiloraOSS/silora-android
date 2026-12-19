@@ -36,37 +36,45 @@ class XtreamProviderTest {
         return XtreamProvider("https://test.invalid:8443/panel/player_api.php", "u+ser", "p/a ss&?", http)
     }
 
-    @Test fun subscriptionReadsOnlyPublicDetailsWithoutAuthorizingAdditionalStreams() = runBlocking {
+    @Test fun playlistValidationReusesTheAccountResponseWithoutReusingItForAnotherStream() = runBlocking {
         val expired = """{"user_info":{"auth":1,"status":"Expired","exp_date":1750000000,"max_connections":"2"}}"""
         val provider = provider(
-            """{"user_info":{"auth":"1","status":" Active ","exp_date":" 1800086400 ","max_connections":3,"active_cons":"1"}}""",
-            expired, expired,
+            """{"user_info":{"auth":"1","status":"Active","exp_date":" 1800086400 ","max_connections":3,"active_cons":"1"}}""",
+            "[]", expired, expired,
         )
-        assertEquals(XtreamSubscription(SubscriptionStatus.ACTIVE, 1_800_086_400L, 3), provider.subscription())
-        assertEquals(XtreamSubscription(SubscriptionStatus.EXPIRED, 1_750_000_000L, 2), provider.subscription())
-        assertEquals(null, provider.knownLimit)
+        val seen = mutableListOf<XtreamSubscription>()
+        val setup = provider.playlistSetup { seen += it }
+        assertEquals(XtreamSubscription(SubscriptionStatus.ACTIVE, 1_800_086_400L, 3), setup.subscription)
+        assertEquals(setup.subscription, seen.single())
+        assertEquals(ProviderProblem.LOGIN, assertFailsWith<ProviderFailure> {
+            provider.playlistSetup { seen += it }
+        }.problem)
+        assertEquals(XtreamSubscription(SubscriptionStatus.EXPIRED, 1_750_000_000L, 2), seen.last())
+        assertEquals(3, provider.knownLimit)
         assertEquals(ProviderProblem.LOGIN, assertFailsWith<ProviderFailure> { provider.connections() }.problem)
-        assertEquals(3, requests.size)
-        assertTrue(requests.all { it.encodedPath == "/panel/player_api.php" && it.queryParameter("action") == null })
-        assertTrue(cacheControls.all { it.noCache && it.noStore })
+        assertEquals(listOf(null, "get_live_categories", null, null), requests.map { it.queryParameter("action") })
+        assertTrue(requests.all { it.encodedPath == "/panel/player_api.php" })
+        assertTrue(listOf(0, 2, 3).all { cacheControls[it].noCache && cacheControls[it].noStore })
     }
 
     @Test fun subscriptionHandlesMissingFieldsAndNeverDisplaysRawProviderErrors() = runBlocking {
         val provider = provider(
-            """{"user_info":{"auth":1}}""",
+            """{"user_info":{"auth":1}}""", "[]",
             """{"user_info":{"auth":1,"status":"private provider message","exp_date":"0","max_connections":0}}""",
             """{"user_info":{"auth":1,"status":"Disabled","exp_date":null,"max_connections":"unlimited"}}""",
             """{"user_info":{"auth":1,"status":"Banned","exp_date":"1800086400000","max_connections":-1}}""",
             """{"user_info":{"auth":0,"status":"Active","max_connections":3}}""",
             "private provider message",
         )
-        repeat(2) { assertEquals(XtreamSubscription(SubscriptionStatus.UNKNOWN, null, null), provider.subscription()) }
-        assertEquals(XtreamSubscription(SubscriptionStatus.DISABLED, null, null), provider.subscription())
-        assertEquals(XtreamSubscription(SubscriptionStatus.BANNED, null, null), provider.subscription())
-        for (problem in listOf(ProviderProblem.LOGIN, ProviderProblem.PROVIDER)) {
-            val failure = assertFailsWith<ProviderFailure> { provider.subscription() }
-            assertEquals(problem, failure.problem)
+        assertEquals(XtreamSubscription(SubscriptionStatus.UNKNOWN, null, null), provider.playlistSetup().subscription)
+        val seen = mutableListOf<XtreamSubscription>()
+        for (status in listOf(SubscriptionStatus.UNKNOWN, SubscriptionStatus.DISABLED, SubscriptionStatus.BANNED,
+            SubscriptionStatus.REJECTED, null)) {
+            val failure = assertFailsWith<ProviderFailure> { provider.playlistSetup { seen += it } }
+            assertEquals(if (status == null) ProviderProblem.PROVIDER else ProviderProblem.LOGIN, failure.problem)
             assertFalse(failure.stackTraceToString().contains("private provider message"))
+            assertEquals(if (status == null) emptyList() else listOf(XtreamSubscription(status, null, null)), seen)
+            seen.clear()
         }
     }
 
@@ -153,7 +161,7 @@ class XtreamProviderTest {
             """[{"category_id":"9","category_name":"Sports"}]""",
             """[{"stream_id":101,"name":"One"},{"stream_id":"102","name":"Two"},{"stream_id":101,"name":"Duplicate"}]""",
         )
-        val group = provider.groups().single()
+        val group = provider.playlistSetup().groups.single()
         assertEquals(LiveGroup("9", "Sports"), group)
         val channels = provider.channels(group)
         assertEquals(listOf(LiveChannel(101, "One"), LiveChannel(102, "Two")), channels)
@@ -200,17 +208,17 @@ class XtreamProviderTest {
 
     @Test fun expiredAccountNeverRequestsLineup() = runBlocking {
         val provider = provider("""{"user_info":{"auth":1,"status":"Expired"}}""")
-        assertEquals(ProviderProblem.LOGIN, assertFailsWith<ProviderFailure> { provider.groups() }.problem)
+        assertEquals(ProviderProblem.LOGIN, assertFailsWith<ProviderFailure> { provider.playlistSetup() }.problem)
         assertEquals(1, requests.size)
     }
 
     @Test fun hlsOnlyAccountGetsAnExplicitFormatError() = runBlocking {
         val provider = provider("""{"user_info":{"auth":"1","allowed_output_formats":["m3u8"]}}""")
-        assertEquals(ProviderProblem.FORMAT, assertFailsWith<ProviderFailure> { provider.groups() }.problem)
+        assertEquals(ProviderProblem.FORMAT, assertFailsWith<ProviderFailure> { provider.playlistSetup() }.problem)
     }
 
     @Test fun malformedReplyDoesNotEscapeThroughException() = runBlocking {
-        val error = assertFailsWith<ProviderFailure> { provider("p/a ss&? invalid").groups() }
+        val error = assertFailsWith<ProviderFailure> { provider("p/a ss&? invalid").playlistSetup() }
         assertEquals(ProviderProblem.PROVIDER, error.problem)
         assertFalse(error.stackTraceToString().contains("p/a ss&?"))
         assertEquals(null, error.cause)

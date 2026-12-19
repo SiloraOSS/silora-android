@@ -84,6 +84,7 @@ class LiveTvStore(
     private val epgPrefix = prefix + "epg."
     private val sourcesPrefix = prefix + "sources."
     private val updatePrefix = prefix + "updates."
+    private val subscriptionPrefix = prefix + "subscription."
     private val guideChangedPrefix = prefix + "guide_days_changed."
     // Signed artwork is valid only for this account session. The catalog
     // file deliberately excludes those URLs, even when the guide is active.
@@ -258,7 +259,9 @@ class LiveTvStore(
         require(updated.distinctBy { it.key }.size == updated.size)
         require(updated.none { it.name.isBlank() })
         val replaced = previous.filter { old -> updated.none { it.key == old.key } }
-        writePlaylists(updated, replaced = replaced)
+        // A password rotation keeps the lineup key but invalidates provider details.
+        val changedLogins = previous.filter { old -> updated.none { it.login == old.login } }
+        writePlaylists(updated, replaced = replaced, changedLogins = changedLogins)
         // Changing provider or username replaces the lineup. A rename or
         // password rotation keeps the same key and the existing guide.
         for (old in replaced) {
@@ -302,8 +305,14 @@ class LiveTvStore(
         return Json.encodeToString(rows)
     }
 
-    private fun writePlaylists(playlists: List<LivePlaylist>, removed: String? = null, replaced: List<LivePlaylist> = emptyList()) {
+    private fun writePlaylists(
+        playlists: List<LivePlaylist>,
+        removed: String? = null,
+        replaced: List<LivePlaylist> = emptyList(),
+        changedLogins: List<LivePlaylist> = emptyList(),
+    ) {
         val edit = preferences.edit().putString(playlistsKey, encodePlaylists(playlists)).remove(loginKey)
+        for (old in changedLogins) edit.remove(subscriptionPrefix + old.key)
         if (removed != null || replaced.isNotEmpty()) {
             val remaining = playlists.mapTo(mutableSetOf()) { it.key }
             for ((key, value) in preferences.all) if (key.startsWith(browsePrefix)) {
@@ -317,6 +326,7 @@ class LiveTvStore(
             edit.remove(updatePrefix + old.key).remove(sourcesPrefix + old.key).remove(guideChangedPrefix + old.key)
         }
         if (removed != null) {
+            edit.remove(subscriptionPrefix + removed)
             edit.remove(updatePrefix + removed).remove(sourcesPrefix + removed).remove(guideChangedPrefix + removed)
             edit.remove(epgPrefix + removed)
             val scopes = listOf("favorites", "history", "order").map { "$prefix$it.$removed." }
@@ -353,6 +363,21 @@ class LiveTvStore(
 
     suspend fun cacheGroups(login: ProviderLogin, groups: List<LiveGroup>) = cacheAccess {
         cache.write(login.lineupKey(), null, groups.associate { it.id to it.name })
+    }
+
+    // Display only. Keep these three fields in the encrypted account store,
+    // outside backups, playlist update timers and Multiview admission checks.
+    suspend fun cachedSubscription(playlist: LivePlaylist): XtreamSubscription? = cacheAccess {
+        if (!owns(playlist)) return@cacheAccess null
+        preferences.getString(subscriptionPrefix + playlist.key, null)?.let {
+            Json.decodeFromString<XtreamSubscription>(it)
+        }
+    }
+
+    suspend fun cacheSubscription(playlist: LivePlaylist, details: XtreamSubscription) = cacheAccess {
+        if (owns(playlist)) {
+            preferences.edit().putString(subscriptionPrefix + playlist.key, Json.encodeToString(details)).apply()
+        }
     }
 
     suspend fun cachedSchedule(key: ChannelKey) = cacheAccess {

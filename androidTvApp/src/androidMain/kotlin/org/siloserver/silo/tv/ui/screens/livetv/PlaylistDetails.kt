@@ -22,7 +22,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,8 +47,6 @@ import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
 import org.siloserver.silo.common.livetv.PlaylistUpdateReport
 import org.siloserver.silo.common.livetv.PlaylistUpdateStatus
-import org.siloserver.silo.common.livetv.ProviderFailure
-import org.siloserver.silo.common.livetv.ProviderProblem
 import org.siloserver.silo.common.livetv.SubscriptionStatus
 import org.siloserver.silo.common.livetv.XtreamSubscription
 import org.siloserver.silo.common.store.LiveTvLineupFiles
@@ -76,7 +73,6 @@ internal fun PlaylistDetails(
     guide: PlaylistUpdateReport,
     manual: Set<PlaylistUpdate>,
     message: Int?,
-    checkSubscription: suspend () -> XtreamSubscription,
     onEdit: () -> Unit,
     onNames: () -> Unit,
     onEnable: (Boolean) -> Unit,
@@ -94,16 +90,9 @@ internal fun PlaylistDetails(
     LaunchedEffect(store, playlist.key, channels.status, guide.status, manual, sources) {
         updates = store.updateTimes(playlist.key)
     }
-    var retry by remember { mutableIntStateOf(0) }
-    var subscription by remember(playlist.login, playlist.enabled, retry) { mutableStateOf<XtreamSubscription?>(null) }
-    var problem by remember(playlist.login, playlist.enabled, retry) { mutableStateOf<ProviderProblem?>(null) }
-    LaunchedEffect(playlist.login, playlist.enabled, retry) {
-        if (!playlist.enabled) return@LaunchedEffect
-        try {
-            subscription = checkSubscription()
-        } catch (failure: ProviderFailure) {
-            problem = failure.problem
-        }
+    var subscription by remember(playlist.login, playlist.enabled) { mutableStateOf<XtreamSubscription?>(null) }
+    LaunchedEffect(store, playlist.login, playlist.enabled, channels.status) {
+        if (playlist.enabled) subscription = store.cachedSubscription(playlist)
     }
 
     val colors = MaterialTheme.colorScheme
@@ -141,13 +130,7 @@ internal fun PlaylistDetails(
                     }
                     SettingsGroup(stringResource(R.string.live_tv_subscription)) {
                         if (playlist.enabled) {
-                            if (problem != null) {
-                                SettingsActionRow(stringResource(R.string.live_tv_subscription_retry), onClick = {
-                                    first.requestFocus()
-                                    retry++
-                                })
-                            }
-                            SubscriptionInfo(subscription, problem)
+                            SubscriptionInfo(subscription)
                             PlaylistUpdateSummary(channels, guide, sources, failedSources)
                         } else {
                             Text(stringResource(R.string.live_tv_subscription_disabled), Modifier.padding(12.dp),
@@ -347,7 +330,7 @@ private fun intervalLabel(hours: Int) = if (hours == 0) stringResource(CommonR.s
     else pluralStringResource(R.plurals.live_tv_update_hours, hours, hours)
 
 @Composable
-private fun SubscriptionInfo(subscription: XtreamSubscription?, problem: ProviderProblem?) {
+private fun SubscriptionInfo(subscription: XtreamSubscription?) {
     val unknown = stringResource(R.string.live_tv_subscription_unknown)
     val status = when (subscription?.status) {
         SubscriptionStatus.ACTIVE -> R.string.live_tv_subscription_active
@@ -355,11 +338,8 @@ private fun SubscriptionInfo(subscription: XtreamSubscription?, problem: Provide
         SubscriptionStatus.DISABLED -> R.string.live_tv_disabled
         SubscriptionStatus.BANNED -> R.string.live_tv_subscription_banned
         SubscriptionStatus.UNKNOWN -> R.string.live_tv_subscription_unknown
-        null -> when (problem) {
-            null -> R.string.live_tv_subscription_checking
-            ProviderProblem.LOGIN -> R.string.live_tv_subscription_rejected
-            else -> R.string.live_tv_stats_unavailable
-        }
+        SubscriptionStatus.REJECTED -> R.string.live_tv_subscription_rejected
+        null -> R.string.live_tv_subscription_not_checked
     }
     val expires = if (subscription?.status == SubscriptionStatus.EXPIRED) R.string.live_tv_subscription_expired_date
         else R.string.live_tv_subscription_expires

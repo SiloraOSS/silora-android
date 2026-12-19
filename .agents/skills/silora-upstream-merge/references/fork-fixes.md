@@ -108,6 +108,9 @@ to a provider or provider credentials to another guide. Run `LiveTvStoreTest`,
 providers sharing IDs, check scope selection, update cancellation, disabling,
 profile changes, cold restore, deletion and sign-out. Browsing and setup
 must open no video. Keep the phone resources in `res/values/phone_live*.xml`.
+`MobilePlaylistDetails` reads `PhoneLiveCatalog.cachedSubscription`.
+On returning from Channel name editor or EPG sources, verify no account
+request. Follow the same subscription cache rules as `tv-iptv`.
 
 Keep `PhoneChannelBrowser`, `PhoneChannelRow`, `PhoneChannelLogo` and
 `PhoneChannelSchedule` separate from TV focus handling. Preserve channel keys,
@@ -870,11 +873,18 @@ shared `ProgramListingsTest`, `EpgPriorityTest` and `LiveSearchTest`. Recheck SH
 disk usage with several large feeds.
 
 Keep `PlaylistDetails` reachable through both routes. Check D-pad focus,
-Back, cancellation and removal confirmation. Only the selected enabled
-playlist calls `XtreamProvider.subscription`. Display recognized status,
-local expiration and maximum connections without revealing credentials
-or changing playback checks or Multiview limits. Test expired, rejected,
-missing and malformed fields in `XtreamProviderTest`. In `LiveTvStoreTest`,
+Back, cancellation and removal confirmation. On both platforms, read
+`LiveTvStore.cachedSubscription` when showing details. Show **Not checked
+yet** until playlist setup or a channel update supplies a result. Reuse
+the account response from `XtreamProvider.playlistSetup` during setup,
+login edits and `PlaylistRefreshes.loadChannels`. Cache only status,
+expiration as Unix seconds and maximum connections per account and lineup.
+Keep these out of backups. In `PlaylistRefreshesTest`, verify no additional
+account calls on navigation or EPG updates, and preserve the last result on
+network failure. Never use the cache for playback eligibility or Multiview
+admission. Keep `XtreamProvider.connections` fresh for each new tile.
+Test expired, rejected, missing and malformed fields in `XtreamProviderTest`.
+In `LiveTvStoreTest`, check invalidation after login changes and removal and
 check `LiveTvLineupFiles.updateTimes` for the channel and XMLTV snapshots
 across profiles, failures, account changes and playlist removal.
 In `LiveTvExperiment` and `TvSettingsScreen`, keep **Show combined channel

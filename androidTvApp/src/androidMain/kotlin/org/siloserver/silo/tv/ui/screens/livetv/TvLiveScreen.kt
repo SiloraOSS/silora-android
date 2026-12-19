@@ -214,11 +214,12 @@ internal fun TvLiveScreen(
             }
             saved.isEmpty() -> ProviderForm(null) { playlist ->
                 val provider = openProvider(playlist.login)
-                val groups = provider.groups()
+                val setup = provider.playlistSetup()
                 store.savePlaylists(saved, listOf(playlist))
-                store.cacheGroups(playlist.login, groups)
+                store.cacheSubscription(playlist, setup.subscription)
+                store.cacheGroups(playlist.login, setup.groups)
                 playlists = listOf(playlist)
-                sources = mapOf(playlist.key to PlaylistGuide(playlist, provider, store, groups))
+                sources = mapOf(playlist.key to PlaylistGuide(playlist, provider, store, setup.groups))
             }
             else -> {
                 val focus = remember { FocusRequester() }

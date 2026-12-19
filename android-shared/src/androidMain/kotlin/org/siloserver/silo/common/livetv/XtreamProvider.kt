@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -28,8 +29,10 @@ import okio.BufferedSource
 import kotlin.coroutines.resumeWithException
 
 data class XtreamConnections(val limit: Int?, val active: Int?)
-enum class SubscriptionStatus { ACTIVE, EXPIRED, DISABLED, BANNED, UNKNOWN }
+enum class SubscriptionStatus { ACTIVE, EXPIRED, DISABLED, BANNED, UNKNOWN, REJECTED }
+@Serializable
 data class XtreamSubscription(val status: SubscriptionStatus, val expiresAtSeconds: Long?, val limit: Int?)
+data class PlaylistSetup(val groups: List<LiveGroup>, val subscription: XtreamSubscription)
 enum class ProviderProblem { ADDRESS, LOGIN, FORMAT, PROVIDER }
 
 class ProviderFailure(val problem: ProviderProblem) : IOException(problem.name)
@@ -110,8 +113,7 @@ class XtreamProvider(
         return account
     }
 
-    private fun checkedAccount(response: JsonElement): JsonObject {
-        val account = authenticatedAccount(response)
+    private fun checkPlayback(account: JsonObject) {
         val status = account.field("status")
         if (status != null && !status.equals("active", true)) {
             throw ProviderFailure(ProviderProblem.LOGIN)
@@ -121,7 +123,6 @@ class XtreamProvider(
             throw ProviderFailure(ProviderProblem.FORMAT)
         }
         account.maximum()?.let { knownLimit = it }
-        return account
     }
 
     private fun JsonObject.maximum() =
@@ -131,11 +132,8 @@ class XtreamProvider(
         readResponse(apiUrl().build(), fresh = true) { source -> parse(source.json(64L * 1024)) }
     } ?: throw ProviderFailure(ProviderProblem.PROVIDER)
 
-    // An authenticated but expired subscription is useful in Settings. It must
-    // never authorize playback or replace the viewer's confirmed Multiview limit.
-    suspend fun subscription(): XtreamSubscription = accountRequest { response ->
-        val account = authenticatedAccount(response)
-        val status = when (account.field("status")?.trim()?.lowercase()) {
+    private fun JsonObject.subscriptionDetails(): XtreamSubscription {
+        val status = when (field("status")?.trim()?.lowercase()) {
             "active" -> SubscriptionStatus.ACTIVE
             "expired" -> SubscriptionStatus.EXPIRED
             "disabled" -> SubscriptionStatus.DISABLED
@@ -143,26 +141,42 @@ class XtreamProvider(
             else -> SubscriptionStatus.UNKNOWN
         }
         // Xtream uses Unix seconds. Zero, missing dates and invalid units are not a promise of lifetime service.
-        val expiry = account.field("exp_date")?.trim()?.toLongOrNull()?.takeIf { it in 1..253_402_300_799L }
-        XtreamSubscription(status, expiry, account.maximum())
+        val expiry = field("exp_date")?.trim()?.toLongOrNull()?.takeIf { it in 1..253_402_300_799L }
+        return XtreamSubscription(status, expiry, maximum())
     }
 
     // Fetch only on an explicit request for another stream. A missing or zero
     // maximum does not establish that a second connection is available.
     suspend fun connections(verified: Int? = null): XtreamConnections = accountRequest { response ->
-        val account = checkedAccount(response)
+        val account = authenticatedAccount(response)
+        checkPlayback(account)
         XtreamConnections(
             limit = account.maximum() ?: knownLimit?.takeIf { verified != null },
             active = account.field("active_cons")?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
         )
     }
 
-    suspend fun groups(): List<LiveGroup> {
-        checkedAccount(request())
-        return rows("get_live_categories").mapNotNull { row ->
+    // Reuse the playlist's account response. A renewal or expiration is useful
+    // to Settings even if playback validation or the category download fails.
+    suspend fun playlistSetup(onSubscription: suspend (XtreamSubscription) -> Unit = {}): PlaylistSetup {
+        val response = request()
+        val account = try {
+            authenticatedAccount(response)
+        } catch (failure: ProviderFailure) {
+            val info = (response as? JsonObject)?.get("user_info") as? JsonObject
+            if (info?.field("auth") == "0") {
+                onSubscription(XtreamSubscription(SubscriptionStatus.REJECTED, null, null))
+            }
+            throw failure
+        }
+        val subscription = account.subscriptionDetails()
+        onSubscription(subscription)
+        checkPlayback(account)
+        val groups = rows("get_live_categories").mapNotNull { row ->
             val id = row.field("category_id") ?: return@mapNotNull null
             row.field("category_name")?.let { LiveGroup(id, it) }
         }.distinctBy { it.id }
+        return PlaylistSetup(groups, subscription)
     }
 
     suspend fun channels(group: LiveGroup): List<LiveChannel> =
@@ -289,7 +303,7 @@ class XtreamProvider(
         if (action != null) url.addQueryParameter("action", action)
         if (group != null) url.addQueryParameter("category_id", group)
         if (streamId != null) url.addQueryParameter("stream_id", streamId.toString())
-        return readResponse(url.build()) { it.json(12L * 1024 * 1024) }
+        return readResponse(url.build(), fresh = action == null) { it.json(12L * 1024 * 1024) }
     }
 
     private fun BufferedSource.json(maxBytes: Long): JsonElement {

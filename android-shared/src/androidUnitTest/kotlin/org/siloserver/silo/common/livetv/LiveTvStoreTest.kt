@@ -239,6 +239,33 @@ class LiveTvStoreTest {
         assertEquals(assignment, profile.epgAssignments(playlist.key)[channel.id])
     }
 
+    @Test fun subscriptionDetailsAreLocalToTheAccountAndCannotOutliveTheLogin() = runBlocking {
+        val owner = store("a", "1", "first")
+        val other = store("a", "2", "first")
+        val first = LivePlaylist(login)
+        val second = LivePlaylist(login.copy(username = "second"))
+        val saved = listOf(first, second)
+        owner.savePlaylists(emptyList(), saved)
+        other.savePlaylists(emptyList(), saved)
+        val details = XtreamSubscription(SubscriptionStatus.ACTIVE, 1_800_000_000L, 3)
+        owner.cacheSubscription(first, details)
+        assertEquals(details, store("a", "1", "second").cachedSubscription(first))
+        assertNull(owner.cachedSubscription(second))
+        assertNull(other.cachedSubscription(first))
+        val renamed = first.copy(name = "Renamed")
+        owner.savePlaylists(saved, listOf(renamed, second))
+        assertEquals(details, owner.cachedSubscription(renamed))
+
+        val rotated = renamed.copy(login = login.copy(password = "replacement"))
+        owner.savePlaylists(listOf(renamed, second), listOf(rotated, second))
+        owner.cacheSubscription(first, details) // a late response for the old password
+        assertNull(owner.cachedSubscription(rotated))
+        owner.cacheSubscription(rotated, details)
+        val remaining = owner.removePlaylist(listOf(rotated, second), rotated)
+        owner.savePlaylists(remaining, saved)
+        assertNull(owner.cachedSubscription(first))
+    }
+
     @Test fun subscriptionChoicesFollowTheSameLineupAcrossEdits() = runBlocking {
         val first = store("a", "1", "first")
         val second = store("a", "1", "second")

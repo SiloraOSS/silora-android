@@ -140,10 +140,9 @@
     <string name="live_tv_subscription_expired">Expired</string>
     <string name="live_tv_subscription_banned">Banned</string>
     <string name="live_tv_subscription_unknown">Unknown</string>
-    <string name="live_tv_subscription_checking">Checking…</string>
+    <string name="live_tv_subscription_not_checked">Not checked yet</string>
     <string name="live_tv_subscription_rejected">Login rejected</string>
-    <string name="live_tv_subscription_retry">Check subscription again</string>
-    <string name="live_tv_subscription_disabled">Enable this playlist to check its subscription.</string>
+    <string name="live_tv_subscription_disabled">Enable this playlist to view subscription details.</string>
     <string name="live_tv_last_updated">Last updated</string>
     <string name="live_tv_last_update_time">Last updated · %1$s</string>
     <string name="live_tv_playlist_updating">Updating playlist…</string>

@@ -47,11 +47,9 @@
     <string name="phone_live_playlist_active">Active</string>
     <string name="phone_live_playlist_banned">Banned</string>
     <string name="phone_live_playlist_unknown">Unknown</string>
-    <string name="phone_live_playlist_checking">Checking…</string>
-    <string name="phone_live_playlist_check_failed">Unavailable</string>
+    <string name="phone_live_playlist_not_checked">Not checked yet</string>
     <string name="phone_live_playlist_rejected">Login rejected</string>
-    <string name="phone_live_playlist_recheck">Check subscription again</string>
-    <string name="phone_live_playlist_disabled_hint">Enable this playlist to check the subscription and update listings.</string>
+    <string name="phone_live_playlist_disabled_hint">Enable this playlist to view subscription details and update listings.</string>
     <string name="phone_live_playlist_updates">Playlist updates</string>
     <string name="phone_live_playlist_epg_updates">Program guide updates</string>
     <string name="phone_live_playlist_update_channels">Update playlist now</string>

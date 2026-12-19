@@ -8,7 +8,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -38,11 +40,14 @@ class PlaylistRefreshesTest {
     private val login = ProviderLogin("https://provider.example", "viewer", "test")
     private val playlist = LivePlaylist(login)
     private val off = PlaylistUpdatePolicy(0, 0)
+    private val accountChecks = AtomicInteger()
     private val groups = AtomicInteger()
     private val channels = AtomicInteger()
     private val guides = AtomicInteger()
     @Volatile private var now = System.currentTimeMillis()
     @Volatile private var fail: PlaylistUpdate? = null
+    @Volatile private var accountResponse: String? =
+        """{"user_info":{"auth":1,"status":"Active","exp_date":2100000000,"max_connections":3}}"""
     @Volatile private var guideId = "news"
     @Volatile private var onGuide: () -> Unit = {}
     private val client = OkHttpClient.Builder().addInterceptor { chain ->
@@ -64,7 +69,11 @@ class PlaylistRefreshesTest {
                 if (fail == PlaylistUpdate.Channels) throw IOException()
                 """[{"category_id":"1","category_name":"Local"}]"""
             }
-            else -> """{"user_info":{"auth":1}}"""
+            url.encodedPath == "/player_api.php" && url.queryParameter("action") == null -> {
+                accountChecks.incrementAndGet()
+                accountResponse ?: throw IOException()
+            }
+            else -> throw IOException("Unexpected request")
         }
         Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
             .code(200).message("OK").body(body.toResponseBody()).build()
@@ -90,6 +99,45 @@ class PlaylistRefreshesTest {
         val times = checkNotNull(owner.fullUpdateTimes(playlist))
         now = maxOf(checkNotNull(times.channelsMillis), checkNotNull(times.guideMillis))
         return updates
+    }
+
+    @Test fun subscriptionDetailsReuseThePlaylistAccountRequestAndSurviveReentry() = runBlocking {
+        owner.savePlaylists(emptyList(), listOf(playlist))
+        owner.saveUpdatePolicy(playlist, off)
+        assertNull(owner.cachedSubscription(playlist))
+        val updates = session()
+        updates.visit()
+        val active = XtreamSubscription(SubscriptionStatus.ACTIVE, 2_100_000_000L, 3)
+        assertEquals(active, owner.cachedSubscription(playlist))
+        assertEquals(1, accountChecks.get())
+
+        accountResponse = """{"user_info":{"auth":1,"status":"Active","exp_date":2200000000,"max_connections":2}}"""
+        now += 72 * 3_600_000L
+        val reopened = store("second")
+        session().visit(reopened)
+        updates.refresh(reopened, playlist, context.cacheDir, PlaylistUpdate.Guide, provider)
+        repeat(3) { assertEquals(active, reopened.cachedSubscription(playlist)) }
+        assertRequests(1, 2)
+        assertEquals(1, accountChecks.get())
+
+        updates.refresh(reopened, playlist, context.cacheDir, PlaylistUpdate.Channels, provider)
+        assertEquals(XtreamSubscription(SubscriptionStatus.ACTIVE, 2_200_000_000L, 2), owner.cachedSubscription(playlist))
+        assertEquals(2, accountChecks.get())
+    }
+
+    @Test fun networkFailureKeepsSavedDetailsButConfirmedExpiryReplacesThemEvenWhenChannelsFail() = runBlocking {
+        val updates = initial(off)
+        suspend fun failedUpdate() = assertFailsWith<ProviderFailure> {
+            updates.refresh(owner, playlist, context.cacheDir, PlaylistUpdate.Channels, provider)
+        }.problem
+
+        accountResponse = null
+        assertEquals(ProviderProblem.PROVIDER, failedUpdate())
+        assertEquals(XtreamSubscription(SubscriptionStatus.ACTIVE, 2_100_000_000L, 3), owner.cachedSubscription(playlist))
+        accountResponse = """{"user_info":{"auth":1,"status":"Expired","exp_date":1700000000,"max_connections":1}}"""
+        assertEquals(ProviderProblem.LOGIN, failedUpdate())
+        assertEquals(XtreamSubscription(SubscriptionStatus.EXPIRED, 1_700_000_000L, 1), owner.cachedSubscription(playlist))
+        assertEquals(3, accountChecks.get())
     }
 
     @Test fun offAllowsSetupAndManualWorkButSkipsReentryRestartAndDisabledPlaylists() = runBlocking {

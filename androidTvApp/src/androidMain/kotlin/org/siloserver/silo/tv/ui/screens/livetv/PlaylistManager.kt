@@ -193,7 +193,6 @@ internal fun PlaylistManager(
                 guide = refreshes.report(store, item, PlaylistUpdate.Guide),
                 manual = manual.toMap().keys,
                 message = message,
-                checkSubscription = { openProvider(item.login).subscription() },
                 onEdit = { if (!busy) show(PlaylistPage.Edit) },
                 onNames = { if (!busy) { message = null; editingNames = true } },
                 onEnable = { saveItem(item.copy(enabled = it)) },
@@ -286,13 +285,16 @@ internal fun PlaylistManager(
                                 if (items.withIndex().any { (i, other) -> i != selected && other.key == item.key }) {
                                     throw DuplicatePlaylist()
                                 }
-                                val groups = if (current?.login != item.login) openProvider(item.login).groups() else null
+                                val setup = if (current?.login != item.login) openProvider(item.login).playlistSetup() else null
                                 val changed = items.toMutableList()
                                 val index = if (current == null) items.size else selected
                                 if (current == null) changed.add(item) else changed[index] = item
                                 store.savePlaylists(items, changed)
                                 if (current != null && current.login != item.login) refreshes.invalidate(store, current)
-                                if (groups != null) store.cacheGroups(item.login, groups)
+                                if (setup != null) {
+                                    store.cacheSubscription(item, setup.subscription)
+                                    store.cacheGroups(item.login, setup.groups)
+                                }
                                 update(changed, index)
                             }
                             PlaylistPage.Remove -> {

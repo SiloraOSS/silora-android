@@ -217,14 +217,15 @@ internal class PhoneLiveCatalog(
         val item = LivePlaylist.fromForm(normalized, name, previous)
         val before = playlists
         if (before.any { it != previous && it.key == item.key }) throw DuplicatePlaylist()
-        val groups = if (previous?.login != normalized) request { provider.groups() } else null
+        val setup = if (previous?.login != normalized) request { provider.playlistSetup() } else null
         commit {
             if (playlists != before) throw LiveTvStorageFailure()
             val updated = before.toMutableList()
             if (previous == null) updated.add(item) else updated[index(previous)] = item
             store.savePlaylists(before, updated)
             if (previous != null && previous.login != item.login) refreshes.invalidate(store, previous)
-            install(updated, item, groups)
+            if (setup != null) store.cacheSubscription(item, setup.subscription)
+            install(updated, item, setup?.groups)
         }
         return item
     }
@@ -300,7 +301,7 @@ internal class PhoneLiveCatalog(
         history = store.recentChannels(readers.keys)
     }
 
-    suspend fun subscription(item: LivePlaylist) = request { reader(item).guide.provider.subscription() }
+    suspend fun cachedSubscription(item: LivePlaylist) = store.cachedSubscription(item)
     suspend fun updateTimes(item: LivePlaylist) = store.updateTimes(item.key)
     fun report(item: LivePlaylist, kind: PlaylistUpdate) =
         if (item.enabled && item.key !in readers) PlaylistUpdateReport(PlaylistUpdateStatus.Failed)

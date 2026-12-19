@@ -6,7 +6,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,8 +34,6 @@ import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.common.livetv.PlaylistUpdatePolicy
 import org.siloserver.silo.common.livetv.PlaylistUpdateReport
 import org.siloserver.silo.common.livetv.PlaylistUpdateStatus
-import org.siloserver.silo.common.livetv.ProviderFailure
-import org.siloserver.silo.common.livetv.ProviderProblem
 import org.siloserver.silo.common.livetv.SubscriptionStatus
 import org.siloserver.silo.common.livetv.XtreamSubscription
 import org.siloserver.silo.common.store.LiveTvLineupFiles
@@ -61,7 +58,11 @@ internal fun MobilePlaylistDetails(
     val guide = catalog.report(item, PlaylistUpdate.Guide)
     val failed = catalog.failedSources(item)
     var times by remember { mutableStateOf<LiveTvLineupFiles.UpdateTimes?>(null) }
+    var subscription by remember(item.login, item.enabled) { mutableStateOf<XtreamSubscription?>(null) }
 
+    LaunchedEffect(item.login, item.enabled, channels.status) {
+        if (item.enabled) subscription = catalog.cachedSubscription(item)
+    }
     LaunchedEffect(item, channels.status, guide.status, sources) {
         try {
             times = catalog.updateTimes(item)
@@ -203,7 +204,7 @@ internal fun MobilePlaylistDetails(
         }
         if (item.enabled) {
             SettingsSection(stringResource(R.string.phone_live_playlist_subscription)) {
-                SubscriptionRows(catalog, item)
+                SubscriptionRows(subscription)
                 UpdateSummary(channels, guide, sourceList?.count { it.enabled } ?: 0, failed.size)
             }
             policy?.let { current ->
@@ -261,17 +262,7 @@ internal fun MobilePlaylistDetails(
 }
 
 @Composable
-private fun SubscriptionRows(catalog: PhoneLiveCatalog, item: LivePlaylist) {
-    var retry by remember { mutableIntStateOf(0) }
-    var subscription by remember(item.login, retry) { mutableStateOf<XtreamSubscription?>(null) }
-    var problem by remember(item.login, retry) { mutableStateOf<ProviderProblem?>(null) }
-    LaunchedEffect(item.login, retry) {
-        try {
-            subscription = catalog.subscription(item)
-        } catch (failure: IOException) {
-            problem = (failure as? ProviderFailure)?.problem ?: ProviderProblem.PROVIDER
-        }
-    }
+private fun SubscriptionRows(subscription: XtreamSubscription?) {
     val unknown = stringResource(R.string.phone_live_playlist_unknown)
     val status = when (subscription?.status) {
         SubscriptionStatus.ACTIVE -> R.string.phone_live_playlist_active
@@ -279,11 +270,8 @@ private fun SubscriptionRows(catalog: PhoneLiveCatalog, item: LivePlaylist) {
         SubscriptionStatus.DISABLED -> R.string.phone_live_playlist_disabled
         SubscriptionStatus.BANNED -> R.string.phone_live_playlist_banned
         SubscriptionStatus.UNKNOWN -> R.string.phone_live_playlist_unknown
-        null -> when (problem) {
-            null -> R.string.phone_live_playlist_checking
-            ProviderProblem.LOGIN -> R.string.phone_live_playlist_rejected
-            else -> R.string.phone_live_playlist_check_failed
-        }
+        SubscriptionStatus.REJECTED -> R.string.phone_live_playlist_rejected
+        null -> R.string.phone_live_playlist_not_checked
     }
     SettingsRow(stringResource(R.string.phone_live_playlist_provider_status), value = stringResource(status))
     SettingsRow(
@@ -297,13 +285,6 @@ private fun SubscriptionRows(catalog: PhoneLiveCatalog, item: LivePlaylist) {
         label = stringResource(R.string.phone_live_playlist_connection_limit),
         value = subscription?.limit?.toString() ?: unknown,
     )
-    if (problem != null) {
-        SettingsRow(
-            label = stringResource(R.string.phone_live_playlist_recheck),
-            onClick = { retry++ },
-            labelColor = MaterialTheme.colorScheme.primary,
-        )
-    }
 }
 
 @Composable
