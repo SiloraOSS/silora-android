@@ -3,6 +3,7 @@ package org.siloserver.silo.tv.ui.screens.settings
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -80,6 +81,9 @@ internal fun LiveTvBackupRows() {
     var backingUp by remember(target) { mutableStateOf(false) }
     SettingsActionRow(stringResource(R.string.live_tv_backup), onClick = { backingUp = true })
     SettingsActionRow(stringResource(R.string.live_tv_restore), onClick = { documents.open(target) })
+    if (Build.VERSION.SDK_INT >= 29) {
+        SettingsActionRow(stringResource(R.string.live_tv_restore_downloads), { documents.downloads(target) })
+    }
     if (backingUp) {
         BackupForProfile(account, target, documents, file = null, dismiss = { backingUp = false })
     }
@@ -90,15 +94,76 @@ internal fun LiveTvBackupRows() {
 @Composable
 internal fun PendingLiveTvRestore(account: AccountEntry) {
     val documents = LocalBackupDocuments.current ?: return
-    val (target, file) = documents.selected ?: return
+    val request = documents.selected ?: return
+    val target = request.target
     val state by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val selecting by koinInject<ProfileAwayTracker>().selectionRequired.collectAsState()
     if (state != Lifecycle.State.RESUMED || selecting || account.profileId == null) return
     if (!target.matches(account)) {
-        LaunchedEffect(file) { documents.dismiss() }
+        LaunchedEffect(request) { documents.dismiss() }
+        return
+    }
+    var file by remember(request) { mutableStateOf(request.uri) }
+    if (file == null) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            DownloadsPrompt(request.missingPicker, documents.dismiss, onFound = { file = it })
+        }
         return
     }
     BackupForProfile(account, target, documents, file, documents.dismiss)
+}
+
+@RequiresApi(29)
+@Composable
+internal fun DownloadsPrompt(missingPicker: Boolean, dismiss: () -> Unit, onFound: (Uri) -> Unit) {
+    val resolver = LocalContext.current.contentResolver
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val cancel = remember { FocusRequester() }
+    val message = when {
+        failed -> R.string.live_tv_restore_missing
+        missingPicker -> R.string.live_tv_restore_no_picker
+        else -> R.string.live_tv_restore_lookup
+    }
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.width(440.dp).tvDialogSurface(stylePalette = LocalUiStyle.current.palette)
+                .verticalScroll(rememberScrollState()).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Text(stringResource(R.string.live_tv_restore_downloads), style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface)
+            BackupHint(stringResource(message, DEFAULT_BACKUP_NAME))
+            SettingsActionRow(stringResource(R.string.live_tv_cancel), onClick = dismiss, focusRequester = cancel)
+            val label = when {
+                busy -> R.string.live_tv_backup_opening
+                failed -> R.string.live_tv_restore_retry
+                else -> R.string.live_tv_restore_continue
+            }
+            SettingsActionRow(stringResource(label), onClick = {
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        val uri = try {
+                            withContext(Dispatchers.IO) {
+                                resolver.defaultLiveTvBackup()?.also {
+                                    resolver.openInputStream(it)?.close() ?: throw java.io.IOException()
+                                }
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                        busy = false
+                        if (uri != null) onFound(uri) else failed = true
+                    }
+                }
+            })
+        }
+        LaunchedEffect(failed) { cancel.requestFocus() }
+    }
 }
 
 @Composable
@@ -116,15 +181,21 @@ private fun BackupForProfile(
             return@LiveTvAccount
         }
         key(store, file) {
-            LiveTvBackupDialog(store, account, file, documents.save, dismiss)
+            val live = koinInject<LiveTvExperiment>()
+            val shortcuts = koinInject<TvRemoteShortcutsStore>()
+            val device = remember(live, shortcuts, account) { TvLiveTvBackupSettings(live, shortcuts, account) }
+            LiveTvBackupDialog(store, account, device, file, documents.save, dismiss)
         }
     }
 }
 
+private class PendingReplacement(val encrypted: ByteArray, val previous: Uri)
+
 @Composable
-private fun LiveTvBackupDialog(
+internal fun LiveTvBackupDialog(
     store: LiveTvStore,
     account: AccountEntry,
+    device: TvLiveTvBackupSettings,
     file: Uri?,
     save: (ByteArray) -> Unit,
     dismiss: () -> Unit,
@@ -133,9 +204,6 @@ private fun LiveTvBackupDialog(
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     val exporting = file == null
-    val live = koinInject<LiveTvExperiment>()
-    val shortcuts = koinInject<TvRemoteShortcutsStore>()
-    val device = remember(live, shortcuts, account) { TvLiveTvBackupSettings(live, shortcuts, account) }
     var selecting by remember { mutableStateOf(false) }
     // Never rememberSaveable. The password, unwrapped playlists and preview die with the account sheet.
     var password by remember { mutableStateOf("") }
@@ -150,7 +218,44 @@ private fun LiveTvBackupDialog(
     val review = preview
     val minimum = LiveTvBackupFile.MIN_PASSWORD_LENGTH
 
+    var conflict by remember { mutableStateOf<PendingReplacement?>(null) }
     val canDownload = exporting && Build.VERSION.SDK_INT >= 29
+
+    @RequiresApi(29)
+    suspend fun download(encrypted: ByteArray, dated: Boolean, previous: Uri? = null) {
+        val result = withContext(Dispatchers.IO) {
+            context.contentResolver.saveLiveTvDownload(encrypted, dated, previous)
+        }
+        when (result) {
+            is DownloadResult.Exists -> conflict = PendingReplacement(encrypted, result.previous)
+            is DownloadResult.Saved -> {
+                val message = if (!dated && result.name != DEFAULT_BACKUP_NAME) {
+                    R.string.live_tv_backup_renamed
+                } else R.string.live_tv_backup_downloaded
+                Toast.makeText(context, context.getString(message, result.name), Toast.LENGTH_LONG).show()
+                dismiss()
+            }
+        }
+    }
+
+    fun finishReplacement(dated: Boolean) {
+        val pending = conflict ?: return
+        if (busy || Build.VERSION.SDK_INT < 29) return
+        busy = true
+        scope.launch {
+            try {
+                download(pending.encrypted, dated, if (dated) null else pending.previous)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                conflict = null
+                problem = R.string.live_tv_backup_write_error
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     fun select(category: LiveTvBackupCategory) {
         val current = preview ?: return
         if (busy || selecting) return
@@ -189,7 +294,7 @@ private fun LiveTvBackupDialog(
         }
     }
 
-    fun submit(download: Boolean) {
+    fun submit(toDownloads: Boolean, dated: Boolean = false) {
         if (busy || preview != null) return
         problem = when {
             password.length < minimum || password.isBlank() -> R.string.live_tv_backup_short
@@ -203,10 +308,8 @@ private fun LiveTvBackupDialog(
             try {
                 if (file == null) {
                     val encrypted = store.createBackup(secret, device)
-                    if (download && Build.VERSION.SDK_INT >= 29) {
-                        withContext(Dispatchers.IO) { context.contentResolver.saveLiveTvDownload(encrypted) }
-                        Toast.makeText(context, R.string.live_tv_backup_downloaded, Toast.LENGTH_LONG).show()
-                        dismiss()
+                    if (toDownloads && Build.VERSION.SDK_INT >= 29) {
+                        download(encrypted, dated)
                     } else {
                         dismiss()
                         save(encrypted)
@@ -241,6 +344,23 @@ private fun LiveTvBackupDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(Modifier.fillMaxSize().background(colors.background).padding(24.dp), contentAlignment = Alignment.Center) {
+            if (conflict != null) {
+                Column(
+                    Modifier.width(470.dp).tvDialogSurface(stylePalette = LocalUiStyle.current.palette)
+                        .verticalScroll(rememberScrollState()).padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Text(stringResource(R.string.live_tv_backup_exists), style = MaterialTheme.typography.titleLarge,
+                        color = colors.onSurface)
+                    BackupHint(stringResource(R.string.live_tv_backup_replace_info, DEFAULT_BACKUP_NAME))
+                    SettingsActionRow(stringResource(R.string.live_tv_cancel), dismiss, focusRequester = cancel)
+                    SettingsActionRow(stringResource(R.string.live_tv_backup_dated), { finishReplacement(true) })
+                    SettingsActionRow(stringResource(R.string.live_tv_backup_replace), { finishReplacement(false) })
+                    if (busy) BackupHint(stringResource(R.string.live_tv_backup_preparing))
+                }
+                LaunchedEffect(Unit) { cancel.requestFocus() }
+                return@Box
+            }
             if (review != null) {
                 BackupReview(account, review, busy, cancel, ::select, ::confirm) { if (!busy) dismiss() }
                 LaunchedEffect(Unit) { cancel.requestFocus() }
@@ -278,6 +398,7 @@ private fun LiveTvBackupDialog(
                 }
                 SettingsActionRow(stringResource(label), { submit(canDownload) }, focusRequester = action)
                 if (canDownload) {
+                    SettingsActionRow(stringResource(R.string.live_tv_backup_dated), { submit(true, dated = true) })
                     SettingsActionRow(stringResource(R.string.live_tv_backup_elsewhere), { submit(false) })
                 }
                 SettingsActionRow(stringResource(R.string.live_tv_cancel), onClick = dismiss)

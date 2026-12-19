@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
@@ -82,6 +83,10 @@ import org.siloserver.silo.tv.ui.theme.SiloTvTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.ui.screens.settings.BackupRequest
+import org.siloserver.silo.tv.ui.screens.settings.BackupTarget
+import org.siloserver.silo.tv.ui.screens.settings.grantedBackupUri
 import org.siloserver.silo.tv.ui.screens.settings.ProvideLiveTvBackupPicker
 import org.siloserver.silo.tv.ui.screens.settings.ProvideRewindFolderPicker
 import org.siloserver.silo.tv.ui.screens.settings.TvUpdateDialogs
@@ -105,6 +110,7 @@ class MainTvActivity : ComponentActivity() {
     private val updates by lazy { SiloraUpdates.get(this) }
     private var updateLaunch by mutableStateOf(0)
 
+    private var incomingBackup by mutableStateOf<BackupRequest?>(null)
 
     // Shared flow with [TvAppNavigation]. We publish the launching Uri here so
     // the navigation Composable can consume it once the auth chain has landed
@@ -150,7 +156,7 @@ class MainTvActivity : ComponentActivity() {
 
         // Capture the launching intent's Uri (if any) before Compose starts so
         // the navigation collector observes it as soon as it subscribes.
-        handleIntent(intent)
+        if (savedInstanceState == null || intent?.data?.scheme != "content") handleIntent(intent)
 
         // Recents and a warm return to Silo show a snapshot of its last screen.
         // When Profile Selection asks, that is the previous viewer's profile,
@@ -234,7 +240,7 @@ class MainTvActivity : ComponentActivity() {
                         // image fade-up — mirroring tvOS "paint Home fully on
                         // first frame after startup splash".
                         ProvideRewindFolderPicker {
-                            ProvideLiveTvBackupPicker {
+                            ProvideLiveTvBackupPicker(incomingBackup, consume = { incomingBackup = null }) {
                                 TvAppNavigation(
                                     startDestination = resolvedRoute,
                                     modifier = Modifier.fillMaxSize(),
@@ -394,8 +400,21 @@ class MainTvActivity : ComponentActivity() {
      */
     private fun handleIntent(intent: Intent?) {
         val data = intent?.data ?: return
-        // `silo` is the only scheme the manifest registers; anything else is
-        // an unrelated launch intent and must not clobber a queued URI.
+        if (data.scheme == "content" && intent.action == Intent.ACTION_VIEW) {
+            val uri = grantedBackupUri(intent)
+            val account = get<ServerRegistry>(ServerRegistry::class.java).activeAccount.value
+            val profile = account?.profileId
+            if (uri == null) {
+                Toast.makeText(this, R.string.live_tv_backup_read_error, Toast.LENGTH_LONG).show()
+            } else if (account == null || account.needsSignIn || profile == null ||
+                !get<LiveTvExperiment>(LiveTvExperiment::class.java).enabled.value
+            ) {
+                Toast.makeText(this, R.string.live_tv_backup_sign_in, Toast.LENGTH_LONG).show()
+            } else {
+                incomingBackup = BackupRequest(BackupTarget(account.serverId, account.localAccountId, profile), uri)
+            }
+            return
+        }
         if (data.scheme == "silo") {
             Log.i(DEEP_LINK_TAG, "deep link queued: ${data.host}/${data.lastPathSegment}")
             pendingDeepLink.value = data

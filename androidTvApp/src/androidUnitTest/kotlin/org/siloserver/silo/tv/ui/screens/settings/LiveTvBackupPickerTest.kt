@@ -5,8 +5,11 @@ import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.ContentProvider
 import android.content.ContentValues
-import android.database.Cursor
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
@@ -74,29 +77,51 @@ class LiveTvBackupPickerTest {
         return picker
     }
 
-    @Test fun missingPickerAndCancellationLeaveNoSelectionAndAllowRetry() {
+    @Test fun missingPickerOffersLookupButCancellationDoesNot() {
         val picker = installPicker()
         ui.runOnIdle {
             picker.missing = true
             documents.open(target)
             documents.save(byteArrayOf(1))
-            assertEquals(2, ShadowToast.shownToastCount())
+            assertEquals(1, ShadowToast.shownToastCount())
             assertEquals(ui.activity.getString(R.string.live_tv_backup_picker_error), ShadowToast.getTextOfLatestToast())
+        }
+        ui.runOnIdle {
+            assertEquals(BackupRequest(target, null, missingPicker = true), documents.selected)
+            documents.dismiss()
             picker.missing = false
             documents.open(target)
             documents.save(byteArrayOf(2))
         }
         ui.runOnIdle {
             assertNull(documents.selected)
-            assertEquals(2, ShadowToast.shownToastCount())
+            assertEquals(1, ShadowToast.shownToastCount())
+            documents.downloads(target)
+        }
+        ui.runOnIdle {
+            assertEquals(BackupRequest(target, null), documents.selected)
+            documents.dismiss()
             picker.result = document
             documents.open(target)
         }
         ui.runOnIdle {
-            assertEquals(target to document, documents.selected)
+            assertEquals(BackupRequest(target, document), documents.selected)
             documents.dismiss()
         }
         ui.runOnIdle { assertNull(documents.selected) }
+    }
+
+    @Test fun openWithRequiresContentUriAndActualReadGrant() {
+        val intent = Intent(Intent.ACTION_VIEW, document)
+        assertNull(ui.activity.grantedBackupUri(intent))
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Robolectric grants every URI by default, including those without a real grant.
+        val denied = object : ContextWrapper(ui.activity) {
+            override fun checkUriPermission(uri: Uri, pid: Int, uid: Int, modeFlags: Int) = PackageManager.PERMISSION_DENIED
+        }
+        assertNull(denied.grantedBackupUri(intent))
+        assertEquals(document, ui.activity.grantedBackupUri(intent))
+        assertNull(ui.activity.grantedBackupUri(intent.setData(Uri.parse("file:///private"))))
     }
 
     @Test fun fileUrisNeverReachRestoreOrSave() {
@@ -138,26 +163,54 @@ class LiveTvBackupPickerTest {
     }
 
     class Downloads : ContentProvider() {
-        val pending = Uri.withAppendedPath(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "42")
+        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val pending = Uri.withAppendedPath(collection, "42")
+        val previous = Uri.withAppendedPath(collection, "3")
         val deleted = mutableListOf<Uri>()
+        val names = mutableMapOf<Uri, String>()
         var published = false
+        var failRename = false
+        var duplicate = false
+        var folder = "Download/"
 
         override fun onCreate() = true
         override fun getType(uri: Uri): String? = null
         override fun query(
             uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?,
-        ): Cursor? = null
+        ): Cursor {
+            val rows = MatrixCursor(checkNotNull(projection))
+            if (uri == collection) {
+                assertTrue(checkNotNull(selection).contains("${MediaStore.MediaColumns.IS_PENDING}=0"))
+                assertEquals(listOf(DEFAULT_BACKUP_NAME, "Download", "Download/"), selectionArgs?.toList())
+                for ((location, name) in names) {
+                    if (location == pending && !published) continue
+                    rows.addRow(arrayOf<Any>(location.lastPathSegment!!.toLong(), name, folder))
+                    if (duplicate) rows.addRow(arrayOf<Any>(99L, name, folder))
+                }
+            } else {
+                names[uri]?.let { rows.addRow(arrayOf<Any>(it)) }
+            }
+            return rows
+        }
 
         override fun insert(uri: Uri, values: ContentValues?): Uri {
-            assertEquals(MediaStore.Downloads.EXTERNAL_CONTENT_URI, uri)
+            assertEquals(collection, uri)
             assertEquals(1, values?.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
+            names[pending] = checkNotNull(values?.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
             return pending
         }
 
         override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int {
-            assertEquals(pending, uri)
-            assertEquals(0, values?.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
-            published = true
+            val name = values?.getAsString(MediaStore.MediaColumns.DISPLAY_NAME)
+            if (name != null) {
+                assertTrue(published)
+                if (failRename && uri == pending) throw IOException()
+                names[uri] = name
+            } else {
+                assertEquals(pending, uri)
+                assertEquals(0, values?.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
+                published = true
+            }
             return 1
         }
 
@@ -165,6 +218,50 @@ class LiveTvBackupPickerTest {
             deleted.add(uri)
             return 1
         }
+    }
+
+    private val bytes = ByteArray(64).also { "SILORATV\u0001".encodeToByteArray().copyInto(it) }
+
+    @Test fun automaticLookupRequiresOneExactPublishedRootFile() {
+        val provider = Robolectric.setupContentProvider(Downloads::class.java, "media")
+        for (other in listOf(datedBackupName(), "Silora-Live-TV (1).silora", DEFAULT_BACKUP_NAME.lowercase())) {
+            provider.names[provider.previous] = other
+            assertNull(resolver.defaultLiveTvBackup())
+        }
+        provider.names[provider.pending] = DEFAULT_BACKUP_NAME
+        assertNull(resolver.defaultLiveTvBackup())
+        provider.names[provider.previous] = DEFAULT_BACKUP_NAME
+        provider.folder = "Download/subfolder/"
+        assertNull(resolver.defaultLiveTvBackup())
+        provider.folder = "Download"
+        assertEquals(provider.previous, resolver.defaultLiveTvBackup())
+        provider.duplicate = true
+        assertFailsWith<IOException> { resolver.defaultLiveTvBackup() }
+    }
+
+    @Test fun replacementRequiresTheSameFileAndRestoresTheOldNameOnFailure() = runBlocking {
+        val provider = Robolectric.setupContentProvider(Downloads::class.java, "media")
+        provider.names[provider.previous] = DEFAULT_BACKUP_NAME
+        assertEquals(DownloadResult.Exists(provider.previous), resolver.saveLiveTvDownload(bytes))
+        assertFailsWith<IOException> { resolver.saveLiveTvDownload(bytes, replace = document) }
+        assertEquals(1, provider.names.size)
+        shadowOf(resolver).registerOutputStreamSupplier(provider.pending) { ByteArrayOutputStream() }
+        shadowOf(resolver).registerInputStreamSupplier(provider.pending) { bytes.inputStream() }
+        provider.failRename = true
+        assertFailsWith<IOException> { resolver.saveLiveTvDownload(bytes, replace = provider.previous) }
+        assertEquals(provider.previous, resolver.defaultLiveTvBackup())
+        assertTrue(provider.deleted.isEmpty())
+    }
+
+    @Test fun mismatchedReadBackLeavesPreviousFileUntouched() = runBlocking {
+        val provider = Robolectric.setupContentProvider(Downloads::class.java, "media")
+        provider.names[provider.previous] = DEFAULT_BACKUP_NAME
+        shadowOf(resolver).registerOutputStreamSupplier(provider.pending) { ByteArrayOutputStream() }
+        shadowOf(resolver).registerInputStreamSupplier(provider.pending) { bytes.copyOf(62).inputStream() }
+        assertFailsWith<IOException> { resolver.saveLiveTvDownload(bytes, replace = provider.previous) }
+        assertEquals(provider.previous, resolver.defaultLiveTvBackup())
+        assertFalse(provider.published)
+        assertEquals(listOf(provider.pending), provider.deleted)
     }
 
     @Test fun successfulDownloadIsPublishedOnlyAfterClose() = runBlocking {
@@ -177,8 +274,8 @@ class LiveTvBackupPickerTest {
             }
         }
         shadowOf(resolver).registerOutputStreamSupplier(provider.pending) { stream }
-        val bytes = byteArrayOf(1, 2, 3)
-        resolver.saveLiveTvDownload(bytes)
+        shadowOf(resolver).registerInputStreamSupplier(provider.pending) { stream.toByteArray().inputStream() }
+        assertEquals(DownloadResult.Saved(DEFAULT_BACKUP_NAME), resolver.saveLiveTvDownload(bytes))
         assertContentEquals(bytes, stream.toByteArray())
         assertTrue(stream.closed)
         assertTrue(provider.published)

@@ -1,14 +1,16 @@
 package org.siloserver.silo.tv.ui.screens.settings
 
 import android.content.ContentResolver
-import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Environment
-import android.provider.MediaStore
+import android.os.Build
+import android.os.Process
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.RequiresApi
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -19,13 +21,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import java.io.IOException
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.livetv.LiveTvBackupFile
@@ -38,63 +35,70 @@ internal data class BackupTarget(val server: String, val account: String, val pr
             active.localAccountId == account && active.profileId == profile
 }
 
+// A null URI means the viewer must confirm a lookup in Downloads.
+internal data class BackupRequest(val target: BackupTarget, val uri: Uri?, val missingPicker: Boolean = false)
+
+internal fun Context.grantedBackupUri(intent: Intent): Uri? {
+    if (intent.action != Intent.ACTION_VIEW || intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION == 0) return null
+    val uri = intent.data ?: return null
+    if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority.isNullOrBlank()) return null
+    // An explicit launch must not turn Silora's existing storage access into a grant.
+    return uri.takeIf {
+        checkUriPermission(it, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+}
+
 internal class BackupDocuments(
     val save: (ByteArray) -> Unit,
     val open: (BackupTarget) -> Unit,
-    val selected: Pair<BackupTarget, Uri>?,
+    val downloads: (BackupTarget) -> Unit,
+    val selected: BackupRequest?,
     val dismiss: () -> Unit,
 )
 
 internal val LocalBackupDocuments = compositionLocalOf<BackupDocuments?> { null }
-
-private fun backupName(): String {
-    val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss", Locale.ROOT))
-    return "Silora-Live-TV-$time.silora"
-}
 
 internal fun ContentResolver.readLiveTvBackup(uri: Uri): ByteArray {
     val input = openInputStream(uri) ?: throw IOException()
     return input.use(LiveTvBackupFile::read)
 }
 
-private fun ContentResolver.writeBackup(uri: Uri, encrypted: ByteArray) {
+internal fun ContentResolver.writeBackup(uri: Uri, encrypted: ByteArray) {
     val output = openOutputStream(uri, "wt") ?: throw IOException()
     output.use { it.write(encrypted) }
-}
-
-// Some TV document pickers cannot reach Save with the D-pad. Publish a new file in
-// Downloads without broad storage permission, and never overwrite an older backup.
-@RequiresApi(29)
-internal suspend fun ContentResolver.saveLiveTvDownload(encrypted: ByteArray) {
-    val entry = ContentValues().apply {
-        put(MediaStore.MediaColumns.DISPLAY_NAME, backupName())
-        put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
-        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-        put(MediaStore.MediaColumns.IS_PENDING, 1)
-    }
-    val uri = insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, entry) ?: throw IOException()
-    try {
-        writeBackup(uri, encrypted)
-        // Cancel or an account change can dismiss the dialog while the provider is writing.
-        currentCoroutineContext().ensureActive()
-        val publish = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-        if (update(uri, publish, null, null) != 1) throw IOException()
-    } catch (failure: Exception) {
-        runCatching { delete(uri, null, null) }
-        throw failure
-    }
 }
 
 // The Android picker can send us back to Who's Watching. Only the encrypted file or
 // a profile-scoped document reference may outlive the settings screen.
 @Composable
-internal fun ProvideLiveTvBackupPicker(content: @Composable () -> Unit) {
+internal fun ProvideLiveTvBackupPicker(
+    incoming: BackupRequest? = null,
+    consume: () -> Unit = {},
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var outgoing by remember { mutableStateOf<ByteArray?>(null) }
     var opening by remember { mutableStateOf<BackupTarget?>(null) }
-    var selected by remember { mutableStateOf<Pair<BackupTarget, Uri>?>(null) }
+    var selected by remember { mutableStateOf<BackupRequest?>(null) }
     fun notify(message: Int) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    LaunchedEffect(incoming) {
+        val uri = incoming?.uri ?: return@LaunchedEffect
+        try {
+            val name = withContext(Dispatchers.IO) { context.contentResolver.backupDisplayName(uri) }
+            if (name.endsWith(".silora", ignoreCase = true) && selected == null && opening == null) {
+                selected = incoming
+            } else {
+                notify(R.string.live_tv_backup_read_error)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            notify(R.string.live_tv_backup_read_error)
+        }
+        consume()
+    }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val bytes = outgoing
         outgoing = null
@@ -123,14 +127,14 @@ internal fun ProvideLiveTvBackupPicker(content: @Composable () -> Unit) {
         if (owner == null || uri.scheme != ContentResolver.SCHEME_CONTENT) {
             notify(R.string.live_tv_backup_read_error)
         } else {
-            selected = owner to uri
+            selected = BackupRequest(owner, uri)
         }
     }
     val documents = BackupDocuments(
         save = { bytes ->
             outgoing = bytes
             try {
-                save.launch(backupName())
+                save.launch(datedBackupName())
             } catch (_: RuntimeException) {
                 outgoing = null
                 notify(R.string.live_tv_backup_picker_error)
@@ -142,9 +146,11 @@ internal fun ProvideLiveTvBackupPicker(content: @Composable () -> Unit) {
                 open.launch(arrayOf("*/*"))
             } catch (_: RuntimeException) {
                 opening = null
-                notify(R.string.live_tv_backup_picker_error)
+                if (Build.VERSION.SDK_INT >= 29) selected = BackupRequest(owner, null, missingPicker = true)
+                else notify(R.string.live_tv_backup_picker_error)
             }
         },
+        downloads = { owner -> selected = BackupRequest(owner, null) },
         selected = selected,
         dismiss = { selected = null },
     )

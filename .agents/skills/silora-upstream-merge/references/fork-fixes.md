@@ -211,6 +211,15 @@ created by this export. Never delete a user-selected document. Repeat
 `LiveTvBackupStoreTest` for signed-out sessions, damaged files, repeat imports
 and EPG replacement. Verify guide refresh, live and replay after a restart.
 
+For [BR4](../../../../Silora-Live-TV-Plan.md#br4-restore-from-downloads-without-a-working-file-picker),
+keep `LiveTvBackupDownloads.kt` limited to one exact published default in
+primary Downloads. Verify encrypted bytes before publication and keep the old
+file when replacing. Test collisions and rollback in `LiveTvBackupPickerTest`.
+In `LiveTvBackupSettings.kt` keep Cancel focused before lookup. Distinguish a
+missing picker from an empty result. Check the TV manifest, `MainTvActivity`
+and `LiveTvBackupPicker.kt` for a granted content URI, a .silora display name
+and the same account checks and confirmation as the picker. No broad file access.
+
 Following [3A](../../../../Silora-Live-TV-Plan.md#3a-shared-iptv-logic), keep the
 Android code in `android-shared` independent of TV resources and remote input.
 The channel models in [GuideLineup.kt](../../../../android-shared/src/androidMain/kotlin/org/siloserver/silo/common/livetv/GuideLineup.kt)
