@@ -40,12 +40,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -84,6 +86,7 @@ import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.player.audioChannelLayoutLabel
 import org.siloserver.silo.tv.ui.screens.player.audioFormatShortName
+import org.siloserver.silo.tv.ui.theme.TvUiFontScale
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -293,13 +296,7 @@ internal fun NowPlayingBanner(
     val accent = if (chrome.palette != null) chrome.Progress else MaterialTheme.colorScheme.primary
     val sectionGap = 7.dp
     val panelTransitionMs = 220
-    Column(
-        Modifier.fillMaxWidth().background(Brush.verticalGradient(
-            0f to Color.Transparent, .1f to chrome.VideoScrim.copy(alpha = .70f),
-            .5f to chrome.VideoScrim.copy(alpha = .84f), 1f to chrome.VideoScrim.copy(alpha = .95f),
-        ))
-            .padding(start = 28.dp, end = 28.dp, top = 36.dp),
-    ) {
+    BannerColumn {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (logo != null) LiveChannelLogo(logo, Modifier.size(88.dp, 65.dp))
             Column(Modifier.weight(1f)) {
@@ -489,6 +486,24 @@ internal fun NowPlayingBanner(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BannerColumn(content: @Composable ColumnScope.() -> Unit) {
+    // Keep the compact header and fixed control row at the TV theme's 100% text size.
+    // Retain display density so dp spacing and focus outlines still match the screen.
+    val density = LocalDensity.current.density
+    val bannerDensity = remember(density) { Density(density, fontScale = TvUiFontScale) }
+    val scrim = TvPlayerChrome.VideoScrim
+    CompositionLocalProvider(LocalDensity provides bannerDensity) {
+        Column(
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(
+                0f to Color.Transparent, .1f to scrim.copy(alpha = .70f),
+                .5f to scrim.copy(alpha = .84f), 1f to scrim.copy(alpha = .95f),
+            )).padding(start = 28.dp, end = 28.dp, top = 36.dp),
+            content = content,
+        )
     }
 }
 

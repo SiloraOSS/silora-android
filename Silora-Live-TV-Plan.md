@@ -595,9 +595,9 @@ Record unexpected behavior from everyday viewing here, even if it happened only 
 
 ### TV player labels at larger system text sizes
 
-**Observed December 18, deferred.** Matt noticed the Live button label on the Google TV Streamer looked wrong at 115% system text size. The device reported a font scale of 1.15. The controls showed “Li” on live and replay. The system preference stayed intact throughout qualification. Compare the full controls and player tools at 100% and 115% in a later layout review. Check label fit and focus outlines before deciding whether individual controls need more room or a limit on scaling. No app-wide override has been applied.
+**Fixed and verified December 19.** At 115% system text size the Google TV Streamer showed “Li” on the Live button during live playback and catch-up. The full Live TV controls and compact info panel now keep the TV theme’s normal text size. Both panels ignore larger and smaller system text preferences. Display density, controls and focus styling are unchanged.
 
-**Follow-up for the player panels.** Compare the current sp text with a prototype sized from dp on the full OSD and compact info panel. Measure the rendered text and button bounds at both scales to see whether the dp approach keeps the same size. Check accessibility, long labels and the option of giving text more room before deciding on a fix.
+On the Streamer, the updated build at 115% matched the previous build at 100% for all 14 measured OSD elements and six compact panel elements. The full Live label fit beside Start from beginning when disabled and when focused. Selecting Live from catch-up returned to the live feed. The guide and player tools retained their larger text at 115%.
 
 ### Timeshift folder selection on the Google TV Streamer
 

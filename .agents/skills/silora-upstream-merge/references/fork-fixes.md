@@ -1074,6 +1074,12 @@ the box and gap when the channel has no logo. Align badges on the right
 beside Up Next in both panels. Check long listings with and without logos,
 catch-up without Up Next and each missing badge. Hide the row only when it
 has neither a listing nor any badges. Preserve Play/Pause focus and Recents.
+Keep the font override inside `NowPlayingBanner.kt` in `BannerColumn`.
+Use the current display density and `TvUiFontScale` from `Theme.kt` for the
+compact panel and full live and catch-up controls. Compare both panels at
+100% and 115% system text size. Check the full Live label and its focus
+outline next to Start from beginning, including when Live is disabled.
+The guide, player tools and regular Silora player still use the system scale.
 Keep **Select surround sound track by default** off per TV in Live TV Playback.
 Pass `preferSurroundSound` from `LiveTvExperiment` through `TvLiveScreen` to
 `LiveChannelPlayer`, `LiveTile` and the `ReplayPreloader` selector factory.

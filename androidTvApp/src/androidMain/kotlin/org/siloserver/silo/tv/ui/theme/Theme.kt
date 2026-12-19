@@ -62,7 +62,7 @@ private val SiloTvShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-private const val TvUiFontScale = 0.86f
+internal const val TvUiFontScale = 0.86f
 
 /** Missing-artwork marks may grow larger on TV posters than on phone. */
 private val TvDefaultArtworkMarkMaxSize = 64.dp
