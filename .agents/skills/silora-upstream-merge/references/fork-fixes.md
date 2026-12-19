@@ -300,13 +300,20 @@ and require the original stream’s archive flags. Run `ChannelManagementTest`,
 `PlaylistRefreshesTest`, `XmlGuideIndexTest` and TV `GuidePositionTest`.
 
 In TV `LiveGuide.kt`, only the selected history row requests an archive
-recheck. Keep `GuideSchedules.kt` on the tuned stream even with assigned EPG
+recheck. In `NowPlayingBanner.kt`, pass the previous program's start through
+`LiveBannerState.kt` to `LiveChannelPlayer.kt` while live controls are open
+and Timeshift lacks the start. Use the playback position, including any delay.
+Keep the archive check independent of guide browsing in `GuideSchedules.kt`
+and authenticate against the tuned stream even with assigned EPG
 text. In `ScheduleEntry.kt`, recheck missing archive flags if the cached
 schedule predates the end of the show. Allow one follow-up check per minute
 while the show remains selected during the first 15 minutes after it ends.
 Preserve failure backoff and normal cache timing elsewhere. Run shared
 `GuideProgramTest` and TV `LiveTvCacheReturnTest` for the open details dialog,
-including a delayed provider response. Never infer archive access from airtime.
+including a delayed provider response. Check `ProgramSeekRangeTest` and
+`LiveRecoveryPlayerTest` for complete and partial Timeshift coverage, rollover
+with controls open and a newly confirmed recording. Rechecking must never
+open another video stream. Never infer archive access from airtime.
 
 Keep `ChannelTransport.kt`, `LiveHls.kt`, `LiveTune.kt`, `LiveRecovery.kt`
 and `LiveMultiview.kt` in shared `common.livetv`. Keep playback URLs private

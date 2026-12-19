@@ -211,17 +211,28 @@ internal fun NowPlayingBanner(
     val behindLive = if (adaptiveBuffering) manualDelayMs >= 1_000L else manualDelayMs > 0L
     val canForward = pending != null || replaySeek || (available && (localForward || restartable != null) && behindLive)
     val canGoLive = replay != null || behindLive || pending != null
-    fun canStart(program: GuideProgram): Boolean = when (programRange(program).source(0L)) {
-        ProgramSeekSource.Local, ProgramSeekSource.Archive -> true
-        else -> false
-    }
+    fun ProgramSeekSource?.canStart() = this == ProgramSeekSource.Local || this == ProgramSeekSource.Archive
+    fun canStart(program: GuideProgram) = programRange(program).source(0L).canStart()
     val canRestart = onReconnect != null || (available && (replaySeek ||
         replay == null && current != null && canStart(current)))
     // Prefer native schedule boundaries. Matched XMLTV rows may also supply local-only jumps.
     fun neighbor(forward: Boolean): GuideProgram? = if (!available) null
-        else (current?.adjacent(broadcasts, forward) ?: current?.adjacent(programs, forward))?.takeIf(::canStart)
-    val previousProgram = neighbor(false)
-    val nextProgram = neighbor(true)
+        else current?.adjacent(broadcasts, forward) ?: current?.adjacent(programs, forward)
+    val previous = neighbor(false)
+    val previousSource = previous?.let { programRange(it).source(0L) }
+    val previousProgram = previous?.takeIf { previousSource.canStart() }
+    val nextProgram = neighbor(true)?.takeIf(::canStart)
+
+    // Follow the show at the playhead, including pause and adaptive delay. Keep the
+    // observer keyed to the same start when the provider confirms the recording.
+    if (panel == LiveBanner.Controls && replay == null && archiveDays > 0 &&
+        previous != null && previousSource != ProgramSeekSource.Local
+    ) {
+        DisposableEffect(state, previous.start) {
+            state.previousArchiveAt = previous.start
+            onDispose { state.previousArchiveAt = null }
+        }
+    }
     fun jumpTo(program: GuideProgram?) {
         if (program == null) return
         skips.cancel()

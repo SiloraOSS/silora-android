@@ -181,7 +181,7 @@ internal fun LiveGuide(
     val history = source.days(channel)
     val listings = source.schedules.listings(
         channel, history, selection.time,
-        checkArchive = selection.freeScroll && !categoriesOpen && editor == null,
+        checkArchiveAt = selection.time.takeIf { selection.freeScroll && !categoriesOpen && editor == null },
     )
     val schedule = listings.api
     val selectedPrograms = listings.programs

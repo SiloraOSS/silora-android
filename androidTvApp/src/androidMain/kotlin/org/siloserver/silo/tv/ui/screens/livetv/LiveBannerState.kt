@@ -65,6 +65,7 @@ internal class LiveBannerState {
     private var atLive by mutableStateOf(false)
     var recentId by mutableStateOf<ChannelKey?>(null)
     var control by mutableStateOf(LiveControl.PlayPause)
+    var previousArchiveAt by mutableStateOf<Long?>(null)
     var trackTool by mutableStateOf(LiveTrackTool.Captions)
 
     fun hide() {

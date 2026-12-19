@@ -247,7 +247,7 @@ private fun SearchResults(
         val days = guide.days(hit.channel)
         val chosen = checkNotNull(hit.program)
         val selected = remember(hit) { minOf(chosen.start, clockSeconds()) }
-        val listings = guide.schedules.listings(hit.channel, days, browsingAt = selected, checkArchive = true)
+        val listings = guide.schedules.listings(hit.channel, days, browsingAt = selected, checkArchiveAt = selected)
         val show = listings.programs.firstOrNull { it.start == chosen.start } ?: chosen
         val now = clock.value
         ScheduleDetails(hit.channel, show, actions = {

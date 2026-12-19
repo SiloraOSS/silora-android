@@ -28,7 +28,7 @@ fun GuideSchedules.listings(
     channel: LiveChannel,
     days: Int,
     browsingAt: Long? = null,
-    checkArchive: Boolean = false,
+    checkArchiveAt: Long? = null,
 ): GuideListings {
     val assigned = assignment(channel)
     val order = enabledIds
@@ -49,7 +49,8 @@ fun GuideSchedules.listings(
         }
         // Disabling the built-in source also hides the Xtream schedule.
         // The tuned channel can still authenticate a matching recording.
-        val archiveAt = browsingAt?.takeIf { checkArchive && days > 0 }
+        // The player can check the previous broadcast without browsing guide history.
+        val archiveAt = checkArchiveAt?.takeIf { days > 0 }
         val sourceArchiveAt = archiveAt.takeIf { assigned == null && providerEnabled }
         val api by produceState(cached(source), sourceArchiveAt) {
             if (providerEnabled) {

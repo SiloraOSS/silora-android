@@ -609,6 +609,12 @@ A short **OK** press still expands or collapses the playlist. Releasing a hold l
 
 **TV guide fix.** When browsing history, recheck the selected channel if an unavailable program ended within the last 15 minutes and the cached schedule predates its end. If the provider still reports it unavailable, check at most once a minute while it stays selected within that window. Update open details for the same broadcast. Require the tuned channel's own archive timestamp and flag. Keep other rows on their normal schedule and keep playback, handoff and the proposed unknown-duration fallback separate.
 
+**Observed December 18 during live playback on TV.** When the channel rolled into the next show, **Previous program** turned gray. The viewer had tuned in midway through the previous show, so Timeshift did not have its beginning. The provider's archive status at the time is unknown.
+
+**TV player fix.** While the live controls are open, use the guide's limited recheck for the program immediately before the one at the playback position. Prefer Timeshift when it holds the start. Otherwise, enable Previous only when the tuned channel confirms catch-up. Rechecking the schedule does not open a video stream.
+
+**Bedroom SHIELD verification.** A local test feed reproduced the stale flag after a mid-show tune. With the fix, Previous enabled at rollover and opened the recording at 00:00. When the feed delayed availability, reopening the controls within a minute caused no extra request and the next eligible check enabled Previous. On a channel without catch-up, memory Timeshift handled a complete program and left Previous disabled for the partially retained one. Peak concurrent streams stayed at one.
+
 ### Playlist management and EPG sources
 
 **Requested December 16, 2026.** Expand the playlist editor under **Settings → Live TV → General → Playlists** beyond the manual refresh in 7G.

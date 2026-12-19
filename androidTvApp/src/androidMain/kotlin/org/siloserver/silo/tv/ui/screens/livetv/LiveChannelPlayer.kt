@@ -672,7 +672,7 @@ internal fun LiveChannelPlayer(
     val bannerVisible = remember(bannerState) { MutableTransitionState(false) }
     bannerVisible.targetState = fullscreen && !searchOpen && banner != LiveBanner.Hidden && !banner.showingTools
     val listings = if (bannerVisible.targetState || bannerVisible.currentState) {
-        schedules.listings(channel, archiveDays)
+        schedules.listings(channel, archiveDays, checkArchiveAt = bannerState.previousArchiveAt)
     } else GuideListings(emptyList(), null)
     val broadcasts = if (schedules.providerOnly && schedules.assignment(channel) == null) listings.api?.programs.orEmpty() else listings.programs
     val hlsRewind = usingHls && localTimeshift

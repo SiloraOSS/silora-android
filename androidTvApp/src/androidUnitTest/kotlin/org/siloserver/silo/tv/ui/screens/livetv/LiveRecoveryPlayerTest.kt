@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,22 +74,60 @@ class LiveRecoveryPlayerTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
     @androidx.annotation.OptIn(UnstableApi::class)
+    @Composable
+    private fun LiveControls(
+        now: Long,
+        programs: List<GuideProgram>,
+        banner: LiveBannerState,
+        delay: LivePlaybackDelay,
+        oldestLocalMs: Long? = null,
+    ) {
+        NowPlayingBanner(
+            LiveChannel(1, "Test"), null, GuideListings(programs, null), programs,
+            null, 24f, true, true, banner, rememberScrollState(), emptyList(), {}, 3, null, delay, {},
+            timeshift = null, hlsRewind = false, adaptiveBuffering = true, forwardSkip = LiveForwardSkip.Thirty,
+            showAudioCodec = false, onLocalSeek = { _, _ -> },
+            programRange = { ProgramSeekRange(it, now * 1000, oldestLocalMs, 3, adaptiveDelayMs = delay.adaptiveMs) },
+            onProgramSeek = { _, _ -> }, window = ReplayWindow(), onSeek = {}, onReconnect = null,
+            bufferedSeek = { false }, onNextProgram = {}, onLive = {},
+        )
+    }
+
+    @Test fun previousProgramRechecksAtThePlaybackBoundaryUnlessTimeshiftHasTheStart() {
+        val now = clockSeconds()
+        val earlier = GuideProgram(now - 1845, now - 45, "Earlier", "", "2026-12-18:16-00")
+        val current = GuideProgram(earlier.end, now + 1755, "News", "")
+        val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
+        var delay by mutableStateOf(LivePlaybackDelay(adaptiveMs = 90_000))
+        var previous by mutableStateOf(earlier)
+        var oldest by mutableStateOf((now - 120) * 1000)
+        ui.setContent { LiveControls(now, listOf(previous, current), banner, delay, oldest) }
+        val button = ui.onNode(hasContentDescription(ui.activity.getString(R.string.live_tv_previous_program)))
+        ui.runOnIdle {
+            assertNull(banner.previousArchiveAt)
+            delay = LivePlaybackDelay()
+        }
+        button.assertIsNotEnabled()
+        ui.runOnIdle {
+            assertEquals(earlier.start, banner.previousArchiveAt)
+            previous = earlier.copy(hasArchive = true)
+        }
+        button.assertIsEnabled()
+        ui.runOnIdle {
+            assertEquals(earlier.start, banner.previousArchiveAt)
+            previous = earlier
+            oldest = earlier.start * 1000
+        }
+        button.assertIsEnabled()
+        ui.runOnIdle { assertNull(banner.previousArchiveAt) }
+    }
+
     @Test fun liveControlsIgnoreAutomaticDelayEvenBeyondTheForwardInterval() {
         val now = clockSeconds()
         val show = GuideProgram(now - 1800, now + 1800, "News", "", "2026-12-16:16-00")
         val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
         var delay by mutableStateOf(LivePlaybackDelay(adaptiveMs = 90_000))
-        ui.setContent {
-            NowPlayingBanner(
-                LiveChannel(1, "Test"), null, GuideListings(listOf(show), null), listOf(show),
-                null, 24f, true, true, banner, rememberScrollState(), emptyList(), {}, 3, null, delay, {},
-                timeshift = null, hlsRewind = false, adaptiveBuffering = true, forwardSkip = LiveForwardSkip.Thirty,
-                showAudioCodec = false, onLocalSeek = { _, _ -> },
-                programRange = { ProgramSeekRange(it, now * 1000, null, 3, adaptiveDelayMs = delay.adaptiveMs) },
-                onProgramSeek = { _, _ -> }, window = ReplayWindow(), onSeek = {}, onReconnect = null,
-                bufferedSeek = { false }, onNextProgram = {}, onLive = {},
-            )
-        }
+        ui.setContent { LiveControls(now, listOf(show), banner, delay) }
         val live = ui.onNode(hasContentDescription(ui.activity.getString(R.string.live_tv_return_live)))
         val forward = ui.onNode(hasContentDescription(ui.activity.getString(R.string.live_tv_forward, 30)))
         val behind = ui.onNodeWithText(ui.activity.getString(R.string.live_tv_behind_live, "00:15"))

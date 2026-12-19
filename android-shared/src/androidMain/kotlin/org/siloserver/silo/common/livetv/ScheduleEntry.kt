@@ -16,7 +16,7 @@ data class ScheduleEntry(
         !partial && now >= refreshed && now < refreshAt(now, archiveAt)
 
     // A schedule fetched while a show was airing cannot rule out a recording
-    // after it ends. Only recheck the selected program in guide history.
+    // after it ends. Only recheck the requested broadcast, never the whole lineup.
     internal fun refreshAt(now: Long, archiveAt: Long?): Long {
         val normal = refreshed + lifetime
         if (archiveAt == null || failed) return normal
