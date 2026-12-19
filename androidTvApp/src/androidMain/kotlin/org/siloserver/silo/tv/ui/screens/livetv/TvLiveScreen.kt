@@ -86,6 +86,7 @@ import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
 import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.common.livetv.ProviderFailure
@@ -840,7 +841,8 @@ private fun LiveBrowser(
             val playing = sources.getValue(channel.playlist)
             val group = tuned?.takeIf { it.category != null }?.lineup ?: lineup
             val multiviewSources = remember(sources, group, favorites, history) {
-                MultiviewSources(sources, store, group.orEmpty(), favorites.orEmpty(), history) { pickerSource = it }
+                MultiviewSources(sources, store::saveConnectionLimit, group.orEmpty(),
+                    favorites.orEmpty(), history, ALL_CHANNELS_LIMIT) { pickerSource = it }
             }
             // Only decorate the player labels. Persist the original name so renames take effect.
             fun playerLabel(item: LiveChannel): LiveChannel {

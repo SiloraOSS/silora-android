@@ -17,6 +17,7 @@ import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.ProviderLogin
 import org.siloserver.silo.common.livetv.XtreamProvider
@@ -51,7 +52,7 @@ class MultiviewSourcesTest {
         val first = guide(login, verified = 3)
         val alias = guide(login.copy(address = "https://mirror.test"), verified = 2)
         val hls = PlaylistGuide(alias.playlist.copy(transport = LiveTransport.Hls), alias.provider, store)
-        val sources = MultiviewSources(listOf(first, hls).associateBy { it.key }, store,
+        val sources = MultiviewSources(listOf(first, hls).associateBy { it.key }, store::saveConnectionLimit,
             emptyList(), emptyMap(), emptyList()) {}
         assertEquals(listOf(first.key), sources.keys)
         assertNull(sources.provider(hls.key))
@@ -69,7 +70,7 @@ class MultiviewSourcesTest {
         val another = guide(login.copy(address = "https://another.test", password = "unrelated"))
         val guides = listOf(primary, rotated, different, mirror, another)
         store.savePlaylists(emptyList(), guides.map { it.playlist })
-        val sources = MultiviewSources(guides.associateBy { it.key }, store, emptyList(), emptyMap(), emptyList()) {}
+        val sources = MultiviewSources(guides.associateBy { it.key }, store::saveConnectionLimit, emptyList(), emptyMap(), emptyList()) {}
         assertEquals(sources.subscription(primary.key), sources.subscription(mirror.key))
         assertEquals(sources.subscription(primary.key), sources.subscription(rotated.key))
         assertNotEquals(sources.subscription(primary.key), sources.subscription(different.key))
@@ -95,7 +96,7 @@ class MultiviewSourcesTest {
         val logo = ChannelLogo("https://other.test/sports.png")
         other.loadLogos(mapOf(1L to logo))
         var requested: String? = null
-        val sources = MultiviewSources(listOf(first, other).associateBy { it.key }, store, listOf(one),
+        val sources = MultiviewSources(listOf(first, other).associateBy { it.key }, store::saveConnectionLimit, listOf(one),
             mapOf(one.key to one.name, two.key to two.name), listOf(two, one)) { requested = it }
 
         assertEquals(listOf(first.key, other.key), sources.keys)

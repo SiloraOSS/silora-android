@@ -11,13 +11,8 @@ import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LiveTile
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
-import org.siloserver.silo.common.livetv.MultiviewAccount
+import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PromotedChannel
-
-internal fun MultiviewSources.account(key: String): MultiviewAccount? {
-    val provider = provider(key) ?: return null
-    return MultiviewAccount(subscription(key), verified(key), cap(key)) { provider.connections(verified(key)) }
-}
 
 private enum class Panel { Add, Actions, Change, Limit, Swap }
 

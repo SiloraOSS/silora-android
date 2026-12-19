@@ -37,6 +37,7 @@ import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
 import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.PlaylistRefreshes
 import org.siloserver.silo.common.livetv.PlaylistUpdate
@@ -115,6 +116,18 @@ internal class PhoneLiveCatalog(
         if (playlist == null) favoriteRows else playlistFavorites[playlist].orEmpty()
     fun recentChannels(playlist: String? = null) =
         if (playlist == null) recent else recent.filter { it.playlist == playlist }
+
+    fun multiviewSources(group: List<LiveChannel>) =
+        MultiviewSources(guides, ::saveLimit, group, savedFavorites, recent)
+
+    // The next playlist edit compares against this exact saved snapshot.
+    // Keep the playing reader and guide alive when only a limit changes.
+    private suspend fun saveLimit(key: String, limit: Int?) = commit {
+        val guide = guides[key] ?: throw LiveTvStorageFailure()
+        store.saveConnectionLimit(key, limit)
+        guide.verifiedConnections = limit
+        playlists = playlists.map { if (it.key == key) it.copy(verifiedConnections = limit) else it }
+    }
 
     private fun find(key: ChannelKey) = readers[key.playlist]?.find(key)
     fun providerFor(channel: LiveChannel) = guides[channel.playlist]?.provider

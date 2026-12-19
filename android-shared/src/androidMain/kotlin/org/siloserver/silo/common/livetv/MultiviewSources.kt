@@ -1,14 +1,8 @@
-package org.siloserver.silo.tv.ui.screens.livetv
+package org.siloserver.silo.common.livetv
 
 import androidx.compose.runtime.derivedStateOf
-import org.siloserver.silo.common.livetv.ChannelKey
-import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.livetv.LiveTransport
-import org.siloserver.silo.common.livetv.LiveTvStore
-import org.siloserver.silo.common.livetv.PlaylistGuide
-import org.siloserver.silo.common.livetv.XtreamProvider
 
-internal class MultiviewLineup(
+class MultiviewLineup(
     val group: List<LiveChannel>,
     val favorites: List<LiveChannel>,
     val recent: List<LiveChannel>,
@@ -17,13 +11,14 @@ internal class MultiviewLineup(
 )
 
 /** Keep channel ids, saved names and artwork local to each playlist. Only connection budgets are shared. */
-internal class MultiviewSources(
+class MultiviewSources(
     private val sources: Map<String, PlaylistGuide>,
-    private val store: LiveTvStore,
+    private val save: suspend (String, Int?) -> Unit,
     private val group: List<LiveChannel>,
     private val favorites: Map<ChannelKey, String>,
     private val history: List<LiveChannel>,
-    private val request: (String?) -> Unit,
+    private val allChannelsLimit: Int = Int.MAX_VALUE,
+    private val request: (String?) -> Unit = {},
 ) {
     // Extra tiles only support MPEG-TS. Keep all sources for player labels and
     // shared subscription limits, including HLS aliases of an MPEG-TS playlist.
@@ -40,6 +35,12 @@ internal class MultiviewSources(
         }
     }
 
+    fun account(key: String): MultiviewAccount? {
+        val provider = provider(key) ?: return null
+        return MultiviewAccount(subscription(key), verified(key), cap(key)) { provider.connections(verified(key)) }
+    }
+
+    fun guide(key: String) = sources.getValue(key)
     fun name(key: String): String = names.getValue(key)
     fun provider(key: String): XtreamProvider? =
         sources[key]?.takeIf { it.playlist.transport == LiveTransport.MpegTs }?.provider
@@ -78,7 +79,7 @@ internal class MultiviewSources(
 
     suspend fun saveLimit(key: String, limit: Int?) {
         val source = sources.getValue(key)
-        store.saveConnectionLimit(key, limit)
+        save(key, limit)
         source.verifiedConnections = limit
     }
 
@@ -93,7 +94,7 @@ internal class MultiviewSources(
             }
             val current = rows(group)
             val all = current.isEmpty()
-            val channels = if (all) source.catalog.orEmpty().asSequence().take(ALL_CHANNELS_LIMIT).map {
+            val channels = if (all) source.catalog.orEmpty().asSequence().take(allChannelsLimit).map {
                 source.playlist.channel(it).copy(logo = source.logo(it))
             }.toList() else current
             val saved = favorites.mapNotNull { (id, name) ->

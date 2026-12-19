@@ -40,6 +40,9 @@ class LiveTileReservation internal constructor(
 
 // Match the minimum space kept for live decoding by timeshiftBytes().
 private const val MIN_TILE_BYTES = 24 * 1024 * 1024
+// PlaybackBufferPolicy caps low-RAM devices at 24 MiB total. Two phone
+// pictures can share that existing budget if the queued data still fits.
+private const val LOW_RAM_TILE_BYTES = MIN_TILE_BYTES / 2
 private const val MAX_TILES = 4
 
 @UnstableApi
@@ -47,6 +50,7 @@ class LiveLoadControl(
     private val size: LiveBufferSize,
     private val budgetBytes: Int,
     private val pool: DefaultAllocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
+    private val mobile: Boolean = false,
 ) : DefaultLoadControl(
     pool,
     size.durationMs, DEFAULT_MIN_BUFFER_FOR_LOCAL_PLAYBACK_MS,
@@ -64,40 +68,55 @@ class LiveLoadControl(
     private var group: Group? = null
     internal val byteLimit get() = share?.bytes ?: minOf(budgetBytes, DEFAULT_MUXED_BUFFER_SIZE)
 
-    private fun decoderCapacity(context: Context, videoMimeType: String?): Int {
-        if (videoMimeType.isNullOrBlank()) return 1
+    private class Limits(val pictures: Int, val minimumBytes: Int)
+
+    private inline fun limits(lowMemory: Boolean, lowRamDevice: Boolean, decoders: () -> Int?): Limits? {
+        if (lowMemory || (lowRamDevice && !mobile) || share?.secondary == true) return null
+        val instances = decoders() ?: return null
+        if (instances < 2) return null
+        return if (lowRamDevice) Limits(2, LOW_RAM_TILE_BYTES) else Limits(instances, MIN_TILE_BYTES)
+    }
+
+    private fun limits(context: Context, videoMimeType: String?): Limits? {
+        if (videoMimeType.isNullOrBlank()) return null
         return try {
-            val manager = context.getSystemService(ActivityManager::class.java) ?: return 1
+            val manager = context.getSystemService(ActivityManager::class.java) ?: return null
             val memory = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
-            if (manager.isLowRamDevice || memory.lowMemory) return 1
-            // Include known secondary formats. An incoming codec is unknown
-            // until prepare, so a real decoder failure still retires that tile.
-            val formats = group?.sound?.videoFormats.orEmpty() + videoMimeType
-            formats.minOf { mime ->
-                MediaCodecUtil.getDecoderInfo(mime, false, false)
-                    ?.takeIf { it.hardwareAccelerated }?.maxSupportedInstances ?: 1
-            }.coerceIn(1, MAX_TILES)
+            limits(memory.lowMemory, manager.isLowRamDevice) {
+                // Include known secondary formats. An incoming codec is unknown
+                // until prepare, so a real decoder failure still retires that tile.
+                val formats = group?.sound?.videoFormats.orEmpty() + videoMimeType
+                formats.minOf { mime ->
+                    MediaCodecUtil.getDecoderInfo(mime, false, false)
+                        ?.takeIf { it.hardwareAccelerated }?.maxSupportedInstances ?: 1
+                }
+            }
         } catch (_: MediaCodecUtil.DecoderQueryException) {
-            1
+            null
         } catch (_: RuntimeException) {
-            1
+            null
         }
     }
 
-    fun tileCapacity(context: Context, videoMimeType: String?): Int =
-        tileCapacity(false, decoderCapacity(context, videoMimeType))
+    fun tileCapacity(context: Context, videoMimeType: String?): Int = tileCapacity(limits(context, videoMimeType))
 
     fun reserveTile(context: Context, videoMimeType: String?): LiveTileReservation? =
-        reserveTile(false, decoderCapacity(context, videoMimeType))
+        reserveTile(limits(context, videoMimeType))
 
-    internal fun tileCapacity(lowMemory: Boolean, decoderInstances: Int?): Int {
-        if (lowMemory || decoderInstances == null || decoderInstances < 2 || share?.secondary == true) return 1
-        return (group ?: Group(this)).capacity(decoderInstances)
+    internal fun tileCapacity(lowMemory: Boolean, decoderInstances: Int?, lowRamDevice: Boolean = false): Int =
+        tileCapacity(limits(lowMemory, lowRamDevice) { decoderInstances })
+
+    fun reserveTile(lowMemory: Boolean, decoderInstances: Int?, lowRamDevice: Boolean = false): LiveTileReservation? =
+        reserveTile(limits(lowMemory, lowRamDevice) { decoderInstances })
+
+    private fun tileCapacity(limits: Limits?): Int {
+        if (limits == null) return 1
+        return (group ?: Group(this, limits.minimumBytes)).capacity(limits.pictures)
     }
 
-    fun reserveTile(lowMemory: Boolean, decoderInstances: Int?): LiveTileReservation? {
-        if (lowMemory || decoderInstances == null || decoderInstances < 2 || share?.secondary == true) return null
-        return (group ?: Group(this)).reserve(decoderInstances)
+    private fun reserveTile(limits: Limits?): LiveTileReservation? {
+        if (limits == null) return null
+        return (group ?: Group(this, limits.minimumBytes)).reserve(limits.pictures)
     }
 
     fun soundFor(original: ExoPlayer): LiveMultiviewAudio {
@@ -108,17 +127,17 @@ class LiveLoadControl(
     // The rewind ring has already been deducted. Keep queued samples in each
     // allocator and split only what is left. Rotate the root on promotion so
     // outstanding reservations cannot retain the released primary player.
-    internal class Group(root: LiveLoadControl) {
+    internal class Group(root: LiveLoadControl, private val minimumBytes: Int) {
         private val members = mutableListOf(root)
         val primary get() = members.first()
         var sound: LiveMultiviewAudio? = null
         private val segment = C.DEFAULT_BUFFER_SEGMENT_SIZE
         private val available = root.budgetBytes / segment * segment
-        private val LiveLoadControl.minimum get() = maxOf(MIN_TILE_BYTES, pool.totalBytesAllocated)
+        private val LiveLoadControl.minimum get() = maxOf(minimumBytes, pool.totalBytesAllocated)
 
         fun capacity(decoders: Int): Int {
             val free = (available - members.sumOf { it.minimum }).coerceAtLeast(0)
-            return minOf(MAX_TILES, decoders, members.size + free / MIN_TILE_BYTES)
+            return minOf(MAX_TILES, decoders, members.size + free / minimumBytes)
         }
 
         // Hold the allocators in membership order for the admission check and
@@ -128,7 +147,7 @@ class LiveLoadControl(
                 reserveLocked(index + 1, decoders)
             }
             if (capacity(decoders) <= members.size) return null
-            val extra = LiveLoadControl(primary.size, primary.budgetBytes)
+            val extra = LiveLoadControl(primary.size, primary.budgetBytes, mobile = primary.mobile)
             extra.waitingForTuneTimer = false
             members.add(extra)
             distribute()
@@ -155,7 +174,7 @@ class LiveLoadControl(
             ordered.forEachIndexed { index, control ->
                 val count = members.size - index
                 val fair = remaining / count / segment * segment
-                val bytes = maxOf(fair, control.minimum).coerceAtMost(remaining - (count - 1) * MIN_TILE_BYTES)
+                val bytes = maxOf(fair, control.minimum).coerceAtMost(remaining - (count - 1) * minimumBytes)
                 control.applyShare(this, Share(bytes, control !== primary))
                 remaining -= bytes
             }

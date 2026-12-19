@@ -22,6 +22,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
+import org.siloserver.silo.common.player.PlaybackBufferPolicy
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -125,6 +127,60 @@ class LiveLoadControlTest {
         tile.close()
         assertNull(control.reserveTile(false, 2))
         next.close()
+    }
+
+    @Test fun mobileAndTvOnlyOfferThePicturesTheyCanReserve() {
+        fun checkCapacity(
+            expected: Int,
+            decoders: Int?,
+            lowRam: Boolean = false,
+            pressure: Boolean = false,
+            mobile: Boolean = true,
+        ) {
+            val primary = LiveLoadControl(LiveBufferSize.Default, budget, mobile = mobile)
+            assertEquals(expected, primary.tileCapacity(pressure, decoders, lowRam))
+            val tiles = List(expected - 1) { assertNotNull(primary.reserveTile(pressure, decoders, lowRam)) }
+            assertNull(primary.reserveTile(pressure, decoders, lowRam))
+            tiles.forEach { it.close() }
+            assertEquals(budget, primary.byteLimit)
+        }
+
+        checkCapacity(1, null)
+        checkCapacity(1, 1, lowRam = true)
+        checkCapacity(1, 4, lowRam = true, mobile = false)
+        checkCapacity(1, 4, lowRam = true, pressure = true)
+        checkCapacity(1, 4, pressure = true)
+        checkCapacity(2, 4, lowRam = true)
+        checkCapacity(2, 2)
+        checkCapacity(3, 3)
+        checkCapacity(4, 16)
+    }
+
+    @Test fun lowRamPhoneSharesItsActualBudgetOnlyIfQueuedSamplesFitAndRetainsPolicyAfterPromotion() {
+        val device = PlaybackBufferDeviceProfile(heapLimitMb = 96, isLowRamDevice = true)
+        val bytes = PlaybackBufferPolicy.forConditions(device).targetBufferBytes
+        val primary = LiveLoadControl(LiveBufferSize.Default, bytes, mobile = true)
+        primary.onPrepared(PlayerId.UNSET)
+        val pool = primary.getAllocator(PlayerId.UNSET)
+        val queued = List(bytes / 2 / C.DEFAULT_BUFFER_SEGMENT_SIZE) { pool.allocate() }
+        val excess = pool.allocate()
+        assertEquals(1, primary.tileCapacity(false, 4, lowRamDevice = true))
+        assertNull(primary.reserveTile(false, 4, lowRamDevice = true))
+        pool.release(excess)
+        assertEquals(2, primary.tileCapacity(false, 4, lowRamDevice = true))
+        val second = assertNotNull(primary.reserveTile(false, 4, lowRamDevice = true))
+        assertEquals(bytes, second.primaryBytes + second.secondaryBytes)
+        assertEquals(bytes / 2, second.primaryBytes)
+        assertNull(primary.reserveTile(false, 4, lowRamDevice = true))
+        queued.forEach { pool.release(it) }
+        primary.onReleased(PlayerId.UNSET)
+        second.promote()
+        val survivor = second.loadControl
+        assertEquals(bytes, survivor.byteLimit)
+        assertEquals(2, survivor.tileCapacity(false, 4, lowRamDevice = true))
+        val next = assertNotNull(survivor.reserveTile(false, 4, lowRamDevice = true))
+        next.close()
+        assertEquals(bytes, survivor.byteLimit)
     }
 
     @Test fun splitRespectsQueuedSamplesAndRestoresTheSurvivingPlayerWithoutReprepare() {

@@ -410,6 +410,45 @@ class LiveMultiviewTest {
         assertTrue(opened.all { it.closes == 1 })
     }
 
+    @Test fun pendingAdditionRechecksAliasCapAndLeavesAnIndependentSubscriptionAlone() = runTest {
+        val response = CompletableDeferred<XtreamConnections>()
+        var cap = 4
+        view.begin(a.key, this, { ready }, source = { key ->
+            val subscription = if (key == "mirror") a.playlist else key
+            MultiviewAccount(subscription, verified = 4, limit = cap) {
+                checks++
+                if (key == "mirror") response.await() else XtreamConnections(4, 0)
+            }
+        }, capacity = { 4 }) { channel, fail -> Tile(channel, fail).also { opened.add(it) } }
+
+        val independent = a.copy(playlist = "other")
+        val mirrored = c.copy(playlist = "mirror")
+        view.add(independent)
+        runCurrent()
+        view.add(b)
+        runCurrent()
+        view.add(mirrored)
+        runCurrent()
+        // Another playlist on the same line supplied a lower limit during the check.
+        cap = 2
+        response.complete(XtreamConnections(4, 0))
+        runCurrent()
+        assertEquals(MultiviewProblem.Full, view.problem)
+        assertEquals(listOf(independent, b), view.slots.map { it.channel })
+        assertEquals(2, opened.size)
+        assertTrue(opened.all { it.closes == 0 })
+
+        // Only two pictures count against the primary subscription.
+        cap = 3
+        view.add(mirrored)
+        runCurrent()
+        assertEquals(4, checks)
+        assertEquals(listOf(independent, b, mirrored), view.slots.map { it.channel })
+        assertNull(view.problem)
+        view.close()
+        assertTrue(opened.all { it.closes == 1 })
+    }
+
     @Test fun unknownSubscriptionGetsAtMostOneSlotAndNeverOverridesLowerAliasLimit() {
         assertNull(XtreamConnections(null, null).blocked(null, local = 0))
         assertEquals(MultiviewProblem.UnknownLimit, XtreamConnections(null, 1).blocked(null, local = 0))

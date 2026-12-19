@@ -103,8 +103,9 @@ class MobileMultiviewProbe : ComponentActivity() {
     ) {
         val scope = rememberCoroutineScope()
         val group = remember { LiveMultiview<LiveTile>(scope) }
+        val sources = remember { catalog.multiviewSources(channels) }
         val playback = remember {
-            PhonePlayback(applicationContext, catalog.http, channels[0], guide, options, {}, multiview = group)
+            PhonePlayback(applicationContext, catalog.http, channels[0], guide, options, {}, multiview = group) { sources }
         }
         PhonePlaybackLifecycle(playback)
         val first = playback.session?.engine

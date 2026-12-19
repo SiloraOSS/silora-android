@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,9 +134,13 @@ internal fun PhoneChannelScreen(
     val panel = remember { PhonePanel() }
     val scope = rememberCoroutineScope()
     val multi = remember { LiveMultiview<LiveTile>(scope) }
+    val sources by rememberUpdatedState(remember(catalog.guides, catalog.favorites, catalog.recent) {
+        catalog.multiviewSources(emptyList())
+    })
     val playback = remember(guide.provider, channel.key) {
-        PhonePlayback(context, catalog.http, channel, guide, options, onWatched, initialRecording, multi)
+        PhonePlayback(context, catalog.http, channel, guide, options, onWatched, initialRecording, multi) { sources }
     }
+    WatchMultiviewMemory(context, multi)
     DisposableEffect(playback) {
         onPlayerVisible(true)
         onDispose { onPlayerVisible(false) }

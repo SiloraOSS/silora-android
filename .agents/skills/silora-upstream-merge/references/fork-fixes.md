@@ -182,6 +182,13 @@ audio or lifecycle changes. Check both pictures through rotation, only
 one audible track, no retune and zero streams after exit. Keep probe
 activities and fixtures out of regular and signed builds.
 
+Check phone admission and verified limits with `PhoneLiveCatalog`,
+`PhoneMultiviewLimit` and `LiveLoadControlTest`. Respect queued data and
+rewind allocations. Confirm and reset per playlist, group aliases by
+subscription and never poll counts on browse or sound changes. Low-RAM
+phones can share a 24 MiB budget between two pictures. Active low memory
+allows only the original stream.
+
 For 3G check
 `PhonePlayerLifecycle.kt` against the phone activity's PiP callbacks.
 Use rendered, playing video and the existing setting. Keep the same surface
@@ -435,6 +442,10 @@ Home during preparation, a full account and a stale reply in the local MV2
 probe. Verify `LiveMultiviewTest`, `LiveLoadControlTest`, `XtreamProviderTest`,
 `LiveTvStoreTest` and `LiveRecoveryPlayerTest` after playback or storage changes.
 Do not expose the probe's controls or fixture in the normal app.
+
+The provider and alias logic in `MultiviewSources` lives in shared
+`common.livetv`. TV supplies the existing All Channels cap and lazy lineup
+loader. Test with `MultiviewSourcesTest` in the TV module.
 
 MV3 and MV4 expose Multiview only through full-screen live MPEG-TS
 `LivePlayerTools`. Keep `MultiviewControls`, `MultiviewPanels`, `LivePictures`

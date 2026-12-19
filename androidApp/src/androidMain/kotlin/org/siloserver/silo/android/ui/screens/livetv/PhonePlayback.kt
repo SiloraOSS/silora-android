@@ -54,8 +54,8 @@ import org.siloserver.silo.common.livetv.LiveTimeshift
 import org.siloserver.silo.common.livetv.LiveTracks
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTune
-import org.siloserver.silo.common.livetv.MultiviewAccount
 import org.siloserver.silo.common.livetv.MultiviewProblem
+import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.ProviderFailure
 import org.siloserver.silo.common.livetv.ReplayEvent
@@ -85,6 +85,7 @@ internal class PhonePlayback(
     private val onWatched: () -> Unit,
     initialRecording: GuideProgram? = null,
     val multiview: LiveMultiview<LiveTile>,
+    val sources: () -> MultiviewSources,
 ) {
     val liveHttp = http.forLivePlayback()
     // A short account response can leave an already closed HTTP/1.0 socket in
@@ -184,7 +185,7 @@ internal class PhoneTune(
     private val live = replay == null
     private val capacity = if (live && options.timeshift) timeshiftBytes(budget) else 0
     private val size = LiveBufferSize.Default
-    private val loadControl = if (live) LiveLoadControl(size, budget - capacity) else replayLoadControl(budget, size)
+    private val loadControl = if (live) LiveLoadControl(size, budget - capacity, mobile = true) else replayLoadControl(budget, size)
     private val adaptiveAudio = if (live && options.adaptive) AdaptiveLiveAudio(context) else null
     private val item = MediaItem.fromUri(channelUri)
     val trace = ChannelTrace.create(live, debugLogging = false, nerdStatistics = options.statistics)
@@ -271,16 +272,12 @@ internal class PhoneTune(
                 owner.channel.key, scope,
                 ready = { !closed && rendered && engine.isPlaying && tune.transport is ChannelTransport &&
                     liveDelay.manualAt(SystemClock.elapsedRealtime()) == 0L },
-                source = { key ->
-                    if (key != owner.channel.playlist) null else {
-                        val verified = owner.guide.verifiedConnections
-                        MultiviewAccount(key, verified, provider.knownLimit) { provider.connections(verified) }
-                    }
-                },
+                source = { key -> owner.sources().account(key) },
                 capacity = { loadControl.tileCapacity(context, engine.videoFormat?.sampleMimeType) },
-                open = { other, failed ->
+                open = open@{ other, failed ->
+                    val target = owner.sources().provider(other.playlist) ?: return@open null
                     adapt(false)
-                    LiveTile.open(context, owner.tileHttp, provider, other, loadControl, engine,
+                    LiveTile.open(context, owner.tileHttp, target, other, loadControl, engine,
                         capacity > 0, options.adaptive, options.preferSurround,
                         ChannelTrace.create(true, debugLogging = false, nerdStatistics = options.statistics), failed)
                 },

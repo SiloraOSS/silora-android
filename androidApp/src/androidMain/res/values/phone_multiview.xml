@@ -1,0 +1,9 @@
+<resources>
+    <string name="phone_mv_picker_limit_help">Auto uses provider counts. If a count is missing, Silora allows one channel per subscription. Only confirm a limit you know. Other devices share it, and a lower provider limit always applies.</string>
+    <plurals name="phone_mv_picker_connections">
+        <item quantity="one">%1$d connection</item>
+        <item quantity="other">%1$d connections</item>
+    </plurals>
+    <string name="phone_mv_picker_confirm">Confirm limit</string>
+    <string name="phone_mv_picker_reset">Use Auto</string>
+</resources>
