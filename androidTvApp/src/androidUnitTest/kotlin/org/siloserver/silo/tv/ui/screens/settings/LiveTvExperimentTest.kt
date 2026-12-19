@@ -18,6 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
 import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
+import org.siloserver.silo.common.livetv.INTERNAL_REWIND_FOLDER
 import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
@@ -96,19 +97,42 @@ class LiveTvExperimentTest {
             .getSharedPreferences("live_tv_rewind_cancel_test", Context.MODE_PRIVATE)
         prefs.edit().putBoolean("live_tv_local_timeshift", true).apply()
         val liveTv = LiveTvExperiment(prefs)
-        var pickerOpened = false
+        var requested: RewindLocation? = null
         ui.setContent {
             val guide by liveTv.guide.collectAsState()
-            Column { LiveRewindRows(guide, liveTv) { pickerOpened = true } }
+            Column { LiveRewindRows(guide, liveTv) { requested = it } }
         }
         ui.onNodeWithText("Timeshift").performSemanticsAction(SemanticsActions.OnClick)
         ui.onNodeWithText("Storage").performSemanticsAction(SemanticsActions.OnClick)
         ui.waitForIdle()
-        assertTrue(pickerOpened)
+        assertNull(requested)
+        ui.onNodeWithText("Choose folder").performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitForIdle()
+        assertEquals(RewindLocation.Folder, requested)
         val restored = LiveTvExperiment(prefs).guide.value
         assertTrue(restored.localTimeshift)
         assertFalse(restored.storageRewind)
         assertNull(restored.rewindFolder)
+    }
+
+    @Test fun restoredStorageNeedsAnExplicitChoiceEvenWithASavedInternalLocation() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("live_tv_rewind_location_test", Context.MODE_PRIVATE)
+        val liveTv = LiveTvExperiment(prefs)
+        val restored = liveTv.guide.value.copy(rewindFolder = INTERNAL_REWIND_FOLDER, rewindFolderNeedsSelection = true)
+        liveTv.setGuide(restored)
+        var requested: RewindLocation? = null
+        ui.setContent {
+            val guide by liveTv.guide.collectAsState()
+            Column { LiveRewindRows(guide, liveTv) { requested = it } }
+        }
+        ui.onNodeWithText("Timeshift").performSemanticsAction(SemanticsActions.OnClick)
+        ui.onNodeWithText("Storage").performSemanticsAction(SemanticsActions.OnClick)
+        ui.onNodeWithText("Internal storage").performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitForIdle()
+        assertEquals(RewindLocation.Internal, requested)
+        // Only a successful storage probe may enable writes.
+        assertEquals(restored, LiveTvExperiment(prefs).guide.value)
     }
 
     @Test fun forwardSkipDefaultsToThirtySecondsAndPersistsEveryOption() {

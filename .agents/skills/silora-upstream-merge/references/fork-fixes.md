@@ -230,7 +230,7 @@ in the payload. Check `LiveTvBackupEpg.kt` for source priority, assignments
 and schedules. Check the shared `LiveTvBackupSettings.kt` model and TV
 `TvLiveTvBackupSettings.kt` adapter against `LiveTvExperiment`,
 `TvRemoteShortcutsStore` and `TvProfilePreferences`. Keep the review scoped to
-account, profile and TV. Require explicit Playback selection and a new folder
+account, profile and TV. Require explicit Playback selection and a new location
 in `LiveRewindSettings.kt` for restored storage Timeshift. Test both versions,
 skipped playlists, Favorites and order separately, guide priority after refresh,
 and rollback across preference stores. Include `LiveTvBackupEpgTest` and
@@ -642,14 +642,23 @@ and paused, a non-archive channel, Live, preview continuity and an older
 archive seek. Count HTTP opens with `SiloraLive` and `SiloraReplay`. Release
 the ring on exit. Verify the original 75-second rewind after switching it off.
 Preserve Off as the default and migrate enabled TVs to Memory without writing
-video to disk. In `LiveRewindSettings.kt`, check picker cancellation, persistent
-tree grants, replacement and forgetting the folder. Keep the picker handler in
+video to disk. In `LiveRewindSettings.kt`, offer **Internal storage** and
+**Choose folder** under Storage and Storage location. Validate the location
+before enabling writes. Keep the TV manifest query for `OPEN_DOCUMENT_TREE`.
+When Android resolves it to the Google TV framework stub, explain how to use
+Internal storage. Allow real pickers to launch and preserve the current
+selection on cancellation. Check both choices in `LiveTvExperimentTest`,
+plus persistent grants, replacement and forgetting the location on TV.
+Keep the picker handler in
 `MainTvActivity` above navigation so it survives the profile prompt when
-returning from DocumentsUI. `RewindFolder.kt` probes local Android storage.
-The SHIELD rejects writes after unlink. Encrypt blocks with an in-memory
-per-tune key, unlink completed segments and retain the read descriptors
-until eviction. Close all files on release and recover interrupted writes by
-exact document reference. Keep the 512 MiB reserve. `RewindStorage.kt` serializes IO
+returning from DocumentsUI. In `RewindFolder.kt`, only `INTERNAL_REWIND_FOLDER`
+selects Silora's private directory under `noBackupFilesDir`. Unlink private
+segments before writing. All other choices require a local document tree
+with persisted read/write permission. The SHIELD rejects writes after unlink
+on picked volumes, so unlink those segments after the last write. Recover
+interrupted writes by exact document reference. Both paths encrypt blocks
+with an in-memory per-tune key and retain read descriptors until eviction.
+Close all files on release. Keep the 512 MiB reserve. `RewindStorage.kt` serializes IO
 outside the RAM lock and bounds retained segments per tune. Keep folder
 URIs and exception messages out of logs. Run `RewindStorageTest` for 30, 60 and
 120 minute limits, rotation, older reads and fallback on drive failure.

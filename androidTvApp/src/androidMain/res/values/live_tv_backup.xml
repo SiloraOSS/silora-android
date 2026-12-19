@@ -57,7 +57,7 @@
     <string name="live_tv_restore_impact">Restore replaces the selected lists and settings. Unchecked settings stay as they are.</string>
     <string name="live_tv_restore_legacy">This older backup contains playlists, Favorites and channel order only. Settings will stay as they are.</string>
     <string name="live_tv_restore_nothing">Nothing to restore. Choose a category that applies to this TV.</string>
-    <string name="live_tv_restore_folder">Storage Timeshift will stay off until you select a folder in Playback.</string>
+    <string name="live_tv_restore_folder">Storage Timeshift will stay off until you select a storage location in Playback.</string>
     <string name="live_tv_restore_preload">Catch-up preloading will use a second connection briefly.</string>
     <string name="live_tv_restore_busy">Restoring Live TV…</string>
     <string name="live_tv_restore_done">Live TV restored. Open the guide to load new playlists.</string>

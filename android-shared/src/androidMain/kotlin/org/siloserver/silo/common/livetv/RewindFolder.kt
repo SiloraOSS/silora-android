@@ -10,6 +10,7 @@ import android.system.Os
 import android.util.Log
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import java.io.File
 import java.io.IOException
 import java.util.UUID
 import javax.crypto.Cipher
@@ -18,6 +19,9 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Device-local choice. All other destinations must be granted document trees. */
+const val INTERNAL_REWIND_FOLDER = "silora:internal-timeshift"
 
 private const val IV_BYTES = 12
 private const val TAG_BITS = 128
@@ -49,11 +53,11 @@ private fun availableBytes(handle: ParcelFileDescriptor): Long {
 
 /** One tune owns these descriptors. All calls are serialized on the storage worker. */
 internal class RewindFolder private constructor(
-    private val resolver: ContentResolver,
-    private val directory: Uri,
-    private val pending: SharedPreferences,
+    private val openFile: () -> SegmentFile,
 ) : RewindFiles {
-    // Only the segment currently being written has a name. Keep its contents
+    private class SegmentFile(val handle: ParcelFileDescriptor, val unlink: () -> Unit = {})
+
+    // Only the current segment on a picked volume has a name. Keep its contents
     // unreadable outside this tune, including if the drive is pulled mid-write.
     private val key = KeyGenerator.getInstance("AES").apply { init(128) }.generateKey()
     private val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -91,6 +95,11 @@ internal class RewindFolder private constructor(
         }
 
         fun open(context: Context, folder: String): RewindFolder = storageIo {
+            if (folder == INTERNAL_REWIND_FOLDER) {
+                val directory = context.noBackupFilesDir.resolve("timeshift")
+                if (!directory.mkdirs() && !directory.isDirectory) throw IOException()
+                return@storageIo RewindFolder { internalFile(directory) }
+            }
             val tree = folder.toUri()
             // Both device storage and portable USB folders use this local
             // provider. Never send a TV stream to a cloud document provider.
@@ -106,7 +115,42 @@ internal class RewindFolder private constructor(
             val directory = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
             val pending = context.getSharedPreferences("live_rewind_pending", Context.MODE_PRIVATE)
             recover(resolver, directory, pending)
-            RewindFolder(resolver, directory, pending)
+            RewindFolder { documentFile(resolver, directory, pending) }
+        }
+
+        // Serialize opening and unlinking the private scratch name across tunes.
+        // No bytes are written until the name is gone. Closing the descriptor
+        // (including on process death) frees the segment automatically.
+        @Synchronized
+        private fun internalFile(directory: File): SegmentFile {
+            val path = File(directory, "segment.tmp")
+            val handle = ParcelFileDescriptor.open(
+                path, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE,
+            )
+            try {
+                if (!path.delete()) throw IOException()
+                return SegmentFile(handle)
+            } catch (e: Exception) {
+                handle.close()
+                throw e
+            }
+        }
+
+        private fun documentFile(resolver: ContentResolver, directory: Uri, pending: SharedPreferences): SegmentFile {
+            val document = DocumentsContract.createDocument(
+                resolver, directory, "application/octet-stream", "silora-rewind-${UUID.randomUUID()}.tmp",
+            ) ?: throw IOException()
+            fun unlink() {
+                if (!DocumentsContract.deleteDocument(resolver, document)) throw IOException()
+                pending.edit { remove(document.toString()) }
+            }
+            try {
+                pending.edit { putString(document.toString(), directory.toString()) }
+                return SegmentFile(resolver.openFileDescriptor(document, "rw") ?: throw IOException(), ::unlink)
+            } catch (e: Exception) {
+                unlink()
+                throw e
+            }
         }
     }
 
@@ -121,33 +165,22 @@ internal class RewindFolder private constructor(
         // SHIELD's FUSE volume rejects writes after unlink. Remove the name
         // only when the segment is complete, keeping the read descriptor.
         writing?.seal()
-        val document = DocumentsContract.createDocument(
-            resolver, directory, "application/octet-stream", "silora-rewind-${UUID.randomUUID()}.tmp",
-        ) ?: throw IOException()
-        var handle: ParcelFileDescriptor? = null
+        val file = openFile()
         try {
-            pending.edit { putString(document.toString(), directory.toString()) }
-            val opened = resolver.openFileDescriptor(document, "rw") ?: throw IOException()
-            handle = opened
-            val free = availableBytes(opened)
+            val free = availableBytes(file.handle)
             if (free <= ROTATION_RESERVE) throw IOException()
-            val segment = Segment(opened, document, free)
+            val segment = Segment(file, free)
             files.add(segment)
             writing = segment
             return segment
         } catch (e: Exception) {
             try {
-                handle?.close()
+                file.handle.close()
             } finally {
-                unlink(document)
+                file.unlink()
             }
             throw e
         }
-    }
-
-    private fun unlink(document: Uri) {
-        if (!DocumentsContract.deleteDocument(resolver, document)) throw IOException()
-        pending.edit { remove(document.toString()) }
     }
 
     override fun close() {
@@ -157,16 +190,16 @@ internal class RewindFolder private constructor(
     }
 
     private inner class Segment(
-        private val handle: ParcelFileDescriptor,
-        private val document: Uri,
+        private val file: SegmentFile,
         val freeAtOpen: Long,
     ) : RewindFile {
+        private val handle get() = file.handle
         private var written = 0L
         private var nextCheck = SPACE_CHECK_INTERVAL
 
         fun seal() {
             if (writing !== this) return
-            unlink(document)
+            file.unlink()
             writing = null
         }
 
@@ -219,7 +252,7 @@ internal class RewindFolder private constructor(
     }
 }
 
-/** Open lazily on the storage worker, with a folder grant supplied by the caller. */
+/** Open private storage or a granted document tree lazily on the storage worker. */
 fun folderRewindStorage(
     context: Context,
     folder: String,

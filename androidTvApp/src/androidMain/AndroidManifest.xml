@@ -27,6 +27,10 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- Distinguish a real Timeshift folder picker from Android TV's placeholder. -->
+        <intent>
+            <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />
+        </intent>
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET" />
