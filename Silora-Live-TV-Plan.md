@@ -593,6 +593,24 @@ Matt and Kyle review the 9D results together. Record the candidate, devices test
 
 Record unexpected behavior from everyday viewing here, even if it happened only once. Keep uncertain details explicit and update each entry when someone checks it.
 
+### Maximum buffer size may be confusing
+
+**Open observation.** Choosing a **Maximum buffer size** seems to offer little practical benefit and may confuse viewers. The setting caps how much video the player can buffer, but it does not guarantee that much video will be available. Consider removing the user-facing setting for live and catch-up. Keep this separate from **Playback buffer** and **Adaptive buffering**.
+
+### TV guide paging feels backwards
+
+**Open observation.** The original mapping followed the SHIELD remote’s unusual button layout. Holding **Rewind** moves down a page and holding **Fast Forward** moves up. Consider reversing the guide shortcuts so **Rewind pages up** and **Fast Forward pages down**. The guide currently moves once on the initial press and ignores repeats, so the same mapping applies to short and long presses.
+
+### Move the Genre colors switch to each playlist
+
+**Requested for later.** With the same setting, SS-TV showed colors and SS-TV+ did not. A provider could also supply recognizable but inaccurate genre tags. Viewers should be able to turn off colors for that playlist without losing them elsewhere.
+
+**Proposed behavior.** Move **Genre colors** to each playlist’s **EPG sources** and remove the global switch. In **All Channels** and **All Favorites**, use the setting from each channel’s playlist. On upgrade, copy the previous global choice to existing playlists so the guide keeps its current appearance.
+
+Keep **Genre color strength** and **Genre color darkness** global under **Interface & EPG**. Show the sliders when at least one playlist has genre colors enabled, keeping darkness specific to dark themes. Hide them when the last playlist switches colors off and remember their values.
+
+Separately, consider showing whether the current guide contains recognized XMLTV categories or Xtream program tags. Distinguish a guide that is still loading from one with no recognized genres.
+
 ### TV player labels at larger system text sizes
 
 **Fixed and verified December 19.** At 115% system text size the Google TV Streamer showed “Li” on the Live button during live playback and catch-up. The full Live TV controls and compact info panel now keep the TV theme’s normal text size. Both panels ignore larger and smaller system text preferences. Display density, controls and focus styling are unchanged.
