@@ -113,6 +113,13 @@ Use the provider-only memory cache for logos. Verify Back, guide gaps, missing
 artwork, a program change, local day boundaries, long titles, unavailable
 catch-up and a large lineup. Opening a future listing or changing tabs must
 not tune the channel again.
+In `PhoneChannelScreen`, pass the most recent completed broadcast to
+`GuideSchedules.listings(checkArchiveAt = …)` on the Catch-up tab. For visible
+live controls, follow `PhoneProgram`'s previous show at the delayed playhead
+unless Timeshift already covers its start. Test a mid-show tune whose archive
+flag arrives after rollover. Check the tab and Previous without a retune,
+including unchanged false flags, no archive days and confirmed listings.
+Preserve the bounded retries in `ScheduleEntry` and the native channel check.
 
 For [3F](../../../../Silora-Live-TV-Plan.md#3f-search-and-channel-management),
 keep `PhoneLiveSearch` and `PhoneSearchState` scoped to the active browser.

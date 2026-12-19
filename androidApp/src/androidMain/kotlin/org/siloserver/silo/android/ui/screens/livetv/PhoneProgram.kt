@@ -55,19 +55,21 @@ internal class PhoneProgram(
     } else 0L
     val liveMark = currentRange?.last?.takeIf { currentRange.airing }
     val canSeek = ready && if (recorded) limit > 0L else currentRange?.canSeek == true
-    val canRestart = ready && if (recorded) limit > 0L else currentRange?.canStart() == true
+    val canRestart = ready && if (recorded) limit > 0L else currentRange?.source(0L).canStart()
     val canReturn = recorded || (ready && behindMs > 0L)
 
-    private fun ProgramSeekRange.canStart() = when (source(0L)) {
+    private fun ProgramSeekSource?.canStart() = when (this) {
         ProgramSeekSource.Archive, ProgramSeekSource.Local -> true
         else -> false
     }
 
-    private fun neighbor(forward: Boolean) = show?.adjacent(programs, forward)
-        ?.takeIf { ready && range(it).canStart() }
-
-    val previousProgram = neighbor(false)
-    val nextProgram = neighbor(true)
+    private val previous = show?.adjacent(programs, false)?.takeIf { ready }
+    private val previousSource = previous?.let { range(it).source(0L) }
+    val previousProgram = previous?.takeIf { previousSource.canStart() }
+    val nextProgram = show?.adjacent(programs, true)?.takeIf { ready && range(it).source(0L).canStart() }
+    // Stay on the same broadcast when its archive flag changes. A complete local
+    // recording already covers Previous, even if the provider has no replay.
+    val previousArchiveAt = previous?.start?.takeIf { !recorded && previousSource != ProgramSeekSource.Local }
 
     fun constrain(offset: Long): Long {
         if (recorded) return offset.coerceIn(0L, limit)
@@ -94,7 +96,7 @@ internal class PhoneProgram(
 
     fun jump(forward: Boolean) {
         val latest = refresh() ?: return
-        val program = latest.neighbor(forward) ?: return
+        val program = (if (forward) latest.nextProgram else latest.previousProgram) ?: return
         latest.seekProgram(latest.range(program), 0L)
     }
 

@@ -140,13 +140,23 @@ internal fun PhoneChannelScreen(
     val inPip = phonePictureInPicture(tune, videoBounds)
     val embedded = !inPip && !panel.full
     val days = guide.days(channel)
+    var archiveAt by remember(playback) { mutableStateOf<Long?>(null) }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val listings = if (lifecycle.isAtLeast(Lifecycle.State.STARTED)) {
-        guide.schedules.listings(channel, days)
+        guide.schedules.listings(channel, days, checkArchiveAt = archiveAt)
     } else GuideListings(emptyList(), null)
     // Read in the player scope too. The schedule is absent in full screen.
     val now = rememberGuideClock().value
     val program = PhoneProgram(playback, listings.programs)
+    // The Catch-up tab follows wall time. Previous follows the playhead, which
+    // can still be in the earlier program after a pause or adaptive buffering.
+    val checkAt = when {
+        days <= 0 || inPip -> null
+        embedded && state.catchUp -> listings.programs.lastOrNull { it.end <= now }?.start
+        embedded || (panel.controls && panel.tool == null) -> program.previousArchiveAt
+        else -> null
+    }
+    LaunchedEffect(playback, checkAt) { archiveAt = checkAt }
     val favorite = channel.key in catalog.favorites
     PhonePlayerWindow(panel.full, tune?.playing == true && !tune.unavailable)
     LaunchedEffect(panel.full, panel.controls, panel.tool, panel.menu, panel.scrubbing,
