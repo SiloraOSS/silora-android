@@ -101,6 +101,7 @@ internal class SportsDiscovery(
     private val rows = mutableListOf<SportsRow>()
     private val candidates = linkedSetOf<SportsEvent>()
     private val fightLabels = FightLabels()
+    private val numberedSlots = NumberedFightSlots()
     // Identifying a local pairing depends on its competition hint and exact
     // window. A repeated attempt can reuse its outcome within this scan.
     private data class Attempt(val label: String, val hint: String?, val start: Long, val end: Long?)
@@ -167,9 +168,10 @@ internal class SportsDiscovery(
         if (slot == null && relevant.isEmpty()) return
         if (known == null && key != null && slot != null) {
             if (slots.size < 2_048) slots[key] = slot
-            if (slot.stamp != null && possibleEvent(raw) && !sportsExcluded.containsMatchIn(raw)) {
-                discover(raw, slot.stamp, null, null)
-            }
+        }
+        if (slot?.stamp != null && !numberedSlots.collect(channel, slot.stamp) &&
+            known == null && possibleEvent(raw) && !sportsExcluded.containsMatchIn(raw)) {
+            discover(raw, slot.stamp, null, null)
         }
         rows.add(SportsRow(channel, programs, relevant, zone, slot?.stamp))
     }
@@ -183,7 +185,7 @@ internal class SportsDiscovery(
 
     private fun identify(label: String, start: Long, end: Long?, hint: String?): Boolean {
         val event = if (hint == "UFC" || hint == "BOXING" || fightTag.containsMatchIn(label)) {
-            if (end == null) localFightChannel(label, start) else fightLabel(label, hint)?.localEvent(start, end)
+            fightLabel(label, hint)?.localEvent(start, end)
         } else {
             // Keep a recognized pairing under its verified competition and time,
             // even if a provider name has the wrong league or the event was canceled.
@@ -201,7 +203,7 @@ internal class SportsDiscovery(
         return status == SportsStatus.LIVE || end == null || end > now
     }
 
-    suspend fun reconcile() = reconcileSportsEvents(slate, candidates)
+    suspend fun reconcile() = reconcileSportsEvents(slate, candidates + numberedSlots.isolatedCards())
 
     suspend fun listings(): List<SportsListing> = listings(reconcile())
 

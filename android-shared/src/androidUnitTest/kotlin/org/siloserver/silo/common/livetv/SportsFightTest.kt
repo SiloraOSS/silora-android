@@ -27,6 +27,12 @@ class SportsFightTest {
             add(32, "UFC 32 | 1:00 PM")
         }
         assertEquals(emptyList(), slots)
+        val standalone = sportsDay {
+            add(22, "UFC 323", guide("News"))
+            add(23, "UFC 324", playlist = "second")
+            add(24, "UFC 325", guide("News"))
+        }
+        assertEquals(listOf(23L), standalone.single { it.event.title == "UFC 324" }.ids())
         val mixed = sportsDay(ufc, now = kickoff - 3 * 3600) {
             add(1, "UFC 324")
             add(2, "UFC 2 | UFC 324 Prelims")

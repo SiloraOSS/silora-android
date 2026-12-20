@@ -9,10 +9,10 @@ private val cardNumber = Regex(
     """(?i)\b(UFC(?:\s+(?:Fight Night|FN))?|(?:Zuffa|U-Next|Top Rank|Matchroom|Golden Boy) Boxing)\s*#?\s*([1-9]\d{0,2})\b(?![:/]\d)""",
 )
 internal val fightTag = Regex("""(?i)\b(?:UFC(?:\s+(?:Fight Night|FN))?|boxing|PBC|Matchroom|Top Rank|Golden Boy)\b""")
-// Some lineups reserve banks of "UFC 1" through "UFC 30". An empty
-// slot can corroborate an existing card, but cannot announce one.
+// A run of plain numbered slots on one playlist is a channel bank, not
+// a run of simultaneous cards. Keep isolated numbers when offline.
 private val emptyFightSlot = Regex(
-    """(?i)\s*UFC\s*\d{1,3}\s*(?:[FU]?HD|4K|\|\s*\d{1,2}:\d\d\s*(?:[AP]M)?)?\s*""",
+    """(?i)\s*UFC\s*(\d{1,3})\s*(?:[FU]?HD|4K|\|\s*\d{1,2}:\d\d\s*(?:[AP]M)?)?\s*""",
 )
 private val fightSlotPrefix = Regex("""(?i)^\s*UFC\s*\d{1,3}\s*\|\s*(?=UFC\b)""")
 private val fightSegment = Regex(
@@ -115,8 +115,23 @@ internal fun fightLabel(text: String, hint: String? = null): FightLabel? {
     return FightLabel(league, number?.let(::cardName), pair, segmentName(text), named)
 }
 
-internal fun localFightChannel(text: String, start: Long): SportsEvent? =
-    if (emptyFightSlot.matches(text)) null else fightLabel(text)?.localEvent(start, null)
+internal class NumberedFightSlots {
+    private val byPlaylist = mutableMapOf<String, MutableMap<Int, SportsEvent>>()
+
+    fun collect(channel: LiveChannel, start: Long): Boolean {
+        val label = channel.providerName
+        val match = emptyFightSlot.matchEntire(label) ?: return false
+        val event = fightLabel(label)?.localEvent(start, null) ?: return true
+        byPlaylist.getOrPut(channel.playlist) { mutableMapOf() }[match.groupValues[1].toInt()] = event
+        return true
+    }
+
+    fun isolatedCards() = byPlaylist.values.flatMap { slots ->
+        slots.filterKeys { n ->
+            !((n - 2)..n).any { it in slots && it + 1 in slots && it + 2 in slots }
+        }.values
+    }
+}
 
 /** Parse common listing text only once across discovery and matching.
  * A numbered channel can supply a missing segment, but only on its own row. */
