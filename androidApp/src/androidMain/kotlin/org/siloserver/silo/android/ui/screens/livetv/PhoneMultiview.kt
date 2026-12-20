@@ -2,7 +2,7 @@ package org.siloserver.silo.android.ui.screens.livetv
 
 import android.app.ActivityManager
 import android.content.Context
-import android.os.SystemClock
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -11,7 +11,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import org.siloserver.silo.android.R
 import org.siloserver.silo.common.R as CommonR
@@ -19,6 +24,7 @@ import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.MultiviewProblem
+import org.siloserver.silo.common.livetv.MultiviewSources
 
 // Device class limits additions. Actual system pressure can change after
 // admission, including while a provider check is still pending.
@@ -37,6 +43,11 @@ internal fun WatchMultiviewMemory(context: Context, group: LiveMultiview<*>) {
             delay(2_000L)
         }
     }
+}
+
+internal fun MultiviewSources.occupiedChannels(playlist: String, playing: List<LiveChannel>): List<LiveChannel> {
+    val subscription = subscription(playlist)
+    return playing.filter { it.playlist in keys && subscription(it.playlist) == subscription }
 }
 
 // All changes are made on the playback looper. Browsing, selecting audio
@@ -60,8 +71,7 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
         val current = channels
         val catalog = sources
         return catalog.keys.any { key ->
-            val subscription = catalog.subscription(key)
-            current.count { catalog.subscription(it.playlist) == subscription } < (catalog.cap(key) ?: 4)
+            catalog.occupiedChannels(key, current).size < (catalog.cap(key) ?: 4)
         }
     }
 
@@ -88,7 +98,7 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
             tune?.replay != null -> R.string.phone_mv_replay
             sources.provider(primary.playlist) == null -> R.string.phone_mv_transport
             tune == null || !tune.rendered || !tune.activelyPlaying -> R.string.phone_mv_ready
-            tune.liveDelay.manualAt(SystemClock.elapsedRealtime()) > 0L -> R.string.phone_mv_delayed
+            tune.delayedSingle -> R.string.phone_mv_delayed
             !ready -> R.string.phone_mv_busy
             change == null && !group.roomForMore() -> R.string.phone_mv_resources
             else -> null
@@ -174,7 +184,7 @@ internal fun PhoneMultiviewDialogs(pictures: PhoneMultiview, beforeAdd: () -> Un
     val message = issue?.message() ?: pictures.message
     val editing = pictures.editing
     when {
-        message != null -> AlertDialog(
+        message != null -> MultiviewDialog(
             onDismissRequest = pictures::dismiss,
             title = { Text(stringResource(R.string.phone_mv_title)) },
             text = { Text(stringResource(message)) },
@@ -185,7 +195,7 @@ internal fun PhoneMultiviewDialogs(pictures: PhoneMultiview, beforeAdd: () -> Un
                 { TextButton(onClick = pictures::editLimit) { Text(stringResource(R.string.phone_mv_limit)) } }
             } else null,
         )
-        editing != null -> PhoneMultiviewLimit(pictures.sources, editing, pictures::dismiss)
+        editing != null -> PhoneMultiviewLimit(pictures.sources, editing, pictures.channels, pictures::dismiss)
         pictures.picking -> PhoneMultiviewPicker(
             pictures.sources, pictures.changing?.playlist ?: pictures.primary.playlist, pictures.channels,
             replacing = pictures.changing != null,
@@ -196,4 +206,36 @@ internal fun PhoneMultiviewDialogs(pictures: PhoneMultiview, beforeAdd: () -> Un
             onDismiss = pictures::dismiss,
         )
     }
+}
+
+/** Keep the connection prompt and playback errors clear of a separating hinge. */
+@Composable
+internal fun MultiviewDialog(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+) {
+    val fold = rememberMultiviewFold()
+    val size = LocalWindowInfo.current.containerSize
+    val pane = with(LocalDensity.current) {
+        when {
+            fold == null -> Modifier
+            fold.height > fold.width && fold.right in 1 until size.width ->
+                Modifier.absolutePadding(left = fold.right.toDp() + 12.dp, right = 12.dp)
+            fold.width > fold.height && fold.bottom in 1 until size.height ->
+                Modifier.absolutePadding(top = fold.bottom.toDp() + 12.dp, bottom = 12.dp)
+            else -> Modifier
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        modifier = pane,
+        title = title,
+        text = text,
+        confirmButton = confirmButton,
+        dismissButton = dismissButton,
+        properties = DialogProperties(usePlatformDefaultWidth = fold == null),
+    )
 }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -93,14 +94,15 @@ internal fun rememberMultiviewFold(): IntRect? {
 }
 
 @Composable
-internal fun PhoneMultiviewGrid(pictures: PhoneMultiview, onExpanded: () -> Unit) {
+internal fun PhoneMultiviewGrid(pictures: PhoneMultiview, modifier: Modifier, onExpanded: () -> Unit) {
     val fold = rememberMultiviewFold()
     val channels = pictures.channels
     val playing = pictures.audible.key
-    val canAdd = pictures.canAdd()
+    val paused = pictures.playback.session?.takeIf { !it.playing && !it.unavailable }
+    val canAdd = paused == null && pictures.canAdd()
     val density = LocalDensity.current
     val compact = LocalWindowInfo.current.containerSize.width / density.density < 280f * density.fontScale
-    Column(Modifier.fillMaxSize().background(PlayerChrome.Scrim).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Column(modifier.fillMaxSize().background(PlayerChrome.Scrim).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = pictures::exit) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(CommonR.string.common_navigateBack),
@@ -108,7 +110,13 @@ internal fun PhoneMultiviewGrid(pictures: PhoneMultiview, onExpanded: () -> Unit
             }
             Text(stringResource(R.string.phone_mv_title), Modifier.weight(1f), style = PlayerType.PanelTitle,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (canAdd && compact) {
+            if (paused != null) {
+                // A headset disconnect or permanent focus loss pauses the group.
+                // A transient focus loss leaves play intent intact and resumes itself.
+                IconButton(onClick = { if (!paused.playing) paused.toggle() }) {
+                    Icon(Icons.Rounded.PlayArrow, stringResource(R.string.phone_live_play), tint = PlayerChrome.Accent)
+                }
+            } else if (canAdd && compact) {
                 IconButton(onClick = { pictures.open() }) {
                     Icon(Icons.Rounded.Add, stringResource(R.string.phone_mv_picker_add), tint = PlayerChrome.Accent)
                 }
@@ -148,6 +156,7 @@ internal fun PhoneMultiviewGrid(pictures: PhoneMultiview, onExpanded: () -> Unit
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun Picture(
     pictures: PhoneMultiview,
@@ -159,9 +168,10 @@ private fun Picture(
     val tile = pictures.tile(channel)
     val player = if (primary) pictures.playback.session?.engine else tile?.player
     val ready = primary || tile?.ready == true
-    val label = stringResource(R.string.phone_mv_listen, channel.name)
     val sound = stringResource(R.string.phone_mv_sound)
     val source = pictures.sources.takeIf { it.keys.size > 1 }?.name(channel.playlist)
+    val name = if (source == null) channel.name else "${channel.name}, $source"
+    val label = stringResource(R.string.phone_mv_listen, name)
     val shape = RoundedCornerShape(12.dp)
     val stroke = if (selected) PlayerChrome.Highlight else PlayerChrome.PanelStroke
     BoxWithConstraints(
@@ -175,7 +185,7 @@ private fun Picture(
             if (!ready) CircularProgressIndicator(Modifier.size(28.dp).align(Alignment.Center), color = PlayerChrome.Accent)
         }
         Box(Modifier.fillMaxSize().semantics {
-            contentDescription = if (source == null) channel.name else "${channel.name}, $source"
+            contentDescription = name
             if (selected) stateDescription = sound
         }.clickable(enabled = ready, role = Role.Button, onClickLabel = label) { pictures.listen(channel) })
         val bar = if (footer) Modifier.background(PlayerChrome.Card) else Modifier.background(
@@ -191,7 +201,7 @@ private fun Picture(
                 if (source != null) Text(source, style = PlayerType.RowDetail, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
             }
-            PictureActions(pictures, channel, ready, onExpanded)
+            PictureActions(pictures, channel, name, ready, onExpanded)
         }
     }
 }
@@ -200,13 +210,14 @@ private fun Picture(
 private fun PictureActions(
     pictures: PhoneMultiview,
     channel: LiveChannel,
+    label: String,
     ready: Boolean,
     onExpanded: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
-            Icon(Icons.Rounded.MoreVert, stringResource(R.string.phone_mv_options, channel.name),
+            Icon(Icons.Rounded.MoreVert, stringResource(R.string.phone_mv_options, label),
                 tint = PlayerChrome.Paper)
         }
         DropdownMenu(open, onDismissRequest = { open = false }) {
@@ -222,7 +233,7 @@ private fun PictureActions(
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.phone_mv_picker_change)) },
                 leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) },
-                enabled = pictures.ready,
+                enabled = pictures.ready && pictures.playback.session?.playing == true,
                 onClick = { open = false; pictures.open(channel) },
             )
             DropdownMenuItem(

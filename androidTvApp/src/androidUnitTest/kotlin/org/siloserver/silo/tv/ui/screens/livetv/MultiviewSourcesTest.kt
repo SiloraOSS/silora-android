@@ -88,6 +88,31 @@ class MultiviewSourcesTest {
         assertNull(sources.cap(different.key))
     }
 
+    @Test fun qualifiedPhoneRowsReuseTheFullCatalogAndFilterCombinedGroupsByPlaylist() {
+        val first = guide(login)
+        val other = guide(login.copy(username = "other"))
+        val group = listOf(LiveChannel(1, "Sports", playlist = first.key))
+        val sameId = group.first().copy(playlist = other.key)
+        val sources = MultiviewSources(mapOf(first.key to first), store::saveConnectionLimit, group,
+            emptyMap(), emptyList(), qualifiedRows = true)
+        assertSame(group, sources.lineup(first.key).group)
+
+        val catalog = listOf(sameId, sameId.copy(id = 2))
+        val guides = listOf(first, other).associateBy { it.key }
+        val loaded = MultiviewSources(guides, store::saveConnectionLimit, group,
+            mapOf(sameId.key to sameId.name), group, qualifiedRows = true)
+        assertTrue(loaded.lineup(other.key).loading)
+        other.catalog = catalog
+        assertSame(catalog, loaded.lineup(other.key).group)
+        assertEquals(listOf(sameId), loaded.lineup(other.key).favorites)
+        assertTrue(loaded.lineup(other.key).recent.isEmpty())
+
+        val mixed = MultiviewSources(guides, store::saveConnectionLimit, group + sameId,
+            emptyMap(), emptyList(), qualifiedRows = true)
+        assertEquals(group, mixed.lineup(first.key).group)
+        assertEquals(listOf(sameId), mixed.lineup(other.key).group)
+    }
+
     @Test fun aSecondPlaylistCanLoadAfterOpeningWithoutMixingIdsNamesOrLogos() {
         val first = guide(login)
         val other = guide(login.copy(username = "other"))

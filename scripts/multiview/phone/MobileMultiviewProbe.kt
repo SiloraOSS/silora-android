@@ -96,8 +96,9 @@ class MobileMultiviewProbe : ComponentActivity() {
                     val lineup = if (intent.getBooleanExtra("long", false)) {
                         rows.copy(channels = rows.channels.map { it.copy(name = it.name + " International Sports and Entertainment Network") })
                     } else rows
-                    guide.catalogLoaded(lineup)
-                    lineup.channels.map(guide.playlist::channel)
+                    val qualified = lineup.channels.map(guide.playlist::channel)
+                    guide.catalogLoaded(lineup.copy(channels = qualified))
+                    qualified
                 }
                 for (item in channels.asReversed()) {
                     catalog.recordChannel(item)
@@ -223,6 +224,8 @@ class MobileMultiviewProbe : ComponentActivity() {
             KeyEvent.KEYCODE_F5 -> manager.requestAudioFocus(interruption,
                 AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             KeyEvent.KEYCODE_F6 -> manager.abandonAudioFocus(interruption)
+            KeyEvent.KEYCODE_F10 -> manager.requestAudioFocus(interruption,
+                AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
             KeyEvent.KEYCODE_F7 -> event("manualPiP=" + pip.enterPictureInPictureOnRequest(
                 this, SiloPictureInPictureSurface.Mobile))
             KeyEvent.KEYCODE_F8, KeyEvent.KEYCODE_F9 -> lifecycleScope.launch {

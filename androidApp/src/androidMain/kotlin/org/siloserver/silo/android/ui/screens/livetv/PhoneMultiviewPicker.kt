@@ -3,12 +3,15 @@ package org.siloserver.silo.android.ui.screens.livetv
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -51,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -88,6 +92,7 @@ import org.siloserver.silo.common.livetv.MultiviewSources
 
 private enum class PickerTab(val empty: Int) {
     Group(R.string.phone_live_no_channels),
+    All(R.string.phone_live_no_channels),
     Favorites(R.string.phone_live_empty_favorites),
     Recents(R.string.phone_live_empty_recent),
 }
@@ -113,15 +118,23 @@ internal fun PhoneMultiviewPicker(
     }
     val guide = sources.guide(playlist)
     val lineup = sources.lineup(playlist)
-    val subscription = sources.subscription(playlist)
-    val occupied = playing.filter { it.playlist in sources.keys && sources.subscription(it.playlist) == subscription }
+    val occupied = sources.occupiedChannels(playlist, playing)
     // Clearing a verified limit must never invalidate a split already using that subscription.
     val allowLimit = !replacing && occupied.size < 2
     var editingLimit by remember(playlist) { mutableStateOf(false) }
-    var tab by remember { mutableStateOf(PickerTab.Group) }
+    // A single Favorite or search result may be the entire current
+    // group. Never strand the viewer with just the already playing row.
+    val catalog = guide.catalog.orEmpty()
+    val offerAll = !lineup.allChannels && catalog.size > lineup.group.size
+    fun inUse(channel: LiveChannel) = occupied.any { it.id == channel.id }
+    var tab by remember(playlist, offerAll) {
+        val exhausted = lineup.group.size <= occupied.size && lineup.group.all(::inUse)
+        mutableStateOf(if (offerAll && exhausted) PickerTab.All else PickerTab.Group)
+    }
     var query by remember(playlist, tab) { mutableStateOf<String?>(null) }
     val channels = when (tab) {
         PickerTab.Group -> lineup.group
+        PickerTab.All -> catalog
         PickerTab.Favorites -> lineup.favorites
         PickerTab.Recents -> lineup.recent
     }
@@ -139,7 +152,7 @@ internal fun PhoneMultiviewPicker(
             if (filtering == null) {
                 PlaylistBar(sources, playlist, allowLimit, onPlaylist = { selected = it },
                     onLimit = { editingLimit = true }, onSearch = { query = "" })
-                ChannelTabs(tab, lineup.allChannels) { tab = it }
+                ChannelTabs(tab, lineup.allChannels, offerAll) { tab = it }
                 PlayerSheetDivider()
             }
         }
@@ -164,7 +177,7 @@ internal fun PhoneMultiviewPicker(
                         Text(stringResource(message), Modifier.padding(20.dp), style = PlayerType.RowTitle)
                     }
                     else -> items(rows, key = { it.key }) { channel ->
-                        val enabled = occupied.none { it.id == channel.id }
+                        val enabled = !inUse(channel)
                         Row(
                             Modifier.fillMaxWidth().clickable(enabled, role = Role.Button) { onSelect(channel) }
                                 .heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = 6.dp),
@@ -182,7 +195,7 @@ internal fun PhoneMultiviewPicker(
             }
         }
     }
-    if (editingLimit && allowLimit) PhoneMultiviewLimit(sources, playlist) { editingLimit = false }
+    if (editingLimit && allowLimit) PhoneMultiviewLimit(sources, playlist, playing) { editingLimit = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -199,11 +212,17 @@ private fun PickerMenu(
     }
     val height = (tabletop?.controlsHeightPx ?: window.height) / density.density
     val fold = rememberMultiviewFold()
-    val presentation = if (fold != null && fold.height > fold.width) PlayerMenuPresentation.Docked
+    val spine = fold?.takeIf { it.height > it.width && it.right in 1 until window.width }
+    val presentation = if (spine != null) PlayerMenuPresentation.Docked
         else playerMenuPresentationFor(window.width / density.density, height, tabletopMode = tabletop != null)
     CompositionLocalProvider(LocalPlayerMenuPresentation provides presentation) {
         val menu = rememberPlayerMenuController(onDismiss)
-        Box(Modifier.windowInsetsPadding(WindowInsets.systemBars)) {
+        // A book posture can have a narrower pane than the docked menu's
+        // normal minimum width. Keep its controls to one side of the fold.
+        val pane = if (spine == null) Modifier else Modifier.fillMaxSize()
+            .pointerInput(menu) { detectTapGestures { menu.dismiss() } }
+            .absolutePadding(left = with(density) { spine.right.toDp() } + 8.dp)
+        Box(pane.windowInsetsPadding(WindowInsets.systemBars)) {
             PlayerMenu(menu, tabletopPaneHeight = tabletop?.let { height.dp }) {
                 content(height < 300f) { menu.dismiss() }
             }
@@ -257,12 +276,14 @@ private fun PlaylistBar(
 }
 
 @Composable
-private fun ChannelTabs(selected: PickerTab, all: Boolean, onSelect: (PickerTab) -> Unit) {
+private fun ChannelTabs(selected: PickerTab, all: Boolean, offerAll: Boolean, onSelect: (PickerTab) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 10.dp)) {
         for (tab in PickerTab.entries) {
+            if (tab == PickerTab.All && !offerAll) continue
             val active = tab == selected
             val label = when (tab) {
                 PickerTab.Group -> if (all) R.string.phone_live_all else R.string.phone_mv_picker_group
+                PickerTab.All -> R.string.phone_live_all
                 PickerTab.Favorites -> R.string.phone_live_favorites
                 PickerTab.Recents -> R.string.phone_mv_picker_recent
             }

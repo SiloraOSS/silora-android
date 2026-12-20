@@ -120,7 +120,7 @@ internal class PhoneLiveCatalog(
     suspend fun awaitIdentityChange() = store.awaitIdentityChange()
 
     fun multiviewSources(group: List<LiveChannel>) =
-        MultiviewSources(guides, ::saveLimit, group, savedFavorites, recent)
+        MultiviewSources(guides, ::saveLimit, group, savedFavorites, recent, qualifiedRows = true)
 
     // The next playlist edit compares against this exact saved snapshot.
     // Keep the playing reader and guide alive when only a limit changes.
@@ -177,27 +177,31 @@ internal class PhoneLiveCatalog(
         }
     }
 
-    private suspend fun install(
-        items: List<LivePlaylist>,
-        checked: LivePlaylist? = null,
-        groups: List<LiveGroup>? = null,
-    ) = try {
+    private class CheckedPlaylist(
+        val playlist: LivePlaylist,
+        val provider: XtreamProvider,
+        val groups: List<LiveGroup>,
+    )
+
+    private suspend fun install(items: List<LivePlaylist>, checked: CheckedPlaylist? = null) = try {
         val enabled = items.filter { it.enabled }
         val next = buildMap<String, PhonePlaylistReader> {
             for (item in enabled) {
-                val previous = readers[item.key]?.takeIf { it.guide.playlist == item }
-                if (previous != null) {
+                val previous = readers[item.key]?.takeIf { it.guide.login == item.login }
+                if (previous != null && previous.guide.playlist == item) {
                     put(item.key, previous)
                     continue
                 }
+                // Keep the session's known connection limit across setup and
+                // display edits. Each add still requests the current usage.
+                val validated = checked?.takeIf { it.playlist == item }
                 val client = try {
-                    provider(item.login)
+                    validated?.provider ?: previous?.guide?.provider ?: provider(item.login)
                 } catch (_: ProviderFailure) {
                     // A malformed saved login must still be editable and cannot block another provider.
                     continue
                 }
-                val initial = if (item == checked) groups else null
-                val guide = PlaylistGuide(item, client, store, initial)
+                val guide = PlaylistGuide(item, client, store, validated?.groups)
                 guide.schedules.loadAssignments(item.key)
                 put(item.key, PhonePlaylistReader(guide, store, refreshes, directory))
             }
@@ -240,7 +244,7 @@ internal class PhoneLiveCatalog(
             store.savePlaylists(before, updated)
             if (previous != null && previous.login != item.login) refreshes.invalidate(store, previous)
             if (setup != null) store.cacheSubscription(item, setup.subscription)
-            install(updated, item, setup?.groups)
+            install(updated, setup?.let { CheckedPlaylist(item, provider, it.groups) })
         }
         return item
     }

@@ -77,6 +77,7 @@ import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
 import org.siloserver.silo.common.player.PlaybackBufferPolicy
 
 /** One owner for a selected channel. Layout, orientation, guide and track changes never replace it. */
+@androidx.annotation.OptIn(UnstableApi::class)
 internal class PhonePlayback(
     val context: Context,
     val http: OkHttpClient,
@@ -259,6 +260,11 @@ internal class PhoneTune(
         private set
     var liveDelay by mutableStateOf(LivePlaybackDelay())
         private set
+    // A delayed single channel must stay on its own timeline. An already
+    // split group can resume after a route interruption without discarding
+    // the pause or forcing a jump to live when changing another picture.
+    val delayedSingle get() = owner.multiview.reserved == null &&
+        liveDelay.manualAt(SystemClock.elapsedRealtime()) > 0L
     val ended get() = status == R.string.phone_live_ended
     val unavailable get() = status == R.string.phone_live_unavailable || ended
     val canSeek get() = engine.isCurrentMediaItemSeekable &&
@@ -315,7 +321,7 @@ internal class PhoneTune(
             owner.multiview.begin(
                 owner.channel.key, scope,
                 ready = { !closed && rendered && engine.isPlaying && tune.transport is ChannelTransport &&
-                    liveDelay.manualAt(SystemClock.elapsedRealtime()) == 0L },
+                    !delayedSingle },
                 source = { key -> owner.sources().account(key) },
                 capacity = { loadControl.tileCapacity(context, engine.videoFormat?.sampleMimeType) },
                 open = open@{ other, failed ->
@@ -501,10 +507,8 @@ internal class PhoneTune(
             liveDelay = LivePlaybackDelay().withPlaying(playing || waiting, SystemClock.elapsedRealtime())
             trace?.retry()
             trace?.begin("live-retry", 0L)
-            tune.start {
-                tunedAt = SystemClock.elapsedRealtime()
-                openLive()
-            }
+            // Startup buffering has one deadline across all attempts of this tune.
+            tune.start { openLive() }
             if (waiting) startAfterDelay()
         }
         status = if (wait != null) R.string.phone_live_reconnecting else R.string.phone_live_unavailable

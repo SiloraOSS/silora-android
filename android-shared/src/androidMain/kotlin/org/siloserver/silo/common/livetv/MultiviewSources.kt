@@ -18,6 +18,9 @@ class MultiviewSources(
     private val favorites: Map<ChannelKey, String>,
     private val history: List<LiveChannel>,
     private val allChannelsLimit: Int = Int.MAX_VALUE,
+    // The phone reader qualifies names and IDs off the UI thread. Its lazy
+    // list resolves the guide artwork only when a row becomes visible.
+    private val qualifiedRows: Boolean = false,
     private val request: (String?) -> Unit = {},
 ) {
     // Extra tiles only support MPEG-TS. Keep all sources for player labels and
@@ -89,20 +92,23 @@ class MultiviewSources(
     // only the selected playlist's picker rows and react to delayed cache fills.
     private val lineups = sources.mapValues { (key, source) ->
         derivedStateOf {
-            // Mobile groups are already qualified. Reuse them unless a
-            // playlist name rule or guide logo actually changes the row.
             fun display(row: LiveChannel): LiveChannel {
+                if (qualifiedRows && row.playlist == key) return row
                 val channel = source.playlist.channel(row)
+                if (qualifiedRows) return channel
                 val logo = source.logo(channel)
                 return if (channel.logo == logo) channel else channel.copy(logo = logo)
             }
             fun rows(channels: List<LiveChannel>) = channels.mapNotNull {
                 if (it.playlist == key) display(it) else null
             }
-            val current = rows(group)
+            val current = if (qualifiedRows && sources.size == 1) group else rows(group)
             val all = current.isEmpty()
-            val channels = if (all) source.catalog.orEmpty().asSequence().take(allChannelsLimit)
-                .map(::display).toList() else current
+            val channels = when {
+                !all -> current
+                qualifiedRows && allChannelsLimit == Int.MAX_VALUE -> source.catalog.orEmpty()
+                else -> source.catalog.orEmpty().asSequence().take(allChannelsLimit).map(::display).toList()
+            }
             val saved = favorites.mapNotNull { (id, name) ->
                 if (id.playlist != key) return@mapNotNull null
                 display(LiveChannel(id.id, name))

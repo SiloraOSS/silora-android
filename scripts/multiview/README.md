@@ -175,7 +175,9 @@ audio format presence, speed and playback progress once a second. These
 options belong only to the loopback probe. F1 through F4 simulate Media3
 decoder reclamation on a visible player in view-tree order. Match the
 logged player identity before and after a handoff. F5 and F6 request and
-release transient audio focus. F7 attempts manual PiP. Confirm that both
+release transient audio focus. F10 takes permanent focus. After F6 the
+group should remain paused until you choose Play. Test that the same
+channels and speaker resume. F7 attempts manual PiP. Confirm that both
 F7 and Home are blocked from entering PiP during an add or a split.
 Home must close every request. Back, Remove or Expand to one playing
 channel should restore single-channel PiP with the saved preference intact.

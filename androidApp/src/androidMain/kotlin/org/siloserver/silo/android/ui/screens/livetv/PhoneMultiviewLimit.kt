@@ -9,7 +9,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,24 +32,33 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.siloserver.silo.android.R
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.MultiviewSources
 
 @Composable
-internal fun PhoneMultiviewLimit(sources: MultiviewSources, playlist: String, onDismiss: () -> Unit) {
+internal fun PhoneMultiviewLimit(
+    sources: MultiviewSources,
+    playlist: String,
+    playing: List<LiveChannel>,
+    onDismiss: () -> Unit,
+) {
     if (playlist !in sources.keys) {
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
     val changes = rememberPlaylistChanges()
     val verified = sources.guide(playlist).verifiedConnections
-    var count by remember(playlist, verified) { mutableIntStateOf(verified ?: 1) }
+    // Missing usage on a third or fourth add can also open this dialog.
+    // A confirmed limit must still cover the channels playing on aliases.
+    val minimum = sources.occupiedChannels(playlist, playing).size.coerceAtLeast(1)
+    var count by remember(playlist, verified, minimum) { mutableIntStateOf(maxOf(verified ?: 1, minimum)) }
     val label = stringResource(R.string.phone_live_playlist_connection_limit)
     val cancel = { if (!changes.busy) onDismiss() }
     fun save(limit: Int?) = changes.run {
         sources.saveLimit(playlist, limit)
         onDismiss()
     }
-    AlertDialog(
+    MultiviewDialog(
         onDismissRequest = cancel,
         title = { Text(label) },
         text = {
@@ -58,7 +66,7 @@ internal fun PhoneMultiviewLimit(sources: MultiviewSources, playlist: String, on
                 Text(sources.name(playlist), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.phone_mv_picker_limit_help))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { if (count > 1) count-- }, enabled = count > 1 && !changes.busy) {
+                    IconButton(onClick = { if (count > minimum) count-- }, enabled = count > minimum && !changes.busy) {
                         Icon(Icons.Rounded.Remove, stringResource(CommonR.string.player_menu_decrease, label))
                     }
                     Text(pluralStringResource(R.plurals.phone_mv_picker_connections, count, count),
@@ -80,7 +88,7 @@ internal fun PhoneMultiviewLimit(sources: MultiviewSources, playlist: String, on
         },
         dismissButton = {
             Row {
-                if (verified != null) TextButton(onClick = { save(null) }, enabled = !changes.busy) {
+                if (verified != null && minimum == 1) TextButton(onClick = { save(null) }, enabled = !changes.busy) {
                     Text(stringResource(R.string.phone_mv_picker_reset))
                 }
                 TextButton(onClick = cancel, enabled = !changes.busy) { Text(stringResource(CommonR.string.common_cancel)) }

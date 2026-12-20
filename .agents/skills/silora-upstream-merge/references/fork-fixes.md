@@ -211,6 +211,21 @@ return, only one on return, and no entry on a stale profile. Check
 runtime rejection in `SiloPictureInPictureCoordinator` on low-RAM
 Android even when the package manager advertises the PiP feature.
 
+For 3I qualification keep the phone's qualified catalogs lazy in
+`MultiviewSources`. Run `MultiviewSourcesTest` for both lookup paths.
+Open the picker from a one-channel Favorite. Check the full playlist,
+long names, filtering, same-name channels from different playlists,
+TalkBack isolation and limit dialogs on a separating hinge. In the phone
+probe use F5/F6 for a transient interruption and F10 for permanent loss.
+The latter needs Play on the grid. Keep playback delayed after resuming
+and require Live before creating another split from one delayed picture.
+
+When adjusting `PhoneLiveCatalog`, retain the validated provider and its
+known cap on setup and same-login edits. Exercise `PhoneMultiviewSubscriptionTest`
+with missing usage, mirror logins and an account change. A confirmation
+cannot drop below the number already watching on that subscription.
+A retry in `PhonePlayback` must share the original startup buffer deadline.
+
 For 3G check
 `PhonePlayerLifecycle.kt` against the phone activity's PiP callbacks.
 Use rendered, playing video and the existing setting. Keep the same surface

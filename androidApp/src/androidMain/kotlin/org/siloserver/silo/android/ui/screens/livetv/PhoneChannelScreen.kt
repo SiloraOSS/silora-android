@@ -49,6 +49,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -117,6 +118,7 @@ internal class PhonePanel {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun PhoneChannelScreen(
     catalog: PhoneLiveCatalog,
@@ -203,9 +205,12 @@ internal fun PhoneChannelScreen(
         WindowInsets.safeDrawing.union(WindowInsets.systemBarsIgnoringVisibility),
     )
     ProvidePlayerChrome {
+        // The docked picker shares this window. Keep accessibility focus
+        // inside the picker just as it is for a modal bottom sheet.
+        val background = if (pictures.picking) Modifier.clearAndSetSemantics { } else Modifier
         if (pictures.active) {
-            PhoneMultiviewGrid(pictures) { panel.expand(true) }
-        } else Column(Modifier.fillMaxSize().then(inset)) {
+            PhoneMultiviewGrid(pictures, background) { panel.expand(true) }
+        } else Column(background.fillMaxSize().then(inset)) {
             if (embedded) ChannelHeader(channel, guide, panel, playback, favorite, { onFavorite(channel) }, onBack)
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val split = embedded && maxWidth >= 540.dp && maxWidth > maxHeight
