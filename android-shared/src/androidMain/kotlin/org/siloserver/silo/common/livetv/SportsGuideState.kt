@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -24,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.BuildConfig
 import org.siloserver.silo.common.R
@@ -91,6 +93,29 @@ internal suspend fun SportsEvent.recheckFeed(
     if (!sameBroadcastAs(hit.event)) return null
     if (segment != null && segment.split(" · ").any { segmentStart(it) != hit.event.segmentStart(it) }) return null
     return hit.feeds.firstOrNull { it.channel.key == key && it.segment == segment }
+}
+
+/** A poll can finish during or after a slow XMLTV read. If the events
+ * haven't changed, a scan begun since that request already covers it.
+ * Collect serially so later polls never starve a slow scan. */
+internal suspend fun observeSportsScans(
+    polls: Flow<Long>,
+    current: () -> Boolean,
+    scan: suspend (Long) -> SportsSchedule,
+    publish: (SportsSchedule) -> Unit,
+    clock: () -> Long = ::clockSeconds,
+) {
+    var sampledAt = Long.MIN_VALUE
+    // Coalesce reader restoration and a fast metadata reply.
+    delay(100)
+    polls.collect { requestedAt ->
+        val now = clock()
+        if ((requestedAt <= sampledAt && now >= sampledAt) || !current()) return@collect
+        val rows = scan(now)
+        currentCoroutineContext().ensureActive()
+        if (current()) publish(rows)
+        sampledAt = now
+    }
 }
 
 /** Retain one instance in the Live TV visit, including while a game is playing.
@@ -264,31 +289,48 @@ class SportsGuideState {
             mutableStateOf(if (scannedDay == day) scannedMetadata else SportsMetadata())
         }
         var metadataCheckedAt by remember(this, day, service) { mutableLongStateOf(checkedAt) }
-        val tick = now / 120L
         var lastRequest by remember(this) { mutableIntStateOf(refreshRequest) }
-        LaunchedEffect(service, from, until, active, tick, refreshRequest) {
+        LaunchedEffect(service, from, until, active, refreshRequest) {
             if (!active) return@LaunchedEffect
-            val force = lastRequest != refreshRequest
-            lastRequest = refreshRequest
-            fetching = true
-            metadata = service.read(from, until, now, force)
-            metadataCheckedAt = now
-            fetching = false
+            while (true) {
+                val force = lastRequest != refreshRequest
+                lastRequest = refreshRequest
+                fetching = true
+                val requestedAt = clockSeconds()
+                metadata = service.read(from, until, requestedAt, force)
+                metadataCheckedAt = requestedAt
+                if (scannedDay == day && scannedMetadata.events == metadata.events) {
+                    scannedMetadata = metadata
+                    checkedAt = requestedAt
+                }
+                fetching = false
+                delay(SPORTS_REFRESH_SECONDS * 1000)
+            }
         }
-        LaunchedEffect(this, inputs, metadata, metadataCheckedAt, from, until, active, tick, refreshRequest) {
+        val events = metadata.events
+        LaunchedEffect(this, service, inputs, events, from, until, active, refreshRequest) {
             if (!active) return@LaunchedEffect
             scanning = true
-            // Coalesce reader restoration and a fast metadata reply. A slow or failed
-            // sports server must never hold local XMLTV/channel discovery hostage.
-            delay(100)
-            val next = discoverSportsEvents(metadata.events, inputs.map { it.search }, from, until, now)
-            currentCoroutineContext().ensureActive()
-            publish(next)
-            // Update freshness only when the corresponding rows are on screen.
-            scannedMetadata = metadata
-            checkedAt = metadataCheckedAt
-            scannedDay = day
-            scanning = false
+            // Start with local listings even when the service is slow or offline.
+            // Changing a reader, day or event still cancels obsolete discovery.
+            observeSportsScans(
+                polls = snapshotFlow { metadataCheckedAt },
+                current = {
+                    events == metadata.events && inputs == latestInputs &&
+                        inputs.all { it.search.source.sportsInput() == it }
+                },
+                scan = { at ->
+                    scanning = true
+                    discoverSportsEvents(events, inputs.map { it.search }, from, until, at)
+                },
+                publish = { next ->
+                    publish(next)
+                    scannedMetadata = metadata
+                    checkedAt = metadataCheckedAt
+                    scannedDay = day
+                    scanning = false
+                },
+            )
         }
 
         val request = pending

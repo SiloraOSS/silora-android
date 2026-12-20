@@ -134,6 +134,8 @@ one appears in a schedule. Preserve school and market qualifiers on both
 sides of a matchup, including West Virginia and San Francisco Giants.
 `SportsMatcherTest` also verifies legal slot, league and time prefixes.
 
+`SportsGuideState.observe` coalesces polls on an unchanged slate and cancels obsolete readers, days and fixtures. Keep `SPORTS_REFRESH_SECONDS` separate from the guide schedule cache lifetime and run `SportsScanTest` on a fresh compile.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in
