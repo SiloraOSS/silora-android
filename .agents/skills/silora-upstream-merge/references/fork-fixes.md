@@ -106,6 +106,12 @@ and playback behavior. Verify the following after upstream changes.
   the same aliases in `SportsPreferencesTest` search. Keep doubleheaders and scheduled legs distinct from
   repeated showings. Reject condensed coverage such as “Mini - A vs B”
   in `SportsMatcher` and local discovery, including without a schedule.
+  Keep warmup, overtime and game-over notices from creating matches
+  while retaining their guide slots. For early coverage outside the
+  usual 15 minutes, require a dedicated event slot, exact zoned kickoff
+  and the same two opponents in the guide title. Check stale dates,
+  overlapping and expired slots in `SportsMatcherTest`. Replay the full
+  XMLTV schedule through discovery and tune validation in `SportsCatalogTest`.
   In `SportsFight` resolve segment evidence per station,
   including replay loops, changes of opponent and midnight rollover.
   In `SportsFightTest` separate plain UFC slot runs within one playlist

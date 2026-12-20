@@ -13,11 +13,15 @@ internal const val SPORTS_START_SLOP = 15 * 60L
 
 // The slot number may run directly into the clock, as in "05:13:00".
 internal val feedClock = Regex("""(?i)\b(\d{1,2}):(\d{2})(?!:)(?:\s*(am|pm))?\b""")
-internal val feedDate = Regex("""(?<![\d/:.-])(?:(\d{4})[-/])?(\d{1,2})[-/](\d{1,2})(?![\d/:.-])""")
-private val zoneSuffix = Regex("""^\s*(UTC|GMT|[ECPM][DS]?T)\b""", RegexOption.IGNORE_CASE)
+// Some event channels put "12.20 4:25 PM ET" in parentheses. Require a
+// following clock for dotted dates so audio labels like 5.1 stay harmless.
+internal val feedDate = Regex(
+    """(?<![\d/:.-])(?:(\d{4})[-/])?(\d{1,2})(?:[-/]|\.(?=\d{2}\s+\d{1,2}:\d{2}))(\d{1,2})(?![\d/:.-])""",
+)
+private val zoneSuffix = Regex("""^\s*\(?(UTC|GMT|[ECPM][DS]?T)\b""", RegexOption.IGNORE_CASE)
 
 private fun feedZone(label: String, clock: MatchResult, zone: ZoneId?): ZoneId? =
-    when (zoneSuffix.find(label.substring(clock.range.last + 1))?.value?.trim()?.uppercase()) {
+    when (zoneSuffix.find(label.substring(clock.range.last + 1))?.groupValues?.get(1)?.uppercase()) {
         "GMT", "UTC" -> ZoneOffset.UTC
         "ET" -> ZoneId.of("America/New_York")
         "CT" -> ZoneId.of("America/Chicago")
@@ -49,6 +53,21 @@ private fun MatchResult.time(): LocalTime? {
         else -> h
     }
     return LocalTime.of(hour24, m)
+}
+
+private val writtenDate = Regex("""(?i)\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})\s*$""")
+
+/** Early coverage needs the exact announced kickoff in an unambiguous zone.
+ * Check both "12.20 4:25 PM ET" and "Dec 20 4:25 PM (EST)" against that instant. */
+internal fun confirmsSportsStart(label: String, start: Long, zone: ZoneId?): Boolean {
+    val clock = feedClock.find(label) ?: return false
+    val source = feedZone(label, clock, zone) ?: return false
+    val local = Instant.ofEpochSecond(start).atZone(source).toLocalDateTime()
+    if (clock.time() != local.toLocalTime() || source.rules.getValidOffsets(local).size != 1) return false
+    if (!feedDate.find(label).dateMatches(local.toLocalDate())) return false
+    val date = writtenDate.find(label.take(clock.range.first)) ?: return true
+    val (month, day) = date.destructured
+    return local.month.name.startsWith(month, ignoreCase = true) && local.dayOfMonth == day.toInt()
 }
 
 /** Compare wall times in the feed's known zone. Never substitute the phone's

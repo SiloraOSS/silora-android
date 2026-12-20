@@ -4,7 +4,7 @@ package org.siloserver.silo.common.livetv
 // a team feed and a local station can all have exactly the same guide title.
 internal enum class SportsChannelType { Event, Team, Network, Regional, Affiliate }
 
-private val eventSlot = Regex(
+internal val sportsEventSlot = Regex(
     """\b(?:nfl|nba|wnba|mlb|nhl|ncaa[fbmw]?|college football|college basketball|mls|epl|ucl|""" +
         """premier league|la liga|bundesliga|serie a|ligue 1|liga mx|ufc|boxing|ppv|dazn|fox one|espn plus) """ +
         """(?:[a-z] |game |event )?\d{1,4}\b|\bsunday ticket\b""",
@@ -33,7 +33,7 @@ internal fun SportsFeed.channelType(event: SportsEvent, group: String?): SportsC
     val name = sportsWords(epgSearchName(channel.providerName))
     val category = group?.let(::sportsWords).orEmpty()
     return when {
-        eventSlot.containsMatchIn(name) -> SportsChannelType.Event
+        sportsEventSlot.containsMatchIn(name) -> SportsChannelType.Event
         evidence == SportsEvidence.TeamChannel -> SportsChannelType.Team
         evidence == SportsEvidence.RegionalListing || regionalNetwork.containsMatchIn(name) -> SportsChannelType.Regional
         nationalFeed.matches(name) -> SportsChannelType.Network

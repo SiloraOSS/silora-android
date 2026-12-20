@@ -67,6 +67,18 @@ internal val sportsExcluded = Regex(
         """pre[ -]?(?:game|show)|post[ -]?(?:game|show)|countdown|analysis|talk|documentary|game[ -]?day|""" +
         """weigh[ -]?ins?|press conferences?|best of|(?:pre|post)[ -]?fight|face[ -]?offs?|embedded)\b""",
 )
+// Providers repeat the full matchup on schedule notices around a broadcast.
+// Keep these rows in the guide for slot ownership, never as fixtures or feeds.
+private val scheduleNotice = Regex(
+    """(?i)\b(?:game (?:later today|over)|teams (?:are )?warming up|possible overtime|next event(?=\s*:))\b""",
+)
+
+internal fun sportsPlaceholder(title: String): Boolean {
+    val notice = scheduleNotice.find(title) ?: return false
+    // "A vs B (possible overtime)" can still be the actual game.
+    return notice.range.first < (explicitPair.find(title)?.range?.first ?: title.length)
+}
+
 internal val sportsLeagueLabel = Regex(
     """(?i)\b(?:nfl|w?nba|nhl|mlb|(?:w?ncaa[fbwm]?|ncaa w|college)\s+(?:(?:wo)?men['’]?s\s+)?(?:basketball|football)|""" +
         """(?:wo)?men['’]?s\s+(?:college|ncaa)\s+basketball|(?:(?:ncaa|college)\s+)?[mw]bb|""" +
@@ -366,7 +378,7 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         if (!byName && (!competitionWords.possible(title) || !possiblePair(program.description))) return null
         val sports = sportsLeagueLabel.containsMatchIn(title) || sportTitle.containsMatchIn(title)
         if (!sports && !versus.containsMatchIn(title)) return null
-        if (sportsExcluded.containsMatchIn(title)) return null
+        if (sportsExcluded.containsMatchIn(title) || sportsPlaceholder(title)) return null
         val league = sportsCompetition(title)
         val byTitle = if (byName) opponents(title, league) else emptySet()
         if (byTitle.isEmpty() && (!sports || explicitPair.containsMatchIn(title))) return null
@@ -406,7 +418,7 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
 
     private fun channelMatch(raw: String, zone: ZoneId?): Label? {
         if (!plausibleTitle(raw)) return null
-        if (sportsExcluded.containsMatchIn(raw)) return null
+        if (sportsExcluded.containsMatchIn(raw) || sportsPlaceholder(raw)) return null
         val name = sportsWords(epgSearchName(raw))
         // Only a dedicated, league-qualified full team name can stand alone.
         // Two games for the same team require additional evidence.
@@ -433,6 +445,24 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         }.singleOrNull()
     }
 
+    // A dedicated feed can announce the actual kickoff while its guide lists
+    // the broadcast start. Require independent title evidence for that game.
+    // This depends on the channel, so never cache it with the shared guide row.
+    private fun earlyCoverage(raw: String, programs: List<GuideProgram>, zone: ZoneId?, feed: Label): Boolean {
+        if (feed.timing != SportsTiming.ProviderClock || feed.evidence != SportsEvidence.EventChannel) return false
+        val game = feed.game
+        val slot = programs.singleOrNull { game.start in it.start until it.end } ?: return false
+        if (now != null && slot.end <= now) return false
+        if (game.start - slot.start <= SPORTS_START_SLOP || distinctFixture(slot.start, game.start)) return false
+        if (!sportsEventSlot.containsMatchIn(sportsWords(epgSearchName(raw))) ||
+            !confirmsSportsStart(raw, game.start, zone)) return false
+        val title = slot.title
+        if (!game.compatible(title) || sportsPlaceholder(title) ||
+            sportsExcluded.containsMatchIn(title) || sportsExcluded.containsMatchIn(slot.description)) return false
+        if (feedClock.containsMatchIn(title) && !confirmsSportsStart(title, game.start, zone)) return false
+        return game in opponents(title, game.league)
+    }
+
     fun match(channel: LiveChannel, programs: List<GuideProgram>, zone: ZoneId?, checkName: Boolean = true): List<SportsMatch> {
         if (names.isEmpty()) return emptyList()
         val hits = programs.mapNotNull { program ->
@@ -449,7 +479,10 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         }
         if (feed == null || hits.any { it.game.id == feed.game.id }) return hits
         // A stale event label must not overrule the effective PM4 listing.
-        if (programs.claimsSlot(feed.game.start)) return hits
+        if (programs.claimsSlot(feed.game.start)) {
+            if (!earlyCoverage(raw, programs, zone, feed)) return hits
+            return hits + SportsMatch(feed.game, channel, SportsEvidence.GuideTitle, SportsTiming.GuideStart)
+        }
         return hits + SportsMatch(feed.game, channel, feed.evidence, feed.timing)
     }
 }

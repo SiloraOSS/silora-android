@@ -109,6 +109,30 @@ class SportsMatcherTest {
         assertNull(match("CBS", listOf(GuideProgram(kickoff - 120, kickoff, "Giants at Browns", ""))))
     }
 
+    @Test fun earlyCoverageNeedsBothOpponentsAndAConfirmedKickoffOnTheEventChannel() {
+        val label = "NFL 11: Titans vs. Colts (12.20 1:00 PM ET)"
+        val early = listing("Indianapolis Colts at Tennessee Titans", start = kickoff - 25 * 60)
+        fun check(name: String, program: GuideProgram = early) =
+            match(name, listOf(program), zone = null)
+        assertEquals(colts, check(label)?.game)
+        // Even a shared XMLTV row cannot give an unrelated channel the same exception.
+        for (name in listOf("CBS", "NFL 11: Colts vs Titans", "NFL 11: Titans vs Colts 13:00",
+            "CBS Colts vs Titans 1:00 PM ET", label.replace("1:00", "1:01"),
+            label.replace("12.20", "12.19"), label.replace("1:00", "2:00"),
+            label.replace("Titans", "Browns"), "Replay $label")) {
+            assertNull(check(name), name)
+        }
+        assertNull(check(label, early.copy(title = "Indianapolis Colts at New York Giants")))
+        assertNull(check(label, early.copy(title = "${early.title} - Dec 19 1:00 PM (EST)")))
+        assertNull(check(label, early.copy(title = "${early.title} - Dec 20 1:05 PM (EST)")))
+        assertNull(check(label, early.copy(title = "Replay: ${early.title}")))
+        assertNull(check(label, early.copy(description = "Replay of yesterday's game")))
+        assertNull(match(label, listOf(early.copy(end = kickoff), listing("Local News"))))
+        assertNull(match(label, listOf(early, listing("Local News"))))
+        assertNull(match(label, listOf(early), schedule = SportsMatcher(slate, now = early.end)))
+        assertNull(check(label, early.copy(start = kickoff - 90 * 60)))
+    }
+
     @Test fun incompleteSchedulesCannotDecideBetweenRegionalAlternatives() {
         val late = browns.copy(start = kickoff + 1800)
         val partial = SportsMatcher(listOf(colts))

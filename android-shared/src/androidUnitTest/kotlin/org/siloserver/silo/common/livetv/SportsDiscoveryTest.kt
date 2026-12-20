@@ -41,6 +41,23 @@ internal fun SportsDiscovery.add(
 internal fun SportsListing.ids() = feeds.map { it.channel.id }
 
 class SportsDiscoveryTest {
+    @Test fun schedulePlaceholdersAreNeitherLocalEventsNorEvidenceForTheNamedGame() {
+        val official = game("NFL", "Tennessee Titans", "Indianapolis Colts")
+        for (prefix in listOf("NFL GAME LATER TODAY", "TEAMS ARE WARMING UP", "POSSIBLE OVERTIME",
+            "GAME OVER", "NFL GAME OVER", "Next Event:")) {
+            val row = guide("$prefix Indianapolis Colts at Tennessee Titans")
+            val label = "NFL 11: Colts vs. Titans (12.20 1:00 PM ET)"
+            // Keep the guide slot occupied so the channel name cannot overrule it.
+            val known = sportsDay(official) { add(1, label, row) }
+            assertTrue(known.single().feeds.isEmpty(), prefix)
+            assertTrue(sportsDay { add(1, label, row) }.isEmpty(), prefix)
+        }
+        val actual = sportsDay(official) {
+            add(2, "Network", guide("Indianapolis Colts at Tennessee Titans (possible overtime)"))
+        }
+        assertEquals(listOf(2L), actual.single().ids())
+    }
+
     @Test fun condensedCoverageIsNotALiveFeedOrANewKickoff() {
         val match = game("BUNDESLIGA", "Freiburg", "Stuttgart")
         for (schedule in listOf(arrayOf(match), emptyArray())) {

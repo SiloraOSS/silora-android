@@ -125,7 +125,7 @@ internal class SportsDiscovery(
             Signal.PAIR -> barePair.containsMatchIn(title) && !news.containsMatchIn(title)
             Signal.CHECK -> existing.plausibleTitle(title) || possibleEvent(title) &&
                 (fightTag.containsMatchIn(title) || barePair.containsMatchIn(title) && !news.containsMatchIn(title))
-        }
+        } && !sportsPlaceholder(title)
         if (title.length <= 180) titleMemo[title] = candidate
         return candidate
     }

@@ -139,6 +139,37 @@ class SportsCatalogTest {
         }
     }
 
+    @Test fun earlyFootballCoverageSurvivesTheFullXmlScanAndSelectionRecheck() = runBlocking {
+        val start = Instant.parse("2026-12-20T21:25:00Z").epochSecond
+        val game = SportsEvent("game", "NFL", start, "Los Angeles Rams vs Dallas Cowboys",
+            SportsParticipant("Los Angeles Rams"), SportsParticipant("Dallas Cowboys"), SportsStatus.LIVE)
+        val name = "NFL 11: Cowboys vs. Rams (12.20 4:25 PM ET)"
+        val slot = source("events", lineup.copy(channels = listOf(LiveChannel(1, name))), guideDays = 1)
+        val title = "Dallas Cowboys at Los Angeles Rams - Sunday, Dec 20 4:25 PM (EST)"
+        xml("""
+            <programme channel="one" start="20261220190000" stop="20261220200000">
+                <title>NFL GAME LATER TODAY $title</title></programme>
+            <programme channel="one" start="20261220200000" stop="20261220210000">
+                <title>TEAMS ARE WARMING UP $title</title></programme>
+            <programme channel="one" start="20261220210000" stop="20261221000000">
+                <title>$title</title></programme>
+            <programme channel="one" start="20261221000000" stop="20261221010000">
+                <title>POSSIBLE OVERTIME $title</title></programme>
+        """).use { reader ->
+            val feeds = listOf(slot.snapshot(provider.id to reader))
+            val events = listOf(game)
+            val until = now + 8 * 3600
+            val at = start + 30 * 60
+            val schedule = discoverSportsEvents(events, feeds, now, until, at)
+            assertTrue(schedule.complete)
+            assertEquals(listOf(game.id), schedule.listings.map { it.event.id })
+            val feed = schedule.listings.single().feeds.single()
+            assertEquals(SportsEvidence.GuideTitle, feed.evidence)
+            assertEquals(feed, firstSportsMatches(events, feeds, now, until, at)?.listings?.single()?.feeds?.single())
+            assertEquals(feed, game.recheckFeed(feed.channel.key, null, events, feeds, now, until, at, schedule.evidence))
+        }
+    }
+
     @Test fun combatSelectionRechecksLaterCoverageFromAnotherPlaylist() = runBlocking {
         val card = SportsEvent("ufc", "UFC", now, "UFC 324 Gaethje vs Pimblett", status = SportsStatus.SCHEDULED)
         val events = listOf(card)
