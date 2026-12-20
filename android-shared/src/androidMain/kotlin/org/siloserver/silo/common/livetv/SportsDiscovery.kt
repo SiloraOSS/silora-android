@@ -259,7 +259,7 @@ internal class SportsDiscovery(
 }
 
 private val sportsTokens = setOf(
-    "nfl", "nba", "mlb", "nhl", "wnba", "ncaa", "ncaab", "ncaam", "ncaaw", "wncaab",
+    "nfl", "nba", "mlb", "nhl", "wnba", "ncaa", "ncaab", "ncaam", "ncaaw", "wncaab", "mbb", "wbb",
     "college", "ncaaf", "fbs", "fcs", "cfp", "march", "epl", "laliga", "liga", "ligamx", "serie", "seriea",
     "bundesliga", "ligue", "ligue1", "mls", "ucl", "premier", "champions", "ufc", "boxing", "pbc", "matchroom",
     "top", "golden", "football", "basketball", "baseball", "hockey", "soccer", "sports",

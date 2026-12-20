@@ -26,8 +26,27 @@ private val alternativeNames = mapOf(
 internal val schoolLeagues = setOf("NCAAF", "NCAAB", "WNCAAB")
 internal val collegeSuffix = Regex(
     """ (?:fighting irish|blue devils|golden eagles|crimson tide|tar heels|nittany lions|red raiders|""" +
-        """wolverines|trojans|wildcats|huskies|bulldogs|tigers|buckeyes|bruins|gators|longhorns|bears|jayhawks|cyclones)$""",
+        """wolverines|trojans|wildcats|huskies|bulldogs|tigers|buckeyes|bruins|gators|longhorns|bears|jayhawks|cyclones|""" +
+        """seminoles|cougars|eagles)$""",
 )
+
+// At the start of a school name St. means Saint. At the end it means
+// State. Preserve both the institution and any campus qualifiers.
+private fun MutableSet<String>.addSchool(school: String) {
+    add(school)
+    val base = school.replace(collegeSuffix, "")
+    add(base)
+    when {
+        base.startsWith("saint ") -> add("st " + base.removePrefix("saint "))
+        base.startsWith("st ") -> add("saint " + base.removePrefix("st "))
+    }
+    when {
+        base.endsWith(" state") -> add(base.removeSuffix(" state") + " st")
+        base.endsWith(" st") -> add(base.removeSuffix(" st") + " state")
+    }
+}
+
+internal val schoolRank = Regex("""(?i)(?<![\p{L}\d])(?:(?:#\s*|no\.?\s*)\d{1,2}|\(#?\d{1,2}\))\s+(?=\p{L})""")
 
 internal fun SportsParticipant.asTeam(league: String): SportsTeam {
     val full = sportsWords(name)
@@ -40,11 +59,7 @@ internal fun SportsParticipant.asTeam(league: String): SportsTeam {
             if (full.startsWith("los angeles ")) variants.add("la $short")
             if (full.startsWith("new york ")) variants.add("ny $short")
         }
-        league in schoolLeagues -> {
-            val school = full.removeSuffix(" women").removeSuffix(" men")
-            variants.add(school)
-            variants.add(school.replace(collegeSuffix, ""))
-        }
+        league in schoolLeagues -> variants.addSchool(full.removeSuffix(" women").removeSuffix(" men"))
         league == "UFC" || league == "BOXING" -> {
             val surname = full.removeSuffix(" jr").removeSuffix(" sr").substringAfterLast(" ")
             if (surname.length >= 3) variants.add(surname)
@@ -83,7 +98,7 @@ private val outcome = Regex("""(?i)\b(?:won|wins?|winner|defeats?|def\.|by KO|TK
 private val invalidSide = setOf(
     "tba", "tbd", "unknown", "team", "network", "live", "espn", "ppv", "bye", "news", "now", "noon", "today", "midnight",
 )
-private val campusCode = Regex("""\(([A-Z]{2})\)""")
+private val campusCode = Regex("""\(([A-Za-z]{2})\)""")
 private val schoolTail = Regex(
     collegeSuffix.pattern.removeSuffix("$") + """\b| (?:f?hd|uhd|sd|live|abc|cbs|espn\d*|fox|nbc|home|away|national)\b| \d""",
 )
@@ -132,9 +147,10 @@ internal fun localTeamEvent(
             label.substring(marker.range.last + 1).trimStart(' ', '|', ':', '-')
         else -> label.take(marker.range.first)
     }
-    val teams = if (league in schoolLeagues) campusCode.replace(body, "$1") else body
+    val teams = if (league in schoolLeagues) campusCode.replace(schoolRank.replace(body, ""), "$1") else body
     val (first, second) = localPair(teams) ?: return null
     val names = listOf(sportsWords(first.name), sportsWords(second.name))
+    if (league in schoolLeagues && names.any { collegeSuffix.matches(" $it") }) return null
     if ((league in proLeagues || league == "EPL") && names.any { it in ambiguousMarket }) return null
     val pair = names.sorted().joinToString("|")
     return SportsEvent("local:$league:$start:$pair", league, start, "${first.name} vs ${second.name}",

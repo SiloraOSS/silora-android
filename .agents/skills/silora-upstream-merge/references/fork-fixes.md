@@ -152,6 +152,8 @@ Check the large-XMLTV cold path in `SportsDiscovery.firstSportsMatches` and `Spo
 
 When changing `SportsMatcher`, `SportsFight` or `SportsDiscovery`, update the inexpensive negative tests with any new delimiters, spellings and competition tokens. Keep alias, Unicode and shared-label fixtures passing.
 
+Recheck school prefixes, qualifiers, rank labels and the generic college basketball channel-hint controls in `SportsDiscoveryTest`. Keep `SportsLocal` and `SportsMatcher` in sync with the discovery keyword filters.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

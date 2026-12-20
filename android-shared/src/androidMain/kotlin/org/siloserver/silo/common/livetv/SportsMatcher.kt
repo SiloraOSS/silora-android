@@ -64,15 +64,16 @@ internal val sportsExcluded = Regex(
 )
 internal val sportsLeagueLabel = Regex(
     """(?i)\b(?:nfl|w?nba|nhl|mlb|(?:w?ncaa[fbwm]?|ncaa w|college)\s+(?:(?:wo)?men['’]?s\s+)?(?:basketball|football)|""" +
-        """(?:wo)?men['’]?s\s+(?:college|ncaa)\s+basketball|w?ncaa[fbwm]|fcs|fbs|cfp|march madness|""" +
+        """(?:wo)?men['’]?s\s+(?:college|ncaa)\s+basketball|(?:(?:ncaa|college)\s+)?[mw]bb|""" +
+        """w?ncaa[fbwm]|fcs|fbs|cfp|march madness|""" +
         """(?:monday|thursday|sunday) night football|""" +
         """mls|major league soccer|epl|(?:english )?premier league|la ?liga|bundesliga|serie ?a|ligue ?1|liga ?mx|""" +
         """ucl|(?:uefa )?champions league|ufc|boxing)\b""",
 )
 private val sportTitle = Regex("""(?i)\b(?:football|basketball|baseball|hockey|soccer|live sports)\b""")
 
-private val women = Regex("""(?i)\b(?:women(?:['’]?s)?|ladies)\b""")
-private val men = Regex("""(?i)\bmen(?:['’]?s)?\b""")
+private val women = Regex("""(?i)\b(?:women(?:['’]?s)?|ladies|wbb)\b""")
+private val men = Regex("""(?i)\b(?:men(?:['’]?s)?|mbb)\b""")
 private val unsupportedLeague = Regex(
     """(?i)\b(?:nwsl|usl|liga mx femenil|women['’]?s champions league|wsl|mls next|""" +
         // These competition names also occur outside UEFA, England and Italy.
@@ -88,6 +89,8 @@ internal fun sportsCompetition(text: String): String? {
     val label = sportsLeagueLabel.find(text)?.value ?: return null
     val name = sportsWords(label)
     return when {
+        name.endsWith("wbb") -> if (men.containsMatchIn(text)) "unsupported" else "WNCAAB"
+        name.endsWith("mbb") -> if (women.containsMatchIn(text)) "unsupported" else "NCAAB"
         "night football" in name -> "NFL"
         women.containsMatchIn(text) && name != "ufc" && name != "boxing" && !name.startsWith("ncaa") && !name.startsWith("wncaa") &&
             "basketball" !in name && name != "march madness" -> "unsupported"
@@ -172,6 +175,10 @@ internal class SportsWordFilter(private val literal: Boolean = false) {
         var word = false
         for (i in from until end) {
             val c = text[i]
+            // College rankings (#5, (12), No. 4) can precede the right
+            // school. Leave their removal to the college-only matcher.
+            if (firstOnly && !word && (c == '#' || c == '(' || c == 'n' || c == 'N') &&
+                schoolRank.matchesAt(text, i)) return true
             if (literal && c.code > 127 && c.uppercaseChar().lowercaseChar().code <= 127) return true
             if (!literal && (c == '\'' || c.code > 127 && c != '•' && c != '·' && c != '–' && c != '—')) return true
             // A number can directly follow a promotion, as in UFC324.
@@ -312,9 +319,11 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
             val after = separator.range.last + 1
             val left = sides(text.substring(maxOf(0, before - radius), before), true)
             if (left.isEmpty()) continue
-            val right = sides(text.substring(after, minOf(text.length, after + radius)), false)
+            val raw = text.substring(after, minOf(text.length, after + radius))
+            val home = if (left.any { it.game.league in schoolLeagues }) schoolRank.replaceFirst(raw, "") else raw
+            val right = sides(home, false)
             for ((game, team) in left) {
-                if (!game.accepts(league)) continue
+                if (!game.accepts(league) || home != raw && game.league !in schoolLeagues) continue
                 if (right.any { it.game == game && it.team != team }) found.add(game)
             }
         }
@@ -346,7 +355,9 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         }
         if (hits.isEmpty()) return null
         val source = if (byTitle.isEmpty()) SportsEvidence.GuideDescription else SportsEvidence.GuideTitle
-        return Evidence(hits, league != null, source)
+        // Generic college basketball does not tell us whether this is
+        // the men's or women's fixture. Retain the channel's league hint.
+        return Evidence(hits, league != null && league != "college basketball", source)
     }
 
     private fun listing(channel: LiveChannel, program: GuideProgram): SportsMatch? {

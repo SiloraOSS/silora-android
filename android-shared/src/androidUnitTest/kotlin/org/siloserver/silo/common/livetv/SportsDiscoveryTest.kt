@@ -41,6 +41,56 @@ internal fun SportsDiscovery.add(
 internal fun SportsListing.ids() = feeds.map { it.channel.id }
 
 class SportsDiscoveryTest {
+    @Test fun collegeAliasesRespectSportSchoolRankAndBroadcastDate() {
+        val state = game("NCAAB", "Florida State", "Houston")
+        val florida = game("NCAAB", "Florida", "Houston")
+        val football = game("NCAAF", "Florida State", "Houston")
+        val saints = game("NCAAB", "Saint Louis", "Saint Joseph’s")
+        val abbreviated = game("NCAAB", "St. John’s", "Iowa St.")
+        val rows = sportsDay(state, florida, football, saints, abbreviated) {
+            add(1, "ESPN 08 NCAA Mens Basketball: Florida St. vs Houston 12/20 1:00 PM ET")
+            add(2, "Network", guide("NCAAM: #24 Florida State at No. 4 Houston"))
+            add(3, "MBB: Florida State Seminoles vs Houston Cougars")
+            add(4, "MBB: Florida vs Houston")
+            add(5, "NCAA Football: Florida St. vs Houston")
+            add(6, "MBB: St. Louis vs St. Joseph’s")
+            add(7, "MBB: Saint John’s vs Iowa State")
+            add(8, "NCAA MBB: Florida St. vs Houston 12/18 1:00 PM ET")
+            add(9, "NCAA MBB: Seminoles vs Cougars")
+            add(10, "Network", guide("NCAAM: Florida State at #4 Houston"))
+        }
+        assertEquals(5, rows.size)
+        assertEquals(listOf(1L, 2L, 3L, 10L), rows.single { it.event.id == state.id }.ids())
+        assertEquals(listOf(4L), rows.single { it.event.id == florida.id }.ids())
+        assertEquals(listOf(5L), rows.single { it.event.id == football.id }.ids())
+        assertEquals(listOf(6L), rows.single { it.event.id == saints.id }.ids())
+        assertEquals(listOf(7L), rows.single { it.event.id == abbreviated.id }.ids())
+    }
+
+    @Test fun collegeBasketballHeadingsKeepSameOpponentGamesAndCampusesSeparate() {
+        val men = game("NCAAB", "Boston College", "Florida State")
+        val women = game("WNCAAB", "Boston College Women", "Florida State Women")
+        val ohio = game("NCAAB", "Miami (OH)", "Toledo")
+        val south = game("NCAAB", "Miami (FL)", "Toledo")
+        val text = guide("College Basketball: Boston College vs Florida State")
+        val rows = sportsDay(men, women, ohio, south) {
+            add(1, "NCAA MBB: Boston College at Florida St.")
+            add(2, "WBB: Boston College Eagles vs Florida State Seminoles")
+            add(3, "Regional", guide("WBB", desc = "Boston College vs Florida State"))
+            add(4, "Regional", text)
+            add(5, "MBB", text)
+            add(6, "WBB", text)
+            add(7, "MBB/WBB: Boston College vs Florida State")
+            add(8, "MBB: Miami (OH) vs Toledo")
+            add(9, "Network", guide("NCAA MBB: Toledo vs Miami (FL)"))
+        }
+        assertEquals(4, rows.size)
+        assertEquals(listOf(1L, 5L), rows.single { it.event.id == men.id }.ids())
+        assertEquals(listOf(2L, 3L, 6L), rows.single { it.event.id == women.id }.ids())
+        assertEquals(listOf(8L), rows.single { it.event.id == ohio.id }.ids())
+        assertEquals(listOf(9L), rows.single { it.event.id == south.id }.ids())
+    }
+
     private val samples = listOf(
         game("NFL", "Tennessee Titans", "Indianapolis Colts") to "NFL",
         game("NCAAF", "Towson", "Maine") to "FCS",
