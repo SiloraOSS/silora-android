@@ -12,7 +12,6 @@ private val alternativeNames = mapOf(
     "oklahoma city thunder" to "okc thunder",
     "portland trail blazers" to "blazers",
     "golden state warriors" to "gs warriors",
-    "manchester united" to "man utd",
     "manchester city" to "man city",
     "tottenham hotspur" to "tottenham",
     "paris saint germain" to "psg",
@@ -23,6 +22,35 @@ private val alternativeNames = mapOf(
     "new york city fc" to "nycfc",
     "inter miami cf" to "inter miami",
 )
+
+// Expand only known club identities, in both directions for local listings.
+// Never generate these by taking a first word or dropping "Town" or "United".
+private val clubIndex = buildMap<String, Pair<String, Set<String>>> {
+    fun club(league: String, vararg names: String) {
+        val entry = league to names.toSet()
+        for (name in names) put(name, entry)
+    }
+    club("EPL", "brighton and hove albion", "brighton")
+    club("EPL", "ipswich town", "ipswich")
+    club("EPL", "manchester united", "man united", "man utd", "manchester utd")
+    club("EPL", "nottingham forest", "nottm forest", "nottingham")
+    club("BUNDESLIGA", "freiburg", "sc freiburg")
+    club("BUNDESLIGA", "stuttgart", "vfb stuttgart")
+    club("BUNDESLIGA", "union berlin", "fc union berlin", "1 fc union berlin")
+    club("BUNDESLIGA", "hoffenheim", "tsg hoffenheim", "tsg 1899 hoffenheim")
+    club("BUNDESLIGA", "schalke 04", "schalke", "fc schalke 04")
+    club("BUNDESLIGA", "borussia monchengladbach", "monchengladbach", "gladbach")
+    club("LALIGA", "atletico madrid", "atletico de madrid")
+    club("LALIGA", "celta vigo", "celta de vigo", "celta")
+    club("LALIGA", "rayo vallecano", "rayo")
+    club("LALIGA", "deportivo de a coruna", "deportivo de la coruna", "deportivo la coruna")
+}
+
+internal fun clubNames(league: String, name: String): Set<String> {
+    val (domestic, names) = clubIndex[name] ?: return emptySet()
+    return if (league == domestic || league == "UCL") names else emptySet()
+}
+
 internal val schoolLeagues = setOf("NCAAF", "NCAAB", "WNCAAB")
 internal val collegeSuffix = Regex(
     """ (?:fighting irish|blue devils|golden eagles|crimson tide|tar heels|nittany lions|red raiders|""" +
@@ -65,6 +93,7 @@ internal fun SportsParticipant.asTeam(league: String): SportsTeam {
             if (surname.length >= 3) variants.add(surname)
         }
         else -> {
+            variants.addAll(clubNames(league, full))
             val club = full.removePrefix("fc ").removeSuffix(" fc").removeSuffix(" cf")
             if (club.length >= 4) variants.add(club)
         }
@@ -105,6 +134,7 @@ private val invalidSide = setOf(
     "tba", "tbd", "unknown", "team", "network", "live", "espn", "ppv", "bye", "news", "now", "noon", "today", "midnight",
 )
 private val campusCode = Regex("""\(([A-Za-z]{2})\)""")
+private val broadcastLanguage = Regex("""(?i)\s+(?:spanish|english)$""")
 private val broadcastHeading = Regex("""(?i)^(?:football|basketball|hockey|baseball|soccer)\s+[-–—:|]\s+""")
 private val schoolTail = Regex(
     collegeSuffix.pattern.removeSuffix("$") + """\b| (?:f?hd|uhd|sd|live|abc|cbs|espn\d*|fox|nbc|home|away|national)\b| \d""",
@@ -154,7 +184,11 @@ internal fun localTeamEvent(
             label.substring(marker.range.last + 1).trimStart(' ', '|', ':', '-').replaceFirst(broadcastHeading, "")
         else -> label.take(marker.range.first)
     }
-    val teams = if (league in schoolLeagues) campusCode.replace(schoolRank.replace(body, ""), "$1") else body
+    val teams = when (league) {
+        in schoolLeagues -> campusCode.replace(schoolRank.replace(body, ""), "$1")
+        in soccerLeagues -> body.replace(broadcastLanguage, "")
+        else -> body
+    }
     val (first, second) = localPair(teams) ?: return null
     val names = listOf(sportsWords(first.name), sportsWords(second.name))
     if (league in schoolLeagues && names.any { collegeSuffix.matches(" $it") }) return null

@@ -122,18 +122,18 @@ private fun SportsGame.accepts(code: String?) = when (code) {
 // football listing must never confirm a basketball game between two schools.
 private val broadSport = Regex("""(?i)\b(?:football|basketball|baseball|hockey|soccer)\b""")
 private val basketball = setOf("NBA", "NCAAB", "WNCAAB")
-private val soccer = setOf("EPL", "LALIGA", "BUNDESLIGA", "SERIEA", "LIGUE1", "MLS", "LIGAMX", "UCL")
+internal val soccerLeagues = setOf("EPL", "LALIGA", "BUNDESLIGA", "SERIEA", "LIGUE1", "MLS", "LIGAMX", "UCL")
 
 private fun SportsGame.compatible(text: String): Boolean {
     val code = sportsCompetition(text)
     if (code != null) return accepts(code)
     if (women.containsMatchIn(text) && league != "WNCAAB" || men.containsMatchIn(text) && league == "WNCAAB") return false
     return when (broadSport.find(text)?.value?.lowercase()) {
-        "football" -> league == "NFL" || league == "NCAAF" || league in soccer
+        "football" -> league == "NFL" || league == "NCAAF" || league in soccerLeagues
         "basketball" -> league in basketball
         "baseball" -> league == "MLB"
         "hockey" -> league == "NHL"
-        "soccer" -> league in soccer
+        "soccer" -> league in soccerLeagues
         else -> true
     }
 }
@@ -152,6 +152,20 @@ private val headingWord = Regex(
         """live|sports|football|basketball|baseball|hockey|soccer|ncaa|espn\d*|abc|cbs|nbc|fox|""" +
         """and|with|the|today|tonight|featuring)""",
 )
+
+// "Ipswich HD" can be coverage of Ipswich Town. "Ipswich United" cannot.
+private val clubReserve = Regex("""^ (?:ii|u ?\d+|reserves?|youth)\b""")
+private val clubTail = Regex(
+    """ (?:[uf]?hd|sd|[48]k|1080[pi]|720p|60fps|live|national|home|away|english|spanish|""" +
+        """epl|ucl|premier league|champions league|\d+)\b""",
+)
+
+private fun allowsClubSuffix(text: String, label: String, suffix: String): Boolean {
+    if (clubReserve.containsMatchIn(suffix)) return false
+    if (clubTail.matchesAt(suffix, 0)) return true
+    // Providers also put their station name in parentheses after the game.
+    return '(' in text && ')' in text && sportsWords(text.substringBeforeLast('(')) == label
+}
 
 private fun allowsShortName(text: String, full: String, label: String): Boolean {
     if (label == full) return true
@@ -263,8 +277,15 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
                         it.game.league !in schoolLeagues && ' ' in label && sportsWords(it.team.name) == label
                     }
                 }
-                if (label == full || schoolSuffixAllowed(full.substring(label.length))) return choices
-                return choices.filterNot { it.game.league in schoolLeagues }
+                if (label == full) return choices
+                val suffix = full.substring(label.length)
+                return choices.filter {
+                    when {
+                        it.game.league in schoolLeagues -> schoolSuffixAllowed(suffix)
+                        clubNames(it.game.league, label).isNotEmpty() -> allowsClubSuffix(text, label, suffix)
+                        else -> true
+                    }
+                }
             }
             if (hasMascot) {
                 val school = label.replace(collegeSuffix, "")

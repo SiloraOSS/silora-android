@@ -100,8 +100,10 @@ and playback behavior. Verify the following after upstream changes.
   with their shortlisting rules. Check both sides of regional alternatives,
   campus and gender qualifiers, ranks, accents, superscripts and explicit
   competitions. Keep the ampersand and “and” equivalents in the shared
-  name index. Verify the off-time showing and campus controls in
-  `SportsDiscoveryTest`. Keep doubleheaders and scheduled legs distinct from
+  name index. Exercise domestic and European aliases in both directions.
+  Check short names against similarly named and reserve teams. Verify the
+  late showing and campus controls in `SportsDiscoveryTest` and test
+  the same aliases in `SportsPreferencesTest` search. Keep doubleheaders and scheduled legs distinct from
   repeated showings. In `SportsFight` resolve segment evidence per station,
   including replay loops, changes of opponent and midnight rollover.
   In `SportsFightTest` separate plain UFC slot runs within one playlist

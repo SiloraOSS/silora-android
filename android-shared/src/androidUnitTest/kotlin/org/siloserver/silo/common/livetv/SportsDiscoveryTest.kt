@@ -41,6 +41,71 @@ internal fun SportsDiscovery.add(
 internal fun SportsListing.ids() = feeds.map { it.channel.id }
 
 class SportsDiscoveryTest {
+    @Test fun domesticAndEuropeanClubLabelsMatchBothOpponentsAndLeaveOtherClubsAlone() {
+        val bundesliga = game("BUNDESLIGA", "Freiburg", "Stuttgart")
+        val premier = game("EPL", "Arsenal", "Manchester United")
+        val forest = game("EPL", "Nottingham Forest", "Everton")
+        val liga = game("LALIGA", "Celta Vigo", "Atlético Madrid")
+        val fixtures = sportsDay(bundesliga, premier, forest, liga) {
+            add(1, "Coverage", guide("Bundesliga: SC Freiburg vs VfB Stuttgart", kickoff - 300))
+            add(2, "Coverage", guide("Bundesliga: Freiburg vs VfB Stuttgart", kickoff - 600))
+            add(3, "Coverage", guide("Premier League: Arsenal vs Man United"))
+            add(4, "Coverage", guide("EPL: Arsenal vs United"))
+            add(5, "Coverage", guide("EPL: Nott'm Forest vs Everton"))
+            add(6, "Coverage", guide("La Liga: Celta de Vigo vs Atlético de Madrid (Spanish)"))
+            add(7, "Coverage", guide("La Liga: Celta vs Atlético de Madrid"))
+            add(8, "Coverage", guide("Bundesliga: SC Freiburg vs Stuttgart Kickers"))
+            add(9, "Coverage", guide("Bundesliga: Freiburg vs VfB Stuttgart II"))
+            add(10, "Coverage", guide("EPL: Everton vs Nottingham County"))
+            add(11, "Coverage", guide("Bundesliga: SC Freiburg vs VfB Stuttgart", kickoff + 2 * HOUR))
+            add(12, "Coverage", guide("La Liga: Celta de Vigo vs Atlético de Madrid Spanish", kickoff + 2 * HOUR))
+        }
+        assertEquals(listOf(1L, 2L), fixtures.single { it.event == bundesliga }.ids())
+        assertEquals(listOf(3L), fixtures.single { it.event == premier }.ids())
+        assertEquals(listOf(5L), fixtures.single { it.event == forest }.ids())
+        assertEquals(listOf(6L, 7L), fixtures.single { it.event == liga }.ids())
+        assertFalse(fixtures.any { it.event.local && it.event.start == kickoff + 2 * HOUR })
+    }
+
+    @Test fun twoEnglishClubsKeepTheOfficialKickoffWithoutOfferingALaterReplay() {
+        val match = game("EPL", "Brighton and Hove Albion", "Ipswich Town")
+        val fixtures = sportsDay(match) {
+            add(1, "Network", guide("Premier League: Brighton vs Ipswich Town", kickoff - 600))
+            add(2, "Network", guide("Premier League: Brighton vs Ipswich"))
+            add(3, "EPL | 13:00 Ipswich vs Brighton HD")
+            add(4, "Network", guide("Premier League: Brighton vs Ipswich", kickoff + 2 * HOUR))
+            add(5, "EPL: Brighton vs Ipswich 15:00")
+            add(6, "EPL: Brighton vs Ipswich Replay")
+            add(7, "Network", guide("EPL: Ipswich Town vs Brighton & Hove Albion (Network)"))
+        }
+        assertEquals(listOf(match), fixtures.map { it.event })
+        assertEquals(listOf(1L, 2L, 3L, 7L), fixtures.single().ids())
+
+        val local = sportsDay {
+            add(1, "Sports", guide("EPL: Brighton vs Ipswich Town", kickoff - 600))
+            add(2, "Sports", guide("EPL: Ipswich vs Brighton & Hove Albion"))
+        }.single()
+        assertEquals(listOf(1L, 2L), local.ids())
+        assertTrue(equivalentSportsEvent(local.event, match))
+    }
+
+    @Test fun shortEnglishClubNamesDoNotTruncateOtherClubsOrChooseBetweenCompetitions() {
+        val domestic = game("EPL", "Brighton and Hove Albion", "Ipswich Town")
+        val cup = domestic.copy(id = "cup", league = "UCL")
+        val fixtures = sportsDay(domestic, cup) {
+            add(1, "Network", guide("EPL: Brighton vs Ipswich"))
+            add(2, "UCL: Ipswich vs Brighton")
+            add(3, "Brighton vs Ipswich")
+            add(4, "Network", guide("EPL: Brighton vs Ipswich United"))
+            add(5, "EPL: Ipswich vs Brighton and Hove United")
+            add(6, "Network", guide("EPL: West Brighton vs Ipswich"))
+            add(7, "MLS: Brighton vs Ipswich")
+            add(8, "EPL: Albion vs Town")
+        }
+        assertEquals(listOf(1L), fixtures.single { it.event == domestic }.ids())
+        assertEquals(listOf(2L), fixtures.single { it.event == cup }.ids())
+    }
+
     @Test fun ampersandsAndSpelledConjunctionsIdentifyTheSameClubsAndSchools() {
         val club = game("EPL", "Brighton and Hove Albion", "Ipswich Town")
         val school = game("NCAAB", "Texas A and M", "North Florida")

@@ -98,6 +98,7 @@ internal class SportsRowText(val listing: SportsListing) {
     private val terms = buildSet {
         add(searchableSportsText(title))
         fun addNames(person: SportsParticipant) {
+            addAll(clubNames(event.league, sportsWords(person.name)))
             for (raw in person.aliases + person.name) {
                 val name = if (event.isFight) raw.fighterDisplayName() else raw
                 if (!sportsOutcome(name)) add(searchableSportsText(name))

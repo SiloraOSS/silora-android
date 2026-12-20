@@ -83,6 +83,14 @@ class SportsPreferencesTest {
         assertTrue(show(filters = filter).cards(all.map(::SportsRowText)).isEmpty())
     }
 
+    @Test fun searchFindsTheSameClubByItsLocalOrScheduledName() {
+        val club = game.copy(title = "Freiburg vs Stuttgart", league = "BUNDESLIGA",
+            home = SportsParticipant("Freiburg"), away = SportsParticipant("Stuttgart"))
+        val rows = listOf(SportsRowText(SportsListing(club, emptyList())))
+        assertEquals(club.id, show(filters = SportsFilters(query = "VfB Stuttgart")).cards(rows).single().id)
+        assertTrue(show(filters = SportsFilters(query = "Stuttgart Kickers")).cards(rows).isEmpty())
+    }
+
     @Test fun listCountsFollowThePlaylistAndAgreeWithTheFullChannelPicker() {
         val channels = listOf("home", "other").map { source ->
             SportsFeed(LiveChannel(8, "Network", playlist = source),
