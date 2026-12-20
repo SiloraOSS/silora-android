@@ -145,6 +145,20 @@ class SportsPreferencesTest {
         assertTrue(oldFight.bouts.single().contains("Last known"))
     }
 
+    @Test fun playlistOnlyShowingsCannotCrowdTheScheduledGamesOffAMixedBoard() {
+        fun row(event: SportsEvent) = SportsRowText(SportsListing(event, emptyList()))
+        val upcoming = game.copy(id = "tom", status = SportsStatus.SCHEDULED, start = now + 7200)
+        val local = game.copy(id = "provider", status = SportsStatus.UNKNOWN, start = now + 60, local = true)
+        val soon = game.copy(id = "soon", status = SportsStatus.SCHEDULED, start = now + 900)
+        val rows = listOf(row(local), row(upcoming), row(game), row(soon))
+        val cards = show().cards(rows)
+        assertEquals(listOf("101", "soon", "tom", "provider"), cards.map { it.id })
+        assertEquals(listOf("Live now", "Starting soon", "Upcoming", "From playlists"), cards.map { it.section })
+        assertTrue(cards.last().upcoming)
+        assertFalse(cards.last().live)
+        assertEquals("Starting soon", show().cards(listOf(row(local))).single().section)
+    }
+
     @Test fun cancelingOneBoutKeepsTheCardButRemovesTheOldPairFromSearchAndFavorites() {
         val slot = fight.bouts.single().copy(status = SportsStatus.SCHEDULED)
         val booked = fight.copy(title = "UFC 418: Vega vs Okada", bouts = listOf(slot))

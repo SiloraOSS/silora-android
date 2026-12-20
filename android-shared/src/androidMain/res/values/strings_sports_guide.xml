@@ -21,6 +21,7 @@
     <string name="sports_starting_soon">Starting soon</string>
     <string name="sports_upcoming">Upcoming</string>
     <string name="sports_schedule">On the schedule</string>
+    <string name="sports_from_playlists">From playlists</string>
     <string name="sports_finished">Finished</string>
     <string name="sports_live">Live</string>
     <string name="sports_delayed">Delayed</string>

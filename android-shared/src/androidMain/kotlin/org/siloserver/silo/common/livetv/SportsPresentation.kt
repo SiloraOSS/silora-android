@@ -117,6 +117,7 @@ internal enum class SportsSection(val text: Int) {
     SOON(R.string.sports_starting_soon),
     UPCOMING(R.string.sports_upcoming),
     OTHER(R.string.sports_schedule),
+    PLAYLIST(R.string.sports_from_playlists),
     COMPLETE(R.string.sports_finished),
 }
 
@@ -186,22 +187,29 @@ internal class SportsPresentation(
         )
     }
 
-    fun cards(rows: List<SportsRowText>): List<SportsCard> = rows.asSequence()
-        .filter {
+    fun cards(rows: List<SportsRowText>): List<SportsCard> {
+        val matches = rows.filter {
             val code = it.event.league
             (filters.league.isEmpty() || filters.league == code) &&
                 (filters.sport.isEmpty() || filters.sport == sportsLeagues[code]?.sport?.toString()) &&
-                it.matches(query)
+                it.matches(query) &&
+                (!filters.favoritesOnly || it.participants.any { person -> person.key in favorites })
         }
-        .filter { !filters.favoritesOnly || it.participants.any { person -> person.key in favorites } }
-        .sortedWith(compareBy({ section(it.event) }, { it.event.start }, { it.event.id }))
-        .map { card(it, details = false) }
-        .toList()
+        // A station time can indicate a rebroadcast. Keep these suggestions
+        // separate when a schedule is present. With no schedule at all,
+        // retain the normal chronological sections for local discovery.
+        val scheduled = matches.any { !it.event.local }
+        fun group(event: SportsEvent) =
+            if (scheduled && event.local) SportsSection.PLAYLIST else section(event)
+        return matches.sortedWith(compareBy({ group(it.event) }, { section(it.event) },
+            { it.event.start.takeIf { start -> start != 0L } ?: Long.MAX_VALUE }, { it.event.id }))
+            .map { card(it, details = false, group = group(it.event)) }
+    }
 
     private fun section(event: SportsEvent) =
         if (stale && event.status == SportsStatus.LIVE) SportsSection.OTHER else event.section(now)
 
-    fun card(row: SportsRowText, details: Boolean = true): SportsCard {
+    fun card(row: SportsRowText, details: Boolean = true, group: SportsSection = section(row.event)): SportsCard {
         val event = row.event
         val section = section(event)
         val people = row.participants
@@ -253,7 +261,7 @@ internal class SportsPresentation(
         }
         return SportsCard(
             event.id, row.title, sportsLeagues[event.league]?.name ?: event.league, event.league,
-            text(section.text), status, timeLabel, section == SportsSection.LIVE,
+            text(group.text), status, timeLabel, section == SportsSection.LIVE,
             section == SportsSection.SOON || section == SportsSection.UPCOMING, count, feeds, bouts,
             people, people.any { it.key in favorites }, score, total > 0,
         )

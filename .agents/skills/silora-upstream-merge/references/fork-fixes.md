@@ -81,88 +81,56 @@ controller tests and signed-device checks in the
 
 ## Shared Sports Guide (`sports-guide`)
 
-Match original provider labels and playlist-scoped channel keys. Keep viewer
-labels for display. Preserve cancellable `XmlGuideIndex.scanTitles`, effective
-`EpgIndex` priority and manual assignments. A compact title alone cannot
-override the effective guide. Check `SportsDiscovery`, `SportsLocal`,
-`SportsReconcile`, `SportsFeedTime`, `SportsMatcher` and `SportsFight` for
-ambiguity, overlapping games, missing XMLTV, segment changes and rematches.
-`SportsGuideState` rechecks choices against the latest lineup before tuning.
-Run `Sports*Test`, `XmlGuideIndexTest` and `LiveSearchTest`.
+Keep this entry until both apps provide equivalent local matching, privacy
+and playback behavior. Verify the following after upstream changes.
 
-Keep `SportsMetadata.kt` independent of Silo and IPTV clients. Configure
-`siloraSportsOrigin` only for an approved endpoint. Default to local matching.
-Only the IPTV test package can use the fixed loopback test origin. Preserve the
-date-only request, no redirects, partial and stale responses and no API key
-in Android. Browsing must not start a player or check subscription usage.
-
-On TV keep the Sports Guide shortcut under Live TV in
-`LiveNavigationSidebar`. In `TvLiveScreen`, use `TvSportsGuide` and
-`TvSportsDialogs`, preserve the existing preview and restore D-pad focus on
-return. Check `LiveTvCacheReturnTest`, including the explicit-feed tune test.
-Verify larger system text, channels without guide IDs and Back from playback.
-
-On phones and tablets preserve the `PhoneLiveHome` entry, profile-scoped
-`PhoneBrowse` state in `PhoneLiveRoute` and the adaptive `PhoneSportsGuide`
-and `PhoneSportsCards` layouts. Check `PhoneSportsGuideTest`, rotation,
-folds, search, normal PiP and Back with no tuning on browse.
-
-SG7 keeps favorite identities and the two default-on switches in `LiveTvStore` behind its identity barrier. `SportsPresentation.kt` prepares outcome-safe text for both UIs and accessibility. Keep the same masking while watching delayed video and mark stale scores on return. A scheduled start is never live confirmation. Keep tests for overlapping team names, canceled bouts, same-school teams, shared club IDs and sign-out. Exercise `PhoneSportsPreferences.kt`, `TvSportsDialogs.kt` and `TvSportsPreferencesTest` with a fight card. Do not conflate these favorites with saved channels.
-
-For SG8 keep Live events in both Add and Replace. Reuse the local guide in
-`MultiviewSportsDialog` on TV and `PhoneMultiviewPicker` on mobile. Keep
-`MultiviewSports.kt` eligibility hints local and require validation again at
-selection through the normal `LiveMultiview` owner. Verify account aliases,
-MPEG-TS, resources, failed replacements, survivor audio, privacy, Back and
-Home. Run `MultiviewSportsTest`, `TvMultiviewSportsTest`,
-`PhoneMultiviewSportsTest` and the existing Multiview regression suites.
-
-In `LivePictures`, keep the optional score preference read in its own
-composition group. Verify the same primary PlayerView survives 1 → 2 → 1,
-including failed reservations and failed video. Preserve the Media3 Android 14
-surface sync workaround. Exercise both pickers on a Streamer and rerun
-`TvMultiviewSportsTest` after any Compose or Media3 update.
-
-Keep adjacent-day cancellations as context until reconciliation. In
-`SportsDiscovery`, `SportsReconcile` and `SportsFight`, preserve the last
-valid local feed, let the current guide disprove an old slot, and keep a
-later main card distinct from a live prelim. Run `SportsDiscoveryTest` and
-`SportsFightTest` across both playlist orders and midnight.
-
-Do not choose one of two advertised regional games solely because only
-one appears in a schedule. Preserve school and market qualifiers on both
-sides of a matchup, including West Virginia and San Francisco Giants.
-`SportsMatcherTest` also verifies legal slot, league and time prefixes.
-
-`SportsGuideState.observe` coalesces polls on an unchanged slate and cancels obsolete readers, days and fixtures. Keep `SPORTS_REFRESH_SECONDS` separate from the guide schedule cache lifetime and run `SportsScanTest` on a fresh compile.
-
-On large catalogs keep scan-local caches bounded. `SportsCatalog` shares successful XML-only windows within one playlist, `SportsDiscovery` keys slot times by original label and provider timezone, and `SportsMatcher` still checks each channel for conflicts. Retest `SportsCatalogTest` and `SportsDiscoveryTest` with shared guide IDs, aliases, Unicode, numbered cards and differing feed clocks.
-
-Retain a single `SportsSchedule.evidence` only for the current guide. `SportsGuideState` compares readers, assignments, catalog, program cache, time and slate before a targeted recheck. Verify cross-provider prelim cutoffs, local teams, score updates and interrupted selections with `SportsScanTest` and `SportsCatalogTest`.
-
-`SportsWordFilter` and `FightMatcher` shortlist work. Full alias, league, broadcaster, segment and timing checks still decide each option. Re-run `SportsMatcherTest`, `SportsFightTest` and the synthetic comparison before changing token rules.
-
-Keep event origin tied to the current selection or tile on TV and mobile. Mask headings, schedule, current and next shows and descriptions at display time, including after Expand and during delayed playback. Verify with `SportsPreferencesTest`, `LiveMultiviewTest`, `PhoneMultiviewReturnTest` and a spoiler-bearing stream. Ordinary playback, channel identity, archive actions and stored names are unchanged.
-
-Prepare safe search terms and participant names once per published schedule on the discovery worker. In `SportsPresentation`, count only visible playlist choices in summary rows. Build full bout and channel labels in the detail view. `SportsPreferencesTest` checks counts, filters, hidden results and cancellation.
-
-`SportsMatcher.sportsCompetition` must reject explicitly different competitions (for example, CAF or AFC versus UEFA). Do not classify a game solely because its guide includes the words Champions League or Premier League. `SportsDiscoveryTest` checks these exclusions alongside the positive cases.
-
-Check the large-XMLTV cold path in `SportsDiscovery.firstSportsMatches` and `SportsCatalogTest`. It must honor conflicting guide rows and defer ambiguous names and fight cards to the full scan.
-
-When changing `SportsMatcher`, `SportsFight` or `SportsDiscovery`, update the inexpensive negative tests with any new delimiters, spellings and competition tokens. Keep alias, Unicode and shared-label fixtures passing.
-
-Recheck school prefixes, qualifiers, rank labels and the generic college basketball channel-hint controls in `SportsDiscoveryTest`. Keep `SportsLocal` and `SportsMatcher` in sync with the discovery keyword filters.
-
-Keep the archive-loop and replay cases in `SportsFightTest`. A repeated XML title alone is insufficient to override a continuous replay channel.
-
-Verify the superscript Live and New label checks in `SportsDiscoveryTest` with and without schedule data.
-
-Recheck mixed rows, redirects, wholly malformed arrays and valid empty days in `SportsMetadataTest`.
-
-Exercise split scores, single-fighter result tags, team (W) qualifiers, favorites and search in `SportsPreferencesTest`. Keep the delayed-viewing lock in `PhoneChannelScreen` aligned with `LiveChannelPlayer`.
-
-Preserve the pro repeat, two-leg tie, MLB doubleheader and school rematch cases together. Recheck `SportsReconcile`, `SportsLocal` and `SportsDiscoveryTest` with generic sport headings, delayed regional showings and no metadata.
+- **Data boundary.** Keep `siloraSportsOrigin` optional and independent of
+  Silo, IPTV, account headers and viewing data. Only the IPTV test package
+  may use the fixed loopback HTTP origin. Keep date-only requests, no
+  redirects and no API key in Android. `SportsMetadataTest` covers partial
+  and stale days, bad rows, empty responses and cancellation. Browsing
+  must not tune a stream or poll subscription usage.
+- **Discovery.** `SportsCatalog` uses `XmlGuideIndex.scanTitles`, PM4 order,
+  gap filling, assignments and cached provider rows. Share successful XML
+  windows only inside one playlist scan. Match original names and
+  playlist-scoped keys, display viewer labels. Align `SportsMatcher`,
+  `SportsLocal`, `SportsFeedTime`, `SportsDiscovery` and `SportsReconcile`
+  with their shortlisting rules. Check both sides of regional alternatives,
+  campus and gender qualifiers, ranks, accents, superscripts and explicit
+  competitions. Keep doubleheaders and scheduled legs distinct from
+  repeated showings. In `SportsFight` resolve segment evidence per station,
+  including replay loops, changes of opponent and midnight rollover.
+- **Freshness.** In `SportsGuideState`, coalesce polls without starving slow
+  readers. Cancel replaced days, profiles, lineups and schedules. Publish
+  only checked timed candidates early. Re-read each selected row and
+  invalidate retained evidence on changes to the program cache, reader,
+  clock, assignment, lineup or slate. A conflicting listing overrides the
+  channel label. Keep playlist-only suggestions separate on mixed boards.
+  Run `Sports*Test`, `XmlGuideIndexTest` and `LiveSearchTest`.
+- **Privacy.** Keep both default-on switches and team and fighter IDs in
+  `LiveTvStore` behind the sign-out barrier. Distinguish channel favorites,
+  school programs and shared club IDs. Check `SportsPreferencesTest` and
+  `TvSportsPreferencesTest`. Prepare safe search terms off the UI thread.
+  Mask scores and fight outcomes in search, favorites, accessibility,
+  program information and sports-origin tiles, including after expansion.
+  Protect delayed playback and pauses in `LiveChannelPlayer` and
+  `PhoneChannelScreen`. Scheduled time alone never establishes live status.
+- **Navigation.** Preserve `LiveNavigationSidebar`, `TvLiveScreen`,
+  `TvSportsGuide` and `TvSportsDialogs` on TV. Test larger text, existing
+  previews, focus, Back and explicit selection in `LiveTvCacheReturnTest`.
+  On mobile preserve `PhoneLiveHome`, `PhoneBrowse` in `PhoneLiveRoute`,
+  `PhoneSportsGuide`, `PhoneSportsCards` and `PhoneSportsPreferences`.
+  Check rotation, fold transitions, touch, single-channel PiP and Back in
+  `PhoneSportsGuideTest` and on devices.
+- **Multiview.** `MultiviewSportsDialog` and `PhoneMultiviewPicker` use local
+  hints. The existing `LiveMultiview` owner checks MPEG-TS, subscriptions,
+  decoder and memory limits at selection. Verify stale slots, survivor
+  audio, exit, Home and PiP rules. In `LivePictures`, keep score preference
+  reads in a stable composition group and retain the Media3 Android 14
+  surface workaround. Check primary PlayerView continuity through
+  1 → 2 → 1 and failed additions on a Streamer. Run `MultiviewSportsTest`,
+  `TvMultiviewSportsTest`, `PhoneMultiviewSportsTest`, `PhoneMultiviewReturnTest`
+  and `LiveMultiviewTest`.
 
 ## Phone Live TV (`phone-iptv`)
 
