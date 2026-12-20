@@ -18,13 +18,15 @@ internal suspend fun discoverSportsEvents(
     now: Long,
     providerZones: Map<String, ZoneId> = emptyMap(),
     selectedOnly: Boolean = false,
+    evidence: List<SportsEvent>? = null,
 ): SportsSchedule = withContext(Dispatchers.Default) {
     require(until > from)
     val discovery = SportsDiscovery(events, from, until, now)
     val complete = scanSportsCatalog(playlists, from, until, discovery::plausible, now, selectedOnly) { channel, programs ->
         discovery.visit(channel, programs, providerZones[channel.playlist])
     }
-    SportsSchedule(discovery.listings(), complete)
+    val slate = evidence ?: discovery.reconcile()
+    SportsSchedule(discovery.listings(slate), complete, slate)
 }
 
 private data class SportsRow(
@@ -141,8 +143,11 @@ internal class SportsDiscovery(
         return status == SportsStatus.LIVE || end == null || end > now
     }
 
-    suspend fun listings(): List<SportsListing> {
-        val reconciled = reconcileSportsEvents(slate, candidates)
+    suspend fun reconcile() = reconcileSportsEvents(slate, candidates)
+
+    suspend fun listings(): List<SportsListing> = listings(reconcile())
+
+    suspend fun listings(reconciled: List<SportsEvent>): List<SportsListing> {
         val events = reconciled.filter { it.inWindow() }
         val active = events.filter { it.available() }
         val games = SportsMatcher(reconciled.mapNotNull { it.asGame() }, now)

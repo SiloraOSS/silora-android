@@ -68,4 +68,10 @@ data class SportsFeed(
 
 data class SportsListing(val event: SportsEvent, val feeds: List<SportsFeed>)
 
-data class SportsSchedule(val listings: List<SportsListing>, val complete: Boolean)
+internal data class SportsSchedule(
+    val listings: List<SportsListing>,
+    val complete: Boolean,
+    // Also keep adjacent fixtures and unlisted games. A hidden second game
+    // or a main card on another station can disqualify an untimed feed.
+    val evidence: List<SportsEvent> = emptyList(),
+)

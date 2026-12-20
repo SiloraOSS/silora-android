@@ -2,6 +2,8 @@ package org.siloserver.silo.common.livetv
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -14,6 +16,16 @@ import kotlinx.coroutines.test.runTest
 @OptIn(ExperimentalCoroutinesApi::class)
 class SportsScanTest {
     private val rows = SportsSchedule(emptyList(), true)
+
+    @Test fun aScheduleThatArrivesDuringASelectionCanChangeTheMatchButScoresAloneCannot() {
+        val bout = SportsBout(SportsParticipant("A"), SportsParticipant("B"))
+        val card = SportsEvent("card", "UFC", 123, "UFC 320", bouts = listOf(bout))
+        val known = listOf(card)
+        assertFalse(emptyList<SportsEvent>().sameSlate(known))
+        assertFalse(known.sameSlate(listOf(card.copy(status = SportsStatus.CANCELED))))
+        assertFalse(known.sameSlate(listOf(card.copy(bouts = listOf(bout.copy(start = 456))))))
+        assertTrue(known.sameSlate(listOf(card.copy(result = "W", bouts = listOf(bout.copy(result = "W"))))))
+    }
 
     @Test fun slowReaderPublishesAcrossTheWallClockBoundaryAndObservesTheNextPoll() = runTest {
         val polls = MutableStateFlow(0L)

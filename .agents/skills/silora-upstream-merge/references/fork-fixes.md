@@ -138,6 +138,8 @@ sides of a matchup, including West Virginia and San Francisco Giants.
 
 On large catalogs keep scan-local caches bounded. `SportsCatalog` shares successful XML-only windows within one playlist, `SportsDiscovery` keys slot times by original label and provider timezone, and `SportsMatcher` still checks each channel for conflicts. Retest `SportsCatalogTest` and `SportsDiscoveryTest` with shared guide IDs, aliases, Unicode, numbered cards and differing feed clocks.
 
+Retain a single `SportsSchedule.evidence` only for the current guide. `SportsGuideState` compares readers, assignments, catalog, program cache, time and slate before a targeted recheck. Verify cross-provider prelim cutoffs, local teams, score updates and interrupted selections with `SportsScanTest` and `SportsCatalogTest`.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

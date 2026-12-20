@@ -160,6 +160,13 @@ class SportsCatalogTest {
             )
             assertEquals(prelims.channel.key, recheck(mainStart - 1)?.channel?.key)
             assertNull(recheck(mainStart))
+            // The same rule must hold without rescanning every station on selection.
+            val earlier = discoverSportsEvents(events, fresh, now, until, mainStart - 1)
+            suspend fun validate(time: Long) = initial.event.recheckFeed(
+                prelims.channel.key, prelims.segment, events, fresh, now, until, time, earlier.evidence,
+            )
+            assertEquals(prelims.channel.key, validate(mainStart - 1)?.channel?.key)
+            assertNull(validate(mainStart))
             val updated = discoverSportsEvents(events, fresh, now, until, mainStart).listings.single()
             assertTrue(updated.event.sameBroadcastAs(card))
             assertEquals(mainStart, updated.event.segmentStart("Main card"))
@@ -168,6 +175,37 @@ class SportsCatalogTest {
             assertEquals(ChannelKey(listings.key, 1), selected?.channel?.key)
             val old = updated.event.copy(guideSegments = listOf(SportsSegment("Main card", mainStart - 1800)))
             assertNull(old.recheckFeed(main.channel.key, main.segment, events, fresh, now, until, mainStart))
+        }
+    }
+
+    @Test fun aLocalSelectionNeedsTheFullSlateButOnlyRereadsItsOwnEffectiveGuideRow() = runBlocking {
+        val slots = source("sports", GuideLineup(emptyMap(), emptyMap(), listOf(
+            LiveChannel(1, "NFL Tennessee Titans"),
+        )))
+        val other = source("elsewhere")
+        val until = now + 21600
+        val reader = xml("""
+            <programme channel="one" start="20261220180000" stop="20261220210000">
+                <title>NFL Tennessee Titans vs Indianapolis Colts</title>
+            </programme>
+        """)
+        reader.use {
+            val sources = listOf(slots.snapshot(), other.snapshot(provider.id to reader))
+            val result = discoverSportsEvents(emptyList(), sources, now, until, now)
+            val game = result.listings.single()
+            val slot = ChannelKey(slots.key, 1L)
+            val key = ChannelKey(other.key, 1L)
+            assertEquals(setOf(slot, key), game.feeds.map { it.channel.key }.toSet())
+            suspend fun checkAt(channel: ChannelKey, at: Long) = game.event.recheckFeed(
+                channel, null, emptyList(), sources, now, until, at, result.evidence,
+            )
+            assertEquals(slot, checkAt(slot, now)?.channel?.key)
+            assertEquals(key, checkAt(key, now)?.channel?.key)
+            assertNull(checkAt(slot, now + 10800))
+            assertNull(checkAt(key, now + 10800))
+            // Even with the same slate, a correction on the selected station is binding.
+            other.schedules.assign(key, EpgAssignment(11L, "alternate", "Alternate"))
+            assertNull(checkAt(key, now))
         }
     }
 

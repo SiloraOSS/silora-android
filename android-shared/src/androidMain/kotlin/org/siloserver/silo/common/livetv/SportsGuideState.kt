@@ -26,6 +26,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.BuildConfig
 import org.siloserver.silo.common.R
@@ -42,6 +43,45 @@ private fun PlaylistGuide.sportsInput() = SportsInput(
     SearchPlaylist(this, catalog, schedules.index, catalogProblem != null || schedules.indexFailed),
     schedules.currentAssignments, schedules.enabledIds, schedules.titles, schedules.range,
 )
+
+// Scores can change while a viewer is choosing a channel. A new fixture,
+// different opponents or a revised status must instead invalidate the check.
+internal fun List<SportsEvent>.sameSlate(other: List<SportsEvent>): Boolean {
+    if (this === other) return true
+    fun SportsEvent.withoutResults() = copy(
+        homeScore = null, awayScore = null, result = null,
+        bouts = bouts.map { it.copy(result = null) },
+    )
+    return size == other.size && indices.all { i ->
+        this[i] == other[i] || this[i].withoutResults() == other[i].withoutResults()
+    }
+}
+
+// Keep only the most recent discovery for this guide visit. XMLTV readers
+// and catalogs are replaced as units. The small provider cache, however,
+// may change independently as the player or ordinary guide reads a row.
+private class SportsRead(
+    private val inputs: List<SportsInput>,
+    private val events: List<SportsEvent>,
+    private val from: Long,
+    private val until: Long,
+    private val sampled: Long,
+) {
+    private val api = inputs.map { it.programs() }
+
+    private fun SportsInput.programs() =
+        if (EpgSource.PROVIDER.id in enabled) search.source.schedules.searchSnapshot().mapValues { it.value.programs }
+        else emptyMap()
+
+    fun current(latest: List<SportsInput>, slate: List<SportsEvent>, start: Long, end: Long, now: Long): Boolean =
+        from == start && until == end && now >= sampled &&
+            // Undated ET/PT/UTC clocks can roll into a different provider day.
+            now / 3600 == sampled / 3600 && inputs == latest && events.sameSlate(slate) &&
+            inputs.indices.all { i ->
+                val input = inputs[i]
+                input.search.source.sportsInput() == input && input.programs() == api[i]
+            }
+}
 
 private class Tune(val event: SportsEvent, val feed: SportsChoice, val play: (LiveChannel) -> Unit)
 
@@ -83,12 +123,17 @@ internal suspend fun SportsEvent.recheckFeed(
     from: Long,
     until: Long,
     now: Long,
+    evidence: List<SportsEvent>? = null,
 ): SportsFeed? {
     val source = playlists.singleOrNull { it.source.key == key.playlist } ?: return null
     val current = withContext(Dispatchers.Default) { source.catalog?.firstOrNull { it.id == key.id } } ?: return null
-    val targeted = !local && !(isFight && segment != null)
+    // Always reload the selected row and rematch it at the current time.
+    // On unchanged inputs its competitors and cross-station segment times
+    // are already known. Never retain the raw XML rows between scans.
+    val targeted = evidence != null || !local && !(isFight && segment != null)
     val candidates = if (targeted) listOf(source.copy(catalog = listOf(current))) else playlists
-    val check = discoverSportsEvents(events, candidates, from, until, now, selectedOnly = targeted)
+    val check = discoverSportsEvents(events, candidates, from, until, now, selectedOnly = targeted, evidence = evidence)
+    if (evidence != null && !check.complete) return null
     val hit = check.replacementFor(this) ?: return null
     if (!sameBroadcastAs(hit.event)) return null
     if (segment != null && segment.split(" · ").any { segmentStart(it) != hit.event.segmentStart(it) }) return null
@@ -128,6 +173,7 @@ class SportsGuideState {
     private var changed by mutableStateOf(false)
     private var refreshRequest by mutableIntStateOf(0)
     private var calendar: SportsCalendar? = null
+    private var lastRead: SportsRead? = null
     private var scannedDay by mutableStateOf<LocalDate?>(null)
     private var scannedMetadata by mutableStateOf(SportsMetadata())
     private var checkedAt by mutableLongStateOf(0L)
@@ -210,6 +256,7 @@ class SportsGuideState {
         checkedAt = 0L
         assignedStore = null
         calendar = null
+        lastRead = null
         scope = null
     }
 
@@ -311,6 +358,7 @@ class SportsGuideState {
         LaunchedEffect(this, service, inputs, events, from, until, active, refreshRequest) {
             if (!active) return@LaunchedEffect
             scanning = true
+            var reading: SportsRead? = null
             // Start with local listings even when the service is slow or offline.
             // Changing a reader, day or event still cancels obsolete discovery.
             observeSportsScans(
@@ -321,9 +369,11 @@ class SportsGuideState {
                 },
                 scan = { at ->
                     scanning = true
+                    reading = SportsRead(inputs, events, from, until, at)
                     discoverSportsEvents(events, inputs.map { it.search }, from, until, at)
                 },
                 publish = { next ->
+                    lastRead = reading.takeIf { next.complete }
                     publish(next)
                     scannedMetadata = metadata
                     checkedAt = metadataCheckedAt
@@ -338,12 +388,23 @@ class SportsGuideState {
             if (request == null || !active) return@LaunchedEffect
             val channel = request.feed.channel
             val source = sources[channel.playlist]
-            val snapshot = source?.sportsInput()
+            // Playback can warm another guide row before Back. Join the
+            // fresh scan if that changes cross-channel evidence instead of
+            // running two whole-lineup reads at the same time.
+            if (scanning && (request.event.local || request.event.isFight) &&
+                lastRead?.current(inputs, events, from, until, clockSeconds()) != true) {
+                snapshotFlow { scanning }.first { !it }
+                if (pending !== request) return@LaunchedEffect
+            }
+            val at = clockSeconds()
+            val slate = metadata.events
+            val check = SportsRead(inputs, slate, from, until, at)
+            val evidence = schedule.evidence.takeIf { lastRead?.current(inputs, slate, from, until, at) == true }
             val fresh = try {
-                if (source == null || snapshot == null || !source.playlist.enabled ||
+                if (source == null || !source.playlist.enabled ||
                     !source.store.isCurrent(source.playlist)) null
                 else request.event.recheckFeed(
-                    channel.key, request.feed.segment, metadata.events, inputs.map { it.search }, from, until, clockSeconds(),
+                    channel.key, request.feed.segment, slate, inputs.map { it.search }, from, until, at, evidence,
                 )
             } catch (_: IOException) { null }
             currentCoroutineContext().ensureActive()
@@ -351,7 +412,7 @@ class SportsGuideState {
             val current = schedule.replacementFor(request.event)
             val changedEvent = !request.event.local &&
                 metadata.events.none { request.event.sameBroadcastAs(it) }
-            if (fresh == null || inputs != latestInputs || source?.sportsInput() != snapshot || changedEvent ||
+            if (fresh == null || !check.current(latestInputs, metadata.events, from, until, clockSeconds()) || changedEvent ||
                 current == null || !request.event.sameBroadcastAs(current.event) ||
                 current.feeds.none { it.channel.key == channel.key && it.segment == request.feed.segment }) {
                 rejectSelection()
