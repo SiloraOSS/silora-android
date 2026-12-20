@@ -140,6 +140,20 @@ class SportsFightTest {
         assertEquals(listOf(1L), confirmed.single().ids())
     }
 
+    @Test fun rollingListingsOverrideStartedSegmentsButNotAnUpcomingMainCard() {
+        val now = kickoff - 3600L
+        val current = guide("Local News", now - 300, duration = 600L)
+        val past = guide("Local News", now - 900, duration = 300L)
+        for (status in listOf(SportsStatus.SCHEDULED, SportsStatus.LIVE)) {
+            val listing = sportsDay(ufc.copy(status = status), now = now) {
+                add(1, "UFC 324 Prelims", current)
+                add(2, "UFC 324 Prelims", past)
+                add(3, "UFC 324 Main Card", current)
+            }.single()
+            assertEquals(listOf(2L, 3L), listing.ids(), status.name)
+        }
+    }
+
     @Test fun successiveSegmentListingsRetainTheirTimeAndFeedWithoutClaimingExpiredCoverage() {
         val card = ufc.copy(segments = emptyList())
         fun SportsDiscovery.rows() {

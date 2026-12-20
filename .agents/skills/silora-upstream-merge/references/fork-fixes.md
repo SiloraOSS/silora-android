@@ -123,6 +123,12 @@ including failed reservations and failed video. Preserve the Media3 Android 14
 surface sync workaround. Exercise both pickers on a Streamer and rerun
 `TvMultiviewSportsTest` after any Compose or Media3 update.
 
+Keep adjacent-day cancellations as context until reconciliation. In
+`SportsDiscovery`, `SportsReconcile` and `SportsFight`, preserve the last
+valid local feed, let the current guide disprove an old slot, and keep a
+later main card distinct from a live prelim. Run `SportsDiscoveryTest` and
+`SportsFightTest` across both playlist orders and midnight.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

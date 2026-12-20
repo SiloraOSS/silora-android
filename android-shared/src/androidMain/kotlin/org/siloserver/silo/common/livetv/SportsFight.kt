@@ -169,6 +169,11 @@ internal class FightTimes(private val event: SportsEvent) {
 
     fun anchor(segment: String?): Long = starts[segment] ?: event.start
 
+    // A live card can still have a future main feed. Use that segment's
+    // confirmed clock before falling back to the overall broadcast status.
+    fun started(segment: String?, now: Long) = starts[segment]?.let { it <= now }
+        ?: (event.start <= now || event.status == SportsStatus.LIVE)
+
     fun ended(segment: String?, now: Long): Boolean {
         if (segment == null) return false
         // An out-of-order prelim listing must never end the main card.
@@ -212,7 +217,9 @@ internal class FightMatcher(events: List<SportsEvent>, private val now: Long) {
         val hits = candidates(label).mapNotNull { card ->
             val anchor = card.channel.anchor(label.segment)
             if (card.channel.ended(label.segment, now) || programs.claimsSlot(anchor)) return@mapNotNull null
-            if (card.event.status == SportsStatus.LIVE && programs.any { now in it.start until it.end }) return@mapNotNull null
+            if (card.channel.started(label.segment, now) && programs.any { now in it.start until it.end }) {
+                return@mapNotNull null
+            }
             if (programs.any { row ->
                 row.end <= now && fightProgramLabel(row, raw)?.let { it.segment == label.segment && card.matches(it) } == true
             }) return@mapNotNull null

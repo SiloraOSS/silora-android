@@ -207,6 +207,74 @@ class SportsDiscoveryTest {
         }
     }
 
+    @Test fun adjacentMetadataBlocksResurrectedFixturesWithoutAddingAnotherDay() {
+        val midnight = kickoff - 18 * HOUR
+        val next = midnight + 24 * HOUR
+        val pairing = samples.first().first
+        for (status in listOf(SportsStatus.POSTPONED, SportsStatus.CANCELED, SportsStatus.FINAL)) {
+            val before = pairing.copy(start = midnight - 120, status = status)
+            val after = pairing.copy(id = "after", start = next + 120, status = status)
+            val listings = sportsDay(before, after, now = midnight + 600) {
+                add(1, "First", guide("NFL Colts at Titans", midnight + 120))
+                add(2, "Second", guide("NFL Titans vs Colts", next - 120))
+                add(3, "NFL Titans vs Colts")
+            }
+            assertTrue(listings.isEmpty(), status.name)
+        }
+    }
+
+    @Test fun ongoingCoverageAndEarlyListingsStillMatchTheRightSideOfMidnight() {
+        val midnight = kickoff - 18 * HOUR
+        val playing = samples[0].first.copy(start = midnight - 120, status = SportsStatus.LIVE)
+        val early = samples[3].first.copy(start = midnight + 120)
+        val next = samples[7].first.copy(start = midnight + 24 * HOUR + 120)
+        val now = midnight + 600
+        val upcoming = guide("MLB Yankees vs Red Sox", next.start - 240)
+        val today = sportsDay(playing, early, next, now = now) {
+            add(1, "First", guide("NFL Colts at Titans", midnight + 120))
+            add(2, "Second", guide("NBA Nets vs Wizards", midnight - 120))
+            add(3, "Third", upcoming)
+        }
+        assertEquals(listOf(playing.id, early.id), today.map { it.event.id })
+        assertEquals(listOf(listOf(1L), listOf(2L)), today.map { it.ids() })
+        val tomorrow = sportsDay(next, from = midnight + 24 * HOUR, now = now) {
+            add(3, "Third", upcoming)
+        }
+        assertEquals(next.id, tomorrow.single().event.id)
+        assertEquals(listOf(3L), tomorrow.single().ids())
+    }
+
+    @Test fun nearbyFixturesStillDisambiguateTheNextGameAndDoNotHideATimedRematch() {
+        val midnight = kickoff - 18 * HOUR
+        val first = samples[7].first.copy(start = midnight - 120, status = SportsStatus.FINAL)
+        val later = first.copy(id = "later", start = midnight + 3 * HOUR, status = SportsStatus.SCHEDULED)
+        val latest = later.start + 4 * HOUR
+        val listings = sportsDay(first, later, now = midnight + 600) {
+            add(1, "First", guide("MLB Yankees vs Red Sox", midnight + 240))
+            add(2, "MLB Yankees vs Red Sox")
+            add(3, "Second", guide("MLB Yankees vs Red Sox", later.start))
+            add(4, "Third", guide("MLB New York Yankees vs Boston Red Sox", latest))
+            add(5, "MLB Yankees vs Red Sox (Game 1)")
+            add(6, "MLB Yankees vs Red Sox (Game 2)")
+        }
+        assertEquals(listOf(later.start, latest), listings.map { it.event.start })
+        assertEquals(listOf(3L, 6L), listings.first().ids())
+        assertEquals(listOf(4L), listings.last().ids())
+    }
+
+    @Test fun localCoverageUsesTheLastKnownEndButOnlyKeepsUnexpiredFeeds() {
+        for (order in listOf(listOf("short", "long"), listOf("long", "short"))) {
+            val listing = sportsDay(now = kickoff + 2 * HOUR + 600) {
+                for (source in order) {
+                    val duration = if (source == "short") 2 * HOUR else 3 * HOUR
+                    add(1, "Station", guide("NFL Colts at Titans", duration = duration), playlist = source)
+                }
+            }.single()
+            assertEquals(kickoff + 3 * HOUR, listing.event.end)
+            assertEquals("long", listing.feeds.single().channel.playlist)
+        }
+    }
+
     @Test fun afternoonAndEveningGamesStayDistinctButUntimedChoicesRemainAmbiguous() {
         val early = samples[7].first
         val late = early.copy(id = "late", start = kickoff + 4 * HOUR)
@@ -224,16 +292,20 @@ class SportsDiscoveryTest {
     }
 
     @Test fun conflictingGuideNearKickoffAndDuringLiveCoverageRulesOutRawLabel() {
-        val first = samples[0].first.copy(status = SportsStatus.LIVE)
-        val list = sportsDay(first, now = kickoff + 3600L) {
-            add(1, "NFL Titans vs Colts", guide("NFL Other Team vs Four Bears", kickoff + 60))
-            add(2, "NFL Titans vs Colts", guide("News", kickoff + 2700))
-            add(3, "NFL Titans vs Colts", guide("NFL Titans vs Colts", kickoff + 60))
-            add(4, "NFL Titans vs Colts", guide("News", kickoff + 5400))
-            add(5, "NFL Titans vs Colts", guide("News", kickoff + 900))
+        for (status in listOf(SportsStatus.LIVE, SportsStatus.SCHEDULED, SportsStatus.UNKNOWN)) {
+            val first = samples[0].first.copy(status = status)
+            val list = sportsDay(first, now = kickoff + HOUR) {
+                add(1, "NFL Titans vs Colts", guide("NFL Other Team vs Four Bears", kickoff + 60))
+                add(2, "NFL Titans vs Colts", guide("News", kickoff + 2700))
+                add(3, "NFL Titans vs Colts", guide("NFL Titans vs Colts", kickoff + 60))
+                add(4, "NFL Titans vs Colts", guide("News", kickoff + 5400))
+                add(5, "NFL Titans vs Colts", guide("News", kickoff + 900))
+                add(6, "NFL Tennessee Titans", guide("News", kickoff + 1800))
+                add(7, "NFL Indianapolis Colts")
+            }
+            assertEquals(listOf(3L, 4L, 7L), list.single { it.event.id == first.id }.ids(), status.name)
+            assertEquals(listOf(1L), list.single { it.event.local }.ids())
         }
-        assertEquals(listOf(3L, 4L), list.single { it.event.id == first.id }.ids())
-        assertEquals(listOf(1L), list.single { it.event.local }.ids())
     }
 
     @Test fun overlappingCollegesRequireCompatibleSportsGenderAndChannelHints() {

@@ -40,7 +40,12 @@ internal class SportsDiscovery(
     private val now: Long,
 ) {
     private val today = now in from until until
-    private val slate = events.filter { it.inWindow() }
+    // A broadcaster can put a 23:58 fixture on the other side of midnight.
+    // Keep nearby fixtures as evidence (including cancellations and doubleheader
+    // order), but only publish events that belong to the requested day.
+    private val slate = events.filter {
+        it.inWindow() || it.start > 0 && (!distinctFixture(it.start, from) || !distinctFixture(it.start, until))
+    }
     private val existing = SportsMatcher(slate.mapNotNull { it.asGame() })
     // The same titles occur on many affiliates. Bound the memo to this one
     // scan, including the cost of any unusually long provider strings.
@@ -135,9 +140,10 @@ internal class SportsDiscovery(
     }
 
     suspend fun listings(): List<SportsListing> {
-        val events = reconcileSportsEvents(slate, candidates)
+        val reconciled = reconcileSportsEvents(slate, candidates)
+        val events = reconciled.filter { it.inWindow() }
         val active = events.filter { it.available() }
-        val games = SportsMatcher(events.mapNotNull { it.asGame() }, now)
+        val games = SportsMatcher(reconciled.mapNotNull { it.asGame() }, now)
         val available = active.mapTo(hashSetOf()) { it.id }
         val live = active.filter { it.status == SportsStatus.LIVE }.mapTo(hashSetOf()) { it.id }
         val fights = FightMatcher(active, now)
@@ -159,7 +165,10 @@ internal class SportsDiscovery(
             }
             for (hit in games.match(channel, programs, zone)) {
                 if (hit.game.id !in available) continue
-                if (hit.timing != SportsTiming.GuideStart && hit.game.id in live && programs.any { now in it.start until it.end }) continue
+                // A rolling guide may no longer include kickoff. A current
+                // listing still takes priority over a stale channel name.
+                if (hit.timing != SportsTiming.GuideStart && (hit.game.start <= now || hit.game.id in live) &&
+                    programs.any { now in it.start until it.end }) continue
                 if (hit.evidence == SportsEvidence.EventChannel &&
                     (hit.game.start == 0L || !today) && feedStart == null) continue
                 add(hit.game.id, SportsFeed(channel, hit.evidence, hit.timing))

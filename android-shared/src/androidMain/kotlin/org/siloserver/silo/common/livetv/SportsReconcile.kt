@@ -165,9 +165,14 @@ private fun SportsEvent.conflictingBouts(other: SportsEvent): Boolean {
 }
 
 private fun SportsEvent.mergeLocal(other: SportsEvent): SportsEvent {
-    if (!isFight) return if (other.title.length > title.length) {
-        copy(title = other.title, home = other.home, away = other.away, end = end ?: other.end)
-    } else copy(end = end ?: other.end)
+    if (!isFight) {
+        // Affiliates can stop at different times. Prune each expired listing
+        // independently and keep the game until the last coverage ends.
+        val lastEnd = listOfNotNull(end, other.end).maxOrNull()
+        return if (other.title.length > title.length) {
+            copy(title = other.title, home = other.home, away = other.away, end = lastEnd)
+        } else copy(end = lastEnd)
+    }
     val earliest = listOf(start, other.start).filter { it > 0 }.minOrNull() ?: 0
     val lineup = bouts + other.bouts.filterNot { b -> bouts.any { it.samePair(b, league) } }
     val number = fightLabel(title, league)?.number
