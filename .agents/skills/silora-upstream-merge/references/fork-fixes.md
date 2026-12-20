@@ -99,7 +99,9 @@ and playback behavior. Verify the following after upstream changes.
   `SportsLocal`, `SportsFeedTime`, `SportsDiscovery` and `SportsReconcile`
   with their shortlisting rules. Check both sides of regional alternatives,
   campus and gender qualifiers, ranks, accents, superscripts and explicit
-  competitions. Keep doubleheaders and scheduled legs distinct from
+  competitions. Keep the ampersand and “and” equivalents in the shared
+  name index. Verify the off-time showing and campus controls in
+  `SportsDiscoveryTest`. Keep doubleheaders and scheduled legs distinct from
   repeated showings. In `SportsFight` resolve segment evidence per station,
   including replay loops, changes of opponent and midnight rollover.
   In `SportsFightTest` separate plain UFC slot runs within one playlist

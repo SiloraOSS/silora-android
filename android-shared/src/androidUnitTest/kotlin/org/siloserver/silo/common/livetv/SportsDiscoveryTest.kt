@@ -41,6 +41,23 @@ internal fun SportsDiscovery.add(
 internal fun SportsListing.ids() = feeds.map { it.channel.id }
 
 class SportsDiscoveryTest {
+    @Test fun ampersandsAndSpelledConjunctionsIdentifyTheSameClubsAndSchools() {
+        val club = game("EPL", "Brighton and Hove Albion", "Ipswich Town")
+        val school = game("NCAAB", "Texas A and M", "North Florida")
+        val women = game("WNCAAB", "Loyola Maryland Women", "William & Mary Women")
+        val rows = sportsDay(club, school, women) {
+            add(1, "Coverage", guide("Premier League: Brighton & Hove Albion vs Ipswich Town"))
+            add(2, "Early", guide("Premier League: Brighton & Hove Albion vs Ipswich Town", kickoff - 1800))
+            add(3, "College", guide("NCAA Men's Basketball: Texas A&M vs North Florida"))
+            add(4, "College", guide("NCAA Women's Basketball: Loyola Maryland Women vs William and Mary Women"))
+            add(5, "Other campus", guide("NCAA Men's Basketball: Texas A&M Corpus Christi vs North Florida"))
+        }
+        assertEquals(listOf(1L), rows.single { it.event.id == club.id }.ids())
+        assertEquals(listOf(3L), rows.single { it.event.id == school.id }.ids())
+        assertEquals(listOf(4L), rows.single { it.event.id == women.id }.ids())
+        assertTrue(rows.none { it.event.local && it.event.league == "EPL" })
+    }
+
     @Test fun alternateShowingsOfKnownLeagueGamesDoNotCreateMoreKickoffs() {
         val football = game("NFL", "Kansas City Chiefs", "Cincinnati Bengals")
         val soccer = game("EPL", "Liverpool", "Tottenham Hotspur")

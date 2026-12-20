@@ -52,7 +52,10 @@ private val accents = Regex("""\p{M}+""")
 private val punctuation = Regex("""[^\p{L}\p{N}]+""")
 internal fun sportsWords(text: String): String {
     val latin = if (text.all { it.code < 128 }) text else Normalizer.normalize(text, Normalizer.Form.NFD).replace(accents, "")
-    return latin.lowercase().replace("’", "").replace("'", "").replace(punctuation, " ").trim()
+    // The schedule can spell out "and" where a local listing uses an
+    // ampersand, including in unspaced school names such as Texas A&M.
+    val words = if ('&' in latin) latin.replace("&", " and ") else latin
+    return words.lowercase().replace("’", "").replace("'", "").replace(punctuation, " ").trim()
 }
 
 private val versus = Regex("""(?i)\b(?:vs?|versus|at)\b|[@–—/|-]""")
