@@ -105,6 +105,7 @@ private val invalidSide = setOf(
     "tba", "tbd", "unknown", "team", "network", "live", "espn", "ppv", "bye", "news", "now", "noon", "today", "midnight",
 )
 private val campusCode = Regex("""\(([A-Za-z]{2})\)""")
+private val broadcastHeading = Regex("""(?i)^(?:football|basketball|hockey|baseball|soccer)\s+[-–—:|]\s+""")
 private val schoolTail = Regex(
     collegeSuffix.pattern.removeSuffix("$") + """\b| (?:f?hd|uhd|sd|live|abc|cbs|espn\d*|fox|nbc|home|away|national)\b| \d""",
 )
@@ -150,7 +151,7 @@ internal fun localTeamEvent(
     val body = when {
         marker == null -> label
         marker.range.last < (pairSeparator.find(label)?.range?.first ?: return null) ->
-            label.substring(marker.range.last + 1).trimStart(' ', '|', ':', '-')
+            label.substring(marker.range.last + 1).trimStart(' ', '|', ':', '-').replaceFirst(broadcastHeading, "")
         else -> label.take(marker.range.first)
     }
     val teams = if (league in schoolLeagues) campusCode.replace(schoolRank.replace(body, ""), "$1") else body

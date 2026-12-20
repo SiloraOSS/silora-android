@@ -133,7 +133,15 @@ internal suspend fun reconcileSportsEvents(
 }
 
 private fun SportsEvent.suppresses(candidate: SportsEvent): Boolean {
-    if (!isFight) return !distinctFixture(start, candidate.start) && sameOpponentPair(candidate)
+    if (!isFight) {
+        // Regional stations can rebroadcast the exact fixture several
+        // hours apart without a replay label. Don't create new kickoffs
+        // for a known pro matchup or attach those off-time feeds to it.
+        // Keep independently scheduled legs, local-only games, baseball
+        // doubleheaders and school tournaments separate.
+        val repeat = league != "MLB" && league !in schoolLeagues && abs(start - candidate.start) < 24 * 3600
+        return (repeat || !distinctFixture(start, candidate.start)) && sameOpponentPair(candidate)
+    }
     val label = fightLabel(title, league)
     val other = fightLabel(candidate.title, league)?.number
     if (label?.number != null && other != null) return label.number.equals(other, ignoreCase = true)

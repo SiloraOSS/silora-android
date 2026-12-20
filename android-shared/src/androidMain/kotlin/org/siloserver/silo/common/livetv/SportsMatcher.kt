@@ -75,7 +75,7 @@ private val sportTitle = Regex("""(?i)\b(?:football|basketball|baseball|hockey|s
 private val women = Regex("""(?i)\b(?:women(?:['’]?s)?|ladies|wbb)\b""")
 private val men = Regex("""(?i)\b(?:men(?:['’]?s)?|mbb)\b""")
 private val unsupportedLeague = Regex(
-    """(?i)\b(?:nwsl|usl|liga mx femenil|women['’]?s champions league|wsl|mls next|""" +
+    """(?i)\b(?:nwsl|usl|liga mx femenil|women['’]?s champions league|wsl|mls next|2\.\s*bundesliga|""" +
         // These competition names also occur outside UEFA, England and Italy.
         """(?:caf|afc|concacaf|ofc|african|asian) champions league|""" +
         """(?:indian|canadian|scottish|russian|israeli|egyptian|ukrainian|saudi|south african) premier league|""" +

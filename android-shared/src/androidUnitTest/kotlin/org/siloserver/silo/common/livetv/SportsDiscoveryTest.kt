@@ -41,6 +41,27 @@ internal fun SportsDiscovery.add(
 internal fun SportsListing.ids() = feeds.map { it.channel.id }
 
 class SportsDiscoveryTest {
+    @Test fun alternateShowingsOfKnownLeagueGamesDoNotCreateMoreKickoffs() {
+        val football = game("NFL", "Kansas City Chiefs", "Cincinnati Bengals")
+        val soccer = game("EPL", "Liverpool", "Tottenham Hotspur")
+        val late = kickoff + 3 * HOUR
+        val rows = sportsDay(football, soccer) {
+            add(1, "East", guide("NFL Football - Kansas City Chiefs vs Cincinnati Bengals"))
+            add(2, "West", guide("NFL Football - Kansas City Chiefs vs Cincinnati Bengals", late))
+            add(3, "Network", guide("Premier League: Liverpool vs Tottenham Hotspur", kickoff - 3 * HOUR, duration = 4 * HOUR))
+            add(4, "Network", guide("EPL: Tottenham vs Liverpool", late))
+            add(5, "Network", guide("Premier League: Liverpool vs Tottenham Hotspur"))
+            add(6, "Provider", guide("NFL Football - Buffalo Bills vs Miami Dolphins", late))
+            add(7, "Other", guide("NFL: Miami Dolphins vs Buffalo Bills", late))
+            add(8, "Lower division", guide("2. Bundesliga: North vs South", late))
+        }
+        assertEquals(listOf(1L), rows.single { it.event.id == football.id }.ids())
+        assertEquals(listOf(5L), rows.single { it.event.id == soccer.id }.ids())
+        val local = rows.single { it.event.local }
+        assertEquals("Buffalo Bills vs Miami Dolphins", local.event.title)
+        assertEquals(listOf(6L, 7L), local.ids())
+    }
+
     @Test fun superscriptProviderBadgesNeverChangeTheOpponentOrConfirmLivePlay() {
         val women = game("WNCAAB", "LSU Women", "UConn Women")
         for (slate in listOf(listOf(women), emptyList())) {
