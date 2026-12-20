@@ -191,6 +191,37 @@ class SportsPreferencesTest {
         assertEquals("3 – 1", college.visibleScore())
     }
 
+    @Test fun splitScoreboardsStayOutOfCardsChannelLabelsDescriptionsAndSearch() {
+        for (separator in listOf("–", "-", "—", "•", "·", "|", ":")) {
+            val label = "City 24 $separator United 17 (Final)"
+            val row = SportsRowText(SportsListing(game.copy(title = label), emptyList()))
+            assertEquals("United vs City", row.title)
+            assertFalse(row.matches("24"))
+            assertEquals("Feed", label.sportsDisplayText(true, "Feed"))
+            assertEquals("", label.sportsDescription(true))
+            assertEquals(label, label.sportsDescription(false))
+        }
+        assertFalse(sportsOutcome("UFC 418: Vega vs Knight 2"))
+        assertFalse(sportsOutcome("ESPN 8 | UFC 418"))
+        assertFalse(sportsOutcome("NHL 01 | Giants vs Patriots 12/20 13:00 ET"))
+        assertFalse(sportsOutcome("UD Las Palmas vs Union"))
+        assertTrue(sportsOutcome("UFC 418: Vega UD Knight"))
+    }
+
+    @Test fun winnerMarkersNeverAppearInHiddenBoutParticipantsOrSearch() {
+        val first = fight.bouts.single().first.copy(name = "Vega [W]", aliases = setOf("Vega (W)"))
+        val event = fight.copy(bouts = listOf(fight.bouts.single().copy(first = first)))
+        val row = SportsRowText(SportsListing(event, emptyList()))
+        assertFalse(row.matches("[w]"))
+        assertFalse(row.matches("(w)"))
+        for (view in listOf(show(), show(SportsPreferences(false), delayed = true))) {
+            val card = view.card(row)
+            assertEquals("Main card · Okada vs Vega", card.bouts.single())
+            assertEquals(listOf("Okada", "Vega"), card.participants.map { it.name })
+        }
+        assertEquals("City (W)", game.copy(home = a.copy(name = "City (W)")).favoriteOptions().first().name)
+    }
+
     @Test fun completedPageStopsPollingButManualRefreshCanStillCheckForCorrections() = runBlocking {
         val day = LocalDate.of(2026, 12, 20).toEpochDay() * 86_400
         var calls = 0

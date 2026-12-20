@@ -160,6 +160,8 @@ Verify the superscript Live and New label checks in `SportsDiscoveryTest` with a
 
 Recheck mixed rows, redirects, wholly malformed arrays and valid empty days in `SportsMetadataTest`.
 
+Exercise split scores, single-fighter result tags, team (W) qualifiers, favorites and search in `SportsPreferencesTest`. Keep the delayed-viewing lock in `PhoneChannelScreen` aligned with `LiveChannelPlayer`.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

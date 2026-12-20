@@ -40,7 +40,10 @@ internal class SportsProfile(private val store: LiveTvStore) {
     suspend fun load() = writes.withLock {
         if (value == null) {
             try {
-                value = store.readSports()
+                val saved = store.readSports()
+                value = saved.copy(favorites = saved.favorites.map {
+                    if (it.fighter) it.copy(name = it.name.fighterDisplayName()) else it
+                })
                 failed = false
             } catch (_: IOException) {
                 failed = true
@@ -82,11 +85,12 @@ internal fun SportsEvent.favoriteOptions(): List<SportsFavorite> {
     val category = sportsLeagues[league]?.name ?: league
     val people = if (isFight) {
         // Some feeds list winners first, including in a completed card's fighter picker.
-        bouts.filter { it.onCard }.flatMap { listOf(it.first, it.second) }.sortedBy { it.name }
+        bouts.filter { it.onCard }.flatMap { listOf(it.first, it.second) }.sortedBy { it.name.fighterDisplayName() }
     } else listOfNotNull(home, away)
     return people.mapNotNull {
         val id = it.id?.trim()?.takeIf { id -> id.length in 1..128 && id != "0" } ?: return@mapNotNull null
-        if (it.name.isBlank() || it.name.length > 160 || sportsOutcome(it.name)) return@mapNotNull null
-        SportsFavorite("$group:$id", it.name, category, isFight)
+        val name = if (isFight) it.name.fighterDisplayName() else it.name
+        if (name.isBlank() || name.length > 160 || sportsOutcome(name)) return@mapNotNull null
+        SportsFavorite("$group:$id", name, category, isFight)
     }.distinctBy { it.key }
 }

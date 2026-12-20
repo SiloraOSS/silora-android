@@ -179,7 +179,7 @@ internal fun PhoneChannelScreen(
     // Read in the player scope too. The schedule is absent in full screen.
     val now = rememberGuideClock().value
     val program = PhoneProgram(playback, listings.programs)
-    val delayed = program.recorded || program.behindMs >= 1_000L
+    val delayed = program.recorded || (tune?.rendered == true && !tune.playing) || program.behindMs >= 1_000L
     if (tune != null) {
         SideEffect { onDelayedPlayback(delayed) }
     }

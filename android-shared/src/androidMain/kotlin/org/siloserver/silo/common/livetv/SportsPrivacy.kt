@@ -6,9 +6,20 @@ private val scoreLine = Regex(
     """(?i)(?<![\d/])\d{1,3}\s*(?:[-–—×]\s*\d{1,3}(?!\d)|:\s*\d{1,3}(?!\d|\s*(?:[ap]\.?m|[ecmp][ds]?t|utc)\b))""",
 )
 private val winner = Regex("""(?i)[(\[]\s*W\s*[)\]]""")
+private val fighterMark = Regex("""(?i)\s*[(\[]\s*[WLD]\s*[)\]]""")
+// Strip result tags from fighter identities, including a single winner marker.
+// A (W) on a team name can indicate women's competition and must remain intact.
+internal fun String.fighterDisplayName() = replace(fighterMark, "").trim()
+
 private val sideScore = Regex(
     """(?i)[(\[]\s*(?:L|D|\d{1,3})\s*[)\]]|(?<![\d:])\d{1,3}(?:,|\s*/|\s+vs?\.?|\s+@|\s+at)?\s+\p{L}[^,]*?\s+\d{1,3}\b""",
 )
+// Split scoreboards can place the separator between the first score
+// and the second team. A trailing channel date or clock is not a score.
+private val splitScore = Regex(
+    """(?<![\p{L}\d:])\d{1,3}\s*[-–—·•|:]\s*(?:\d{1,2})?\p{L}[^,|\n]{0,72}?\s+\d{1,3}\b(?![:/-]\d)""",
+)
+private val fightDecision = Regex("""(?i)\bUD\b""")
 private val suffixScore = Regex("""\s+\d{1,3}\s*[-–—:×]\s*\d{1,3}\s*$""")
 // SD and MD also identify channel quality and station locations. A decision
 // needs context, not just an abbreviation at the end of a station's name.
@@ -22,6 +33,10 @@ private val outcomeWord = Regex(
 )
 internal fun sportsOutcome(label: String): Boolean {
     if (outcomeWord.containsMatchIn(label) || sideScore.containsMatchIn(label)) return true
+    if (splitScore.findAll(label).any {
+            !explicitPair.containsMatchIn(it.value) && !sportsLeagueLabel.containsMatchIn(it.value)
+        }) return true
+    if (fightDecision.containsMatchIn(label) && fightTag.containsMatchIn(label)) return true
     // A single winner marker can appear without an accompanying loss.
     // Keep paired women's team labels such as City (W) vs United (W).
     if (('(' in label || '[' in label) && winner.findAll(label).singleOrNull() != null &&
@@ -66,7 +81,8 @@ internal fun SportsEvent.safeTitle(): String {
 // names independently of the result, and omit prose and round descriptions.
 internal fun SportsBout.presentation(hidden: Boolean, clock: (Long) -> String): String {
     val names = listOf(first.name, second.name)
-    val participants = if (hidden) names.filterNot(::sportsOutcome).sorted() else names
+    val participants = if (hidden) names.map { it.fighterDisplayName() }
+        .filter { it.isNotBlank() && !sportsOutcome(it) }.sorted() else names
     return listOfNotNull(
         segment?.takeUnless { sportsOutcome(it) },
         participants.joinToString(" vs ").takeIf { participants.size == 2 },
