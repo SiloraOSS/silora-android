@@ -170,7 +170,7 @@ private fun SportsEventCard(card: SportsCard, active: Boolean, hideScores: Boole
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val ink = if (card.feeds.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else liveAccent
+                val ink = if (card.hasChannels) liveAccent else MaterialTheme.colorScheme.onSurfaceVariant
                 Text(card.count, Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp,
                     fontWeight = FontWeight.Medium)
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(17.dp), tint = ink)

@@ -143,11 +143,11 @@ internal suspend fun SportsEvent.recheckFeed(
 /** A poll can finish during or after a slow XMLTV read. If the events
  * haven't changed, a scan begun since that request already covers it.
  * Collect serially so later polls never starve a slow scan. */
-internal suspend fun observeSportsScans(
+internal suspend fun <T> observeSportsScans(
     polls: Flow<Long>,
     current: () -> Boolean,
-    scan: suspend (Long) -> SportsSchedule,
-    publish: (SportsSchedule) -> Unit,
+    scan: suspend (Long) -> T,
+    publish: (T) -> Unit,
     clock: () -> Long = ::clockSeconds,
 ) {
     var sampledAt = Long.MIN_VALUE
@@ -168,6 +168,7 @@ internal suspend fun observeSportsScans(
 class SportsGuideState {
     private var filters by mutableStateOf(SportsFilters())
     private var schedule by mutableStateOf(SportsSchedule(emptyList(), false))
+    private var rows by mutableStateOf<List<SportsRowText>>(emptyList())
     private var detail by mutableStateOf<SportsEvent?>(null)
     private var pending by mutableStateOf<Tune?>(null)
     private var changed by mutableStateOf(false)
@@ -251,6 +252,7 @@ class SportsGuideState {
     fun reset() {
         update(SportsFilters())
         schedule = SportsSchedule(emptyList(), false)
+        rows = emptyList()
         scannedMetadata = SportsMetadata()
         scannedDay = null
         checkedAt = 0L
@@ -370,10 +372,17 @@ class SportsGuideState {
                 scan = { at ->
                     scanning = true
                     reading = SportsRead(inputs, events, from, until, at)
-                    discoverSportsEvents(events, inputs.map { it.search }, from, until, at)
+                    val next = discoverSportsEvents(events, inputs.map { it.search }, from, until, at)
+                    next to withContext(Dispatchers.Default) {
+                        next.listings.map {
+                            ensureActive()
+                            SportsRowText(it)
+                        }
+                    }
                 },
-                publish = { next ->
+                publish = { (next, text) ->
                     lastRead = reading.takeIf { next.complete }
+                    if (next.listings != schedule.listings) rows = text
                     publish(next)
                     scannedMetadata = metadata
                     checkedAt = metadataCheckedAt
@@ -429,15 +438,17 @@ class SportsGuideState {
         val presentation = remember(context, now, today, labels, filters, settings, scoresProtected, displayed.stale) {
             SportsPresentation(context, now, today, labels, filters, settings, scoresProtected, displayed.stale)
         }
-        val cards = remember(presentation, schedule, scannedDay, day) {
-            if (scannedDay == day) presentation.cards(schedule.listings) else emptyList()
+        val cards = remember(presentation, rows, scannedDay, day) {
+            if (scannedDay == day) presentation.cards(rows) else emptyList()
         }
         val visible = remember(cards, channelsOnly) {
-            if (channelsOnly) cards.filter { it.feeds.isNotEmpty() } else cards
+            if (channelsOnly) cards.filter { it.hasChannels } else cards
         }
         val showAll = channelsOnly && visible.isEmpty() && cards.isNotEmpty()
-        val details = detail?.let { event ->
-            cards.find { it.id == event.id } ?: schedule.replacementFor(event)?.let(presentation::card)
+        val details = remember(detail, rows, presentation) {
+            detail?.let { event ->
+                rows.firstOrNull { it.event.id == event.id }?.let { presentation.card(it) }
+            }
         }
         val waiting = (scanning || fetching) && visible.isEmpty()
         return SportsBoard(

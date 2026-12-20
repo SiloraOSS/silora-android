@@ -77,10 +77,27 @@ class SportsPreferencesTest {
         val all = listOf(game, ucl, fight).map { SportsListing(it, emptyList()) }
         val followed = SportsPreferences(favorites = game.favoriteOptions() + fight.favoriteOptions())
         val filter = SportsFilters(favoritesOnly = true)
-        assertEquals(3, show(followed, filters = filter).cards(all).size)
-        assertEquals(2, show(SportsPreferences().toggle(first), filters = filter).cards(all).size)
-        assertTrue(show(followed, filters = filter.copy(query = "Okada")).cards(all).single().favorite)
-        assertTrue(show(filters = filter).cards(all).isEmpty())
+        assertEquals(3, show(followed, filters = filter).cards(all.map(::SportsRowText)).size)
+        assertEquals(2, show(SportsPreferences().toggle(first), filters = filter).cards(all.map(::SportsRowText)).size)
+        assertTrue(show(followed, filters = filter.copy(query = "Okada")).cards(all.map(::SportsRowText)).single().favorite)
+        assertTrue(show(filters = filter).cards(all.map(::SportsRowText)).isEmpty())
+    }
+
+    @Test fun listCountsFollowThePlaylistAndAgreeWithTheFullChannelPicker() {
+        val channels = listOf("home", "other").map { source ->
+            SportsFeed(LiveChannel(8, "Network", playlist = source),
+                SportsEvidence.EventChannel, SportsTiming.Unverified)
+        }
+        val row = SportsRowText(SportsListing(game, channels))
+        for (filter in listOf("", "home", "other")) {
+            val view = show(filters = SportsFilters(playlist = filter))
+            val summary = view.cards(listOf(row)).single()
+            val details = view.card(row)
+            assertTrue(summary.feeds.isEmpty())
+            assertEquals(filter != "other", summary.hasChannels)
+            assertEquals(summary.hasChannels, details.feeds.isNotEmpty())
+            assertEquals(summary.count, details.count)
+        }
     }
 
     @Test fun scoresAndFightOutcomesAreExcludedFromTitlesSearchAndAccessibleFeedLabels() {
@@ -88,16 +105,16 @@ class SportsPreferencesTest {
             SportsEvidence.EventChannel, SportsTiming.Unverified)
         val listing = SportsListing(fight, listOf(feed))
         for (render in listOf(show(), show(SportsPreferences(false), delayed = true))) {
-            val card = render.card(listing)
+            val card = render.card(SportsRowText(listing))
             assertEquals("UFC 418", card.title)
             assertNull(card.score)
             assertTrue(card.bouts.single().contains("Okada vs Vega"))
             assertFalse(sportsOutcome(card.bouts.single()))
             assertFalse(sportsOutcome(card.feeds.single().name))
-            assertNull(render.card(SportsListing(game, emptyList())).score)
+            assertNull(render.card(SportsRowText(SportsListing(game, emptyList()))).score)
         }
-        assertTrue(show(filters = SportsFilters(query = "defeats")).cards(listOf(listing)).isEmpty())
-        val visible = show(SportsPreferences(false)).card(listing)
+        assertTrue(show(filters = SportsFilters(query = "defeats")).cards(listOf(listing).map(::SportsRowText)).isEmpty())
+        val visible = show(SportsPreferences(false)).card(SportsRowText(listing))
         assertEquals("Vega wins by KO", visible.score)
         assertTrue("round 2" in visible.bouts.single())
         assertEquals("3 – 1", game.visibleScore())
@@ -111,11 +128,11 @@ class SportsPreferencesTest {
 
     @Test fun aScheduledKickoffDoesNotGoLiveAndStaleResultsAreIdentified() {
         val event = SportsListing(game, emptyList())
-        val old = show(SportsPreferences(false), stale = true).card(event)
+        val old = show(SportsPreferences(false), stale = true).card(SportsRowText(event))
         assertFalse(old.live)
         assertTrue(old.score!!.contains("Last known"))
         val rows = SportsStatus.entries.map { status ->
-            show().card(event.copy(event = game.copy(status = status)))
+            show().card(SportsRowText(event.copy(event = game.copy(status = status))))
         }
         assertEquals(1, rows.count { it.live })
         assertEquals(SportsSection.SOON, game.copy(status = SportsStatus.SCHEDULED, start = now + 1).section(now))
@@ -124,7 +141,7 @@ class SportsPreferencesTest {
         assertFalse(checked.forDisplay(now, now + 120).stale)
         assertTrue(checked.forDisplay(now, now + 1800).stale)
         assertTrue(checked.forDisplay(now + 1, now).stale)
-        val oldFight = show(SportsPreferences(false), stale = true).card(SportsListing(fight, emptyList()))
+        val oldFight = show(SportsPreferences(false), stale = true).card(SportsRowText(SportsListing(fight, emptyList())))
         assertTrue(oldFight.bouts.single().contains("Last known"))
     }
 
@@ -139,9 +156,13 @@ class SportsPreferencesTest {
         val fixed = booked.copy(bouts = listOf(canceled, backup))
         val listings = listOf(SportsListing(fixed, emptyList()))
         val previous = SportsPreferences().toggle(booked.favoriteOptions().first { it.name == "Okada" })
-        assertTrue(show(previous, filters = SportsFilters(favoritesOnly = true)).cards(listings).isEmpty())
-        assertTrue(show(filters = SportsFilters(query = "Okada")).cards(listings).isEmpty())
-        val card = show(filters = SportsFilters(query = "Ortiz")).cards(listings).single()
+        assertTrue(show(previous, filters = SportsFilters(favoritesOnly = true)).cards(listings.map(::SportsRowText)).isEmpty())
+        assertTrue(show(filters = SportsFilters(query = "Okada")).cards(listings.map(::SportsRowText)).isEmpty())
+        val presentation = show(filters = SportsFilters(query = "Ortiz"))
+        val row = SportsRowText(listings.single())
+        val result = presentation.cards(listOf(row)).single()
+        val card = presentation.card(row)
+        assertEquals(result.title, card.title)
         assertEquals("UFC 418", card.title)
         assertEquals(listOf("Vega", "Victor Ortiz"), card.participants.map { it.name })
         assertTrue(card.bouts.single().contains("Vega vs Victor Ortiz"))
@@ -164,7 +185,7 @@ class SportsPreferencesTest {
         assertEquals("United vs City", numbered.safeTitle())
         assertEquals("1 – 3", numbered.visibleScore())
         assertTrue(show(filters = SportsFilters(query = "won by"))
-            .cards(listOf(SportsListing(numbered, emptyList()))).isEmpty())
+            .cards(listOf(SportsListing(numbered, emptyList())).map(::SportsRowText)).isEmpty())
         val college = game.copy(home = a.copy(name = "Michigan State"), away = b.copy(name = "Michigan"),
             title = "Michigan State vs Michigan")
         assertEquals("3 – 1", college.visibleScore())
