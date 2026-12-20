@@ -158,6 +158,8 @@ Keep the archive-loop and replay cases in `SportsFightTest`. A repeated XML titl
 
 Verify the superscript Live and New label checks in `SportsDiscoveryTest` with and without schedule data.
 
+Recheck mixed rows, redirects, wholly malformed arrays and valid empty days in `SportsMetadataTest`.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

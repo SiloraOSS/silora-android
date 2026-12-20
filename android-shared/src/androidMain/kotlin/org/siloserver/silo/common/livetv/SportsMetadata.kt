@@ -88,6 +88,9 @@ internal fun decodeSportsPage(body: String, day: LocalDate): SportsMetadata {
             null
         }
     }
+    // A quiet day can clear the slate. A payload with no readable rows
+    // must go through the same stale-cache path as a broken connection.
+    require(page.events.isEmpty() || events.isNotEmpty())
     return SportsMetadata(events, page.updatedAt, partial, page.stale)
 }
 

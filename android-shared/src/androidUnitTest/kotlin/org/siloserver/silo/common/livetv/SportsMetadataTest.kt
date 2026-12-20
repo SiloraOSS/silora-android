@@ -58,20 +58,25 @@ class SportsMetadataTest {
             server.enqueue(MockResponse().setBody(page(game)))
             server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "/feed"))
             server.enqueue(MockResponse().setBody("not JSON"))
+            server.enqueue(MockResponse().setBody(page("{}", "null")))
             server.enqueue(MockResponse().setBody("x".repeat(4 * 1024 * 1024 + 1)))
+            server.enqueue(MockResponse().setBody(page()))
             server.start()
             val calendar = SportsCalendar(server.url("/"))
             val from = utc + 8 * 3600
             val good = calendar.read(from, from + 100, utc)
             assertEquals("3", good.events.single().id)
             assertFalse(good.partial || good.stale)
-            repeat(3) {
+            repeat(4) {
                 val old = calendar.read(from, from + 100, utc, force = true)
                 assertEquals(good.events, old.events)
                 assertTrue(old.stale)
             }
-            assertEquals(4, server.requestCount)
-            repeat(4) {
+            val empty = calendar.read(from, from + 100, utc, force = true)
+            assertTrue(empty.events.isEmpty())
+            assertFalse(empty.partial || empty.stale)
+            assertEquals(6, server.requestCount)
+            repeat(6) {
                 val request = server.takeRequest()
                 assertEquals("GET", request.method)
                 assertEquals("/v1/events?date=2026-12-20", request.path)
