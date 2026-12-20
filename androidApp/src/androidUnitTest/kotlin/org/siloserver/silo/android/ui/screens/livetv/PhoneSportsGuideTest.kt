@@ -79,6 +79,16 @@ class PhoneSportsGuideTest {
         ui.onNodeWithContentDescription(context.getString(CommonR.string.sports_search)).performClick()
         ui.onNode(hasSetTextAction()).performTextInput("Giants")
         ui.onNodeWithText(first).assertDoesNotExist()
+        // A wide layout highlights the first visible row before any tap.
+        // Show its actual feeds without opening a sheet, selecting or tuning.
+        ui.runOnIdle { wide = true }
+        await(feed)
+        ui.runOnIdle {
+            assertNull(browse.selection)
+            assertNull(visit.guide.anchor)
+            wide = false
+        }
+        ui.onNodeWithText(feed).assertDoesNotExist()
         ui.onNodeWithText(second).performClick()
         await(feed)
         ui.runOnIdle { wide = true }
@@ -99,6 +109,10 @@ class PhoneSportsGuideTest {
         }
         await(second)
         ui.onNodeWithText(first).assertDoesNotExist()
+        ui.runOnIdle { wide = true }
+        await(feed)
+        ui.runOnIdle { wide = false }
+        await(second)
         ui.runOnIdle {
             assertSame(visit, browse.sports)
             assertEquals(event, visit.guide.anchor)

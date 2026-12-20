@@ -68,6 +68,7 @@ data class SportsBoard(
     val cards: List<SportsCard>,
     val menus: List<SportsMenu>,
     val details: SportsCard?,
+    val detailsFor: (String) -> SportsCard?,
     val loading: Boolean,
     val checking: Boolean,
     val notice: String?,

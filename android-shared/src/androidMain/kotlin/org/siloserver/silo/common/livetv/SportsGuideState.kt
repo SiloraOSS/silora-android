@@ -461,16 +461,19 @@ class SportsGuideState {
             if (channelsOnly) cards.filter { it.hasChannels } else cards
         }
         val showAll = channelsOnly && visible.isEmpty() && cards.isNotEmpty()
-        val details = remember(detail, rows, presentation) {
-            detail?.let { event ->
-                rows.firstOrNull { it.event.id == event.id }?.let { presentation.card(it) }
-            }
+        // Format feeds and bouts only for the displayed event. A wide screen
+        // can show an inline preview without opening a dialog or recording a tap.
+        val detailsFor = remember(rows, presentation) {
+            val snapshot = rows
+            { id: String -> snapshot.firstOrNull { it.event.id == id }?.let { presentation.card(it) } }
         }
+        val details = remember(detail, detailsFor) { detail?.let { detailsFor(it.id) } }
         val waiting = (scanning || fetching) && visible.isEmpty()
         return SportsBoard(
             cards = visible,
             menus = presentation.menus(),
             details = details,
+            detailsFor = detailsFor,
             loading = waiting,
             checking = pending != null,
             notice = when {

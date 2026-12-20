@@ -129,7 +129,9 @@ and playback behavior. Verify the following after upstream changes.
   On mobile preserve `PhoneLiveHome`, `PhoneBrowse` in `PhoneLiveRoute`,
   `PhoneSportsGuide`, `PhoneSportsCards` and `PhoneSportsPreferences`.
   Check rotation, fold transitions, touch, single-channel PiP and Back in
-  `PhoneSportsGuideTest` and on devices.
+  `PhoneSportsGuideTest` and on devices. A wide pane must show the first
+  visible or restored event’s feeds before a tap. Resizing to portrait must
+  leave the sheet closed unless the viewer explicitly selected an event.
 - **Multiview.** `MultiviewSportsDialog` and `PhoneMultiviewPicker` use local
   hints. The existing `LiveMultiview` owner checks MPEG-TS, subscriptions,
   decoder and memory limits at selection. Verify stale slots, survivor

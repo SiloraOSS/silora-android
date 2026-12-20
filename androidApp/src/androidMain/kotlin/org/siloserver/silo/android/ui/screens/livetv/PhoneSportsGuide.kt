@@ -182,7 +182,10 @@ internal fun PhoneSportsGuide(
         }
         val split = !picking && (panes != null || maxWidth >= 600.dp || (maxWidth >= 540.dp && maxWidth > maxHeight))
         val selected = board.details ?: board.cards.find { it.id == guide.anchor }
-        val featured = selected ?: board.cards.firstOrNull()
+        val highlighted = selected ?: board.cards.firstOrNull()
+        val featured = if (split && board.details == null) {
+            remember(highlighted?.id, board.detailsFor) { highlighted?.let { board.detailsFor(it.id) } }
+        } else highlighted
         // The sheet and the inline pane display the same event during a resize.
         val detail = remember(visit, featured?.id) { PhoneSportsDetailState() }
         val left = when {
