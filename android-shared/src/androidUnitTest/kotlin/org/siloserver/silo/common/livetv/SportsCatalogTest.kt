@@ -162,6 +162,7 @@ class SportsCatalogTest {
             val at = start + 30 * 60
             val schedule = discoverSportsEvents(events, feeds, now, until, at)
             assertTrue(schedule.complete)
+            assertEquals(Instant.parse("2026-12-21T00:00:00Z").epochSecond, schedule.nextChange)
             assertEquals(listOf(game.id), schedule.listings.map { it.event.id })
             val feed = schedule.listings.single().feeds.single()
             assertEquals(SportsEvidence.GuideTitle, feed.evidence)
@@ -193,6 +194,7 @@ class SportsCatalogTest {
             assertNull(recheck(mainStart))
             // The same rule must hold without rescanning every station on selection.
             val earlier = discoverSportsEvents(events, fresh, now, until, mainStart - 1)
+            assertEquals(mainStart, earlier.nextChange)
             suspend fun validate(time: Long) = initial.event.recheckFeed(
                 prelims.channel.key, prelims.segment, events, fresh, now, until, time, earlier.evidence,
             )
@@ -249,6 +251,7 @@ class SportsCatalogTest {
         reader.use {
             val sources = listOf(slots.snapshot(), other.snapshot(provider.id to reader))
             val result = discoverSportsEvents(emptyList(), sources, now, until, now)
+            assertEquals(now + 10800, result.nextChange)
             val game = result.listings.single()
             val slot = ChannelKey(slots.key, 1L)
             val key = ChannelKey(other.key, 1L)
@@ -344,6 +347,34 @@ class SportsCatalogTest {
                 assertEquals(now + 900, second.last().start)
             }
         }
+    }
+
+    @Test fun changesToTheCatalogGroupsAssignmentOrProviderListingsInvalidateTheSavedRead() = runBlocking {
+        val owner = source("return")
+        val time = clockSeconds()
+        val channel = owner.playlist.channel(lineup.channels.single())
+        fun read() = SportsRead(listOf(owner.sportsInput()), emptyList(), now, now + 3600, now)
+        fun SportsRead.current() = current(listOf(owner.sportsInput()), emptyList(), now, now + 3600, now,
+            SportsSchedule(emptyList(), true))
+        val initial = read()
+        assertTrue(initial.current())
+        owner.catalog = listOf(channel.copy(name = "New name"))
+        assertFalse(initial.current())
+        val renamed = read()
+        owner.groups = listOf(LiveGroup("1", "Locals"))
+        assertFalse(renamed.current())
+        val regrouped = read()
+        owner.schedules.assign(channel.key, EpgAssignment(4, "one", "Alternate"))
+        assertFalse(regrouped.current())
+        val reassigned = read()
+        val alternate = owner.playlist.channel(LiveChannel(4, "Alternate"))
+        store.cacheSchedule(alternate.key, ScheduleEntry(emptyList(), time))
+        owner.schedules.searchSchedule(alternate)
+        assertTrue(reassigned.current())
+        val game = GuideProgram(time - 60, time + 300, "NFL game", "")
+        store.cacheSchedule(channel.key, ScheduleEntry(listOf(game), time))
+        owner.schedules.searchSchedule(channel)
+        assertFalse(reassigned.current())
     }
 
     @Test fun cachedProviderListingsRespectAssignmentPriorityAndDisableAlongWithStartupTitles() = runBlocking {

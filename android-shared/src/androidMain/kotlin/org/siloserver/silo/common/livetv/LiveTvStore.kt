@@ -198,6 +198,9 @@ class LiveTvStore(
 
     fun visitKey(login: ProviderLogin) = "${prefix}visit.${login.lineupKey()}.$profileId.$generation"
 
+    // Sports filters span all playlists in one signed-in profile.
+    val sportsVisitKey get() = "$sportsKey.$generation"
+
     suspend fun awaitIdentityChange() {
         transitions.generation.first { it != generation }
     }

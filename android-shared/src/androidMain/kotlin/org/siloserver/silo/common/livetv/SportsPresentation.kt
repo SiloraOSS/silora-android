@@ -214,9 +214,7 @@ internal fun SportsEvent.section(now: Long): SportsSection = when (status) {
     }
 }
 
-private val footballClock = Regex("""(?:0?[0-9]|1[0-4]):[0-5][0-9]|15:00""")
-private val quarters = setOf("Q1", "Q2", "Q3", "Q4")
-private val quarterPeriods = quarters + setOf("HT", "OT")
+private val quarterPeriods = setOf("Q1", "Q2", "Q3", "Q4", "HT", "OT")
 private val collegeHalves = setOf("1H", "2H", "HT", "OT")
 private val hockeyPeriods = setOf("P1", "P2", "P3", "OT", "SO")
 private val soccerPeriods = setOf("1H", "2H", "HT", "ET")
@@ -238,6 +236,7 @@ internal class SportsPresentation(
     settings: SportsPreferences = SportsPreferences(),
     protected: Boolean = false,
     private val stale: Boolean = false,
+    private val results: Map<String, SportsEvent> = emptyMap(),
 ) {
     private val hidden = settings.hideScores || protected
     private val localAffiliates = settings.localAffiliates
@@ -256,11 +255,7 @@ internal class SportsPresentation(
             else -> return null
         }
         if (period !in allowed) return null
-        if (period == "HT") return text(R.string.sports_halftime)
-        if (sport == R.string.sports_football && period in quarters && clock != null && footballClock.matches(clock)) {
-            return "$period $clock"
-        }
-        return period
+        return if (period == "HT") text(R.string.sports_halftime) else period
     }
     private val time = DateFormat.getTimeFormat(context)
     private val times = hashMapOf<Long, String>()
@@ -319,6 +314,9 @@ internal class SportsPresentation(
 
     fun card(row: SportsRowText, details: Boolean = true, group: SportsSection = section(row.event)): SportsCard {
         val event = row.event
+        // Only results come from the latest poll. Keep the matched event's
+        // local segment times, ranked feeds and prepared search text.
+        val latest = if (event.local) event else results[event.id] ?: event
         val section = section(event)
         val people = row.participants
         fun included(feed: SportsFeed): Boolean {
@@ -364,7 +362,7 @@ internal class SportsPresentation(
             if (total == 0) text(R.string.sports_no_feeds)
             else context.resources.getQuantityString(R.plurals.sports_channels, total, total)
         }
-        val bouts = if (!details) emptyList() else event.bouts.filter { it.onCard }.map { bout ->
+        val bouts = if (!details) emptyList() else latest.bouts.filter { it.onCard }.map { bout ->
             val line = bout.presentation(hidden, ::clock)
             when {
                 hidden -> line
@@ -374,7 +372,7 @@ internal class SportsPresentation(
                 else -> line
             }
         }.filter { it.isNotBlank() }
-        val score = if (hidden) null else event.visibleScore()?.let {
+        val score = if (hidden) null else latest.visibleScore()?.let {
             if (stale) context.getString(R.string.sports_stale_score, it) else it
         }
         return SportsCard(
@@ -385,7 +383,7 @@ internal class SportsPresentation(
             groupedAffiliates = if (details && localAffiliates == LocalAffiliates.Collapsed && total > localCount)
                 localCount else 0,
             playlistOrder = playlistOrder,
-            progress = if (score != null && !stale) event.liveProgress() else null,
+            progress = if (score != null && !stale) latest.liveProgress() else null,
         )
     }
 

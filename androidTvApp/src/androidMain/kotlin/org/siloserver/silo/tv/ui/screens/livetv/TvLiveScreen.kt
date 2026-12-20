@@ -271,6 +271,12 @@ private data class LiveTune(
     }
 }
 
+// The Live TV navigation entry outlives Settings and playlist edits. A new
+// entry starts with default filters, even when the profile is unchanged.
+private class LiveSportsVisit : ViewModel() {
+    val session = SportsGuideState.Session()
+}
+
 // A trip to Settings can dispose the guide UI without losing the current tune.
 private class LiveGuideVisit(first: String) : ViewModel() {
     val recalledChannel = mutableStateOf<LiveChannel?>(null)
@@ -305,7 +311,8 @@ private fun LiveBrowser(
     var expanded by visit.expanded
     var panel by remember { mutableStateOf(GuidePanel.Grid) }
     var searching by remember { mutableStateOf(false) }
-    val sports = remember(store) { SportsGuideState() }
+    val sportsVisit = viewModel(key = store.sportsVisitKey) { LiveSportsVisit() }
+    val sports = remember(sportsVisit, store) { SportsGuideState(sportsVisit.session) }
     var sportsOpen by remember(store) { mutableStateOf(false) }
     val sportsList = rememberLazyListState()
     val categoriesOpen = panel != GuidePanel.Grid
@@ -779,7 +786,7 @@ private fun LiveBrowser(
                 previewSpace = if (tunedChannel != null) previewSpace else 0.dp,
                 showLogos = guide.showLogos,
                 onBack = {
-                    sports.reset()
+                    sports.closeDetails()
                     if (tunedChannel == null) sports.protectScores(false)
                     sportsOpen = false
                 },

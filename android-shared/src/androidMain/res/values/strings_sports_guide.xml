@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="sports_guide">Sports Guide</string>
     <string name="sports_live_events">Live events</string>
     <string name="sports_today">Today</string>
@@ -34,6 +34,7 @@
     <string name="sports_partial">Some listings are unavailable</string>
     <string name="sports_local_only">Showing playlist listings</string>
     <string name="sports_checking">Checking listings…</string>
+    <string name="sports_checking_more" tools:ignore="TypographyEllipsis">Checking listings...</string>
     <string name="sports_search">Search teams and fighters</string>
     <string name="sports_channels_only">Only events with channels</string>
     <string name="sports_affiliates">Local affiliates</string>

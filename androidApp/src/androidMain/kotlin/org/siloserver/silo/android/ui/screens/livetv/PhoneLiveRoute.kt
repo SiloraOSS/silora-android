@@ -109,6 +109,7 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
         private set
     var searchState by mutableStateOf<PhoneSearchState?>(null)
         private set
+    private val sportsVisit by lazy(LazyThreadSafetyMode.NONE) { PhoneSportsVisit() }
     var sports by mutableStateOf<PhoneSportsVisit?>(null)
         private set
     var selection by mutableStateOf<PhoneSelection?>(null)
@@ -132,7 +133,7 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
                 (position.group == null || (groupOwner.isNotEmpty() && groupOwner !in catalog.guides)))) {
             if (unavailable) select(null)
             searchState = null
-            sports = null
+            closeSports()
             browsing = false
             selection = null
         }
@@ -145,7 +146,15 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
 
     fun search() { searchState = PhoneSearchState(playlist) }
 
-    fun openSports() { sports = PhoneSportsVisit() }
+    fun openSports() { sports = sportsVisit }
+
+    private fun closeSports() {
+        sports?.guide?.run {
+            closeDetails()
+            protectScores(false)
+        }
+        sports = null
+    }
 
     fun watch(
         channel: LiveChannel,
@@ -165,7 +174,7 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
         val rows = selection?.group.orEmpty()
         val index = rows.indexOfFirst { it.key == channel.key }
         searchState = null
-        sports = null
+        closeSports()
         if (!browsing || index < 0 || (playlist != null && playlist != channel.playlist)) {
             select(channel.playlist)
             open(AllChannels)
@@ -182,7 +191,7 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
     fun back() {
         when {
             selection != null -> selection = null
-            sports != null -> sports = null
+            sports != null -> closeSports()
             searchState != null -> searchState = null
             else -> { returned(); browsing = false }
         }

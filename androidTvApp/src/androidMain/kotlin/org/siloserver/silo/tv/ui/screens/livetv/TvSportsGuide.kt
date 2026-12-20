@@ -337,7 +337,7 @@ private fun rememberSportsColumns(cards: List<SportsCard>): SportsColumns {
         val count = cards.asSequence().map { it.count }.distinct().maxOf {
             measurer.measure(it, countStyle).size.width
         }
-        // Center short scores and quarter clocks in the same space as a basketball score.
+        // Center short scores and period labels in the same space as a basketball score.
         val score = measurer.measure("888 – 888", scoreStyle).size.width
         with(density) { SportsColumns(count.toDp(), score.toDp().coerceAtMost(178.dp)) }
     }

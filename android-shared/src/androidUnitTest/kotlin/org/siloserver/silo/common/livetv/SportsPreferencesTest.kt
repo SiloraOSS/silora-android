@@ -43,8 +43,9 @@ class SportsPreferencesTest {
         delayed: Boolean = false,
         filters: SportsFilters = SportsFilters(),
         stale: Boolean = false,
+        results: Map<String, SportsEvent> = emptyMap(),
     ) = SportsPresentation(context, now, LocalDate.now(), mapOf("home" to "Primary"),
-        filters, settings, delayed, stale)
+        filters, settings, delayed, stale, results)
 
     @Test fun choicesAreProfileScopedAndASignedOutSessionCannotRecreateThem() = runBlocking {
         val original = store()
@@ -308,9 +309,9 @@ class SportsPreferencesTest {
         fun row(event: SportsEvent) = SportsRowText(SportsListing(event, emptyList()))
         val view = show()
         val sample = row(live)
-        assertEquals("3 – 1 · Q3 11:49", view.cards(listOf(sample)).single().scoreLine)
-        assertEquals("3 – 1 · Q3 11:49", view.card(sample).scoreLine)
-        assertEquals("1 – 3 · Q3 11:49", view.card(row(live.copy(title = "United at City"))).scoreLine)
+        assertEquals("3 – 1 · Q3", view.cards(listOf(sample)).single().scoreLine)
+        assertEquals("3 – 1 · Q3", view.card(sample).scoreLine)
+        assertEquals("1 – 3 · Q3", view.card(row(live.copy(title = "United at City"))).scoreLine)
         assertEquals("3 – 1 · Halftime", view.card(row(live.copy(period = "HT"))).scoreLine)
         assertEquals("3 – 1 · Q3", view.card(row(live.copy(clock = null))).scoreLine)
         assertEquals("3 – 1", view.card(row(live.copy(status = SportsStatus.FINAL))).scoreLine)
@@ -326,13 +327,32 @@ class SportsPreferencesTest {
         }
     }
 
-    @Test fun incompleteOrUnexpectedGameClocksFallBackToSafePeriodOrScore() {
+    @Test fun scoresAndBoutResultsRefreshOnExistingRowsIncludingOpenDetails() {
+        val before = game.copy(league = "NFL", period = "Q2")
+        val listing = SportsListing(before, listOf(SportsFeed(LiveChannel(1, "Station", playlist = "home"),
+            SportsEvidence.GuideTitle, SportsTiming.GuideStart)))
+        val row = SportsRowText(listing)
+        val bout = fight.bouts.single().copy(result = "Decision")
+        val results = mapOf(game.id to before.copy(homeScore = 10, period = "HT"),
+            fight.id to fight.copy(bouts = listOf(bout), result = "New result"))
+        val view = show(results = results)
+        assertEquals("10 – 1 · Halftime", view.cards(listOf(row)).single().scoreLine)
+        val details = view.card(row)
+        assertEquals("10 – 1 · Halftime", details.scoreLine)
+        assertEquals("Station", details.feeds.single().name)
+        assertEquals("New result", view.card(SportsRowText(SportsListing(fight, emptyList()))).score)
+        assertTrue(view.card(SportsRowText(SportsListing(fight, emptyList()))).bouts.single().contains("Decision"))
+        assertNull(show(delayed = true, results = results).card(row).scoreLine)
+        assertEquals("Last known · 10 – 1", show(stale = true, results = results).card(row).scoreLine)
+    }
+
+    @Test fun gameClocksAreIgnoredAndOnlyRecognizedPeriodsAreShown() {
         fun line(league: String, period: String?, clock: String? = "0:30"): String? {
             val event = game.copy(league = league, period = period, clock = clock)
             return show().card(SportsRowText(SportsListing(event, emptyList()))).scoreLine
         }
-        assertEquals("3 – 1 · Q1 15:00", line("NCAAF", "Q1", "15:00"))
-        assertEquals("3 – 1 · Q4 0:30", line("NFL", "Q4"))
+        assertEquals("3 – 1 · Q1", line("NCAAF", "Q1", "15:00"))
+        assertEquals("3 – 1 · Q4", line("NFL", "Q4"))
         for (invalid in listOf("15:01", "11:60", "5:6", "10:43 final", "55:00")) {
             assertEquals("3 – 1 · Q2", line("NFL", "Q2", invalid))
         }

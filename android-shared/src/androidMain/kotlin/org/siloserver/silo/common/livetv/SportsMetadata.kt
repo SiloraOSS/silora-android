@@ -126,8 +126,16 @@ internal class SportsCalendar(
     private val origin: HttpUrl?,
     private val fetch: suspend (HttpUrl, LocalDate) -> SportsMetadata? = ::fetchSportsPage,
 ) {
-    private data class Saved(val page: SportsMetadata?, val fetched: Long, val retryAfter: Long)
+    private data class Saved(
+        val page: SportsMetadata?,
+        val fetched: Long,
+        val retryAfter: Long,
+        val checked: Long = fetched,
+    )
     private val pages = linkedMapOf<LocalDate, Saved>()
+    // Reopening a guide on a cache hit must not postpone the next score check.
+    var checkedAt = 0L
+        private set
 
     private suspend fun page(day: LocalDate, now: Long, force: Boolean): SportsMetadata? {
         val old = pages[day]?.takeIf { now >= it.fetched && now - it.fetched < RETAIN_SECONDS }
@@ -140,7 +148,7 @@ internal class SportsCalendar(
                 result.events.all { it.status == SportsStatus.FINAL || it.status == SportsStatus.CANCELED }
             Saved(result, now, if (complete) Long.MAX_VALUE else now + SPORTS_REFRESH_SECONDS)
         } else {
-            Saved(old?.page?.copy(stale = true), old?.fetched ?: now, now + 30)
+            Saved(old?.page?.copy(stale = true), old?.fetched ?: now, now + 30, checked = now)
         }
         pages[day] = saved
         while (pages.size > 12) pages.remove(pages.keys.first())
@@ -148,12 +156,20 @@ internal class SportsCalendar(
     }
 
     suspend fun read(from: Long, until: Long, now: Long, force: Boolean = false): SportsMetadata = coroutineScope {
-        if (origin == null) return@coroutineScope SportsMetadata()
+        if (origin == null) {
+            checkedAt = now
+            return@coroutineScope SportsMetadata()
+        }
         // Include games in progress at local midnight. DST days can cross three UTC dates.
         val first = Instant.ofEpochSecond(from - 8 * 3600).atZone(ZoneOffset.UTC).toLocalDate()
         val last = Instant.ofEpochSecond(until - 1).atZone(ZoneOffset.UTC).toLocalDate()
         val dates = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
         val available = dates.map { async { page(it, now, force) } }.awaitAll().filterNotNull()
+        // A final-only page can be retained for hours. Only active dates
+        // determine when to poll again. Keep the normal cadence on errors.
+        checkedAt = dates.minOf { date ->
+            pages[date]?.takeUnless { it.retryAfter == Long.MAX_VALUE }?.checked ?: now
+        }
         SportsMetadata(
             // An event can move between UTC days while an older day is offline.
             // Prefer the new fixture even when its UTC page sorts after the old one.

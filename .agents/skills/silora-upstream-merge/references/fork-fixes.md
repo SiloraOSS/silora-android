@@ -141,23 +141,41 @@ and playback behavior. Verify the following after upstream changes.
   Test overlapping IDs, late matches, focus, profile isolation and locked
   choices in `SportsPreferencesTest`, `TvMultiviewSportsTest` and
   `PhoneMultiviewSportsTest`.
-- **Freshness.** In `SportsGuideState`, coalesce polls without starving slow
-  readers. Resample the clock on refresh so a successful reply cannot
-  briefly hide Live now. Keep the stale and clock rollback checks.
-  Cancel replaced days, profiles, lineups and schedules. Publish
-  only checked timed candidates early. Re-read each selected row and
-  invalidate retained evidence on changes to the program cache, reader,
-  clock, assignment, lineup or slate. A conflicting listing overrides the
-  channel label. Keep playlist-only suggestions separate on mixed boards.
-  Run `Sports*Test`, `XmlGuideIndexTest` and `LiveSearchTest`.
-- **Scores.** Keep optional `period` and `clock` on `SportsEvent`. In
-  `SportsPresentation`, pair a verified period and football quarter clock
-  with fresh, visible live scores only. Display the last reported time
-  without ticking. Check both pickers and detail views, including halftime.
-  In `TvSportsGuide`, keep score and clock centers aligned across mixed
+- **Session.** Keep the Sports Guide filters, calendar and last complete
+  matches in the current Live TV visit. In `TvLiveScreen` close details on
+  Back. Key `LiveSportsVisit` by `LiveTvStore.sportsVisitKey` within the
+  navigation entry. Across Settings and Playlists keep just the filters
+  and date pages in `SportsGuideState.Session`. Recheck the rebuilt lineup
+  and clear any unavailable playlist filter.
+  In `PhoneLiveRoute` let `PhoneBrowse` reopen its `PhoneSportsVisit`.
+  Keep the Multiview Add and Replace filters separate from the main guide.
+  Check `MultiviewControls` and `PhoneMultiview`. In `LiveTvCacheReturnTest`
+  and `PhoneSportsGuideTest` check the NFL filter through playback and the
+  regular guide. Check defaults in a new session and leave the existing
+  profile preferences intact.
+- **Freshness.** In `SportsGuideState` reuse a complete `SportsRead` for up
+  to 240 seconds from the original scan start. Reopening cannot extend it.
+  Keep previous rows visible on expiry, coalesce slow reads and restart
+  incomplete work. In `SportsDiscovery` track the next relevant program,
+  game or fight segment boundary. Invalidate on reader, provider listings,
+  assignment, lineup, group, date, clock, fixture or status changes and
+  manual refresh. Re-read each selected feed before tuning. A conflicting
+  listing overrides the channel label. Publish only checked timed candidates
+  early and show **Checking listings...** (`sports_checking_more`) as the
+  scan continues. Keep playlist-only suggestions separate on mixed boards.
+  Run `SportsScanTest`, `SportsCatalogTest`, `XmlGuideIndexTest` and
+  `LiveSearchTest`. Verify 239 and 240 seconds and a manual refresh.
+- **Scores.** Keep `SportsCalendar` on the original two-minute schedule
+  for active dates. Resample time on reply and retain stale and rollback
+  protection. In `SportsPresentation` update scores, periods and bout
+  results without rematching channels or interrupting a pending choice.
+  Accept optional `period` and `clock` on `SportsEvent`. Show only the
+  verified period or Halftime alongside a fresh, visible live score.
+  Check `SportsMetadataTest`, `SportsPreferencesTest`, both pickers and
+  detail views for absent game clocks and unchanged kickoff times.
+  In `TvSportsGuide`, keep scores and periods centered across mixed
   channel counts. Check 1, 9, 34 and 116 channels at 100% and 115% text
   size in the TV list and Multiview picker.
-  `SportsScanTest` verifies that clock updates preserve pending selections.
 - **Privacy.** Keep Only events with channels on by default. Show scores
   when a loaded profile has no explicit Hide scores value, including older
   profiles. Hide results until loading succeeds and during delayed viewing.

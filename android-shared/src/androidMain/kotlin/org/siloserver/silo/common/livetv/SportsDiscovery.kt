@@ -64,7 +64,8 @@ internal suspend fun discoverSportsEvents(
         discovery.visit(channel, programs, providerZones[channel.playlist])
     }
     val slate = evidence ?: discovery.reconcile()
-    SportsSchedule(discovery.listings(slate), complete, slate)
+    val listings = discovery.listings(slate)
+    SportsSchedule(listings, complete, slate, discovery.nextChange)
 }
 
 private data class SportsRow(
@@ -102,6 +103,13 @@ internal class SportsDiscovery(
     private val candidates = linkedSetOf<SportsEvent>()
     private val fightLabels = FightLabels()
     private val numberedSlots = NumberedFightSlots()
+    var nextChange = Long.MAX_VALUE
+        private set
+
+    private fun boundary(at: Long?) {
+        if (at != null && at > now && at < nextChange) nextChange = at
+    }
+
     // Identifying a local pairing depends on its competition hint and exact
     // window. A repeated attempt can reuse its outcome within this scan.
     private data class Attempt(val label: String, val hint: String?, val start: Long, val end: Long?)
@@ -166,6 +174,12 @@ internal class SportsDiscovery(
                 possibleEvent(program.description)) discover(program.description, program.start, program.end, hint)
         }
         if (slot == null && relevant.isEmpty()) return
+        // On a named feed even a non-sports program can block the channel
+        // while it airs. Ignore unrelated programming on ordinary stations.
+        for (program in if (slot != null) programs else relevant) {
+            boundary(program.start)
+            boundary(program.end)
+        }
         if (known == null && key != null && slot != null) {
             if (slots.size < 2_048) slots[key] = slot
         }
@@ -210,6 +224,12 @@ internal class SportsDiscovery(
     suspend fun listings(reconciled: List<SportsEvent>): List<SportsListing> {
         val events = reconciled.filter { it.inWindow() }
         val active = events.filter { it.available() }
+        for (event in active) {
+            boundary(event.start)
+            boundary(event.end)
+            for (segment in event.segments) boundary(segment.start)
+            for (segment in event.guideSegments) boundary(segment.start)
+        }
         val games = SportsMatcher(reconciled.mapNotNull { it.asGame() }, now)
         val available = active.mapTo(hashSetOf()) { it.id }
         val live = active.filter { it.status == SportsStatus.LIVE }.mapTo(hashSetOf()) { it.id }

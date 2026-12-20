@@ -19,10 +19,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Rule
@@ -37,6 +39,7 @@ import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.ProviderLogin
+import org.siloserver.silo.common.livetv.SportsFilter
 import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 
@@ -58,9 +61,16 @@ class PhoneSportsGuideTest {
         val first = "Colts vs Titans"
         val second = "Giants vs Patriots"
         val feed = "NFL B 06: 13:00 $second"
-        source.catalog = listOf(LiveChannel(5, "NFL B 05: 13:00 $first"), LiveChannel(6, feed))
+        val channels = listOf(LiveChannel(5, "NFL B 05: 13:00 $first"), LiveChannel(6, feed))
+        val reads = AtomicInteger()
+        source.catalog = object : List<LiveChannel> by channels {
+            override fun iterator(): Iterator<LiveChannel> {
+                reads.incrementAndGet()
+                return channels.iterator()
+            }
+        }
         val guides = mapOf(source.key to source)
-        val browse = PhoneBrowse(GuideBrowseState())
+        var browse by mutableStateOf(PhoneBrowse(GuideBrowseState()))
         browse.openSports()
         val visit = assertNotNull(browse.sports)
         var wide by mutableStateOf(false)
@@ -121,7 +131,35 @@ class PhoneSportsGuideTest {
         val back = context.getString(CommonR.string.common_navigateBack)
         ui.onNodeWithContentDescription(back).performClick()
         await(first)
+        ui.runOnIdle {
+            visit.guide.choose(SportsFilter.SPORT, CommonR.string.sports_football.toString())
+            visit.guide.choose(SportsFilter.LEAGUE, "NFL")
+            visit.guide.choose(SportsFilter.PLAYLIST, source.key)
+        }
         ui.onNodeWithContentDescription(back).performClick()
         ui.runOnIdle { assertNull(browse.sports) }
+        val beforeReopen = reads.get()
+        assertTrue(beforeReopen > 0)
+        ui.runOnIdle { browse.openSports() }
+        await(first)
+        // Pass the 100 ms reader restoration delay. Seeing the old cards
+        // alone would not rule out a second full scan in the background.
+        ui.mainClock.advanceTimeBy(300)
+        ui.runOnIdle { assertSame(visit, browse.sports) }
+        assertEquals(beforeReopen, reads.get())
+        ui.onNodeWithText("Football").assertIsDisplayed()
+        ui.onNodeWithText("All leagues").assertDoesNotExist()
+        ui.onNodeWithText("All playlists").assertDoesNotExist()
+        ui.runOnIdle { visit.guide.refresh() }
+        ui.waitUntil(5_000) {
+            ui.waitForIdle()
+            reads.get() > beforeReopen
+        }
+        await(first)
+        ui.runOnIdle { browse = PhoneBrowse(GuideBrowseState()).apply { openSports() } }
+        await(first)
+        ui.onNodeWithText("All sports").assertIsDisplayed()
+        ui.onNodeWithText("All leagues").assertExists()
+        ui.onNodeWithText("All playlists").assertExists()
     }
 }

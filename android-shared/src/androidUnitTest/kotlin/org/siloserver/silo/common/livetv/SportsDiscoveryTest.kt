@@ -41,6 +41,21 @@ internal fun SportsDiscovery.add(
 internal fun SportsListing.ids() = feeds.map { it.channel.id }
 
 class SportsDiscoveryTest {
+    @Test fun ongoingGameRechecksWhenAnotherProgramTakesOverItsNamedChannel() = runBlocking {
+        // Kickoff is outside the rolling guide and its 15-minute tolerance.
+        val game = game("NFL", "Tennessee Titans", "Indianapolis Colts", kickoff - 1800)
+            .copy(status = SportsStatus.LIVE)
+        suspend fun scan(at: Long): Pair<List<Long>, Long> {
+            val scanner = SportsDiscovery(listOf(game), kickoff - HOUR, kickoff + 5 * HOUR, at)
+            scanner.add(1, "NFL 04: Titans vs Colts", guide("Local News", kickoff + 90, duration = 60))
+            scanner.add(2, "City Station", guide("Evening Weather", kickoff + 30, duration = 60))
+            return scanner.listings().single().ids() to scanner.nextChange
+        }
+        assertEquals(listOf(1L) to kickoff + 90, scan(kickoff))
+        assertEquals(emptyList<Long>() to kickoff + 150, scan(kickoff + 90))
+        assertEquals(listOf(1L) to Long.MAX_VALUE, scan(kickoff + 150))
+    }
+
     @Test fun schedulePlaceholdersAreNeitherLocalEventsNorEvidenceForTheNamedGame() {
         val official = game("NFL", "Tennessee Titans", "Indianapolis Colts")
         for (prefix in listOf("NFL GAME LATER TODAY", "TEAMS ARE WARMING UP", "POSSIBLE OVERTIME",

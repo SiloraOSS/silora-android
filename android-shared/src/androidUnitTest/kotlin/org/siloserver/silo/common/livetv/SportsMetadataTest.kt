@@ -149,16 +149,42 @@ class SportsMetadataTest {
         val count = requests.size
         online = false
         assertEquals(first, calendar.read(start, end, start + 119))
+        assertEquals(start, calendar.checkedAt)
         assertEquals(count, requests.size)
         assertTrue(calendar.read(start, end, start + 120).stale)
+        assertEquals(start + 120, calendar.checkedAt)
         assertEquals(2 * count, requests.size)
         assertTrue(calendar.read(start, end, start + 130).stale)
+        assertEquals(start + 120, calendar.checkedAt)
         assertEquals(2 * count, requests.size)
         val expired = calendar.read(start, end, start + 13 * 3600)
         assertNull(expired.updatedAt)
         assertTrue(expired.partial)
         online = true
         assertEquals(first, calendar.read(start, end, start + 13 * 3600 + 1, force = true))
+    }
+
+    @Test fun quickReturnsKeepTheScoreDeadlineAndFinalDatesDoNotDrivePolling() = runBlocking {
+        val requests = mutableListOf<LocalDate>()
+        val calendar = SportsCalendar(origin) { _, date ->
+            requests += date
+            val status = if (date == day) SportsStatus.LIVE else SportsStatus.FINAL
+            SportsMetadata(listOf(SportsEvent(date.toString(), "NFL", utc, "A vs B", status = status)), utc)
+        }
+        suspend fun read(seconds: Long, force: Boolean = false) =
+            calendar.read(utc, utc + 86_400, utc + seconds, force)
+        read(0)
+        assertEquals(2, requests.size)
+        read(119)
+        assertEquals(utc, calendar.checkedAt)
+        assertEquals(2, requests.size)
+        read(120)
+        assertEquals(utc + 120, calendar.checkedAt)
+        assertEquals(3, requests.size)
+        assertEquals(day, requests.last())
+        read(121, force = true)
+        assertEquals(utc + 121, calendar.checkedAt)
+        assertEquals(5, requests.size)
     }
 
     @Test fun movedCardUsesFreshPageAndCannotSilentlyChangeDuringSelection() = runBlocking {

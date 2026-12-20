@@ -17,6 +17,64 @@ import kotlinx.coroutines.test.runTest
 class SportsScanTest {
     private val rows = SportsSchedule(emptyList(), true)
 
+    @Test fun scorePollsAndQuickReturnsDoNotRenewTheFourMinuteListingWindow() = runTest {
+        val game = SportsEvent("game", "NFL", 100, "A vs B", status = SportsStatus.LIVE, period = "Q2")
+        var events = listOf(game)
+        var read: SportsRead? = null
+        val starts = mutableListOf<Long>()
+        val ticks = MutableStateFlow(0L)
+        fun now() = currentTime / 1_000
+        fun open() = backgroundScope.launch {
+            observeSportsScans(ticks, { true }, { at ->
+                starts += at
+                val snapshot = SportsRead(emptyList(), events, 0, 86_400, at, elapsed = at)
+                delay(27_000)
+                snapshot
+            }, { read = it }, ::now, reusable = { at ->
+                read?.current(emptyList(), events, 0, 86_400, at, rows, elapsedNow = at) == true
+            })
+        }
+        val initial = open()
+        advanceTimeBy(60_000)
+        initial.cancelAndJoin()
+        val second = open()
+        advanceTimeBy(60_000)
+        events = listOf(game.copy(period = "HT", homeScore = 7, awayScore = 0))
+        ticks.value = now()
+        advanceTimeBy(119_000)
+        second.cancelAndJoin()
+        open()
+        advanceTimeBy(1_000)
+        assertEquals(listOf(0L), starts)
+        ticks.value = now()
+        advanceTimeBy(1_000)
+        assertEquals(listOf(0L, 240L), starts)
+    }
+
+    @Test fun onlyCompleteUnchangedReadsBeforeTheNextBoundaryAreReusable() {
+        val game = SportsEvent("1", "NFL", 10, "A vs B", status = SportsStatus.LIVE)
+        val other = game.copy(id = "2", league = "NBA")
+        val events = listOf(game, other)
+        val read = SportsRead(emptyList(), events, 0, 86_400, 100, elapsed = 0)
+        fun reusable(
+            at: Long, schedule: SportsSchedule = rows, slate: List<SportsEvent> = events,
+            from: Long = 0, elapsed: Long = at - 100,
+        ) = read.current(emptyList(), slate, from, from + 86_400, at, schedule, elapsed)
+        assertTrue(reusable(339, slate = listOf(other, game.copy(homeScore = 14))))
+        assertFalse(reusable(340))
+        assertFalse(reusable(101, rows.copy(complete = false)))
+        assertFalse(reusable(101, slate = listOf(game)))
+        assertFalse(reusable(101, slate = listOf(game.copy(status = SportsStatus.FINAL), other)))
+        assertFalse(reusable(101, from = 86_400))
+        assertFalse(reusable(99))
+        assertFalse(reusable(170, elapsed = 10))
+        val changing = rows.copy(nextChange = 125)
+        assertTrue(reusable(124, changing))
+        assertFalse(reusable(125, changing))
+        val beforeHour = SportsRead(emptyList(), events, 0, 86_400, 3_580, elapsed = 0)
+        assertEquals(3_600L, beforeHour.expiresAt(rows))
+    }
+
     @Test fun aScheduleThatArrivesDuringASelectionCanChangeTheMatchButScoresAloneCannot() {
         val bout = SportsBout(SportsParticipant("A"), SportsParticipant("B"))
         val card = SportsEvent("card", "UFC", 123, "UFC 320", bouts = listOf(bout))

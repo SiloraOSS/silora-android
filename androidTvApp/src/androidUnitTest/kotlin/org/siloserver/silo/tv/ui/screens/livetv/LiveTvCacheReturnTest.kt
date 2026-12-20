@@ -20,6 +20,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isNotSelected
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.assertIsDisplayed
@@ -117,10 +118,24 @@ class LiveTvCacheReturnTest {
                     .code(200).message("OK").body(body.toResponseBody()).build()
             }.build()
             val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+            fun visit() = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
+            val entry = mutableStateOf<ViewModelStoreOwner?>(visit())
             ui.setContent {
-                TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
-                    XtreamProvider(it.address, it.username, it.password, http)
+                entry.value?.let { owner ->
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                        TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = { entry.value = null }) {
+                            XtreamProvider(it.address, it.username, it.password, http)
+                        }
+                    }
                 }
+            }
+            fun reopenSports() {
+                awaitText(channel)
+                press(Key.DirectionLeft)
+                press(Key.DirectionLeft)
+                awaitText("Sports Guide")
+                ui.onNodeWithText("Sports Guide").performSemanticsAction(SemanticsActions.OnClick)
+                awaitText(first)
             }
             awaitText(channel)
             press(Key.DirectionLeft)
@@ -145,10 +160,44 @@ class LiveTvCacheReturnTest {
             press(Key.Back)
             awaitText(second)
             ui.onNodeWithText(second).assertIsFocused()
+            ui.onNodeWithText("All leagues").performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNode(hasText("NFL") and isNotSelected()).performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNodeWithText("All leagues").assertDoesNotExist()
+            press(Key.Back)
+            ui.onNodeWithText("Sports Guide").assertDoesNotExist()
+            reopenSports()
+            ui.onNode(hasContentDescription("League") and hasText("NFL")).assertIsDisplayed()
+            ui.onNodeWithText("All leagues").assertDoesNotExist()
+            ui.onNodeWithText("Choose a channel").assertDoesNotExist()
+            assertEquals(1, streams.get())
+
+            // Playlists recreates the browser but stays inside Live TV.
             press(Key.Back)
             awaitText(channel)
-            ui.onNodeWithText("Sports Guide").assertDoesNotExist()
-            assertEquals(1, streams.get())
+            press(Key.DirectionLeft)
+            awaitText("Playlists")
+            ui.onNodeWithText("Playlists").performSemanticsAction(SemanticsActions.OnClick)
+            awaitText("Add playlist")
+            ui.runOnIdle {
+                val dialog = ShadowDialog.getShownDialogs().last { it.isShowing }
+                dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+                dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+            }
+            reopenSports()
+            ui.onNode(hasContentDescription("League") and hasText("NFL")).assertIsDisplayed()
+
+            // A Settings round trip returns to the same navigation entry.
+            val current = ui.runOnIdle { entry.value.also { entry.value = null } }
+            ui.waitForIdle()
+            ui.runOnIdle { entry.value = current }
+            reopenSports()
+            ui.onNode(hasContentDescription("League") and hasText("NFL")).assertIsDisplayed()
+
+            ui.runOnIdle { entry.value = null }
+            ui.waitForIdle()
+            ui.runOnIdle { entry.value = visit() }
+            reopenSports()
+            ui.onNodeWithText("All leagues").assertIsDisplayed()
         } finally {
             server.stop(0)
         }

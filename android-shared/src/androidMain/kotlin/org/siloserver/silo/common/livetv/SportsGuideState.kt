@@ -1,5 +1,6 @@
 package org.siloserver.silo.common.livetv
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +21,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -31,7 +33,7 @@ import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.BuildConfig
 import org.siloserver.silo.common.R
 
-private data class SportsInput(
+internal data class SportsInput(
     val search: SearchPlaylist,
     val groups: List<LiveGroup>?,
     val assignments: Map<Long, EpgAssignment>,
@@ -40,7 +42,7 @@ private data class SportsInput(
     val range: GuideRange,
 )
 
-private fun PlaylistGuide.sportsInput() = SportsInput(
+internal fun PlaylistGuide.sportsInput() = SportsInput(
     SearchPlaylist(this, catalog, schedules.index, catalogProblem != null || schedules.indexFailed),
     groups,
     schedules.currentAssignments, schedules.enabledIds, schedules.titles, schedules.range,
@@ -54,20 +56,27 @@ internal fun List<SportsEvent>.sameSlate(other: List<SportsEvent>): Boolean {
         homeScore = null, awayScore = null, result = null, period = null, clock = null,
         bouts = bouts.map { it.copy(result = null) },
     )
-    return size == other.size && indices.all { i ->
-        this[i] == other[i] || this[i].withoutResults() == other[i].withoutResults()
+    if (size != other.size) return false
+    // UTC pages can swap order when just one of them receives a score.
+    val byId = if (indices.any { this[it].id != other[it].id }) other.associateBy { it.id } else null
+    return indices.all { i ->
+        val next = if (byId == null) other[i] else byId[this[i].id] ?: return false
+        this[i] == next || this[i].withoutResults() == next.withoutResults()
     }
 }
 
-// Keep only the most recent discovery for this guide visit. XMLTV readers
+private const val SPORTS_LISTING_SECONDS = 240L
+
+// Keep only the most recent discovery for this Live TV session. XMLTV readers
 // and catalogs are replaced as units. The small provider cache, however,
 // may change independently as the player or ordinary guide reads a row.
-private class SportsRead(
+internal class SportsRead(
     private val inputs: List<SportsInput>,
     private val events: List<SportsEvent>,
     private val from: Long,
     private val until: Long,
     private val sampled: Long,
+    private val elapsed: Long = SystemClock.elapsedRealtime() / 1000,
 ) {
     private val api = inputs.map { it.programs() }
 
@@ -75,14 +84,28 @@ private class SportsRead(
         inputs[i].search.source.key == latest[i].search.source.key && inputs[i].groups == latest[i].groups
     }
 
-    private fun SportsInput.programs() =
-        if (EpgSource.PROVIDER.id in enabled) search.source.schedules.searchSnapshot().mapValues { it.value.programs }
-        else emptyMap()
+    private fun SportsInput.programs(): Map<Long, List<GuideProgram>> {
+        if (EpgSource.PROVIDER.id !in enabled) return emptyMap()
+        // A visit to the player often fills an empty row. It contributes
+        // exactly the same evidence as a cache miss.
+        return search.source.schedules.searchSnapshot().filterValues { it.programs.isNotEmpty() }
+            .mapValues { it.value.programs }
+    }
 
-    fun current(latest: List<SportsInput>, slate: List<SportsEvent>, start: Long, end: Long, now: Long): Boolean =
-        from == start && until == end && now >= sampled &&
-            // Undated ET/PT/UTC clocks can roll into a different provider day.
-            now / 3600 == sampled / 3600 && inputs == latest && events.sameSlate(slate) &&
+    // Undated ET/PT/UTC clocks can roll into a different provider day.
+    fun expiresAt(schedule: SportsSchedule) =
+        minOf(sampled + SPORTS_LISTING_SECONDS, schedule.nextChange, (sampled / 3600 + 1) * 3600)
+
+    fun current(
+        latest: List<SportsInput>, slate: List<SportsEvent>, start: Long, end: Long, now: Long,
+        schedule: SportsSchedule? = null,
+        elapsedNow: Long = SystemClock.elapsedRealtime() / 1000,
+    ): Boolean =
+        (schedule == null || schedule.complete && now < expiresAt(schedule)) &&
+            from == start && until == end && now >= sampled && now / 3600 == sampled / 3600 &&
+            // A wall clock correction can stay inside the same four-minute window.
+            abs((now - sampled) - (elapsedNow - elapsed)) <= 1 &&
+            inputs == latest && events.sameSlate(slate) &&
             inputs.indices.all { i ->
                 val input = inputs[i]
                 input.search.source.sportsInput() == input && input.programs() == api[i]
@@ -165,13 +188,14 @@ internal suspend fun <T> observeSportsScans(
     scan: suspend (Long) -> T,
     publish: (T) -> Unit,
     clock: () -> Long = ::clockSeconds,
+    reusable: (Long) -> Boolean = { false },
 ) {
     var sampledAt = Long.MIN_VALUE
     // Coalesce reader restoration and a fast metadata reply.
     delay(100)
     polls.collect { requestedAt ->
         val now = clock()
-        if ((requestedAt <= sampledAt && now >= sampledAt) || !current()) return@collect
+        if ((requestedAt <= sampledAt && now >= sampledAt) || !current() || reusable(now)) return@collect
         val rows = scan(now)
         currentCoroutineContext().ensureActive()
         if (current()) publish(rows)
@@ -181,16 +205,22 @@ internal suspend fun <T> observeSportsScans(
 
 /** Retain one instance in the Live TV visit, including while a game is playing.
  * Only observe it on the visible guide. Disposing the screen stops requests and pending tunes. */
-class SportsGuideState {
-    private var filters by mutableStateOf(SportsFilters())
+class SportsGuideState(private val session: Session = Session()) {
+    // The TV browser can be rebuilt after Settings or playlist management.
+    // Keep only the choices and public date pages across reader replacement.
+    class Session {
+        internal val filters = mutableStateOf(SportsFilters())
+        internal var calendar: SportsCalendar? = null
+    }
+
+    private var filters by session.filters
     private var schedule by mutableStateOf(SportsSchedule(emptyList(), false))
     private var rows by mutableStateOf<List<SportsRowText>>(emptyList())
     private var detail by mutableStateOf<SportsEvent?>(null)
     private var pending by mutableStateOf<Tune?>(null)
     private var changed by mutableStateOf(false)
     private var refreshRequest by mutableIntStateOf(0)
-    private var calendar: SportsCalendar? = null
-    private var lastRead: SportsRead? = null
+    private var lastRead by mutableStateOf<SportsRead?>(null)
     private var scannedDay by mutableStateOf<LocalDate?>(null)
     private var scannedMetadata by mutableStateOf(SportsMetadata())
     private var checkedAt by mutableLongStateOf(0L)
@@ -262,6 +292,7 @@ class SportsGuideState {
 
     fun refresh() {
         changed = false
+        lastRead = null
         refreshRequest++
     }
 
@@ -284,15 +315,15 @@ class SportsGuideState {
         if (pending == null) pending = Tune(event, feed, play)
     }
 
-    fun reset() {
+    private fun reset() {
         update(SportsFilters())
         schedule = SportsSchedule(emptyList(), false)
         rows = emptyList()
         scannedMetadata = SportsMetadata()
         scannedDay = null
         checkedAt = 0L
-        assignedStore = null
-        calendar = null
+        scoresProtected = false
+        session.calendar = null
         lastRead = null
         scope = null
     }
@@ -336,12 +367,10 @@ class SportsGuideState {
         val inputs = enabled.map { it.sportsInput() }
         val latestInputs by rememberUpdatedState(inputs)
         val service = remember(this, store) {
-            if (assignedStore !== store) {
-                if (assignedStore != null) scoresProtected = false
-                reset()
-                assignedStore = store
-            }
-            calendar ?: SportsCalendar(sportsOrigin(BuildConfig.SPORTS_ORIGIN, context.packageName)).also { calendar = it }
+            if (assignedStore != null && assignedStore !== store) reset()
+            assignedStore = store
+            session.calendar ?: SportsCalendar(sportsOrigin(BuildConfig.SPORTS_ORIGIN, context.packageName))
+                .also { session.calendar = it }
         }
         DisposableEffect(this, store, ownerScope) {
             scope = ownerScope
@@ -355,15 +384,21 @@ class SportsGuideState {
         val from = day.atStartOfDay(zone).toEpochSecond()
         val until = day.plusDays(1).atStartOfDay(zone).toEpochSecond()
 
-        LaunchedEffect(this, store, active) {
+        val expiresAt = lastRead?.expiresAt(schedule)
+        LaunchedEffect(this, store, active, expiresAt) {
             if (!active) return@LaunchedEffect
             while (true) {
                 now = clockSeconds()
-                delay(30_000)
+                // Wake at an intervening program boundary even if it falls
+                // between display ticks or while a score request is pending.
+                val seconds = expiresAt?.minus(now)?.takeIf { it > 0 } ?: 30L
+                delay(minOf(seconds, 30L) * 1000)
             }
         }
-        LaunchedEffect(sources) {
-            if (filters.playlist.isNotEmpty() && filters.playlist !in sources) choose(SportsFilter.PLAYLIST, "")
+        LaunchedEffect(enabled) {
+            if (filters.playlist.isNotEmpty() && enabled.none { it.key == filters.playlist }) {
+                choose(SportsFilter.PLAYLIST, "")
+            }
         }
         DisposableEffect(this, active) { onDispose { pending = null } }
 
@@ -372,6 +407,9 @@ class SportsGuideState {
         var metadata by remember(this, day, service) {
             mutableStateOf(if (scannedDay == day) scannedMetadata else SportsMetadata())
         }
+        // The matching effect must survive score, period and result changes,
+        // including a response arriving partway through a slow XMLTV scan.
+        var fixtures by remember(this, day, service) { mutableStateOf(metadata.events) }
         var metadataCheckedAt by remember(this, day, service) { mutableLongStateOf(checkedAt) }
         var lastRequest by remember(this) { mutableIntStateOf(refreshRequest) }
         LaunchedEffect(service, from, until, active, refreshRequest) {
@@ -387,22 +425,25 @@ class SportsGuideState {
                 // looks like a clock rollback and hides Live now.
                 now = clockSeconds()
                 metadata = received
-                metadataCheckedAt = requestedAt
-                if (scannedDay == day && scannedMetadata.events == metadata.events) {
+                if (!fixtures.sameSlate(received.events)) fixtures = received.events
+                metadataCheckedAt = service.checkedAt
+                if (scannedDay == day && scannedMetadata.events.sameSlate(received.events)) {
                     scannedMetadata = metadata
-                    checkedAt = requestedAt
+                    checkedAt = metadataCheckedAt
                 }
                 fetching = false
-                delay(SPORTS_REFRESH_SECONDS * 1000)
+                delay((metadataCheckedAt + SPORTS_REFRESH_SECONDS - now).coerceIn(1, SPORTS_REFRESH_SECONDS) * 1000)
             }
         }
-        val events = metadata.events
-        LaunchedEffect(this, service, inputs, events, from, until, active, refreshRequest) {
+        val events = fixtures
+        val revision = refreshRequest
+        fun reusable(at: Long) = lastRead?.current(inputs, metadata.events, from, until, at, schedule) == true
+        LaunchedEffect(this, service, inputs, events, from, until, active, revision) {
             if (!active) return@LaunchedEffect
-            scanning = true
+            scanning = !reusable(clockSeconds())
             var reading: SportsRead? = null
             val playlists = inputs.map { it.search }
-            fun current() = events == metadata.events && inputs == latestInputs &&
+            fun current() = revision == refreshRequest && events == fixtures && inputs == latestInputs &&
                 inputs.all { it.search.source.sportsInput() == it }
             fun show(next: SportsSchedule, text: List<SportsRowText>) {
                 // A provider can move a group into Locals without changing
@@ -417,8 +458,11 @@ class SportsGuideState {
             // Start with local listings even when the service is slow or offline.
             // Changing a reader, day or event still cancels obsolete discovery.
             observeSportsScans(
-                polls = snapshotFlow { metadataCheckedAt },
+                // A partial read retries on a new poll or reopen. A complete
+                // one has its own deadline, independent of metadata polls.
+                polls = snapshotFlow { if (lastRead == null) metadataCheckedAt else now },
                 current = ::current,
+                reusable = ::reusable,
                 scan = { at ->
                     scanning = true
                     reading = SportsRead(inputs, events, from, until, at)
@@ -446,15 +490,14 @@ class SportsGuideState {
             // Playback can warm another guide row before Back. Join the
             // fresh scan if that changes cross-channel evidence instead of
             // running two whole-lineup reads at the same time.
-            if (scanning && (request.event.local || request.event.isFight) &&
-                lastRead?.current(inputs, events, from, until, clockSeconds()) != true) {
+            if (scanning && (request.event.local || request.event.isFight) && !reusable(clockSeconds())) {
                 snapshotFlow { scanning }.first { !it }
                 if (pending !== request) return@LaunchedEffect
             }
             val at = clockSeconds()
             val slate = metadata.events
             val check = SportsRead(inputs, slate, from, until, at)
-            val evidence = schedule.evidence.takeIf { lastRead?.current(inputs, slate, from, until, at) == true }
+            val evidence = schedule.evidence.takeIf { reusable(at) }
             val fresh = try {
                 if (source == null || !source.playlist.enabled ||
                     !source.store.isCurrent(source.playlist)) null
@@ -475,6 +518,7 @@ class SportsGuideState {
                 current == null || !request.event.sameBroadcastAs(current.event) ||
                 current.feeds.none { it.channel.key == channel.key && it.segment == request.feed.segment }) {
                 rejectSelection()
+                lastRead = null
                 refreshRequest++
             } else {
                 anchor = detail?.id
@@ -485,9 +529,11 @@ class SportsGuideState {
 
         val settings = preferences
         val displayed = scannedMetadata.forDisplay(checkedAt, now)
+        val results = remember(displayed.events) { displayed.events.associateBy { it.id } }
         // Map equality would miss a change to playlist order alone.
-        val presentation = remember(context, now, today, enabled, filters, settings, scoresProtected, displayed.stale) {
-            SportsPresentation(context, now, today, sportsPlaylistLabels(enabled), filters, settings, scoresProtected, displayed.stale)
+        val presentation = remember(context, now, today, enabled, filters, settings, scoresProtected, displayed.stale, results) {
+            SportsPresentation(context, now, today, sportsPlaylistLabels(enabled), filters, settings, scoresProtected,
+                displayed.stale, results)
         }
         val cards = remember(presentation, rows, scannedDay, day) {
             if (scannedDay == day) presentation.cards(rows) else emptyList()
@@ -516,7 +562,7 @@ class SportsGuideState {
                 store?.sports?.failed == true -> context.getString(R.string.sports_save_failed)
                 scoresProtected && !hideScores -> context.getString(R.string.sports_protected)
                 scannedDay != day || fetching && !displayed.stale -> null
-                scanning && !schedule.complete && !displayed.stale -> context.getString(R.string.sports_checking)
+                scanning && !schedule.complete && !displayed.stale -> context.getString(R.string.sports_checking_more)
                 else -> presentation.notice(displayed, schedule.complete)
             },
             empty = context.getString(when {

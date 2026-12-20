@@ -53,7 +53,7 @@ data class SportsEvent(
     val bouts: List<SportsBout> = emptyList(),
     val segments: List<SportsSegment> = emptyList(),
     val result: String? = null,
-    // Optional livescore snapshot. Never count down from the device clock.
+    // Accept the service's clock for compatibility. Only the period is shown.
     val period: String? = null,
     val clock: String? = null,
     @Transient val local: Boolean = false,
@@ -77,4 +77,6 @@ internal data class SportsSchedule(
     // Also keep adjacent fixtures and unlisted games. A hidden second game
     // or a main card on another station can disqualify an untimed feed.
     val evidence: List<SportsEvent> = emptyList(),
+    // First known time when the same inputs could produce different feeds.
+    val nextChange: Long = Long.MAX_VALUE,
 )

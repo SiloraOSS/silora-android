@@ -26,9 +26,7 @@ import org.siloserver.silo.common.livetv.sportsProblem
 
 private enum class Panel { Add, Actions, Change, Limit, Swap }
 
-private class EventPicker(val replacing: ChannelKey?, locked: Boolean) {
-    val guide = SportsGuideState().apply { protectScores(locked) }
-}
+private class EventPicker(val replacing: ChannelKey?)
 
 internal const val MULTIVIEW_IDLE_MS = 30_000L
 
@@ -95,6 +93,8 @@ internal class MultiviewControls(
     private var selectNew by mutableStateOf<ChannelKey?>(null)
     private var order by mutableStateOf(emptyList<ChannelKey>())
     private var playlist by mutableStateOf<String?>(null)
+    // Add and Replace share their own filters without moving the main guide.
+    private val eventGuide by lazy(LazyThreadSafetyMode.NONE) { SportsGuideState() }
     private var events by mutableStateOf<EventPicker?>(null)
     private var refused by mutableStateOf<MultiviewProblem?>(null)
     private var restoreEvents by mutableStateOf(false)
@@ -359,7 +359,7 @@ internal class MultiviewControls(
                 val picker = events
                 if (picker != null) {
                     val locked = scoresProtected
-                    SideEffect { picker.guide.protectScores(locked) }
+                    SideEffect { eventGuide.protectScores(locked) }
                     val room = remember(items, changing) { changing || session.roomForMore() }
                     fun refusal(channel: LiveChannel, lineup: List<LiveChannel>, hasRoom: Boolean): MultiviewProblem? {
                         if (picker.replacing != selected(primary).key.takeIf { changing }) return MultiviewProblem.NotReady
@@ -367,7 +367,7 @@ internal class MultiviewControls(
                         return sources.sportsProblem(channel, lineup, picker.replacing)
                             ?: MultiviewProblem.Resources.takeUnless { hasRoom }
                     }
-                    MultiviewSportsDialog(picker.guide, sources.sportsSources, showLogos(), ::back,
+                    MultiviewSportsDialog(eventGuide, sources.sportsSources, showLogos(), ::back,
                         unavailable = { channel -> refusal(channel, items, room)?.sportsHint() },
                     ) { channel ->
                         // A guide check is asynchronous. Never release a tile if
@@ -394,7 +394,11 @@ internal class MultiviewControls(
                     loading = page.loading,
                     groups = page.groups,
                     allowLimit = !changing && same.size < 2,
-                    onLiveEvents = { events = EventPicker(current.key.takeIf { changing }, scoresProtected) },
+                    onLiveEvents = {
+                        eventGuide.closeDetails()
+                        eventGuide.protectScores(scoresProtected)
+                        events = EventPicker(current.key.takeIf { changing })
+                    },
                     restoreEvents = restoreEvents,
                     hideScores = hidden,
                 )
