@@ -146,6 +146,8 @@ Keep event origin tied to the current selection or tile on TV and mobile. Mask h
 
 Prepare safe search terms and participant names once per published schedule on the discovery worker. In `SportsPresentation`, count only visible playlist choices in summary rows. Build full bout and channel labels in the detail view. `SportsPreferencesTest` checks counts, filters, hidden results and cancellation.
 
+`SportsMatcher.sportsCompetition` must reject explicitly different competitions (for example, CAF or AFC versus UEFA). Do not classify a game solely because its guide includes the words Champions League or Premier League. `SportsDiscoveryTest` checks these exclusions alongside the positive cases.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

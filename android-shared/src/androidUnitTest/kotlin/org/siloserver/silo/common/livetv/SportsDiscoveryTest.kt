@@ -60,6 +60,23 @@ class SportsDiscoveryTest {
         game("UCL", "Manchester City", "Juventus") to "UEFA Champions League",
     )
 
+    @Test fun aDifferentContinentalOrNationalCompetitionCannotBecomeUEFAOrEnglishPremierLeague() {
+        val europe = game("UCL", "Arsenal", "Liverpool")
+        val english = game("EPL", "Brighton", "Everton")
+        val result = sportsDay(europe, english) {
+            add(1, "Station", guide("CAF Champions League: Zamalek vs Young Africans"))
+            add(2, "Station", guide("Zamalek vs Young Africans - CAF Champions League"))
+            add(3, "AFC Champions League Elite: Al Hilal vs Ulsan")
+            add(4, "Station", guide("Concacaf Champions League: Miami vs LA Galaxy"))
+            add(5, "Station", guide("Indian Premier League: Mumbai vs Delhi"))
+            add(6, "Station", guide("Premier League: Brighton vs Everton"))
+            add(7, "Station", guide("UEFA Champions League: Arsenal vs Liverpool"))
+            add(8, "Station", guide("CAF Champions League: Arsenal vs Liverpool"))
+        }
+        assertEquals(listOf(europe, english), result.map { it.event })
+        assertEquals(listOf(7L, 6L), result.flatMap { it.ids() })
+    }
+
     @Test fun everyTeamCompetitionSupportsScheduleXmlAndEventOnlySources() {
         val matches = sportsDay(*samples.map { it.first }.toTypedArray()) {
             samples.forEachIndexed { i, (event, code) ->
