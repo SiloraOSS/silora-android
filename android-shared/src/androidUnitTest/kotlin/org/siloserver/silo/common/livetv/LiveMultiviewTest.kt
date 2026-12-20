@@ -456,6 +456,27 @@ class LiveMultiviewTest {
         assertEquals(MultiviewProblem.Full, XtreamConnections(3, 3).blocked(null, local = 0))
     }
 
+    @Test fun anotherFailureDuringTheAccountCheckStartsAFreshReleaseWait() = runTest {
+        val result = CompletableDeferred<XtreamConnections>()
+        multiple { if (checks == 1) XtreamConnections(4, 1) else result.await() }
+        view.add(b)
+        runCurrent()
+        view.add(c)
+        runCurrent()
+        opened.single().fail(MultiviewProblem.Playback)
+        result.complete(XtreamConnections(4, 1))
+        testScheduler.advanceTimeBy(2_499)
+        runCurrent()
+        assertEquals(1, opened.size)
+        assertEquals(c.key, view.reserved)
+        testScheduler.advanceTimeBy(1)
+        runCurrent()
+        assertEquals(2, opened.size)
+        assertEquals(c, view.extra?.channel)
+        assertEquals(2, checks)
+        view.close()
+    }
+
     @Test fun aFailedOrReplacedTileLeavesTheOtherDecodersRunning() = runTest {
         multiple()
         val d = a.copy(id = 4)

@@ -36,10 +36,13 @@ import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.screens.settings.SettingsNavigationRow
 import org.siloserver.silo.android.ui.screens.settings.SettingsSection
 import org.siloserver.silo.android.ui.screens.settings.SettingsSwitchRow
+import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.GuideBrowsePosition
 import org.siloserver.silo.common.livetv.GuideBrowseState
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveMultiview
+import org.siloserver.silo.common.livetv.LiveTile
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
 import org.siloserver.silo.network.IdentityTransitionBarrier
@@ -142,11 +145,33 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
         selection = PhoneSelection(channel, recording, group)
     }
 
+    var returnTo by mutableStateOf<ChannelKey?>(null)
+        private set
+
+    // The old group can be a combined list or a search result. Preserve
+    // it if possible, otherwise return to the survivor’s All Channels.
+    fun promote(channel: LiveChannel) {
+        val rows = selection?.group.orEmpty()
+        val index = rows.indexOfFirst { it.key == channel.key }
+        searchState = null
+        if (!browsing || index < 0 || (playlist != null && playlist != channel.playlist)) {
+            select(channel.playlist)
+            open(AllChannels)
+            watch(channel)
+        } else {
+            watch(channel, group = rows)
+        }
+        update(position.copy(channelIndex = index.coerceAtLeast(0), channelOffset = 0))
+        returnTo = channel.key
+    }
+
+    fun returned() { returnTo = null }
+
     fun back() {
         when {
             selection != null -> selection = null
             searchState != null -> searchState = null
-            else -> browsing = false
+            else -> { returned(); browsing = false }
         }
     }
 }
@@ -163,6 +188,9 @@ private fun PhoneLiveContent(
     val catalog = rememberPhoneLiveCatalog(store)
     val browse = remember(store) { PhoneBrowse(initial) }
     val scope = rememberCoroutineScope()
+    // Keep the shared release wait when leaving the player and immediately
+    // tuning again from the browser. Each phone profile owns a separate group.
+    val multiview = remember(store) { LiveMultiview<LiveTile>(scope) }
     val messages = remember { SnackbarHostState() }
     val saveFailure = stringResource(R.string.phone_live_save_error)
     var settings by remember { mutableStateOf(false) }
@@ -207,21 +235,21 @@ private fun PhoneLiveContent(
                     scope.launch { catalog.reload() }
                 }
                 catalog.loading -> CircularProgressIndicator()
-                channel != null && guide != null -> key(channel.key) {
+                channel != null && guide != null -> {
                     val playback by preferences.playback.collectAsState()
                     PhoneChannelScreen(catalog, channel, guide, playback, onPlayerVisible,
-                        onFavorite = { toggleFavorite(channel) },
-                        onWatched = {
+                        onFavorite = toggleFavorite,
+                        onWatched = { watched ->
                             scope.launch {
                                 try {
-                                    catalog.recordChannel(channel)
+                                    catalog.recordChannel(watched)
                                 } catch (_: IOException) {
                                     messages.showSnackbar(saveFailure)
                                 }
                             }
                         },
                         onBack = browse::back, initialRecording = browse.selection?.recording,
-                        group = browse.selection?.group.orEmpty())
+                        group = browse.selection?.group.orEmpty(), multiview = multiview, onPromoted = browse::promote)
                 }
                 browse.browsing || browse.searchState != null -> {
                     BackHandler(onBack = browse::back)

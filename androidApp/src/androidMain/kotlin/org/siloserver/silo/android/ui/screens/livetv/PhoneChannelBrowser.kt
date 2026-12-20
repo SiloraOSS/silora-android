@@ -116,11 +116,15 @@ internal fun PhoneChannelBrowser(
         HorizontalDivider(color = liveRule)
         when {
             count > 0 -> key(group) {
+                // Resolve the promoted channel against the final ordered list,
+                // including Recents after the newly watched channel moved up.
+                val index = browse.returnTo?.let { key -> channels.indexOfFirst { it.key == key }.takeIf { it >= 0 } }
                 val list = rememberLiveList(
-                    mark.channelIndex, mark.channelOffset,
+                    index ?: mark.channelIndex, mark.channelOffset,
                     rows = channels,
                     partial = selected == null && group == AllChannels && catalog.guides.values.any { it.catalog == null },
                 ) { index, offset ->
+                    browse.returned()
                     browse.update(browse.position.copy(channelIndex = index, channelOffset = offset))
                 }
                 val now = rememberGuideClock()

@@ -57,6 +57,7 @@ import org.siloserver.silo.common.livetv.LiveTune
 import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.PromotedChannel
 import org.siloserver.silo.common.livetv.ProviderFailure
 import org.siloserver.silo.common.livetv.ReplayEvent
 import org.siloserver.silo.common.livetv.ReplayMedia
@@ -79,14 +80,19 @@ import org.siloserver.silo.common.player.PlaybackBufferPolicy
 internal class PhonePlayback(
     val context: Context,
     val http: OkHttpClient,
-    val channel: LiveChannel,
-    val guide: PlaylistGuide,
+    channel: LiveChannel,
+    guide: PlaylistGuide,
     val options: PhonePlaybackOptions,
-    private val onWatched: () -> Unit,
+    private val onWatched: (LiveChannel) -> Unit,
+    private val onPromoted: (LiveChannel) -> Unit,
     initialRecording: GuideProgram? = null,
     val multiview: LiveMultiview<LiveTile>,
     val sources: () -> MultiviewSources,
 ) {
+    var channel by mutableStateOf(channel)
+        private set
+    var guide by mutableStateOf(guide)
+        private set
     val pictures = PhoneMultiview(this)
     val liveHttp = http.forLivePlayback()
     // A short account response can leave an already closed HTTP/1.0 socket in
@@ -153,10 +159,35 @@ internal class PhonePlayback(
         next.start()
     }
 
+    // Claim the existing decoder and transport synchronously, before any
+    // navigation or lifecycle event can observe a half-completed transfer.
+    fun promote(survivor: LiveChannel, keepOthers: Boolean): Boolean {
+        val previous = session ?: return false
+        val paused = previous.resumePaused
+        // A failing tile posts removal to the next loop turn. Leave that
+        // callback intact if Expand or Remove was already queued behind it.
+        val player = pictures.tile(survivor)?.player ?: return false
+        if (player.playerError != null || player.playbackState == Player.STATE_ENDED) return false
+        val target = sources().guide(survivor.playlist)
+        val tile = multiview.takeExtra(survivor.key, keepOthers) ?: return false
+        tile.detach()
+        previous.close()
+        val promoted = tile.promote()
+        channel = survivor
+        guide = target
+        recorded = false
+        resumeReplay = null
+        val next = PhoneTune(this, null, paused, promoted)
+        session = next
+        onPromoted(survivor)
+        next.start()
+        return true
+    }
+
     fun watched() {
         if (recorded) return
         recorded = true
-        onWatched()
+        onWatched(channel)
     }
 }
 
@@ -178,6 +209,7 @@ internal class PhoneTune(
     private val owner: PhonePlayback,
     val replay: ReplayRequest?,
     paused: Boolean,
+    promoted: PromotedChannel? = null,
 ) : Player.Listener, AutoCloseable {
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private val options = owner.options
@@ -187,16 +219,19 @@ internal class PhoneTune(
     private val live = replay == null
     private val capacity = if (live && options.timeshift) timeshiftBytes(budget) else 0
     private val size = LiveBufferSize.Default
-    private val loadControl = if (live) LiveLoadControl(size, budget - capacity, mobile = true) else replayLoadControl(budget, size)
-    private val adaptiveAudio = if (live && options.adaptive) AdaptiveLiveAudio(context) else null
+    private val loadControl = promoted?.loadControl ?: if (live) LiveLoadControl(size, budget - capacity, mobile = true)
+        else replayLoadControl(budget, size)
+    private val adaptiveAudio = promoted?.adaptiveAudio ?: if (live && options.adaptive) AdaptiveLiveAudio(context) else null
     private val item = MediaItem.fromUri(channelUri)
-    val trace = ChannelTrace.create(live, debugLogging = false, nerdStatistics = options.statistics)
-    val engine = ExoPlayer.Builder(context, adaptiveAudio ?: standardLiveRenderers(context))
+    val trace = promoted?.trace ?: ChannelTrace.create(live, debugLogging = false, nerdStatistics = options.statistics)
+    val engine = promoted?.player ?: ExoPlayer.Builder(context, adaptiveAudio ?: standardLiveRenderers(context))
         .setTrackSelector(LiveAudioTrackSelector(context, options.preferSurround))
         .setLoadControl(loadControl)
         .setHandleAudioBecomingNoisy(true)
         .build()
-    private val audio = if (adaptiveAudio != null || trace != null) LiveAudioMonitor(trace) else null
+    private val audio = promoted?.audio ?: if (adaptiveAudio != null || trace != null) LiveAudioMonitor(trace) else null
+    private var inherited = promoted?.transport
+    private var inheritedRewind = promoted?.rewind
     private val tune = LiveTune(scope, owner.multiview) {
         releaseRewind()
         engine.release()
@@ -229,7 +264,7 @@ internal class PhoneTune(
     val canSeek get() = engine.isCurrentMediaItemSeekable &&
         engine.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
     private var tunedAt = 0L
-    private var waiting = live && options.buffer != LivePlaybackBuffer.None
+    private var waiting = promoted == null && live && options.buffer != LivePlaybackBuffer.None
     private var startJob: Job? = null
     private var adaptive: AdaptiveLiveBuffer? = null
     private var ready = false
@@ -261,8 +296,15 @@ internal class PhoneTune(
 
     fun start() {
         trace?.configuration(size, options.buffer.takeIf { live })
-        trace?.begin("open", replay?.positionMs ?: 0L)
-        audio?.let(engine::addAnalyticsListener)
+        val transfer = inherited
+        inherited = null
+        if (transfer == null) {
+            trace?.begin("open", replay?.positionMs ?: 0L)
+            audio?.let(engine::addAnalyticsListener)
+        } else {
+            // The tile already registered its analytics listener.
+            engine.setHandleAudioBecomingNoisy(true)
+        }
         engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         val estimator = FixedFrameRateEstimator { estimate -> fps = estimate }
@@ -285,8 +327,22 @@ internal class PhoneTune(
                 },
             )
         }
-        tunedAt = SystemClock.elapsedRealtime()
-        tune.start { if (archive != null) archive.start() else openLive() }
+        if (transfer != null) {
+            tune.attach(transfer)
+            timeshift = inheritedRewind?.promote(scope, capacity, null)
+            if (options.adaptive) adaptive = AdaptiveLiveBuffer(size.durationMs, options.adaptiveTarget, options.adaptiveSpeed)
+            ready = true
+            rendered = true
+            videoSize = engine.videoSize
+            tracks = LiveTracks(engine.currentTracks)
+            status = null
+            onIsPlayingChanged(engine.isPlaying)
+        } else {
+            tune.start {
+                tunedAt = SystemClock.elapsedRealtime()
+                if (archive != null) archive.start() else openLive()
+            }
+        }
         if (waiting) startAfterDelay() else if (playing) engine.play()
         else if (live) liveDelay = liveDelay.withPlaying(false, SystemClock.elapsedRealtime())
         if (adaptiveAudio != null) scope.launch {
@@ -425,7 +481,8 @@ internal class PhoneTune(
     }
 
     private fun releaseRewind() {
-        timeshift?.release()
+        inheritedRewind?.release() ?: timeshift?.release()
+        inheritedRewind = null
         timeshift = null
     }
 
@@ -444,7 +501,10 @@ internal class PhoneTune(
             liveDelay = LivePlaybackDelay().withPlaying(playing || waiting, SystemClock.elapsedRealtime())
             trace?.retry()
             trace?.begin("live-retry", 0L)
-            tune.start { openLive() }
+            tune.start {
+                tunedAt = SystemClock.elapsedRealtime()
+                openLive()
+            }
             if (waiting) startAfterDelay()
         }
         status = if (wait != null) R.string.phone_live_reconnecting else R.string.phone_live_unavailable

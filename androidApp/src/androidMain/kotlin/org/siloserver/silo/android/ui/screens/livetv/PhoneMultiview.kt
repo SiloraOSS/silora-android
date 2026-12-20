@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
 import org.siloserver.silo.android.R
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.MultiviewProblem
@@ -46,7 +47,10 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
     val primary get() = playback.channel
     val sources get() = playback.sources()
     val active get() = group.reserved != null
-    val channels get() = listOf(primary) + group.slots.map { it.channel }
+    private var order by mutableStateOf(emptyList<ChannelKey>())
+    val channels get() = listOf(primary) + group.slots.map { it.channel }.sortedBy {
+        order.indexOf(it.key).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE
+    }
     val audible get() = group.slots.firstOrNull { it.tile?.selected == true }?.channel ?: primary
     val ready get() = group.slots.all { it.tile?.ready == true }
     // Use only local reservations and already known limits to decide whether
@@ -61,6 +65,8 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
         }
     }
 
+    var changing by mutableStateOf<LiveChannel?>(null)
+        private set
     var picking by mutableStateOf(false)
         private set
     var editing by mutableStateOf<String?>(null)
@@ -76,7 +82,7 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
         else tile(channel)?.takeIf { it.ready }?.select(true)
     }
 
-    fun open() {
+    fun open(change: LiveChannel? = null) {
         val tune = playback.session
         message = when {
             tune?.replay != null -> R.string.phone_mv_replay
@@ -84,17 +90,48 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
             tune == null || !tune.rendered || !tune.activelyPlaying -> R.string.phone_mv_ready
             tune.liveDelay.manualAt(SystemClock.elapsedRealtime()) > 0L -> R.string.phone_mv_delayed
             !ready -> R.string.phone_mv_busy
-            !group.roomForMore() -> R.string.phone_mv_resources
+            change == null && !group.roomForMore() -> R.string.phone_mv_resources
             else -> null
         }
+        changing = change
         picking = message == null
     }
 
     fun choose(channel: LiveChannel) {
         if (!picking) return
+        val old = changing
         dismiss()
         requested = channel.playlist
-        group.add(channel)
+        if (old == null) {
+            order = channels.map { it.key } + channel.key
+            group.add(channel)
+        } else if (old.key == primary.key) {
+            if (!promoteSurvivor()) return
+            order = channels.map { it.key } + channel.key
+            group.add(channel, afterPromotion = true)
+        } else {
+            // Keep this picture’s position while the old transport drains.
+            order = channels.map { if (it.key == old.key) channel.key else it.key }
+            group.add(channel, replaceKey = old.key)
+        }
+    }
+
+    private fun promoteSurvivor(): Boolean {
+        val survivor = audible.takeUnless { it.key == primary.key } ?: channels.getOrNull(1) ?: return false
+        return ready && playback.promote(survivor, keepOthers = true)
+    }
+
+    fun remove(channel: LiveChannel) {
+        if (channel.key == primary.key) promoteSurvivor()
+        else group.removeOne(channel.key)
+    }
+
+    fun expand(channel: LiveChannel): Boolean {
+        if (channel.key == primary.key) {
+            exit()
+            return true
+        }
+        return tile(channel)?.ready == true && playback.promote(channel, keepOthers = false)
     }
 
     fun editLimit() {
@@ -104,6 +141,7 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
 
     fun dismiss() {
         picking = false
+        changing = null
         editing = null
         message = null
         group.clearProblem()
@@ -111,6 +149,7 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
 
     fun exit() {
         dismiss()
+        order = emptyList()
         group.remove()
     }
 }
@@ -148,7 +187,8 @@ internal fun PhoneMultiviewDialogs(pictures: PhoneMultiview) {
         )
         editing != null -> PhoneMultiviewLimit(pictures.sources, editing, pictures::dismiss)
         pictures.picking -> PhoneMultiviewPicker(
-            pictures.sources, pictures.primary.playlist, pictures.channels, replacing = false,
+            pictures.sources, pictures.changing?.playlist ?: pictures.primary.playlist, pictures.channels,
+            replacing = pictures.changing != null,
             onSelect = pictures::choose, onDismiss = pictures::dismiss,
         )
     }

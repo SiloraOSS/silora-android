@@ -136,12 +136,15 @@ class LiveMultiview<T : AutoCloseable>(
         }
         request.check = owner.scope.launch {
             try {
-                draining?.join()
+                awaitRelease()
                 if (afterPromotion) withTimeoutOrNull(5_000L) {
                     while (!owner.ready()) delay(100L)
                 }
                 if (!owner.ready()) return@launch fail(MultiviewProblem.NotReady)
                 val counts = account.check()
+                // A different tile can fail while the account request is in flight.
+                // Its fresh release window must finish before we use this reservation.
+                awaitRelease()
                 ensureActive()
                 if (request !in slots) return@launch
                 val current = owner.resolve(channel.playlist)
@@ -202,8 +205,16 @@ class LiveMultiview<T : AutoCloseable>(
             return null
         }
         return scope.launch {
-            wait.join()
+            awaitRelease()
             start()
+        }
+    }
+
+    private suspend fun awaitRelease() {
+        while (true) {
+            val wait = draining ?: return
+            wait.join()
+            if (draining === wait) return
         }
     }
 

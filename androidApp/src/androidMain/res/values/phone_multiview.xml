@@ -17,6 +17,7 @@
     <string name="phone_mv_listen">Listen to %1$s</string>
     <string name="phone_mv_sound">Sound on</string>
     <string name="phone_mv_options">Options for %1$s</string>
+    <string name="phone_mv_expand">Expand</string>
     <string name="phone_mv_remove">Remove</string>
     <string name="phone_mv_limit">Connection limit</string>
     <string name="phone_mv_replay">Return to Live to use Multiview. Catch-up playback will continue until you leave it.</string>

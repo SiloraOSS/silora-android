@@ -84,8 +84,14 @@ class MobileMultiviewProbe : ComponentActivity() {
                                 if (intent.getBooleanExtra("pair", false)) {
                                     PairCheck(catalog, guide, channels, options)
                                 } else {
-                                    PhoneChannelScreen(catalog, channel, guide, options, {}, {}, {}, ::finish,
-                                        group = channels.filter { it.playlist == channel.playlist })
+                                    val scope = rememberCoroutineScope()
+                                    val group = remember { LiveMultiview<LiveTile>(scope) }
+                                    PhoneChannelScreen(catalog, channel, guide, options, {},
+                                        onFavorite = { scope.launch { catalog.toggleFavorite(it) } },
+                                        onWatched = { scope.launch { catalog.recordChannel(it) } },
+                                        onBack = ::finish,
+                                        group = channels.filter { it.playlist == channel.playlist },
+                                        multiview = group, onPromoted = { event("promoted=" + it.id) })
                                 }
                             }
                         }
@@ -109,7 +115,7 @@ class MobileMultiviewProbe : ComponentActivity() {
         val group = remember { LiveMultiview<LiveTile>(scope) }
         val sources = remember { catalog.multiviewSources(channels) }
         val playback = remember {
-            PhonePlayback(applicationContext, catalog.http, channels[0], guide, options, {}, multiview = group) { sources }
+            PhonePlayback(applicationContext, catalog.http, channels[0], guide, options, {}, {}, multiview = group) { sources }
         }
         PhonePlaybackLifecycle(playback)
         val first = playback.session?.engine

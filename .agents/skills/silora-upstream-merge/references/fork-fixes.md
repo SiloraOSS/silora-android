@@ -195,6 +195,14 @@ above the schedule, portrait and landscape, folding and split screen.
 Retain players by channel identity, keep controls off the hinge and
 show the selected speaker independently of the primary.
 
+Check `PhonePlayback.promote`, `PhoneMultiview` and `PhoneMultiviewReturnTest`
+when changing player or navigation ownership. Remove or replace A while
+listening to B, expand a channel from another playlist and return from a
+filtered search. Expect the survivor’s original request, identity and guide,
+one focus owner, fresh memory rewind on promotion and the 2.5-second
+release wait before replacement. Include failure of another tile during
+the account check in `LiveMultiviewTest`.
+
 For 3G check
 `PhonePlayerLifecycle.kt` against the phone activity's PiP callbacks.
 Use rendered, playing video and the existing setting. Keep the same surface

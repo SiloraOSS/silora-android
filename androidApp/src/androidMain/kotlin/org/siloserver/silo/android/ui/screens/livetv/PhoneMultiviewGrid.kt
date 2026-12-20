@@ -24,7 +24,12 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -88,7 +93,7 @@ internal fun rememberMultiviewFold(): IntRect? {
 }
 
 @Composable
-internal fun PhoneMultiviewGrid(pictures: PhoneMultiview) {
+internal fun PhoneMultiviewGrid(pictures: PhoneMultiview, onExpanded: () -> Unit) {
     val fold = rememberMultiviewFold()
     val channels = pictures.channels
     val playing = pictures.audible.key
@@ -122,7 +127,7 @@ internal fun PhoneMultiviewGrid(pictures: PhoneMultiview) {
         Layout(
             content = {
                 channels.forEach { channel ->
-                    key(channel.key) { Picture(pictures, channel, channel.key == playing) }
+                    key(channel.key) { Picture(pictures, channel, channel.key == playing, onExpanded) }
                 }
             },
             modifier = Modifier.fillMaxSize().padding(start = 6.dp, end = 6.dp, bottom = 6.dp)
@@ -144,7 +149,12 @@ internal fun PhoneMultiviewGrid(pictures: PhoneMultiview) {
 }
 
 @Composable
-private fun Picture(pictures: PhoneMultiview, channel: LiveChannel, selected: Boolean) {
+private fun Picture(
+    pictures: PhoneMultiview,
+    channel: LiveChannel,
+    selected: Boolean,
+    onExpanded: () -> Unit,
+) {
     val primary = channel.key == pictures.primary.key
     val tile = pictures.tile(channel)
     val player = if (primary) pictures.playback.session?.engine else tile?.player
@@ -181,11 +191,46 @@ private fun Picture(pictures: PhoneMultiview, channel: LiveChannel, selected: Bo
                 if (source != null) Text(source, style = PlayerType.RowDetail, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
             }
-            if (!primary) {
-                IconButton(onClick = { pictures.group.removeOne(channel.key) }) {
-                    Icon(Icons.Rounded.Close, stringResource(R.string.phone_mv_remove), tint = PlayerChrome.Paper)
-                }
-            }
+            PictureActions(pictures, channel, ready, onExpanded)
+        }
+    }
+}
+
+@Composable
+private fun PictureActions(
+    pictures: PhoneMultiview,
+    channel: LiveChannel,
+    ready: Boolean,
+    onExpanded: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Rounded.MoreVert, stringResource(R.string.phone_mv_options, channel.name),
+                tint = PlayerChrome.Paper)
+        }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.phone_mv_expand)) },
+                leadingIcon = { Icon(Icons.Rounded.Fullscreen, null) },
+                enabled = ready,
+                onClick = {
+                    open = false
+                    if (pictures.expand(channel)) onExpanded()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.phone_mv_picker_change)) },
+                leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) },
+                enabled = pictures.ready,
+                onClick = { open = false; pictures.open(channel) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.phone_mv_remove)) },
+                leadingIcon = { Icon(Icons.Rounded.Close, null) },
+                enabled = channel.key != pictures.primary.key || pictures.ready,
+                onClick = { open = false; pictures.remove(channel) },
+            )
         }
     }
 }

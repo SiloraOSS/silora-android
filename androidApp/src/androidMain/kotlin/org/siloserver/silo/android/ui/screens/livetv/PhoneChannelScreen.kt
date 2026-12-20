@@ -33,11 +33,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -120,28 +120,31 @@ internal class PhonePanel {
 @Composable
 internal fun PhoneChannelScreen(
     catalog: PhoneLiveCatalog,
-    channel: LiveChannel,
-    guide: PlaylistGuide,
+    initialChannel: LiveChannel,
+    initialGuide: PlaylistGuide,
     options: PhonePlaybackOptions,
     onPlayerVisible: (Boolean) -> Unit,
-    onFavorite: () -> Unit,
-    onWatched: () -> Unit,
+    onFavorite: (LiveChannel) -> Unit,
+    onWatched: (LiveChannel) -> Unit,
     onBack: () -> Unit,
     initialRecording: GuideProgram? = null,
     group: List<LiveChannel> = emptyList(),
+    multiview: LiveMultiview<LiveTile>,
+    onPromoted: (LiveChannel) -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
-    val state = rememberPhoneScheduleState(initialRecording)
     val panel = remember { PhonePanel() }
-    val scope = rememberCoroutineScope()
-    val multi = remember { LiveMultiview<LiveTile>(scope) }
     val sources by rememberUpdatedState(remember(catalog.guides, catalog.favorites, catalog.recent, group) {
         catalog.multiviewSources(group)
     })
-    val playback = remember(guide.provider, channel.key) {
-        PhonePlayback(context, catalog.http, channel, guide, options, onWatched, initialRecording, multi) { sources }
+    val playback = remember(catalog, multiview) {
+        PhonePlayback(context, catalog.http, initialChannel, initialGuide, options, onWatched, onPromoted,
+            initialRecording, multiview) { sources }
     }
-    WatchMultiviewMemory(context, multi)
+    val channel = playback.channel
+    val guide = playback.guide
+    val state = key(channel.key) { rememberPhoneScheduleState(initialRecording) }
+    WatchMultiviewMemory(context, multiview)
     DisposableEffect(playback) {
         onPlayerVisible(true)
         onDispose { onPlayerVisible(false) }
@@ -160,7 +163,7 @@ internal fun PhoneChannelScreen(
     val inPip = phonePictureInPicture(tune, videoBounds)
     val embedded = !inPip && !panel.full && !pictures.active
     val days = guide.days(channel)
-    var archiveAt by remember(playback) { mutableStateOf<Long?>(null) }
+    var archiveAt by remember(channel.key) { mutableStateOf<Long?>(null) }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val listings = if (lifecycle.isAtLeast(Lifecycle.State.STARTED)) {
         guide.schedules.listings(channel, days, checkArchiveAt = archiveAt)
@@ -176,7 +179,7 @@ internal fun PhoneChannelScreen(
         embedded || (panel.controls && panel.tool == null) -> program.previousArchiveAt
         else -> null
     }
-    LaunchedEffect(playback, checkAt) { archiveAt = checkAt }
+    LaunchedEffect(channel.key, checkAt) { archiveAt = checkAt }
     val favorite = channel.key in catalog.favorites
     PhonePlayerWindow(panel.full || pictures.active, tune?.playing == true && !tune.unavailable,
         lockLandscape = !pictures.active)
@@ -200,9 +203,9 @@ internal fun PhoneChannelScreen(
     )
     ProvidePlayerChrome {
         if (pictures.active) {
-            PhoneMultiviewGrid(pictures)
+            PhoneMultiviewGrid(pictures) { panel.expand(true) }
         } else Column(Modifier.fillMaxSize().then(inset)) {
-            if (embedded) ChannelHeader(channel, guide, panel, playback, favorite, onFavorite, onBack)
+            if (embedded) ChannelHeader(channel, guide, panel, playback, favorite, { onFavorite(channel) }, onBack)
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val split = embedded && maxWidth >= 540.dp && maxWidth > maxHeight
                 val compact = split && maxHeight < 320.dp
@@ -237,7 +240,7 @@ internal fun PhoneChannelScreen(
                             )
                             if (!inPip && panel.full && panel.tool != PhonePlayerTool.Statistics &&
                                 (panel.controls || tune?.unavailable == true)) {
-                                PhoneFullScreenOverlay(playback, program, panel, favorite, onFavorite,
+                                PhoneFullScreenOverlay(playback, program, panel, favorite, { onFavorite(channel) },
                                     onInfo = { state.details = program.show })
                             }
                             if (!inPip) {
