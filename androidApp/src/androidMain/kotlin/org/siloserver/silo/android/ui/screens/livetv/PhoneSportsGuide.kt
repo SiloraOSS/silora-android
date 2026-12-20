@@ -39,6 +39,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -72,6 +74,8 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.siloserver.silo.android.ui.theme.SiloGroupedCell
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LiveChannel
@@ -114,6 +118,7 @@ internal fun PhoneSportsGuide(
     val board = guide.observe(sources)
     val picking = feedProblem != null
     val latestPlay by rememberUpdatedState(play)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val focus = LocalFocusManager.current
     val hideScores = guide.hideScores || guide.scoresProtected
     // Keep a snapshot of the choices even if removing the last favorite
@@ -134,11 +139,18 @@ internal fun PhoneSportsGuide(
             else -> onBack()
         }
     }
-    fun watch(card: SportsCard, feed: SportsChoice) {
+    fun watch(card: SportsCard, feed: SportsChoice, sheet: SheetState? = null) {
         if (board.checking) return
         focus.clearFocus()
         if (board.details == null) guide.open(card)
-        guide.tune(feed) { latestPlay(it) }
+        guide.tune(feed) { channel ->
+            // The local feed recheck can finish while Home is pausing this
+            // route or before the closing sheet delivers onDismissRequest.
+            // Multiview already gates its own sheet, lifecycle and PiP state.
+            if (picking || (lifecycle.currentState == Lifecycle.State.RESUMED && sheet?.targetValue != SheetValue.Hidden)) {
+                latestPlay(channel)
+            }
+        }
     }
     BackHandler(onBack = ::back)
     // Preserve the exact scroll offset on return unless a schedule refresh
@@ -231,14 +243,15 @@ internal fun PhoneSportsGuide(
                 }
             }
         } else board.details?.let { card ->
+            val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ModalBottomSheet(
                 onDismissRequest = guide::closeDetails,
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                sheetState = sheet,
                 containerColor = MaterialTheme.colorScheme.surface,
             ) {
                 PhoneSportsDetails(card, sources, board.checking, hideScores, ::favorites,
                     inline = false, detail = detail) {
-                    watch(card, it)
+                    watch(card, it, sheet)
                 }
             }
         }

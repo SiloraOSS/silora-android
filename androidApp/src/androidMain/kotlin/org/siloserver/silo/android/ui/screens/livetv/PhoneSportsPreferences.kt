@@ -45,6 +45,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.theme.SiloGroupedCell
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.SportsFavorite
@@ -63,7 +64,7 @@ internal fun SportsFavoritesFilter(active: Boolean, toggle: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(if (active) Icons.Rounded.Star else Icons.Rounded.StarBorder, null, Modifier.size(17.dp), ink)
-            Text(stringResource(CommonR.string.sports_mobile_favorites), color = ink,
+            Text(stringResource(R.string.sports_mobile_favorites), color = ink,
                 fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
     }
@@ -74,7 +75,7 @@ internal fun SportsOptionsMenu(guide: SportsGuideState, manageFavorites: () -> U
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
-            Icon(Icons.Rounded.MoreVert, stringResource(CommonR.string.sports_mobile_options))
+            Icon(Icons.Rounded.MoreVert, stringResource(R.string.sports_mobile_options))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val locked = guide.scoresProtected
@@ -82,8 +83,8 @@ internal fun SportsOptionsMenu(guide: SportsGuideState, manageFavorites: () -> U
             DropdownMenuItem(
                 text = {
                     Column {
-                        Text(stringResource(CommonR.string.sports_mobile_hide_scores))
-                        if (locked) Text(stringResource(CommonR.string.sports_mobile_delayed),
+                        Text(stringResource(R.string.sports_mobile_hide_scores))
+                        if (locked) Text(stringResource(R.string.sports_mobile_delayed),
                             fontSize = 13.sp, lineHeight = 17.sp)
                     }
                 },
@@ -96,7 +97,7 @@ internal fun SportsOptionsMenu(guide: SportsGuideState, manageFavorites: () -> U
                 onClick = { guide.toggleScores() },
             )
             DropdownMenuItem(
-                text = { Text(stringResource(CommonR.string.sports_mobile_manage)) },
+                text = { Text(stringResource(R.string.sports_mobile_manage)) },
                 leadingIcon = { Icon(Icons.Rounded.Star, null, tint = liveAccent) },
                 onClick = { open = false; manageFavorites() },
             )
@@ -111,10 +112,10 @@ internal fun SportsOptionsMenu(guide: SportsGuideState, manageFavorites: () -> U
 
 @StringRes
 internal fun sportsFavoritesTitle(people: List<SportsFavorite>) = when {
-    people.isEmpty() -> CommonR.string.sports_mobile_manage
-    people.all { it.fighter } -> CommonR.string.sports_mobile_fighters
-    people.none { it.fighter } -> CommonR.string.sports_mobile_teams
-    else -> CommonR.string.sports_mobile_manage
+    people.isEmpty() -> R.string.sports_mobile_manage
+    people.all { it.fighter } -> R.string.sports_mobile_fighters
+    people.none { it.fighter } -> R.string.sports_mobile_teams
+    else -> R.string.sports_mobile_manage
 }
 
 @Composable
@@ -125,7 +126,7 @@ internal fun SportsFavoritePicker(guide: SportsGuideState, choices: List<SportsF
         title = { Text(stringResource(sportsFavoritesTitle(choices)), fontSize = 20.sp, fontWeight = FontWeight.Bold) },
         text = {
             if (choices.isEmpty()) {
-                Text(stringResource(CommonR.string.sports_mobile_add_hint), color = muted)
+                Text(stringResource(R.string.sports_mobile_add_hint), color = muted)
             } else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
                 items(choices, key = { it.key }) { person ->
                     val active = guide.isFavorite(person)

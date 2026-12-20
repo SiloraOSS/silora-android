@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.theme.SiloGroupedCell
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LiveChannel
@@ -125,7 +126,7 @@ internal fun PhoneSportsEvents(
                 if (!board.loading && guide.favoritesOnly) TextButton(onClick = {
                     guide.toggleFavoritesOnly()
                     visit.list.requestScrollToItem(0)
-                }) { Text(stringResource(CommonR.string.sports_mobile_all_participants), color = liveAccent) }
+                }) { Text(stringResource(R.string.sports_mobile_all_participants), color = liveAccent) }
             }
         }
         itemsIndexed(board.cards, key = { _, card -> card.id }) { index, card ->
@@ -183,7 +184,7 @@ private fun SportsIdentity(card: SportsCard, showFavorite: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (showFavorite) Icon(Icons.Rounded.Star, stringResource(CommonR.string.sports_mobile_includes_favorite),
+        if (showFavorite) Icon(Icons.Rounded.Star, stringResource(R.string.sports_mobile_includes_favorite),
             Modifier.size(16.dp), liveAccent)
         Text(card.league, Modifier.weight(1f), fontSize = 13.sp, color = colors.onSurfaceVariant,
             maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
