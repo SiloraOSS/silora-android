@@ -11,6 +11,8 @@ internal suspend fun scanSportsCatalog(
     now: Long,
     until: Long,
     plausibleTitle: (String) -> Boolean,
+    rangeNow: Long = now,
+    selectedOnly: Boolean = false,
     visit: (LiveChannel, List<GuideProgram>) -> Unit,
 ): Boolean = withContext(Dispatchers.IO) {
     var complete = true
@@ -21,7 +23,16 @@ internal suspend fun scanSportsCatalog(
         if (catalog.isNullOrEmpty()) continue
 
         val schedules = source.schedules
-        val limit = minOf(until, PlaylistUpdatePolicy.guideEnd(now, schedules.range.ahead))
+        val limit = minOf(until, PlaylistUpdatePolicy.guideEnd(rangeNow, schedules.range.ahead))
+        if (limit <= now) {
+            // Outside the retained guide window, event channels can still carry a date.
+            for (row in catalog) {
+                ensureActive()
+                visit(source.playlist.channel(row), emptyList())
+            }
+            continue
+        }
+        val window = schedules.range.window(rangeNow)
         // Source settings can change before the old reader is replaced.
         val enabled = schedules.enabledIds
         val order = if (index == null) enabled else enabled.filter { it in index.order }
@@ -31,9 +42,10 @@ internal suspend fun scanSportsCatalog(
         val startup = schedules.titles?.takeIf { index == null && order.firstOrNull() == provider }
         val ids = if (startup != null && schedules.lineupIds == null && guideIds.isEmpty()) startup.streams else guideIds
         val candidates = hashSetOf<String>()
-        // A compact title hit only selects a row to read. Even an unrelated
-        // higher-priority listing can displace the apparent game.
+        // Preflight only rechecks one stream. Read the effective row directly
+        // rather than scanning every XMLTV title during a channel change.
         for (id in order) {
+            if (selectedOnly) break
             val reader = index?.readers?.get(id) ?: continue
             try {
                 reader.scanTitles(from = now, until = limit) { guideId, _, _, title ->
@@ -55,11 +67,13 @@ internal suspend fun scanSportsCatalog(
             val api = cached[stream]?.programs.orEmpty()
             val xml = when {
                 startup != null && guideId != null -> {
-                    val titles = startup.programs(stream, guideId, now)
+                    // This cache is shared with the EPG. Seeding it with tomorrow's
+                    // midnight would discard today's programs for the regular guide.
+                    val titles = startup.programs(stream, guideId, rangeNow)
                     EpgRow(order, mapOf(provider to XmlGuideRow(titles)))
                 }
                 index != null && order.isNotEmpty() && guideId != null &&
-                    (guideId in candidates || api.isNotEmpty() || plausibleTitle(channel.providerName)) ->
+                    (selectedOnly || guideId in candidates || api.isNotEmpty() || plausibleTitle(channel.providerName)) ->
                     index.row(guideId, order) { complete = false }
                 api.isNotEmpty() -> empty
                 else -> {
@@ -69,7 +83,7 @@ internal suspend fun scanSportsCatalog(
             }
             val native = if (assignment == null) api else cached[channel.id]?.programs.orEmpty()
             val listings = xml.listings(api, native, startup = startup != null)
-            visit(channel, listings.filter { it.end > now && it.start < limit })
+            visit(channel, listings.filter { it.end > now && it.start < limit && window.includes(it.start, it.end) })
         }
     }
     complete

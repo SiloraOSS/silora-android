@@ -1,0 +1,69 @@
+package org.siloserver.silo.common.livetv
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+
+/** Public metadata only. No subscription identity crosses the service boundary. */
+@Serializable
+data class SportsParticipant(
+    val name: String,
+    val id: String? = null,
+    val aliases: Set<String> = emptySet(),
+)
+
+@Serializable
+enum class SportsStatus {
+    @SerialName("scheduled") SCHEDULED,
+    @SerialName("live") LIVE,
+    @SerialName("delayed") DELAYED,
+    @SerialName("postponed") POSTPONED,
+    @SerialName("canceled") CANCELED,
+    @SerialName("final") FINAL,
+    @SerialName("unknown") UNKNOWN,
+}
+
+@Serializable
+data class SportsBout(
+    val first: SportsParticipant,
+    val second: SportsParticipant,
+    val segment: String? = null,
+    val start: Long? = null,
+    val status: SportsStatus = SportsStatus.UNKNOWN,
+    val result: String? = null,
+)
+
+@Serializable
+data class SportsSegment(val name: String, val start: Long? = null)
+
+/** All timestamps are Unix seconds. A local event with no reliable clock uses start = 0. */
+@Serializable
+data class SportsEvent(
+    val id: String,
+    val league: String,
+    val start: Long,
+    val title: String,
+    val home: SportsParticipant? = null,
+    val away: SportsParticipant? = null,
+    val status: SportsStatus = SportsStatus.UNKNOWN,
+    val end: Long? = null,
+    val homeScore: Int? = null,
+    val awayScore: Int? = null,
+    val broadcasters: List<String> = emptyList(),
+    val bouts: List<SportsBout> = emptyList(),
+    val segments: List<SportsSegment> = emptyList(),
+    val result: String? = null,
+    @Transient val local: Boolean = false,
+)
+
+/** The following associations are constructed entirely on the device. */
+data class SportsFeed(
+    val channel: LiveChannel,
+    val evidence: SportsEvidence,
+    val timing: SportsTiming,
+    val segment: String? = null,
+)
+
+data class SportsListing(val event: SportsEvent, val feeds: List<SportsFeed>)
+
+data class SportsSchedule(val listings: List<SportsListing>, val complete: Boolean)

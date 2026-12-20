@@ -1,0 +1,351 @@
+package org.siloserver.silo.common.livetv
+
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+
+private const val HOUR = 3_600L
+
+private fun game(code: String, a: String, b: String, start: Long = kickoff) = SportsEvent(
+    "$code-$a-$start", code, start, "$a vs $b", home = SportsParticipant(a), away = SportsParticipant(b),
+    status = SportsStatus.SCHEDULED,
+)
+
+internal fun guide(title: String, start: Long = kickoff, desc: String = "", duration: Long = 2 * HOUR) =
+    GuideProgram(start, start + duration, title, desc)
+
+internal fun sportsDay(
+    vararg games: SportsEvent,
+    now: Long = kickoff - 60L,
+    from: Long = kickoff - 18 * HOUR,
+    visit: SportsDiscovery.() -> Unit,
+) = runBlocking {
+    val scanner = SportsDiscovery(games.toList(), from, from + 24 * HOUR, now)
+    scanner.visit()
+    scanner.listings()
+}
+
+internal fun SportsDiscovery.add(
+    id: Long,
+    name: String,
+    vararg programs: GuideProgram,
+    playlist: String = "main",
+    zone: ZoneId? = eastern,
+) = visit(LiveChannel(id, name, playlist = playlist), programs.asList(), zone)
+
+internal fun SportsListing.ids() = feeds.map { it.channel.id }
+
+class SportsDiscoveryTest {
+    private val samples = listOf(
+        game("NFL", "Tennessee Titans", "Indianapolis Colts") to "NFL",
+        game("NCAAF", "Towson", "Maine") to "FCS",
+        game("NCAAF", "LSU", "Iowa State") to "FBS",
+        game("NBA", "Brooklyn Nets", "Washington Wizards") to "NBA",
+        game("NCAAB", "Villanova", "Notre Dame") to "NCAA Men's Basketball",
+        game("WNCAAB", "Villanova Women", "Notre Dame Women") to "Women's College Basketball",
+        game("NHL", "St. Louis Blues", "Dallas Stars") to "NHL",
+        game("MLB", "New York Yankees", "Boston Red Sox") to "MLB",
+        game("EPL", "Manchester City", "Coventry City") to "Premier League",
+        game("LALIGA", "Deportivo Alavés", "Getafe") to "La Liga",
+        game("BUNDESLIGA", "RB Leipzig", "Borussia Mönchengladbach") to "Bundesliga",
+        game("SERIEA", "AC Milan", "Juventus") to "Serie A",
+        game("LIGUE1", "Paris Saint Germain", "Lille") to "Ligue 1",
+        game("MLS", "St. Louis City SC", "Charlotte FC") to "MLS",
+        game("LIGAMX", "Atlas", "Tigres UANL") to "Liga MX",
+        game("UCL", "Manchester City", "Juventus") to "UEFA Champions League",
+    )
+
+    @Test fun everyTeamCompetitionSupportsScheduleXmlAndEventOnlySources() {
+        val matches = sportsDay(*samples.map { it.first }.toTypedArray()) {
+            samples.forEachIndexed { i, (event, code) ->
+                val id = i * 10L
+                val matchup = event.title.replace(" Women", "")
+                add(id, "US | $code 12: 13:00 $matchup HD")
+                add(id + 1, "Regional sports", guide("$code: $matchup"))
+                add(id + 2, "Local", guide(code, desc = matchup))
+                add(id + 3, "$code 01")
+                add(id + 4, "$code $matchup", guide("World News"))
+                add(id + 5, "$code $matchup 22:00")
+                add(id + 6, "$code Full Replay: $matchup")
+                add(id + 7, "Network", guide("$code: $matchup highlights"))
+                add(id + 8, "$code $matchup", guide("$code: Another School at Other Club"))
+                add(id + 9, "US Live Sports")
+            }
+        }
+        val listed = matches.filterNot { it.event.local }
+        assertEquals(samples.map { it.first.id }, listed.map { it.event.id })
+        // A different pairing in XMLTV legitimately creates its own local listing.
+        val others = matches.filter { it.event.local }
+        assertEquals(samples.map { it.first.league }.toSet(), others.map { it.event.league }.toSet())
+        assertEquals(samples.indices.map { it * 10L + 8 }, others.flatMap { it.ids() }.sorted())
+        for ((i, item) in listed.withIndex()) {
+            assertEquals(listOf(i * 10L, i * 10L + 1, i * 10L + 2), item.ids(), item.event.title)
+        }
+    }
+
+    @Test fun allCompetitionsCanBeDiscoveredWithoutServiceOrGenreTags() {
+        for ((event, code) in samples) {
+            val list = sportsDay {
+                add(1, "$code C 10: 13:00 ${event.title} (National) HD")
+                add(2, "US | Network", guide("$code: ${event.title}"))
+                add(3, "$code 10")
+                add(4, "Network", guide("$code: ${event.title} Highlights"))
+            }
+            assertEquals(1, list.size, code)
+            assertTrue(list.single().event.local)
+            assertEquals(event.league, list.single().event.league)
+            assertEquals(listOf(1L, 2L), list.single().ids(), code)
+            assertTrue(equivalentSportsEvent(list.single().event, event), code)
+        }
+    }
+
+    @Test fun qualificationUsesFullOriginalNamesAndConsolidatesAliasesAndReversedOrders() {
+        val list = sportsDay {
+            add(1, "NFL B 05: 13:00 Colts at Titans")
+            add(2, "NFL C 06: 13:00 Tennessee Titans vs Indianapolis Colts (CBS) 12/20")
+            add(3, "NFL Indianapolis Colts")
+            add(4, "National", guide("NFL Football", desc = "Indianapolis Colts at Tennessee Titans"))
+            add(5, "NFL Tennessee Titans")
+            add(6, "NFL: Game Recap")
+            add(7, "NFL 04")
+            add(8, "US CBS")
+        }
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), list.single().ids())
+        assertTrue(equivalentSportsEvent(list.single().event, samples[0].first))
+    }
+
+    @Test fun sameNumericIdsAcrossProvidersSurviveRefreshOnlyAsLongAsTheMatchIsCurrent() {
+        val game = samples.first().first
+        val before = sportsDay(game) {
+            add(22, "NFL 02: Colts vs Titans", guide("NFL Football: Colts at Titans"))
+            add(22, "Network", guide("NFL Football", desc = "Titans vs Colts"), playlist = "second")
+        }
+        assertEquals(listOf(ChannelKey("main", 22), ChannelKey("second", 22)),
+            before.single().feeds.map { it.channel.key })
+        val after = sportsDay(game) {
+            add(22, "NFL 02: Colts vs Titans", guide("NFL Football: Cleveland Browns at New York Giants"))
+            add(22, "Network", guide("Movie"), playlist = "second")
+        }
+        assertTrue(after.single { it.event.id == game.id }.feeds.isEmpty())
+        assertEquals(22L, after.single { it.event.local }.feeds.single().channel.id)
+    }
+
+    @Test fun exactRegionalListingsNeedTimingGuideAndUniqueStationEvidence() {
+        val event = samples[3].first.copy(broadcasters = listOf("YES", "NBC Sports Washington", "CBS"))
+        val row = guide("NBA Basketball")
+        val options = sportsDay(event) {
+            add(1, "US | YES Network HD", row)
+            add(2, "USA Monumental Sports Network", row)
+            add(3, "CBS East", row)
+            add(4, "YES WEST", row)
+            add(5, "MNMT", guide("NBA Basketball", desc = "Studio"))
+            add(6, "YES", guide("NBA Basketball", desc = "Updates from other games"))
+            add(7, "MNMT", guide("NHL Hockey"))
+            add(8, "USA YES", guide("NBA Basketball", start = kickoff + 910))
+            add(9, "YES")
+            add(10, "CA | YES Network", row)
+        }
+        assertEquals(listOf(1L, 2L), options.single().ids())
+        assertEquals(SportsEvidence.RegionalListing, options.single().feeds.first().evidence)
+        val two = sportsDay(event, game("NBA", "Chicago Bulls", "Miami Heat").copy(broadcasters = listOf("YES"))) {
+            add(1, "YES Network", row)
+        }
+        assertTrue(two.flatMap { it.feeds }.isEmpty())
+    }
+
+    @Test fun schoolGenderClubCompetitionAndNicknameCollisionsRequireContext() {
+        val a = samples[4].first
+        val b = samples[5].first
+        val c = samples[8].first
+        val d = c.copy(id = "cup", league = "UCL")
+        val list = sportsDay(a, b, c, d) {
+            add(1, "Villanova vs Notre Dame")
+            add(2, "NCAAM | Villanova vs Notre Dame")
+            add(3, "NCAAW | Villanova vs Notre Dame")
+            add(4, "Network", guide("College Basketball: Villanova at Notre Dame"))
+            add(5, "Man City vs Coventry City")
+            add(6, "EPL: Man City vs Coventry City")
+            add(7, "UCL: Man City vs Coventry City")
+            add(8, "La Liga: Man City vs Coventry City")
+            add(9, "Network", guide("NCAA W Basketball", desc = "Villanova vs Notre Dame"))
+        }
+        assertEquals(listOf(listOf(2L), listOf(3L, 9L), listOf(6L), listOf(7L)), list.map { it.ids() })
+    }
+
+    @Test fun localUnknownTimesAndDayBoundariesDoNotInventAnEventOrTimezone() {
+        val today = sportsDay {
+            add(1, "NFL B 05: 13:00 Colts at Titans", zone = null)
+            add(2, "NFL C 02: Colts vs Titans 2025-12-19", zone = null)
+            add(3, "NFL B 06: 03:00 Chiefs at Bills 12-22", zone = null)
+        }
+        assertEquals(0L, today.single().event.start)
+        assertEquals(listOf(1L), today.single().ids())
+        assertEquals(SportsTiming.Unverified, today.single().feeds.single().timing)
+        val tomorrow = sportsDay(from = kickoff + 6 * HOUR) {
+            add(1, "NFL B 05: 13:00 Colts at Titans", zone = null)
+            add(2, "NFL C 05: 13:00 ET Colts vs Titans 12/21", zone = null)
+            add(3, "NFL E 05: 25:00 ET Colts vs Titans 12/21", zone = null)
+        }
+        assertEquals(kickoff + 24 * HOUR, tomorrow.single().event.start)
+        assertEquals(listOf(2L), tomorrow.single().ids())
+    }
+
+    @Test fun aDeliberateCancellationCannotReappearAsLocalOrBeConfusedWithFinals() {
+        for (status in listOf(SportsStatus.CANCELED, SportsStatus.POSTPONED, SportsStatus.FINAL)) {
+            val list = sportsDay(samples.first().first.copy(status = status)) {
+                add(1, "NFL Titans at Colts")
+                add(2, "NFL 02", guide("NFL: Colts vs Titans"))
+                add(3, "NFL Indianapolis Colts")
+            }
+            assertEquals(1, list.size)
+            assertTrue(list.single().feeds.isEmpty(), status.name)
+        }
+    }
+
+    @Test fun afternoonAndEveningGamesStayDistinctButUntimedChoicesRemainAmbiguous() {
+        val early = samples[7].first
+        val late = early.copy(id = "late", start = kickoff + 4 * HOUR)
+        val options = sportsDay(early, late) {
+            add(1, "MLB Yankees at Red Sox", zone = null)
+            add(2, "MLB: Red Sox vs Yankees 17:00")
+            add(3, "MLB: Yankees @ Red Sox 13:00")
+            add(4, "MLB Boston Red Sox")
+            add(5, "US Local", guide("MLB: Boston Red Sox vs New York Yankees"),
+                guide("MLB: Red Sox at Yankees", start = late.start))
+        }
+        assertEquals(listOf(3L, 5L), options.first().ids())
+        assertEquals(listOf(2L, 5L), options.last().ids())
+        assertFalse(equivalentSportsEvent(early, late))
+    }
+
+    @Test fun conflictingGuideNearKickoffAndDuringLiveCoverageRulesOutRawLabel() {
+        val first = samples[0].first.copy(status = SportsStatus.LIVE)
+        val list = sportsDay(first, now = kickoff + 3600L) {
+            add(1, "NFL Titans vs Colts", guide("NFL Other Team vs Four Bears", kickoff + 60))
+            add(2, "NFL Titans vs Colts", guide("News", kickoff + 2700))
+            add(3, "NFL Titans vs Colts", guide("NFL Titans vs Colts", kickoff + 60))
+            add(4, "NFL Titans vs Colts", guide("News", kickoff + 5400))
+            add(5, "NFL Titans vs Colts", guide("News", kickoff + 900))
+        }
+        assertEquals(listOf(3L, 4L), list.single { it.event.id == first.id }.ids())
+        assertEquals(listOf(1L), list.single { it.event.local }.ids())
+    }
+
+    @Test fun overlappingCollegesRequireCompatibleSportsGenderAndChannelHints() {
+        val schedule = game("NCAAB", "Michigan", "Ohio State")
+        val list = sportsDay(schedule) {
+            add(1, "NCAAF 01", guide("Michigan vs Ohio State"))
+            add(2, "Network", guide("Football: Michigan vs Ohio State"))
+            add(3, "Network", guide("Soccer: Michigan vs Ohio State"))
+            add(4, "Network", guide("Women's Basketball: Michigan vs Ohio State"))
+            add(5, "Network", guide("College Baseball: Michigan vs Ohio State"))
+            add(6, "NCAAB", guide("Michigan Wolverines vs Ohio State Buckeyes"))
+            add(7, "Network", guide("Basketball: Michigan vs Ohio State"))
+            add(8, "Network", guide("March Madness: Michigan vs Ohio State"))
+            add(9, "NCAAF 01", guide("NCAA Men's Basketball: Michigan vs Ohio State"))
+        }
+        assertEquals(listOf(6L, 7L, 8L, 9L), list.single().ids())
+    }
+
+    @Test fun aSchoolNameDoesNotAbsorbDifferentCampusesOrItsInStateRivals() {
+        val schedule = game("NCAAF", "Michigan", "Ohio State")
+        val games = sportsDay(schedule) {
+            add(1, "Network", guide("NCAAF: Ohio State vs Michigan State"))
+            add(2, "NCAAF: Ohio State vs Michigan State")
+            add(3, "NCAAF: Ohio State at Michigan Tech")
+            add(4, "Network", guide("NCAAF", desc = "Ohio State at Michigan State"))
+            add(5, "Network", guide("NCAAF: Ohio State vs Michigan"))
+            add(6, "Network", guide("NCAAF: Ohio State vs Michigan Wolverines"))
+            add(7, "Network", guide("NCAAF: Ohio State vs Miami (OH)"))
+            add(8, "Network", guide("NCAAF: Ohio State vs Miami (FL)"))
+        }
+        assertEquals(listOf(5L, 6L), games.single { !it.event.local }.ids())
+        assertEquals(listOf(listOf(1L, 2L, 4L), listOf(3L), listOf(7L), listOf(8L)),
+            games.filter { it.event.local }.map { it.ids() }.sortedBy { it.first() })
+    }
+
+    @Test fun aBroadcastLabelOrGenericDescriptionDoesNotCreateAFixture() {
+        val labels = listOf(
+            "NFL Now at Noon", "NBA TV - West", "NFL Football - Playoffs", "NHL Hockey - Atlantic Division",
+            "MLB Baseball - World Series", "NFL Sunday Ticket - Toronto", "Premier League Extra Time - Peacock",
+            "Boxing Network - Canada", "UFC 13:00", "NCAAB Basketball - AAC Conference",
+        )
+        val list = sportsDay {
+            labels.forEachIndexed { i, title ->
+                add(i.toLong(), title)
+                add(i.toLong() + 10, "Network", guide(title))
+            }
+            add(100, "US | Network", guide("NFL Football - Playoffs", desc = "Colts vs Titans"))
+            add(101, "Network", guide("NFL", desc = "Live at the stadium."))
+        }
+        assertEquals(listOf(100L), list.single().ids())
+        assertEquals(SportsEvidence.GuideDescription, list.single().feeds.single().evidence)
+    }
+
+    @Test fun regionalHockeyTournamentAndTwoLegTiesKeepCompetitionAndTime() {
+        val hockey = samples[6].first.copy(broadcasters = listOf("Monumental Sports Network"))
+        val cup = samples.last().first
+        val laterLeg = cup.copy(id = "second", start = kickoff + 4 * HOUR)
+        val list = sportsDay(hockey, cup, laterLeg) {
+            add(1, "Regional", guide("NHL Winter Classic: St. Louis Blues vs Dallas Stars"))
+            add(2, "Monumental Sports Network", guide("NHL Hockey"))
+            add(3, "NBC", guide("NHL Hockey"))
+            add(4, "Network", guide("NHL Classic: St. Louis Blues vs Dallas Stars"))
+            add(5, "Network", guide("UEFA Champions League: Manchester City vs Juventus"))
+            add(6, "Network", guide("UEFA Champions League: Juventus vs Man City", laterLeg.start))
+            add(7, "UCL: Manchester City vs Juventus")
+            add(8, "UCL: Manchester City vs Juventus 17:00")
+            add(9, "MLS Next: Manchester City vs Juventus")
+        }
+        assertEquals(listOf(listOf(1L, 2L), listOf(5L), listOf(6L, 8L)), list.map { it.ids() })
+    }
+
+    @Test fun partialBaseballScheduleStillFindsSecondGameWhenItsDateIsKnown() {
+        val early = samples[7].first
+        val late = early.copy(id = "late", start = kickoff + 4 * HOUR)
+        val list = sportsDay(early) {
+            add(1, "MLB Yankees at Red Sox")
+            add(2, "MLB: Boston Red Sox vs New York Yankees 17:00")
+            add(3, "MLB: Yankees @ Red Sox 13:00")
+            add(4, "Network", guide("MLB: New York Yankees vs Boston Red Sox", late.start))
+            add(5, "Network", guide("MLB: Yankees vs Red Sox", kickoff + 1800))
+        }
+        assertEquals(listOf(3L), list.single { !it.event.local }.ids())
+        val second = list.single { it.event.local }
+        assertEquals(listOf(2L, 4L), second.ids())
+        assertTrue(equivalentSportsEvent(second.event, late))
+    }
+
+    @Test fun finishedFirstGameDoesNotHandItsChannelsToTheSecondGame() {
+        val early = samples[7].first.copy(status = SportsStatus.FINAL)
+        val late = samples[7].first.copy(id = "late", start = kickoff + 4 * HOUR)
+        val list = sportsDay(early, late, now = kickoff + 3 * HOUR) {
+            add(1, "MLB 01 - New York Yankees vs Boston Red Sox (Game 1)")
+            add(2, "MLB 02 - New York Yankees vs Boston Red Sox (Game 2)")
+            add(3, "MLB 03 - New York Yankees vs Boston Red Sox")
+            add(4, "MLB 01 - New York Yankees vs Boston Red Sox (Game 1) 17:00")
+            add(5, "MLB 02: Yankees vs Red Sox 17:00")
+        }
+        assertTrue(list.first().feeds.isEmpty())
+        assertEquals(listOf(2L, 5L), list.last().ids())
+    }
+
+    @Test fun daylightSavingAndStaleClocksDoNotGetGuessedFromRegion() {
+        fun time(value: String) = java.time.Instant.parse(value).epochSecond
+        val from = time("2026-03-08T05:00:00Z")
+        val until = time("2026-03-09T04:00:00Z")
+        assertNull(localFeedStart("02:30 03/08", eastern, from, until, from))
+        assertEquals(from + 2 * HOUR, localFeedStart("03:00 03/08", eastern, from, until, from))
+        assertEquals(0L, localFeedStart("US 03:00 03/08", null, from, until, from))
+        val start = time("2026-11-01T04:00:00Z")
+        assertEquals(0L, localFeedStart("01:00 11/01", eastern, start, start + 25 * HOUR, start))
+        assertEquals(kickoff, localFeedStart("13:00 ET 12/20", ZoneOffset.UTC, kickoff, kickoff + HOUR, kickoff))
+        assertNull(localFeedStart("12/21 23:00", null, kickoff - 18 * HOUR, kickoff + 6 * HOUR, kickoff))
+        assertNull(localFeedStart("22:00 ET", null, kickoff - 18 * HOUR, kickoff + 6 * HOUR, kickoff))
+    }
+}

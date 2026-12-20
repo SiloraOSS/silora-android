@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
 class PlaylistGuide(
     val playlist: LivePlaylist,
     val provider: XtreamProvider,
-    store: LiveTvStore,
+    internal val store: LiveTvStore,
     val initialGroups: List<LiveGroup>? = null,
 ) {
     val key = playlist.key

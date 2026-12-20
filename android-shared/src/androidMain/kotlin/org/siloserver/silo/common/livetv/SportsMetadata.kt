@@ -1,0 +1,153 @@
+package org.siloserver.silo.common.livetv
+
+import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.decodeFromJsonElement
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+
+// Neither the authenticated Silo client nor an IPTV client may be used here.
+private val sportsHttp by lazy {
+    OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .callTimeout(16, TimeUnit.SECONDS)
+        .build()
+}
+
+internal fun sportsOrigin(origin: String, packageName: String): HttpUrl? {
+    val url = origin.toHttpUrlOrNull() ?: return null
+    if (url.username.isNotEmpty() || url.password.isNotEmpty() ||
+        url.encodedPath != "/" || url.query != null || url.fragment != null) return null
+    if (url.isHttps) return url
+    return url.takeIf { origin == "http://127.0.0.1:18765" && packageName == "org.silora.app.iptvtest" }
+}
+
+@Serializable
+private data class SportsPage(
+    val updatedAt: Long,
+    val events: JsonArray,
+    val stale: Boolean = false,
+    val partial: Boolean = false,
+)
+
+internal data class SportsMetadata(
+    val events: List<SportsEvent> = emptyList(),
+    val updatedAt: Long? = null,
+    val partial: Boolean = false,
+    val stale: Boolean = false,
+)
+
+private const val MAX_PAGE_BYTES = 4L * 1024 * 1024
+private const val REFRESH_SECONDS = 120L
+private const val RETAIN_SECONDS = 12 * 3600L
+
+private val sportsJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+internal fun decodeSportsPage(body: String, day: LocalDate): SportsMetadata {
+    val page = sportsJson.decodeFromString<SportsPage>(body)
+    require(page.updatedAt > 0 && page.events.size <= 6_000)
+    val start = day.toEpochDay() * 86_400L
+    var partial = page.partial
+    val events = page.events.mapNotNull { item ->
+        // A single bad row should not hide the other sports.
+        try {
+            val event = sportsJson.decodeFromJsonElement<SportsEvent>(item)
+            require(event.id.isNotBlank() && event.id.length <= 128 && event.title.length in 1..320)
+            require(event.league in sportsLeagues && event.start in start until start + 86_400L)
+            require(event.end == null || event.end > event.start)
+            require(event.bouts.size <= 100 && event.segments.size <= 30)
+            require(event.league == "BOXING" || event.league == "UFC" ||
+                (!event.home?.name.isNullOrBlank() && !event.away?.name.isNullOrBlank()))
+            event
+        } catch (_: IllegalArgumentException) {
+            partial = true
+            null
+        }
+    }
+    return SportsMetadata(events, page.updatedAt, partial, page.stale)
+}
+
+private suspend fun fetchSportsPage(origin: HttpUrl, day: LocalDate): SportsMetadata? =
+    suspendCancellableCoroutine { continuation ->
+        val url = origin.newBuilder().addPathSegments("v1/events").addQueryParameter("date", day.toString()).build()
+        val call = sportsHttp.newCall(Request.Builder().url(url).build())
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = continuation.resume(null)
+
+            override fun onResponse(call: Call, response: Response) {
+                val page = try {
+                    response.use {
+                        val source = it.body?.source()
+                        if (!it.isSuccessful || source == null || source.request(MAX_PAGE_BYTES + 1)) null
+                        else decodeSportsPage(source.readUtf8(), day)
+                    }
+                } catch (_: IOException) {
+                    null
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+                continuation.resume(page)
+            }
+        })
+    }
+
+/** Owned by one guide. Only UTC dates ever leave the device. Called from the guide's main coroutine. */
+internal class SportsCalendar(
+    private val origin: HttpUrl?,
+    private val fetch: suspend (HttpUrl, LocalDate) -> SportsMetadata? = ::fetchSportsPage,
+) {
+    private data class Saved(val page: SportsMetadata?, val fetched: Long, val retryAfter: Long)
+    private val pages = linkedMapOf<LocalDate, Saved>()
+
+    private suspend fun page(day: LocalDate, now: Long, force: Boolean): SportsMetadata? {
+        val old = pages[day]?.takeIf { now >= it.fetched && now - it.fetched < RETAIN_SECONDS }
+        if (!force && old != null && now < old.retryAfter) return old.page
+        val result = fetch(origin ?: return null, day)
+        val saved = if (result != null) {
+            Saved(result, now, now + REFRESH_SECONDS)
+        } else {
+            Saved(old?.page?.copy(stale = true), old?.fetched ?: now, now + 30)
+        }
+        pages[day] = saved
+        while (pages.size > 12) pages.remove(pages.keys.first())
+        return saved.page
+    }
+
+    suspend fun read(from: Long, until: Long, now: Long, force: Boolean = false): SportsMetadata = coroutineScope {
+        if (origin == null) return@coroutineScope SportsMetadata()
+        // Include games in progress at local midnight. DST days can cross three UTC dates.
+        val first = Instant.ofEpochSecond(from - 8 * 3600).atZone(ZoneOffset.UTC).toLocalDate()
+        val last = Instant.ofEpochSecond(until - 1).atZone(ZoneOffset.UTC).toLocalDate()
+        val dates = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
+        val available = dates.map { async { page(it, now, force) } }.awaitAll().filterNotNull()
+        SportsMetadata(
+            // An event can move between UTC days while an older day is offline.
+            // Prefer the new fixture even when its UTC page sorts after the old one.
+            events = available.sortedWith(compareBy<SportsMetadata> { it.stale }.thenByDescending { it.updatedAt })
+                .flatMap { it.events }.distinctBy { it.id },
+            updatedAt = available.mapNotNull { it.updatedAt }.minOrNull(),
+            partial = available.size != dates.size || available.any { it.partial },
+            stale = available.any { it.stale },
+        )
+    }
+}

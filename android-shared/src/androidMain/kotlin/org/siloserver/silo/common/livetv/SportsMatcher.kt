@@ -18,7 +18,7 @@ data class SportsGame(
     val canceled: Boolean = false,
 )
 
-enum class SportsEvidence { GuideTitle, GuideDescription, EventChannel, TeamChannel }
+enum class SportsEvidence { GuideTitle, GuideDescription, EventChannel, TeamChannel, RegionalListing }
 enum class SportsTiming { GuideStart, ProviderClock, Unverified }
 
 data class SportsMatch(
@@ -50,34 +50,53 @@ suspend fun matchSportsChannels(
 
 private val accents = Regex("""\p{M}+""")
 private val punctuation = Regex("""[^\p{L}\p{N}]+""")
-private fun words(text: String): String {
+internal fun sportsWords(text: String): String {
     val latin = if (text.all { it.code < 128 }) text else Normalizer.normalize(text, Normalizer.Form.NFD).replace(accents, "")
     return latin.lowercase().replace("’", "").replace("'", "").replace(punctuation, " ").trim()
 }
 
 private val versus = Regex("""(?i)\b(?:vs?|versus|at)\b|[@–—/|-]""")
-private val excluded = Regex(
-    """(?i)\b(?:cancelled|canceled|postponed|replay|rerun|re-air|classic|highlights?|preview|recap|studio|""" +
-        """pre[ -]?game|post[ -]?game|countdown|analysis|talk|documentary|game[ -]?day)\b""",
+internal val sportsExcluded = Regex(
+    """(?i)\b(?:cancelled|canceled|postponed|replay|rerun|re-air|(?<!winter )classic|highlights?|preview|recap|studio|""" +
+        """pre[ -]?(?:game|show)|post[ -]?(?:game|show)|countdown|analysis|talk|documentary|game[ -]?day|""" +
+        """weigh[ -]?ins?|press conferences?|best of|(?:pre|post)[ -]?fight|face[ -]?offs?|embedded)\b""",
 )
-private val leagueTag = Regex("""\b(?:nfl|nba|wnba|nhl|mlb|mls|epl|ncaaf|ncaab|wncaab|ncaaw|ncaam)\b""")
-private val sportTitle = Regex(
-    """(?i)\b(?:nfl|w?nba|nhl|mlb|mls|epl|w?ncaa[fbwm]?|football|basketball|baseball|hockey|soccer|premier league|live sports)\b""",
+internal val sportsLeagueLabel = Regex(
+    """(?i)\b(?:nfl|w?nba|nhl|mlb|(?:w?ncaa[fbwm]?|ncaa w|college)\s+(?:(?:wo)?men['’]?s\s+)?(?:basketball|football)|""" +
+        """(?:wo)?men['’]?s\s+(?:college|ncaa)\s+basketball|w?ncaa[fbwm]|fcs|fbs|cfp|march madness|""" +
+        """(?:monday|thursday|sunday) night football|""" +
+        """mls|major league soccer|epl|(?:english )?premier league|la ?liga|bundesliga|serie ?a|ligue ?1|liga ?mx|""" +
+        """ucl|(?:uefa )?champions league|ufc|boxing)\b""",
+)
+private val sportTitle = Regex("""(?i)\b(?:football|basketball|baseball|hockey|soccer|live sports)\b""")
+
+private val women = Regex("""(?i)\b(?:women(?:['’]?s)?|ladies)\b""")
+private val men = Regex("""(?i)\bmen(?:['’]?s)?\b""")
+private val unsupportedLeague = Regex(
+    """(?i)\b(?:nwsl|usl|liga mx femenil|women['’]?s champions league|wsl|mls next|""" +
+        """(?:ncaa|college)\s+(?:(?:wo)?men['’]?s\s+)?(?:baseball|hockey|soccer|lacrosse|volleyball|softball))\b""",
 )
 
-private fun competition(text: String): String? {
-    val college = "college" in text || "ncaa" in text
+internal fun sportsCompetition(text: String): String? {
+    if (unsupportedLeague.containsMatchIn(text)) return "unsupported"
+    val label = sportsLeagueLabel.find(text)?.value ?: return null
+    val name = sportsWords(label)
     return when {
-        college && "football" in text -> "ncaaf"
-        college && "basketball" in text && "womens" in text -> "wncaab"
-        college && "basketball" in text && "mens" in text -> "ncaab"
-        "premier league" in text -> "epl"
-        else -> when (val code = leagueTag.find(text)?.value) {
-            "ncaaw" -> "wncaab"
-            "ncaam" -> "ncaab"
-            null -> if (college && "basketball" in text) "college basketball" else null
-            else -> code
+        "night football" in name -> "NFL"
+        women.containsMatchIn(text) && name != "ufc" && name != "boxing" && !name.startsWith("ncaa") && !name.startsWith("wncaa") &&
+            "basketball" !in name && name != "march madness" -> "unsupported"
+        "football" in name || name == "fcs" || name == "fbs" || name == "cfp" -> "NCAAF"
+        "basketball" in name || name == "march madness" || name == "ncaab" -> when {
+            women.containsMatchIn(text) || "wncaa" in name || "ncaaw" in name || "ncaa w " in name -> "WNCAAB"
+            men.containsMatchIn(text) || "ncaam" in name || "ncaab" in name -> "NCAAB"
+            else -> "college basketball"
         }
+        "premier league" in name -> "EPL"
+        "champions league" in name -> "UCL"
+        "major league soccer" in name -> "MLS"
+        name == "ncaaw" -> "WNCAAB"
+        name == "ncaam" -> "NCAAB"
+        else -> name.replace(" ", "").uppercase()
     }
 }
 
@@ -87,23 +106,51 @@ private fun SportsGame.accepts(code: String?) = when (code) {
     else -> league.equals(code, true)
 }
 
+// Some guide sources say "Football" without a competition. An explicit
+// football listing must never confirm a basketball game between two schools.
+private val broadSport = Regex("""(?i)\b(?:football|basketball|baseball|hockey|soccer)\b""")
+private val basketball = setOf("NBA", "NCAAB", "WNCAAB")
+private val soccer = setOf("EPL", "LALIGA", "BUNDESLIGA", "SERIEA", "LIGUE1", "MLS", "LIGAMX", "UCL")
+
+private fun SportsGame.compatible(text: String): Boolean {
+    val code = sportsCompetition(text)
+    if (code != null) return accepts(code)
+    if (women.containsMatchIn(text) && league != "WNCAAB" || men.containsMatchIn(text) && league == "WNCAAB") return false
+    return when (broadSport.find(text)?.value?.lowercase()) {
+        "football" -> league == "NFL" || league == "NCAAF" || league in soccer
+        "basketball" -> league in basketball
+        "baseball" -> league == "MLB"
+        "hockey" -> league == "NHL"
+        "soccer" -> league in soccer
+        else -> true
+    }
+}
+
+// A guide source may be off by a few minutes. It still owns the slot,
+// including when its listing contradicts the provider's event label.
+internal fun List<GuideProgram>.claimsSlot(start: Long) = any {
+    start == 0L || start in it.start until it.end || it.start in start..(start + SPORTS_START_SLOP)
+}
+
 /** Index team names once per slate instead of scanning every game for every title. */
-internal class SportsMatcher(games: List<SportsGame>) {
+internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = null) {
     private data class Side(val game: SportsGame, val team: SportsTeam)
     private val names = mutableMapOf<String, MutableList<Side>>()
     private val teamChannels = mutableMapOf<String, MutableList<SportsGame>>()
+    private val initials = mutableSetOf<String>()
     private var longestName = 0
 
     init {
         for (game in games.distinctBy { it.id }) {
             if (game.canceled) continue
             for (team in listOf(game.first, game.second)) {
-                val full = words(team.name)
+                val full = sportsWords(team.name)
                 if (full.isEmpty()) continue
                 val key = game.league.lowercase() + " " + full
                 teamChannels.getOrPut(key) { mutableListOf() }.add(game)
-                for (name in (team.aliases + team.name).map(::words).distinct()) {
+                for (name in (team.aliases + team.name).map(::sportsWords).distinct()) {
                     if (name.isEmpty()) continue
+                    initials.add(name.substringBefore(' '))
                     names.getOrPut(name) { mutableListOf() }.add(Side(game, team))
                     longestName = maxOf(longestName, name.length)
                 }
@@ -111,23 +158,47 @@ internal class SportsMatcher(games: List<SportsGame>) {
         }
     }
 
+    internal fun identifiesPair(text: String, hint: String?, start: Long): Boolean {
+        val league = sportsCompetition(text) ?: hint
+        // An explicitly identified school team can have the same opponents
+        // and start as its counterpart in the other basketball competition.
+        val gender = league?.takeIf { it == "NCAAB" || it == "WNCAAB" }
+        return opponents(text, gender).any {
+            it.league != league || !distinctFixture(it.start, start)
+        }
+    }
+
+    internal fun plausibleToken(token: String) = token in initials
+
     // Avoid reading full rows for everyday titles such as "News at Noon".
-    fun plausibleTitle(text: String) = sportTitle.containsMatchIn(text) || opponents(text, null).isNotEmpty()
+    fun plausibleTitle(text: String) = sportsLeagueLabel.containsMatchIn(text) || sportTitle.containsMatchIn(text) ||
+        opponents(text, null).isNotEmpty()
 
     // Longest whole name next to the separator wins. "New York Giants" must
     // not turn into a match for a different team that also uses "Giants".
     private fun sides(text: String, left: Boolean): List<Side> {
-        var label = words(text)
+        val full = sportsWords(text)
+        var label = full
+        // The schedule may use just the school, while a listing names its mascot.
+        val hasMascot = left && collegeSuffix.containsMatchIn(label)
         while (label.isNotEmpty()) {
-            names[label]?.let { return it }
+            names[label]?.let { choices ->
+                if (left || label == full || schoolSuffixAllowed(full.substring(label.length))) return choices
+                return choices.filterNot { it.game.league in schoolLeagues }
+            }
+            if (hasMascot) {
+                val school = label.replace(collegeSuffix, "")
+                names[school]?.filter { it.game.league in schoolLeagues }?.takeIf { it.isNotEmpty() }?.let { return it }
+            }
             label = if (left) label.substringAfter(' ', "") else label.substringBeforeLast(' ', "")
         }
         return emptyList()
     }
 
     private fun opponents(text: String, league: String?): Set<SportsGame> {
+        if (names.isEmpty()) return emptySet()
         val found = mutableSetOf<SportsGame>()
-        val radius = longestName + 8
+        val radius = longestName + 24
         for (separator in versus.findAll(text)) {
             val before = separator.range.first
             val after = separator.range.last + 1
@@ -143,20 +214,23 @@ internal class SportsMatcher(games: List<SportsGame>) {
     }
 
     private fun listing(channel: LiveChannel, program: GuideProgram): SportsMatch? {
+        if (now != null && program.end <= now) return null
         val title = program.title
-        val sports = sportTitle.containsMatchIn(title)
+        val sports = sportsLeagueLabel.containsMatchIn(title) || sportTitle.containsMatchIn(title)
         if (!sports && !versus.containsMatchIn(title)) return null
-        if (excluded.containsMatchIn(title)) return null
-        val league = competition(words(title))
+        if (sportsExcluded.containsMatchIn(title)) return null
+        val league = sportsCompetition(title)
         val byTitle = opponents(title, league)
-        if (byTitle.isEmpty() && (!sports || versus.containsMatchIn(title))) return null
-        if (excluded.containsMatchIn(program.description)) return null
+        if (byTitle.isEmpty() && (!sports || explicitPair.containsMatchIn(title))) return null
+        if (sportsExcluded.containsMatchIn(program.description)) return null
         val games = when {
             byTitle.isNotEmpty() -> byTitle
-            else -> opponents(program.description, league).filter { it.accepts(competition(words(program.description))) }
+            else -> opponents(program.description, league).filter { it.accepts(sportsCompetition(program.description)) }
         }
         val game = games.singleOrNull {
-            abs(program.start - it.start) <= SPORTS_START_SLOP && it.start < program.end
+            abs(program.start - it.start) <= SPORTS_START_SLOP && it.start < program.end &&
+                it.compatible(title) && (league != null || it.compatible(channel.providerName)) &&
+                (byTitle.isNotEmpty() || it.compatible(program.description))
         } ?: return null
         val source = if (byTitle.isEmpty()) SportsEvidence.GuideDescription else SportsEvidence.GuideTitle
         return SportsMatch(game, channel, source, SportsTiming.GuideStart)
@@ -164,16 +238,29 @@ internal class SportsMatcher(games: List<SportsGame>) {
 
     private fun channelMatch(channel: LiveChannel, zone: ZoneId?): SportsMatch? {
         val raw = channel.providerName
-        if (excluded.containsMatchIn(raw)) return null
-        val name = words(epgSearchName(raw))
+        if (sportsExcluded.containsMatchIn(raw)) return null
+        val name = sportsWords(epgSearchName(raw))
         // Only a dedicated, league-qualified full team name can stand alone.
         // Two games for the same team require additional evidence.
         teamChannels[name]?.singleOrNull()?.let {
             return SportsMatch(it, channel, SportsEvidence.TeamChannel, SportsTiming.Unverified)
         }
         if (!versus.containsMatchIn(raw)) return null
-        return opponents(raw, competition(name)).mapNotNull { game ->
-            val timing = sportsFeedTime(raw, game.start, zone) ?: return@mapNotNull null
+        val pair = opponents(raw, sportsCompetition(name))
+        val number = fixtureNumber.find(raw)?.groupValues?.get(1)?.toIntOrNull()
+        // Require the same teams and a known chronological order before
+        // using "Game 1/2". A completed first game still occupies its slot.
+        val ordered = if (number != null && pair.size > 1) {
+            val first = pair.first()
+            if (pair.any { it.league != first.league || it.start == 0L ||
+                setOf(it.first.name, it.second.name) != setOf(first.first.name, first.second.name) } ||
+                pair.map { it.start }.distinct().size != pair.size) return null
+            listOfNotNull(pair.sortedBy { it.start }.getOrNull(number - 1))
+        } else pair
+        return ordered.mapNotNull { game ->
+            if (!game.compatible(raw)) return@mapNotNull null
+            val timing = if (game.start == 0L) SportsTiming.Unverified
+                else sportsFeedTime(raw, game.start, zone) ?: return@mapNotNull null
             SportsMatch(game, channel, SportsEvidence.EventChannel, timing)
         }.singleOrNull()
     }
@@ -189,7 +276,7 @@ internal class SportsMatcher(games: List<SportsGame>) {
         val feed = channelMatch(channel, zone) ?: return hits
         if (hits.any { it.game.id == feed.game.id }) return hits
         // A stale event label must not overrule the effective PM4 listing.
-        if (programs.any { feed.game.start in it.start until it.end }) return hits
+        if (programs.claimsSlot(feed.game.start)) return hits
         return hits + feed
     }
 }

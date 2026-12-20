@@ -1,0 +1,159 @@
+package org.siloserver.silo.common.livetv
+
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.TimeUnit
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+
+class SportsMetadataTest {
+    private val day = LocalDate.of(2026, 12, 20)
+    private val utc = day.toEpochDay() * 86_400
+    private val origin = "https://sports.invalid".toHttpUrl()
+    private val game = """{"id":"3","league":"NHL","start":$utc,"title":"A vs B","home":{"name":"A"},"away":{"name":"B"},"status":"live","homeScore":0,"awayScore":1}"""
+    private val card = """{"id":"4","league":"UFC","start":$utc,"title":"Fight Night 201","segments":[{"name":"Main card"}],"bouts":[{"first":{"name":"Sam"},"second":{"name":"Lou"}}]}"""
+
+    private fun page(vararg items: String) = """{"updatedAt":$utc,"events":[${items.joinToString()}]}"""
+
+    @Test fun explicitRoutingAndPackageAreBothRequiredForLoopback() {
+        val test = "org.silora.app.iptvtest"
+        val prod = "org.silora.app"
+        val local = "http://127.0.0.1:18765"
+        assertNull(sportsOrigin(local, prod))
+        assertEquals(local.toHttpUrl(), sportsOrigin(local, test))
+        for (bad in listOf("", "http://sports.invalid", "$local/api", "https://user@sports.invalid",
+            "https://sports.invalid/?query", "https://sports.invalid/#fragment")) {
+            assertNull(sportsOrigin(bad, test))
+        }
+        assertEquals(origin, sportsOrigin("https://sports.invalid", prod))
+    }
+
+    @Test fun missingTeamsAllowedOnlyForCardsAndUnknownRowsDoNotPoisonTheDay() {
+        val data = decodeSportsPage(page(
+            game, card, "{}", card.replace("UFC", "NHL"), game.replace("NHL", "unknown"),
+            game.replace(utc.toString(), (utc - 1).toString()),
+        ), day)
+        assertTrue(data.partial)
+        assertEquals(listOf("3", "4"), data.events.map { it.id })
+        assertEquals(SportsStatus.LIVE, data.events.first().status)
+        assertEquals(0, data.events.first().homeScore)
+        assertNull(data.events.last().bouts.single().start)
+        assertNull(data.events.last().segments.single().start)
+        assertFalse(data.events.last().local)
+    }
+
+    @Test fun metadataRequestsOnlyCarryDateAndIgnoreRedirectsAndMalformedData() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(page(game)))
+            server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "/feed"))
+            server.enqueue(MockResponse().setBody("not JSON"))
+            server.enqueue(MockResponse().setBody("x".repeat(4 * 1024 * 1024 + 1)))
+            server.start()
+            val calendar = SportsCalendar(server.url("/"))
+            val from = utc + 8 * 3600
+            val good = calendar.read(from, from + 100, utc)
+            assertEquals("3", good.events.single().id)
+            assertFalse(good.partial || good.stale)
+            repeat(3) {
+                val old = calendar.read(from, from + 100, utc, force = true)
+                assertEquals(good.events, old.events)
+                assertTrue(old.stale)
+            }
+            assertEquals(4, server.requestCount)
+            repeat(4) {
+                val request = server.takeRequest()
+                assertEquals("GET", request.method)
+                assertEquals("/v1/events?date=2026-12-20", request.path)
+                assertEquals(0L, request.bodySize)
+                for (header in listOf("Authorization", "Cookie", "X-API-KEY", "X-Silo-Client")) {
+                    assertNull(request.getHeader(header))
+                }
+            }
+        }
+    }
+
+    @Test fun scopeCancellationClosesInFlightRequests() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(page(game)).setBodyDelay(3, TimeUnit.SECONDS))
+            server.start()
+            val calendar = SportsCalendar(server.url("/"))
+            val request = async { calendar.read(utc + 40_000L, utc + 50_000L, utc) }
+            // Blocking the runBlocking event loop here starves the async day requests.
+            assertTrue(withContext(Dispatchers.IO) { server.takeRequest(3, TimeUnit.SECONDS) } != null)
+            request.cancelAndJoin()
+            assertTrue(request.isCancelled)
+        }
+    }
+
+    @Test fun fallBackDayUsesAdjacentDatesAndRefreshesRespectFreshnessAndRetry() = runBlocking {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val fall = LocalDate.of(2026, 11, 1)
+        val start = fall.atStartOfDay(zone).toEpochSecond()
+        val end = fall.plusDays(1).atStartOfDay(zone).toEpochSecond()
+        assertEquals(25 * 3600L, end - start)
+        val requests = mutableListOf<LocalDate>()
+        var online = true
+        val calendar = SportsCalendar(origin) { _, date ->
+            requests += date
+            if (online) SportsMetadata(updatedAt = utc) else null
+        }
+        val first = calendar.read(start, end, start)
+        assertEquals(setOf(fall.minusDays(1), fall, fall.plusDays(1)), requests.toSet())
+        assertFalse(first.partial || first.stale)
+        val count = requests.size
+        online = false
+        assertEquals(first, calendar.read(start, end, start + 119))
+        assertEquals(count, requests.size)
+        assertTrue(calendar.read(start, end, start + 120).stale)
+        assertEquals(2 * count, requests.size)
+        assertTrue(calendar.read(start, end, start + 130).stale)
+        assertEquals(2 * count, requests.size)
+        val expired = calendar.read(start, end, start + 13 * 3600)
+        assertNull(expired.updatedAt)
+        assertTrue(expired.partial)
+        online = true
+        assertEquals(first, calendar.read(start, end, start + 13 * 3600 + 1, force = true))
+    }
+
+    @Test fun movedCardUsesFreshPageAndCannotSilentlyChangeDuringSelection() = runBlocking {
+        val original = SportsEvent("123", "UFC", utc + 23 * 3600, "UFC 324",
+            bouts = listOf(SportsBout(SportsParticipant("First"), SportsParticipant("Second"))))
+        val replacement = original.copy(bouts = listOf(original.bouts.single().copy(second = SportsParticipant("New"))))
+        val moved = replacement.copy(start = utc + 25 * 3600)
+        var updated = false
+        val calendar = SportsCalendar(origin) { _, date ->
+            when {
+                !updated && date == day -> SportsMetadata(listOf(original), utc)
+                !updated -> SportsMetadata(updatedAt = utc)
+                date == day -> null
+                else -> SportsMetadata(listOf(moved), utc + 120)
+            }
+        }
+        val from = utc + 8 * 3600
+        assertEquals(original, calendar.read(from, from + 86_400, utc).events.single())
+        updated = true
+        val result = calendar.read(from, from + 86_400, utc + 120)
+        assertTrue(result.stale)
+        assertEquals(moved, result.events.single())
+        assertFalse(original.sameBroadcastAs(replacement))
+        assertFalse(replacement.sameBroadcastAs(moved))
+        assertFalse(original.sameBroadcastAs(original.copy(status = SportsStatus.CANCELED)))
+        assertTrue(original.sameBroadcastAs(original.copy(status = SportsStatus.LIVE)))
+    }
+
+    @Test fun noServiceStillSupportsLocalDiscovery() = runBlocking {
+        val calendar = SportsCalendar(null) { _, _ -> error("unexpected request") }
+        assertEquals(SportsMetadata(), calendar.read(utc, utc + 86_400, utc))
+    }
+}

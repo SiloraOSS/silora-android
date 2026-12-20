@@ -145,6 +145,14 @@ android {
         // FFmpeg renderers are not even instantiated, so any FFmpeg-related
         // bug can't manifest regardless of classpath presence.
         buildConfigField("boolean", "FFMPEG_AUDIO_ENABLED", "true")
+        // Default to local playlist discovery. Only a deliberately configured
+        // test APK may use the loopback service over adb reverse.
+        val sportsOrigin = providers.gradleProperty("siloraSportsOrigin").orNull.orEmpty()
+        require(sportsOrigin.isEmpty() || sportsOrigin == "http://127.0.0.1:18765" ||
+            sportsOrigin.matches(Regex("https://[A-Za-z0-9.-]+(:[0-9]{1,5})?"))) {
+            "siloraSportsOrigin must be a bare HTTPS origin or the local sports test service."
+        }
+        buildConfigField("String", "SPORTS_ORIGIN", "\"$sportsOrigin\"")
     }
     buildFeatures {
         compose = true

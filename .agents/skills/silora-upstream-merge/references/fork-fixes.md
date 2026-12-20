@@ -81,15 +81,20 @@ controller tests and signed-device checks in the
 
 ## Shared Sports Guide (`sports-guide`)
 
-Keep `livetv/SportsMatcher.kt`, `SportsFeedTime.kt` and `SportsCatalog.kt` in
-Android shared code. SG1 and SG2 are local matching only. Preserve the original
-provider label, playlist-scoped channel key and viewer's display name. Keep
-`XmlGuideIndex.scanTitles` cancellable and resolve candidate rows through
-`EpgIndex` using current source priority and manual assignments. A compact title
-hit alone cannot override the effective guide. Do not start network requests or
-playback while matching. Run `SportsCatalogTest`, `SportsMatcherTest`,
-`XmlGuideIndexTest` and `LiveSearchTest` after changes to catalog or guide storage.
-Check both numbered feeds without guide IDs and ambiguous simultaneous games.
+Match original provider labels and playlist-scoped channel keys. Keep viewer
+labels for display. Preserve cancellable `XmlGuideIndex.scanTitles`, effective
+`EpgIndex` priority and manual assignments. A compact title alone cannot
+override the effective guide. Check `SportsDiscovery`, `SportsLocal`,
+`SportsReconcile`, `SportsFeedTime`, `SportsMatcher` and `SportsFight` for
+ambiguity, overlapping games, missing XMLTV, segment changes and rematches.
+`SportsGuideState` rechecks choices against the latest lineup before tuning.
+Run `Sports*Test`, `XmlGuideIndexTest` and `LiveSearchTest`.
+
+Keep `SportsMetadata.kt` independent of Silo and IPTV clients. Configure
+`siloraSportsOrigin` only for an approved endpoint. Default to local matching.
+Only the IPTV test package can use the fixed loopback test origin. Preserve the
+date-only request, no redirects, partial and stale responses and no API key
+in Android. Browsing must not start a player or check subscription usage.
 
 ## Phone Live TV (`phone-iptv`)
 

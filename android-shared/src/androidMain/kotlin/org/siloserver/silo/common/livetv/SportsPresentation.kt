@@ -1,0 +1,213 @@
+package org.siloserver.silo.common.livetv
+
+import android.content.Context
+import android.text.format.DateFormat
+import java.text.Normalizer
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Date
+import java.util.Locale
+import org.siloserver.silo.common.R
+
+internal data class SportsLeague(val name: String, val sport: Int)
+
+internal val sportsLeagues = linkedMapOf(
+    "NFL" to SportsLeague("NFL", R.string.sports_football),
+    "NCAAF" to SportsLeague("NCAA Football", R.string.sports_football),
+    "NBA" to SportsLeague("NBA", R.string.sports_basketball),
+    "NCAAB" to SportsLeague("NCAA Men’s Basketball", R.string.sports_basketball),
+    "WNCAAB" to SportsLeague("NCAA Women’s Basketball", R.string.sports_basketball),
+    "NHL" to SportsLeague("NHL", R.string.sports_hockey),
+    "MLB" to SportsLeague("MLB", R.string.sports_baseball),
+    "EPL" to SportsLeague("Premier League", R.string.sports_soccer),
+    "LALIGA" to SportsLeague("La Liga", R.string.sports_soccer),
+    "BUNDESLIGA" to SportsLeague("Bundesliga", R.string.sports_soccer),
+    "SERIEA" to SportsLeague("Serie A", R.string.sports_soccer),
+    "LIGUE1" to SportsLeague("Ligue 1", R.string.sports_soccer),
+    "MLS" to SportsLeague("MLS", R.string.sports_soccer),
+    "LIGAMX" to SportsLeague("Liga MX", R.string.sports_soccer),
+    "UCL" to SportsLeague("UEFA Champions League", R.string.sports_soccer),
+    "UFC" to SportsLeague("UFC", R.string.sports_mma),
+    "BOXING" to SportsLeague("Boxing", R.string.sports_boxing),
+)
+
+enum class SportsFilter { DAY, SPORT, LEAGUE, PLAYLIST }
+data class SportsOption(val id: String, val label: String)
+data class SportsMenu(val filter: SportsFilter, val title: String, val current: SportsOption, val options: List<SportsOption>)
+
+data class SportsChoice(
+    val channel: LiveChannel,
+    val name: String,
+    val playlist: String,
+    val reason: String,
+    val segment: String?,
+)
+
+data class SportsCard(
+    val id: String,
+    val title: String,
+    val league: String,
+    val code: String,
+    val section: String,
+    val status: String,
+    val time: String,
+    val live: Boolean,
+    val upcoming: Boolean,
+    val count: String,
+    val feeds: List<SportsChoice>,
+    val bouts: List<String>,
+)
+
+data class SportsBoard(
+    val cards: List<SportsCard>,
+    val menus: List<SportsMenu>,
+    val details: SportsCard?,
+    val loading: Boolean,
+    val checking: Boolean,
+    val notice: String?,
+    val empty: String,
+    val canShowAll: Boolean,
+)
+
+internal data class SportsFilters(
+    val day: LocalDate? = null,
+    val sport: String = "",
+    val league: String = "",
+    val playlist: String = "",
+    val query: String = "",
+    val channelsOnly: Boolean = true,
+)
+
+private val nonspacing = Regex("\\p{M}+")
+internal fun searchableSportsText(text: String) =
+    Normalizer.normalize(text, Normalizer.Form.NFD).replace(nonspacing, "").lowercase()
+
+private fun SportsEvent.matches(text: String): Boolean {
+    if (text.isEmpty()) return true
+    fun SportsParticipant.matches() = searchableSportsText(name).contains(text) ||
+        aliases.any { searchableSportsText(it).contains(text) }
+    return searchableSportsText(title).contains(text) || home?.matches() == true || away?.matches() == true ||
+        bouts.any { it.first.matches() || it.second.matches() }
+}
+
+internal enum class SportsSection(val text: Int) {
+    LIVE(R.string.sports_live_now),
+    SOON(R.string.sports_starting_soon),
+    UPCOMING(R.string.sports_upcoming),
+    OTHER(R.string.sports_schedule),
+    COMPLETE(R.string.sports_finished),
+}
+
+internal fun SportsEvent.section(now: Long): SportsSection = when (status) {
+    SportsStatus.LIVE -> SportsSection.LIVE
+    SportsStatus.FINAL, SportsStatus.CANCELED -> SportsSection.COMPLETE
+    SportsStatus.DELAYED, SportsStatus.POSTPONED -> SportsSection.OTHER
+    else -> when {
+        start <= now -> SportsSection.OTHER
+        start <= now + 3_600 -> SportsSection.SOON
+        else -> SportsSection.UPCOMING
+    }
+}
+
+private val reasonStrings = mapOf(
+    SportsEvidence.GuideTitle to R.string.sports_guide_title,
+    SportsEvidence.GuideDescription to R.string.sports_guide_description,
+    SportsEvidence.EventChannel to R.string.sports_event_name,
+    SportsEvidence.TeamChannel to R.string.sports_team_channel,
+    SportsEvidence.RegionalListing to R.string.sports_regional,
+)
+
+internal class SportsPresentation(
+    private val context: Context,
+    private val now: Long,
+    private val today: LocalDate,
+    private val playlists: Map<String, String>,
+    private val filters: SportsFilters,
+) {
+    private fun text(id: Int) = context.getString(id)
+    private val time = DateFormat.getTimeFormat(context)
+    private fun clock(value: Long) = time.format(Date(value * 1000L))
+    private val dateFormat = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
+    private val query = searchableSportsText(filters.query.trim())
+
+    private fun menu(filter: SportsFilter, title: Int, current: String, options: List<SportsOption>) =
+        SportsMenu(filter, text(title), options.find { it.id == current } ?: options.first(), options)
+
+    fun menus(): List<SportsMenu> {
+        val dates = (0L..6L).map {
+            val date = today.plusDays(it)
+            val name = when (it) {
+                0L -> text(R.string.sports_today)
+                1L -> text(R.string.sports_tomorrow)
+                else -> dateFormat.format(date)
+            }
+            SportsOption(date.toString(), name)
+        }
+        val sports = sportsLeagues.values.map { it.sport }.distinct().map { SportsOption(it.toString(), text(it)) }
+        val leagues = sportsLeagues.filterValues { filters.sport.isEmpty() || filters.sport == it.sport.toString() }
+        return listOf(
+            menu(SportsFilter.DAY, R.string.sports_date, (filters.day ?: today).toString(), dates),
+            menu(SportsFilter.SPORT, R.string.sports_sport, filters.sport,
+                listOf(SportsOption("", text(R.string.sports_all_sports))) + sports),
+            menu(SportsFilter.LEAGUE, R.string.sports_league, filters.league,
+                listOf(SportsOption("", text(R.string.sports_all_leagues))) + leagues.map { SportsOption(it.key, it.value.name) }),
+            menu(SportsFilter.PLAYLIST, R.string.sports_playlist, filters.playlist,
+                listOf(SportsOption("", text(R.string.sports_all_playlists))) + playlists.map { SportsOption(it.key, it.value) }),
+        )
+    }
+
+    fun cards(listings: List<SportsListing>): List<SportsCard> = listings.asSequence()
+        .filter {
+            val code = it.event.league
+            (filters.league.isEmpty() || filters.league == code) &&
+                (filters.sport.isEmpty() || filters.sport == sportsLeagues[code]?.sport?.toString()) &&
+                it.event.matches(query)
+        }
+        .sortedWith(compareBy({ it.event.section(now) }, { it.event.start }, { it.event.id }))
+        .map { card(it) }
+        .toList()
+
+    private fun card(listing: SportsListing): SportsCard {
+        val event = listing.event
+        val section = event.section(now)
+        val feeds = listing.feeds.mapNotNull { feed ->
+            val channel = feed.channel
+            val name = playlists[channel.playlist] ?: return@mapNotNull null
+            if (filters.playlist.isNotEmpty() && filters.playlist != channel.playlist) return@mapNotNull null
+            val reason = text(reasonStrings.getValue(feed.evidence))
+            val info = if (feed.timing == SportsTiming.Unverified) {
+                reason + " · " + text(R.string.sports_unconfirmed)
+            } else reason
+            SportsChoice(channel, channel.name, name, info, feed.segment)
+        }
+        val timeLabel = if (event.start > 0L) clock(event.start) else text(R.string.sports_time_unknown)
+        val status = when (event.status) {
+            SportsStatus.LIVE -> text(R.string.sports_live)
+            SportsStatus.FINAL -> text(R.string.sports_final)
+            SportsStatus.CANCELED -> text(R.string.sports_canceled)
+            SportsStatus.DELAYED -> text(R.string.sports_delayed)
+            SportsStatus.POSTPONED -> text(R.string.sports_postponed)
+            else -> timeLabel
+        }
+        val count = when (feeds.size) {
+            0 -> text(R.string.sports_no_feeds)
+            else -> context.resources.getQuantityString(R.plurals.sports_channels, feeds.size, feeds.size)
+        }
+        val bouts = event.bouts.map {
+            listOfNotNull(it.segment, "${it.first.name} vs ${it.second.name}", it.start?.let(::clock)).joinToString(" · ")
+        }
+        return SportsCard(
+            event.id, event.title, sportsLeagues[event.league]?.name ?: event.league, event.league,
+            text(section.text), status, timeLabel, section == SportsSection.LIVE,
+            section == SportsSection.SOON || section == SportsSection.UPCOMING, count, feeds, bouts,
+        )
+    }
+
+    fun notice(metadata: SportsMetadata, complete: Boolean): String? = when {
+        metadata.stale && metadata.updatedAt != null ->
+            context.getString(R.string.sports_last_known, clock(metadata.updatedAt))
+        metadata.updatedAt == null -> text(R.string.sports_local_only)
+        !complete || metadata.partial -> text(R.string.sports_partial)
+        else -> null
+    }
+}

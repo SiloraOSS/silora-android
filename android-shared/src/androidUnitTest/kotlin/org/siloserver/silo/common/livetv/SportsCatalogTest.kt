@@ -106,6 +106,35 @@ class SportsCatalogTest {
                 SportsEvidence.GuideTitle to 1, SportsEvidence.GuideDescription to 1),
                 result.matches.groupingBy { it.evidence }.eachCount())
             assertEquals(8, result.matches.count { it.timing == SportsTiming.ProviderClock })
+
+            val metadata = games.map { game ->
+                SportsEvent(game.id, game.league, game.start, "${game.first.name} vs ${game.second.name}",
+                    SportsParticipant(game.first.name), SportsParticipant(game.second.name))
+            }
+            val local = discoverSportsEvents(emptyList(), feeds, now, now + 21600, now)
+            val enriched = discoverSportsEvents(metadata, feeds, now, now + 21600, now)
+            for (schedule in listOf(local, enriched)) {
+                assertTrue(schedule.complete)
+                assertEquals(3, schedule.listings.size)
+                for (game in metadata) {
+                    val listing = schedule.listings.single { equivalentSportsEvent(it.event, game) }
+                    assertEquals(expected.filter { it.first == game.id }.map { it.second }, listing.feeds.map { it.channel.key })
+                }
+            }
+            suspend fun channels(input: List<SearchPlaylist>) =
+                discoverSportsEvents(metadata, input, now, now + 21600, now).listings
+                    .flatMap { listing -> listing.feeds.map { it.channel.key } }
+            assertEquals(expected.take(14).map { it.second }, channels(feeds.take(1)))
+            assertEquals(expected.drop(14).map { it.second }, channels(feeds.takeLast(1)))
+            assertTrue(channels(emptyList()).isEmpty())
+
+            // Tune revalidation must read the same effective XMLTV row.
+            val station = feeds.last()
+            val check = discoverSportsEvents(metadata, listOf(station.copy(catalog = station.catalog!!.take(1))),
+                now, now + 21600, now, selectedOnly = true)
+            assertEquals(listOf(ChannelKey(b.key, 1)), check.listings.flatMap { listing ->
+                listing.feeds.map { it.channel.key }
+            })
         }
     }
 
@@ -223,6 +252,19 @@ class SportsCatalogTest {
         store.saveEpgSources(owner.playlist, listOf(provider), listOf(provider.copy(enabled = false)))
         schedules.loadAssignments(owner.key)
         assertTrue(programs(owner.snapshot()).isEmpty())
+    }
+
+    @Test fun lookingAheadDuringGuideStartupDoesNotDropCurrentProgramFromTheEpg() = runBlocking {
+        val owner = source("tomorrow")
+        val time = clockSeconds()
+        val titles = GuideTitleSnapshot.Builder(time).apply { add("one", time - 120, time + 600, "NFL today") }
+        store.cacheGuideTitles(owner.key, titles.encode(lineup.guideIds))
+        owner.schedules.restoreTitles(owner.key)
+        val snapshot = checkNotNull(owner.schedules.titles)
+        scanSportsCatalog(listOf(owner.snapshot()), time + 3_600, time + 7_200, plausible, rangeNow = time) { _, row ->
+            assertTrue(row.isEmpty())
+        }
+        assertEquals("NFL today", snapshot.programs(1, "one", time).single().title)
     }
 
     @Test fun disablingASourceImmediatelyHidesItsStaleReaderAndMissingFeedsLeaveOthersUsable() = runBlocking {

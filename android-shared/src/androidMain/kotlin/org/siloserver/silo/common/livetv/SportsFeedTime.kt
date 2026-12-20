@@ -2,6 +2,7 @@ package org.siloserver.silo.common.livetv
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.math.abs
@@ -11,27 +12,34 @@ import kotlin.math.abs
 internal const val SPORTS_START_SLOP = 15 * 60L
 
 // The slot number may run directly into the clock, as in "05:13:00".
-private val feedClock = Regex("""(?i)\b(\d{1,2}):(\d{2})(?!:)(?:\s*(am|pm))?\b""")
-private val feedDate = Regex("""(?<![\d/:.-])(?:(\d{4})[-/])?(\d{1,2})[-/](\d{1,2})(?![\d/:.-])""")
+internal val feedClock = Regex("""(?i)\b(\d{1,2}):(\d{2})(?!:)(?:\s*(am|pm))?\b""")
+internal val feedDate = Regex("""(?<![\d/:.-])(?:(\d{4})[-/])?(\d{1,2})[-/](\d{1,2})(?![\d/:.-])""")
+private val zoneSuffix = Regex("""^\s*(UTC|GMT|[ECPM][DS]?T)\b""", RegexOption.IGNORE_CASE)
 
-/** Compare wall times in the feed's known zone. Never substitute the phone's
- * zone or infer it from a channel prefix. A label can omit the year or date. */
-internal fun sportsFeedTime(label: String, start: Long, zone: ZoneId?): SportsTiming? {
-    val date = feedDate.find(label)
-    val clock = feedClock.find(label)
-    val instant = Instant.ofEpochSecond(start)
-    fun dateMatches(day: LocalDate): Boolean {
-        if (date == null) return true
-        val (year, month, number) = date.destructured
-        return (year.isEmpty() || year.toInt() == day.year) &&
-            month.toInt() == day.monthValue && number.toInt() == day.dayOfMonth
+private fun feedZone(label: String, clock: MatchResult, zone: ZoneId?): ZoneId? =
+    when (zoneSuffix.find(label.substring(clock.range.last + 1))?.value?.trim()?.uppercase()) {
+        "GMT", "UTC" -> ZoneOffset.UTC
+        "ET" -> ZoneId.of("America/New_York")
+        "CT" -> ZoneId.of("America/Chicago")
+        "MT" -> ZoneId.of("America/Denver")
+        "PT" -> ZoneId.of("America/Los_Angeles")
+        "EDT" -> ZoneOffset.ofHours(-4)
+        "EST", "CDT" -> ZoneOffset.ofHours(-5)
+        "CST", "MDT" -> ZoneOffset.ofHours(-6)
+        "MST", "PDT" -> ZoneOffset.ofHours(-7)
+        "PST" -> ZoneOffset.ofHours(-8)
+        else -> zone
     }
-    val local = instant.atZone(zone ?: ZoneOffset.UTC).toLocalDate()
-    if (clock == null) {
-        val possible = if (zone == null) -1L..1L else 0L..0L
-        return SportsTiming.Unverified.takeIf { possible.any { dateMatches(local.plusDays(it)) } }
-    }
-    val (hour, minute, period) = clock.destructured
+
+private fun MatchResult?.dateMatches(day: LocalDate): Boolean {
+    if (this == null) return true
+    val (year, month, number) = destructured
+    return (year.isEmpty() || year.toInt() == day.year) &&
+        month.toInt() == day.monthValue && number.toInt() == day.dayOfMonth
+}
+
+private fun MatchResult.time(): LocalTime? {
+    val (hour, minute, period) = destructured
     val h = hour.toInt()
     val m = minute.toInt()
     if (m > 59 || h > 23 || (period.isNotEmpty() && h !in 1..12)) return null
@@ -40,23 +48,73 @@ internal fun sportsFeedTime(label: String, start: Long, zone: ZoneId?): SportsTi
         "pm" -> h % 12 + 12
         else -> h
     }
+    return LocalTime.of(hour24, m)
+}
+
+/** Compare wall times in the feed's known zone. Never substitute the phone's
+ * zone or infer it from a channel prefix. A label can omit the year or date. */
+internal fun sportsFeedTime(label: String, start: Long, zone: ZoneId?): SportsTiming? {
+    val date = feedDate.find(label)
+    val clock = feedClock.find(label)
+    val source = if (clock != null) feedZone(label, clock, zone) else zone
+    val local = Instant.ofEpochSecond(start).atZone(source ?: ZoneOffset.UTC).toLocalDate()
+    if (clock == null) {
+        val possible = if (source == null) -1L..1L else 0L..0L
+        return SportsTiming.Unverified.takeIf { possible.any { date.dateMatches(local.plusDays(it)) } }
+    }
+    val time = clock.time() ?: return null
     for (offset in -1L..1L) {
         val day = local.plusDays(offset)
-        if (!dateMatches(day)) continue
-        val time = day.atTime(hour24, m)
-        if (zone == null) {
+        if (!date.dateMatches(day)) continue
+        val stamp = day.atTime(time)
+        if (source == null) {
             // Reject stale dates even allowing every civil offset, UTC-12 through UTC+14.
-            val delta = time.toEpochSecond(ZoneOffset.UTC) - start
+            val delta = stamp.toEpochSecond(ZoneOffset.UTC) - start
             if (delta in (-12 * 3600 - SPORTS_START_SLOP)..(14 * 3600 + SPORTS_START_SLOP)) {
                 return SportsTiming.Unverified
             }
             continue
         }
-        val offsets = zone.rules.getValidOffsets(time)
-        if (offsets.any { abs(time.toEpochSecond(it) - start) <= SPORTS_START_SLOP }) {
-            // During a fall-back the same clock reading can mean two instants.
+        val offsets = source.rules.getValidOffsets(stamp)
+        if (offsets.any { abs(stamp.toEpochSecond(it) - start) <= SPORTS_START_SLOP }) {
             return if (offsets.size == 1) SportsTiming.ProviderClock else SportsTiming.Unverified
         }
+    }
+    return null
+}
+
+/** A label on a rotating event slot is evidence for Today only without a full
+ * date and timezone. Preserve that uncertainty instead of guessing kickoff. */
+internal fun localFeedStart(label: String, zone: ZoneId?, from: Long, until: Long, now: Long): Long? {
+    val date = feedDate.find(label)
+    val clock = feedClock.find(label)
+    val today = now in from until until
+    if (date == null && !today) return null
+    val source = if (clock != null) feedZone(label, clock, zone) else zone
+    val time = clock?.let { it.time() ?: return null }
+    if (source == null || time == null) {
+        if (!today) return null
+        val first = Instant.ofEpochSecond(from).atZone(source ?: ZoneOffset.ofHours(-12)).toLocalDate()
+        val last = Instant.ofEpochSecond(until - 1).atZone(source ?: ZoneOffset.ofHours(14)).toLocalDate()
+        return 0L.takeIf { (0L..3L).any { n ->
+            val day = first.plusDays(n)
+            if (day > last || !date.dateMatches(day)) return@any false
+            if (time == null) return@any true
+            val wall = day.atTime(time).toEpochSecond(ZoneOffset.UTC)
+            wall - 14 * 3600 < until && wall + 12 * 3600 >= from
+        } }
+    }
+    // A bare clock can only refer to today in the source zone. Otherwise
+    // "22:00" might be pulled back into this window from *yesterday*.
+    val day = Instant.ofEpochSecond(if (date == null) now else from).atZone(source).toLocalDate()
+    val days = if (date == null) 0L else 2L
+    for (offset in 0L..days) {
+        val candidate = day.plusDays(offset)
+        if (!date.dateMatches(candidate)) continue
+        val stamp = candidate.atTime(time)
+        val hits = source.rules.getValidOffsets(stamp).map { stamp.toEpochSecond(it) }.filter { it in from until until }
+        if (hits.size > 1) return 0L.takeIf { today }
+        hits.singleOrNull()?.let { return it }
     }
     return null
 }

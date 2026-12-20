@@ -95,6 +95,7 @@ class GuideSchedules(private val provider: XtreamProvider, private val store: Li
     var lineupIds by mutableStateOf<Map<Long, String>?>(null)
     val guideIds get() = lineupIds ?: index?.ids ?: titles?.streams.orEmpty()
     private var assignments by mutableStateOf<Map<Long, EpgAssignment>>(emptyMap())
+    internal val currentAssignments get() = assignments
 
     internal var range by mutableStateOf(GuideRange())
         private set

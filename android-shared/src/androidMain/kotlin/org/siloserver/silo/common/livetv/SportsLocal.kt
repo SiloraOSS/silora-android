@@ -1,0 +1,142 @@
+package org.siloserver.silo.common.livetv
+
+/** Never index a city by itself. Generate league-specific short forms only
+ * when they remain unambiguous on both sides of a matchup. */
+private val proLeagues = setOf("NFL", "NBA", "NHL", "MLB")
+private val nicknames = listOf(
+    "trail blazers", "golden knights", "maple leafs", "blue jackets", "red wings",
+    "red sox", "white sox", "blue jays",
+)
+private val alternativeNames = mapOf(
+    "philadelphia 76ers" to "sixers",
+    "oklahoma city thunder" to "okc thunder",
+    "portland trail blazers" to "blazers",
+    "golden state warriors" to "gs warriors",
+    "manchester united" to "man utd",
+    "manchester city" to "man city",
+    "tottenham hotspur" to "tottenham",
+    "paris saint germain" to "psg",
+    "internazionale" to "inter milan",
+    "bayern munchen" to "bayern munich",
+    "borussia dortmund" to "dortmund",
+    "los angeles fc" to "lafc",
+    "new york city fc" to "nycfc",
+    "inter miami cf" to "inter miami",
+)
+internal val schoolLeagues = setOf("NCAAF", "NCAAB", "WNCAAB")
+internal val collegeSuffix = Regex(
+    """ (?:fighting irish|blue devils|golden eagles|crimson tide|tar heels|nittany lions|red raiders|""" +
+        """wolverines|trojans|wildcats|huskies|bulldogs|tigers|buckeyes|bruins|gators|longhorns|bears|jayhawks|cyclones)$""",
+)
+
+internal fun SportsParticipant.asTeam(league: String): SportsTeam {
+    val full = sportsWords(name)
+    val variants = aliases.toMutableSet()
+    alternativeNames[full]?.let(variants::add)
+    when {
+        league in proLeagues && ' ' in full -> {
+            val short = nicknames.firstOrNull { full.endsWith(" $it") } ?: full.substringAfterLast(' ')
+            if (short.length >= 3 && short.any(Char::isLetter)) variants.add(short)
+            if (full.startsWith("los angeles ")) variants.add("la $short")
+            if (full.startsWith("new york ")) variants.add("ny $short")
+        }
+        league in schoolLeagues -> {
+            val school = full.removeSuffix(" women").removeSuffix(" men")
+            variants.add(school)
+            variants.add(school.replace(collegeSuffix, ""))
+        }
+        league == "UFC" || league == "BOXING" -> {
+            val surname = full.removeSuffix(" jr").removeSuffix(" sr").substringAfterLast(" ")
+            if (surname.length >= 3) variants.add(surname)
+        }
+        else -> {
+            val club = full.removePrefix("fc ").removeSuffix(" fc").removeSuffix(" cf")
+            if (club.length >= 4) variants.add(club)
+        }
+    }
+    return SportsTeam(name, variants)
+}
+
+internal fun SportsTeam.matches(other: SportsTeam): Boolean {
+    val left = sportsWords(name)
+    val right = sportsWords(other.name)
+    return left == right || aliases.any { sportsWords(it) == right } || other.aliases.any { sportsWords(it) == left }
+}
+
+internal fun SportsEvent.asGame(): SportsGame? {
+    val first = home?.asTeam(league) ?: return null
+    val second = away?.asTeam(league) ?: return null
+    return SportsGame(id, league, start, first, second)
+}
+
+internal val fixtureNumber = Regex("""(?i)\bgame\s*#?\s*(\d+)\b""")
+internal val explicitPair = Regex("""(?i)\b(?:vs?|versus|at)\b\.?|@""")
+internal val pairSeparator = Regex("""(?i)(?:\b(?:vs?|versus|at)\b\.?|@|(?<=\s)[–—/-](?=\s))""")
+private val extra = Regex(
+    """(?i)\([^)]{0,80}\)|\[[^]]{0,80}]|\b(?:4k|8k|uhd|fhd|hd|sd|2160p|1080[pi]|720p|60fps|live|""" +
+        """early prelim(?:s|inaries)?|prelim(?:s|inaries)?|main card|under ?card|main event|home feed|away feed)\b""",
+)
+private val leading = Regex("""(?i)^(?:[a-z] ?)?#?\d{1,3}(?:\s*[:|.-]\s*|\s+)""")
+private val suffix = Regex("""(?i)^\s*(?:[CEPM][DS]?T|GMT|UTC)\b""")
+private val name = Regex("""[\p{L}\d][\p{L}\d \-'.’&]{1,63}""")
+private val outcome = Regex("""(?i)\b(?:won|wins?|winner|defeats?|def\.|by KO|TKO|knockout|decision|stoppage|final score)\b""")
+private val invalidSide = setOf(
+    "tba", "tbd", "unknown", "team", "network", "live", "espn", "ppv", "bye", "news", "now", "noon", "today", "midnight",
+)
+private val campusCode = Regex("""\(([A-Z]{2})\)""")
+private val schoolTail = Regex(
+    collegeSuffix.pattern.removeSuffix("$") + """\b| (?:f?hd|uhd|sd|live|abc|cbs|espn\d*|fox|nbc|home|away|national)\b| \d""",
+)
+
+// Only peel off known mascots and broadcast labels. "Michigan State" or
+// "Michigan Tech" cannot be reduced to a school called "Michigan".
+internal fun schoolSuffixAllowed(suffix: String) = schoolTail.matchesAt(suffix, 0)
+private val ambiguousMarket = setOf("la", "ny", "nyc", "los angeles", "new york", "chicago", "manchester", "milan")
+
+/** Extract both sides only from an explicit matchup. This fallback is deliberately
+ * narrower than matching against a verified schedule. Never display raw EPG prose. */
+internal fun localPair(label: String): Pair<SportsParticipant, SportsParticipant>? {
+    if (label.length > 320 || sportsExcluded.containsMatchIn(label) || outcome.containsMatchIn(label)) return null
+    val clean = extra.replace(feedDate.replace(label, " "), " ")
+    val clock = feedClock.find(clean)
+    val text = if (clock == null) clean else clean.take(clock.range.first) + " " +
+        clean.substring(clock.range.last + 1).replaceFirst(suffix, "")
+    val match = text.trimEnd(' ', '|', '-', ':', '—', '–')
+    // Dashes and slashes often separate a station from its region. They
+    // may corroborate a known pair but cannot establish a new pairing.
+    val split = explicitPair.find(match) ?: return null
+    if (split.next() != null) return null
+    val left = match.take(split.range.first).substringAfterLast(':').substringAfterLast('|')
+        .substringAfterLast(',').trim().replaceFirst(leading, "").trim()
+    val right = match.substring(split.range.last + 1).substringBefore('|').substringBefore(',')
+        .trim().trimEnd('.').trim()
+    if (!name.matches(left) || !name.matches(right) || left.equals(right, true)) return null
+    if (listOf(left, right).any { it.count(Char::isLetter) < 2 || sportsWords(it) in invalidSide }) return null
+    return SportsParticipant(left) to SportsParticipant(right)
+}
+
+internal fun localTeamEvent(
+    label: String,
+    start: Long,
+    end: Long?,
+    hint: String? = null,
+): SportsEvent? {
+    val league = sportsCompetition(label) ?: hint ?: return null
+    if (league == "UFC" || league == "BOXING" || league == "WNBA" ||
+        league == "college basketball" || league == "unsupported") return null
+    if (start == 0L && fixtureNumber.containsMatchIn(label)) return null
+    val marker = sportsLeagueLabel.find(label)
+    val body = when {
+        marker == null -> label
+        marker.range.last < (pairSeparator.find(label)?.range?.first ?: return null) ->
+            label.substring(marker.range.last + 1).trimStart(' ', '|', ':', '-')
+        else -> label.take(marker.range.first)
+    }
+    val teams = if (league in schoolLeagues) campusCode.replace(body, "$1") else body
+    val (first, second) = localPair(teams) ?: return null
+    val names = listOf(sportsWords(first.name), sportsWords(second.name))
+    if ((league in proLeagues || league == "EPL") && names.any { it in ambiguousMarket }) return null
+    val pair = names.sorted().joinToString("|")
+    return SportsEvent("local:$league:$start:$pair", league, start, "${first.name} vs ${second.name}",
+        home = second, away = first, end = end, local = true)
+}
