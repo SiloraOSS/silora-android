@@ -102,6 +102,11 @@ On TV keep the Sports Guide shortcut under Live TV in
 return. Check `LiveTvCacheReturnTest`, including the explicit-feed tune test.
 Verify larger system text, channels without guide IDs and Back from playback.
 
+On phones and tablets preserve the `PhoneLiveHome` entry, profile-scoped
+`PhoneBrowse` state in `PhoneLiveRoute` and the adaptive `PhoneSportsGuide`
+and `PhoneSportsCards` layouts. Check `PhoneSportsGuideTest`, rotation,
+folds, search, normal PiP and Back with no tuning on browse.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

@@ -108,6 +108,8 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
         private set
     var searchState by mutableStateOf<PhoneSearchState?>(null)
         private set
+    var sports by mutableStateOf<PhoneSportsVisit?>(null)
+        private set
     var selection by mutableStateOf<PhoneSelection?>(null)
         private set
     val playlist get() = state.selected
@@ -129,6 +131,7 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
                 (position.group == null || (groupOwner.isNotEmpty() && groupOwner !in catalog.guides)))) {
             if (unavailable) select(null)
             searchState = null
+            sports = null
             browsing = false
             selection = null
         }
@@ -140,6 +143,8 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
     }
 
     fun search() { searchState = PhoneSearchState(playlist) }
+
+    fun openSports() { sports = PhoneSportsVisit() }
 
     fun watch(channel: LiveChannel, recording: GuideProgram? = null, group: List<LiveChannel> = emptyList()) {
         selection = PhoneSelection(channel, recording, group)
@@ -154,6 +159,7 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
         val rows = selection?.group.orEmpty()
         val index = rows.indexOfFirst { it.key == channel.key }
         searchState = null
+        sports = null
         if (!browsing || index < 0 || (playlist != null && playlist != channel.playlist)) {
             select(channel.playlist)
             open(AllChannels)
@@ -170,6 +176,7 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
     fun back() {
         when {
             selection != null -> selection = null
+            sports != null -> sports = null
             searchState != null -> searchState = null
             else -> { returned(); browsing = false }
         }
@@ -225,6 +232,7 @@ private fun PhoneLiveContent(
     ProvidePhoneChannelLogos(catalog) {
         val channel = browse.selection?.channel
         val guide = channel?.let { catalog.guides[it.playlist] }
+        val sports = browse.sports
         val page = playlists
         val insets = if (channel != null && guide != null) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
         Box(Modifier.fillMaxSize().then(insets), contentAlignment = Alignment.Center) {
@@ -250,6 +258,9 @@ private fun PhoneLiveContent(
                         },
                         onBack = browse::back, initialRecording = browse.selection?.recording,
                         group = browse.selection?.group.orEmpty(), multiview = multiview, onPromoted = browse::promote)
+                }
+                sports != null -> PhoneSportsGuide(sports, catalog.guides, onBack = browse::back) {
+                    browse.watch(it)
                 }
                 browse.browsing || browse.searchState != null -> {
                     BackHandler(onBack = browse::back)

@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -73,6 +74,7 @@ import java.text.NumberFormat
 import kotlinx.coroutines.flow.first
 import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.theme.SiloGroupedCell
+import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
@@ -205,6 +207,8 @@ internal fun PhoneLiveHome(
                             current = mark.group == FavoriteChannels) {
                             browse.open(FavoriteChannels)
                         }
+                        GroupRow(stringResource(CommonR.string.sports_guide), null, Icons.Rounded.EmojiEvents,
+                            current = false, onClick = browse::openSports)
                     }
                 }
                 if (groups.isNotEmpty()) {
@@ -279,7 +283,7 @@ internal fun PlaylistPicker(
 @Composable
 private fun GroupRow(
     name: String,
-    count: Int,
+    count: Int?,
     icon: ImageVector,
     current: Boolean,
     first: Boolean = false,
@@ -298,7 +302,8 @@ private fun GroupRow(
             if (detail != null) Text(detail, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(NumberFormat.getIntegerInstance().format(count), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+        if (count != null) Text(NumberFormat.getIntegerInstance().format(count),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.padding(start = 6.dp).size(17.dp),
             tint = if (current) liveAccent else MaterialTheme.colorScheme.onSurfaceVariant)
     }
