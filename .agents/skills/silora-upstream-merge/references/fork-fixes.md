@@ -226,6 +226,12 @@ with missing usage, mirror logins and an account change. A confirmation
 cannot drop below the number already watching on that subscription.
 A retry in `PhonePlayback` must share the original startup buffer deadline.
 
+Shared `ReplayTsExtractor` must finish reading the first and last timestamps
+even if every response contains a longer archive. Run `ReplayExtractorsTest`
+with delayed range reads and verify Start from beginning on an airing show.
+After the initial seek map is available the loader must see further growth.
+Keep unknown lengths, completed recordings and byte overlap checks intact.
+
 For 3G check
 `PhonePlayerLifecycle.kt` against the phone activity's PiP callbacks.
 Use rendered, playing video and the existing setting. Keep the same surface
@@ -483,6 +489,11 @@ Do not expose the probe's controls or fixture in the normal app.
 The provider and alias logic in `MultiviewSources` lives in shared
 `common.livetv`. TV supplies the existing All Channels cap and lazy lineup
 loader. Test with `MultiviewSourcesTest` in the TV module.
+
+Exercise `ReplayTsExtractor` with a growing replay on the TV. Each HTTP
+range read can report a larger total. Confirm the player reaches byte zero
+again without repeatedly seeking to the moving end. Run `ReplayExtractorsTest`
+and verify pause and seeking on a completed program as well.
 
 MV3 and MV4 expose Multiview only through full-screen live MPEG-TS
 `LivePlayerTools`. Keep `MultiviewControls`, `MultiviewPanels`, `LivePictures`
