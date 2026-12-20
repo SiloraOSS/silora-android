@@ -8,6 +8,45 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+/** A large XMLTV file can take much longer than the channel catalog. On a
+ * cold visit, try explicitly named matchups with a published schedule first.
+ * Check the real guide rows before showing anything, including name-only
+ * slots which a different listing at kickoff may disqualify. */
+internal suspend fun firstSportsMatches(
+    events: List<SportsEvent>,
+    playlists: List<SearchPlaylist>,
+    from: Long,
+    until: Long,
+    now: Long,
+): SportsSchedule? = withContext(Dispatchers.Default) {
+    if (events.isEmpty()) return@withContext null
+    val matcher = SportsMatcher(events.mapNotNull { it.asGame() }, now)
+    if (!matcher.hasNames) return@withContext null
+    val pair = SportsWordFilter().apply { listOf("v", "vs", "versus", "at").forEach(::add) }
+    val shortlist = playlists.mapNotNull { playlist ->
+        if (!playlist.source.playlist.enabled || playlist.failed) return@mapNotNull null
+        val rows = playlist.catalog?.filter { row ->
+            ensureActive()
+            val name = row.providerName
+            ('@' in name || pair.possible(name)) && explicitPair.containsMatchIn(name) &&
+                matcher.match(row, emptyList(), null).isNotEmpty()
+        }.orEmpty()
+        if (rows.isEmpty()) null else playlist.copy(catalog = rows)
+    }
+    if (shortlist.isEmpty()) return@withContext null
+    val first = discoverSportsEvents(events, shortlist, from, until, now, selectedOnly = true, evidence = events)
+    if (!first.complete) return@withContext null
+    // A second game or a later fight segment can be identified solely by a
+    // different station. Defer those and all untimed slots to the full pass.
+    val certain = first.listings.map { listing ->
+        listing.copy(feeds = listing.feeds.filter {
+            !listing.event.isFight && it.timing != SportsTiming.Unverified
+        })
+    }
+    if (certain.none { it.feeds.isNotEmpty() }) return@withContext null
+    SportsSchedule(certain, complete = false)
+}
+
 /** Keep provider slots and cached XMLTV local. Scan once, then match only the
  * shortlisted rows so an XML-only game can also find channels in another playlist. */
 internal suspend fun discoverSportsEvents(

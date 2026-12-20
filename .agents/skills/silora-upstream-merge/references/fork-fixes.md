@@ -148,6 +148,8 @@ Prepare safe search terms and participant names once per published schedule on t
 
 `SportsMatcher.sportsCompetition` must reject explicitly different competitions (for example, CAF or AFC versus UEFA). Do not classify a game solely because its guide includes the words Champions League or Premier League. `SportsDiscoveryTest` checks these exclusions alongside the positive cases.
 
+Check the large-XMLTV cold path in `SportsDiscovery.firstSportsMatches` and `SportsCatalogTest`. It must honor conflicting guide rows and defer ambiguous names and fight cards to the full scan.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

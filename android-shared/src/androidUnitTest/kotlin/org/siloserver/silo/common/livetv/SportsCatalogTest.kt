@@ -178,6 +178,32 @@ class SportsCatalogTest {
         }
     }
 
+    @Test fun theFirstBatchHonorsConflictsAndDefersAmbiguousNamesToTheFullScan() = runBlocking {
+        val event = SportsEvent("known", "NFL", now, "Tennessee Titans vs Indianapolis Colts",
+            SportsParticipant("Tennessee Titans"), SportsParticipant("Indianapolis Colts"))
+        val ids = mapOf(1L to "available", 2L to "blocked", 3L to "untimed", 4L to "unknown")
+        val slot = "NFL 04: Titans vs Colts 1:00 PM ET"
+        val rows = listOf(LiveChannel(1, slot), LiveChannel(2, slot),
+            LiveChannel(3, "NFL Titans vs Colts"), LiveChannel(4, "NFL Tennessee Titans"))
+        val provider = source("stations", GuideLineup(ids, emptyMap(), rows))
+        xml("""
+            <programme channel="blocked" start="20261220180000" stop="20261220210000">
+                <title>Local News</title>
+            </programme>
+        """, ids).use { reader ->
+            val lineup = listOf(provider.snapshot(this@SportsCatalogTest.provider.id to reader))
+            val first = firstSportsMatches(listOf(event), lineup, now, now + 21600, now)!!
+            assertFalse(first.complete)
+            assertEquals(listOf(1L), first.listings.single().ids())
+            val full = discoverSportsEvents(listOf(event), lineup, now, now + 21600, now)
+            assertTrue(full.complete)
+            assertEquals(listOf(1L, 3L, 4L), full.listings.single().ids())
+            assertNull(firstSportsMatches(emptyList(), lineup, now, now + 21600, now))
+            assertNull(firstSportsMatches(listOf(event.copy(status = SportsStatus.POSTPONED)),
+                lineup, now, now + 21600, now))
+        }
+    }
+
     @Test fun aLocalSelectionNeedsTheFullSlateButOnlyRereadsItsOwnEffectiveGuideRow() = runBlocking {
         val slots = source("sports", GuideLineup(emptyMap(), emptyMap(), listOf(
             LiveChannel(1, "NFL Tennessee Titans"),

@@ -85,6 +85,13 @@ private class SportsRead(
 
 private class Tune(val event: SportsEvent, val feed: SportsChoice, val play: (LiveChannel) -> Unit)
 
+private suspend fun SportsSchedule.prepare() = withContext(Dispatchers.Default) {
+    listings.map {
+        ensureActive()
+        SportsRowText(it)
+    }
+}
+
 // A provider can reuse an event ID after changing a kickoff or an opponent.
 // Result-only updates must not interrupt a selection already being checked.
 internal fun SportsEvent.sameBroadcastAs(other: SportsEvent): Boolean {
@@ -361,32 +368,36 @@ class SportsGuideState {
             if (!active) return@LaunchedEffect
             scanning = true
             var reading: SportsRead? = null
+            val playlists = inputs.map { it.search }
+            fun current() = events == metadata.events && inputs == latestInputs &&
+                inputs.all { it.search.source.sportsInput() == it }
+            fun show(next: SportsSchedule, text: List<SportsRowText>) {
+                lastRead = reading.takeIf { next.complete }
+                if (next.listings != schedule.listings) rows = text
+                publish(next)
+                scannedMetadata = metadata
+                checkedAt = metadataCheckedAt
+                scannedDay = day
+            }
             // Start with local listings even when the service is slow or offline.
             // Changing a reader, day or event still cancels obsolete discovery.
             observeSportsScans(
                 polls = snapshotFlow { metadataCheckedAt },
-                current = {
-                    events == metadata.events && inputs == latestInputs &&
-                        inputs.all { it.search.source.sportsInput() == it }
-                },
+                current = ::current,
                 scan = { at ->
                     scanning = true
                     reading = SportsRead(inputs, events, from, until, at)
-                    val next = discoverSportsEvents(events, inputs.map { it.search }, from, until, at)
-                    next to withContext(Dispatchers.Default) {
-                        next.listings.map {
-                            ensureActive()
-                            SportsRowText(it)
+                    if (scannedDay != day && playlists.any { it.index != null && (it.catalog?.size ?: 0) >= 5_000 }) {
+                        firstSportsMatches(events, playlists, from, until, at)?.let { first ->
+                            val text = first.prepare()
+                            if (current()) show(first, text)
                         }
                     }
+                    val next = discoverSportsEvents(events, playlists, from, until, at)
+                    next to next.prepare()
                 },
                 publish = { (next, text) ->
-                    lastRead = reading.takeIf { next.complete }
-                    if (next.listings != schedule.listings) rows = text
-                    publish(next)
-                    scannedMetadata = metadata
-                    checkedAt = metadataCheckedAt
-                    scannedDay = day
+                    show(next, text)
                     scanning = false
                 },
             )
@@ -462,6 +473,7 @@ class SportsGuideState {
                 store?.sports?.failed == true -> context.getString(R.string.sports_save_failed)
                 scoresProtected && !hideScores -> context.getString(R.string.sports_protected)
                 scannedDay != day || fetching && !displayed.stale -> null
+                scanning && !schedule.complete && !displayed.stale -> context.getString(R.string.sports_checking)
                 else -> presentation.notice(displayed, schedule.complete)
             },
             empty = context.getString(when {
