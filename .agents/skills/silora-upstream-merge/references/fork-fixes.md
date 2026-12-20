@@ -144,8 +144,19 @@ and playback behavior. Verify the following after upstream changes.
   clock, assignment, lineup or slate. A conflicting listing overrides the
   channel label. Keep playlist-only suggestions separate on mixed boards.
   Run `Sports*Test`, `XmlGuideIndexTest` and `LiveSearchTest`.
-- **Privacy.** Keep both default-on switches and team and fighter IDs in
-  `LiveTvStore` behind the sign-out barrier. Distinguish channel favorites,
+- **Scores.** Keep optional `period` and `clock` on `SportsEvent`. In
+  `SportsPresentation`, pair a verified period and football quarter clock
+  with fresh, visible live scores only. Display the last reported time
+  without ticking. Check both pickers and detail views, including halftime.
+  In `TvSportsGuide`, keep score and clock centers aligned across mixed
+  channel counts. Check 1, 9, 34 and 116 channels at 100% and 115% text
+  size in the TV list and Multiview picker.
+  `SportsScanTest` verifies that clock updates preserve pending selections.
+- **Privacy.** Keep Only events with channels on by default. Show scores
+  when a loaded profile has no explicit Hide scores value, including older
+  profiles. Hide results until loading succeeds and during delayed viewing.
+  Keep both switches and team and fighter IDs in `LiveTvStore` behind
+  the sign-out barrier. Distinguish channel favorites,
   school programs and shared club IDs. Check `SportsPreferencesTest` and
   `TvSportsPreferencesTest`. Prepare safe search terms off the UI thread.
   Mask scores and fight outcomes in search, favorites, accessibility,

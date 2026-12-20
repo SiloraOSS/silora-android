@@ -25,6 +25,10 @@ class SportsScanTest {
         assertFalse(known.sameSlate(listOf(card.copy(status = SportsStatus.CANCELED))))
         assertFalse(known.sameSlate(listOf(card.copy(bouts = listOf(bout.copy(start = 456))))))
         assertTrue(known.sameSlate(listOf(card.copy(result = "W", bouts = listOf(bout.copy(result = "W"))))))
+        val game = SportsEvent("1", "NFL", 123, "A vs B", status = SportsStatus.LIVE, period = "Q2", clock = "0:12")
+        assertTrue(listOf(game).sameSlate(listOf(game.copy(clock = "0:05"))))
+        assertTrue(listOf(game).sameSlate(listOf(game.copy(period = "HT", clock = null))))
+        assertFalse(listOf(game).sameSlate(listOf(game.copy(status = SportsStatus.FINAL))))
     }
 
     @Test fun slowReaderPublishesAcrossTheWallClockBoundaryAndObservesTheNextPoll() = runTest {

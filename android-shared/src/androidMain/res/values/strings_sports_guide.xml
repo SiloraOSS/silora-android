@@ -24,6 +24,7 @@
     <string name="sports_from_playlists">From playlists</string>
     <string name="sports_finished">Finished</string>
     <string name="sports_live">Live</string>
+    <string name="sports_halftime">Halftime</string>
     <string name="sports_delayed">Delayed</string>
     <string name="sports_postponed">Postponed</string>
     <string name="sports_canceled">Canceled</string>

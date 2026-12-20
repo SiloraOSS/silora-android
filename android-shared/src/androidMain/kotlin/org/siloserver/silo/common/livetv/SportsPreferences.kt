@@ -32,7 +32,7 @@ data class SportsFavorite(val key: String, val name: String, val category: Strin
 
 @Serializable
 internal data class SportsPreferences(
-    val hideScores: Boolean = true,
+    val hideScores: Boolean = false,
     val channelsOnly: Boolean = true,
     val favorites: List<SportsFavorite> = emptyList(),
     val localAffiliates: LocalAffiliates = LocalAffiliates.Collapsed,

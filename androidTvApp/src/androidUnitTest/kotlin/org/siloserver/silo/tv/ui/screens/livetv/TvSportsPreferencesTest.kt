@@ -111,11 +111,12 @@ class TvSportsPreferencesTest {
             }
         }
         // Enter the guide with a D-pad key before activating the event.
+        ui.waitUntil(5_000) { !state.hideScores }
         ui.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         press("Select event")
         reachFightCard()
         press("Fight card", Key.DirectionLeft)
-        ui.onNodeWithText(result).assertDoesNotExist()
+        ui.onNodeWithText(result).assertIsDisplayed()
         press("Favorite fighters")
         press(first.name)
         ui.onNodeWithText(first.name).assertIsOn()
@@ -124,6 +125,9 @@ class TvSportsPreferencesTest {
         assertEquals(fighters, state.favorites)
         press(second.name, Key.Back)
         press("Favorite fighters", Key.Back)
+        ui.onNodeWithText("Hide scores").assertIsOff()
+        press("Hide scores")
+        ui.onNodeWithText("Hide scores").assertIsOn()
         press("Hide scores")
         ui.onNodeWithText("Hide scores").assertIsOff()
         press("Hide scores", Key.DirectionDown)

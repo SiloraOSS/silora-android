@@ -290,7 +290,7 @@ internal fun SportsChannels(
             Column(Modifier.weight(1f)) {
                 Text(card.title, color = colors.onSurface, style = type.headlineSmall,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!hideScores) card.score?.let { score ->
+                if (!hideScores) card.scoreLine?.let { score ->
                     Text(score, color = colors.onSurface, style = type.titleSmall, maxLines = 2,
                         overflow = TextOverflow.Ellipsis)
                 }

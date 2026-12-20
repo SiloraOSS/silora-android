@@ -104,7 +104,9 @@ data class SportsCard(
     val hasChannels: Boolean = feeds.isNotEmpty(),
     val groupedAffiliates: Int = 0,
     val playlistOrder: List<String> = feeds.map { it.channel.playlist }.distinct(),
+    val progress: String? = null,
 ) {
+    val scoreLine get() = if (score != null && progress != null) "$score · $progress" else score
     val canSort get() = playlistOrder.size > 1
 
     fun channelRows(sort: SportsChannelSort, sections: SportsChannelSections): List<SportsChannelRow> {
@@ -212,6 +214,13 @@ internal fun SportsEvent.section(now: Long): SportsSection = when (status) {
     }
 }
 
+private val footballClock = Regex("""(?:0?[0-9]|1[0-4]):[0-5][0-9]|15:00""")
+private val quarters = setOf("Q1", "Q2", "Q3", "Q4")
+private val quarterPeriods = quarters + setOf("HT", "OT")
+private val collegeHalves = setOf("1H", "2H", "HT", "OT")
+private val hockeyPeriods = setOf("P1", "P2", "P3", "OT", "SO")
+private val soccerPeriods = setOf("1H", "2H", "HT", "ET")
+
 private val reasonStrings = mapOf(
     SportsEvidence.GuideTitle to R.string.sports_guide_title,
     SportsEvidence.GuideDescription to R.string.sports_guide_description,
@@ -236,6 +245,23 @@ internal class SportsPresentation(
     private val strings = hashMapOf<Int, String>()
     private val groupLabels = hashMapOf<String, String>()
     private fun text(id: Int) = strings.getOrPut(id) { context.getString(id) }
+    private fun SportsEvent.liveProgress(): String? {
+        if (status != SportsStatus.LIVE || period == null) return null
+        val sport = sportsLeagues[league]?.sport
+        val allowed = when (sport) {
+            R.string.sports_football -> quarterPeriods
+            R.string.sports_basketball -> if (league == "NCAAB") collegeHalves else quarterPeriods
+            R.string.sports_hockey -> hockeyPeriods
+            R.string.sports_soccer -> soccerPeriods
+            else -> return null
+        }
+        if (period !in allowed) return null
+        if (period == "HT") return text(R.string.sports_halftime)
+        if (sport == R.string.sports_football && period in quarters && clock != null && footballClock.matches(clock)) {
+            return "$period $clock"
+        }
+        return period
+    }
     private val time = DateFormat.getTimeFormat(context)
     private val times = hashMapOf<Long, String>()
     private fun clock(value: Long) = times.getOrPut(value) { time.format(Date(value * 1000L)) }
@@ -359,6 +385,7 @@ internal class SportsPresentation(
             groupedAffiliates = if (details && localAffiliates == LocalAffiliates.Collapsed && total > localCount)
                 localCount else 0,
             playlistOrder = playlistOrder,
+            progress = if (score != null && !stale) event.liveProgress() else null,
         )
     }
 

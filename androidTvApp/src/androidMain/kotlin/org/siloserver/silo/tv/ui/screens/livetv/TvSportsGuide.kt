@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -59,6 +60,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,6 +70,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -181,6 +185,7 @@ internal fun TvSportsGuide(
                 }
             }
         } else {
+            val columns = rememberSportsColumns(board.cards)
             LazyColumn(
                 Modifier.fillMaxWidth(), state = list,
                 contentPadding = PaddingValues(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -195,7 +200,7 @@ internal fun TvSportsGuide(
                         if (board.cards.getOrNull(index - 1)?.section != card.section) {
                             SportsSection(card.section, card.live)
                         }
-                        SportsEventRow(card, hideScores, Modifier.focusRequester(focusedRow).onFocusChanged {
+                        SportsEventRow(card, columns, hideScores, Modifier.focusRequester(focusedRow).onFocusChanged {
                             if (it.isFocused) {
                                 state.anchor = card.id
                                 inResults = true
@@ -319,8 +324,33 @@ private fun SportsCard.icon() = when (code) {
     else -> Icons.Filled.SportsSoccer
 }
 
+private data class SportsColumns(val count: Dp, val score: Dp)
+
 @Composable
-private fun SportsEventRow(card: SportsCard, hideScores: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun rememberSportsColumns(cards: List<SportsCard>): SportsColumns {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val countStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 14.sp)
+    val scoreStyle = MaterialTheme.typography.labelMedium
+    return remember(cards, measurer, density, countStyle, scoreStyle) {
+        // Measure each distinct badge once for the entire list, including offscreen games.
+        val count = cards.asSequence().map { it.count }.distinct().maxOf {
+            measurer.measure(it, countStyle).size.width
+        }
+        // Center short scores and quarter clocks in the same space as a basketball score.
+        val score = measurer.measure("888 – 888", scoreStyle).size.width
+        with(density) { SportsColumns(count.toDp(), score.toDp().coerceAtMost(178.dp)) }
+    }
+}
+
+@Composable
+private fun SportsEventRow(
+    card: SportsCard,
+    columns: SportsColumns,
+    hideScores: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
     val type = MaterialTheme.typography
     SportsButton(modifier.fillMaxWidth().heightIn(min = 62.dp), onClick) { ink ->
         Box(Modifier.size(40.dp).background(ink.copy(alpha = .09f), CircleShape), contentAlignment = Alignment.Center) {
@@ -337,13 +367,17 @@ private fun SportsEventRow(card: SportsCard, hideScores: Boolean, modifier: Modi
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (!hideScores) card.score?.let { score ->
-            Text(score, Modifier.widthIn(max = 178.dp), color = ink, style = type.labelMedium, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
+            Column(Modifier.widthIn(min = columns.score, max = 178.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(score, color = ink, style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                card.progress?.let {
+                    Text(it, color = ink.copy(alpha = .76f), style = type.bodySmall, fontSize = 14.sp, maxLines = 1)
+                }
+            }
         }
         Text(card.status, color = ink, style = type.labelMedium, maxLines = 1)
         Text(card.count, Modifier.background(ink.copy(alpha = .09f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp), color = ink,
-            style = type.labelSmall, fontSize = 14.sp, maxLines = 1)
+            .padding(horizontal = 10.dp, vertical = 4.dp).width(columns.count), color = ink,
+            style = type.labelSmall, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1)
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(21.dp), tint = ink)
     }
 }

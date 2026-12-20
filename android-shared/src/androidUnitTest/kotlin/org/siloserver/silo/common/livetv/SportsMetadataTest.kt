@@ -54,6 +54,17 @@ class SportsMetadataTest {
         assertFalse(data.events.last().local)
     }
 
+    @Test fun acceptsBothLegacyScoresAndOptionalLiveClockSnapshots() {
+        val nfl = game.replace("NHL", "NFL").replace("\"3\"", "\"5\"")
+            .dropLast(1) + ""","period":"Q2","clock":"09:25"}"""
+        val data = decodeSportsPage(page(game, nfl), day)
+        assertFalse(data.partial)
+        assertNull(data.events.first().period)
+        assertNull(data.events.first().clock)
+        assertEquals("Q2", data.events.last().period)
+        assertEquals("09:25", data.events.last().clock)
+    }
+
     @Test fun metadataRequestsOnlyCarryDateAndIgnoreRedirectsAndMalformedData() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(page(game)))

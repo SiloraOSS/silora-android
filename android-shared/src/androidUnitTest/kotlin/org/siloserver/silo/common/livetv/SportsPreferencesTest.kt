@@ -53,12 +53,12 @@ class SportsPreferencesTest {
         val choice = game.favoriteOptions().first()
         coroutineScope {
             original.sports.change(this) { it.copy(channelsOnly = false) }
-            original.sports.change(this) { it.copy(hideScores = false) }
+            original.sports.change(this) { it.copy(hideScores = true) }
             original.sports.change(this) { it.copy(localAffiliates = LocalAffiliates.Hide) }
             original.sports.change(this) { it.copy(channelSort = SportsChannelSort.ByPlaylist) }
             original.sports.change(this) { it.toggle(choice) }
         }
-        assertEquals(SportsPreferences(false, false, listOf(choice), LocalAffiliates.Hide, SportsChannelSort.ByPlaylist),
+        assertEquals(SportsPreferences(true, false, listOf(choice), LocalAffiliates.Hide, SportsChannelSort.ByPlaylist),
             store().readSports())
         assertEquals(SportsPreferences(), store(profile = "second").readSports())
         assertEquals(SportsPreferences(), store(account = "two").readSports())
@@ -66,6 +66,19 @@ class SportsPreferencesTest {
         transitions.changing(IdentityTransitionKind.SIGN_OUT) { prefs.edit().clear().commit() }
         assertFailsWith<CancellationException> { original.saveSports(SportsPreferences(false)) }
         assertEquals(SportsPreferences(), store().readSports())
+    }
+
+    @Test fun scoresShowByDefaultUnlessTheSavedProfileExplicitlyHidesThem() = runBlocking {
+        assertTrue(SportsGuideState().hideScores)
+        assertFalse(store().readSports().hideScores)
+        val legacy = Json.decodeFromString<SportsPreferences>("""{"channelsOnly":false}""")
+        assertFalse(legacy.hideScores)
+        assertFalse(legacy.channelsOnly)
+        store().saveSports(legacy.copy(hideScores = true))
+        assertTrue(store().readSports().hideScores)
+        store().saveSports(legacy)
+        assertEquals(legacy, store().readSports())
+        assertEquals("3 – 1", show().card(SportsRowText(SportsListing(game, emptyList()))).score)
     }
 
     @Test fun existingProfilesDefaultToCollapsedWithoutChangingOtherChoices() {
@@ -188,7 +201,7 @@ class SportsPreferencesTest {
         val row = SportsRowText(SportsListing(game, listOf(SportsFeed(channel,
             SportsEvidence.EventChannel, SportsTiming.Unverified))),
             mapOf("home" to mapOf("7" to "City wins 3-1")))
-        val hidden = show().card(row).feeds.single()
+        val hidden = show(SportsPreferences(hideScores = true)).card(row).feeds.single()
         assertNull(hidden.groupName)
         assertTrue("Time unverified" in hidden.subtitle)
         val allow = SportsPreferences(hideScores = false)
@@ -268,7 +281,7 @@ class SportsPreferencesTest {
         val feed = SportsFeed(LiveChannel(8, "Vega wins by KO", playlist = "home"),
             SportsEvidence.EventChannel, SportsTiming.Unverified)
         val listing = SportsListing(fight, listOf(feed))
-        for (render in listOf(show(), show(SportsPreferences(false), delayed = true))) {
+        for (render in listOf(show(SportsPreferences(hideScores = true)), show(delayed = true))) {
             val card = render.card(SportsRowText(listing))
             assertEquals("UFC 418", card.title)
             assertNull(card.score)
@@ -288,6 +301,47 @@ class SportsPreferencesTest {
         assertFalse(sportsOutcome("NFL B 06: 13:00 Giants vs Patriots"))
         assertTrue(sportsOutcome("City vs United 3-1"))
         assertTrue(sportsOutcome("City wins 3:1"))
+    }
+
+    @Test fun progressOnlyAccompaniesFreshVisibleScoresInRowsAndDetails() {
+        val live = game.copy(league = "NFL", period = "Q3", clock = "11:49")
+        fun row(event: SportsEvent) = SportsRowText(SportsListing(event, emptyList()))
+        val view = show()
+        val sample = row(live)
+        assertEquals("3 – 1 · Q3 11:49", view.cards(listOf(sample)).single().scoreLine)
+        assertEquals("3 – 1 · Q3 11:49", view.card(sample).scoreLine)
+        assertEquals("1 – 3 · Q3 11:49", view.card(row(live.copy(title = "United at City"))).scoreLine)
+        assertEquals("3 – 1 · Halftime", view.card(row(live.copy(period = "HT"))).scoreLine)
+        assertEquals("3 – 1 · Q3", view.card(row(live.copy(clock = null))).scoreLine)
+        assertEquals("3 – 1", view.card(row(live.copy(status = SportsStatus.FINAL))).scoreLine)
+        assertEquals("Last known · 3 – 1", show(stale = true).card(sample).scoreLine)
+        assertTrue(show(filters = SportsFilters(query = "11:49")).cards(listOf(sample)).isEmpty())
+        for (render in listOf(show(SportsPreferences(hideScores = true)), show(delayed = true))) {
+            assertNull(render.card(sample).scoreLine)
+            assertNull(render.cards(listOf(sample)).single().progress)
+        }
+        for (event in listOf(live.copy(awayScore = null), live.copy(status = SportsStatus.SCHEDULED))) {
+            assertNull(view.card(row(event)).scoreLine)
+            assertNull(view.card(row(event)).progress)
+        }
+    }
+
+    @Test fun incompleteOrUnexpectedGameClocksFallBackToSafePeriodOrScore() {
+        fun line(league: String, period: String?, clock: String? = "0:30"): String? {
+            val event = game.copy(league = league, period = period, clock = clock)
+            return show().card(SportsRowText(SportsListing(event, emptyList()))).scoreLine
+        }
+        assertEquals("3 – 1 · Q1 15:00", line("NCAAF", "Q1", "15:00"))
+        assertEquals("3 – 1 · Q4 0:30", line("NFL", "Q4"))
+        for (invalid in listOf("15:01", "11:60", "5:6", "10:43 final", "55:00")) {
+            assertEquals("3 – 1 · Q2", line("NFL", "Q2", invalid))
+        }
+        assertEquals("3 – 1 · OT", line("NFL", "OT"))
+        assertEquals("3 – 1 · Q2", line("NBA", "Q2"))
+        assertEquals("3 – 1 · 1H", line("NCAAB", "1H"))
+        assertEquals("3 – 1 · P3", line("NHL", "P3"))
+        assertEquals("3 – 1 · 2H", line("EPL", "2H"))
+        for (unsupported in listOf(null, "Q5", "P3", "Q3 final")) assertEquals("3 – 1", line("NFL", unsupported))
     }
 
     @Test fun aScheduledKickoffDoesNotGoLiveAndStaleResultsAreIdentified() {
@@ -392,7 +446,7 @@ class SportsPreferencesTest {
         val row = SportsRowText(SportsListing(event, emptyList()))
         assertFalse(row.matches("[w]"))
         assertFalse(row.matches("(w)"))
-        for (view in listOf(show(), show(SportsPreferences(false), delayed = true))) {
+        for (view in listOf(show(SportsPreferences(hideScores = true)), show(delayed = true))) {
             val card = view.card(row)
             assertEquals("Main card · Okada vs Vega", card.bouts.single())
             assertEquals(listOf("Okada", "Vega"), card.participants.map { it.name })

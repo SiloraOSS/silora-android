@@ -179,7 +179,7 @@ private fun SportsEventCard(card: SportsCard, active: Boolean, hideScores: Boole
             SportsIdentity(card, showFavorite = card.favorite)
             Text(card.title, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (!hideScores) card.score?.let { score ->
+            if (!hideScores) card.scoreLine?.let { score ->
                 Text(score, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -304,7 +304,7 @@ internal fun PhoneSportsDetails(
                     fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, letterSpacing = (-.4).sp)
                 if (!actionsByChannels) Actions()
             }
-            if (!hideScores) card.score?.let { score ->
+            if (!hideScores) card.scoreLine?.let { score ->
                 Text(score, Modifier.padding(bottom = 6.dp), fontWeight = FontWeight.Bold,
                     fontSize = 19.sp, lineHeight = 24.sp)
             }

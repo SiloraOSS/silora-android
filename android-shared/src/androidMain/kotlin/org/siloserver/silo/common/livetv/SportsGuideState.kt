@@ -51,7 +51,7 @@ private fun PlaylistGuide.sportsInput() = SportsInput(
 internal fun List<SportsEvent>.sameSlate(other: List<SportsEvent>): Boolean {
     if (this === other) return true
     fun SportsEvent.withoutResults() = copy(
-        homeScore = null, awayScore = null, result = null,
+        homeScore = null, awayScore = null, result = null, period = null, clock = null,
         bouts = bouts.map { it.copy(result = null) },
     )
     return size == other.size && indices.all { i ->
@@ -196,7 +196,8 @@ class SportsGuideState {
     private var checkedAt by mutableLongStateOf(0L)
     private var assignedStore: LiveTvStore? = null
     private var scope: CoroutineScope? = null
-    private val preferences get() = assignedStore?.sports?.value ?: SportsPreferences()
+    // Never flash outcomes while the profile is loading or if the read fails.
+    private val preferences get() = assignedStore?.sports?.value ?: SportsPreferences(hideScores = true)
 
     var anchor by mutableStateOf<String?>(null)
     var scoresProtected by mutableStateOf(false)
