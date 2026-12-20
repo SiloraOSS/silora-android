@@ -117,6 +117,12 @@ MPEG-TS, resources, failed replacements, survivor audio, privacy, Back and
 Home. Run `MultiviewSportsTest`, `TvMultiviewSportsTest`,
 `PhoneMultiviewSportsTest` and the existing Multiview regression suites.
 
+In `LivePictures`, keep the optional score preference read in its own
+composition group. Verify the same primary PlayerView survives 1 → 2 → 1,
+including failed reservations and failed video. Preserve the Media3 Android 14
+surface sync workaround. Exercise both pickers on a Streamer and rerun
+`TvMultiviewSportsTest` after any Compose or Media3 update.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

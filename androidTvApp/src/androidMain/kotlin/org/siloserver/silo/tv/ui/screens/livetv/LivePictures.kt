@@ -83,7 +83,12 @@ internal fun LivePictures(
     val count = pictures.size
     val pip = count == 2 && split?.pip == true
     val hints = count in 2..3 && !pip
-    val hideScores = count > 1 && (sources?.hideSportsScores() != false || split?.scoresProtected == true)
+    // Keep the optional preference effect in its own composition group.
+    // Short-circuiting the composable call here can recreate the primary
+    // PlayerView when the picture count crosses one.
+    val hideScores = if (count > 1) {
+        sources?.hideSportsScores() != false || split?.scoresProtected == true
+    } else true
     val idle = count > 1 && split?.idle?.dimmed == true && !split.modal
     val chrome by animateFloatAsState(
         if (idle) 0f else 1f, tween(if (idle) 600 else 100), label = "Multiview controls",
@@ -146,6 +151,9 @@ private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, 
                             isFocusable = false
                             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                             keepScreenOn = true
+                            // Keep the existing surface aligned with Compose when a
+                            // rejected second tile immediately returns us to one pane.
+                            setEnableComposeSurfaceSyncWorkaround(true)
                             // SurfaceView order is independent of Compose order. The
                             // second surface must be above the first before attachment.
                             if (index == 1) (videoSurfaceView as? SurfaceView)?.setZOrderMediaOverlay(true)

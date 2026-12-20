@@ -11,23 +11,65 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.core.view.allViews
+import androidx.media3.ui.PlayerView
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveMultiview
+import org.siloserver.silo.common.livetv.MultiviewAccount
 import org.siloserver.silo.common.livetv.MultiviewProblem
+import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.SportsCard
 import org.siloserver.silo.common.livetv.SportsChoice
+import org.siloserver.silo.common.livetv.XtreamConnections
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], qualifiers = "w960dp-h540dp-land-television-mdpi")
 class TvMultiviewSportsTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    @Test fun primaryViewSurvivesAddingAndRejectingASecondPicture() {
+        val scope = MainScope()
+        val counts = CompletableDeferred<XtreamConnections>()
+        val primary = LiveChannel(1, "East", playlist = "local")
+        val other = LiveChannel(2, "West", playlist = "local")
+        val controls = MultiviewControls(LiveMultiview())
+        val sources = MultiviewSources(emptyMap(), { _, _ -> }, emptyList(), emptyMap(), emptyList())
+        fun pictures() = ui.activity.window.decorView.allViews.filterIsInstance<PlayerView>().toList()
+        try {
+            controls.session.begin(primary.key, scope, { true }, {
+                MultiviewAccount("local", null, null) { counts.await() }
+            }) { _, _ -> error("Full account must not open a stream") }
+            ui.setContent { LivePictures(null, primary, controls, sources) }
+            val original = ui.runOnIdle { pictures().single() }
+            ui.runOnIdle { controls.session.add(other) }
+            ui.runOnIdle {
+                val both = pictures()
+                assertEquals(2, both.size)
+                assertSame(original, both.first())
+                counts.complete(XtreamConnections(limit = 2, active = 2))
+            }
+            ui.runOnIdle {
+                assertEquals(MultiviewProblem.Full, controls.session.problem)
+                assertSame(original, pictures().single())
+            }
+        } finally {
+            ui.runOnIdle { controls.session.close() }
+            scope.cancel()
+        }
+    }
 
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     private fun press(label: String, key: Key = Key.DirectionCenter) {
