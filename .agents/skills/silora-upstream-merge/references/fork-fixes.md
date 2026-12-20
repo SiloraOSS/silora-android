@@ -132,7 +132,7 @@ and playback behavior. Verify the following after upstream changes.
   `TvMultiviewSportsTest`, `PhoneMultiviewSportsTest`, `PhoneMultiviewReturnTest`
   and `LiveMultiviewTest`.
 
-`SportsFightTest` distinguishes runs of three or more plain numbered slots within one playlist, isolated numbers when offline, repeated promotion prefixes and actual cards with schedule, listing, segment or opponent evidence.
+`SportsFightTest` distinguishes runs of three or more plain numbered slots within one playlist, isolated numbers when offline, empty slots ending with a colon, repeated promotion prefixes and actual cards with schedule, listing, segment or opponent evidence.
 
 ## Phone Live TV (`phone-iptv`)
 

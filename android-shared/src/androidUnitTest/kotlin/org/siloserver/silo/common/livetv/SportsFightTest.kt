@@ -20,6 +20,19 @@ class SportsFightTest {
     private val zuffa = SportsEvent("zub", "BOXING", kickoff, "Zuffa Boxing 1 Walsh vs Ocampo")
     private val boxing = SportsEvent("box", "BOXING", kickoff, "Amanda Serrano vs Reina Tellez")
 
+    @Test fun aTrailingSlotSeparatorIsNotATitle() {
+        val rows = sportsDay {
+            (1L..30L).forEach { add(it, "UFC $it:") }
+            add(31, "UFC 31: UFC 359 Prelims")
+            add(32, "UFC 32 |")
+            add(33, "UFC 33 -")
+            add(34, "UFC 34:")
+            add(35, "UFC 35: UFC 359 Main Card")
+        }
+        assertEquals(listOf("UFC 359"), rows.map { it.event.title })
+        assertEquals(listOf(31L, 35L), rows.single().ids())
+    }
+
     @Test fun emptyNumberedSlotsCannotInventFightsOrRenameTheCardAfterTheSlot() {
         val slots = sportsDay {
             (1L..30L).forEach { add(it, "UFC $it") }

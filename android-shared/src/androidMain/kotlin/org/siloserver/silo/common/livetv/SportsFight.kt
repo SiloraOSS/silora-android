@@ -14,7 +14,9 @@ internal val fightTag = Regex("""(?i)\b(?:UFC(?:\s+(?:Fight Night|FN))?|boxing|P
 private val emptyFightSlot = Regex(
     """(?i)\s*UFC\s*(\d{1,3})\s*(?:[FU]?HD|4K|\|\s*\d{1,2}:\d\d\s*(?:[AP]M)?)?\s*""",
 )
-private val fightSlotPrefix = Regex("""(?i)^\s*UFC\s*\d{1,3}\s*\|\s*(?=UFC\b)""")
+// "UFC 24:" reserves a stream. Its event, if present, follows
+// the separator. Keep the number in "UFC 324: Main Card".
+private val fightSlotPrefix = Regex("""(?i)^\s*UFC\s*\d{1,3}\s*[:|–-]\s*(?=UFC\b|$)""")
 private val fightSegment = Regex(
     """(?i)\b(early prelim(?:s|inaries)?|prelim(?:s|inaries|inary card)?|under ?card|main card)\b""",
 )
@@ -97,6 +99,7 @@ private fun namedCard(text: String, tag: MatchResult): String? {
 internal fun fightLabel(text: String, hint: String? = null): FightLabel? {
     if (text.length > 320 || sportsExcluded.containsMatchIn(text)) return null
     val offset = fightSlotPrefix.find(text)?.value?.length ?: 0
+    if (offset == text.length) return null
     val number = cardNumber.find(text, offset)
     if (number?.next() != null) return null
     val tag = number ?: fightTag.find(text, offset)
