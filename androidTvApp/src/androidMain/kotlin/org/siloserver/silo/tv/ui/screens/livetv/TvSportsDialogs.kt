@@ -17,12 +17,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -32,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,10 +66,14 @@ import org.siloserver.silo.common.livetv.LocalAffiliates
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.SportsAffiliateGroup
 import org.siloserver.silo.common.livetv.SportsCard
+import org.siloserver.silo.common.livetv.SportsChannelSections
+import org.siloserver.silo.common.livetv.SportsChannelSort
 import org.siloserver.silo.common.livetv.SportsChoice
 import org.siloserver.silo.common.livetv.SportsFavorite
+import org.siloserver.silo.common.livetv.SportsGroupRow
 import org.siloserver.silo.common.livetv.SportsGuideState
 import org.siloserver.silo.common.livetv.SportsMenu
+import org.siloserver.silo.common.livetv.SportsPlaylistGroup
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.R
@@ -94,7 +100,7 @@ private fun SportsDialog(width: Dp, onBack: () -> Unit, content: @Composable Col
 private fun SportsChoices(
     keys: List<Any>,
     initial: Int = 0,
-    revealBelow: Boolean = false,
+    revealGroup: String? = null,
     row: @Composable (index: Int, modifier: Modifier) -> Unit,
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
@@ -116,8 +122,11 @@ private fun SportsChoices(
             }
         }
     }
-    LaunchedEffect(revealBelow) {
-        if (revealBelow) list.animateScrollToItem(keys.indexOf(anchor).coerceAtLeast(0))
+    LaunchedEffect(revealGroup) {
+        if (revealGroup != null && anchor == revealGroup) {
+            val index = keys.indexOf(revealGroup)
+            if (index >= 0) list.animateScrollToItem(index)
+        }
     }
     LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         items(keys.size, key = { keys[it] }) { index ->
@@ -264,12 +273,15 @@ internal fun SportsChannels(
     onBack: () -> Unit,
     favorite: () -> Unit,
     unavailable: ((LiveChannel) -> Int?)? = null,
+    sort: SportsChannelSort = SportsChannelSort.Default,
+    onSort: (SportsChannelSort) -> Unit = {},
     choose: (SportsChoice) -> Unit,
 ) {
     val type = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
     var lineup by remember(card.bouts.isEmpty()) { mutableStateOf(false) }
-    var expanded by remember(card.id) { mutableStateOf(false) }
+    val canSort = card.canSort && !lineup && !checking
+    var sorting by remember(card.id, canSort) { mutableStateOf(false) }
     val close = remember { FocusRequester() }
     val bouts = remember { FocusRequester() }
     val people = remember { FocusRequester() }
@@ -299,6 +311,14 @@ internal fun SportsChannels(
                 else -> CommonR.string.sports_channels_title
             }
             Text(stringResource(heading), Modifier.weight(1f), style = type.titleSmall, color = colors.onSurface)
+            if (canSort) {
+                val selection = stringResource(sort.label)
+                SportsButton(Modifier.semantics { stateDescription = selection }, { sorting = true }) { ink ->
+                    Icon(Icons.AutoMirrored.Filled.Sort, null, Modifier.size(18.dp), tint = ink)
+                    Text(stringResource(CommonR.string.sports_sort), color = ink, style = type.labelMedium,
+                        fontSize = 14.sp, maxLines = 1)
+                }
+            }
             if (card.participants.isNotEmpty() && !checking) {
                 SportsButton(Modifier.focusRequester(people), favorite) { ink ->
                     Icon(if (card.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
@@ -334,21 +354,32 @@ internal fun SportsChannels(
                     else -> close.requestFocus()
                 }
             }
-        } else {
+        } else key(card.id, sort) {
             if (card.upcoming) Text(stringResource(CommonR.string.sports_early), color = colors.onSurfaceVariant,
                 style = type.bodySmall)
-            val rows = card.channelRows(expanded)
-            SportsChoices(rows.map { it.key }, revealBelow = expanded) { index, modifier ->
+            val sections = remember { SportsChannelSections() }
+            var reveal by remember { mutableStateOf<String?>(null) }
+            val rows = card.channelRows(sort, sections)
+            SportsChoices(rows.map { it.key }, revealGroup = reveal) { index, modifier ->
                 val feed = rows[index]
-                if (feed is SportsAffiliateGroup) {
+                if (feed is SportsGroupRow) {
+                    val expanded = sections.expanded(feed)
                     val status = stringResource(if (expanded) CommonR.string.sports_affiliates_expanded
                         else CommonR.string.sports_affiliates_collapsed)
-                    SportsButton(modifier.semantics { stateDescription = status }, { expanded = !expanded },
-                        readOnly = checking) { ink ->
+                    val title = when (feed) {
+                        is SportsPlaylistGroup -> stringResource(CommonR.string.sports_playlist_count, feed.name, feed.count)
+                        is SportsAffiliateGroup -> stringResource(CommonR.string.sports_affiliates_count, feed.count)
+                    }
+                    val nested = feed is SportsAffiliateGroup && feed.playlist != null
+                    SportsButton(modifier.padding(start = if (nested) 22.dp else 0.dp)
+                        .semantics { stateDescription = status }, {
+                        sections.toggle(feed)
+                        reveal = if (expanded) null else feed.key
+                    }, readOnly = checking) { ink ->
                         Icon(if (expanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             null, Modifier.size(21.dp), tint = ink)
-                        Text(stringResource(CommonR.string.sports_affiliates_count, feed.count),
-                            Modifier.weight(1f), color = ink, style = type.titleSmall)
+                        Text(title, Modifier.weight(1f), color = ink, style = type.titleSmall,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     return@SportsChoices
                 }
@@ -360,8 +391,8 @@ internal fun SportsChannels(
                     Column(Modifier.weight(1f)) {
                         Text(feed.name, color = ink, style = type.titleSmall, maxLines = 2,
                             overflow = TextOverflow.Ellipsis)
-                        val reason = if (blocked == null) feed.reason else stringResource(blocked)
-                        Text("${feed.playlist}  ·  $reason", color = ink.copy(alpha = .78f),
+                        val subtitle = if (blocked == null) feed.subtitle else "${stringResource(blocked)}  ·  ${feed.source}"
+                        Text(subtitle, color = ink.copy(alpha = .78f),
                             style = type.bodySmall, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     feed.segment?.let { segment ->
@@ -373,6 +404,14 @@ internal fun SportsChannels(
                         null, Modifier.size(21.dp), tint = ink)
                 }
             }
+        }
+    }
+    if (sorting) {
+        val modes = SportsChannelSort.entries
+        SportsOptionDialog(stringResource(CommonR.string.sports_sort), modes, modes.indexOf(sort),
+            onBack = { sorting = false }, label = { stringResource(modes[it].label) }) {
+            sorting = false
+            onSort(modes[it])
         }
     }
 }

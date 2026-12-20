@@ -22,6 +22,12 @@ enum class LocalAffiliates(val label: Int) {
 }
 
 @Serializable
+enum class SportsChannelSort(val label: Int) {
+    Default(R.string.sports_sort_default),
+    ByPlaylist(R.string.sports_sort_playlist),
+}
+
+@Serializable
 data class SportsFavorite(val key: String, val name: String, val category: String, val fighter: Boolean)
 
 @Serializable
@@ -30,6 +36,7 @@ internal data class SportsPreferences(
     val channelsOnly: Boolean = true,
     val favorites: List<SportsFavorite> = emptyList(),
     val localAffiliates: LocalAffiliates = LocalAffiliates.Collapsed,
+    val channelSort: SportsChannelSort = SportsChannelSort.Default,
 ) {
     fun toggle(person: SportsFavorite): SportsPreferences {
         val others = favorites.filterNot { it.key == person.key }

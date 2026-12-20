@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -23,8 +24,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.android.ui.screens.player.ProvidePlayerChrome
+import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStore
@@ -55,12 +58,19 @@ class PhoneMultiviewSportsTest {
             store.savePlaylists(emptyList(), listOf(first, second, third))
             catalog.reload()
         }
-        val playing = first.channel(LiveChannel(5, "NFL B 05: 13:00 Colts vs Titans"))
+        val playing = first.channel(LiveChannel(5, "NFL B 05: 13:00 Colts vs Titans", groupId = "1"))
+        val alternative = second.channel(LiveChannel(5, "NFL C 05: 13:00 Colts vs Titans", groupId = "1"))
         val replacement = first.channel(LiveChannel(6, "NFL B 06: 13:00 Giants vs Patriots"))
         val local = second.channel(LiveChannel(8, "Local Sports"))
         val unsupported = third.channel(LiveChannel(9, "NFL B 07: 13:00 Bears vs Packers"))
-        catalog.guides.getValue(first.key).catalog = listOf(playing, replacement)
-        catalog.guides.getValue(second.key).catalog = listOf(local)
+        catalog.guides.getValue(first.key).apply {
+            groups = listOf(LiveGroup("1", "Football coverage"))
+            this.catalog = listOf(playing, replacement)
+        }
+        catalog.guides.getValue(second.key).apply {
+            groups = listOf(LiveGroup("1", "Game day"))
+            this.catalog = listOf(local, alternative)
+        }
         catalog.guides.getValue(third.key).catalog = listOf(unsupported)
         val sources = catalog.multiviewSources(listOf(playing, replacement))
         val visit = PhoneSportsVisit()
@@ -89,8 +99,20 @@ class PhoneMultiviewSportsTest {
         await("Colts vs Titans")
         ui.onNodeWithText("Colts vs Titans").performClick()
         ui.onNodeWithText("Already playing").assertIsNotEnabled()
+        ui.onNodeWithText("Football coverage", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("Sort").performClick()
+        ui.onNodeWithText("Default").assertIsSelected()
+        ui.onNodeWithText("By playlist").performClick()
+        val header = context.getString(CommonR.string.sports_playlist_count, first.name, 1)
+        ui.onNodeWithText(header).performClick()
+        ui.onNodeWithText(playing.name).assertDoesNotExist()
+        ui.onNodeWithText("Game day", substring = true).assertIsDisplayed()
+        ui.onNodeWithText(alternative.name).assertIsEnabled()
+        ui.onNodeWithText(header).performClick()
+        ui.onNodeWithText("Already playing").assertIsNotEnabled()
         back()
         ui.onNodeWithText("Bears vs Packers").performClick()
+        ui.onNodeWithText("Sort").assertDoesNotExist()
         ui.onNodeWithText("Multiview requires MPEG-TS").assertIsNotEnabled()
         back()
         ui.onNodeWithText("Giants vs Patriots").performClick()

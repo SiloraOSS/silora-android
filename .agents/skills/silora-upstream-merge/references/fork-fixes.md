@@ -123,6 +123,18 @@ and playback behavior. Verify the following after upstream changes.
   Exercise `SportsPreferencesTest`, `TvMultiviewSportsTest` and the shared
   rows in both regular pickers and Multiview Add and Replace. Expanding
   the group must never select a stream or bypass an unavailable state.
+- **Channel sorting.** Keep Default across playlists. When two or more
+  playlists have visible matches, expose Sort in `TvSportsDialogs` and
+  `PhoneSportsCards`. Save `SportsChannelSort` per profile. In By playlist
+  use the configured order and apply the same ranking and affiliate rules
+  inside each section. Key headings by playlist ID. Preserve the main
+  playlist filter. Keep collapse state local to the event. Use the
+  playlist's group name in channel rows and protect scores in that text.
+  Drop a generic match reason if space is tight on mobile. Keep timing
+  warnings, broadcast segments and Multiview restrictions visible.
+  Test overlapping IDs, late matches, focus, profile isolation and locked
+  choices in `SportsPreferencesTest`, `TvMultiviewSportsTest` and
+  `PhoneMultiviewSportsTest`.
 - **Freshness.** In `SportsGuideState`, coalesce polls without starving slow
   readers. Resample the clock on refresh so a successful reply cannot
   briefly hide Live now. Keep the stale and clock rollback checks.

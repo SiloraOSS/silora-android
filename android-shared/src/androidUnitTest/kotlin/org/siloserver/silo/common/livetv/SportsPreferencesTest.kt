@@ -55,9 +55,11 @@ class SportsPreferencesTest {
             original.sports.change(this) { it.copy(channelsOnly = false) }
             original.sports.change(this) { it.copy(hideScores = false) }
             original.sports.change(this) { it.copy(localAffiliates = LocalAffiliates.Hide) }
+            original.sports.change(this) { it.copy(channelSort = SportsChannelSort.ByPlaylist) }
             original.sports.change(this) { it.toggle(choice) }
         }
-        assertEquals(SportsPreferences(false, false, listOf(choice), LocalAffiliates.Hide), store().readSports())
+        assertEquals(SportsPreferences(false, false, listOf(choice), LocalAffiliates.Hide, SportsChannelSort.ByPlaylist),
+            store().readSports())
         assertEquals(SportsPreferences(), store(profile = "second").readSports())
         assertEquals(SportsPreferences(), store(account = "two").readSports())
         assertEquals(SportsPreferences(), store(server = "work").readSports())
@@ -69,6 +71,7 @@ class SportsPreferencesTest {
     @Test fun existingProfilesDefaultToCollapsedWithoutChangingOtherChoices() {
         val old = Json.decodeFromString<SportsPreferences>("""{"hideScores":false,"channelsOnly":false}""")
         assertEquals(LocalAffiliates.Collapsed, old.localAffiliates)
+        assertEquals(SportsChannelSort.Default, old.channelSort)
         assertFalse(old.hideScores)
         assertFalse(old.channelsOnly)
     }
@@ -106,22 +109,92 @@ class SportsPreferencesTest {
         val collapsed = render(LocalAffiliates.Collapsed)
         assertEquals(all, collapsed.feeds.map { it.channel })
         assertEquals("7 channels", collapsed.count)
-        assertEquals(SportsAffiliateGroup(2), collapsed.channelRows(false).last())
-        assertEquals(main, collapsed.channelRows(false).filterIsInstance<SportsChoice>().map { it.channel })
-        assertEquals(all, collapsed.channelRows(true).filterIsInstance<SportsChoice>().map { it.channel })
-        assertEquals(8, collapsed.channelRows(true).map { it.key }.distinct().size)
+        val sections = SportsChannelSections()
+        fun SportsCard.rows() = channelRows(SportsChannelSort.Default, sections)
+        assertEquals(SportsAffiliateGroup(2), collapsed.rows().last())
+        assertEquals(main, collapsed.rows().filterIsInstance<SportsChoice>().map { it.channel })
+        sections.toggle(SportsAffiliateGroup(2))
+        assertEquals(all, collapsed.rows().filterIsInstance<SportsChoice>().map { it.channel })
+        assertEquals(8, collapsed.rows().map { it.key }.distinct().size)
         val shown = render(LocalAffiliates.ShowAtEnd)
         assertEquals(all, shown.feeds.map { it.channel })
-        assertEquals(shown.feeds, shown.channelRows(false))
+        assertEquals(shown.feeds, shown.rows())
         val hidden = render(LocalAffiliates.Hide)
         assertEquals(main, hidden.feeds.map { it.channel })
         assertEquals("5 channels", hidden.count)
-        assertEquals(hidden.feeds, hidden.channelRows(true))
+        assertEquals(hidden.feeds, hidden.rows())
         val only = render(LocalAffiliates.Collapsed, "second")
-        assertEquals(station.channel.key, only.channelRows(false).single().key)
+        assertEquals(station.channel.key, only.rows().single().key)
+        assertFalse(only.canSort)
+        assertEquals(only.feeds, only.channelRows(SportsChannelSort.ByPlaylist, sections))
         assertFalse(render(LocalAffiliates.Hide, "second").hasChannels)
         assertEquals(1, render(LocalAffiliates.Collapsed, "home").groupedAffiliates)
         assertEquals(0, render(LocalAffiliates.Collapsed, "third").groupedAffiliates)
+    }
+
+    @Test fun playlistOrderUsesConfiguredSourcesAndKeepsNestedAffiliatesIndependent() {
+        fun feed(playlist: String, id: Long, name: String, group: String) =
+            SportsFeed(LiveChannel(id, name, playlist = playlist, groupId = group),
+                SportsEvidence.GuideTitle, SportsTiming.GuideStart)
+        val a = feed("a", 1, "NFL 03", "1")
+        val b = feed("b", 1, "NFL 04", "1")
+        val network = feed("b", 2, "FOX East", "2")
+        val localA = feed("a", 3, "FOX 5", "3")
+        val localB = feed("b", 3, "FOX 7", "3")
+        val localOnly = feed("c", 3, "FOX 9", "3")
+        val row = SportsRowText(SportsListing(game, listOf(network, localA, a, localB, localOnly, b)),
+            mapOf("a" to mapOf("1" to "NFL Games"), "b" to mapOf("1" to "Sunday Ticket")))
+        fun render(mode: LocalAffiliates) = SportsPresentation(context, now, LocalDate.now(),
+            linkedMapOf("empty" to "Missing", "b" to "Zeta", "a" to "Alpha", "c" to "Local"),
+            SportsFilters(), SportsPreferences(localAffiliates = mode)).card(row)
+        val card = render(LocalAffiliates.Collapsed)
+        val sections = SportsChannelSections()
+        fun SportsCard.grouped() = channelRows(SportsChannelSort.ByPlaylist, sections)
+        val first = SportsPlaylistGroup("b", "Zeta", 3)
+        val second = SportsPlaylistGroup("a", "Alpha", 2)
+        val third = SportsPlaylistGroup("c", "Local", 1)
+        val firstLocals = SportsAffiliateGroup(1, "b")
+        val secondLocals = SportsAffiliateGroup(1, "a")
+        assertTrue(card.canSort)
+        assertEquals(listOf(a, b, network, localA, localB, localOnly).map { it.channel }, card.feeds.map { it.channel })
+        assertEquals(listOf(first, firstLocals, second, secondLocals, third), card.grouped().filterIsInstance<SportsGroupRow>())
+        assertEquals(listOf(b, network, a, localOnly).map { it.channel },
+            card.grouped().filterIsInstance<SportsChoice>().map { it.channel })
+        assertEquals("NFL Games", card.feeds[0].groupName)
+        assertEquals("Sunday Ticket", card.feeds[1].groupName)
+        assertTrue(card.feeds[1].canOmitReason)
+        assertTrue(card.feeds[1].subtitle.startsWith("Zeta  ·  Sunday Ticket"))
+        assertNull(card.feeds[2].groupName)
+        assertFalse(card.feeds[2].canOmitReason)
+        assertEquals("Zeta  ·  Guide listing", card.feeds[2].subtitle)
+        sections.toggle(firstLocals)
+        assertTrue(sections.expanded(firstLocals.copy(count = 2)))
+        assertFalse(sections.expanded(secondLocals))
+        assertEquals(card.grouped().size, card.grouped().distinctBy { it.key }.size)
+        sections.toggle(first)
+        assertEquals(listOf(first, second, secondLocals, third), card.grouped().filterIsInstance<SportsGroupRow>())
+        assertEquals(listOf(a.channel, localOnly.channel), card.grouped().filterIsInstance<SportsChoice>().map { it.channel })
+        sections.toggle(first)
+        assertEquals(localB.channel, (card.grouped()[4] as SportsChoice).channel)
+        assertEquals(listOf(b, network, localB, a, localA, localOnly).map { it.channel },
+            render(LocalAffiliates.ShowAtEnd).grouped().filterIsInstance<SportsChoice>().map { it.channel })
+        val hidden = render(LocalAffiliates.Hide)
+        assertEquals(listOf("b", "a"), hidden.playlistOrder)
+        assertEquals(listOf(first.copy(count = 2), second.copy(count = 1)), hidden.grouped().filterIsInstance<SportsGroupRow>())
+    }
+
+    @Test fun groupTextObeysScorePrivacyAndDoesNotDiscardUnverifiedTiming() {
+        val channel = LiveChannel(1, "ABC", playlist = "home", groupId = "7")
+        val row = SportsRowText(SportsListing(game, listOf(SportsFeed(channel,
+            SportsEvidence.EventChannel, SportsTiming.Unverified))),
+            mapOf("home" to mapOf("7" to "City wins 3-1")))
+        val hidden = show().card(row).feeds.single()
+        assertNull(hidden.groupName)
+        assertTrue("Time unverified" in hidden.subtitle)
+        val allow = SportsPreferences(hideScores = false)
+        assertEquals("City wins 3-1", show(allow).card(row).feeds.single().groupName)
+        assertFalse(show(allow).card(row).feeds.single().canOmitReason)
+        assertNull(show(allow, delayed = true).card(row).feeds.single().groupName)
     }
 
     @Test fun stationCreditsAndMarketNamesDoNotTurnDedicatedOrNationalFeedsIntoLocals() {

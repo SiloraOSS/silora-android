@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,7 +24,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -38,9 +41,12 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,6 +67,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,9 +80,13 @@ import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.SportsAffiliateGroup
 import org.siloserver.silo.common.livetv.SportsBoard
 import org.siloserver.silo.common.livetv.SportsCard
+import org.siloserver.silo.common.livetv.SportsChannelSections
+import org.siloserver.silo.common.livetv.SportsChannelSort
 import org.siloserver.silo.common.livetv.SportsChoice
 import org.siloserver.silo.common.livetv.SportsFavorite
 import org.siloserver.silo.common.livetv.SportsFilter
+import org.siloserver.silo.common.livetv.SportsGroupRow
+import org.siloserver.silo.common.livetv.SportsPlaylistGroup
 
 @Composable
 internal fun PhoneSportsEvents(
@@ -197,10 +208,59 @@ private fun SportsIdentity(card: SportsCard, showFavorite: Boolean = false) {
     }
 }
 
-internal class PhoneSportsDetailState {
+internal class PhoneSportsDetailState(val sort: SportsChannelSort, val onSort: (SportsChannelSort) -> Unit) {
     var lineup by mutableStateOf(false)
-    var affiliatesExpanded by mutableStateOf(false)
+    val sections = SportsChannelSections()
     val scroll = LazyListState()
+}
+
+@Composable
+private fun ChannelSortButton(detail: PhoneSportsDetailState) {
+    var open by remember { mutableStateOf(false) }
+    val selection = stringResource(detail.sort.label)
+    Box {
+        TextButton(onClick = { open = true }, modifier = Modifier.semantics { stateDescription = selection }) {
+            Icon(Icons.AutoMirrored.Filled.Sort, null, Modifier.size(18.dp), tint = liveAccent)
+            Text(stringResource(CommonR.string.sports_sort), Modifier.padding(start = 5.dp), color = liveAccent)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            SportsChannelSort.entries.forEach { mode ->
+                val active = mode == detail.sort
+                DropdownMenuItem(
+                    text = { Text(stringResource(mode.label)) },
+                    modifier = Modifier.semantics { selected = active },
+                    trailingIcon = { if (active) Icon(Icons.Rounded.Check, null, tint = liveAccent) },
+                    onClick = { open = false; detail.onSort(mode) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SportsGroupHeading(group: SportsGroupRow, sections: SportsChannelSections, enabled: Boolean) {
+    val expanded = sections.expanded(group)
+    val status = stringResource(if (expanded) CommonR.string.sports_affiliates_expanded
+        else CommonR.string.sports_affiliates_collapsed)
+    val label = when (group) {
+        is SportsPlaylistGroup -> stringResource(CommonR.string.sports_playlist_count, group.name, group.count)
+        is SportsAffiliateGroup -> stringResource(CommonR.string.sports_affiliates_count, group.count)
+    }
+    val style = when (group) {
+        is SportsPlaylistGroup -> Modifier.clip(RoundedCornerShape(12.dp)).background(liveAccent.copy(alpha = .09f))
+        is SportsAffiliateGroup -> Modifier.padding(start = if (group.playlist != null) 12.dp else 0.dp)
+    }
+    if (group is SportsAffiliateGroup) HorizontalDivider(color = liveRule)
+    Row(
+        Modifier.fillMaxWidth().then(style).semantics { heading(); stateDescription = status }
+            .clickable(enabled = enabled, role = Role.Button) { sections.toggle(group) }
+            .heightIn(min = 52.dp).padding(end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            null, Modifier.size(38.dp).padding(6.dp), liveAccent)
+        Text(label, color = liveAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
@@ -211,13 +271,27 @@ internal fun PhoneSportsDetails(
     hideScores: Boolean,
     favorite: (List<SportsFavorite>) -> Unit,
     inline: Boolean,
-    detail: PhoneSportsDetailState = remember(card.id) { PhoneSportsDetailState() },
+    detail: PhoneSportsDetailState,
     feedProblem: ((LiveChannel) -> Int?)? = null,
     choose: (SportsChoice) -> Unit,
 ) {
     val lineup = detail.lineup && card.bouts.isNotEmpty()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val heading = stringResource(CommonR.string.sports_channels_title)
+    val subtitleStyle = LocalTextStyle.current.copy(fontSize = 13.sp, lineHeight = 18.sp)
+    val measurer = rememberTextMeasurer()
+    // Keep room for the matchup title. Fight cards use tabs in place of the channel heading.
+    val actionsByChannels = card.canSort && !checking && card.bouts.isEmpty()
+    @Composable
+    fun Actions() {
+        if (card.canSort && !checking && !lineup) ChannelSortButton(detail)
+        if (card.participants.isNotEmpty()) {
+            IconButton(onClick = { favorite(card.participants) }, enabled = !checking) {
+                Icon(if (card.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    stringResource(sportsFavoritesTitle(card.participants)), tint = liveAccent)
+            }
+        }
+    }
     LazyColumn(
         Modifier.fillMaxWidth(),
         state = detail.scroll,
@@ -228,12 +302,7 @@ internal fun PhoneSportsDetails(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(card.title, Modifier.weight(1f).semantics { heading() }.padding(top = 8.dp, bottom = 6.dp),
                     fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, letterSpacing = (-.4).sp)
-                if (card.participants.isNotEmpty()) {
-                    IconButton(onClick = { favorite(card.participants) }, enabled = !checking) {
-                        Icon(if (card.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                            stringResource(sportsFavoritesTitle(card.participants)), tint = liveAccent)
-                    }
-                }
+                if (!actionsByChannels) Actions()
             }
             if (!hideScores) card.score?.let { score ->
                 Text(score, Modifier.padding(bottom = 6.dp), fontWeight = FontWeight.Bold,
@@ -265,8 +334,11 @@ internal fun PhoneSportsDetails(
                         }
                     }
                 }
-                card.feeds.isNotEmpty() -> Text(heading, Modifier.semantics { heading() }.padding(top = 16.dp, bottom = 7.dp),
-                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                card.feeds.isNotEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(heading, Modifier.weight(1f).semantics { heading() }.padding(top = 12.dp, bottom = 10.dp),
+                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    if (actionsByChannels) Actions()
+                }
             }
         }
         if (lineup) {
@@ -277,23 +349,9 @@ internal fun PhoneSportsDetails(
         } else if (card.feeds.isEmpty()) {
             item { Text(card.count, Modifier.padding(vertical = 12.dp), color = muted) }
         } else {
-            items(card.channelRows(detail.affiliatesExpanded), key = { it.key }) { feed ->
-                if (feed is SportsAffiliateGroup) {
-                    val expanded = detail.affiliatesExpanded
-                    val status = stringResource(if (expanded) CommonR.string.sports_affiliates_expanded
-                        else CommonR.string.sports_affiliates_collapsed)
-                    HorizontalDivider(color = liveRule)
-                    Row(
-                        Modifier.fillMaxWidth().semantics { stateDescription = status }
-                            .clickable(enabled = !checking, role = Role.Button) { detail.affiliatesExpanded = !expanded }
-                            .heightIn(min = 56.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            null, Modifier.size(38.dp).padding(6.dp), liveAccent)
-                        Text(stringResource(CommonR.string.sports_affiliates_count, feed.count),
-                            color = liveAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    }
+            items(card.channelRows(detail.sort, detail.sections), key = { it.key }) { feed ->
+                if (feed is SportsGroupRow) {
+                    SportsGroupHeading(feed, detail.sections, enabled = !checking)
                     return@items
                 }
                 feed as SportsChoice
@@ -310,7 +368,15 @@ internal fun PhoneSportsDetails(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         feed.segment?.let { Text(it, color = liveAccent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
                         Text(feed.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text("${feed.playlist}  ·  ${feed.reason}", color = muted, fontSize = 13.sp, lineHeight = 18.sp)
+                        // Keep the group on narrow screens. Only drop generic match reasons,
+                        // never timing, segment or regional availability information.
+                        BoxWithConstraints {
+                            val full = feed.subtitle
+                            val compact = feed.canOmitReason && measurer.measure(
+                                full, subtitleStyle, maxLines = 1, constraints = constraints,
+                            ).hasVisualOverflow
+                            Text(if (compact) feed.source else full, color = muted, style = subtitleStyle)
+                        }
                         if (problem != null) Text(stringResource(problem), color = muted,
                             fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
                     }

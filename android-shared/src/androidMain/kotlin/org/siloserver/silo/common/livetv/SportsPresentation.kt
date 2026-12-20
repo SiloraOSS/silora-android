@@ -2,6 +2,10 @@ package org.siloserver.silo.common.livetv
 
 import android.content.Context
 import android.text.format.DateFormat
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.text.Normalizer
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -39,8 +43,30 @@ sealed interface SportsChannelRow {
     val key: Any
 }
 
-data class SportsAffiliateGroup(val count: Int) : SportsChannelRow {
-    override val key = "local-affiliates"
+sealed interface SportsGroupRow : SportsChannelRow {
+    override val key: String
+    val count: Int
+}
+
+data class SportsAffiliateGroup(override val count: Int, val playlist: String? = null) : SportsGroupRow {
+    override val key = if (playlist == null) "local-affiliates" else "local-affiliates:$playlist"
+}
+
+data class SportsPlaylistGroup(val playlist: String, val name: String, override val count: Int) : SportsGroupRow {
+    override val key = "playlist:$playlist"
+}
+
+/** Only the sort preference persists. Keep disclosure state local to one event,
+ * independent of the changing counts, labels and positions during discovery. */
+@Stable
+class SportsChannelSections {
+    private var toggled by mutableStateOf(emptySet<String>())
+
+    fun expanded(row: SportsGroupRow) = (row is SportsPlaylistGroup) != (row.key in toggled)
+
+    fun toggle(row: SportsGroupRow) {
+        toggled = if (row.key in toggled) toggled - row.key else toggled + row.key
+    }
 }
 
 data class SportsChoice(
@@ -49,8 +75,12 @@ data class SportsChoice(
     val playlist: String,
     val reason: String,
     val segment: String?,
+    val groupName: String? = null,
+    val canOmitReason: Boolean = false,
 ) : SportsChannelRow {
     override val key get() = channel.key
+    val source get() = if (groupName == null) playlist else "$playlist  ·  $groupName"
+    val subtitle get() = "$source  ·  $reason"
 }
 
 data class SportsCard(
@@ -73,14 +103,39 @@ data class SportsCard(
     // one open event, not every channel in a full day's schedule.
     val hasChannels: Boolean = feeds.isNotEmpty(),
     val groupedAffiliates: Int = 0,
+    val playlistOrder: List<String> = feeds.map { it.channel.playlist }.distinct(),
 ) {
-    fun channelRows(expanded: Boolean): List<SportsChannelRow> {
-        if (groupedAffiliates == 0) return feeds
-        val split = feeds.size - groupedAffiliates
+    val canSort get() = playlistOrder.size > 1
+
+    fun channelRows(sort: SportsChannelSort, sections: SportsChannelSections): List<SportsChannelRow> {
+        if (!canSort || sort == SportsChannelSort.Default) {
+            if (groupedAffiliates == 0) return feeds
+            return buildList { addFeeds(feeds, groupedAffiliates, null, sections) }
+        }
+        // Group after ranking so each playlist retains the same feed priority.
+        val byPlaylist = feeds.groupBy { it.channel.playlist }
+        val locals = feeds.takeLast(groupedAffiliates).groupingBy { it.channel.playlist }.eachCount()
         return buildList {
-            addAll(feeds.subList(0, split))
-            add(SportsAffiliateGroup(groupedAffiliates))
-            if (expanded) addAll(feeds.subList(split, feeds.size))
+            for (id in playlistOrder) {
+                val choices = byPlaylist.getValue(id)
+                val header = SportsPlaylistGroup(id, choices.first().playlist, choices.size)
+                add(header)
+                if (sections.expanded(header)) addFeeds(choices, locals[id] ?: 0, id, sections)
+            }
+        }
+    }
+
+    private fun MutableList<SportsChannelRow>.addFeeds(
+        choices: List<SportsChoice>, locals: Int, playlist: String?, sections: SportsChannelSections,
+    ) {
+        // A playlist whose only matches are local stations needs no second heading.
+        if (locals == 0 || locals == choices.size) {
+            addAll(choices)
+        } else {
+            val header = SportsAffiliateGroup(locals, playlist)
+            addAll(choices.subList(0, choices.size - locals))
+            add(header)
+            if (sections.expanded(header)) addAll(choices.takeLast(locals))
         }
     }
 }
@@ -112,8 +167,9 @@ internal fun searchableSportsText(text: String) =
 
 /** Extract safe text once on the discovery worker. Search, favorites and
  * clock ticks can then reuse it without rechecking every string for results. */
-internal class SportsRowText(listing: SportsListing, groups: Map<String, Map<String, String>> = emptyMap()) {
+internal class SportsRowText(listing: SportsListing, private val groups: Map<String, Map<String, String>> = emptyMap()) {
     val channels = SportsChannelOrder(listing, groups)
+    fun groupName(channel: LiveChannel): String? = groups[channel.playlist]?.get(channel.groupId)?.trim()
     val event = listing.event
     val title = event.safeTitle()
     val participants = event.favoriteOptions()
@@ -178,6 +234,7 @@ internal class SportsPresentation(
     private val localAffiliates = settings.localAffiliates
     private val favorites = settings.favorites.mapTo(mutableSetOf()) { it.key }
     private val strings = hashMapOf<Int, String>()
+    private val groupLabels = hashMapOf<String, String>()
     private fun text(id: Int) = strings.getOrPut(id) { context.getString(id) }
     private val time = DateFormat.getTimeFormat(context)
     private val times = hashMapOf<Long, String>()
@@ -250,15 +307,23 @@ internal class SportsPresentation(
             val channel = feed.channel
             val name = playlists.getValue(channel.playlist)
             val reason = text(reasonStrings.getValue(feed.evidence))
-            val info = if (feed.timing == SportsTiming.Unverified) {
-                reason + " · " + text(R.string.sports_unconfirmed)
-            } else reason
+            val warning = if (feed.timing == SportsTiming.Unverified) text(R.string.sports_unconfirmed) else null
             val label = if (hidden) channel.name.sportsChannelLabel(context.getString(R.string.sports_feed, index + 1))
                 else channel.name
             val times = feed.segment?.split(" · ")?.mapNotNull { segment ->
                 event.segmentStart(segment)?.let { "$segment ${clock(it)}" }
             }.orEmpty()
-            SportsChoice(channel, label, name, (listOf(info) + times).joinToString(" · "), feed.segment)
+            val groupName = row.groupName(channel)?.let { group ->
+                groupLabels.getOrPut(group) { group.sportsDescription(hidden) }
+            }?.takeIf { it.isNotBlank() }
+            val info = (listOfNotNull(warning) + times + reason).joinToString(" · ")
+            SportsChoice(channel, label, name, info, feed.segment, groupName,
+                canOmitReason = groupName != null && warning == null && times.isEmpty() &&
+                    feed.evidence != SportsEvidence.RegionalListing)
+        }
+        val playlistOrder = if (feeds.isEmpty()) emptyList() else {
+            val matching = feeds.mapTo(mutableSetOf()) { it.channel.playlist }
+            playlists.keys.filter { it in matching }
         }
         val timeLabel = if (event.start > 0L) clock(event.start) else text(R.string.sports_time_unknown)
         val status = when (event.status) {
@@ -293,6 +358,7 @@ internal class SportsPresentation(
             people, people.any { it.key in favorites }, score, total > 0,
             groupedAffiliates = if (details && localAffiliates == LocalAffiliates.Collapsed && total > localCount)
                 localCount else 0,
+            playlistOrder = playlistOrder,
         )
     }
 

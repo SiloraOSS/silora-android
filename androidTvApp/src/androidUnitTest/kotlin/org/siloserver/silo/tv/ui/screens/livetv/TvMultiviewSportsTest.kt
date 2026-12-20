@@ -7,6 +7,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -31,6 +32,7 @@ import org.siloserver.silo.common.livetv.MultiviewAccount
 import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.SportsCard
+import org.siloserver.silo.common.livetv.SportsChannelSort
 import org.siloserver.silo.common.livetv.SportsChoice
 import org.siloserver.silo.common.livetv.XtreamConnections
 import org.siloserver.silo.common.livetv.hideSportsScores
@@ -149,6 +151,7 @@ class TvMultiviewSportsTest {
                 }) { chosen = it }
         }
         ui.onNodeWithText("East 3–2 West").assertDoesNotExist()
+        ui.onNodeWithText("Sort").assertDoesNotExist()
         ui.onNodeWithText("Already playing", substring = true).assertIsDisplayed()
         ui.onNodeWithText("Multiview requires MPEG-TS", substring = true).assertIsDisplayed()
         ui.onNodeWithText("One").assertIsNotEnabled()
@@ -166,6 +169,43 @@ class TvMultiviewSportsTest {
         assertNull(chosen)
         press("Three")
         assertEquals(feeds.last(), chosen)
+    }
+
+    @Test fun sortingAndCollapsingNeverTuneOrUndimAnUnavailableFeed() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val first = SportsChoice(LiveChannel(1, "NFL 08", playlist = "a"), "NFL 08", "Alpha",
+            "Event channel", null, groupName = "Football")
+        val second = SportsChoice(LiveChannel(1, "FOX East", playlist = "b"), "FOX East", "Bravo",
+            "Guide listing", null, groupName = "National")
+        val card = SportsCard("one", "East vs West", "NFL", "NFL", "Live now", "Live", "1 PM",
+            live = true, upcoming = false, count = "2 channels", feeds = listOf(first, second), bouts = emptyList(),
+            participants = emptyList(), favorite = false, score = null, playlistOrder = listOf("b", "a"))
+        val sort = mutableStateOf(SportsChannelSort.Default)
+        var chosen: SportsChoice? = null
+        ui.setContent {
+            SportsChannels(card, checking = false, sources = emptyMap(), showLogos = false, hideScores = true,
+                onBack = {}, favorite = {}, unavailable = {
+                    if (it.key == second.channel.key) MultiviewProblem.Duplicate.sportsHint() else null
+                }, sort = sort.value, onSort = { sort.value = it }) { chosen = it }
+        }
+        ui.onNodeWithText("Football", substring = true).assertIsDisplayed()
+        press("NFL 08", Key.DirectionUp)
+        press("Sort")
+        ui.onNodeWithText("Default").assertIsSelected()
+        press("Default", Key.DirectionDown)
+        press("By playlist")
+        press("Bravo (1)")
+        ui.onNodeWithText("FOX East").assertDoesNotExist()
+        press("Bravo (1)")
+        press("Bravo (1)", Key.DirectionDown)
+        ui.onNodeWithText("Already playing", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("National", substring = true).assertIsDisplayed()
+        press("FOX East")
+        press("FOX East", Key.DirectionDown)
+        press("Alpha (1)", Key.DirectionDown)
+        assertNull(chosen)
+        press("NFL 08")
+        assertEquals(first, chosen)
     }
 
     @Test fun completingTheScanKeepsTheFocusedFeedWhenEarlierChannelsAreInserted() {

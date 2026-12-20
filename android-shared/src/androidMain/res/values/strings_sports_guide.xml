@@ -50,6 +50,10 @@
         <item quantity="other">%1$d channels</item>
     </plurals>
     <string name="sports_channels_title">Choose a channel</string>
+    <string name="sports_sort">Sort</string>
+    <string name="sports_sort_default">Default</string>
+    <string name="sports_sort_playlist">By playlist</string>
+    <string name="sports_playlist_count">%1$s (%2$d)</string>
     <string name="sports_early">Watching now opens the current live broadcast.</string>
     <string name="sports_change">The listing changed. Check the available channels again.</string>
     <string name="sports_guide_title">Guide listing</string>

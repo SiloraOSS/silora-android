@@ -204,6 +204,7 @@ class SportsGuideState {
     val query get() = filters.query
     val channelsOnly get() = preferences.channelsOnly
     val localAffiliates get() = preferences.localAffiliates
+    val channelSort get() = preferences.channelSort
     val hideScores get() = preferences.hideScores
     val favorites get() = preferences.favorites
     val favoritesOnly get() = filters.favoritesOnly
@@ -221,6 +222,10 @@ class SportsGuideState {
     }
 
     fun toggleFavorite(person: SportsFavorite) = changePreferences { it.toggle(person) }
+
+    fun setChannelSort(sort: SportsChannelSort) {
+        if (channelSort != sort) changePreferences { it.copy(channelSort = sort) }
+    }
 
     fun toggleFavoritesOnly() = update(filters.copy(favoritesOnly = !favoritesOnly))
 
@@ -326,9 +331,9 @@ class SportsGuideState {
         val active = lifecycle.isAtLeast(Lifecycle.State.STARTED)
         val store = sources.values.firstOrNull()?.store
         val ownerScope = rememberCoroutineScope()
-        val inputs = sources.values.filter { it.playlist.enabled }.map { it.sportsInput() }
+        val enabled = sources.values.filter { it.playlist.enabled }
+        val inputs = enabled.map { it.sportsInput() }
         val latestInputs by rememberUpdatedState(inputs)
-        val labels = remember(sources) { sportsPlaylistLabels(sources.values.filter { it.playlist.enabled }) }
         val service = remember(this, store) {
             if (assignedStore !== store) {
                 if (assignedStore != null) scoresProtected = false
@@ -479,8 +484,9 @@ class SportsGuideState {
 
         val settings = preferences
         val displayed = scannedMetadata.forDisplay(checkedAt, now)
-        val presentation = remember(context, now, today, labels, filters, settings, scoresProtected, displayed.stale) {
-            SportsPresentation(context, now, today, labels, filters, settings, scoresProtected, displayed.stale)
+        // Map equality would miss a change to playlist order alone.
+        val presentation = remember(context, now, today, enabled, filters, settings, scoresProtected, displayed.stale) {
+            SportsPresentation(context, now, today, sportsPlaylistLabels(enabled), filters, settings, scoresProtected, displayed.stale)
         }
         val cards = remember(presentation, rows, scannedDay, day) {
             if (scannedDay == day) presentation.cards(rows) else emptyList()

@@ -214,7 +214,8 @@ internal fun TvSportsGuide(
     }
     board.details?.let { card ->
         SportsChannels(card, board.checking, sources, showLogos, hideScores, state::closeDetails,
-            favorite = { choices = card.participants }, unavailable = unavailable) { choice ->
+            favorite = { choices = card.participants }, unavailable = unavailable,
+            sort = state.channelSort, onSort = state::setChannelSort) { choice ->
             state.tune(choice) { currentPlay(it) }
         }
     }
