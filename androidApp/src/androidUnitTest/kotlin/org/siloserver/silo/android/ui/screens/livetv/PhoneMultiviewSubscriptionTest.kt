@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -66,6 +68,14 @@ class PhoneMultiviewSubscriptionTest {
             LiveChannel(1, "C", playlist = c.key))
         assertEquals(channels.take(2), sources.occupiedChannels(b.key, channels))
         assertEquals(channels.takeLast(1), sources.occupiedChannels(c.key, channels))
+        assertFalse(sources.allConnectionsInUse(channels.take(2)))
+        // The other subscription has no known limit yet. Browsing must not probe it.
+        assertFalse(sources.allConnectionsInUse(channels))
+        sources.saveLimit(c.key, 1)
+        assertTrue(sources.allConnectionsInUse(channels))
+        assertTrue(sources.allConnectionsInUse(listOf(channels[1], channels[2])))
+        sources.saveLimit(c.key, 2)
+        assertFalse(sources.allConnectionsInUse(channels))
         assertEquals(3, accountRequests)
     }
 }

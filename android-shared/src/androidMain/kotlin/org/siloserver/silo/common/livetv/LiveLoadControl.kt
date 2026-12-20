@@ -45,6 +45,8 @@ private const val MIN_TILE_BYTES = 24 * 1024 * 1024
 private const val LOW_RAM_TILE_BYTES = MIN_TILE_BYTES / 2
 private const val MAX_TILES = 4
 
+enum class LiveTileLimit { Maximum, LowRam, MemoryPressure, Decoders, Timeshift, BufferMemory, Unknown }
+
 @UnstableApi
 class LiveLoadControl(
     private val size: LiveBufferSize,
@@ -68,13 +70,19 @@ class LiveLoadControl(
     private var group: Group? = null
     internal val byteLimit get() = share?.bytes ?: minOf(budgetBytes, DEFAULT_MUXED_BUFFER_SIZE)
 
-    private class Limits(val pictures: Int, val minimumBytes: Int)
+    private class Limits(
+        val pictures: Int,
+        val reason: LiveTileLimit,
+        val minimumBytes: Int = MIN_TILE_BYTES,
+    )
 
     private inline fun limits(lowMemory: Boolean, lowRamDevice: Boolean, decoders: () -> Int?): Limits? {
-        if (lowMemory || (lowRamDevice && !mobile) || share?.secondary == true) return null
+        if (lowMemory) return Limits(1, LiveTileLimit.MemoryPressure)
+        if ((lowRamDevice && !mobile) || share?.secondary == true) return null
         val instances = decoders() ?: return null
-        if (instances < 2) return null
-        return if (lowRamDevice) Limits(2, LOW_RAM_TILE_BYTES) else Limits(instances, MIN_TILE_BYTES)
+        if (instances < 2) return Limits(1, LiveTileLimit.Decoders)
+        return if (lowRamDevice) Limits(2, LiveTileLimit.LowRam, LOW_RAM_TILE_BYTES)
+            else Limits(instances, LiveTileLimit.Decoders)
     }
 
     private fun limits(context: Context, videoMimeType: String?): Limits? {
@@ -100,22 +108,36 @@ class LiveLoadControl(
 
     fun tileCapacity(context: Context, videoMimeType: String?): Int = tileCapacity(limits(context, videoMimeType))
 
+    /** Explain a blocked Add using the same constraints as reserveTile, without reserving a player. */
+    fun tileLimit(context: Context, videoMimeType: String?, timeshiftBytes: Int): LiveTileLimit? =
+        tileLimit(limits(context, videoMimeType), timeshiftBytes)
+
     fun reserveTile(context: Context, videoMimeType: String?): LiveTileReservation? =
         reserveTile(limits(context, videoMimeType))
 
     internal fun tileCapacity(lowMemory: Boolean, decoderInstances: Int?, lowRamDevice: Boolean = false): Int =
         tileCapacity(limits(lowMemory, lowRamDevice) { decoderInstances })
 
+    internal fun tileLimit(
+        lowMemory: Boolean, decoderInstances: Int?, timeshiftBytes: Int, lowRamDevice: Boolean = false,
+    ): LiveTileLimit? = tileLimit(limits(lowMemory, lowRamDevice) { decoderInstances }, timeshiftBytes)
+
     fun reserveTile(lowMemory: Boolean, decoderInstances: Int?, lowRamDevice: Boolean = false): LiveTileReservation? =
         reserveTile(limits(lowMemory, lowRamDevice) { decoderInstances })
 
     private fun tileCapacity(limits: Limits?): Int {
-        if (limits == null) return 1
+        if (limits == null || limits.pictures < 2) return 1
         return (group ?: Group(this, limits.minimumBytes)).capacity(limits.pictures)
     }
 
+    private fun tileLimit(limits: Limits?, timeshiftBytes: Int): LiveTileLimit? {
+        if (limits == null) return LiveTileLimit.Unknown
+        val split = group ?: Group(this, limits.minimumBytes)
+        return split.limit(limits.pictures, limits.reason, timeshiftBytes)
+    }
+
     private fun reserveTile(limits: Limits?): LiveTileReservation? {
-        if (limits == null) return null
+        if (limits == null || limits.pictures < 2) return null
         return (group ?: Group(this, limits.minimumBytes)).reserve(limits.pictures)
     }
 
@@ -135,9 +157,21 @@ class LiveLoadControl(
         private val available = root.budgetBytes / segment * segment
         private val LiveLoadControl.minimum get() = maxOf(minimumBytes, pool.totalBytesAllocated)
 
-        fun capacity(decoders: Int): Int {
-            val free = (available - members.sumOf { it.minimum }).coerceAtLeast(0)
-            return minOf(MAX_TILES, decoders, members.size + free / minimumBytes)
+        private val freeBytes get() = available - members.sumOf { it.minimum }
+
+        fun capacity(decoders: Int, free: Int = freeBytes): Int =
+            minOf(MAX_TILES, decoders, members.size + free.coerceAtLeast(0) / minimumBytes)
+
+        fun limit(pictures: Int, reason: LiveTileLimit, timeshiftBytes: Int): LiveTileLimit? {
+            if (members.size >= MAX_TILES) return LiveTileLimit.Maximum
+            if (members.size >= pictures) return reason
+            // Only suggest disabling Timeshift when reclaiming its allocation would actually help.
+            val free = freeBytes
+            return when {
+                capacity(pictures, free) > members.size -> null
+                capacity(pictures, free + timeshiftBytes) > members.size -> LiveTileLimit.Timeshift
+                else -> LiveTileLimit.BufferMemory
+            }
         }
 
         // Hold the allocators in membership order for the admission check and

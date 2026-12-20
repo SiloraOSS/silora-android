@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -40,14 +41,17 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -68,6 +72,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -92,13 +97,13 @@ import org.siloserver.silo.common.livetv.MultiviewSources
 
 private enum class PickerTab(val empty: Int) {
     Group(R.string.phone_live_no_channels),
-    All(R.string.phone_live_no_channels),
     Favorites(R.string.phone_live_empty_favorites),
     Recents(R.string.phone_live_empty_recent),
 }
 
 @Composable
 internal fun PhoneMultiviewPicker(
+    catalog: PhoneLiveCatalog,
     sources: MultiviewSources,
     initialPlaylist: String,
     playing: List<LiveChannel>,
@@ -124,19 +129,61 @@ internal fun PhoneMultiviewPicker(
     var editingLimit by remember(playlist) { mutableStateOf(false) }
     // A single Favorite or search result may be the entire current
     // group. Never strand the viewer with just the already playing row.
-    val catalog = guide.catalog.orEmpty()
-    val offerAll = !lineup.allChannels && catalog.size > lineup.group.size
+    val all = guide.catalog.orEmpty()
+    val groups = catalog.groups(playlist)
+    val offerCurrent = !lineup.allChannels && lineup.group.isNotEmpty() && lineup.group.size != all.size
     fun inUse(channel: LiveChannel) = occupied.any { it.id == channel.id }
-    var tab by remember(playlist, offerAll) {
-        val exhausted = lineup.group.size <= occupied.size && lineup.group.all(::inUse)
-        mutableStateOf(if (offerAll && exhausted) PickerTab.All else PickerTab.Group)
+    // A combined list or a search may not be a whole provider group. Keep that
+    // shortcut, but don't duplicate a named group in the chooser.
+    val original = remember(groups, lineup.group, offerCurrent) {
+        val id = lineup.group.firstOrNull()?.groupId
+        groups.firstOrNull { candidate ->
+            offerCurrent && candidate.group.id == id && candidate.channels.size == lineup.group.size &&
+                lineup.group.all { it.groupId == id }
+        }
     }
-    var query by remember(playlist, tab) { mutableStateOf<String?>(null) }
-    val channels = when (tab) {
-        PickerTab.Group -> lineup.group
-        PickerTab.All -> catalog
-        PickerTab.Favorites -> lineup.favorites
+    // This key belongs to the open picker. Never navigate the main guide to browse a tile.
+    var groupKey by remember(playlist) {
+        val exhausted = lineup.group.size <= occupied.size && lineup.group.all(::inUse)
+        mutableStateOf(if (!offerCurrent || (exhausted && all.size > lineup.group.size)) AllChannels else null)
+    }
+    val entry = groups.firstOrNull { it.browseKey == groupKey }
+    val showAll = groupKey == AllChannels || (entry == null && !offerCurrent)
+    val chooseGroup = offerCurrent || groups.isNotEmpty()
+    var choosing by remember(playlist) { mutableStateOf(false) }
+    var tab by remember(playlist) { mutableStateOf(PickerTab.Group) }
+    var query by remember(playlist, tab, groupKey) { mutableStateOf<String?>(null) }
+    val selectedGroup = entry.takeIf { tab == PickerTab.Group }
+    var retry by remember(selectedGroup) { mutableIntStateOf(0) }
+    var failed by remember(selectedGroup, retry) { mutableStateOf(false) }
+    var fetching by remember(selectedGroup, retry) { mutableStateOf(selectedGroup?.channels?.isEmpty() == true) }
+    LaunchedEffect(selectedGroup, retry) {
+        if (selectedGroup != null && fetching) try {
+            catalog.loadGroup(selectedGroup)
+        } catch (_: IOException) {
+            failed = true
+        } finally {
+            fetching = false
+        }
+    }
+    val sourceRows = when (tab) {
+        PickerTab.Group -> if (showAll) all else selectedGroup?.channels ?: lineup.group
+        PickerTab.Favorites -> catalog.favoriteChannels(playlist)
         PickerTab.Recents -> lineup.recent
+    }
+    val order = when {
+        selectedGroup != null -> PhoneChannelOrder(playlist, "group-${selectedGroup.group.id}")
+        tab == PickerTab.Group && showAll -> PhoneChannelOrder(playlist, AllChannels)
+        tab == PickerTab.Favorites -> PhoneChannelOrder(playlist, FavoriteChannels)
+        else -> null // The original list is already ordered. Recents follow watch history.
+    }
+    val channels = rememberOrderedChannels(catalog, order, sourceRows)
+    val loading = fetching || (sourceRows.isNotEmpty() && channels.isEmpty()) ||
+        (tab == PickerTab.Group && showAll && guide.catalog == null && guide.catalogProblem == null)
+    val groupName = when {
+        tab != PickerTab.Group && chooseGroup -> stringResource(R.string.phone_mv_groups)
+        showAll -> stringResource(R.string.phone_live_all)
+        else -> (entry ?: original)?.group?.name ?: stringResource(R.string.phone_mv_picker_group)
     }
     PickerMenu(onDismiss) { compact, dismiss ->
         val filtering = query
@@ -152,16 +199,18 @@ internal fun PhoneMultiviewPicker(
             if (filtering == null) {
                 PlaylistBar(sources, playlist, allowLimit, onPlaylist = { selected = it },
                     onLimit = { editingLimit = true }, onSearch = { query = "" })
-                ChannelTabs(tab, lineup.allChannels, offerAll) { tab = it }
+                ChannelTabs(tab, groupName, chooseGroup) {
+                    if (it == PickerTab.Group && chooseGroup) choosing = true
+                    else tab = it
+                }
                 PlayerSheetDivider()
             }
         }
         // In short split-screen windows let the filters scroll out of the way.
         if (!compact) filters()
-        key(playlist, tab, filtering?.trim()) {
+        key(playlist, tab, groupKey, filtering?.trim()) {
             val term = filtering.orEmpty().trim()
             val rows = if (term.isEmpty()) channels else filteredRows(channels, term)
-            val loading = lineup.loading && tab == PickerTab.Group
             LazyColumn(Modifier.weight(1f).fillMaxWidth().imePadding()) {
                 if (compact && filtering == null) item { filters() }
                 when {
@@ -170,11 +219,15 @@ internal fun PhoneMultiviewPicker(
                     }
                     rows.isEmpty() -> item {
                         val message = when {
-                            tab == PickerTab.Group && guide.catalogProblem != null -> R.string.phone_live_group_unavailable
+                            failed || (tab == PickerTab.Group && guide.catalogProblem != null) ->
+                                R.string.phone_live_group_unavailable
                             term.isNotEmpty() -> R.string.phone_live_empty_search
                             else -> tab.empty
                         }
                         Text(stringResource(message), Modifier.padding(20.dp), style = PlayerType.RowTitle)
+                        if (failed) TextButton(onClick = { retry++ }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                            Text(stringResource(CommonR.string.common_retry), color = PlayerChrome.Accent)
+                        }
                     }
                     else -> items(rows, key = { it.key }) { channel ->
                         val enabled = !inUse(channel)
@@ -194,6 +247,19 @@ internal fun PhoneMultiviewPicker(
                 }
             }
         }
+    }
+    if (choosing) {
+        GroupChooser(
+            groups = groups,
+            includeCurrent = offerCurrent && original == null,
+            selected = if (showAll) AllChannels else (entry ?: original)?.browseKey,
+            onDismiss = { choosing = false },
+            onSelect = {
+                groupKey = it
+                tab = PickerTab.Group
+                choosing = false
+            },
+        )
     }
     if (editingLimit && allowLimit) PhoneMultiviewLimit(sources, playlist, playing) { editingLimit = false }
 }
@@ -276,22 +342,68 @@ private fun PlaylistBar(
 }
 
 @Composable
-private fun ChannelTabs(selected: PickerTab, all: Boolean, offerAll: Boolean, onSelect: (PickerTab) -> Unit) {
+private fun GroupChooser(
+    groups: List<PhonePlaylistGroup>,
+    includeCurrent: Boolean,
+    selected: String?,
+    onDismiss: () -> Unit,
+    onSelect: (String?) -> Unit,
+) {
+    // A separate window handles Back before the portrait bottom sheet and
+    // preserves the current channel list's scroll position if dismissed.
+    MultiviewDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.phone_live_group_title)) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().selectableGroup()) {
+                item {
+                    GroupOption(stringResource(R.string.phone_live_all), selected == AllChannels) { onSelect(AllChannels) }
+                }
+                if (includeCurrent) item {
+                    GroupOption(stringResource(R.string.phone_mv_picker_group), selected == null) { onSelect(null) }
+                }
+                items(groups, key = { it.browseKey }) { group ->
+                    GroupOption(group.group.name, selected == group.browseKey) { onSelect(group.browseKey) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(CommonR.string.common_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun GroupOption(name: String, current: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().selectable(current, role = Role.RadioButton, onClick = onClick)
+        .heightIn(min = 52.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(name, Modifier.weight(1f), style = PlayerType.RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+        if (current) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun ChannelTabs(selected: PickerTab, groupName: String, choose: Boolean, onSelect: (PickerTab) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 10.dp)) {
         for (tab in PickerTab.entries) {
-            if (tab == PickerTab.All && !offerAll) continue
             val active = tab == selected
             val label = when (tab) {
-                PickerTab.Group -> if (all) R.string.phone_live_all else R.string.phone_mv_picker_group
-                PickerTab.All -> R.string.phone_live_all
-                PickerTab.Favorites -> R.string.phone_live_favorites
-                PickerTab.Recents -> R.string.phone_mv_picker_recent
+                PickerTab.Group -> groupName
+                PickerTab.Favorites -> stringResource(R.string.phone_live_favorites)
+                PickerTab.Recents -> stringResource(R.string.phone_mv_picker_recent)
             }
+            val color = if (active) PlayerChrome.Ink else PlayerChrome.Graphite
             Box(Modifier.selectable(active, role = Role.Tab) { onSelect(tab) }.heightIn(min = 48.dp),
                 contentAlignment = Alignment.Center) {
-                Text(stringResource(label), Modifier.background(if (active) PlayerChrome.FocusFill else Color.Transparent,
-                    CircleShape).padding(horizontal = 12.dp, vertical = 7.dp), style = PlayerType.Segment,
-                    color = if (active) PlayerChrome.Ink else PlayerChrome.Graphite)
+                Row(Modifier.background(if (active) PlayerChrome.FocusFill else Color.Transparent,
+                    CircleShape).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.widthIn(max = 160.dp), style = PlayerType.Segment,
+                        color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (tab == PickerTab.Group && choose) Icon(Icons.Rounded.KeyboardArrowDown,
+                        stringResource(R.string.phone_live_group_title), Modifier.size(18.dp), tint = color)
+                }
             }
         }
     }

@@ -265,6 +265,8 @@ internal class PhoneTune(
     // the pause or forcing a jump to live when changing another picture.
     val delayedSingle get() = owner.multiview.reserved == null &&
         liveDelay.manualAt(SystemClock.elapsedRealtime()) > 0L
+    fun tileLimit() = (loadControl as? LiveLoadControl)?.tileLimit(context, engine.videoFormat?.sampleMimeType, capacity)
+
     val ended get() = status == R.string.phone_live_ended
     val unavailable get() = status == R.string.phone_live_unavailable || ended
     val canSeek get() = engine.isCurrentMediaItemSeekable &&

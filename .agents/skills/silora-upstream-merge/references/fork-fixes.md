@@ -193,7 +193,13 @@ Keep `PhoneMultiviewPicker` and `PhoneMultiviewGrid` on the phone. Run
 `PhoneMultiviewBoundsTest` plus the phone probe. Check the docked picker
 above the schedule, portrait and landscape, folding and split screen.
 Retain players by channel identity, keep controls off the hinge and
-show the selected speaker independently of the primary.
+show the selected speaker independently of the primary. Keep **Add channel**
+available even at capacity. Check the reason against `LiveLoadControl.tileLimit`
+and `PhoneMultiviewSubscriptionTest`, including the Timeshift budget, shared
+subscription limits, the two-picture low-RAM cap and the four-picture maximum.
+Use the phone probe with `--ez groups true` and the four-channel fixture. Switch
+groups for Add and Change channel, verify the playlist’s saved order and check
+that browsing preserves the active players, guide position and connection counts.
 
 Check `PhonePlayback.promote`, `PhoneMultiview` and `PhoneMultiviewReturnTest`
 when changing player or navigation ownership. Remove or replace A while

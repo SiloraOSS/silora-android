@@ -169,6 +169,19 @@ the original subscription. The mirror must disable the original stream.
 `--ez long true` exercises long channel labels. Check the docked picker over
 the schedule in landscape and the sheet above the channel list in portrait.
 
+Launch with `--ez groups true` to start in **Outdoors**. Tap the group name,
+press Back and check that the channel picker stays open. Choose **Travel & Weather**
+and check that only **Sky Weather** and **Coast Travel** appear. Add one, then
+use **Change channel** to switch groups again. Repeat with `--ez ordered true`
+to reverse the second group's channel order. Browsing, filtering and canceling
+should leave the players and subscription request count unchanged.
+
+Check that **Add channel** stays visible when paused and at the connection,
+memory or four-channel limit. On a device with a 96 MiB playback budget,
+`--ez rewind true` reserves half for Timeshift and leaves room for two channels.
+With four decoders and four connections available, trying a third should
+explain how to turn off Timeshift and leave both streams playing.
+
 Use `--ez rewind true` for memory Timeshift, `--ez pip false` to test an
 opt-out, and `--ez metrics true` for player identities, frame counters,
 audio format presence, speed and playback progress once a second. These

@@ -23,6 +23,7 @@ import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveMultiview
+import org.siloserver.silo.common.livetv.LiveTileLimit
 import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.MultiviewSources
 
@@ -50,6 +51,12 @@ internal fun MultiviewSources.occupiedChannels(playlist: String, playing: List<L
     return playing.filter { it.playlist in keys && subscription(it.playlist) == subscription }
 }
 
+// A different playlist may still have room. Unknown limits are checked on channel selection.
+internal fun MultiviewSources.allConnectionsInUse(playing: List<LiveChannel>) = keys.all { key ->
+    val limit = cap(key) ?: return@all false
+    occupiedChannels(key, playing).size >= limit
+}
+
 // All changes are made on the playback looper. Browsing, selecting audio
 // and changing layout never tune a channel or poll the provider.
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -64,14 +71,19 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
     }
     val audible get() = group.slots.firstOrNull { it.tile?.selected == true }?.channel ?: primary
     val ready get() = group.slots.all { it.tile?.ready == true }
-    // Use only local reservations and already known limits to decide whether
-    // to show Add. The provider is consulted only after a channel is chosen.
-    fun canAdd(): Boolean {
-        if (!ready || group.slots.size >= 3 || !group.roomForMore()) return false
-        val current = channels
-        val catalog = sources
-        return catalog.keys.any { key ->
-            catalog.occupiedChannels(key, current).size < (catalog.cap(key) ?: 4)
+    // Keep the picker (including its limit editor) available from a single channel.
+    // Replacing an existing picture doesn't need an additional reservation.
+    private fun addProblem(tune: PhoneTune): Int? = when (val limit = tune.tileLimit()) {
+        LiveTileLimit.Maximum -> R.string.phone_mv_maximum
+        LiveTileLimit.LowRam -> R.string.phone_mv_low_ram
+        LiveTileLimit.MemoryPressure -> R.string.phone_mv_pressure
+        LiveTileLimit.Decoders -> R.string.phone_mv_decoders
+        LiveTileLimit.BufferMemory -> R.string.phone_mv_memory
+        LiveTileLimit.Unknown -> R.string.phone_mv_resources
+        LiveTileLimit.Timeshift, null -> when {
+            active && sources.allConnectionsInUse(channels) -> R.string.phone_mv_connections
+            limit == LiveTileLimit.Timeshift -> R.string.phone_mv_timeshift
+            else -> null
         }
     }
 
@@ -92,25 +104,33 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
         else tile(channel)?.takeIf { it.ready }?.select(true)
     }
 
-    fun open(change: LiveChannel? = null) {
+    private fun problem(change: LiveChannel?): Int? {
         val tune = playback.session
-        message = when {
+        return when {
             tune?.replay != null -> R.string.phone_mv_replay
             sources.provider(primary.playlist) == null -> R.string.phone_mv_transport
             tune == null || !tune.rendered || !tune.activelyPlaying -> R.string.phone_mv_ready
             tune.delayedSingle -> R.string.phone_mv_delayed
             !ready -> R.string.phone_mv_busy
-            change == null && !group.roomForMore() -> R.string.phone_mv_resources
+            change == null -> addProblem(tune)
             else -> null
         }
+    }
+
+    fun open(change: LiveChannel? = null) {
+        message = problem(change)
         changing = change
         picking = message == null
     }
 
-    fun choose(channel: LiveChannel) {
+    fun choose(channel: LiveChannel, beforeAdd: () -> Unit) {
         if (!picking) return
         val old = changing
         dismiss()
+        // Buffers can grow or playback can pause while the viewer browses.
+        message = problem(old)
+        if (message != null) return
+        beforeAdd()
         requested = channel.playlist
         if (old == null) {
             order = channels.map { it.key } + channel.key
@@ -179,7 +199,7 @@ private fun MultiviewProblem.message() = when (this) {
 }
 
 @Composable
-internal fun PhoneMultiviewDialogs(pictures: PhoneMultiview, beforeAdd: () -> Unit) {
+internal fun PhoneMultiviewDialogs(pictures: PhoneMultiview, catalog: PhoneLiveCatalog, beforeAdd: () -> Unit) {
     val issue = pictures.group.problem
     val message = issue?.message() ?: pictures.message
     val editing = pictures.editing
@@ -197,12 +217,9 @@ internal fun PhoneMultiviewDialogs(pictures: PhoneMultiview, beforeAdd: () -> Un
         )
         editing != null -> PhoneMultiviewLimit(pictures.sources, editing, pictures.channels, pictures::dismiss)
         pictures.picking -> PhoneMultiviewPicker(
-            pictures.sources, pictures.changing?.playlist ?: pictures.primary.playlist, pictures.channels,
+            catalog, pictures.sources, pictures.changing?.playlist ?: pictures.primary.playlist, pictures.channels,
             replacing = pictures.changing != null,
-            onSelect = { channel ->
-                beforeAdd()
-                pictures.choose(channel)
-            },
+            onSelect = { channel -> pictures.choose(channel, beforeAdd) },
             onDismiss = pictures::dismiss,
         )
     }

@@ -99,9 +99,9 @@ internal fun PhoneMultiviewGrid(pictures: PhoneMultiview, modifier: Modifier, on
     val channels = pictures.channels
     val playing = pictures.audible.key
     val paused = pictures.playback.session?.takeIf { !it.playing && !it.unavailable }
-    val canAdd = paused == null && pictures.canAdd()
     val density = LocalDensity.current
-    val compact = LocalWindowInfo.current.containerSize.width / density.density < 280f * density.fontScale
+    val widthDp = LocalWindowInfo.current.containerSize.width / density.density
+    val compact = widthDp < 280f * density.fontScale + if (paused == null) 0f else 48f
     Column(modifier.fillMaxSize().background(PlayerChrome.Scrim).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = pictures::exit) {
@@ -116,11 +116,12 @@ internal fun PhoneMultiviewGrid(pictures: PhoneMultiview, modifier: Modifier, on
                 IconButton(onClick = { if (!paused.playing) paused.toggle() }) {
                     Icon(Icons.Rounded.PlayArrow, stringResource(R.string.phone_live_play), tint = PlayerChrome.Accent)
                 }
-            } else if (canAdd && compact) {
+            }
+            if (compact) {
                 IconButton(onClick = { pictures.open() }) {
                     Icon(Icons.Rounded.Add, stringResource(R.string.phone_mv_picker_add), tint = PlayerChrome.Accent)
                 }
-            } else if (canAdd) {
+            } else {
                 Row(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { pictures.open() }
                     .padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically) {

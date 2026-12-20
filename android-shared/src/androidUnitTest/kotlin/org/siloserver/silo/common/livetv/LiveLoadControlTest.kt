@@ -139,7 +139,11 @@ class LiveLoadControlTest {
         ) {
             val primary = LiveLoadControl(LiveBufferSize.Default, budget, mobile = mobile)
             assertEquals(expected, primary.tileCapacity(pressure, decoders, lowRam))
-            val tiles = List(expected - 1) { assertNotNull(primary.reserveTile(pressure, decoders, lowRam)) }
+            val tiles = List(expected - 1) {
+                assertNull(primary.tileLimit(pressure, decoders, 0, lowRam))
+                assertNotNull(primary.reserveTile(pressure, decoders, lowRam))
+            }
+            assertNotNull(primary.tileLimit(pressure, decoders, 0, lowRam))
             assertNull(primary.reserveTile(pressure, decoders, lowRam))
             tiles.forEach { it.close() }
             assertEquals(budget, primary.byteLimit)
@@ -156,6 +160,27 @@ class LiveLoadControlTest {
         checkCapacity(4, 16)
     }
 
+    @Test fun addOnlySuggestsDisablingTimeshiftWhenTheNextPictureWouldFitWithoutIt() {
+        val rewind = timeshiftBytes(budget)
+        val primary = LiveLoadControl(LiveBufferSize.Default, budget - rewind, mobile = true)
+        assertNull(primary.tileLimit(false, 4, rewind))
+        val second = assertNotNull(primary.reserveTile(false, 4))
+        assertEquals(LiveTileLimit.Timeshift, primary.tileLimit(false, 4, rewind))
+        assertEquals(LiveTileLimit.BufferMemory, primary.tileLimit(false, 4, 0))
+        assertEquals(LiveTileLimit.BufferMemory, primary.tileLimit(false, 4, 24 * 1024 * 1024 - 1))
+        assertEquals(LiveTileLimit.Decoders, primary.tileLimit(false, 2, rewind))
+        assertEquals(LiveTileLimit.Unknown, primary.tileLimit(false, null, rewind))
+        assertEquals(LiveTileLimit.MemoryPressure, primary.tileLimit(true, 4, rewind))
+        assertNull(primary.reserveTile(false, 4))
+        second.close()
+        assertNull(primary.tileLimit(false, 4, rewind))
+
+        val full = LiveLoadControl(LiveBufferSize.Default, budget, mobile = true)
+        val extra = List(3) { assertNotNull(full.reserveTile(false, 4)) }
+        assertEquals(LiveTileLimit.Maximum, full.tileLimit(false, 4, 0))
+        extra.forEach { it.close() }
+    }
+
     @Test fun lowRamPhoneSharesItsActualBudgetOnlyIfQueuedSamplesFitAndRetainsPolicyAfterPromotion() {
         val device = PlaybackBufferDeviceProfile(heapLimitMb = 96, isLowRamDevice = true)
         val bytes = PlaybackBufferPolicy.forConditions(device).targetBufferBytes
@@ -165,10 +190,12 @@ class LiveLoadControlTest {
         val queued = List(bytes / 2 / C.DEFAULT_BUFFER_SEGMENT_SIZE) { pool.allocate() }
         val excess = pool.allocate()
         assertEquals(1, primary.tileCapacity(false, 4, lowRamDevice = true))
+        assertEquals(LiveTileLimit.BufferMemory, primary.tileLimit(false, 4, 0, lowRamDevice = true))
         assertNull(primary.reserveTile(false, 4, lowRamDevice = true))
         pool.release(excess)
         assertEquals(2, primary.tileCapacity(false, 4, lowRamDevice = true))
         val second = assertNotNull(primary.reserveTile(false, 4, lowRamDevice = true))
+        assertEquals(LiveTileLimit.LowRam, primary.tileLimit(false, 4, 0, lowRamDevice = true))
         assertEquals(bytes, second.primaryBytes + second.secondaryBytes)
         assertEquals(bytes / 2, second.primaryBytes)
         assertNull(primary.reserveTile(false, 4, lowRamDevice = true))

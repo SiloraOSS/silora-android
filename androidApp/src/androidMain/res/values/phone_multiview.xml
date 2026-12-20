@@ -10,6 +10,7 @@
     <string name="phone_mv_picker_change">Change channel</string>
     <string name="phone_mv_picker_filter">Filter channels</string>
     <string name="phone_mv_picker_group">Current group</string>
+    <string name="phone_mv_groups">Groups</string>
     <string name="phone_mv_picker_recent">Recents</string>
     <string name="phone_mv_picker_playing">Playing</string>
     <string name="phone_mv_picker_limit">Limit · %1$s</string>
@@ -29,6 +30,13 @@
     <string name="phone_mv_unknown">The provider didn’t report available connections. Confirm your subscription limit to watch more than one channel from this playlist.</string>
     <string name="phone_mv_single">This subscription allows one connection. Choose a channel from another subscription.</string>
     <string name="phone_mv_full">All connections for this subscription are in use. Close another stream or choose a different playlist.</string>
+    <string name="phone_mv_connections">You’ve reached the connection limit for every available playlist. Change a channel or remove one to free a connection.</string>
+    <string name="phone_mv_maximum">Multiview supports up to four channels. Use Change channel to replace one.</string>
+    <string name="phone_mv_low_ram">Android identifies this as a low-memory device. Multiview is limited to two channels.</string>
+    <string name="phone_mv_pressure">Your device is running low on memory. Close other apps and try again.</string>
+    <string name="phone_mv_decoders">Your device can’t decode another video with the current channels. Try replacing a channel instead.</string>
+    <string name="phone_mv_memory">There isn’t enough buffer memory for another channel. Try replacing a channel instead.</string>
+    <string name="phone_mv_timeshift">Timeshift is using the memory needed for another channel. Turn off Timeshift in Live TV settings under Playback, then reopen the channel.</string>
     <string name="phone_mv_account">Couldn’t check available connections. Try again later.</string>
     <string name="phone_mv_resources">There isn’t enough memory or video decoder capacity for another picture right now.</string>
     <string name="phone_mv_playback">Couldn’t keep this channel playing. Try a different channel.</string>

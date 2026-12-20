@@ -35,9 +35,11 @@ import org.koin.android.ext.android.getKoin
 import org.koin.android.ext.android.inject
 import org.siloserver.silo.android.ui.theme.SiloTheme
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTile
+import org.siloserver.silo.common.livetv.PlaylistCatalog
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.PlaylistRefreshes
@@ -83,9 +85,12 @@ class MobileMultiviewProbe : ComponentActivity() {
             if (intent.getBooleanExtra("alias", false)) add(LivePlaylist(login.copy(address = login.address + "/mirror"), "Mirror"))
         }
         val prefs = getSharedPreferences("multiview-fixture", MODE_PRIVATE)
-        val store = LiveTvStore(prefs, filesDir, "probe", "local", "local", transitions, 0)
+        // The app purges unregistered servers from filesDir on startup. Keep this
+        // synthetic catalog separate so relaunches can reuse the fixture safely.
+        val store = LiveTvStore(prefs, cacheDir.resolve("multiview-fixture"), "probe", "local", "local", transitions, 0)
         val catalog = PhoneLiveCatalog(store, PlaylistRefreshes(), cacheDir)
         val options = PhonePlaybackOptions(timeshift = intent.getBooleanExtra("rewind", false), statistics = true)
+        val groups = intent.getBooleanExtra("groups", false)
         lifecycleScope.launch {
             try {
                 prefs.edit().clear().apply()
@@ -96,8 +101,21 @@ class MobileMultiviewProbe : ComponentActivity() {
                     val lineup = if (intent.getBooleanExtra("long", false)) {
                         rows.copy(channels = rows.channels.map { it.copy(name = it.name + " International Sports and Entertainment Network") })
                     } else rows
-                    val qualified = lineup.channels.map(guide.playlist::channel)
-                    guide.catalogLoaded(lineup.copy(channels = qualified))
+                    // Exercise the same cached group index used by the phone's channel browser.
+                    val source = if (groups) {
+                        val categories = listOf(LiveGroup("1", "Outdoors"), LiveGroup("2", "Travel & Weather"))
+                        val split = lineup.copy(channels = lineup.channels.map {
+                            it.copy(groupId = if (it.id <= 2) "1" else "2")
+                        })
+                        store.saveCatalog(guide.playlist, PlaylistCatalog(categories, split))
+                        split
+                    } else lineup
+                    val qualified = source.channels.map(guide.playlist::channel)
+                    guide.catalogLoaded(source.copy(channels = qualified))
+                    if (groups && intent.getBooleanExtra("ordered", false)) {
+                        catalog.saveOrder(PhoneChannelOrder(guide.key, "group-2"),
+                            qualified.filter { it.groupId == "2" }.reversed())
+                    }
                     qualified
                 }
                 for (item in channels.asReversed()) {
@@ -106,7 +124,11 @@ class MobileMultiviewProbe : ComponentActivity() {
                 }
                 val channel = channels.first()
                 val guide = catalog.guides.getValue(channel.playlist)
+                val initialGroup = channels.filter {
+                    it.playlist == channel.playlist && (!groups || it.groupId == channel.groupId)
+                }
                 setContent {
+                    if (groups) for (reader in catalog.readers.values) reader.ObserveUpdates()
                     SiloTheme {
                         Surface {
                             ProvidePhoneChannelLogos(catalog) {
@@ -119,15 +141,15 @@ class MobileMultiviewProbe : ComponentActivity() {
                                         onFavorite = { scope.launch { catalog.toggleFavorite(it) } },
                                         onWatched = { scope.launch { catalog.recordChannel(it) } },
                                         onBack = ::finish,
-                                        group = channels.filter { it.playlist == channel.playlist },
+                                        group = initialGroup,
                                         multiview = group, onPromoted = { event("promoted=" + it.id) })
                                 }
                             }
                         }
                     }
                 }
-            } catch (_: IOException) {
-                Log.e("SiloraPhoneMV", "Loopback setup failed. Check feeds.py and adb reverse.")
+            } catch (failure: IOException) {
+                Log.e("SiloraPhoneMV", "Loopback setup failed (${failure.javaClass.simpleName}). Check feeds.py and adb reverse.")
                 finish()
             }
         }

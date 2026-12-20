@@ -269,7 +269,7 @@ internal fun PhoneChannelScreen(
                 tune.fps, replay = program.recorded, tune.liveDelay, onDismiss = { panel.tool = null })
         }
         // The landscape picker is a docked Compose panel in this same window.
-        if (!inPip) PhoneMultiviewDialogs(pictures, pip.beforeAdd)
+        if (!inPip) PhoneMultiviewDialogs(pictures, catalog, pip.beforeAdd)
     }
 }
 
