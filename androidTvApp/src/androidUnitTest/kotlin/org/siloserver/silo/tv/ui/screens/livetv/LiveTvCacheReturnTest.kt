@@ -80,6 +80,80 @@ import kotlin.test.assertEquals
 class LiveTvCacheReturnTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun sportsGuideOpensOnlyTheChosenFeedAndReturnsToTheSameEvent() {
+        val streams = AtomicInteger()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/live/") { exchange ->
+            exchange.use {
+                streams.incrementAndGet()
+                it.sendResponseHeaders(403, -1)
+            }
+        }
+        server.start()
+        try {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store = LiveTvStore(context.getSharedPreferences("sports-guide", 0), context.filesDir,
+                "server", "sports", "profile", DefaultIdentityTransitionBarrier(), 0)
+            val login = ProviderLogin("http://127.0.0.1:${server.address.port}", "viewer", "example")
+            runBlocking {
+                store.savePlaylists(emptyList(), listOf(LivePlaylist(login, "Field Sports")))
+                store.dismissGuideHelp()
+            }
+            val first = "Colts vs Titans"
+            val second = "Giants vs Patriots"
+            val channel = "NFL B 06: 13:00 $second"
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val url = chain.request().url
+                val body = when (url.queryParameter("action")) {
+                    "get_live_categories" -> "[]"
+                    "get_live_streams" -> """[
+                        {"stream_id":5,"name":"NFL B 05: 13:00 $first"},
+                        {"stream_id":6,"name":"$channel"}]"""
+                    "get_simple_data_table" -> """{"epg_listings":[]}"""
+                    else -> if (url.encodedPath == "/xmltv.php") "<tv/>" else """{"user_info":{"auth":1}}"""
+                }
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(200).message("OK").body(body.toResponseBody()).build()
+            }.build()
+            val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+            ui.setContent {
+                TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
+                    XtreamProvider(it.address, it.username, it.password, http)
+                }
+            }
+            awaitText(channel)
+            press(Key.DirectionLeft)
+            press(Key.DirectionLeft)
+            press(Key.DirectionDown)
+            ui.onNodeWithText("Sports Guide").assertIsFocused()
+            press(Key.DirectionCenter)
+            awaitText(first)
+            ui.onNodeWithText(first).assertIsFocused()
+            press(Key.DirectionDown)
+            ui.onNodeWithText(second).assertIsFocused()
+            press(Key.DirectionCenter)
+            awaitText("Choose a channel")
+            assertEquals(0, streams.get())
+            ui.onNodeWithText(channel).assertIsFocused().performKeyInput { pressKey(Key.Back) }
+            ui.onNodeWithText(second).assertIsFocused()
+            press(Key.DirectionCenter)
+            ui.onNodeWithText(channel).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+            awaitText(context.getString(R.string.live_tv_unavailable))
+            assertEquals(1, streams.get())
+            press(Key.Back) // Hide the offline player banner.
+            press(Key.Back)
+            awaitText(second)
+            ui.onNodeWithText(second).assertIsFocused()
+            press(Key.Back)
+            awaitText(channel)
+            ui.onNodeWithText("Sports Guide").assertDoesNotExist()
+            assertEquals(1, streams.get())
+        } finally {
+            server.stop(0)
+        }
+    }
+
     @Test fun playerToolsReturnToFullscreenFromSearchAndSettingsWithPreviewOff() {
         val requests = AtomicInteger()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)

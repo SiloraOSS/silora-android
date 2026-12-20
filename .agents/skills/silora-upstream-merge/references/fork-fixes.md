@@ -96,6 +96,12 @@ Only the IPTV test package can use the fixed loopback test origin. Preserve the
 date-only request, no redirects, partial and stale responses and no API key
 in Android. Browsing must not start a player or check subscription usage.
 
+On TV keep the Sports Guide shortcut under Live TV in
+`LiveNavigationSidebar`. In `TvLiveScreen`, use `TvSportsGuide` and
+`TvSportsDialogs`, preserve the existing preview and restore D-pad focus on
+return. Check `LiveTvCacheReturnTest`, including the explicit-feed tune test.
+Verify larger system text, channels without guide IDs and Back from playback.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

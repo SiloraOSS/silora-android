@@ -88,6 +88,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LIVE_HISTORY_LIMIT
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
@@ -103,6 +104,7 @@ import org.siloserver.silo.common.livetv.ProviderFailure
 import org.siloserver.silo.common.livetv.ProviderLogin
 import org.siloserver.silo.common.livetv.ProviderProblem
 import org.siloserver.silo.common.livetv.ReplayRequest
+import org.siloserver.silo.common.livetv.SportsGuideState
 import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.inGuideOrder
@@ -292,6 +294,9 @@ private fun LiveBrowser(
     var expanded by visit.expanded
     var panel by remember { mutableStateOf(GuidePanel.Grid) }
     var searching by remember { mutableStateOf(false) }
+    val sports = remember(store) { SportsGuideState() }
+    var sportsOpen by remember(store) { mutableStateOf(false) }
+    val sportsList = rememberLazyListState()
     val categoriesOpen = panel != GuidePanel.Grid
     val scope = rememberCoroutineScope()
     var saveFailed by remember { mutableStateOf(false) }
@@ -364,7 +369,8 @@ private fun LiveBrowser(
     for (source in sources.values) key(source.key) {
         source.LoadGuide(store, refreshes) {
             val current = category
-            searching || pickerSource == source.key || current?.playlist == source.key || tuned?.channel?.playlist == source.key ||
+            searching || sportsOpen || pickerSource == source.key ||
+                current?.playlist == source.key || tuned?.channel?.playlist == source.key ||
                 current == Category.All() ||
                 (current == Category.Favorites() && favorites?.keys?.any { it.playlist == source.key } == true)
         }
@@ -495,6 +501,19 @@ private fun LiveBrowser(
         order?.let { sourceChannels?.inGuideOrder(it) }
     }
     val lineup = editor?.channels ?: ordered
+    // Search and Sports Guide hand their selection to the existing single player.
+    // A channel outside the current group takes the normal guide return path.
+    fun playSelection(channel: LiveChannel, program: GuideProgram? = null) {
+        val inGroup = lineup?.indexOfFirst { it.key == channel.key } ?: -1
+        tuned = if (inGroup >= 0) LiveTune(checkNotNull(lineup), inGroup, selected)
+            else LiveTune(listOf(channel), 0, null)
+        replay = program?.let { ReplayRequest(it) }
+        val now = clockSeconds()
+        cursor.value = if (program != null && program.end <= now) {
+            GuidePosition(program.start, channelKey = channel.key, followNow = false, freeScroll = true)
+        } else GuidePosition(now, channelKey = channel.key)
+        openFullscreen()
+    }
     fun reopenGuide() {
         val current = tuned
         val history = replayReturn
@@ -589,7 +608,8 @@ private fun LiveBrowser(
     val blockingProblem = problem?.takeUnless { cached }
     val loading = blockingProblem == null && (lineup == null || favorites == null)
     val hasGrid = blockingProblem == null && !lineup.isNullOrEmpty() && favorites != null
-    val helpOpen = hasGrid && !fullscreen && !searching && !categoriesOpen && (helpRequested || helpDismissed == false)
+    val helpOpen = hasGrid && !fullscreen && !searching && !sportsOpen && !categoriesOpen &&
+        (helpRequested || helpDismissed == false)
     fun dismissHelp() {
         helpRequested = false
         if (helpDismissed == false) {
@@ -605,7 +625,7 @@ private fun LiveBrowser(
     }
     var exitPrompt by remember { mutableStateOf(false) }
     val inactivityTimer = if (guide.inactivityTimeout.durationMs > 0 && guide.showPreview &&
-        !fullscreen && hasGrid && !categoriesOpen && !searching && !helpOpen &&
+        !fullscreen && hasGrid && !categoriesOpen && !searching && !sportsOpen && !helpOpen &&
         !exitPrompt && !saveFailed && editor == null && !updating
     ) GuideInactivityTimer(guide.inactivityTimeout.durationMs, guideInteraction, ::openFullscreen) else null
 
@@ -645,7 +665,7 @@ private fun LiveBrowser(
         if (!fullscreen) guideInteraction.intValue++
         back()
     }
-    if (guide.showPreview && !lineup.isNullOrEmpty()) {
+    if (guide.showPreview && !sportsOpen && !lineup.isNullOrEmpty()) {
         LaunchedEffect(selected, lineup) {
             val current = tuned
             if (current == null) {
@@ -694,7 +714,7 @@ private fun LiveBrowser(
         if (event.action == KeyEvent.ACTION_DOWN) panel = GuidePanel.Categories
         true
     }
-    val sideMargin = if (!searching && (hasGrid || loading)) GuideEdge else LiveSideMargin
+    val sideMargin = if (!searching && !sportsOpen && (hasGrid || loading)) GuideEdge else LiveSideMargin
     val previewSpace = if (guide.showPreview && (hasGrid || tunedChannel != null)) guide.previewWidth + 16.dp else 0.dp
     val header = Modifier.layout { measurable, constraints ->
         val child = measurable.measure(constraints.offset(horizontal = -slide.value.roundToPx()))
@@ -720,6 +740,7 @@ private fun LiveBrowser(
             if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) back()
             return@onPreviewKeyEvent true
         }
+        if (sportsOpen && !fullscreen) return@onPreviewKeyEvent false
         backPress.handle(key, { back() }) {
             if (!helpOpen && !fullscreen && tuned != null && editor == null && !updating) {
                 panel = GuidePanel.Grid
@@ -733,16 +754,21 @@ private fun LiveBrowser(
         if (searching) {
             LiveSearchScreen(sources, if (fullscreen) 0.dp else previewSpace, guide.showLogos) { channel, program ->
                 searching = false
-                val inGroup = lineup?.indexOfFirst { it.key == channel.key } ?: -1
-                tuned = if (inGroup >= 0) LiveTune(checkNotNull(lineup), inGroup, selected)
-                    else LiveTune(listOf(channel), 0, null)
-                replay = program?.let { ReplayRequest(it) }
-                val now = clockSeconds()
-                cursor.value = if (program != null && program.end <= now) {
-                    GuidePosition(program.start, channelKey = channel.key, followNow = false, freeScroll = true)
-                } else GuidePosition(now, channelKey = channel.key)
-                openFullscreen()
+                playSelection(channel, program)
             }
+        } else if (!fullscreen && sportsOpen) {
+            TvSportsGuide(
+                state = sports,
+                sources = sources,
+                list = sportsList,
+                previewSpace = if (tunedChannel != null) previewSpace else 0.dp,
+                showLogos = guide.showLogos,
+                onBack = {
+                    sports.reset()
+                    sportsOpen = false
+                },
+                play = { playSelection(it) },
+            )
         } else if (!fullscreen && loading) {
             val focus = remember { FocusRequester() }
             GuideLoading(
@@ -983,7 +1009,7 @@ private fun LiveBrowser(
         if (helpOpen) {
             GuideNavigationHelp(guide, ::dismissHelp, Modifier.align(Alignment.BottomCenter))
         }
-        if (!fullscreen && !searching) {
+        if (!fullscreen && !searching && !sportsOpen) {
             var updateSource by remember(sources) { mutableStateOf<PlaylistGuide?>(null) }
             CategorySidebar(
                 slide = slide,
@@ -995,6 +1021,10 @@ private fun LiveBrowser(
                 onSearch = {
                     panel = GuidePanel.Grid
                     searching = true
+                },
+                onSports = {
+                    panel = GuidePanel.Grid
+                    sportsOpen = true
                 },
                 onSelect = ::select,
                 onPlaylistHold = { updateSource = sources[it] },
@@ -1192,6 +1222,7 @@ private fun CategorySidebar(
     active: Category,
     onPanel: (GuidePanel) -> Unit,
     onSearch: () -> Unit,
+    onSports: () -> Unit,
     onSelect: (Category) -> Unit,
     onPlaylistHold: (String) -> Unit,
 ) {
@@ -1203,6 +1234,7 @@ private fun CategorySidebar(
         onCategories = { onPanel(GuidePanel.Categories) },
         onGuide = { onPanel(GuidePanel.Grid) },
         onSearch = onSearch,
+        onSports = onSports,
     )
     Column(
         Modifier.fillMaxHeight().width(CategorySidebarWidth)

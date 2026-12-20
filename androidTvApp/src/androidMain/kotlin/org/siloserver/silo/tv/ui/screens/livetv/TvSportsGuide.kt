@@ -1,0 +1,311 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.FilterAltOff
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SportsBaseball
+import androidx.compose.material.icons.filled.SportsBasketball
+import androidx.compose.material.icons.filled.SportsFootball
+import androidx.compose.material.icons.filled.SportsHockey
+import androidx.compose.material.icons.filled.SportsMma
+import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.SportsBoard
+import org.siloserver.silo.common.livetv.SportsCard
+import org.siloserver.silo.common.livetv.SportsFilter
+import org.siloserver.silo.common.livetv.SportsGuideState
+import org.siloserver.silo.common.livetv.SportsMenu
+import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
+import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
+
+@Composable
+internal fun TvSportsGuide(
+    state: SportsGuideState,
+    sources: Map<String, PlaylistGuide>,
+    showLogos: Boolean,
+    onBack: () -> Unit,
+    list: LazyListState = rememberLazyListState(),
+    previewSpace: Dp = 0.dp,
+    play: (LiveChannel) -> Unit,
+) {
+    val board = state.observe(sources)
+    val currentPlay by rememberUpdatedState(play)
+    val colors = MaterialTheme.colorScheme
+    val day = remember { FocusRequester() }
+    val showAll = remember { FocusRequester() }
+    var menu by remember { mutableStateOf<SportsMenu?>(null) }
+    var inResults by remember { mutableStateOf(true) }
+    var request by remember { mutableStateOf<String?>(null) }
+    val ids = remember(board.cards) { board.cards.map { it.id } }
+    // Reuse the same LazyListState across playback. A refresh can promote the
+    // selected fixture to another section or replace a local id with an enriched one.
+    LaunchedEffect(ids, board.loading, board.details?.id) {
+        if (!inResults || board.details != null || board.loading) return@LaunchedEffect
+        if (ids.isEmpty()) {
+            if (board.canShowAll) showAll.requestFocus() else day.requestFocus()
+        } else {
+            val index = ids.indexOf(state.anchor).takeIf { it >= 0 }
+                ?: list.firstVisibleItemIndex.coerceIn(ids.indices)
+            if (list.layoutInfo.visibleItemsInfo.none { it.index == index }) list.scrollToItem(index)
+            request = ids[index]
+        }
+    }
+    LaunchedEffect(board.menus.map { it.current }, state.channelsOnly, state.query) {
+        if (state.anchor == null) list.scrollToItem(0)
+    }
+    BackHandler(onBack = onBack)
+    Column(
+        Modifier.fillMaxSize().background(colors.background)
+            .background(Brush.verticalGradient(listOf(colors.primary.copy(alpha = .11f), Color.Transparent)))
+            .dismissGuideDialogOnBack(onBack).padding(horizontal = 48.dp).padding(top = 20.dp),
+    ) {
+        SportsHeader(
+            state, board, day, { menu = it },
+            Modifier.fillMaxWidth().padding(end = previewSpace)
+                .heightIn(min = if (previewSpace > 0.dp) 179.dp else 0.dp)
+                .onFocusChanged {
+                    if (it.hasFocus) {
+                        inResults = false
+                        request = null
+                    }
+                }.focusGroup(),
+        )
+        board.notice?.let { notice ->
+            Text(notice, Modifier.padding(vertical = 4.dp), color = colors.onBackground.copy(alpha = .8f),
+                style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (board.cards.isEmpty()) {
+            Column(
+                Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            ) {
+                if (board.loading) CircularProgressIndicator(Modifier.size(30.dp), color = colors.primary)
+                Text(board.empty, color = colors.onBackground, style = MaterialTheme.typography.titleSmall)
+                if (board.canShowAll && !board.loading) {
+                    SportsButton(Modifier.focusRequester(showAll), state::toggleChannels) { ink ->
+                        Text(stringResource(CommonR.string.sports_show_all), color = ink,
+                            style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxWidth(), state = list,
+                contentPadding = PaddingValues(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                itemsIndexed(board.cards, key = { _, card -> card.id }) { index, card ->
+                    val focusedRow = remember { FocusRequester() }
+                    if (request == card.id) LaunchedEffect(Unit) {
+                        focusedRow.requestFocus()
+                        request = null
+                    }
+                    Column {
+                        if (board.cards.getOrNull(index - 1)?.section != card.section) {
+                            SportsSection(card.section, card.live)
+                        }
+                        SportsEventRow(card, Modifier.focusRequester(focusedRow).onFocusChanged {
+                            if (it.isFocused) {
+                                state.anchor = card.id
+                                inResults = true
+                            }
+                        }) { state.open(card) }
+                    }
+                }
+            }
+        }
+    }
+    menu?.let { current ->
+        SportsOptions(current, onBack = { menu = null }) { choice ->
+            state.choose(current.filter, choice)
+            menu = null
+        }
+    }
+    board.details?.let { card ->
+        SportsChannels(card, board.checking, sources, showLogos, state::closeDetails) { choice ->
+            state.tune(choice) { currentPlay(it) }
+        }
+    }
+}
+
+@Composable
+private fun SportsHeader(
+    state: SportsGuideState,
+    board: SportsBoard,
+    day: FocusRequester,
+    select: (SportsMenu) -> Unit,
+    modifier: Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val keyboard = LocalSoftwareKeyboardController.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Filled.EmojiEvents, null, Modifier.size(29.dp), tint = colors.primary)
+            Text(stringResource(CommonR.string.sports_guide), Modifier.weight(1f), color = colors.onBackground,
+                style = type.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            SportsButton(Modifier.size(40.dp), state::clearFilters) { ink ->
+                Icon(Icons.Filled.FilterAltOff, stringResource(CommonR.string.sports_reset), Modifier.size(20.dp), tint = ink)
+            }
+            SportsButton(Modifier.size(40.dp), state::refresh) { ink ->
+                Icon(Icons.Filled.Refresh, stringResource(CommonR.string.sports_refresh), Modifier.size(20.dp), tint = ink)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.weight(1.16f)) {
+                TvSelectToShowImeHost {
+                    TvMarqueeField(
+                        state.query, state::search, Icons.Filled.Search, stringResource(CommonR.string.sports_search),
+                        imeAction = ImeAction.Search,
+                        onImeAction = {
+                            keyboard?.hide()
+                            day.requestFocus()
+                        },
+                    )
+                }
+            }
+            SportsButton(
+                Modifier.weight(1f).heightIn(min = 42.dp).semantics { selected = state.channelsOnly },
+                state::toggleChannels,
+            ) { ink ->
+                Icon(if (state.channelsOnly) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                    null, Modifier.size(18.dp), tint = ink)
+                Text(stringResource(CommonR.string.sports_channels_only), color = ink, style = type.labelMedium,
+                    fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            board.menus.forEach { menu ->
+                val target = if (menu.filter == SportsFilter.DAY) Modifier.focusRequester(day) else Modifier
+                SportsButton(target.weight(1f), { select(menu) }) { ink ->
+                    Text(menu.current.label, Modifier.weight(1f), color = ink, style = type.labelMedium,
+                        fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Filled.ArrowDropDown, menu.title, Modifier.size(16.dp), tint = ink)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SportsSection(label: String, live: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        if (live) Box(Modifier.size(8.dp).background(colors.error, CircleShape))
+        Text(label, color = colors.onBackground, style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.weight(1f).height(1.dp).background(colors.onBackground.copy(alpha = .14f)))
+    }
+}
+
+private fun SportsCard.icon() = when (code) {
+    "NFL", "NCAAF" -> Icons.Filled.SportsFootball
+    "NBA", "NCAAB", "WNCAAB" -> Icons.Filled.SportsBasketball
+    "MLB" -> Icons.Filled.SportsBaseball
+    "NHL" -> Icons.Filled.SportsHockey
+    "UFC", "BOXING" -> Icons.Filled.SportsMma
+    else -> Icons.Filled.SportsSoccer
+}
+
+@Composable
+private fun SportsEventRow(card: SportsCard, modifier: Modifier, onClick: () -> Unit) {
+    val type = MaterialTheme.typography
+    SportsButton(modifier.fillMaxWidth().heightIn(min = 62.dp), onClick) { ink ->
+        Box(Modifier.size(40.dp).background(ink.copy(alpha = .09f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(card.icon(), null, Modifier.size(23.dp), tint = ink)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+            Text(card.title, color = ink, style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (card.time == card.status) card.league else "${card.league}  ·  ${card.time}",
+                color = ink.copy(alpha = .76f), style = type.bodySmall, fontSize = 14.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(card.status, color = ink, style = type.labelMedium, maxLines = 1)
+        Text(card.count, Modifier.background(ink.copy(alpha = .09f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp), color = ink,
+            style = type.labelSmall, fontSize = 14.sp, maxLines = 1)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(21.dp), tint = ink)
+    }
+}
+
+@Composable
+internal fun SportsButton(
+    modifier: Modifier,
+    onClick: () -> Unit,
+    content: @Composable RowScope.(Color) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.heightIn(min = 39.dp).clip(RoundedCornerShape(11.dp))
+            .background(if (focused) colors.secondary else colors.onBackground.copy(alpha = .09f))
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+    ) {
+        content(if (focused) colors.onSecondary else colors.onBackground)
+    }
+}

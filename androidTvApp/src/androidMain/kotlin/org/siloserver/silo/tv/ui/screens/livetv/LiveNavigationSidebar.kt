@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Search
@@ -45,11 +48,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.shell.TvLibraryTabType
@@ -67,6 +71,7 @@ internal fun LiveNavigationSidebar(
     onCategories: () -> Unit,
     onGuide: () -> Unit,
     onSearch: () -> Unit,
+    onSports: () -> Unit,
 ) {
     val liveFocus = remember { FocusRequester() }
     val profileFocus = remember { FocusRequester() }
@@ -84,7 +89,7 @@ internal fun LiveNavigationSidebar(
             .offset(x = (width - LiveIconWidth).coerceAtMost(0.dp))
             .width(width.coerceIn(LiveIconWidth, LiveNavigationWidth))
             .background(colors.surfaceVariant)
-            .padding(horizontal = 12.dp, vertical = 28.dp)
+            .padding(horizontal = 12.dp, vertical = 20.dp)
             .focusGroup()
             .onPreviewKeyEvent {
                 val event = it.nativeKeyEvent
@@ -110,6 +115,7 @@ internal fun LiveNavigationSidebar(
             Modifier.focusRequester(liveFocus),
             active = true,
         )
+        Shortcut(stringResource(CommonR.string.sports_guide), Icons.Filled.EmojiEvents, expanded, onSports)
         for (root in navigation.roots) {
             val (label, icon) = when (root) {
                 TvRootDestination.Home -> CommonR.string.topBar_home to Icons.Filled.Home
@@ -173,6 +179,11 @@ private fun Shortcut(
                 avatar?.invoke()
             }
         }
-        if (expanded) Text(label, color = foreground, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        if (expanded) BasicText(
+            label, Modifier.padding(end = 7.dp),
+            style = MaterialTheme.typography.labelLarge.copy(color = foreground),
+            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 18.sp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }

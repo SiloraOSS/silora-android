@@ -1,0 +1,203 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.SportsCard
+import org.siloserver.silo.common.livetv.SportsChoice
+import org.siloserver.silo.common.livetv.SportsMenu
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.tv.ui.components.TvDialogDefaults
+import org.siloserver.silo.tv.ui.components.tvDialogSurface
+
+@Composable
+private fun SportsDialog(width: Dp, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    BackHandler(onBack = onBack)
+    Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim).padding(28.dp), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.width(width).tvDialogSurface(stylePalette = LocalUiStyle.current.palette)
+                    .dismissGuideDialogOnBack(onBack).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp), content = content,
+            )
+        }
+    }
+}
+
+/** Request focus after the lazy item is composed, and only again if the
+ * selected entry disappeared. Reordering channels must not change the choice. */
+@Composable
+private fun SportsChoices(
+    keys: List<Any>,
+    initial: Int = 0,
+    row: @Composable (index: Int, modifier: Modifier) -> Unit,
+) {
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
+    var anchor by remember { mutableStateOf(keys[initial]) }
+    var opening by remember { mutableStateOf(true) }
+    LaunchedEffect(keys) {
+        if (anchor !in keys) {
+            list.scrollToItem(0)
+            anchor = keys.first()
+            opening = true
+        }
+    }
+    LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        items(keys.size, key = { keys[it] }) { index ->
+            val target = remember { FocusRequester() }
+            if (opening && keys[index] == anchor) LaunchedEffect(Unit) {
+                target.requestFocus()
+                opening = false
+            }
+            row(index, Modifier.fillMaxWidth().focusRequester(target).onFocusChanged {
+                if (it.isFocused) anchor = keys[index]
+            })
+        }
+    }
+}
+
+@Composable
+internal fun SportsOptions(menu: SportsMenu, onBack: () -> Unit, onChoose: (String) -> Unit) {
+    SportsDialog(420.dp, onBack) {
+        Text(menu.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall)
+        SportsChoices(menu.options.map { it.id }, menu.options.indexOf(menu.current)) { index, modifier ->
+            val option = menu.options[index]
+            val active = menu.current == option
+            SportsButton(modifier.semantics { selected = active }, { onChoose(option.id) }) { ink ->
+                Text(option.label, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.labelMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (active) Icon(Icons.Filled.Check, null, Modifier.size(20.dp), tint = ink)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SportsChannels(
+    card: SportsCard,
+    checking: Boolean,
+    sources: Map<String, PlaylistGuide>,
+    showLogos: Boolean,
+    onBack: () -> Unit,
+    choose: (SportsChoice) -> Unit,
+) {
+    val type = MaterialTheme.typography
+    val colors = MaterialTheme.colorScheme
+    var lineup by remember(card.bouts.isEmpty()) { mutableStateOf(false) }
+    val close = remember { FocusRequester() }
+    val bouts = remember { FocusRequester() }
+    SportsDialog(630.dp, { if (lineup) lineup = false else onBack() }) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(card.title, color = colors.onSurface, style = type.headlineSmall,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(listOf(card.league, card.status, card.time).distinct().joinToString("  ·  "),
+                    color = colors.onSurfaceVariant, style = type.bodySmall, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            SportsButton(Modifier.size(40.dp).focusRequester(close), onBack) { ink ->
+                Icon(Icons.Filled.Close, stringResource(CommonR.string.player_menu_close), Modifier.size(20.dp), tint = ink)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (checking) CircularProgressIndicator(Modifier.size(20.dp), color = colors.primary)
+            val heading = when {
+                checking -> CommonR.string.sports_checking
+                lineup -> CommonR.string.sports_lineup
+                card.feeds.isEmpty() -> CommonR.string.sports_no_feeds
+                else -> CommonR.string.sports_channels_title
+            }
+            Text(stringResource(heading), Modifier.weight(1f), style = type.titleSmall, color = colors.onSurface)
+            if (card.bouts.isNotEmpty() && !checking) {
+                SportsButton(Modifier.focusRequester(bouts), { lineup = !lineup }) { ink ->
+                    Icon(Icons.AutoMirrored.Filled.FormatListBulleted, null, Modifier.size(19.dp), tint = ink)
+                    Text(stringResource(if (lineup) CommonR.string.sports_channels_title else CommonR.string.sports_lineup),
+                        color = ink, style = type.labelMedium)
+                }
+            }
+        }
+        if (lineup) {
+            SportsChoices(card.bouts.indices.toList()) { index, modifier ->
+                var focused by remember { mutableStateOf(false) }
+                Text(
+                    card.bouts[index], modifier.onFocusChanged { focused = it.isFocused }.focusable()
+                        .background(if (focused) colors.secondary else Color.Transparent, RoundedCornerShape(8.dp))
+                        .padding(10.dp),
+                    color = if (focused) colors.onSecondary else colors.onSurface, style = type.bodySmall,
+                )
+            }
+        } else if (card.feeds.isEmpty()) {
+            LaunchedEffect(card.bouts.isEmpty()) {
+                if (card.bouts.isEmpty()) close.requestFocus() else bouts.requestFocus()
+            }
+        } else {
+            if (card.upcoming) Text(stringResource(CommonR.string.sports_early), color = colors.onSurfaceVariant,
+                style = type.bodySmall)
+            SportsChoices(card.feeds.map { it.channel.key }) { index, modifier ->
+                val feed = card.feeds[index]
+                SportsButton(modifier, { if (!checking) choose(feed) }) { ink ->
+                    val logo = if (showLogos) sources[feed.channel.playlist]?.logo(feed.channel) else null
+                    if (logo != null) LiveChannelLogo(logo, Modifier.size(42.dp, 30.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(feed.name, color = ink, style = type.titleSmall, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis)
+                        Text("${feed.playlist}  ·  ${feed.reason}", color = ink.copy(alpha = .78f),
+                            style = type.bodySmall, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    feed.segment?.let { segment ->
+                        Text(segment, Modifier.background(ink.copy(alpha = .09f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 9.dp, vertical = 4.dp), color = ink, style = type.labelSmall,
+                            fontSize = 14.sp, maxLines = 1)
+                    }
+                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(21.dp), tint = ink)
+                }
+            }
+        }
+    }
+}
