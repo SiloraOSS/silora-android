@@ -26,9 +26,10 @@ private fun segmentName(text: String): String? = when (fightSegment.find(text)?.
  * segment time only when the source gives one unambiguous instant. */
 internal fun SportsEvent.segmentStart(label: String): Long? {
     val wanted = segmentName(label) ?: return null
-    return segments.mapNotNull { segment ->
+    fun List<SportsSegment>.starts() = mapNotNull { segment ->
         segment.start?.takeIf { it > 0 && segmentName(segment.name) == wanted }
-    }.distinct().singleOrNull()
+    }.distinct()
+    return segments.starts().ifEmpty { guideSegments.starts() }.singleOrNull()
 }
 
 private fun segmentOrder(segment: String) = when (segment) {
@@ -137,8 +138,10 @@ internal class SportsFightCard(val event: SportsEvent) {
     private val named = label?.named?.let(::sportsWords)
     private val pairs = event.bouts.map { it.first.asTeam(event.league) to it.second.asTeam(event.league) }
     private val headliner = label?.pair?.let { it.first.asTeam(event.league) to it.second.asTeam(event.league) }
-    private val starts = event.segments.mapNotNull { segmentName(it.name) }.distinct()
-        .mapNotNull { key -> event.segmentStart(key)?.let { key to it } }.toMap()
+    // A current XMLTV program can differ from another station's coverage.
+    // A name-only slot has no such clock, so use confirmed cross-channel times.
+    val channel = FightTimes(event)
+    val program = if (event.guideSegments.isEmpty()) channel else FightTimes(event.copy(guideSegments = emptyList()))
 
     private fun matchingPair(raw: Pair<SportsParticipant, SportsParticipant>): Boolean {
         val (left, right) = raw.first.asTeam(event.league) to raw.second.asTeam(event.league)
@@ -158,15 +161,18 @@ internal class SportsFightCard(val event: SportsEvent) {
         if (headliner == null && pairs.isEmpty()) return label.number != null && label.pair == null
         return label.pair?.let(::matchingPair) ?: (label.number != null)
     }
+}
+
+internal class FightTimes(private val event: SportsEvent) {
+    private val starts = (event.segments + event.guideSegments).mapNotNull { segmentName(it.name) }.distinct()
+        .mapNotNull { key -> event.segmentStart(key)?.let { key to it } }.toMap()
 
     fun anchor(segment: String?): Long = starts[segment] ?: event.start
 
     fun ended(segment: String?, now: Long): Boolean {
         if (segment == null) return false
-        val start = starts[segment]
-        return starts.any { (name, at) ->
-            at <= now && if (start == null) segmentOrder(name) > segmentOrder(segment) else at > start
-        }
+        // An out-of-order prelim listing must never end the main card.
+        return starts.any { (name, at) -> at <= now && segmentOrder(name) > segmentOrder(segment) }
     }
 
     fun covers(start: Long, segment: String?): Boolean {
@@ -186,9 +192,9 @@ internal class FightMatcher(events: List<SportsEvent>, private val now: Long) {
     fun program(raw: String, program: GuideProgram, listings: List<GuideProgram>): Pair<SportsEvent, FightLabel>? {
         if (cards.isEmpty() || program.end <= now) return null
         val label = fightProgramLabel(program, raw) ?: return null
-        val match = candidates(label).singleOrNull { it.covers(program.start, label.segment) } ?: return null
-        if (match.ended(label.segment, now)) return null
-        val anchor = match.anchor(label.segment)
+        val match = candidates(label).singleOrNull { it.program.covers(program.start, label.segment) } ?: return null
+        if (match.program.ended(label.segment, now)) return null
+        val anchor = match.program.anchor(label.segment)
         if (program.start > anchor && program.start - anchor <= SPORTS_START_SLOP &&
             listings.any { anchor in it.start until it.end }) return null
         return match.event to label
@@ -204,8 +210,8 @@ internal class FightMatcher(events: List<SportsEvent>, private val now: Long) {
         val label = fightLabel(raw) ?: return null
         if (label.named != null && (feedStart == null || feedStart == 0L)) return null
         val hits = candidates(label).mapNotNull { card ->
-            val anchor = card.anchor(label.segment)
-            if (card.ended(label.segment, now) || programs.claimsSlot(anchor)) return@mapNotNull null
+            val anchor = card.channel.anchor(label.segment)
+            if (card.channel.ended(label.segment, now) || programs.claimsSlot(anchor)) return@mapNotNull null
             if (card.event.status == SportsStatus.LIVE && programs.any { now in it.start until it.end }) return@mapNotNull null
             if (programs.any { row ->
                 row.end <= now && fightProgramLabel(row, raw)?.let { it.segment == label.segment && card.matches(it) } == true
@@ -213,7 +219,7 @@ internal class FightMatcher(events: List<SportsEvent>, private val now: Long) {
             val timing = when {
                 anchor == 0L -> if (feedStart == null) null else SportsTiming.Unverified
                 else -> sportsFeedTime(raw, anchor, zone)
-                    ?: SportsTiming.Unverified.takeIf { feedStart != null && card.covers(feedStart, label.segment) }
+                    ?: SportsTiming.Unverified.takeIf { feedStart != null && card.channel.covers(feedStart, label.segment) }
             }
             timing?.let { card.event to it }
         }

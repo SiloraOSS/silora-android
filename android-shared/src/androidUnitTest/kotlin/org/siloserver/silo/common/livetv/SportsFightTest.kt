@@ -243,6 +243,55 @@ class SportsFightTest {
         assertTrue(cards.all { it.event.bouts.single().segment == null })
     }
 
+    @Test fun scheduledCardsRetainDistinctGuideTimesWithoutAssigningThemToFighters() {
+        val event = ufc.copy(start = kickoff - 7200, segments = emptyList())
+        fun SportsDiscovery.rows() {
+            add(1, "UFC 324 • Prelims", zone = null)
+            add(2, "UFC 324 • Main card", zone = null)
+            add(3, "Other", guide("UFC 324: Gaethje vs Pimblett • Main card"), playlist = "second")
+        }
+        val before = sportsDay(event) { rows() }.single()
+        assertEquals(listOf(1L, 2L, 3L), before.ids())
+        assertEquals(kickoff, before.event.segmentStart("Main card"))
+        assertNull(before.event.segmentStart("Prelims"))
+        assertEquals(event.segments, before.event.segments)
+        assertEquals(event.bouts, before.event.bouts)
+        assertEquals(event.status, before.event.status)
+        val current = sportsDay(event, now = kickoff) { rows() }.single()
+        assertEquals(listOf(2L, 3L), current.ids())
+    }
+
+    @Test fun conflictingGuideTimesWrongOpponentsAndSupersededTimesCannotExpireAFeed() {
+        val event = ufc.copy(start = kickoff - 7200, segments = emptyList())
+        val wrong = sportsDay(event, now = kickoff + 60) {
+            add(1, "UFC 324 • Prelims", zone = null)
+            add(2, "Other", guide("UFC 324: Gaethje vs Taylor • Main card"))
+            add(3, "Other", guide("UFC 324: Main card", kickoff + 7 * 3600))
+        }.single()
+        assertEquals(listOf(1L), wrong.ids())
+        assertNull(wrong.event.segmentStart("Main card"))
+        val conflicting = sportsDay(event, now = kickoff + 60) {
+            add(1, "UFC 324 • Prelims", zone = null)
+            add(2, "Other", guide("UFC 324: Main card"))
+            add(3, "Other", guide("UFC 324: Main card", kickoff + 3600))
+        }.single()
+        assertEquals(listOf(1L, 2L, 3L), conflicting.ids())
+        assertNull(conflicting.event.segmentStart("Main card"))
+        val timed = event.copy(segments = listOf(SportsSegment("Main card", kickoff + 3600)))
+        val official = sportsDay(timed, now = kickoff + 60) {
+            add(1, "UFC 324 • Prelims", zone = null)
+            add(2, "Other", guide("UFC 324: Main card"))
+        }.single()
+        assertEquals(listOf(1L), official.ids())
+        assertEquals(kickoff + 3600, official.event.segmentStart("Main card"))
+        val outOfOrder = sportsDay(timed, now = kickoff + 4500) {
+            add(1, "UFC 324 • Main card", zone = null)
+            add(2, "UFC 324 • Prelims", zone = null)
+            add(3, "Other", guide("UFC 324: Prelims", kickoff + 4200))
+        }.single()
+        assertEquals(listOf(1L), outOfOrder.ids())
+    }
+
     @Test fun aBroadcastMayContinueOverMidnightWithoutClaimingTheBoutsStatus() {
         val midnight = kickoff + 6 * 3600
         val after = ufc.copy(start = midnight - 1800, end = midnight + 3600, status = SportsStatus.LIVE,

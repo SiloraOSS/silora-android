@@ -71,6 +71,28 @@ internal fun SportsSchedule.replacementFor(event: SportsEvent): SportsListing? =
     listings.firstOrNull { it.event.id == event.id }
         ?: listings.singleOrNull { equivalentSportsEvent(it.event, event) }
 
+/** A different channel may now confirm that prelims ended or an untimed
+ * slot belongs to another game. Recheck those against all enabled listings. */
+internal suspend fun SportsEvent.recheckFeed(
+    key: ChannelKey,
+    segment: String?,
+    events: List<SportsEvent>,
+    playlists: List<SearchPlaylist>,
+    from: Long,
+    until: Long,
+    now: Long,
+): SportsFeed? {
+    val source = playlists.singleOrNull { it.source.key == key.playlist } ?: return null
+    val current = withContext(Dispatchers.Default) { source.catalog?.firstOrNull { it.id == key.id } } ?: return null
+    val targeted = !local && !(isFight && segment != null)
+    val candidates = if (targeted) listOf(source.copy(catalog = listOf(current))) else playlists
+    val check = discoverSportsEvents(events, candidates, from, until, now, selectedOnly = targeted)
+    val hit = check.replacementFor(this) ?: return null
+    if (!sameBroadcastAs(hit.event)) return null
+    if (segment != null && segment.split(" · ").any { segmentStart(it) != hit.event.segmentStart(it) }) return null
+    return hit.feeds.firstOrNull { it.channel.key == key && it.segment == segment }
+}
+
 /** Retain one instance in the Live TV visit, including while a game is playing.
  * Only observe it on the visible guide. Disposing the screen stops requests and pending tunes. */
 class SportsGuideState {
@@ -278,25 +300,9 @@ class SportsGuideState {
             val fresh = try {
                 if (source == null || snapshot == null || !source.playlist.enabled ||
                     !source.store.isCurrent(source.playlist)) null
-                else {
-                    val current = withContext(Dispatchers.Default) {
-                        snapshot.search.catalog?.firstOrNull { it.id == channel.id }
-                    }
-                    if (current == null) null else {
-                        // Local-only matches may need a listing on another channel to
-                        // disambiguate a team feed. Scheduled games only need this row.
-                        val targeted = !request.event.local
-                        val candidates = if (targeted) listOf(snapshot.search.copy(catalog = listOf(current)))
-                            else inputs.map { it.search }
-                        val check = discoverSportsEvents(
-                            metadata.events, candidates, from, until, clockSeconds(), selectedOnly = targeted,
-                        )
-                        val hit = check.replacementFor(request.event)
-                        hit?.takeIf { request.event.sameBroadcastAs(it.event) }?.feeds?.firstOrNull {
-                            it.channel.key == channel.key && it.segment == request.feed.segment
-                        }
-                    }
-                }
+                else request.event.recheckFeed(
+                    channel.key, request.feed.segment, metadata.events, inputs.map { it.search }, from, until, clockSeconds(),
+                )
             } catch (_: IOException) { null }
             currentCoroutineContext().ensureActive()
             if (pending !== request) return@LaunchedEffect

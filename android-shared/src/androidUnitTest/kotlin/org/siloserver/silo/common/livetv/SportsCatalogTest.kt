@@ -10,6 +10,7 @@ import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -135,6 +136,38 @@ class SportsCatalogTest {
             assertEquals(listOf(ChannelKey(b.key, 1)), check.listings.flatMap { listing ->
                 listing.feeds.map { it.channel.key }
             })
+        }
+    }
+
+    @Test fun combatSelectionRechecksLaterCoverageFromAnotherPlaylist() = runBlocking {
+        val card = SportsEvent("ufc", "UFC", now, "UFC 324 Gaethje vs Pimblett", status = SportsStatus.SCHEDULED)
+        val events = listOf(card)
+        val slots = source("slots", GuideLineup(emptyMap(), emptyMap(), listOf(LiveChannel(1, "UFC 324 • Prelims"))))
+        val listings = source("cards")
+        val until = now + 21600
+        val initial = discoverSportsEvents(events, listOf(slots.snapshot()), now, until, now).listings.single()
+        val prelims = initial.feeds.single()
+        assertEquals("Prelims", prelims.segment)
+        val mainStart = now + 7200
+        xml("""
+            <programme channel="one" start="20261220200000" stop="20261220230000">
+                <title>UFC 324: Gaethje vs Pimblett • Main card</title>
+            </programme>
+        """).use { reader ->
+            val fresh = listOf(slots.snapshot(), listings.snapshot(provider.id to reader))
+            suspend fun recheck(time: Long) = initial.event.recheckFeed(
+                prelims.channel.key, prelims.segment, events, fresh, now, until, time,
+            )
+            assertEquals(prelims.channel.key, recheck(mainStart - 1)?.channel?.key)
+            assertNull(recheck(mainStart))
+            val updated = discoverSportsEvents(events, fresh, now, until, mainStart).listings.single()
+            assertTrue(updated.event.sameBroadcastAs(card))
+            assertEquals(mainStart, updated.event.segmentStart("Main card"))
+            val main = updated.feeds.single()
+            val selected = updated.event.recheckFeed(main.channel.key, main.segment, events, fresh, now, until, mainStart)
+            assertEquals(ChannelKey(listings.key, 1), selected?.channel?.key)
+            val old = updated.event.copy(guideSegments = listOf(SportsSegment("Main card", mainStart - 1800)))
+            assertNull(old.recheckFeed(main.channel.key, main.segment, events, fresh, now, until, mainStart))
         }
     }
 

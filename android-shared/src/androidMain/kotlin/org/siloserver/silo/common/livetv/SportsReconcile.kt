@@ -70,13 +70,22 @@ internal suspend fun reconcileSportsEvents(
     }
     events.indices.forEach(::indexEvent)
     val context = currentCoroutineContext()
+    val guideSegments = mutableMapOf<Int, MutableSet<SportsSegment>>()
     val disputed = mutableSetOf<Int>()
     val numbered = mutableMapOf<String, Int>()
     for (event in candidates.sortedBy { it.start == 0L }) {
         context.ensureActive()
         val peers = event.identityHints().flatMapTo(linkedSetOf()) { index[it].orEmpty() }
         // Do not recreate a canceled event or an old opponent as a new local listing.
-        if (peers.any { !events[it].local && events[it].suppresses(event) }) continue
+        if (peers.any { !events[it].local && events[it].suppresses(event) }) {
+            // A unique timed listing can fill a missing segment on a scheduled card.
+            // A channel name alone or a withdrawn opponent cannot establish a time.
+            if (event.isFight && event.end != null && event.segments.isNotEmpty()) {
+                val match = peers.singleOrNull { !events[it].local && equivalentSportsEvent(events[it], event) }
+                if (match != null) guideSegments.getOrPut(match) { linkedSetOf() }.addAll(event.segments)
+            }
+            continue
+        }
         // Numbered cards have a single identity even when two playlists
         // disagree about a replacement fighter. Don't publish both with the
         // same key, or let one channel inherit the other label's opponents.
@@ -105,6 +114,7 @@ internal suspend fun reconcileSportsEvents(
             // A bare rotating slot cannot disambiguate a doubleheader.
         }
     }
+    for ((i, times) in guideSegments) events[i] = events[i].copy(guideSegments = times.toList())
     for (i in disputed) {
         val event = events[i]
         val title = fightLabel(event.title, event.league)?.number ?: continue

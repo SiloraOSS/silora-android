@@ -54,6 +54,8 @@ data class SportsEvent(
     val segments: List<SportsSegment> = emptyList(),
     val result: String? = null,
     @Transient val local: Boolean = false,
+    // Local coverage may time a feed but cannot change the official card, lineup or status.
+    @Transient val guideSegments: List<SportsSegment> = emptyList(),
 )
 
 /** The following associations are constructed entirely on the device. */
