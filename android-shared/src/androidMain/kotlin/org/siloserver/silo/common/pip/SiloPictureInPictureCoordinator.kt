@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.util.Rational
+import java.lang.ref.WeakReference
 import org.siloserver.silo.common.R
 import org.siloserver.silo.common.player.PipActionCapability
 import org.siloserver.silo.common.player.LEGACY_PLAYER_SEEK_INTERVALS
@@ -105,7 +106,7 @@ class SiloPictureInPictureCoordinator(
                 enabled = state.enabled,
             )
         ) {
-            activity.setPictureInPictureParams(buildParams(activity, surface, state))
+            activity.tryPip { activity.setPictureInPictureParams(buildParams(activity, surface, state)) }
         }
     }
 
@@ -115,11 +116,13 @@ class SiloPictureInPictureCoordinator(
             previousState?.enabled == true &&
             activity.supportsPictureInPicture()
         ) {
-            activity.setPictureInPictureParams(
-                PictureInPictureParams.Builder()
-                    .setAutoEnterEnabled(false)
-                    .build(),
-            )
+            activity.tryPip {
+                activity.setPictureInPictureParams(
+                    PictureInPictureParams.Builder()
+                        .setAutoEnterEnabled(false)
+                        .build(),
+                )
+            }
         }
     }
 
@@ -146,8 +149,7 @@ class SiloPictureInPictureCoordinator(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         if (!canOfferPictureInPicture(activity, surface)) return false
         val state = stateBySurface[surface] ?: return false
-        activity.enterPictureInPictureMode(buildParams(activity, surface, state))
-        return true
+        return activity.tryPip { activity.enterPictureInPictureMode(buildParams(activity, surface, state)) } == true
     }
 
     fun enterPictureInPictureIfEligible(
@@ -157,8 +159,7 @@ class SiloPictureInPictureCoordinator(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         val state = stateBySurface[surface] ?: return false
         if (!canEnter(activity, surface, state)) return false
-        activity.enterPictureInPictureMode(buildParams(activity, surface, state))
-        return true
+        return activity.tryPip { activity.enterPictureInPictureMode(buildParams(activity, surface, state)) } == true
     }
 
     private fun canEnter(
@@ -175,8 +176,20 @@ class SiloPictureInPictureCoordinator(
             isPlaying = state.isPlaying,
         )
 
+    // Android can advertise PiP on a low-RAM build where the activity
+    // manager actually disallows it. Remember a rejection only for this
+    // host, without retaining the activity or changing the saved setting.
+    private var rejectedHost: WeakReference<Activity>? = null
+
+    private inline fun <T> Activity.tryPip(action: () -> T): T? = try {
+        action()
+    } catch (_: IllegalStateException) {
+        rejectedHost = WeakReference(this)
+        null
+    }
+
     private fun Activity.supportsPictureInPicture(): Boolean =
-        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        rejectedHost?.get() !== this && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
     private fun buildParams(
         context: Context,

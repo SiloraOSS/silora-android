@@ -149,7 +149,7 @@ internal fun PhoneChannelScreen(
         onPlayerVisible(true)
         onDispose { onPlayerVisible(false) }
     }
-    PhonePlaybackLifecycle(playback, koinInject<ProfileAwayTracker>().selectionRequired)
+    PhonePlaybackLifecycle(playback, catalog, koinInject<ProfileAwayTracker>().selectionRequired)
     val pictures = playback.pictures
     BackHandler {
         when {
@@ -160,7 +160,8 @@ internal fun PhoneChannelScreen(
     }
     val tune = playback.session
     var videoBounds by remember { mutableStateOf<Rect?>(null) }
-    val inPip = phonePictureInPicture(tune, videoBounds)
+    val pip = phonePictureInPicture(tune, videoBounds, multiview = pictures.active)
+    val inPip = pip.inPip
     val embedded = !inPip && !panel.full && !pictures.active
     val days = guide.days(channel)
     var archiveAt by remember(channel.key) { mutableStateOf<Long?>(null) }
@@ -263,7 +264,7 @@ internal fun PhoneChannelScreen(
                 tune.fps, replay = program.recorded, tune.liveDelay, onDismiss = { panel.tool = null })
         }
         // The landscape picker is a docked Compose panel in this same window.
-        if (!inPip) PhoneMultiviewDialogs(pictures)
+        if (!inPip) PhoneMultiviewDialogs(pictures, pip.beforeAdd)
     }
 }
 

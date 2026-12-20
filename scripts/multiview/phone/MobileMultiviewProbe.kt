@@ -1,7 +1,9 @@
 package org.siloserver.silo.android.ui.screens.livetv
 
 import android.content.res.Configuration
+import android.media.AudioManager
 import android.os.Bundle
+import android.view.KeyEvent
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,13 +18,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.core.view.allViews
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.ui.PlayerView
 import androidx.lifecycle.lifecycleScope
 import java.io.IOException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.getKoin
 import org.koin.android.ext.android.inject
 import org.siloserver.silo.android.ui.theme.SiloTheme
 import org.siloserver.silo.common.livetv.LiveChannel
@@ -37,16 +46,36 @@ import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
 import org.siloserver.silo.common.pip.SiloPictureInPictureSurface
 import org.siloserver.silo.common.settings.PlayerSettingsStore
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
+import org.siloserver.silo.network.IdentityTransitionKind
+import org.siloserver.silo.network.IdentityTransitionTarget
 
 /** Separate install, loopback-only channels. The probe never reads a viewer's library or playlists. */
 @androidx.annotation.OptIn(UnstableApi::class)
 class MobileMultiviewProbe : ComponentActivity() {
+    private val transitions = DefaultIdentityTransitionBarrier()
     private val pip by inject<SiloPictureInPictureCoordinator>()
-    private val settings by inject<PlayerSettingsStore>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // This isolated process has no signed-in profile. Writes to the real
+        // profile store would be ignored. Supply only this fixture preference.
+        val settings = getKoin().get<PlayerSettingsStore>()
+        val enabled = intent.getBooleanExtra("pip", true)
+        getKoin().declare<PlayerSettingsStore>(object : PlayerSettingsStore by settings {
+            override val pictureInPictureEnabledFlow = flowOf(enabled)
+        }, allowOverride = true)
+        if (intent.getBooleanExtra("metrics", false)) {
+            lifecycleScope.launch {
+                while (true) {
+                    val active = visiblePlayers()
+                    event("views=" + active.size + active.joinToString("") {
+                        " [" + System.identityHashCode(it) + " " + it.metrics() + " playing=" + it.isPlaying + "]"
+                    })
+                    delay(1_000L)
+                }
+            }
+        }
         val login = ProviderLogin("http://127.0.0.1:18761", "local", "local")
         val playlists = buildList {
             add(LivePlaylist(login, "Horizons"))
@@ -54,12 +83,11 @@ class MobileMultiviewProbe : ComponentActivity() {
             if (intent.getBooleanExtra("alias", false)) add(LivePlaylist(login.copy(address = login.address + "/mirror"), "Mirror"))
         }
         val prefs = getSharedPreferences("multiview-fixture", MODE_PRIVATE)
-        val store = LiveTvStore(prefs, filesDir, "probe", "local", "local", DefaultIdentityTransitionBarrier(), 0)
+        val store = LiveTvStore(prefs, filesDir, "probe", "local", "local", transitions, 0)
         val catalog = PhoneLiveCatalog(store, PlaylistRefreshes(), cacheDir)
         val options = PhonePlaybackOptions(timeshift = intent.getBooleanExtra("rewind", false), statistics = true)
         lifecycleScope.launch {
             try {
-                settings.setPictureInPictureEnabled(intent.getBooleanExtra("pip", true))
                 prefs.edit().clear().apply()
                 store.savePlaylists(emptyList(), playlists)
                 catalog.reload()
@@ -117,7 +145,7 @@ class MobileMultiviewProbe : ComponentActivity() {
         val playback = remember {
             PhonePlayback(applicationContext, catalog.http, channels[0], guide, options, {}, {}, multiview = group) { sources }
         }
-        PhonePlaybackLifecycle(playback)
+        PhonePlaybackLifecycle(playback, catalog)
         val first = playback.session?.engine
         val second = group.extra
         BackHandler(group.reserved != null) { group.remove() }
@@ -168,6 +196,44 @@ class MobileMultiviewProbe : ComponentActivity() {
         "dropped=${videoDecoderCounters?.droppedBufferCount} audio=${audioFormat != null} speed=${playbackParameters.speed}"
 
     private fun event(message: String) = Log.i("SiloraPhoneMV", message)
+
+    // Keep measurement and fault injection outside the shipping app. Resolve
+    // current views on demand so a diagnostic cannot extend a player's life.
+    private fun visiblePlayers() = window.decorView.allViews.filterIsInstance<PlayerView>()
+        .mapNotNull { it.player as? ExoPlayer }.filterNot { it.isReleased }.distinct().toList()
+
+    private val interruption = AudioManager.OnAudioFocusChangeListener { }
+
+    @Suppress("DEPRECATION")
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.repeatCount != 0) return super.onKeyDown(keyCode, event)
+        val manager = getSystemService(AudioManager::class.java)
+        when (keyCode) {
+            in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F4 -> {
+                val player = visiblePlayers().getOrNull(keyCode - KeyEvent.KEYCODE_F1) ?: return true
+                val format = player.videoFormat ?: return true
+                event("reclaim=" + System.identityHashCode(player))
+                player.createMessage { _, _ ->
+                    throw ExoPlaybackException.createForRenderer(
+                        IllegalStateException("Simulated decoder reclamation"), "fixture", 0, format,
+                        C.FORMAT_HANDLED, false, PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED,
+                    )
+                }.send()
+            }
+            KeyEvent.KEYCODE_F5 -> manager.requestAudioFocus(interruption,
+                AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            KeyEvent.KEYCODE_F6 -> manager.abandonAudioFocus(interruption)
+            KeyEvent.KEYCODE_F7 -> event("manualPiP=" + pip.enterPictureInPictureOnRequest(
+                this, SiloPictureInPictureSurface.Mobile))
+            KeyEvent.KEYCODE_F8, KeyEvent.KEYCODE_F9 -> lifecycleScope.launch {
+                val kind = if (keyCode == KeyEvent.KEYCODE_F8) IdentityTransitionKind.PROFILE_SWITCH
+                    else IdentityTransitionKind.SIGN_OUT
+                transitions.changing(kind, { IdentityTransitionTarget() }) { event("identity=$kind") }
+            }
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        return true
+    }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()

@@ -168,3 +168,19 @@ include a different subscription with overlapping channel IDs and a mirror of
 the original subscription. The mirror must disable the original stream.
 `--ez long true` exercises long channel labels. Check the docked picker over
 the schedule in landscape and the sheet above the channel list in portrait.
+
+Use `--ez rewind true` for memory Timeshift, `--ez pip false` to test an
+opt-out, and `--ez metrics true` for player identities, frame counters,
+audio format presence, speed and playback progress once a second. These
+options belong only to the loopback probe. F1 through F4 simulate Media3
+decoder reclamation on a visible player in view-tree order. Match the
+logged player identity before and after a handoff. F5 and F6 request and
+release transient audio focus. F7 attempts manual PiP. Confirm that both
+F7 and Home are blocked from entering PiP during an add or a split.
+Home must close every request. Back, Remove or Expand to one playing
+channel should restore single-channel PiP with the saved preference intact.
+
+F8 and F9 simulate a profile switch and sign-out in the test identity
+barrier. They leave the route on screen to verify that an old profile
+cannot resume, even if navigation has yet to dispose its player.
+Relaunch the probe to start a new synthetic session.

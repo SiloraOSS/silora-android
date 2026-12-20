@@ -473,7 +473,7 @@ internal class PhoneTune(
     private fun adapt(active: Boolean) {
         val buffer = adaptive ?: return
         val previous = buffer.speed
-        buffer.observe(engine, active && owner.multiview.extra == null && audio?.canChangeSpeed == true, usingHls)
+        buffer.observe(engine, active && owner.multiview.reserved == null && audio?.canChangeSpeed == true, usingHls)
         trace?.averageAheadMs = buffer.averageAheadMs
         val delay = buffer.takeDelayMs()
         if (delay > 0L) liveDelay = liveDelay.copy(adaptiveMs = liveDelay.adaptiveMs + delay)

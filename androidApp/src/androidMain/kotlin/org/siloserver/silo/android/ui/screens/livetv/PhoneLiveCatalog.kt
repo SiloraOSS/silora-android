@@ -117,6 +117,8 @@ internal class PhoneLiveCatalog(
     fun recentChannels(playlist: String? = null) =
         if (playlist == null) recent else recent.filter { it.playlist == playlist }
 
+    suspend fun awaitIdentityChange() = store.awaitIdentityChange()
+
     fun multiviewSources(group: List<LiveChannel>) =
         MultiviewSources(guides, ::saveLimit, group, savedFavorites, recent)
 

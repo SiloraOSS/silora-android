@@ -169,7 +169,7 @@ private fun MultiviewProblem.message() = when (this) {
 }
 
 @Composable
-internal fun PhoneMultiviewDialogs(pictures: PhoneMultiview) {
+internal fun PhoneMultiviewDialogs(pictures: PhoneMultiview, beforeAdd: () -> Unit) {
     val issue = pictures.group.problem
     val message = issue?.message() ?: pictures.message
     val editing = pictures.editing
@@ -189,7 +189,11 @@ internal fun PhoneMultiviewDialogs(pictures: PhoneMultiview) {
         pictures.picking -> PhoneMultiviewPicker(
             pictures.sources, pictures.changing?.playlist ?: pictures.primary.playlist, pictures.channels,
             replacing = pictures.changing != null,
-            onSelect = pictures::choose, onDismiss = pictures::dismiss,
+            onSelect = { channel ->
+                beforeAdd()
+                pictures.choose(channel)
+            },
+            onDismiss = pictures::dismiss,
         )
     }
 }

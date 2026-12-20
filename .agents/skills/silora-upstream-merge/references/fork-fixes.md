@@ -203,6 +203,14 @@ one focus owner, fresh memory rewind on promotion and the 2.5-second
 release wait before replacement. Include failure of another tile during
 the account check in `LiveMultiviewTest`.
 
+For 3I interruptions run `PhoneMultiviewPipTest` and
+`PictureInPictureActionsTest`. Confirm the add clears the mobile
+coordinator synchronously in `PhonePlayerLifecycle`. Test Home during
+a check, tuning, replacement and recovery. Verify zero players until
+return, only one on return, and no entry on a stale profile. Check
+runtime rejection in `SiloPictureInPictureCoordinator` on low-RAM
+Android even when the package manager advertises the PiP feature.
+
 For 3G check
 `PhonePlayerLifecycle.kt` against the phone activity's PiP callbacks.
 Use rendered, playing video and the existing setting. Keep the same surface
