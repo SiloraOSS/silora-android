@@ -32,6 +32,17 @@ class SportsMatcherTest {
     private fun listing(title: String, description: String = "", start: Long = kickoff) =
         GuideProgram(start, start + 7200, title, description)
 
+    @Test fun repeatedEventChannelsUseTheirOwnProgramWindowAndProviderClock() {
+        val first = LiveChannel(1, "NFL | 13:00 TEN @ IND", playlist = "first")
+        val other = LiveChannel(1, first.name, playlist = "other")
+        assertEquals(first, matcher.match(first, emptyList(), eastern).single().channel)
+        assertTrue(matcher.match(other, listOf(listing("Evening News")), eastern).isEmpty())
+        assertTrue(matcher.match(other, emptyList(), ZoneId.of("America/Denver")).isEmpty())
+        assertEquals(other, matcher.match(other, emptyList(), eastern).single().channel)
+        val program = listing("NFL Football", "Kickoff: IND @ TEN.")
+        assertEquals(SportsEvidence.GuideDescription, matcher.match(other, listOf(program), eastern).single().evidence)
+    }
+
     @Test fun neitherRegionNorDeviceClockIsEvidenceOfTheProviderZone() {
         val label = "US | NFL E 10: 13:00 Tennessee Titans vs Indianapolis Colts (CBS) 12-20"
         val west = ZoneId.of("America/Los_Angeles")

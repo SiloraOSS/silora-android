@@ -20,6 +20,34 @@ class SportsFightTest {
     private val zuffa = SportsEvent("zub", "BOXING", kickoff, "Zuffa Boxing 1 Walsh vs Ocampo")
     private val boxing = SportsEvent("box", "BOXING", kickoff, "Amanda Serrano vs Reina Tellez")
 
+    @Test fun bareAliasesNeedBothFightersOnOneUnambiguousActiveCard() {
+        val bout = SportsBout(SportsParticipant("Zoë O'Neal", aliases = setOf("Lady Blue")),
+            SportsParticipant("Kira West", aliases = setOf("Sun Ray")))
+        val event = boxing.copy(title = "Arena", bouts = listOf(bout))
+        val matcher = FightMatcher(listOf(event), kickoff - 60)
+        val row = guide("Sun Ray @ Lady Blue")
+        assertEquals(event, matcher.program("Station", row, listOf(row))?.first)
+        assertEquals(event, matcher.channel("O’Neal at West", emptyList(), eastern, null)?.first)
+        assertNull(matcher.channel("Lady Blue vs East", emptyList(), eastern, null))
+        val second = event.copy(id = "second", league = "UFC")
+        val ambiguous = FightMatcher(listOf(event, second), kickoff - 60)
+        assertNull(ambiguous.program("Station", row, listOf(row)))
+        assertEquals(second, ambiguous.channel("UFC: Lady Blue vs Sun Ray", emptyList(), eastern, null)?.first)
+    }
+
+    @Test fun repeatedNumberedCardRetainsEachChannelsOwnSegmentAndConflictingWindow() {
+        val matcher = FightMatcher(listOf(ufc.copy(segments = emptyList()), zuffa), kickoff - 60)
+        val row = guide("UFC 324", kickoff + 60)
+        val conflict = guide("Series", kickoff - 240, duration = 300)
+        val raw = "UFC324: Main Card"
+        assertEquals("Main card", matcher.program(raw, row, listOf(row))?.second?.segment)
+        assertNull(matcher.program(raw, row, listOf(conflict, row)))
+        assertEquals("Prelims", matcher.program("UFC 324 Prelims", row, listOf(row))?.second?.segment)
+        assertNull(matcher.program("UFC 323 Main Card", row, listOf(row))?.second?.segment)
+        assertEquals("Main card", matcher.program(raw, row.copy(), listOf(row))?.second?.segment)
+        assertEquals(zuffa, matcher.channel("Zuffa Boxing1", emptyList(), eastern, null)?.first)
+    }
+
     @Test fun promotionNumberBothOpponentsAndSegmentEvidenceRemainDistinct() {
         val events = sportsDay(ufc, night, zuffa, boxing, now = kickoff - 5 * 3600) {
             add(1, "US | UFC 324: Early Prelims")

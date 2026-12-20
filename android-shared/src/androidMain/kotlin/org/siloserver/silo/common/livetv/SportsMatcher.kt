@@ -151,6 +151,34 @@ private fun allowsShortName(text: String, full: String, label: String): Boolean 
     return sportsWords(text.substring(boundary.range.last + 1)) == label
 }
 
+// An inexpensive negative test for unconnected labels. A collision only
+// admits extra work to the exact matcher. Non-ASCII names and apostrophes
+// need its full folding rules, so don't reject those here.
+internal class SportsWordFilter {
+    private val bits = BooleanArray(8_192)
+
+    fun add(word: String) { bits[word.hashCode() and bits.lastIndex] = true }
+
+    fun possible(text: String): Boolean {
+        var code = 0
+        var word = false
+        for (c in text) {
+            if (c == '\'' || c.code > 127 && c != '•' && c != '·' && c != '–' && c != '—') return true
+            if (c.isLetterOrDigit()) {
+                // A card number can follow a promotion without whitespace.
+                if (c in '0'..'9' && word && bits[code and bits.lastIndex]) return true
+                code = code * 31 + c.lowercaseChar().code
+                word = true
+            } else if (word) {
+                if (bits[code and bits.lastIndex]) return true
+                code = 0
+                word = false
+            }
+        }
+        return word && bits[code and bits.lastIndex]
+    }
+}
+
 /** Index team names once per slate instead of scanning every game for every title. */
 internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = null) {
     private data class Side(val game: SportsGame, val team: SportsTeam)
@@ -158,6 +186,7 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
     private val teamChannels = mutableMapOf<String, MutableList<SportsGame>>()
     private val initials = mutableSetOf<String>()
     private var longestName = 0
+    private val terms = SportsWordFilter()
     private val starts = LongArray(games.size) { games[it].start }.also { it.sort() }
 
     init {
@@ -170,7 +199,8 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
                 teamChannels.getOrPut(key) { mutableListOf() }.add(game)
                 for (name in (team.aliases + team.name).map(::sportsWords).distinct()) {
                     if (name.isEmpty()) continue
-                    initials.add(name.substringBefore(' '))
+                    val token = name.substringBefore(' ')
+                    if (initials.add(token)) terms.add(token)
                     names.getOrPut(name) { mutableListOf() }.add(Side(game, team))
                     longestName = maxOf(longestName, name.length)
                 }
@@ -257,17 +287,19 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
     private val evidence = hashMapOf<GuideProgram, Evidence?>()
     private fun resolve(program: GuideProgram): Evidence? {
         val title = program.title
+        val byName = terms.possible(title)
+        if (!byName && !terms.possible(program.description)) return null
         val sports = sportsLeagueLabel.containsMatchIn(title) || sportTitle.containsMatchIn(title)
         if (!sports && !versus.containsMatchIn(title)) return null
         if (sportsExcluded.containsMatchIn(title)) return null
         val league = sportsCompetition(title)
-        val byTitle = opponents(title, league)
+        val byTitle = if (byName) opponents(title, league) else emptySet()
         if (byTitle.isEmpty() && (!sports || explicitPair.containsMatchIn(title))) return null
-        if (sportsExcluded.containsMatchIn(program.description)) return null
         val games = when {
             byTitle.isNotEmpty() -> byTitle
             else -> opponents(program.description, league).filter { it.accepts(sportsCompetition(program.description)) }
         }
+        if (games.isEmpty() || sportsExcluded.containsMatchIn(program.description)) return null
         val hits = games.filter {
             abs(program.start - it.start) <= SPORTS_START_SLOP && it.start < program.end &&
                 it.compatible(title) && (byTitle.isNotEmpty() || it.compatible(program.description))
@@ -292,14 +324,17 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         return SportsMatch(game, channel, pick.source, SportsTiming.GuideStart)
     }
 
-    private fun channelMatch(channel: LiveChannel, zone: ZoneId?): SportsMatch? {
-        val raw = channel.providerName
+    private class Label(val game: SportsGame, val evidence: SportsEvidence, val timing: SportsTiming)
+    private val labels = hashMapOf<Pair<String, ZoneId?>, Label?>()
+
+    private fun channelMatch(raw: String, zone: ZoneId?): Label? {
+        if (!plausibleTitle(raw)) return null
         if (sportsExcluded.containsMatchIn(raw)) return null
         val name = sportsWords(epgSearchName(raw))
         // Only a dedicated, league-qualified full team name can stand alone.
         // Two games for the same team require additional evidence.
         teamChannels[name]?.singleOrNull()?.let {
-            return SportsMatch(it, channel, SportsEvidence.TeamChannel, SportsTiming.Unverified)
+            return Label(it, SportsEvidence.TeamChannel, SportsTiming.Unverified)
         }
         if (!versus.containsMatchIn(raw)) return null
         val pair = opponents(raw, sportsCompetition(name))
@@ -317,7 +352,7 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
             if (!game.compatible(raw)) return@mapNotNull null
             val timing = if (game.start == 0L) SportsTiming.Unverified
                 else sportsFeedTime(raw, game.start, zone) ?: return@mapNotNull null
-            SportsMatch(game, channel, SportsEvidence.EventChannel, timing)
+            Label(game, SportsEvidence.EventChannel, timing)
         }.singleOrNull()
     }
 
@@ -329,11 +364,15 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
             // kickoff. Keep the actual winner at kickoff authoritative.
             hit.takeUnless { program.start > it.game.start && programs.any { p -> it.game.start in p.start until p.end } }
         }.distinctBy { it.game.id }
-        if (!checkName || !plausibleTitle(channel.providerName)) return hits
-        val feed = channelMatch(channel, zone) ?: return hits
-        if (hits.any { it.game.id == feed.game.id }) return hits
+        val raw = channel.providerName
+        if (!checkName || !terms.possible(raw)) return hits
+        val key = raw to zone
+        val feed = if (key in labels) labels[key] else channelMatch(raw, zone).also {
+            if (labels.size < 2_048 && raw.length <= 320) labels[key] = it
+        }
+        if (feed == null || hits.any { it.game.id == feed.game.id }) return hits
         // A stale event label must not overrule the effective PM4 listing.
         if (programs.claimsSlot(feed.game.start)) return hits
-        return hits + feed
+        return hits + SportsMatch(feed.game, channel, feed.evidence, feed.timing)
     }
 }

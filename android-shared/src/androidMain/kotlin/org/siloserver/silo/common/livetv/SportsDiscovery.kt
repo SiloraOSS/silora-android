@@ -189,12 +189,12 @@ internal class SportsDiscovery(
                     add(event.id, SportsFeed(channel, SportsEvidence.RegionalListing, SportsTiming.GuideStart))
                 }
                 val (event, label) = fights.program(raw, program, programs) ?: continue
-                val reason = if (fightLabel(program.title) != null) SportsEvidence.GuideTitle else SportsEvidence.GuideDescription
+                val reason = if (fights.label(program.title) != null) SportsEvidence.GuideTitle else SportsEvidence.GuideDescription
                 add(event.id, SportsFeed(channel, reason, SportsTiming.GuideStart, label.segment))
             }
             if (!byName || !today && feedStart == null) continue
             val (event, timing) = fights.channel(raw, programs, zone, feedStart) ?: continue
-            add(event.id, SportsFeed(channel, SportsEvidence.EventChannel, timing, fightLabel(raw)?.segment))
+            add(event.id, SportsFeed(channel, SportsEvidence.EventChannel, timing, fights.label(raw)?.segment))
         }
         return events.mapNotNull { event ->
             val options = feeds[event.id]?.values.orEmpty()
@@ -256,13 +256,22 @@ private fun station(label: String): String? {
 }
 
 private class RegionalBroadcasts(events: List<SportsEvent>) {
+    private val regional = SportsWordFilter().also { words ->
+        for (token in listOf("yes", "monumental", "mnmt", "washington")) words.add(token)
+    }
+    private val stations = hashMapOf<String, String?>()
     private val byStation = events.flatMap { event ->
         event.broadcasters.mapNotNull(::station).distinct().map { it to event }
     }.groupBy({ it.first }, { it.second })
 
     fun match(channel: LiveChannel, program: GuideProgram): SportsEvent? {
         if (byStation.isEmpty() || program.description.isNotBlank()) return null
-        val events = byStation[station(channel.providerName)] ?: return null
+        val raw = channel.providerName
+        if (!regional.possible(raw)) return null
+        val id = if (raw in stations) stations[raw] else station(raw).also {
+            if (stations.size < 512 && raw.length <= 320) stations[raw] = it
+        }
+        val events = byStation[id] ?: return null
         val league = sportsCompetition(program.title) ?: return null
         val title = sportsWords(program.title)
         if (title != league.lowercase() && title !in setOf("nba basketball", "nhl hockey", "mlb baseball")) return null

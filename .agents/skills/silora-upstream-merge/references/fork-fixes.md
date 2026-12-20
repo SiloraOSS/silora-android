@@ -140,6 +140,8 @@ On large catalogs keep scan-local caches bounded. `SportsCatalog` shares success
 
 Retain a single `SportsSchedule.evidence` only for the current guide. `SportsGuideState` compares readers, assignments, catalog, program cache, time and slate before a targeted recheck. Verify cross-provider prelim cutoffs, local teams, score updates and interrupted selections with `SportsScanTest` and `SportsCatalogTest`.
 
+`SportsWordFilter` and `FightMatcher` shortlist work. Full alias, league, broadcaster, segment and timing checks still decide each option. Re-run `SportsMatcherTest`, `SportsFightTest` and the synthetic comparison before changing token rules.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in
