@@ -20,12 +20,19 @@ class EpgIndex(
         return EpgRow(order, rows)
     }
 
-    fun row(id: String) = EpgRow(order, readers.mapValues { (_, reader) ->
-        try {
-            reader.row(id)
-        } catch (_: IOException) {
-            // Loss of a single file must not hide working sources.
-            XmlGuideRow(emptyList())
+    fun row(id: String) = row(id, order) {}
+
+    internal fun row(id: String, enabled: List<String>, onReadFailure: () -> Unit) = EpgRow(enabled, buildMap {
+        for (source in enabled) {
+            val reader = readers[source] ?: continue
+            val row = try {
+                reader.row(id)
+            } catch (_: IOException) {
+                // Loss of a single file must not hide working sources.
+                onReadFailure()
+                XmlGuideRow(emptyList())
+            }
+            put(source, row)
         }
     })
 

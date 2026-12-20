@@ -79,6 +79,18 @@ existing Night Mode PCM fallback before that path is available. Follow the
 controller tests and signed-device checks in the
 [Night Mode guide](../../../../docs/playback/night-mode.md#automated-validation).
 
+## Shared Sports Guide (`sports-guide`)
+
+Keep `livetv/SportsMatcher.kt`, `SportsFeedTime.kt` and `SportsCatalog.kt` in
+Android shared code. SG1 and SG2 are local matching only. Preserve the original
+provider label, playlist-scoped channel key and viewer's display name. Keep
+`XmlGuideIndex.scanTitles` cancellable and resolve candidate rows through
+`EpgIndex` using current source priority and manual assignments. A compact title
+hit alone cannot override the effective guide. Do not start network requests or
+playback while matching. Run `SportsCatalogTest`, `SportsMatcherTest`,
+`XmlGuideIndexTest` and `LiveSearchTest` after changes to catalog or guide storage.
+Check both numbered feeds without guide IDs and ambiguous simultaneous games.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

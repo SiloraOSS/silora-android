@@ -275,6 +275,17 @@ class XmlGuideIndex private constructor(
     // The session owns the descriptor. Closing an old index during a refresh
     // can interrupt a search, but must never wait for a scan on the UI thread.
     suspend fun searchTitles(query: LiveSearchQuery, hit: (String, Long, Long, String) -> Unit) {
+        scanTitles(requiredMask = query.mask) { id, start, end, title ->
+            if (query.matches(title)) hit(id, start, end, title)
+        }
+    }
+
+    internal suspend fun scanTitles(
+        requiredMask: Long = 0L,
+        from: Long = Long.MIN_VALUE,
+        until: Long = Long.MAX_VALUE,
+        visit: (String, Long, Long, String) -> Unit,
+    ) {
         titleLock.withLock {
             val channel = (titles ?: file).channel
             channel.position(data.searchOffset)
@@ -286,7 +297,7 @@ class XmlGuideIndex private constructor(
                 val mask = input.readLong()
                 val length = input.readUnsignedShort()
                 if (length > text.size) throw IOException("Invalid title size")
-                if (mask and query.mask != query.mask) {
+                if (mask and requiredMask != requiredMask) {
                     val skip = Int.SIZE_BYTES + 2 * Long.SIZE_BYTES + length
                     if (input.skipBytes(skip) != skip) throw IOException("Truncated title index")
                     return@repeat
@@ -294,9 +305,12 @@ class XmlGuideIndex private constructor(
                 val id = data.names.getOrNull(input.readInt()) ?: throw IOException("Invalid title channel")
                 val start = input.readLong()
                 val end = input.readLong()
+                if (end <= from || start >= until) {
+                    if (input.skipBytes(length) != length) throw IOException("Truncated title index")
+                    return@repeat
+                }
                 input.readFully(text, 0, length)
-                val title = String(text, 0, length, Charsets.UTF_8)
-                if (query.matches(title)) hit(id, start, end, title)
+                visit(id, start, end, String(text, 0, length, Charsets.UTF_8))
             }
         }
     }
