@@ -247,7 +247,7 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
     // Longest whole name next to the separator wins. "New York Giants" must
     // not turn into a match for a different team that also uses "Giants".
     private fun sides(text: String, left: Boolean): List<Side> {
-        val full = sportsWords(text)
+        val full = sportsWords(text.withoutSportsBadges())
         var label = full
         // The schedule may use just the school, while a listing names its mascot.
         val hasMascot = left && collegeSuffix.containsMatchIn(label)

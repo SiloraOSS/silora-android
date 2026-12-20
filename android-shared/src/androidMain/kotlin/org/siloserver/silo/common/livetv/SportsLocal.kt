@@ -87,6 +87,12 @@ internal fun SportsEvent.asGame(): SportsGame? {
 internal val fixtureNumber = Regex("""(?i)\bgame\s*#?\s*(\d+)\b""")
 internal val explicitPair = Regex("""(?i)\b(?:vs?|versus|at)\b\.?|@""")
 internal val pairSeparator = Regex("""(?i)(?:\b(?:vs?|versus|at)\b\.?|@|(?<=\s)[–—/-](?=\s))""")
+// Some guides append decorative superscripts directly to an opponent.
+// They are station labels, never part of a team name or evidence of play.
+private val providerBadge = Regex("""ᴸᶦᵛᵉ|ᴸᴵⱽᴱ|ᴺᵉʷ|ᴺᴱᵂ|ᵁ?ᴴᴰ""")
+internal fun String.withoutSportsBadges() =
+    if (all { it.code < 128 }) this else replace(providerBadge, " ")
+
 private val extra = Regex(
     """(?i)\([^)]{0,80}\)|\[[^]]{0,80}]|\b(?:4k|8k|uhd|fhd|hd|sd|2160p|1080[pi]|720p|60fps|live|""" +
         """early prelim(?:s|inaries)?|prelim(?:s|inaries)?|main card|under ?card|main event|home feed|away feed)\b""",
@@ -112,7 +118,7 @@ private val ambiguousMarket = setOf("la", "ny", "nyc", "los angeles", "new york"
  * narrower than matching against a verified schedule. Never display raw EPG prose. */
 internal fun localPair(label: String): Pair<SportsParticipant, SportsParticipant>? {
     if (label.length > 320 || sportsExcluded.containsMatchIn(label) || outcome.containsMatchIn(label)) return null
-    val clean = extra.replace(feedDate.replace(label, " "), " ")
+    val clean = extra.replace(feedDate.replace(label.withoutSportsBadges(), " "), " ")
     val clock = feedClock.find(clean)
     val text = if (clock == null) clean else clean.take(clock.range.first) + " " +
         clean.substring(clock.range.last + 1).replaceFirst(suffix, "")

@@ -41,6 +41,24 @@ internal fun SportsDiscovery.add(
 internal fun SportsListing.ids() = feeds.map { it.channel.id }
 
 class SportsDiscoveryTest {
+    @Test fun superscriptProviderBadgesNeverChangeTheOpponentOrConfirmLivePlay() {
+        val women = game("WNCAAB", "LSU Women", "UConn Women")
+        for (slate in listOf(listOf(women), emptyList())) {
+            val rows = sportsDay(*slate.toTypedArray()) {
+                add(1, "Station", guide("NCAA Women's Basketball: UConn vs LSU ᴸᶦᵛᵉ"))
+                add(2, "Station", guide("NCAA Women's Basketball: LSU vs UConn ᴸᶦᵛᵉ"))
+                add(3, "WBB: UConn vs LSU ᴸᴵⱽᴱ")
+                add(4, "Station", guide("WBB: UConn vs LSU ᴺᵉʷ ᴴᴰ"))
+                add(5, "MBB: UConn vs LSU ᴸᶦᵛᵉ", guide("Local News"))
+            }
+            val row = rows.single()
+            assertEquals(listOf(1L, 2L, 3L, 4L), row.ids())
+            assertEquals(slate.isEmpty(), row.event.local)
+            assertFalse(row.event.title.contains('ᴸ'))
+            assertFalse(row.event.status == SportsStatus.LIVE)
+        }
+    }
+
     @Test fun collegeAliasesRespectSportSchoolRankAndBroadcastDate() {
         val state = game("NCAAB", "Florida State", "Houston")
         val florida = game("NCAAB", "Florida", "Houston")
