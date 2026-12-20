@@ -765,6 +765,7 @@ private fun LiveBrowser(
                 showLogos = guide.showLogos,
                 onBack = {
                     sports.reset()
+                    if (tunedChannel == null) sports.protectScores(false)
                     sportsOpen = false
                 },
                 play = { playSelection(it) },
@@ -912,6 +913,7 @@ private fun LiveBrowser(
             val recent = history.filterNot { it.key == channel.key }.map(::playerLabel)
             val activeReplay = replay
             LiveChannelPlayer(
+                onDelayedPlayback = sports::protectScores,
                 profileSelectionRequired = navigation.profileSelectionRequired,
                 recent = recent,
                 onWatched = { historyChanges.trySend(HistoryChange.Watched(channel)) },

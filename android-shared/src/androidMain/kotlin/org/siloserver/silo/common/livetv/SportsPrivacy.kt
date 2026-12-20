@@ -1,0 +1,78 @@
+package org.siloserver.silo.common.livetv
+
+// Provider labels can contain results before the viewer has even opened a card.
+// Keep unmodified names for local matching. Only the display model is scrubbed.
+private val scoreLine = Regex("""(?<![\d/])\d{1,3}\s*[-–—:×]\s*\d{1,3}(?!\d|\s*(?:[ap]\.?m|[ecmp][ds]?t|utc)\b)""", RegexOption.IGNORE_CASE)
+private val sideScore = Regex(
+    """(?i)[(\[]\s*(?:L|D|\d{1,3})\s*[)\]]|(?<![\d:])\d{1,3}(?:,|\s*/|\s+vs?\.?|\s+@|\s+at)?\s+\p{L}[^,]*?\s+\d{1,3}\b""",
+)
+private val suffixScore = Regex("""\s+\d{1,3}\s*[-–—:×]\s*\d{1,3}\s*$""")
+private val outcomeWord = Regex(
+    """(?i)\b(?:def(?:eated|eats|eat)?\.?|beat(?:en|s)?|won|winner|wins?|loss|lost|loses?|victory|victorious|""" +
+        """draw|knocks?|knocked|knock[- ]?out|t?k\.?o\.?(?:s|['’]?d)?|submission|submit(?:s|ted|ting)?|decision|(?:U|S|M)D|DQ|""" +
+        """outpoints?|outpointed|via|armbar|chok(?:e[sd]?|ing)|taps? out|disqualifi(?:ed|cation)|prevails?|triumphs?|""" +
+        """stoppage|finish(?:es|ed)?|round\s*\d+|r(?:nd)?\.?\s*\d+|result(?:s)?|no contest|""" +
+        """retains?|champion|eliminated|advances?|penalt(?:y|ies)|walk[- ]?off|shutout|stuns?|stops?)\b""",
+)
+internal fun sportsOutcome(label: String): Boolean {
+    if (outcomeWord.containsMatchIn(label) || sideScore.containsMatchIn(label)) return true
+    if (!scoreLine.containsMatchIn(label)) return false
+    // Numbered feeds frequently read "06: 13:00 Giants vs Patriots".
+    // Only strip an actual clock before the pairing, never the score after it.
+    val pairing = explicitPair.find(label) ?: return true
+    val before = label.take(pairing.range.first)
+    // A clock has a team name between it and "vs". "City 14:13 vs United" does not.
+    val clean = feedClock.replace(before) {
+        if (before.drop(it.range.last + 1).any(Char::isLetter)) " " else it.value
+    } + label.drop(pairing.range.first)
+    return scoreLine.containsMatchIn(clean)
+}
+
+/** Numbered feeds can end with a date indistinguishable from a score. Keep the useful prefix. */
+internal fun String.sportsChannelLabel(fallback: String): String {
+    if (!sportsOutcome(this)) return this
+    val prefix = replace(suffixScore, "").trimEnd()
+    return if (prefix.isNotEmpty() && prefix != this && !sportsOutcome(prefix)) prefix else fallback
+}
+
+/** The full event, aliases and raw result fields never become semantics or search text. */
+internal fun SportsEvent.safeTitle(): String {
+    // A late substitution can leave an obsolete headliner in the card title.
+    val removedPair = isFight && bouts.any { !it.onCard } &&
+        fightLabel(title, league)?.let { it.pair != null && !SportsFightCard(this).matches(it) } == true
+    if (!removedPair && !sportsOutcome(title)) return title
+    if (!isFight) {
+        val names = listOfNotNull(away?.name, home?.name).filterNot(::sportsOutcome)
+        if (names.size == 2) return names.joinToString(" vs ")
+    }
+    // Preserve the promotion and number when the rest names a winner.
+    return fightLabel(title, league)?.number ?: sportsLeagues[league]?.name ?: league
+}
+
+// Results feeds can list winners first. When hiding outcomes, order both
+// names independently of the result, and omit prose and round descriptions.
+internal fun SportsBout.presentation(hidden: Boolean, clock: (Long) -> String): String {
+    val names = listOf(first.name, second.name)
+    val participants = if (hidden) names.filterNot(::sportsOutcome).sorted() else names
+    return listOfNotNull(
+        segment?.takeUnless { sportsOutcome(it) },
+        participants.joinToString(" vs ").takeIf { participants.size == 2 },
+        start?.takeIf { it > 0L }?.let(clock),
+        result?.takeIf { !hidden && status == SportsStatus.FINAL && it.isNotBlank() },
+    ).joinToString(" · ")
+}
+
+internal fun SportsEvent.visibleScore(): String? {
+    if (status != SportsStatus.LIVE && status != SportsStatus.FINAL) return null
+    if (isFight) return result?.takeIf { it.isNotBlank() }
+    if (homeScore == null || awayScore == null || homeScore < 0 || awayScore < 0) return null
+    val first = home?.name ?: return null
+    val second = away?.name ?: return null
+    // Local providers often use “away at home” while schedules use “home vs away”.
+    val display = safeTitle()
+    val homeFirst = display.startsWith(first, ignoreCase = true)
+    val awayFirst = display.startsWith(second, ignoreCase = true)
+    if (awayFirst && (!homeFirst || second.length > first.length)) return "$awayScore – $homeScore"
+    if (homeFirst) return "$homeScore – $awayScore"
+    return "$second $awayScore · $first $homeScore"
+}

@@ -79,6 +79,20 @@ class LiveTvStore(
     private val playlistsKey = prefix + "playlists"
     private val seededKey = prefix + "global_order_seeded." + profileId
     private val historyKey = prefix + "recents." + profileId
+    private val sportsKey = prefix + "sports." + profileId
+    internal val sports by lazy { SportsProfile(this) }
+
+    internal suspend fun readSports() = access {
+        preferences.getString(sportsKey, null)?.let { Json.decodeFromString<SportsPreferences>(it) }
+            ?: SportsPreferences()
+    }
+
+    internal suspend fun saveSports(settings: SportsPreferences) = access {
+        if (!preferences.edit().putString(sportsKey, Json.encodeToString(settings)).commit()) {
+            throw LiveTvStorageFailure()
+        }
+    }
+
     private val categoryPrefix = prefix + "guide_category."
     private val browsePrefix = prefix + "browse."
     private val epgPrefix = prefix + "epg."

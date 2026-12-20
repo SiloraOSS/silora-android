@@ -56,6 +56,9 @@ data class SportsCard(
     val count: String,
     val feeds: List<SportsChoice>,
     val bouts: List<String>,
+    val participants: List<SportsFavorite>,
+    val favorite: Boolean,
+    val score: String?,
 )
 
 data class SportsBoard(
@@ -75,7 +78,7 @@ internal data class SportsFilters(
     val league: String = "",
     val playlist: String = "",
     val query: String = "",
-    val channelsOnly: Boolean = true,
+    val favoritesOnly: Boolean = false,
 )
 
 private val nonspacing = Regex("\\p{M}+")
@@ -84,10 +87,10 @@ internal fun searchableSportsText(text: String) =
 
 private fun SportsEvent.matches(text: String): Boolean {
     if (text.isEmpty()) return true
-    fun SportsParticipant.matches() = searchableSportsText(name).contains(text) ||
-        aliases.any { searchableSportsText(it).contains(text) }
-    return searchableSportsText(title).contains(text) || home?.matches() == true || away?.matches() == true ||
-        bouts.any { it.first.matches() || it.second.matches() }
+    fun String.matches() = !sportsOutcome(this) && searchableSportsText(this).contains(text)
+    fun SportsParticipant.matches() = name.matches() || aliases.any { it.matches() }
+    return searchableSportsText(safeTitle()).contains(text) || home?.matches() == true || away?.matches() == true ||
+        bouts.any { it.onCard && (it.first.matches() || it.second.matches()) }
 }
 
 internal enum class SportsSection(val text: Int) {
@@ -123,7 +126,12 @@ internal class SportsPresentation(
     private val today: LocalDate,
     private val playlists: Map<String, String>,
     private val filters: SportsFilters,
+    settings: SportsPreferences = SportsPreferences(),
+    protected: Boolean = false,
+    private val stale: Boolean = false,
 ) {
+    private val hidden = settings.hideScores || protected
+    private val favorites = settings.favorites.mapTo(mutableSetOf()) { it.key }
     private fun text(id: Int) = context.getString(id)
     private val time = DateFormat.getTimeFormat(context)
     private fun clock(value: Long) = time.format(Date(value * 1000L))
@@ -163,26 +171,36 @@ internal class SportsPresentation(
                 (filters.sport.isEmpty() || filters.sport == sportsLeagues[code]?.sport?.toString()) &&
                 it.event.matches(query)
         }
-        .sortedWith(compareBy({ it.event.section(now) }, { it.event.start }, { it.event.id }))
+        .filter { !filters.favoritesOnly || it.event.favoriteOptions().any { person -> person.key in favorites } }
+        .sortedWith(compareBy({ section(it.event) }, { it.event.start }, { it.event.id }))
         .map { card(it) }
         .toList()
 
-    private fun card(listing: SportsListing): SportsCard {
+    private fun section(event: SportsEvent) =
+        if (stale && event.status == SportsStatus.LIVE) SportsSection.OTHER else event.section(now)
+
+    fun card(listing: SportsListing): SportsCard {
         val event = listing.event
-        val section = event.section(now)
-        val feeds = listing.feeds.mapNotNull { feed ->
+        val section = section(event)
+        val people = event.favoriteOptions()
+        val feeds = listing.feeds.mapIndexedNotNull { index, feed ->
             val channel = feed.channel
-            val name = playlists[channel.playlist] ?: return@mapNotNull null
-            if (filters.playlist.isNotEmpty() && filters.playlist != channel.playlist) return@mapNotNull null
+            val name = playlists[channel.playlist] ?: return@mapIndexedNotNull null
+            if (filters.playlist.isNotEmpty() && filters.playlist != channel.playlist) return@mapIndexedNotNull null
             val reason = text(reasonStrings.getValue(feed.evidence))
             val info = if (feed.timing == SportsTiming.Unverified) {
                 reason + " · " + text(R.string.sports_unconfirmed)
             } else reason
-            SportsChoice(channel, channel.name, name, info, feed.segment)
+            val label = if (hidden) channel.name.sportsChannelLabel(context.getString(R.string.sports_feed, index + 1))
+                else channel.name
+            val times = feed.segment?.split(" · ")?.mapNotNull { segment ->
+                event.segmentStart(segment)?.let { "$segment ${clock(it)}" }
+            }.orEmpty()
+            SportsChoice(channel, label, name, (listOf(info) + times).joinToString(" · "), feed.segment)
         }
         val timeLabel = if (event.start > 0L) clock(event.start) else text(R.string.sports_time_unknown)
         val status = when (event.status) {
-            SportsStatus.LIVE -> text(R.string.sports_live)
+            SportsStatus.LIVE -> text(if (stale) R.string.sports_stale else R.string.sports_live)
             SportsStatus.FINAL -> text(R.string.sports_final)
             SportsStatus.CANCELED -> text(R.string.sports_canceled)
             SportsStatus.DELAYED -> text(R.string.sports_delayed)
@@ -193,13 +211,24 @@ internal class SportsPresentation(
             0 -> text(R.string.sports_no_feeds)
             else -> context.resources.getQuantityString(R.plurals.sports_channels, feeds.size, feeds.size)
         }
-        val bouts = event.bouts.map {
-            listOfNotNull(it.segment, "${it.first.name} vs ${it.second.name}", it.start?.let(::clock)).joinToString(" · ")
+        val bouts = event.bouts.filter { it.onCard }.map { bout ->
+            val line = bout.presentation(hidden, ::clock)
+            when {
+                hidden -> line
+                stale && bout.status == SportsStatus.FINAL && !bout.result.isNullOrBlank() ->
+                    context.getString(R.string.sports_stale_score, line)
+                !stale && bout.status == SportsStatus.LIVE -> line + " · " + text(R.string.sports_live)
+                else -> line
+            }
+        }.filter { it.isNotBlank() }
+        val score = if (hidden) null else event.visibleScore()?.let {
+            if (stale) context.getString(R.string.sports_stale_score, it) else it
         }
         return SportsCard(
-            event.id, event.title, sportsLeagues[event.league]?.name ?: event.league, event.league,
+            event.id, event.safeTitle(), sportsLeagues[event.league]?.name ?: event.league, event.league,
             text(section.text), status, timeLabel, section == SportsSection.LIVE,
             section == SportsSection.SOON || section == SportsSection.UPCOMING, count, feeds, bouts,
+            people, people.any { it.key in favorites }, score,
         )
     }
 

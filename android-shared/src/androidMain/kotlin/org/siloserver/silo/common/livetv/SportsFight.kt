@@ -128,7 +128,8 @@ internal fun fightProgramLabel(program: GuideProgram, raw: String, hint: String?
 
 internal val SportsEvent.isFight get() = league == "UFC" || league == "BOXING"
 
-private fun SportsStatus.unavailable() = this == SportsStatus.CANCELED || this == SportsStatus.POSTPONED
+internal val SportsBout.onCard: Boolean
+    get() = status != SportsStatus.CANCELED && status != SportsStatus.POSTPONED
 
 internal class SportsFightCard(val event: SportsEvent) {
     private val label = fightLabel(event.title, event.league)
@@ -144,7 +145,7 @@ internal class SportsFightCard(val event: SportsEvent) {
         fun Pair<SportsTeam, SportsTeam>.same() =
             first.matches(left) && second.matches(right) || first.matches(right) && second.matches(left)
         val matches = pairs.indices.filter { pairs[it].same() }
-        if (matches.isNotEmpty()) return matches.size == 1 && !event.bouts[matches.single()].status.unavailable()
+        if (matches.isNotEmpty()) return matches.size == 1 && event.bouts[matches.single()].onCard
         return headliner?.same() == true
     }
 

@@ -1,0 +1,183 @@
+package org.siloserver.silo.common.livetv
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
+import org.siloserver.silo.network.IdentityTransitionKind
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class SportsPreferencesTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val transitions = DefaultIdentityTransitionBarrier()
+    private val prefs = context.getSharedPreferences("sports-choices", 0)
+    private fun store(server: String = "home", account: String = "one", profile: String = "main") =
+        LiveTvStore(prefs, context.filesDir, server, account, profile, transitions, transitions.generation.value)
+    private val now = 1_797_752_000L
+    private val a = SportsParticipant("City", "10")
+    private val b = SportsParticipant("United", "12")
+    private val game = SportsEvent("101", "EPL", now, "City vs United", a, b, SportsStatus.LIVE,
+        homeScore = 3, awayScore = 1)
+    private val fight = SportsEvent("102", "UFC", now, "UFC 418: Vega defeats Okada by KO in round 2",
+        status = SportsStatus.LIVE, result = "Vega wins by KO", bouts = listOf(
+            SportsBout(SportsParticipant("Vega", "10"), SportsParticipant("Okada", "20"), "Main card",
+                status = SportsStatus.FINAL, result = "Vega wins by KO in round 2")))
+    private fun show(
+        settings: SportsPreferences = SportsPreferences(),
+        delayed: Boolean = false,
+        filters: SportsFilters = SportsFilters(),
+        stale: Boolean = false,
+    ) = SportsPresentation(context, now, LocalDate.now(), mapOf("home" to "Primary"),
+        filters, settings, delayed, stale)
+
+    @Test fun choicesAreProfileScopedAndASignedOutSessionCannotRecreateThem() = runBlocking {
+        val original = store()
+        original.sports.load()
+        assertEquals(SportsPreferences(), original.sports.value)
+        val choice = game.favoriteOptions().first()
+        coroutineScope {
+            original.sports.change(this) { it.copy(channelsOnly = false) }
+            original.sports.change(this) { it.copy(hideScores = false) }
+            original.sports.change(this) { it.toggle(choice) }
+        }
+        assertEquals(SportsPreferences(false, false, listOf(choice)), store().readSports())
+        assertEquals(SportsPreferences(), store(profile = "second").readSports())
+        assertEquals(SportsPreferences(), store(account = "two").readSports())
+        assertEquals(SportsPreferences(), store(server = "work").readSports())
+        transitions.changing(IdentityTransitionKind.SIGN_OUT) { prefs.edit().clear().commit() }
+        assertFailsWith<CancellationException> { original.saveSports(SportsPreferences(false)) }
+        assertEquals(SportsPreferences(), store().readSports())
+    }
+
+    @Test fun onlyVerifiedPeopleCanBeFollowedAndSeveralFavoritesStillProduceOneCard() {
+        val first = game.favoriteOptions().first()
+        assertEquals(first.key, game.copy(league = "UCL").favoriteOptions().first().key)
+        assertFalse(first.key == fight.favoriteOptions().first().key)
+        assertEquals(3, listOf("WNCAAB", "NCAAB", "NCAAF").map {
+            game.copy(league = it).favoriteOptions().first().key
+        }.toSet().size)
+        assertTrue(game.copy(local = true).favoriteOptions().isEmpty())
+        assertTrue(game.copy(home = a.copy(id = "0"), away = b.copy(id = null)).favoriteOptions().isEmpty())
+        val ucl = game.copy(id = "103", league = "UCL")
+        val all = listOf(game, ucl, fight).map { SportsListing(it, emptyList()) }
+        val followed = SportsPreferences(favorites = game.favoriteOptions() + fight.favoriteOptions())
+        val filter = SportsFilters(favoritesOnly = true)
+        assertEquals(3, show(followed, filters = filter).cards(all).size)
+        assertEquals(2, show(SportsPreferences().toggle(first), filters = filter).cards(all).size)
+        assertTrue(show(followed, filters = filter.copy(query = "Okada")).cards(all).single().favorite)
+        assertTrue(show(filters = filter).cards(all).isEmpty())
+    }
+
+    @Test fun scoresAndFightOutcomesAreExcludedFromTitlesSearchAndAccessibleFeedLabels() {
+        val feed = SportsFeed(LiveChannel(8, "Vega wins by KO", playlist = "home"),
+            SportsEvidence.EventChannel, SportsTiming.Unverified)
+        val listing = SportsListing(fight, listOf(feed))
+        for (render in listOf(show(), show(SportsPreferences(false), delayed = true))) {
+            val card = render.card(listing)
+            assertEquals("UFC 418", card.title)
+            assertNull(card.score)
+            assertTrue(card.bouts.single().contains("Okada vs Vega"))
+            assertFalse(sportsOutcome(card.bouts.single()))
+            assertFalse(sportsOutcome(card.feeds.single().name))
+            assertNull(render.card(SportsListing(game, emptyList())).score)
+        }
+        assertTrue(show(filters = SportsFilters(query = "defeats")).cards(listOf(listing)).isEmpty())
+        val visible = show(SportsPreferences(false)).card(listing)
+        assertEquals("Vega wins by KO", visible.score)
+        assertTrue("round 2" in visible.bouts.single())
+        assertEquals("3 – 1", game.visibleScore())
+        assertEquals("1 – 3", game.copy(status = SportsStatus.FINAL, title = "United at City").visibleScore())
+        assertNull(game.copy(status = SportsStatus.SCHEDULED).visibleScore())
+        assertNull(game.copy(awayScore = null).visibleScore())
+        assertFalse(sportsOutcome("NFL B 06: 13:00 Giants vs Patriots"))
+        assertTrue(sportsOutcome("City vs United 3-1"))
+        assertTrue(sportsOutcome("City wins 3:1"))
+    }
+
+    @Test fun aScheduledKickoffDoesNotGoLiveAndStaleResultsAreIdentified() {
+        val event = SportsListing(game, emptyList())
+        val old = show(SportsPreferences(false), stale = true).card(event)
+        assertFalse(old.live)
+        assertTrue(old.score!!.contains("Last known"))
+        val rows = SportsStatus.entries.map { status ->
+            show().card(event.copy(event = game.copy(status = status)))
+        }
+        assertEquals(1, rows.count { it.live })
+        assertEquals(SportsSection.SOON, game.copy(status = SportsStatus.SCHEDULED, start = now + 1).section(now))
+        assertEquals(SportsSection.OTHER, game.copy(status = SportsStatus.SCHEDULED).section(now))
+        val checked = SportsMetadata(listOf(game), now)
+        assertFalse(checked.forDisplay(now, now + 120).stale)
+        assertTrue(checked.forDisplay(now, now + 1800).stale)
+        assertTrue(checked.forDisplay(now + 1, now).stale)
+        val oldFight = show(SportsPreferences(false), stale = true).card(SportsListing(fight, emptyList()))
+        assertTrue(oldFight.bouts.single().contains("Last known"))
+    }
+
+    @Test fun cancelingOneBoutKeepsTheCardButRemovesTheOldPairFromSearchAndFavorites() {
+        val slot = fight.bouts.single().copy(status = SportsStatus.SCHEDULED)
+        val booked = fight.copy(title = "UFC 418: Vega vs Okada", bouts = listOf(slot))
+        val other = SportsParticipant("Victor Ortiz", "33")
+        val backup = slot.copy(second = other)
+        val canceled = slot.copy(status = SportsStatus.CANCELED)
+        assertFalse(booked.sameBroadcastAs(booked.copy(bouts = listOf(canceled))))
+        assertTrue(booked.sameBroadcastAs(booked.copy(bouts = listOf(slot.copy(status = SportsStatus.LIVE)))))
+        val fixed = booked.copy(bouts = listOf(canceled, backup))
+        val listings = listOf(SportsListing(fixed, emptyList()))
+        val previous = SportsPreferences().toggle(booked.favoriteOptions().first { it.name == "Okada" })
+        assertTrue(show(previous, filters = SportsFilters(favoritesOnly = true)).cards(listings).isEmpty())
+        assertTrue(show(filters = SportsFilters(query = "Okada")).cards(listings).isEmpty())
+        val card = show(filters = SportsFilters(query = "Ortiz")).cards(listings).single()
+        assertEquals("UFC 418", card.title)
+        assertEquals(listOf("Vega", "Victor Ortiz"), card.participants.map { it.name })
+        assertTrue(card.bouts.single().contains("Vega vs Victor Ortiz"))
+        assertFalse(card.bouts.single().contains("Live"))
+    }
+
+    @Test fun outcomeVariantsDoNotLeakThroughChannelLabelsAliasesOrScoreOrdering() {
+        for (outcome in listOf("City (3) vs United (1)", "City 102, United 98", "City 3 United 1",
+            "City [W] vs United [L]", "City 14:13 vs United", "UFC 418: Vega (W) vs Knight (L)",
+            "Vega submitted Knight", "Vega chokes out Knight", "City 2 × 1 United", "Miami 114 / Dallas 115",
+            "Vega outpoints Knight", "Vega KOs Knight", "Vega knocks Knight out", "Vega via armbar")) {
+            assertTrue(sportsOutcome(outcome), outcome)
+            assertEquals("Feed", outcome.sportsChannelLabel("Feed"))
+        }
+        val label = "NFL E 10: 13:00 Tennessee Titans vs Indianapolis Colts (CBS)"
+        assertEquals(label, (label + " 12-20").sportsChannelLabel("Feed"))
+        val numbered = game.copy(title = "City 3-1 United", home = a.copy(aliases = setOf("City won by 2 goals")))
+        assertEquals("United vs City", numbered.safeTitle())
+        assertEquals("1 – 3", numbered.visibleScore())
+        assertTrue(show(filters = SportsFilters(query = "won by"))
+            .cards(listOf(SportsListing(numbered, emptyList()))).isEmpty())
+        val college = game.copy(home = a.copy(name = "Michigan State"), away = b.copy(name = "Michigan"),
+            title = "Michigan State vs Michigan")
+        assertEquals("3 – 1", college.visibleScore())
+    }
+
+    @Test fun completedPageStopsPollingButManualRefreshCanStillCheckForCorrections() = runBlocking {
+        val day = LocalDate.of(2026, 12, 20).toEpochDay() * 86_400
+        var calls = 0
+        val cache = SportsCalendar("https://sports.invalid".toHttpUrl()) { _, _ ->
+            calls++
+            SportsMetadata(listOf(game.copy(status = SportsStatus.FINAL)), day)
+        }
+        repeat(5) { cache.read(day + 36_000, day + 70_000, day + 120L * it) }
+        assertEquals(1, calls)
+        cache.read(day + 36_000, day + 70_000, day + 1_000, force = true)
+        assertEquals(2, calls)
+    }
+}

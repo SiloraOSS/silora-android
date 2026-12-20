@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -132,6 +133,7 @@ internal fun PhoneChannelScreen(
     initialRecording: GuideProgram? = null,
     group: List<LiveChannel> = emptyList(),
     multiview: LiveMultiview<LiveTile>,
+    onDelayedPlayback: (Boolean) -> Unit = {},
     onPromoted: (LiveChannel) -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
@@ -174,6 +176,10 @@ internal fun PhoneChannelScreen(
     // Read in the player scope too. The schedule is absent in full screen.
     val now = rememberGuideClock().value
     val program = PhoneProgram(playback, listings.programs)
+    if (tune != null) {
+        val delayed = program.recorded || program.behindMs >= 1_000L
+        SideEffect { onDelayedPlayback(delayed) }
+    }
     // The Catch-up tab follows wall time. Previous follows the playhead, which
     // can still be in the earlier program after a pause or adaptive buffering.
     val checkAt = when {

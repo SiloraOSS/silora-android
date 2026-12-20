@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
@@ -31,11 +32,14 @@ import androidx.compose.material.icons.rounded.SportsFootball
 import androidx.compose.material.icons.rounded.SportsHockey
 import androidx.compose.material.icons.rounded.SportsMma
 import androidx.compose.material.icons.rounded.SportsSoccer
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,6 +69,7 @@ import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.SportsBoard
 import org.siloserver.silo.common.livetv.SportsCard
 import org.siloserver.silo.common.livetv.SportsChoice
+import org.siloserver.silo.common.livetv.SportsFavorite
 import org.siloserver.silo.common.livetv.SportsFilter
 
 @Composable
@@ -94,7 +99,8 @@ internal fun PhoneSportsEvents(
                     Text(stringResource(CommonR.string.sports_channels_only), fontSize = 14.sp,
                         color = colors.onSurfaceVariant)
                 }
-                if (guide.query.isNotEmpty() || board.menus.any { it.filter != SportsFilter.DAY && it.current.id != "" }) {
+                if (guide.favoritesOnly || guide.query.isNotEmpty() ||
+                    board.menus.any { it.filter != SportsFilter.DAY && it.current.id != "" }) {
                     TextButton(onClick = {
                         guide.clearFilters()
                         visit.list.requestScrollToItem(0)
@@ -115,6 +121,10 @@ internal fun PhoneSportsEvents(
                 if (!board.loading && board.canShowAll) Button(onClick = visit::toggleChannels) {
                     Text(stringResource(CommonR.string.sports_show_all))
                 }
+                if (!board.loading && guide.favoritesOnly) TextButton(onClick = {
+                    guide.toggleFavoritesOnly()
+                    visit.list.requestScrollToItem(0)
+                }) { Text(stringResource(CommonR.string.sports_mobile_all_participants), color = liveAccent) }
             }
         }
         itemsIndexed(board.cards, key = { _, card -> card.id }) { index, card ->
@@ -122,13 +132,13 @@ internal fun PhoneSportsEvents(
                 Text(card.section, Modifier.padding(start = 2.dp, top = 7.dp, bottom = 10.dp).semantics { heading() },
                     fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.35).sp)
             }
-            SportsEventCard(card, selected == card.id) { open(card) }
+            SportsEventCard(card, selected == card.id, guide.hideScores || guide.scoresProtected) { open(card) }
         }
     }
 }
 
 @Composable
-private fun SportsEventCard(card: SportsCard, active: Boolean, open: () -> Unit) {
+private fun SportsEventCard(card: SportsCard, active: Boolean, hideScores: Boolean, open: () -> Unit) {
     val shape = RoundedCornerShape(17.dp)
     val outline = if (active) Modifier.border(1.5.dp, liveAccent, shape) else Modifier
     Row(
@@ -150,9 +160,13 @@ private fun SportsEventCard(card: SportsCard, active: Boolean, open: () -> Unit)
             Icon(icon, null, Modifier.size(24.dp), liveAccent)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            SportsIdentity(card)
+            SportsIdentity(card, showFavorite = card.favorite)
             Text(card.title, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (!hideScores) card.score?.let { score ->
+                Text(score, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val ink = if (card.feeds.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else liveAccent
                 Text(card.count, Modifier.weight(1f, fill = false), color = ink, fontSize = 13.sp,
@@ -164,10 +178,12 @@ private fun SportsEventCard(card: SportsCard, active: Boolean, open: () -> Unit)
 }
 
 @Composable
-private fun SportsIdentity(card: SportsCard) {
+private fun SportsIdentity(card: SportsCard, showFavorite: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (showFavorite) Icon(Icons.Rounded.Star, stringResource(CommonR.string.sports_mobile_includes_favorite),
+            Modifier.size(16.dp), liveAccent)
         Text(card.league, Modifier.weight(1f), fontSize = 13.sp, color = colors.onSurfaceVariant,
             maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
         if (card.live) Box(Modifier.size(7.dp).background(colors.error, CircleShape))
@@ -176,25 +192,46 @@ private fun SportsIdentity(card: SportsCard) {
     }
 }
 
+internal class PhoneSportsDetailState {
+    var lineup by mutableStateOf(false)
+    val scroll = LazyListState()
+}
+
 @Composable
 internal fun PhoneSportsDetails(
     card: SportsCard,
     sources: Map<String, PlaylistGuide>,
     checking: Boolean,
+    hideScores: Boolean,
+    favorite: (List<SportsFavorite>) -> Unit,
     inline: Boolean,
+    detail: PhoneSportsDetailState = remember(card.id) { PhoneSportsDetailState() },
     choose: (SportsChoice) -> Unit,
 ) {
-    var lineup by remember(card.id, card.bouts.isEmpty()) { mutableStateOf(false) }
+    val lineup = detail.lineup && card.bouts.isNotEmpty()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val heading = stringResource(CommonR.string.sports_channels_title)
     LazyColumn(
         Modifier.fillMaxWidth(),
+        state = detail.scroll,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (inline) 20.dp else 0.dp, bottom = 18.dp),
     ) {
         item {
             SportsIdentity(card)
-            Text(card.title, Modifier.semantics { heading() }.padding(top = 8.dp, bottom = 6.dp),
-                fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, letterSpacing = (-.4).sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(card.title, Modifier.weight(1f).semantics { heading() }.padding(top = 8.dp, bottom = 6.dp),
+                    fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp, letterSpacing = (-.4).sp)
+                if (card.participants.isNotEmpty()) {
+                    IconButton(onClick = { favorite(card.participants) }, enabled = !checking) {
+                        Icon(if (card.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            stringResource(sportsFavoritesTitle(card.participants)), tint = liveAccent)
+                    }
+                }
+            }
+            if (!hideScores) card.score?.let { score ->
+                Text(score, Modifier.padding(bottom = 6.dp), fontWeight = FontWeight.Bold,
+                    fontSize = 19.sp, lineHeight = 24.sp)
+            }
             if (card.time != card.status) Text(card.time, color = muted, fontSize = 14.sp)
             if (card.upcoming && card.feeds.isNotEmpty()) Text(stringResource(CommonR.string.sports_early),
                 color = muted, fontSize = 14.sp)
@@ -212,7 +249,7 @@ internal fun PhoneSportsDetails(
                         Box(
                             Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                                 .then(if (active) Modifier.background(liveAccent.copy(alpha = .13f)) else Modifier)
-                                .selectable(active, role = Role.Tab) { lineup = bouts }.heightIn(min = 48.dp),
+                                .selectable(active, role = Role.Tab) { detail.lineup = bouts }.heightIn(min = 48.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(if (bouts) stringResource(CommonR.string.sports_lineup) else heading,

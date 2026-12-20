@@ -1,0 +1,12 @@
+<resources>
+    <string name="tv_sports_options">Sports Guide options</string>
+    <string name="tv_sports_hide_scores">Hide scores</string>
+    <string name="tv_sports_delayed">Scores stay hidden during delayed playback.</string>
+    <string name="tv_sports_favorites">Favorites</string>
+    <string name="tv_sports_includes_favorite">Includes a favorite</string>
+    <string name="tv_sports_manage">Manage favorites</string>
+    <string name="tv_sports_teams">Favorite teams</string>
+    <string name="tv_sports_fighters">Favorite fighters</string>
+    <string name="tv_sports_add_hint">Open an event and select Favorite teams or Favorite fighters to add a favorite.</string>
+    <string name="tv_sports_all_participants">Show all teams and fighters</string>
+</resources>

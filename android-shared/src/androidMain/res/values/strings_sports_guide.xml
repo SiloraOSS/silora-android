@@ -54,4 +54,11 @@
     <string name="sports_lineup">Fight card</string>
     <string name="sports_refresh">Refresh</string>
     <string name="sports_reset">Clear filters</string>
+    <string name="sports_protected">Scores stay hidden during delayed playback.</string>
+    <string name="sports_feed">Feed %1$d</string>
+    <string name="sports_stale">Last known</string>
+    <string name="sports_stale_score">Last known · %1$s</string>
+    <string name="sports_save_failed">Sports preferences are unavailable. Refresh to try again.</string>
+    <string name="sports_no_favorites">No favorites yet. Open a game or fight card and select the star to follow a team or fighter.</string>
+    <string name="sports_no_favorite_events">No events match your favorites and filters for this day.</string>
 </resources>

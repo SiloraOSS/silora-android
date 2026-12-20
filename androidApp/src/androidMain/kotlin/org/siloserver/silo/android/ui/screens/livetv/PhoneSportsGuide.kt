@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -50,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +78,7 @@ import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.SportsCard
 import org.siloserver.silo.common.livetv.SportsChoice
+import org.siloserver.silo.common.livetv.SportsFavorite
 import org.siloserver.silo.common.livetv.SportsFilter
 import org.siloserver.silo.common.livetv.SportsGuideState
 import org.siloserver.silo.common.livetv.SportsMenu
@@ -112,6 +113,14 @@ internal fun PhoneSportsGuide(
     val board = guide.observe(sources)
     val latestPlay by rememberUpdatedState(play)
     val focus = LocalFocusManager.current
+    val hideScores = guide.hideScores || guide.scoresProtected
+    // Keep a snapshot of the choices even if removing the last favorite
+    // filters out the event underneath. A second tap can undo the change.
+    var choices by remember(visit) { mutableStateOf<List<SportsFavorite>?>(null) }
+    fun favorites(people: List<SportsFavorite>) {
+        focus.clearFocus()
+        choices = people.distinctBy { it.key }
+    }
     fun back() {
         focus.clearFocus()
         when {
@@ -153,24 +162,32 @@ internal fun PhoneSportsGuide(
                 foldGuardPx = with(density) { 8.dp.roundToPx() }, origin = origin)
         }
         fun pane(rect: IntRect) = with(density) {
-            Modifier.absoluteOffset { rect.topLeft }.size(rect.width.toDp(), rect.height.toDp())
+            Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset { rect.topLeft }
+                .size(rect.width.toDp(), rect.height.toDp())
         }
         val split = panes != null || maxWidth >= 600.dp || (maxWidth >= 540.dp && maxWidth > maxHeight)
         val selected = board.details ?: board.cards.find { it.id == guide.anchor }
         val featured = selected ?: board.cards.firstOrNull()
+        // The sheet and the inline pane display the same event during a resize.
+        val detail = remember(visit, featured?.id) { PhoneSportsDetailState() }
         val left = when {
             panes != null -> pane(panes.first())
             split -> Modifier.fillMaxWidth(.48f).fillMaxHeight()
             else -> Modifier.fillMaxSize()
         }
         Column(left) {
-            SportsToolbar(visit, ::back)
+            SportsToolbar(visit, ::back) { favorites(guide.favorites) }
             Row(Modifier.fillMaxWidth().horizontalScroll(visit.filters).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 board.menus.forEach { menu ->
                     SportsMenuButton(menu) { id ->
                         focus.clearFocus()
                         guide.choose(menu.filter, id)
+                        visit.list.requestScrollToItem(0)
+                    }
+                    if (menu.filter == SportsFilter.DAY) SportsFavoritesFilter(guide.favoritesOnly) {
+                        focus.clearFocus()
+                        guide.toggleFavoritesOnly()
                         visit.list.requestScrollToItem(0)
                     }
                 }
@@ -186,7 +203,10 @@ internal fun PhoneSportsGuide(
                     ?: Modifier.align(Alignment.CenterEnd).fillMaxWidth(.52f).fillMaxHeight()
                 Box(right.padding(10.dp).clip(RoundedCornerShape(20.dp)).background(SiloGroupedCell)) {
                     key(featured.id) {
-                        PhoneSportsDetails(featured, sources, board.checking, inline = true) { watch(featured, it) }
+                        PhoneSportsDetails(featured, sources, board.checking, hideScores, ::favorites,
+                            inline = true, detail = detail) {
+                            watch(featured, it)
+                        }
                     }
                 }
             }
@@ -196,14 +216,18 @@ internal fun PhoneSportsGuide(
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = MaterialTheme.colorScheme.surface,
             ) {
-                PhoneSportsDetails(card, sources, board.checking, inline = false) { watch(card, it) }
+                PhoneSportsDetails(card, sources, board.checking, hideScores, ::favorites,
+                    inline = false, detail = detail) {
+                    watch(card, it)
+                }
             }
         }
     }
+    choices?.let { people -> SportsFavoritePicker(guide, people) { choices = null } }
 }
 
 @Composable
-private fun SportsToolbar(visit: PhoneSportsVisit, onBack: () -> Unit) {
+private fun SportsToolbar(visit: PhoneSportsVisit, onBack: () -> Unit, manageFavorites: () -> Unit) {
     val search = stringResource(CommonR.string.sports_search)
     val focus = LocalFocusManager.current
     val field = remember { FocusRequester() }
@@ -238,9 +262,7 @@ private fun SportsToolbar(visit: PhoneSportsVisit, onBack: () -> Unit) {
             IconButton(onClick = { visit.searching = true; focusSearch = true }) {
                 Icon(Icons.Rounded.Search, search)
             }
-            IconButton(onClick = visit.guide::refresh) {
-                Icon(Icons.Rounded.Refresh, stringResource(CommonR.string.sports_refresh))
-            }
+            SportsOptionsMenu(visit.guide, manageFavorites)
         }
     }
 }

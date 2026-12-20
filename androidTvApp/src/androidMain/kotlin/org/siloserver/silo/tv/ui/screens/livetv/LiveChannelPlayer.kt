@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -160,6 +161,7 @@ internal fun LiveChannelPlayer(
     multiviewSources: MultiviewSources? = null,
     profileSelectionRequired: StateFlow<Boolean>? = null,
     onClearRecents: (() -> Unit)? = null,
+    onDelayedPlayback: (Boolean) -> Unit = {},
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -185,6 +187,9 @@ internal fun LiveChannelPlayer(
     var liveSession by remember { mutableIntStateOf(0) }
     var timeshift by remember { mutableStateOf<TimeshiftBuffer?>(null) }
     var liveDelay by remember { mutableStateOf(LivePlaybackDelay()) }
+    // Only viewer-initiated delays matter. The adaptive live buffer is normal viewing.
+    val delayed = replay != null || (rendered && !playing) || liveDelay.manualAt(SystemClock.elapsedRealtime()) >= 1_000L
+    SideEffect { onDelayedPlayback(delayed) }
     val scope = rememberCoroutineScope()
     val useStorage = localTimeshift && storageRewind && replay == null
     var storageFailed by remember(channel.key, useStorage, rewindFolder, rewindMinutes) { mutableStateOf(false) }

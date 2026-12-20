@@ -107,6 +107,8 @@ On phones and tablets preserve the `PhoneLiveHome` entry, profile-scoped
 and `PhoneSportsCards` layouts. Check `PhoneSportsGuideTest`, rotation,
 folds, search, normal PiP and Back with no tuning on browse.
 
+SG7 keeps favorite identities and the two default-on switches in `LiveTvStore` behind its identity barrier. `SportsPresentation.kt` prepares outcome-safe text for both UIs and accessibility. Keep the same masking while watching delayed video and mark stale scores on return. A scheduled start is never live confirmation. Keep tests for overlapping team names, canceled bouts, same-school teams, shared club IDs and sign-out. Exercise `PhoneSportsPreferences.kt`, `TvSportsDialogs.kt` and `TvSportsPreferencesTest` with a fight card. Do not conflate these favorites with saved channels.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

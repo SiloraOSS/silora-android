@@ -60,6 +60,11 @@ private const val MAX_PAGE_BYTES = 4L * 1024 * 1024
 private const val REFRESH_SECONDS = 120L
 private const val RETAIN_SECONDS = 12 * 3600L
 
+// A date may have been served from the two-minute client cache. After
+// playback or sleep, don't show that old "Live" status during revalidation.
+internal fun SportsMetadata.forDisplay(checkedAt: Long, now: Long): SportsMetadata =
+    if (!stale && updatedAt != null && now - checkedAt !in 0..(2 * REFRESH_SECONDS)) copy(stale = true) else this
+
 private val sportsJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
 internal fun decodeSportsPage(body: String, day: LocalDate): SportsMetadata {
@@ -124,7 +129,11 @@ internal class SportsCalendar(
         if (!force && old != null && now < old.retryAfter) return old.page
         val result = fetch(origin ?: return null, day)
         val saved = if (result != null) {
-            Saved(result, now, now + REFRESH_SECONDS)
+            // A final-only page cannot need live scores. A manual refresh can
+            // still pick up corrections or a later addition to the schedule.
+            val complete = !result.stale && !result.partial && result.events.isNotEmpty() &&
+                result.events.all { it.status == SportsStatus.FINAL || it.status == SportsStatus.CANCELED }
+            Saved(result, now, if (complete) Long.MAX_VALUE else now + REFRESH_SECONDS)
         } else {
             Saved(old?.page?.copy(stale = true), old?.fetched ?: now, now + 30)
         }

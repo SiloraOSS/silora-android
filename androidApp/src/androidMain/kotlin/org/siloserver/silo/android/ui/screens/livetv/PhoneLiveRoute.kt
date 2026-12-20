@@ -246,6 +246,7 @@ private fun PhoneLiveContent(
                 channel != null && guide != null -> {
                     val playback by preferences.playback.collectAsState()
                     PhoneChannelScreen(catalog, channel, guide, playback, onPlayerVisible,
+                        onDelayedPlayback = { delayed -> sports?.guide?.protectScores(delayed) },
                         onFavorite = toggleFavorite,
                         onWatched = { watched ->
                             scope.launch {

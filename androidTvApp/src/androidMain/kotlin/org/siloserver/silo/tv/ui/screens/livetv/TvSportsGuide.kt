@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FilterAltOff
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -38,6 +40,8 @@ import androidx.compose.material.icons.filled.SportsFootball
 import androidx.compose.material.icons.filled.SportsHockey
 import androidx.compose.material.icons.filled.SportsMma
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +63,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -72,9 +78,11 @@ import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.SportsBoard
 import org.siloserver.silo.common.livetv.SportsCard
+import org.siloserver.silo.common.livetv.SportsFavorite
 import org.siloserver.silo.common.livetv.SportsFilter
 import org.siloserver.silo.common.livetv.SportsGuideState
 import org.siloserver.silo.common.livetv.SportsMenu
+import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 
@@ -93,24 +101,35 @@ internal fun TvSportsGuide(
     val colors = MaterialTheme.colorScheme
     val day = remember { FocusRequester() }
     val showAll = remember { FocusRequester() }
+    val clearFavorites = remember { FocusRequester() }
+    val hideScores = state.hideScores || state.scoresProtected
     var menu by remember { mutableStateOf<SportsMenu?>(null) }
+    var settings by remember { mutableStateOf(false) }
+    // Keep the same targets until the chooser closes, even when deselecting
+    // the last favorite removes this event from the underlying filtered list.
+    var choices by remember { mutableStateOf<List<SportsFavorite>?>(null) }
     var inResults by remember { mutableStateOf(true) }
     var request by remember { mutableStateOf<String?>(null) }
     val ids = remember(board.cards) { board.cards.map { it.id } }
     // Reuse the same LazyListState across playback. A refresh can promote the
     // selected fixture to another section or replace a local id with an enriched one.
-    LaunchedEffect(ids, board.loading, board.details?.id) {
-        if (!inResults || board.details != null || board.loading) return@LaunchedEffect
+    LaunchedEffect(ids, board.loading, board.details?.id, choices != null) {
+        if (!inResults || board.details != null || board.loading || choices != null) return@LaunchedEffect
         if (ids.isEmpty()) {
-            if (board.canShowAll) showAll.requestFocus() else day.requestFocus()
+            when {
+                board.canShowAll -> showAll.requestFocus()
+                state.favoritesOnly -> clearFavorites.requestFocus()
+                else -> day.requestFocus()
+            }
         } else {
-            val index = ids.indexOf(state.anchor).takeIf { it >= 0 }
-                ?: list.firstVisibleItemIndex.coerceIn(ids.indices)
+            val index = state.anchor?.let { id ->
+                ids.indexOf(id).takeIf { it >= 0 } ?: list.firstVisibleItemIndex.coerceIn(ids.indices)
+            } ?: 0
             if (list.layoutInfo.visibleItemsInfo.none { it.index == index }) list.scrollToItem(index)
             request = ids[index]
         }
     }
-    LaunchedEffect(board.menus.map { it.current }, state.channelsOnly, state.query) {
+    LaunchedEffect(board.menus.map { it.current }, state.channelsOnly, state.query, state.favoritesOnly) {
         if (state.anchor == null) list.scrollToItem(0)
     }
     BackHandler(onBack = onBack)
@@ -120,7 +139,7 @@ internal fun TvSportsGuide(
             .dismissGuideDialogOnBack(onBack).padding(horizontal = 48.dp).padding(top = 20.dp),
     ) {
         SportsHeader(
-            state, board, day, { menu = it },
+            state, board, day, { menu = it }, { settings = true },
             Modifier.fillMaxWidth().padding(end = previewSpace)
                 .heightIn(min = if (previewSpace > 0.dp) 179.dp else 0.dp)
                 .onFocusChanged {
@@ -141,10 +160,19 @@ internal fun TvSportsGuide(
             ) {
                 if (board.loading) CircularProgressIndicator(Modifier.size(30.dp), color = colors.primary)
                 Text(board.empty, color = colors.onBackground, style = MaterialTheme.typography.titleSmall)
-                if (board.canShowAll && !board.loading) {
-                    SportsButton(Modifier.focusRequester(showAll), state::toggleChannels) { ink ->
-                        Text(stringResource(CommonR.string.sports_show_all), color = ink,
-                            style = MaterialTheme.typography.labelMedium)
+                if (!board.loading) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val action = Modifier.onFocusChanged { if (it.isFocused) inResults = true }
+                        if (board.canShowAll) SportsButton(action.focusRequester(showAll), state::toggleChannels) { ink ->
+                            Text(stringResource(CommonR.string.sports_show_all), color = ink,
+                                style = MaterialTheme.typography.labelMedium)
+                        }
+                        if (state.favoritesOnly) {
+                            SportsButton(action.focusRequester(clearFavorites), state::toggleFavoritesOnly) { ink ->
+                                Text(stringResource(R.string.tv_sports_all_participants), color = ink,
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                     }
                 }
             }
@@ -163,7 +191,7 @@ internal fun TvSportsGuide(
                         if (board.cards.getOrNull(index - 1)?.section != card.section) {
                             SportsSection(card.section, card.live)
                         }
-                        SportsEventRow(card, Modifier.focusRequester(focusedRow).onFocusChanged {
+                        SportsEventRow(card, hideScores, Modifier.focusRequester(focusedRow).onFocusChanged {
                             if (it.isFocused) {
                                 state.anchor = card.id
                                 inResults = true
@@ -181,10 +209,13 @@ internal fun TvSportsGuide(
         }
     }
     board.details?.let { card ->
-        SportsChannels(card, board.checking, sources, showLogos, state::closeDetails) { choice ->
+        SportsChannels(card, board.checking, sources, showLogos, hideScores, state::closeDetails,
+            favorite = { choices = card.participants }) { choice ->
             state.tune(choice) { currentPlay(it) }
         }
     }
+    if (settings) SportsPreferencesDialog(state, { settings = false }) { choices = state.favorites }
+    choices?.let { people -> SportsFavoritesDialog(state, people) { choices = null } }
 }
 
 @Composable
@@ -193,6 +224,7 @@ private fun SportsHeader(
     board: SportsBoard,
     day: FocusRequester,
     select: (SportsMenu) -> Unit,
+    settings: () -> Unit,
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -203,11 +235,23 @@ private fun SportsHeader(
             Icon(Icons.Filled.EmojiEvents, null, Modifier.size(29.dp), tint = colors.primary)
             Text(stringResource(CommonR.string.sports_guide), Modifier.weight(1f), color = colors.onBackground,
                 style = type.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            SportsButton(
+                Modifier.semantics { toggleableState = ToggleableState(state.favoritesOnly) },
+                state::toggleFavoritesOnly, role = Role.Checkbox,
+            ) { ink ->
+                Icon(if (state.favoritesOnly) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    null, Modifier.size(18.dp), tint = ink)
+                Text(stringResource(R.string.tv_sports_favorites), color = ink, style = type.labelMedium,
+                    fontSize = 14.sp, maxLines = 1)
+            }
             SportsButton(Modifier.size(40.dp), state::clearFilters) { ink ->
                 Icon(Icons.Filled.FilterAltOff, stringResource(CommonR.string.sports_reset), Modifier.size(20.dp), tint = ink)
             }
             SportsButton(Modifier.size(40.dp), state::refresh) { ink ->
                 Icon(Icons.Filled.Refresh, stringResource(CommonR.string.sports_refresh), Modifier.size(20.dp), tint = ink)
+            }
+            SportsButton(Modifier.size(40.dp), settings) { ink ->
+                Icon(Icons.Filled.MoreVert, stringResource(R.string.tv_sports_options), Modifier.size(20.dp), tint = ink)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -269,17 +313,25 @@ private fun SportsCard.icon() = when (code) {
 }
 
 @Composable
-private fun SportsEventRow(card: SportsCard, modifier: Modifier, onClick: () -> Unit) {
+private fun SportsEventRow(card: SportsCard, hideScores: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val type = MaterialTheme.typography
     SportsButton(modifier.fillMaxWidth().heightIn(min = 62.dp), onClick) { ink ->
         Box(Modifier.size(40.dp).background(ink.copy(alpha = .09f), CircleShape), contentAlignment = Alignment.Center) {
             Icon(card.icon(), null, Modifier.size(23.dp), tint = ink)
         }
         Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-            Text(card.title, color = ink, style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (card.favorite) Icon(Icons.Filled.Star, stringResource(R.string.tv_sports_includes_favorite),
+                    Modifier.size(18.dp), tint = ink)
+                Text(card.title, color = ink, style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(if (card.time == card.status) card.league else "${card.league}  ·  ${card.time}",
                 color = ink.copy(alpha = .76f), style = type.bodySmall, fontSize = 14.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (!hideScores) card.score?.let { score ->
+            Text(score, Modifier.widthIn(max = 178.dp), color = ink, style = type.labelMedium, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
         }
         Text(card.status, color = ink, style = type.labelMedium, maxLines = 1)
         Text(card.count, Modifier.background(ink.copy(alpha = .09f), RoundedCornerShape(8.dp))
@@ -293,6 +345,8 @@ private fun SportsEventRow(card: SportsCard, modifier: Modifier, onClick: () -> 
 internal fun SportsButton(
     modifier: Modifier,
     onClick: () -> Unit,
+    role: Role = Role.Button,
+    enabled: Boolean = true,
     content: @Composable RowScope.(Color) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -301,7 +355,7 @@ internal fun SportsButton(
         modifier.heightIn(min = 39.dp).clip(RoundedCornerShape(11.dp))
             .background(if (focused) colors.secondary else colors.onBackground.copy(alpha = .09f))
             .onFocusChanged { focused = it.isFocused }
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = role, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),

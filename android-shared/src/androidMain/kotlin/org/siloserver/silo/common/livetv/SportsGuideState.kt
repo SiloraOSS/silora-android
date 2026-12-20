@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -18,6 +19,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -45,7 +47,7 @@ private class Tune(val event: SportsEvent, val feed: SportsChoice, val play: (Li
 // Result-only updates must not interrupt a selection already being checked.
 internal fun SportsEvent.sameBroadcastAs(other: SportsEvent): Boolean {
     fun SportsParticipant.identity() = id?.takeIf { it.isNotBlank() } ?: name
-    fun SportsEvent.lineup() = bouts.map {
+    fun SportsEvent.lineup() = bouts.filter { it.onCard }.map {
         listOf(it.first.identity(), it.second.identity(), it.segment, it.start)
     }
     return id == other.id && league == other.league && start == other.start &&
@@ -79,13 +81,37 @@ class SportsGuideState {
     private var changed by mutableStateOf(false)
     private var refreshRequest by mutableIntStateOf(0)
     private var calendar: SportsCalendar? = null
-    private var loadedDay: LocalDate? = null
-    private var lastMetadata by mutableStateOf(SportsMetadata())
+    private var scannedDay by mutableStateOf<LocalDate?>(null)
+    private var scannedMetadata by mutableStateOf(SportsMetadata())
+    private var checkedAt by mutableLongStateOf(0L)
     private var assignedStore: LiveTvStore? = null
+    private var scope: CoroutineScope? = null
+    private val preferences get() = assignedStore?.sports?.value ?: SportsPreferences()
 
     var anchor by mutableStateOf<String?>(null)
+    var scoresProtected by mutableStateOf(false)
+        private set
     val query get() = filters.query
-    val channelsOnly get() = filters.channelsOnly
+    val channelsOnly get() = preferences.channelsOnly
+    val hideScores get() = preferences.hideScores
+    val favorites get() = preferences.favorites
+    val favoritesOnly get() = filters.favoritesOnly
+
+    fun protectScores(delayed: Boolean) { scoresProtected = delayed }
+
+    fun isFavorite(person: SportsFavorite) = favorites.any { it.key == person.key }
+
+    private fun changePreferences(update: (SportsPreferences) -> SportsPreferences) {
+        assignedStore?.sports?.change(scope ?: return, update)
+    }
+
+    fun toggleScores() {
+        if (!scoresProtected) changePreferences { it.copy(hideScores = !it.hideScores) }
+    }
+
+    fun toggleFavorite(person: SportsFavorite) = changePreferences { it.toggle(person) }
+
+    fun toggleFavoritesOnly() = update(filters.copy(favoritesOnly = !favoritesOnly))
 
     fun search(value: String) = update(filters.copy(query = value.take(100)))
 
@@ -98,9 +124,12 @@ class SportsGuideState {
         })
     }
 
-    fun toggleChannels() = update(filters.copy(channelsOnly = !filters.channelsOnly))
+    fun toggleChannels() {
+        changePreferences { it.copy(channelsOnly = !it.channelsOnly) }
+        update(filters)
+    }
 
-    fun clearFilters() = update(SportsFilters(day = filters.day, channelsOnly = filters.channelsOnly))
+    fun clearFilters() = update(SportsFilters(day = filters.day))
 
     fun refresh() {
         changed = false
@@ -129,10 +158,12 @@ class SportsGuideState {
     fun reset() {
         update(SportsFilters())
         schedule = SportsSchedule(emptyList(), false)
-        lastMetadata = SportsMetadata()
-        loadedDay = null
+        scannedMetadata = SportsMetadata()
+        scannedDay = null
+        checkedAt = 0L
         assignedStore = null
         calendar = null
+        scope = null
     }
 
     private fun update(next: SportsFilters) {
@@ -169,17 +200,24 @@ class SportsGuideState {
         val lifecycle by owner.lifecycle.currentStateAsState()
         val active = lifecycle.isAtLeast(Lifecycle.State.STARTED)
         val store = sources.values.firstOrNull()?.store
+        val ownerScope = rememberCoroutineScope()
         val inputs = sources.values.filter { it.playlist.enabled }.map { it.sportsInput() }
         val latestInputs by rememberUpdatedState(inputs)
         val labels = remember(sources) { sportsPlaylistLabels(sources.values.filter { it.playlist.enabled }) }
         val service = remember(this, store) {
             if (assignedStore !== store) {
+                if (assignedStore != null) scoresProtected = false
                 reset()
                 assignedStore = store
             }
             calendar ?: SportsCalendar(sportsOrigin(BuildConfig.SPORTS_ORIGIN, context.packageName)).also { calendar = it }
         }
-        var now by remember(this) { mutableLongStateOf(clockSeconds()) }
+        DisposableEffect(this, store, ownerScope) {
+            scope = ownerScope
+            onDispose { scope = null }
+        }
+        LaunchedEffect(store, refreshRequest) { store?.sports?.load() }
+        var now by remember(this, active) { mutableLongStateOf(clockSeconds()) }
         val zone = ZoneId.systemDefault()
         val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
         val day = filters.day?.takeIf { !it.isBefore(today) && it < today.plusDays(7) } ?: today
@@ -201,8 +239,9 @@ class SportsGuideState {
         var scanning by remember(this, day) { mutableStateOf(true) }
         var fetching by remember(this, day) { mutableStateOf(true) }
         var metadata by remember(this, day, service) {
-            mutableStateOf(if (loadedDay == day) lastMetadata else SportsMetadata())
+            mutableStateOf(if (scannedDay == day) scannedMetadata else SportsMetadata())
         }
+        var metadataCheckedAt by remember(this, day, service) { mutableLongStateOf(checkedAt) }
         val tick = now / 120L
         var lastRequest by remember(this) { mutableIntStateOf(refreshRequest) }
         LaunchedEffect(service, from, until, active, tick, refreshRequest) {
@@ -211,12 +250,10 @@ class SportsGuideState {
             lastRequest = refreshRequest
             fetching = true
             metadata = service.read(from, until, now, force)
-            lastMetadata = metadata
-            loadedDay = day
+            metadataCheckedAt = now
             fetching = false
         }
-        var scannedDay by remember(this, service) { mutableStateOf(loadedDay) }
-        LaunchedEffect(this, inputs, metadata, from, until, active, tick, refreshRequest) {
+        LaunchedEffect(this, inputs, metadata, metadataCheckedAt, from, until, active, tick, refreshRequest) {
             if (!active) return@LaunchedEffect
             scanning = true
             // Coalesce reader restoration and a fast metadata reply. A slow or failed
@@ -225,6 +262,9 @@ class SportsGuideState {
             val next = discoverSportsEvents(metadata.events, inputs.map { it.search }, from, until, now)
             currentCoroutineContext().ensureActive()
             publish(next)
+            // Update freshness only when the corresponding rows are on screen.
+            scannedMetadata = metadata
+            checkedAt = metadataCheckedAt
             scannedDay = day
             scanning = false
         }
@@ -275,8 +315,10 @@ class SportsGuideState {
             }
         }
 
-        val presentation = remember(context, now, today, labels, filters) {
-            SportsPresentation(context, now, today, labels, filters)
+        val settings = preferences
+        val displayed = scannedMetadata.forDisplay(checkedAt, now)
+        val presentation = remember(context, now, today, labels, filters, settings, scoresProtected, displayed.stale) {
+            SportsPresentation(context, now, today, labels, filters, settings, scoresProtected, displayed.stale)
         }
         val cards = remember(presentation, schedule, scannedDay, day) {
             if (scannedDay == day) presentation.cards(schedule.listings) else emptyList()
@@ -285,7 +327,9 @@ class SportsGuideState {
             if (channelsOnly) cards.filter { it.feeds.isNotEmpty() } else cards
         }
         val showAll = channelsOnly && visible.isEmpty() && cards.isNotEmpty()
-        val details = detail?.let { event -> cards.find { it.id == event.id } }
+        val details = detail?.let { event ->
+            cards.find { it.id == event.id } ?: schedule.replacementFor(event)?.let(presentation::card)
+        }
         val waiting = (scanning || fetching) && visible.isEmpty()
         return SportsBoard(
             cards = visible,
@@ -295,12 +339,16 @@ class SportsGuideState {
             checking = pending != null,
             notice = when {
                 changed -> context.getString(R.string.sports_change)
-                fetching -> null
-                else -> presentation.notice(metadata, schedule.complete)
+                store?.sports?.failed == true -> context.getString(R.string.sports_save_failed)
+                scoresProtected && !hideScores -> context.getString(R.string.sports_protected)
+                scannedDay != day || fetching && !displayed.stale -> null
+                else -> presentation.notice(displayed, schedule.complete)
             },
             empty = context.getString(when {
                 waiting -> R.string.sports_checking
                 showAll -> R.string.sports_no_matches
+                favoritesOnly && favorites.isEmpty() -> R.string.sports_no_favorites
+                favoritesOnly -> R.string.sports_no_favorite_events
                 else -> R.string.sports_no_events
             }),
             canShowAll = showAll,

@@ -1,0 +1,12 @@
+<resources>
+    <string name="sports_mobile_options">Sports Guide options</string>
+    <string name="sports_mobile_hide_scores">Hide scores</string>
+    <string name="sports_mobile_delayed">Scores stay hidden during delayed playback.</string>
+    <string name="sports_mobile_favorites">Favorites</string>
+    <string name="sports_mobile_includes_favorite">Includes a favorite</string>
+    <string name="sports_mobile_manage">Manage favorites</string>
+    <string name="sports_mobile_teams">Favorite teams</string>
+    <string name="sports_mobile_fighters">Favorite fighters</string>
+    <string name="sports_mobile_add_hint">Open a game or fight card and tap the star to add a favorite team or fighter.</string>
+    <string name="sports_mobile_all_participants">Show all teams and fighters</string>
+</resources>
