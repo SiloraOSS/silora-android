@@ -353,7 +353,12 @@ class SportsGuideState {
                 lastRequest = refreshRequest
                 fetching = true
                 val requestedAt = clockSeconds()
-                metadata = service.read(from, until, requestedAt, force)
+                val received = service.read(from, until, requestedAt, force)
+                // The last 30-second UI tick can predate this request.
+                // Sample again before publishing so a fresh reply never
+                // looks like a clock rollback and hides Live now.
+                now = clockSeconds()
+                metadata = received
                 metadataCheckedAt = requestedAt
                 if (scannedDay == day && scannedMetadata.events == metadata.events) {
                     scannedMetadata = metadata

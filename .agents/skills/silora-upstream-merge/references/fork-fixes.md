@@ -100,8 +100,12 @@ and playback behavior. Verify the following after upstream changes.
   competitions. Keep doubleheaders and scheduled legs distinct from
   repeated showings. In `SportsFight` resolve segment evidence per station,
   including replay loops, changes of opponent and midnight rollover.
+  In `SportsFightTest` separate plain UFC slot runs within one playlist
+  and trailing separators from isolated offline cards and named segments.
 - **Freshness.** In `SportsGuideState`, coalesce polls without starving slow
-  readers. Cancel replaced days, profiles, lineups and schedules. Publish
+  readers. Resample the clock on refresh so a successful reply cannot
+  briefly hide Live now. Keep the stale and clock rollback checks.
+  Cancel replaced days, profiles, lineups and schedules. Publish
   only checked timed candidates early. Re-read each selected row and
   invalidate retained evidence on changes to the program cache, reader,
   clock, assignment, lineup or slate. A conflicting listing overrides the
@@ -130,11 +134,9 @@ and playback behavior. Verify the following after upstream changes.
   surface workaround. Check primary PlayerView continuity through
   1 → 2 → 1 and failed additions on a Streamer. Run `MultiviewSportsTest`,
   `TvMultiviewSportsTest`, `PhoneMultiviewSportsTest`, `PhoneMultiviewReturnTest`
-  and `LiveMultiviewTest`.
-
-`SportsFightTest` distinguishes runs of three or more plain numbered slots within one playlist, isolated numbers when offline, empty slots ending with a colon, repeated promotion prefixes and actual cards with schedule, listing, segment or opponent evidence.
-
-Keep `MultiviewSources.hideSportsScores` inside a stable composition group. Exercise `TvMultiviewSportsTest.previewSurvivesOpeningSportsAndChangingDelayedProtection` and check actual stream opens and closes across Sports Guide entry, Back and a pause. Testing the simultaneous count alone misses a reconnect.
+  and `LiveMultiviewTest`. Keep `MultiviewSources.hideSportsScores` in
+  a stable composition group. Check the preview instance on entry, pause
+  and Back. Count stream opens as well as simultaneous connections.
 
 ## Phone Live TV (`phone-iptv`)
 
