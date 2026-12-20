@@ -71,6 +71,7 @@ class LiveTvStoreTest {
         tokens.signOutCurrentServer()
         assertFailsWith<CancellationException> { open(account) }
         assertFailsWith<CancellationException> { first.recordChannel(news) }
+        assertFailsWith<CancellationException> { first.clearRecentChannels(setOf(news.key)) }
         Unit
     }
 
@@ -454,6 +455,39 @@ class LiveTvStoreTest {
         assertEquals(20, reopened.recentChannels(keys).distinctBy { it.key }.size)
         assertEquals(rows.takeLast(20).filter { it.playlist == b.key }.reversed(), reopened.recentChannels(setOf(b.key)))
         assertEquals(emptyList(), store("a", "1", "second").recentChannels(keys))
+    }
+
+    @Test fun clearingRecentChannelsPreservesUnlistedRowsInOrderAndOtherProfiles() = runBlocking {
+        val first = store("a", "1", "first")
+        val second = store("a", "1", "second")
+        val hidden = news.copy(playlist = login.copy(username = "other").lineupKey())
+        val sports = LiveChannel(30, "Sports", playlist = source)
+        val current = LiveChannel(40, "Movies", playlist = source)
+        for (row in listOf(news, hidden, sports, current)) first.recordChannel(row)
+        first.toggle(news)
+        second.recordChannel(news)
+        first.clearRecentChannels(setOf(news.key, sports.key))
+
+        val reopened = store("a", "1", "first")
+        val all = sources + hidden.playlist
+        assertEquals(listOf(current, hidden), reopened.recentChannels(all))
+        assertEquals(mapOf(news.key to news.name), reopened.favorites(sources))
+        assertEquals(listOf(news), second.recentChannels(sources))
+        reopened.clearRecentChannels(emptySet())
+        assertEquals(listOf(current, hidden), reopened.recentChannels(all))
+    }
+
+    @Test fun clearingRecentChannelsMigratesLegacyHistoryAndPersistsAnEmptyList() = runBlocking {
+        val first = store("a", "1", "first")
+        first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
+        val key = AndroidServerRegistry.accountScopedKey("a", "1", "live_tv.v1.history.$source.first")
+        prefs.edit().putString(key, Json.encodeToString(listOf(news.id to news.name))).commit()
+        first.clearRecentChannels(setOf(news.key))
+        assertFalse(prefs.contains(key))
+        val reopened = store("a", "1", "first")
+        assertEquals(emptyList(), reopened.recentChannels(sources))
+        reopened.recordChannel(news)
+        assertEquals(listOf(news), reopened.recentChannels(sources))
     }
 
     @Test fun channelScheduleLimitKeepsArchivedListingsAndInvalidatesAFormerlyShortRowOnExpansion() = runBlocking {

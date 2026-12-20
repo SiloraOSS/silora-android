@@ -61,7 +61,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -132,6 +131,11 @@ private val CategorySidebarWidth = 262.dp
 internal const val ALL_CHANNELS_LIMIT = 10_000
 
 internal enum class GuidePanel { Grid, Categories, Navigation }
+
+private sealed interface HistoryChange {
+    data class Watched(val channel: LiveChannel) : HistoryChange
+    data class Clear(val keys: Set<ChannelKey>) : HistoryChange
+}
 
 private sealed interface Category {
     val playlist: String?
@@ -354,7 +358,7 @@ private fun LiveBrowser(
     var pickerSource by remember(sources) { mutableStateOf<String?>(null) }
     val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
     var history by remember(sources) { mutableStateOf(emptyList<LiveChannel>()) }
-    val watched = remember(sources) { Channel<LiveChannel>(Channel.UNLIMITED) }
+    val historyChanges = remember(sources) { Channel<HistoryChange>(Channel.UNLIMITED) }
     val refreshes = playlistRefreshes()
     LaunchedEffect(sources) { refreshes.beginVisit(store, sources.values.map { it.playlist }) }
     for (source in sources.values) key(source.key) {
@@ -366,8 +370,8 @@ private fun LiveBrowser(
         }
     }
     val returning = remember(visit) { category != null }
-    // Serialize the initial read and successful tunes, including rapid changes
-    // while an encrypted preference write is still in flight.
+    // A clear must run after earlier tunes and before the next one, even if
+    // an encrypted preference write is still in flight.
     LaunchedEffect(sources) {
         try {
             history = store.recentChannels(sources.keys).map { sources.getValue(it.playlist).playlist.channel(it) }
@@ -403,12 +407,26 @@ private fun LiveBrowser(
                 if (guide.showPreview) tuned = LiveTune(listOf(last), 0, null)
             }
         }
-        for (channel in watched) {
-            history = (listOf(channel) + history).distinctBy { it.key }.take(LIVE_HISTORY_LIMIT)
-            try {
-                store.recordChannel(channel)
-            } catch (_: LiveTvStorageFailure) {
-                // Keep the session history available even if the TV cannot persist it.
+        for (change in historyChanges) {
+            when (change) {
+                is HistoryChange.Watched -> {
+                    history = (listOf(change.channel) + history).distinctBy { it.key }.take(LIVE_HISTORY_LIMIT)
+                    try {
+                        store.recordChannel(change.channel)
+                    } catch (_: LiveTvStorageFailure) {
+                        // Keep the session history available even if the TV cannot persist it.
+                    }
+                }
+                is HistoryChange.Clear -> {
+                    val previous = history
+                    history = history.filterNot { it.key in change.keys }
+                    try {
+                        store.clearRecentChannels(change.keys)
+                    } catch (_: LiveTvStorageFailure) {
+                        history = previous
+                        saveFailed = true
+                    }
+                }
             }
         }
     }
@@ -870,7 +888,10 @@ private fun LiveBrowser(
             LiveChannelPlayer(
                 profileSelectionRequired = navigation.profileSelectionRequired,
                 recent = recent,
-                onWatched = { watched.trySend(channel) },
+                onWatched = { historyChanges.trySend(HistoryChange.Watched(channel)) },
+                onClearRecents = {
+                    historyChanges.trySend(HistoryChange.Clear(recent.mapTo(mutableSetOf()) { it.key }))
+                },
                 onRecall = { target ->
                     // A tile can come from a group the guide hasn't visited.
                     val picked = split.origin(target.key)?.let { origin ->

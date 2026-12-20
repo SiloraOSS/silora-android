@@ -661,6 +661,15 @@ class LiveTvStore(
         profileHistory().filter { it.playlist in enabled }
     }
 
+    // The visible list can exclude the current channel and disabled playlists.
+    suspend fun clearRecentChannels(keys: Set<ChannelKey>) = access {
+        if (keys.isEmpty()) return@access
+        val previous = profileHistory()
+        val retained = previous.filterNot { it.key in keys }
+        if (retained.size == previous.size) return@access
+        if (!preferences.edit().putString(historyKey, encodeHistory(retained)).commit()) throw LiveTvStorageFailure()
+    }
+
     suspend fun recordChannel(channel: LiveChannel) = access {
         require(channel.playlist.isNotEmpty())
         val previous = profileHistory()

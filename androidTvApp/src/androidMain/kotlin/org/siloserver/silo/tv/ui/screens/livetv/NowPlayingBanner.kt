@@ -17,7 +17,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -122,6 +121,7 @@ internal fun NowPlayingBanner(
     onNextProgram: (Long) -> Unit,
     onLive: () -> Unit,
     interruptedAtMs: Long? = null,
+    onClearRecents: (() -> Unit)? = null,
 ) = key(channel.key, replay) {
     val (programs, api) = listings
     var now by remember { mutableLongStateOf(replay?.start ?: clockSeconds()) }
@@ -392,7 +392,7 @@ internal fun NowPlayingBanner(
                         }
                     }
                     Spacer(Modifier.height(sectionGap))
-                    PlayerDock(state, recent, onRecall) {
+                    PlayerDock(state, recent, onRecall, onClearRecents) {
                         Box(Modifier.weight(1f)) {
                             if (pending != null) {
                                 val target = if (replay == null) {
@@ -600,6 +600,7 @@ private fun PlayerDock(
     state: LiveBannerState,
     recent: List<LiveChannel>,
     onRecall: (LiveChannel) -> Unit,
+    onClearRecents: (() -> Unit)?,
     controls: @Composable RowScope.() -> Unit,
 ) {
     // Both rows travel the same distance inside the space below the timeline.
@@ -626,7 +627,7 @@ private fun PlayerDock(
             enter = enter + slideInVertically(tween(DockSlideMillis)) { it },
             exit = if (showing) exit + slideOutVertically(tween(DockSlideMillis)) { it } else exit,
         ) {
-            RecentChannels(recent, state, onRecall)
+            RecentChannels(recent, state, onRecall, onClearRecents)
         }
     }
 }
@@ -673,8 +674,20 @@ private fun ProgramProgress(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun RecentChannels(channels: List<LiveChannel>, state: LiveBannerState, onRecall: (LiveChannel) -> Unit) {
-    val initial = remember(state.panel) { channels.indexOfFirst { it.key == state.recentId }.coerceAtLeast(0) }
+private fun RecentChannels(
+    channels: List<LiveChannel>,
+    state: LiveBannerState,
+    onRecall: (LiveChannel) -> Unit,
+    onClearRecents: (() -> Unit)?,
+) {
+    val canClear = channels.isNotEmpty() && onClearRecents != null
+    val initial = remember(state.panel) {
+        when (val target = state.recentFocus) {
+            is RecentFocus.Station -> channels.indexOfFirst { it.key == target.key }.coerceAtLeast(0)
+            RecentFocus.Clear -> if (canClear) channels.size else 0
+            null -> 0
+        }
+    }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (initial - 3).coerceAtLeast(0))
     val focus = remember { FocusRequester() }
     var needsFocus by remember(state.panel) { mutableStateOf(state.panel == LiveBanner.Recent) }
@@ -685,13 +698,27 @@ private fun RecentChannels(channels: List<LiveChannel>, state: LiveBannerState, 
         contentPadding = PaddingValues(DockPadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        itemsIndexed(channels, key = { _, item -> item.key }) { index, item ->
+        items(
+            count = channels.size + if (canClear) 1 else 0,
+            key = { channels.getOrNull(it)?.key ?: "clear-recents" },
+        ) { index ->
+            val item = channels.getOrNull(index)
             Surface(
-                onClick = { onRecall(item) },
+                onClick = {
+                    if (item != null) onRecall(item)
+                    else if (state.panel == LiveBanner.Recent) {
+                        state.back()
+                        onClearRecents?.invoke()
+                    }
+                },
                 modifier = Modifier.size(RecentTileSize)
                     .focusProperties { canFocus = state.panel == LiveBanner.Recent }
                     .then(if (index == initial) Modifier.focusRequester(focus) else Modifier)
-                    .onFocusChanged { if (it.isFocused) state.recentId = item.key },
+                    .onFocusChanged {
+                        if (it.isFocused && state.panel == LiveBanner.Recent) {
+                            state.recentFocus = if (item == null) RecentFocus.Clear else RecentFocus.Station(item.key)
+                        }
+                    },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
                 colors = liveControlColors(Color(0xFF23303C)),
@@ -699,10 +726,10 @@ private fun RecentChannels(channels: List<LiveChannel>, state: LiveBannerState, 
             ) {
                 Column(Modifier.fillMaxSize().padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceEvenly) {
-                    val logo = item.logo
+                    val logo = item?.logo
                     if (logo != null) LiveChannelLogo(logo, Modifier.size(62.dp, 32.dp))
-                    else Icon(Icons.Rounded.Tv, null, Modifier.size(28.dp))
-                    Text(item.name, style = MaterialTheme.typography.labelLarge,
+                    else Icon(if (item == null) Icons.Rounded.DeleteSweep else Icons.Rounded.Tv, null, Modifier.size(28.dp))
+                    Text(item?.name ?: stringResource(R.string.live_tv_clear_recents), style = MaterialTheme.typography.labelLarge,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

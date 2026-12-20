@@ -1294,7 +1294,13 @@ Record a channel in `TvLiveScreen` only after a full-screen frame or promotion
 of a playing preview. Check the 20-channel limit, profile and provider
 boundaries, restart and sign-out in `LiveTvStoreTest`. Store IDs and names only.
 Both the row and recall must tune live, preserve the guide and skip the
-current channel. In `NowPlayingBanner`, keep `PlayerDock` at a fixed height.
+current channel. End the row with Clear recents only when there are channels.
+Preserve that cell's focus across a trip to tools. In `TvLiveScreen`, queue
+`LiveTvStore.clearRecentChannels` with watched updates. Remove only displayed
+playlist and channel keys from this profile. Check that OK restores controls
+without tuning, Down now opens tools directly and a new tune starts rebuilding
+history. Cover persistence, legacy rows, disabled playlists and Favorites in
+`LiveTvStoreTest` and remote navigation in `LiveRecoveryPlayerTest`. In `NowPlayingBanner`, keep `PlayerDock` at a fixed height.
 Record Down, Up and Back on a TV. Check that the elapsed time and controls
 slide up and fade as the tiles enter from below. The header and progress
 bar must stay fixed. Check the reverse animation restores the focused control.

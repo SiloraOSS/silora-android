@@ -272,6 +272,8 @@ class LiveRecoveryPlayerTest {
                 "server", "test", "profile", DefaultIdentityTransitionBarrier(), 0)
             val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test", liveTvHttpClient())
             val previous = LiveChannel(2, "Previous")
+            var recent by mutableStateOf(listOf(previous))
+            var clearCount = 0
             var banner by mutableStateOf(LiveBannerState().apply { hide() })
             var replay by mutableStateOf<ReplayRequest?>(null)
             val recalled = mutableListOf<LiveChannel>()
@@ -283,10 +285,14 @@ class LiveRecoveryPlayerTest {
             ui.setContent {
                 CompositionLocalProvider(LocalWindowInfo provides focusedWindow) {
                     if (visible.value) LiveChannelPlayer(
-                        provider, LiveChannel(1, "Test"), null, schedules, true, banner, listOf(previous),
+                        provider, LiveChannel(1, "Test"), null, schedules, true, banner, recent,
                         {}, { recalled += it }, Modifier, 0, false, LiveBufferSize.Default,
                         LivePlaybackBuffer.Three, false, replay, {}, {},
                         liveShortcutFor = { shortcuts[it] ?: LiveTvShortcutAction.Default },
+                        onClearRecents = {
+                            clearCount++
+                            recent = emptyList()
+                        },
                         onStep = {
                             steps += it
                             banner = LiveBannerState()
@@ -445,7 +451,29 @@ class LiveRecoveryPlayerTest {
             ui.runOnIdle {
                 assertEquals(listOf(previous, previous), recalled)
                 assertEquals(LiveBanner.Hidden, banner.panel)
+                recent = List(19) { LiveChannel(10L + it, "Channel $it") }
             }
+            // The final action is outside the channel list, including on catch-up.
+            press(select)
+            press(down)
+            ui.onNodeWithText("Channel 0").assertIsFocused()
+            repeat(19) { press(right) }
+            val clear = ui.onNodeWithText(context.getString(R.string.live_tv_clear_recents))
+            clear.assertIsFocused()
+            press(down)
+            ui.runOnIdle { assertEquals(LiveBanner.Tools, banner.panel) }
+            press(up)
+            clear.assertIsFocused()
+            press(select)
+            ui.runOnIdle {
+                assertEquals(1, clearCount)
+                assertEquals(LiveBanner.Controls, banner.panel)
+                assertNull(banner.recentFocus)
+                assertEquals(listOf(previous, previous), recalled)
+            }
+            clear.assertDoesNotExist()
+            press(down)
+            ui.runOnIdle { assertEquals(LiveBanner.Tools, banner.panel) }
             ui.runOnIdle { visible.value = false }
             ui.waitForIdle()
         } finally {

@@ -159,6 +159,7 @@ internal fun LiveChannelPlayer(
     split: MultiviewControls = remember(multiview) { MultiviewControls(multiview) },
     multiviewSources: MultiviewSources? = null,
     profileSelectionRequired: StateFlow<Boolean>? = null,
+    onClearRecents: (() -> Unit)? = null,
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -785,7 +786,7 @@ internal fun LiveChannelPlayer(
             LiveTvShortcutAction.ProgramDetails ->
                 bannerState.panel = if (replay == null) LiveBanner.Info else LiveBanner.ReplayInfo
             LiveTvShortcutAction.RecentChannels -> recent.firstOrNull()?.let {
-                bannerState.recentId = it.key
+                bannerState.recentFocus = RecentFocus.Station(it.key)
                 bannerState.panel = LiveBanner.Recent
             }
             LiveTvShortcutAction.PlayerTools -> if (player != null) bannerState.panel = LiveBanner.Tools
@@ -963,6 +964,7 @@ internal fun LiveChannelPlayer(
                     onProgramSeek = ::seekProgram,
                     window = window, onSeek = ::seekReplay, bufferedSeek = { activeReplay?.bufferedSeek(it) == true },
                     onReconnect = reconnectReplay,
+                    onClearRecents = onClearRecents,
                     interruptedAtMs = if (reconnectReplay != null) activeReplay?.recoveryPositionMs else null,
                     onNextProgram = {
                         preloader?.cancel("skip")

@@ -52,6 +52,11 @@ internal enum class LiveBanner {
 
 internal enum class LiveControl { Previous, Rewind, PlayPause, Forward, Next, Restart, Live }
 
+internal sealed interface RecentFocus {
+    data class Station(val key: ChannelKey) : RecentFocus
+    data object Clear : RecentFocus
+}
+
 // One per full-screen tune. Both Android Back and remote Back unwind this same state.
 internal class LiveBannerState {
     var panel by mutableStateOf(LiveBanner.Info)
@@ -70,7 +75,7 @@ internal class LiveBannerState {
         private set
     val seekSpan get() = seekHour ?: seekProgram
     private var atLive by mutableStateOf(false)
-    var recentId by mutableStateOf<ChannelKey?>(null)
+    var recentFocus by mutableStateOf<RecentFocus?>(null)
     var control by mutableStateOf(LiveControl.PlayPause)
     var previousArchiveAt by mutableStateOf<Long?>(null)
     var trackTool by mutableStateOf(LiveTrackTool.Captions)
@@ -81,16 +86,16 @@ internal class LiveBannerState {
         seekTarget = null
         seekProgram = null
         seekHour = null
-        recentId = null
+        recentFocus = null
         control = LiveControl.PlayPause
     }
 
     fun back() {
         when (panel) {
             LiveBanner.Picker, LiveBanner.Statistics -> panel = LiveBanner.Tools
-            LiveBanner.Tools -> panel = if (recentId != null) LiveBanner.Recent else LiveBanner.Controls
+            LiveBanner.Tools -> panel = if (recentFocus != null) LiveBanner.Recent else LiveBanner.Controls
             LiveBanner.Recent -> {
-                recentId = null
+                recentFocus = null
                 panel = LiveBanner.Controls
             }
             LiveBanner.Details -> panel = if (seekTarget != null) LiveBanner.Seek else LiveBanner.Controls
@@ -137,7 +142,7 @@ internal class LiveBannerState {
         when (panel) {
             LiveBanner.Details, LiveBanner.Seek -> back()
             LiveBanner.Controls -> {
-                recentId = firstRecent
+                recentFocus = firstRecent?.let { RecentFocus.Station(it) }
                 panel = if (firstRecent != null) LiveBanner.Recent else LiveBanner.Tools
             }
             LiveBanner.Recent -> panel = LiveBanner.Tools
