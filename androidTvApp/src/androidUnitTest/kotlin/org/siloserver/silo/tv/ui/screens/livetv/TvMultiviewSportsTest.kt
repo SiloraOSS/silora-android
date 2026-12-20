@@ -33,11 +33,33 @@ import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.SportsCard
 import org.siloserver.silo.common.livetv.SportsChoice
 import org.siloserver.silo.common.livetv.XtreamConnections
+import org.siloserver.silo.common.livetv.hideSportsScores
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], qualifiers = "w960dp-h540dp-land-television-mdpi")
 class TvMultiviewSportsTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    @Test fun previewSurvivesOpeningSportsAndChangingDelayedProtection() {
+        val primary = LiveChannel(1, "East", playlist = "local")
+        val sources = MultiviewSources(emptyMap(), { _, _ -> }, emptyList(), emptyMap(), emptyList())
+        val opened = mutableStateOf(false)
+        val delayed = mutableStateOf(false)
+        fun picture() = ui.activity.window.decorView.allViews.filterIsInstance<PlayerView>().single()
+        ui.setContent {
+            val protect = sources.hideSportsScores(active = opened.value, delayed = delayed.value)
+            LivePictures(null, if (protect) primary.copy(name = "Channel") else primary, null, sources)
+        }
+        val original = ui.runOnIdle { picture() }
+        for ((active, behind) in listOf(true to false, true to true, true to false, false to false)) {
+            ui.runOnIdle {
+                opened.value = active
+                delayed.value = behind
+            }
+            ui.runOnIdle { assertSame(original, picture()) }
+        }
+    }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     @Test fun primaryViewSurvivesAddingAndRejectingASecondPicture() {

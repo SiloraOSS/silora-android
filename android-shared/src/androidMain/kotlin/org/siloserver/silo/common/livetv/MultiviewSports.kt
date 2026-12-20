@@ -42,10 +42,13 @@ fun MultiviewSources.sportsCheck(channel: LiveChannel, latest: () -> MultiviewSo
     }
 }
 
-/** Read the same profile as Sports Guide. Hide outcomes on the first frame
- * and on read errors. No cached names or player identities are changed. */
+/** Keep the conditional preference read inside this composition group.
+ * Short-circuiting a composable in front of the player can recreate its
+ * view and reopen the stream. Hide outcomes until the profile is loaded. */
 @Composable
-fun MultiviewSources.hideSportsScores(): Boolean {
+fun MultiviewSources.hideSportsScores(active: Boolean = true, delayed: Boolean = false): Boolean {
+    if (!active) return false
+    if (delayed) return true
     val profile = sportsSources.values.firstOrNull()?.store?.sports
     LaunchedEffect(profile) { profile?.load() }
     return profile?.value?.hideScores != false

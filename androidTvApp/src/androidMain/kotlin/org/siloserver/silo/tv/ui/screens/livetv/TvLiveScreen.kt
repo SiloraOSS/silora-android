@@ -920,8 +920,10 @@ private fun LiveBrowser(
             }
             // Only decorate the player labels. Persist the original name so renames take effect.
             val fromSports = tuned?.fromSports == true
-            val hideOutcomes = (fromSports || sportsOpen) &&
-                (sports.scoresProtected || replay != null || multiviewSources.hideSportsScores())
+            val hideOutcomes = multiviewSources.hideSportsScores(
+                active = fromSports || sportsOpen,
+                delayed = sports.scoresProtected || replay != null,
+            )
             val fallback = stringResource(CommonR.string.sports_channel_fallback)
             fun playerLabel(item: LiveChannel): LiveChannel {
                 val source = sources.getValue(item.playlist)

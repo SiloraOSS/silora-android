@@ -184,7 +184,7 @@ internal fun PhoneChannelScreen(
         SideEffect { onDelayedPlayback(delayed) }
     }
     val hideScores = if (pictures.active || pictures.picking || fromSports) {
-        tune == null || delayed || sources.hideSportsScores()
+        sources.hideSportsScores(delayed = tune == null || delayed)
     } else true
     // Mask only the rendered strings. Replay and favorite callbacks still receive original data.
     val protect = fromSports && hideScores

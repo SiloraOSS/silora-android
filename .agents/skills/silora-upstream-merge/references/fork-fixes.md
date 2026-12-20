@@ -134,6 +134,8 @@ and playback behavior. Verify the following after upstream changes.
 
 `SportsFightTest` distinguishes runs of three or more plain numbered slots within one playlist, isolated numbers when offline, empty slots ending with a colon, repeated promotion prefixes and actual cards with schedule, listing, segment or opponent evidence.
 
+Keep `MultiviewSources.hideSportsScores` inside a stable composition group. Exercise `TvMultiviewSportsTest.previewSurvivesOpeningSportsAndChangingDelayedProtection` and check actual stream opens and closes across Sports Guide entry, Back and a pause. Testing the simultaneous count alone misses a reconnect.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in
