@@ -110,7 +110,16 @@ internal suspend fun reconcileSportsEvents(
         val title = fightLabel(event.title, event.league)?.number ?: continue
         events[i] = event.copy(title = title, bouts = emptyList())
     }
-    return events.distinctBy { it.id }
+    return events.distinctBy { it.id }.map { event ->
+        if (!event.local || !event.isFight) return@map event
+        // An event-channel label can confirm later coverage without
+        // stating its time. An undercard ending does not end that feed.
+        val segments = event.segments.distinctBy { it.name }.map {
+            SportsSegment(it.name, event.segmentStart(it.name))
+        }
+        val end = event.end?.takeUnless { segments.any { segment -> segment.start == null } }
+        event.copy(segments = segments, end = end)
+    }
 }
 
 private fun SportsEvent.suppresses(candidate: SportsEvent): Boolean {
@@ -135,9 +144,13 @@ private fun SportsBout.samePair(other: SportsBout, league: String): Boolean {
         first.matchesFighter(other.second) && second.matchesFighter(other.first)
 }
 
-private fun SportsEvent.conflictingBouts(other: SportsEvent) = bouts.any { a ->
-    other.bouts.any { b ->
-        !a.samePair(b, league) && (a.segment == null || b.segment == null || a.segment == b.segment || a.sharesFighter(b, league))
+private fun SportsEvent.conflictingBouts(other: SportsEvent): Boolean {
+    // A channel may advertise the headline matchup even during prelims.
+    // Segment evidence belongs to the broadcast, never to a local bout.
+    val separate = segments.isNotEmpty() && other.segments.isNotEmpty() &&
+        segments.none { a -> other.segments.any { b -> a.name == b.name } }
+    return bouts.any { a ->
+        other.bouts.any { b -> !a.samePair(b, league) && (!separate || a.sharesFighter(b, league)) }
     }
 }
 

@@ -31,6 +31,13 @@ internal fun SportsEvent.segmentStart(label: String): Long? {
     }.distinct().singleOrNull()
 }
 
+private fun segmentOrder(segment: String) = when (segment) {
+    "Early prelims" -> 0
+    "Prelims", "Undercard" -> 1
+    "Main card" -> 2
+    else -> -1
+}
+
 private fun cardName(number: MatchResult): String {
     val (series, id) = number.destructured
     val title = when (series.uppercase()) {
@@ -60,7 +67,7 @@ internal data class FightLabel(
         return SportsEvent(
             "local:$league:$start:$key", league, start, listOfNotNull(title, names).joinToString(": "),
             end = end, segments = listOfNotNull(segment?.let { SportsSegment(it, start.takeIf { it > 0 }) }),
-            bouts = listOfNotNull(pair?.let { SportsBout(it.first, it.second, segment = segment) }), local = true,
+            bouts = listOfNotNull(pair?.let { SportsBout(it.first, it.second) }), local = true,
         )
     }
 }
@@ -154,8 +161,11 @@ internal class SportsFightCard(val event: SportsEvent) {
     fun anchor(segment: String?): Long = starts[segment] ?: event.start
 
     fun ended(segment: String?, now: Long): Boolean {
-        val start = starts[segment] ?: return false
-        return starts.values.any { it > start && it <= now }
+        if (segment == null) return false
+        val start = starts[segment]
+        return starts.any { (name, at) ->
+            at <= now && if (start == null) segmentOrder(name) > segmentOrder(segment) else at > start
+        }
     }
 
     fun covers(start: Long, segment: String?): Boolean {

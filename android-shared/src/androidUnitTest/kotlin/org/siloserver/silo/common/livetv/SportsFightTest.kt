@@ -74,7 +74,7 @@ class SportsFightTest {
     }
 
     @Test fun localCardWithNoFightListKeepsSegmentsAndNeverClaimsASpecificBout() {
-        val events = sportsDay {
+        val events = sportsDay(now = kickoff - 3 * 3600) {
             add(1, "US PPV | UFC 337 Early Prelims", zone = null)
             add(2, "UFC 337: Main Card", zone = null)
             add(3, "UFC 337", zone = null)
@@ -222,6 +222,25 @@ class SportsFightTest {
         assertEquals(listOf(1L), local.ids())
         assertTrue(equivalentSportsEvent(local.event, event))
         assertTrue(local.event.bouts.isEmpty())
+    }
+
+    @Test fun aLocalUndercardEndKeepsUntimedLaterCoverageAndDoesNotPlaceFightersInPrelims() {
+        val cards = sportsDay(now = kickoff + 3600) {
+            add(1, "Arena", guide("UFC 418: Vega vs Okada • Early prelims", kickoff - 7200))
+            add(2, "UFC 418 • Prelims", zone = null)
+            add(3, "UFC 418 • Main card", zone = null)
+            add(4, "Other", guide("UFC 418: Vega vs Okada • Main card", kickoff), playlist = "second")
+            add(5, "Ringside", guide("Boxing: Torres vs Quinn • Undercard", kickoff - 7200))
+            add(6, "Boxing: Torres vs Quinn • Main card", zone = null)
+        }
+        val ufc = cards.single { it.event.league == "UFC" }
+        assertEquals(listOf(3L, 4L), ufc.ids())
+        assertEquals(listOf(SportsSegment("Main card", kickoff)), ufc.event.segments.filter { it.name == "Main card" })
+        val boxing = cards.single { it.event.league == "BOXING" }
+        assertEquals(listOf(6L), boxing.ids())
+        assertNull(boxing.event.segmentStart("Main card"))
+        assertNull(boxing.event.end)
+        assertTrue(cards.all { it.event.bouts.single().segment == null })
     }
 
     @Test fun aBroadcastMayContinueOverMidnightWithoutClaimingTheBoutsStatus() {
