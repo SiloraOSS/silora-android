@@ -189,6 +189,12 @@ subscription and never poll counts on browse or sound changes. Low-RAM
 phones can share a 24 MiB budget between two pictures. Active low memory
 allows only the original stream.
 
+Keep `PhoneMultiviewPicker` and `PhoneMultiviewGrid` on the phone. Run
+`PhoneMultiviewBoundsTest` plus the phone probe. Check the docked picker
+above the schedule, portrait and landscape, folding and split screen.
+Retain players by channel identity, keep controls off the hinge and
+show the selected speaker independently of the primary.
+
 For 3G check
 `PhonePlayerLifecycle.kt` against the phone activity's PiP callbacks.
 Use rendered, playing video and the existing setting. Keep the same surface

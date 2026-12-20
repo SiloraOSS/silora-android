@@ -92,7 +92,11 @@ internal fun PhoneLiveRoute(preferences: PhoneLivePreferences, onPlayerVisible: 
     }
 }
 
-internal data class PhoneSelection(val channel: LiveChannel, val recording: GuideProgram?)
+internal data class PhoneSelection(
+    val channel: LiveChannel,
+    val recording: GuideProgram?,
+    val group: List<LiveChannel>,
+)
 
 internal class PhoneBrowse(initial: GuideBrowseState) {
     var state by mutableStateOf(initial)
@@ -134,8 +138,8 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
 
     fun search() { searchState = PhoneSearchState(playlist) }
 
-    fun watch(channel: LiveChannel, recording: GuideProgram? = null) {
-        selection = PhoneSelection(channel, recording)
+    fun watch(channel: LiveChannel, recording: GuideProgram? = null, group: List<LiveChannel> = emptyList()) {
+        selection = PhoneSelection(channel, recording, group)
     }
 
     fun back() {
@@ -216,7 +220,8 @@ private fun PhoneLiveContent(
                                 }
                             }
                         },
-                        onBack = browse::back, initialRecording = browse.selection?.recording)
+                        onBack = browse::back, initialRecording = browse.selection?.recording,
+                        group = browse.selection?.group.orEmpty())
                 }
                 browse.browsing || browse.searchState != null -> {
                     BackHandler(onBack = browse::back)

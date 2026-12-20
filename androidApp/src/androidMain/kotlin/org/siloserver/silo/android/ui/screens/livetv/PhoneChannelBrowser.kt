@@ -93,7 +93,7 @@ internal fun PhoneChannelBrowser(
             catalog, search, options, channels,
             groupTitle = title.takeIf { group != null && group != AllChannels },
             groupPlaylist = entry?.playlist?.key,
-            onBack = browse::back, onWatch = browse::watch, onHold = { held = it },
+            onBack = browse::back, onWatch = { channel, show -> browse.watch(channel, show, channels) }, onHold = { held = it },
         )
     } else Column(Modifier.widthIn(max = 800.dp).fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 8.dp),
@@ -135,7 +135,7 @@ internal fun PhoneChannelBrowser(
                                 guide.playlist.name else null,
                             favorite = channel.key in catalog.favorites,
                             now = now.value,
-                            onOpen = { browse.watch(channel) },
+                            onOpen = { browse.watch(channel, group = channels) },
                             onHold = { held = channel },
                         )
                     }
@@ -154,7 +154,7 @@ internal fun PhoneChannelBrowser(
     held?.let { channel ->
         PhoneChannelActions(
             catalog, channel, onFavorite, onManage,
-            onOpen = { browse.watch(channel) },
+            onOpen = { browse.watch(channel, group = channels) },
             onDismiss = { held = null },
             channels = if (search == null) channels else emptyList(),
             groupTitle = title,

@@ -89,18 +89,23 @@ class MultiviewSources(
     // only the selected playlist's picker rows and react to delayed cache fills.
     private val lineups = sources.mapValues { (key, source) ->
         derivedStateOf {
+            // Mobile groups are already qualified. Reuse them unless a
+            // playlist name rule or guide logo actually changes the row.
+            fun display(row: LiveChannel): LiveChannel {
+                val channel = source.playlist.channel(row)
+                val logo = source.logo(channel)
+                return if (channel.logo == logo) channel else channel.copy(logo = logo)
+            }
             fun rows(channels: List<LiveChannel>) = channels.mapNotNull {
-                if (it.playlist == key) source.playlist.channel(it).copy(logo = source.logo(it)) else null
+                if (it.playlist == key) display(it) else null
             }
             val current = rows(group)
             val all = current.isEmpty()
-            val channels = if (all) source.catalog.orEmpty().asSequence().take(allChannelsLimit).map {
-                source.playlist.channel(it).copy(logo = source.logo(it))
-            }.toList() else current
+            val channels = if (all) source.catalog.orEmpty().asSequence().take(allChannelsLimit)
+                .map(::display).toList() else current
             val saved = favorites.mapNotNull { (id, name) ->
                 if (id.playlist != key) return@mapNotNull null
-                val channel = source.playlist.channel(LiveChannel(id.id, name))
-                channel.copy(logo = source.logo(channel))
+                display(LiveChannel(id.id, name))
             }
             MultiviewLineup(channels, saved, rows(history),
                 loading = all && source.catalog == null && source.catalogProblem == null, allChannels = all)

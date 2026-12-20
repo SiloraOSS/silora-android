@@ -160,3 +160,11 @@ when finished.
 adb -s "$ANDROID_SERIAL" reverse --remove tcp:18761
 adb -s "$ANDROID_SERIAL" uninstall org.silora.app.mobilemv
 ```
+
+Omit `--ez pair true` for the actual phone controls. Choose **Channel options → Multiview**,
+then **Atlas Nature**. Add **Sky Weather** and **Coast Travel** on capable devices.
+Rotate and switch audio at each size. Use `--ez mixed true --ez alias true` to
+include a different subscription with overlapping channel IDs and a mirror of
+the original subscription. The mirror must disable the original stream.
+`--ez long true` exercises long channel labels. Check the docked picker over
+the schedule in landscape and the sheet above the channel list in portrait.

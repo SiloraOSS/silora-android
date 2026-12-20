@@ -75,22 +75,7 @@ internal fun PhoneVideoSurface(
     val mode = if (fullScreen && fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         else AspectRatioFrameLayout.RESIZE_MODE_FIT
     Box(modifier.clipToBounds().background(Color.Black)) {
-        AndroidView(
-            factory = { context ->
-                PlayerView(context).apply {
-                    useController = false
-                    isFocusable = false
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                    setEnableComposeSurfaceSyncWorkaround(true)
-                }
-            },
-            update = { view ->
-                if (view.resizeMode != mode) view.resizeMode = mode
-                if (view.player !== player) view.player = player
-            },
-            onRelease = { it.player = null },
-            modifier = Modifier.fillMaxSize(),
-        )
+        PhoneVideoView(player, mode)
         // A sibling below the controls keeps their buttons and timeline out of the gesture detector.
         if (fullScreen) {
             FullScreenTouches(fill, onFill = { fill = it }, onTap, onSkip, onDismiss)
@@ -100,6 +85,27 @@ internal fun PhoneVideoSurface(
                 .clickable(role = Role.Button, onClick = onTap))
         }
     }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+internal fun PhoneVideoView(player: ExoPlayer?, mode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT) {
+    AndroidView(
+        factory = { context ->
+            PlayerView(context).apply {
+                useController = false
+                isFocusable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                setEnableComposeSurfaceSyncWorkaround(true)
+            }
+        },
+        update = { view ->
+            if (view.resizeMode != mode) view.resizeMode = mode
+            if (view.player !== player) view.player = player
+        },
+        onRelease = { it.player = null },
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 @Composable

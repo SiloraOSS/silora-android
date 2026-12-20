@@ -64,7 +64,10 @@ class MobileMultiviewProbe : ComponentActivity() {
                 store.savePlaylists(emptyList(), playlists)
                 catalog.reload()
                 val channels = catalog.guides.values.flatMap { guide ->
-                    val lineup = guide.provider.guideLineup()
+                    val rows = guide.provider.guideLineup()
+                    val lineup = if (intent.getBooleanExtra("long", false)) {
+                        rows.copy(channels = rows.channels.map { it.copy(name = it.name + " International Sports and Entertainment Network") })
+                    } else rows
                     guide.catalogLoaded(lineup)
                     lineup.channels.map(guide.playlist::channel)
                 }
@@ -81,7 +84,8 @@ class MobileMultiviewProbe : ComponentActivity() {
                                 if (intent.getBooleanExtra("pair", false)) {
                                     PairCheck(catalog, guide, channels, options)
                                 } else {
-                                    PhoneChannelScreen(catalog, channel, guide, options, {}, {}, {}, ::finish)
+                                    PhoneChannelScreen(catalog, channel, guide, options, {}, {}, {}, ::finish,
+                                        group = channels.filter { it.playlist == channel.playlist })
                                 }
                             }
                         }

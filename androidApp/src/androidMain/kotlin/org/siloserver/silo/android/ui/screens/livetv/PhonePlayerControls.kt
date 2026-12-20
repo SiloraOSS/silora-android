@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -84,6 +85,14 @@ internal fun PhonePlayerMenu(playback: PhonePlayback, panel: PhonePanel) {
                 )
             }
             val session = playback.session
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.phone_mv_title)) },
+                leadingIcon = { Icon(Icons.Rounded.GridView, null) },
+                onClick = {
+                    panel.menu = false
+                    playback.pictures.open()
+                },
+            )
             if (!panel.full) {
                 option(PhonePlayerTool.Audio, Icons.Rounded.GraphicEq, !session?.tracks?.audio.isNullOrEmpty())
                 option(PhonePlayerTool.Subtitles, Icons.Rounded.ClosedCaption, !session?.tracks?.captions.isNullOrEmpty())

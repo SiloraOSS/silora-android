@@ -87,6 +87,7 @@ internal class PhonePlayback(
     val multiview: LiveMultiview<LiveTile>,
     val sources: () -> MultiviewSources,
 ) {
+    val pictures = PhoneMultiview(this)
     val liveHttp = http.forLivePlayback()
     // A short account response can leave an already closed HTTP/1.0 socket in
     // the catalog pool. The single-attempt tile must not inherit that socket.
@@ -130,6 +131,7 @@ internal class PhonePlayback(
     }
 
     fun stop() {
+        pictures.dismiss()
         val active = session ?: return
         resumePaused = active.resumePaused
         resumeReplay = active.resumeRequest()

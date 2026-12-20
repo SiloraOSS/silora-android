@@ -6,4 +6,29 @@
     </plurals>
     <string name="phone_mv_picker_confirm">Confirm limit</string>
     <string name="phone_mv_picker_reset">Use Auto</string>
+    <string name="phone_mv_picker_add">Add channel</string>
+    <string name="phone_mv_picker_change">Change channel</string>
+    <string name="phone_mv_picker_filter">Filter channels</string>
+    <string name="phone_mv_picker_group">Current group</string>
+    <string name="phone_mv_picker_recent">Recents</string>
+    <string name="phone_mv_picker_playing">Playing</string>
+    <string name="phone_mv_picker_limit">Limit · %1$s</string>
+    <string name="phone_mv_title">Multiview</string>
+    <string name="phone_mv_listen">Listen to %1$s</string>
+    <string name="phone_mv_sound">Sound on</string>
+    <string name="phone_mv_options">Options for %1$s</string>
+    <string name="phone_mv_remove">Remove</string>
+    <string name="phone_mv_limit">Connection limit</string>
+    <string name="phone_mv_replay">Return to Live to use Multiview. Catch-up playback will continue until you leave it.</string>
+    <string name="phone_mv_delayed">Return to Live to use Multiview. Your channel is behind live.</string>
+    <string name="phone_mv_transport">Multiview needs live MPEG-TS channels. You can change the transport method in playlist settings.</string>
+    <string name="phone_mv_ready">Wait for live video to start or resume playback, then try again.</string>
+    <string name="phone_mv_duplicate">This channel is already playing.</string>
+    <string name="phone_mv_busy">Wait for the other channel to finish tuning.</string>
+    <string name="phone_mv_unknown">The provider didn’t report available connections. Confirm your subscription limit to watch more than one channel from this playlist.</string>
+    <string name="phone_mv_single">This subscription allows one connection. Choose a channel from another subscription.</string>
+    <string name="phone_mv_full">All connections for this subscription are in use. Close another stream or choose a different playlist.</string>
+    <string name="phone_mv_account">Couldn’t check available connections. Try again later.</string>
+    <string name="phone_mv_resources">There isn’t enough memory or video decoder capacity for another picture right now.</string>
+    <string name="phone_mv_playback">Couldn’t keep this channel playing. Try a different channel.</string>
 </resources>

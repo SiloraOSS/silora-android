@@ -128,14 +128,15 @@ internal fun PhoneChannelScreen(
     onWatched: () -> Unit,
     onBack: () -> Unit,
     initialRecording: GuideProgram? = null,
+    group: List<LiveChannel> = emptyList(),
 ) {
     val context = LocalContext.current.applicationContext
     val state = rememberPhoneScheduleState(initialRecording)
     val panel = remember { PhonePanel() }
     val scope = rememberCoroutineScope()
     val multi = remember { LiveMultiview<LiveTile>(scope) }
-    val sources by rememberUpdatedState(remember(catalog.guides, catalog.favorites, catalog.recent) {
-        catalog.multiviewSources(emptyList())
+    val sources by rememberUpdatedState(remember(catalog.guides, catalog.favorites, catalog.recent, group) {
+        catalog.multiviewSources(group)
     })
     val playback = remember(guide.provider, channel.key) {
         PhonePlayback(context, catalog.http, channel, guide, options, onWatched, initialRecording, multi) { sources }
@@ -146,11 +147,18 @@ internal fun PhoneChannelScreen(
         onDispose { onPlayerVisible(false) }
     }
     PhonePlaybackLifecycle(playback, koinInject<ProfileAwayTracker>().selectionRequired)
-    BackHandler { if (panel.full) panel.expand(false) else onBack() }
+    val pictures = playback.pictures
+    BackHandler {
+        when {
+            pictures.active -> pictures.exit()
+            panel.full -> panel.expand(false)
+            else -> onBack()
+        }
+    }
     val tune = playback.session
     var videoBounds by remember { mutableStateOf<Rect?>(null) }
     val inPip = phonePictureInPicture(tune, videoBounds)
-    val embedded = !inPip && !panel.full
+    val embedded = !inPip && !panel.full && !pictures.active
     val days = guide.days(channel)
     var archiveAt by remember(playback) { mutableStateOf<Long?>(null) }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -163,14 +171,15 @@ internal fun PhoneChannelScreen(
     // The Catch-up tab follows wall time. Previous follows the playhead, which
     // can still be in the earlier program after a pause or adaptive buffering.
     val checkAt = when {
-        days <= 0 || inPip -> null
+        days <= 0 || inPip || pictures.active -> null
         embedded && state.catchUp -> listings.programs.lastOrNull { it.end <= now }?.start
         embedded || (panel.controls && panel.tool == null) -> program.previousArchiveAt
         else -> null
     }
     LaunchedEffect(playback, checkAt) { archiveAt = checkAt }
     val favorite = channel.key in catalog.favorites
-    PhonePlayerWindow(panel.full, tune?.playing == true && !tune.unavailable)
+    PhonePlayerWindow(panel.full || pictures.active, tune?.playing == true && !tune.unavailable,
+        lockLandscape = !pictures.active)
     LaunchedEffect(panel.full, panel.controls, panel.tool, panel.menu, panel.scrubbing,
         panel.interaction, tune?.playing, tune?.status, state.details) {
         if (panel.full && panel.controls && !panel.menu && !panel.scrubbing && panel.tool == null &&
@@ -190,7 +199,9 @@ internal fun PhoneChannelScreen(
         WindowInsets.safeDrawing.union(WindowInsets.systemBarsIgnoringVisibility),
     )
     ProvidePlayerChrome {
-        Column(Modifier.fillMaxSize().then(inset)) {
+        if (pictures.active) {
+            PhoneMultiviewGrid(pictures)
+        } else Column(Modifier.fillMaxSize().then(inset)) {
             if (embedded) ChannelHeader(channel, guide, panel, playback, favorite, onFavorite, onBack)
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val split = embedded && maxWidth >= 540.dp && maxWidth > maxHeight
@@ -248,6 +259,8 @@ internal fun PhoneChannelScreen(
             if (tune != null) PhonePlayerTools(tool, tune.engine, tune.tracks, tune.trace,
                 tune.fps, replay = program.recorded, tune.liveDelay, onDismiss = { panel.tool = null })
         }
+        // The landscape picker is a docked Compose panel in this same window.
+        if (!inPip) PhoneMultiviewDialogs(pictures)
     }
 }
 
@@ -277,7 +290,7 @@ private fun ChannelHeader(
 }
 
 @Composable
-private fun PhonePlayerWindow(fullScreen: Boolean, keepAwake: Boolean) {
+private fun PhonePlayerWindow(fullScreen: Boolean, keepAwake: Boolean, lockLandscape: Boolean) {
     val activity = LocalActivity.current
     val view = LocalView.current
     DisposableEffect(view, keepAwake) {
@@ -285,13 +298,13 @@ private fun PhonePlayerWindow(fullScreen: Boolean, keepAwake: Boolean) {
         if (keepAwake) view.keepScreenOn = true
         onDispose { if (keepAwake) view.keepScreenOn = previous }
     }
-    DisposableEffect(activity, fullScreen) {
+    DisposableEffect(activity, fullScreen, lockLandscape) {
         if (activity == null || !fullScreen) return@DisposableEffect onDispose { }
         val window = activity.window
         val bars = WindowCompat.getInsetsController(window, window.decorView)
         val oldBehavior = bars.systemBarsBehavior
         val prior = activity.requestedOrientation
-        val rotate = !activity.isInMultiWindowMode
+        val rotate = lockLandscape && !activity.isInMultiWindowMode
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
         if (rotate) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
