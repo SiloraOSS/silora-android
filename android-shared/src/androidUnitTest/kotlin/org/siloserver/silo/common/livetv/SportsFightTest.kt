@@ -20,6 +20,29 @@ class SportsFightTest {
     private val zuffa = SportsEvent("zub", "BOXING", kickoff, "Zuffa Boxing 1 Walsh vs Ocampo")
     private val boxing = SportsEvent("box", "BOXING", kickoff, "Amanda Serrano vs Reina Tellez")
 
+    @Test fun emptyNumberedSlotsCannotInventFightsOrRenameTheCardAfterTheSlot() {
+        val slots = sportsDay {
+            (1L..30L).forEach { add(it, "UFC $it") }
+            add(31, "UFC 31 HD")
+            add(32, "UFC 32 | 1:00 PM")
+        }
+        assertEquals(emptyList(), slots)
+        val mixed = sportsDay(ufc, now = kickoff - 3 * 3600) {
+            add(1, "UFC 324")
+            add(2, "UFC 2 | UFC 324 Prelims")
+            add(3, "UFC 3", guide("UFC 324: Main card"))
+            add(4, "UFC 4 | UFC Fight Night 267: Vega vs Okada")
+            add(5, "UFC 5", guide("UFC 340"))
+            add(6, "UFC 340")
+            add(7, "UFC 324 or UFC 326")
+        }
+        assertEquals(listOf(1L, 2L, 3L), mixed.single { it.event.id == ufc.id }.ids())
+        assertEquals("Prelims", mixed.single { it.event.id == ufc.id }.feeds[1].segment)
+        assertEquals(listOf(4L), mixed.single { it.event.title.startsWith("UFC Fight Night 267") }.ids())
+        assertEquals(listOf(5L, 6L), mixed.single { it.event.title == "UFC 340" }.ids())
+        assertEquals(3, mixed.size)
+    }
+
     @Test fun aLoopOrAnEncoreCannotSupplyALiveFightFeedEvenWithTheSameTitle() {
         val listing = guide("UFC 324")
         val matches = sportsDay(ufc) {

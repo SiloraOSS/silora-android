@@ -183,7 +183,7 @@ internal class SportsDiscovery(
 
     private fun identify(label: String, start: Long, end: Long?, hint: String?): Boolean {
         val event = if (hint == "UFC" || hint == "BOXING" || fightTag.containsMatchIn(label)) {
-            fightLabel(label, hint)?.localEvent(start, end)
+            if (end == null) localFightChannel(label, start) else fightLabel(label, hint)?.localEvent(start, end)
         } else {
             // Keep a recognized pairing under its verified competition and time,
             // even if a provider name has the wrong league or the event was canceled.

@@ -9,6 +9,12 @@ private val cardNumber = Regex(
     """(?i)\b(UFC(?:\s+(?:Fight Night|FN))?|(?:Zuffa|U-Next|Top Rank|Matchroom|Golden Boy) Boxing)\s*#?\s*([1-9]\d{0,2})\b(?![:/]\d)""",
 )
 internal val fightTag = Regex("""(?i)\b(?:UFC(?:\s+(?:Fight Night|FN))?|boxing|PBC|Matchroom|Top Rank|Golden Boy)\b""")
+// Some lineups reserve banks of "UFC 1" through "UFC 30". An empty
+// slot can corroborate an existing card, but cannot announce one.
+private val emptyFightSlot = Regex(
+    """(?i)\s*UFC\s*\d{1,3}\s*(?:[FU]?HD|4K|\|\s*\d{1,2}:\d\d\s*(?:[AP]M)?)?\s*""",
+)
+private val fightSlotPrefix = Regex("""(?i)^\s*UFC\s*\d{1,3}\s*\|\s*(?=UFC\b)""")
 private val fightSegment = Regex(
     """(?i)\b(early prelim(?:s|inaries)?|prelim(?:s|inaries|inary card)?|under ?card|main card)\b""",
 )
@@ -90,8 +96,10 @@ private fun namedCard(text: String, tag: MatchResult): String? {
 
 internal fun fightLabel(text: String, hint: String? = null): FightLabel? {
     if (text.length > 320 || sportsExcluded.containsMatchIn(text)) return null
-    val number = cardNumber.find(text)
-    val tag = number ?: fightTag.find(text)
+    val offset = fightSlotPrefix.find(text)?.value?.length ?: 0
+    val number = cardNumber.find(text, offset)
+    if (number?.next() != null) return null
+    val tag = number ?: fightTag.find(text, offset)
     val league = when {
         tag != null -> if (tag.value.startsWith("UFC", true)) "UFC" else "BOXING"
         hint == "UFC" || hint == "BOXING" -> hint
@@ -106,6 +114,9 @@ internal fun fightLabel(text: String, hint: String? = null): FightLabel? {
     if (pair == null && pairSeparator.containsMatchIn(body)) return null
     return FightLabel(league, number?.let(::cardName), pair, segmentName(text), named)
 }
+
+internal fun localFightChannel(text: String, start: Long): SportsEvent? =
+    if (emptyFightSlot.matches(text)) null else fightLabel(text)?.localEvent(start, null)
 
 /** Parse common listing text only once across discovery and matching.
  * A numbered channel can supply a missing segment, but only on its own row. */

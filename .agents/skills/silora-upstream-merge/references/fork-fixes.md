@@ -132,6 +132,8 @@ and playback behavior. Verify the following after upstream changes.
   `TvMultiviewSportsTest`, `PhoneMultiviewSportsTest`, `PhoneMultiviewReturnTest`
   and `LiveMultiviewTest`.
 
+`SportsFightTest` distinguishes bare channel slots, repeated promotion prefixes and actual cards with schedule, listing, segment or opponent evidence.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in
