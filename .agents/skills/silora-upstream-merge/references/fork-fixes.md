@@ -154,6 +154,8 @@ When changing `SportsMatcher`, `SportsFight` or `SportsDiscovery`, update the in
 
 Recheck school prefixes, qualifiers, rank labels and the generic college basketball channel-hint controls in `SportsDiscoveryTest`. Keep `SportsLocal` and `SportsMatcher` in sync with the discovery keyword filters.
 
+Keep the archive-loop and replay cases in `SportsFightTest`. A repeated XML title alone is insufficient to override a continuous replay channel.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

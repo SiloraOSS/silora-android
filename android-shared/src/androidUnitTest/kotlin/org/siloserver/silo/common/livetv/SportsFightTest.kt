@@ -20,6 +20,21 @@ class SportsFightTest {
     private val zuffa = SportsEvent("zub", "BOXING", kickoff, "Zuffa Boxing 1 Walsh vs Ocampo")
     private val boxing = SportsEvent("box", "BOXING", kickoff, "Amanda Serrano vs Reina Tellez")
 
+    @Test fun aLoopOrAnEncoreCannotSupplyALiveFightFeedEvenWithTheSameTitle() {
+        val listing = guide("UFC 324")
+        val matches = sportsDay(ufc) {
+            add(1, "PPV", listing)
+            add(2, "24/7 | UFC", listing)
+            add(3, "UFC Fight Pass", guide("UFC 324 (Encore)"))
+            add(4, "Fight Channel", guide("UFC 324 (Reair)"))
+            add(5, "24 / 7 • Boxing", guide("Boxing: Adams vs Reed"))
+            add(6, "Station", guide("UFC 322", desc = "Repeat of last week's fight"))
+            add(7, "UFC Fight Night 24", guide("UFC Fight Night 24"))
+        }
+        assertEquals(listOf(1L), matches.single { it.event.id == ufc.id }.ids())
+        assertEquals(listOf(7L), matches.single { it.event.local }.ids())
+    }
+
     @Test fun bareAliasesNeedBothFightersOnOneUnambiguousActiveCard() {
         val bout = SportsBout(SportsParticipant("Zoë O'Neal", aliases = setOf("Lady Blue")),
             SportsParticipant("Kira West", aliases = setOf("Sun Ray")))

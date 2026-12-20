@@ -131,6 +131,9 @@ internal class SportsDiscovery(
 
     fun visit(channel: LiveChannel, programs: List<GuideProgram>, zone: ZoneId? = null) {
         val raw = channel.providerName
+        // Continuous replay feeds often reuse the live broadcast's exact
+        // title. Their XMLTV times are showings, not event times.
+        if ('/' in raw && continuousReplay.containsMatchIn(raw)) return
         val key = if (plausible(raw)) raw to zone else null
         if (programs.isEmpty() && key == null) return
         val known = key?.let(slots::get)
@@ -258,6 +261,7 @@ internal class SportsDiscovery(
     }
 }
 
+private val continuousReplay = Regex("""\b24\s*/\s*7\b(?!\s*/\s*\d)""")
 private val sportsTokens = setOf(
     "nfl", "nba", "mlb", "nhl", "wnba", "ncaa", "ncaab", "ncaam", "ncaaw", "wncaab", "mbb", "wbb",
     "college", "ncaaf", "fbs", "fcs", "cfp", "march", "epl", "laliga", "liga", "ligamx", "serie", "seriea",
