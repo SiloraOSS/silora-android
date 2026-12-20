@@ -321,7 +321,8 @@ private fun LiveBrowser(
             else -> {
                 if (item != category) {
                     recalledChannel = null
-                    cursor.value = GuidePosition(clockSeconds(), channelKey = tuned?.channel?.key)
+                    // Browse from the first row. Only reopenGuide follows the tune back from full screen.
+                    cursor.value = GuidePosition(clockSeconds())
                 }
                 scope.launch {
                     try {

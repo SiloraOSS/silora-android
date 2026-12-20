@@ -1209,8 +1209,16 @@ including the playlist and provider group ID. Test global and playlist
 Favorites and All Channels, a cached group, disabled or removed playlists
 and first use with no history. Sidebar focus alone must leave the selection
 intact. Check a single live tune on the last full-screen channel, even if
-the saved group excludes it. On entry or a group change, focus the tuned
-channel when present and the first channel otherwise. In `LiveGuide`,
+the saved group excludes it. On entry, focus the last watched channel
+when present and the first channel otherwise. In `TvLiveScreen`, keep
+`LiveBrowser.select` distinct from `reopenGuide`. A different category
+starts with a fresh `GuidePosition` at Now on the first ordered row, even
+when it contains the playing channel. Keep `LiveTune` intact. Dismissing
+the sidebar or selecting the same category preserves the cursor. In
+`LiveTvCacheReturnTest`, check Favorites, All Channels and a provider
+group with the playing channel on row 12. Hold Back without tuning,
+then return from full screen and verify focus returns to row 12.
+In `LiveGuide`,
 use `firstGuideRow` from `GuidePosition.kt` to keep two channels above
 focus until the final page fills. Test both ends with looping on and off.
 Wrap only on a press past an end. Keep short lists in order. Verify that

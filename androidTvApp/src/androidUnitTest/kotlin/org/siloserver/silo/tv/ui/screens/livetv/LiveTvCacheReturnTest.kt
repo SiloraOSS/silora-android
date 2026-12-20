@@ -879,11 +879,18 @@ class LiveTvCacheReturnTest {
         val west = LivePlaylist(ProviderLogin("https://west.invalid", "viewer", "example"), "West")
         val disabled = LivePlaylist(ProviderLogin("https://off.invalid", "viewer", "example"), "Off", false)
         val last = LiveChannel(42, "West news", playlist = west.key)
+        val group = LiveGroup("7", "Local stations")
         runBlocking {
             store.savePlaylists(emptyList(), listOf(east, west, disabled))
             store.dismissGuideHelp()
             store.toggle(LiveChannel(42, "East news", playlist = east.key))
             store.cacheAllChannels(west.login, listOf(LiveChannel(1, "First"), last))
+            store.cacheGroups(west.login, listOf(group))
+            store.cacheChannels(west.login, group, (1L..20L).map {
+                if (it == 12L) last else LiveChannel(it, "Station $it")
+            })
+            val now = clockSeconds()
+            store.cacheSchedule(last.key, ScheduleEntry(listOf(GuideProgram(now - 900, now + 900, "Bulletin", "")), now))
             store.recordChannel(last)
             store.recordChannel(LiveChannel(42, "Disabled news", playlist = disabled.key))
         }
@@ -906,6 +913,31 @@ class LiveTvCacheReturnTest {
         press(Key.DirectionUp)
         ui.onNode(hasContentDescription("First,", substring = true)).assertIsFocused()
         ui.onNodeWithText("Channel groups").assertDoesNotExist()
+
+        fun switchGroup(direction: Key, name: String, first: String) {
+            press(Key.DirectionLeft)
+            press(direction)
+            press(Key.DirectionCenter)
+            awaitText("$name · West")
+            ui.onNode(hasContentDescription("$first,", substring = true)).assertIsFocused()
+            ui.onNode(hasText("West news · West", substring = true)).assertIsDisplayed()
+        }
+        // West news is row 12 of 20. Even switching back starts at the top without retuning.
+        switchGroup(Key.DirectionDown, "Local stations", "Station 1")
+        switchGroup(Key.DirectionUp, "All Channels", "First")
+        switchGroup(Key.DirectionDown, "Local stations", "Station 1")
+
+        hold(Key.Back)
+        awaitText(context.getString(R.string.live_tv_unavailable))
+        press(Key.Back) // Dismiss the offline player controls.
+        press(Key.Back)
+        awaitText("Local stations · West")
+        val bulletin = ui.onNode(hasContentDescription("West news, Bulletin,", substring = true))
+        bulletin.assertIsFocused()
+        ui.onNodeWithText("Station 1").assertDoesNotExist()
+        press(Key.DirectionLeft)
+        press(Key.DirectionCenter)
+        bulletin.assertIsFocused()
         assertEquals(listOf(last), runBlocking { store.recentChannels(setOf(east.key, west.key)) })
     }
 
@@ -960,6 +992,7 @@ class LiveTvCacheReturnTest {
         runBlocking {
             store.savePlaylists(emptyList(), listOf(east, west))
             store.dismissGuideHelp()
+            store.toggle(LiveChannel(8, "Headlines", playlist = east.key))
             store.toggle(news)
             store.recordChannel(news)
             store.cacheGroups(east.login, listOf(group))
@@ -1016,9 +1049,11 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasContentDescription("All Channels · All playlists")).assertIsDisplayed()
         ui.onNode(hasContentDescription("Favorites · East")).performSemanticsAction(SemanticsActions.OnClick)
         awaitText("Favorites · East")
+        ui.onNode(hasContentDescription("Headlines,", substring = true)).assertIsFocused()
         press(Key.DirectionLeft)
         press(Key.DirectionDown)
         press(Key.Back)
+        ui.onNode(hasContentDescription("Headlines,", substring = true)).assertIsFocused()
         reopen()
         awaitText("Favorites · East")
         ui.onNode(hasContentDescription("News,", substring = true)).assertIsFocused()

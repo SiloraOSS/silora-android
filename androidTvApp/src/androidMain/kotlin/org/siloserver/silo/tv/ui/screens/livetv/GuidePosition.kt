@@ -66,7 +66,7 @@ internal data class GuidePosition(
     fun restoreLiveChannel(key: ChannelKey) = copy(channelKey = key, channelIndex = 0)
 
     fun indexIn(channels: List<LiveChannel>): Int {
-        if (channels.getOrNull(channelIndex)?.key == channelKey) return channelIndex
+        if (channelKey == null || channels.getOrNull(channelIndex)?.key == channelKey) return channelIndex
         return channels.indexOfFirst { it.key == channelKey }.takeIf { it >= 0 }
             ?: channelIndex.coerceIn(channels.indices)
     }
