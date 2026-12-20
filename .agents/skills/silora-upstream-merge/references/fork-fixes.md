@@ -508,14 +508,24 @@ and verify pause and seeking on a completed program as well.
 
 MV3 and MV4 expose Multiview only through full-screen live MPEG-TS
 `LivePlayerTools`. Keep `MultiviewControls`, `MultiviewPanels`, `LivePictures`
-and the `MultiviewSources` picker in `TvLiveScreen` together. Browse enabled
-playlists without tuning or updating history. Keep original channel keys and
-names when recalling a picture from another playlist. Verify and clear limits
+and the `MultiviewSources` picker in `TvLiveScreen` together. Check the
+`MultiviewGroups` selector in both Add channel and Change channel. Browse
+enabled playlists and groups without tuning, moving guide selection or
+updating history. Verify saved order, groups beyond the All Channels limit,
+the metadata fallback when category IDs are missing, retry and Back. Preserve
+the selected tile's group when expanding for channel surfing. Keep original
+channel keys and names when recalling a picture from another playlist. Verify and clear limits
 via `LiveTvStore.saveConnectionLimit` with its account generation guard.
 Group aliases via `XtreamProvider.sharesSubscription`. Test overlapping IDs
 on independent accounts and the lowest limit across mirrors. Count local
 reservations even when active_cons is zero. Keep provider checks off the
 browsing path and wait for transport release before reusing a slot.
+
+Keep `MultiviewIdle` shared by the guide's Back handler and the player.
+With no dialog open, wait 60 seconds and check that only the audio outline
+remains at 22% opacity. Video brightness, position and playback stay unchanged.
+Directions wake and switch audio immediately. Consume OK and Back through
+release on wake, including repeats. Check normal actions on the second press.
 
 `LiveLoadControl` divides the post-rewind budget among up to four players.
 `LiveMultiviewAudio` switches sound with one focus owner. Keep swaps purely

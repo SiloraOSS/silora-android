@@ -350,7 +350,7 @@ private fun LiveBrowser(
         ?.let { sources.getValue(it.playlist).playlist.channel(it) }
     val guideInteraction = remember { mutableIntStateOf(0) }
     val pageHold = remember { GuidePageHold() }
-    val split = remember(sources) { MultiviewControls(LiveMultiview(scope)) }
+    val split = remember(sources) { MultiviewControls(LiveMultiview(scope), store) }
     var pickerSource by remember(sources) { mutableStateOf<String?>(null) }
     val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
     var history by remember(sources) { mutableStateOf(emptyList<LiveChannel>()) }
@@ -606,7 +606,7 @@ private fun LiveBrowser(
         editor?.let { return finishEdit(it) }
         when {
             fullscreen && split.modal -> split.dismiss()
-            fullscreen && split.active -> split.exit()
+            fullscreen && split.active -> if (!split.idle.wake()) split.exit()
             fullscreen && banner.panel != LiveBanner.Hidden -> banner.back()
             fullscreen -> {
                 reopenGuide()
@@ -697,6 +697,7 @@ private fun LiveBrowser(
         val key = event.nativeKeyEvent
         pageHold.onInput(key)
         if (key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
+        if (fullscreen && split.active && !split.modal && split.idle.consume(key)) return@onPreviewKeyEvent true
         if (searching) {
             if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) back()
             return@onPreviewKeyEvent true
@@ -871,8 +872,14 @@ private fun LiveBrowser(
                 recent = recent,
                 onWatched = { watched.trySend(channel) },
                 onRecall = { target ->
+                    // A tile can come from a group the guide hasn't visited.
+                    val picked = split.origin(target.key)?.let { origin ->
+                        val index = origin.channels.indexOfFirst { it.key == target.key }
+                        if (index < 0) null else LiveTune(origin.channels, index,
+                            origin.group?.let { Category.Group(target.playlist, it) } ?: Category.All(target.playlist))
+                    }
                     // History can span groups. Prefer the original lineup for channel keys.
-                    val source = sequenceOf(tuned?.lineup, lineup, history)
+                    val source = picked ?: sequenceOf(tuned?.lineup, lineup, history)
                         .filterNotNull().mapNotNull { list ->
                             val index = list.indexOfFirst { it.key == target.key }
                             if (index >= 0) LiveTune(list, index, when {

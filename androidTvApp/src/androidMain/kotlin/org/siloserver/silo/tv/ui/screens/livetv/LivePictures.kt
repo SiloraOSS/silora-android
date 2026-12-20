@@ -3,13 +3,17 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import android.view.KeyEvent
 import android.view.SurfaceView
 import android.view.ViewGroup
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -77,12 +81,16 @@ internal fun LivePictures(
     val count = pictures.size
     val pip = count == 2 && split?.pip == true
     val hints = count in 2..3 && !pip
+    val idle = count > 1 && split?.idle?.dimmed == true && !split.modal
+    val chrome by animateFloatAsState(
+        if (idle) 0f else 1f, tween(if (idle) 600 else 100), label = "Multiview controls",
+    )
     ProvideTvPlayerChrome {
         Box(Modifier.fillMaxSize().then(if (hints) Modifier.padding(horizontal = 20.dp) else Modifier)) {
             if (hints) {
                 Text(stringResource(R.string.live_tv_multiview), style = TvPlayerType.DialogTitle,
-                    color = TvPlayerChrome.Paper, modifier = Modifier.padding(start = 6.dp, top = 24.dp))
-                Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp),
+                    color = TvPlayerChrome.Paper, modifier = Modifier.alpha(chrome).padding(start = 6.dp, top = 24.dp))
+                Row(Modifier.align(Alignment.BottomCenter).alpha(chrome).padding(bottom = 26.dp),
                     horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     RemoteHint(if (count == 2) "← →" else "← ↑ ↓ →", R.string.live_mv_sound)
                     RemoteHint(stringResource(R.string.live_mv_ok), R.string.live_mv_options)
@@ -93,7 +101,7 @@ internal fun LivePictures(
             // Keep each physical surface mounted across swaps and layout changes.
             // Slot zero is also the original preview and full-screen surface.
             pictures.forEachIndexed { index, picture ->
-                Picture(picture, index, count, pip)
+                Picture(picture, index, count, pip, chrome)
             }
         }
     }
@@ -101,7 +109,7 @@ internal fun LivePictures(
 
 @UnstableApi
 @Composable
-private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, pip: Boolean) {
+private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, pip: Boolean, chrome: Float) {
     val overlay = pip || count == 4
     val alignment = when {
         count == 3 && index == 1 -> Alignment.BottomCenter
@@ -146,13 +154,16 @@ private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, 
                 )
                 if (count > 1) {
                     val border = if (picture.selected) TvPlayerChrome.Accent else if (pip) Color.Black else TvPlayerChrome.PanelStroke
-                    Box(Modifier.matchParentSize().border(3.dp, border))
+                    // Only fade the chrome. Keep every video surface at exactly
+                    // the same size and position, including the label gutters.
+                    val opacity = if (picture.selected) .22f + .78f * chrome else chrome
+                    Box(Modifier.matchParentSize().border(3.dp, border.copy(alpha = border.alpha * opacity)))
                     if (overlay) MultiviewTileLabel(picture.channel, picture.selected,
-                        Modifier.align(Alignment.BottomStart).padding(10.dp), picture.source, compact = true)
-                    if (picture.loading) Text(stringResource(R.string.live_tv_tuning), style = TvPlayerType.Row)
+                        Modifier.align(Alignment.BottomStart).alpha(chrome).padding(10.dp), picture.source, compact = true)
+                    if (picture.loading) Text(stringResource(R.string.live_tv_tuning), Modifier.alpha(chrome), style = TvPlayerType.Row)
                 }
             }
-            if (count > 1 && !overlay) MultiviewTileLabel(picture.channel, picture.selected, source = picture.source)
+            if (count > 1 && !overlay) MultiviewTileLabel(picture.channel, picture.selected, Modifier.alpha(chrome), picture.source)
         }
     }
 }

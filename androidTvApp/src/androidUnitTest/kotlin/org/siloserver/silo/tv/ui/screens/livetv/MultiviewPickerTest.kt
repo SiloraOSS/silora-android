@@ -1,8 +1,10 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.app.Application
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,7 +13,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,6 +31,42 @@ class MultiviewPickerTest {
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     private fun send(label: String, key: Key) {
         ui.onNodeWithText(label).assertIsFocused().performKeyInput { pressKey(key) }
+    }
+
+    @Test fun idleWakesOnDirectionAndConsumesOnlyTheFirstOkOrBackPress() {
+        val idle = MultiviewIdle()
+        val watching = mutableStateOf(true)
+        ui.setContent { idle.Track(watching.value) }
+        fun press(code: Int, wakeOnly: Boolean) {
+            ui.runOnIdle {
+                assertTrue(idle.dimmed)
+                assertEquals(wakeOnly, idle.consume(KeyEvent(KeyEvent.ACTION_DOWN, code)))
+                assertFalse(idle.dimmed)
+                assertEquals(wakeOnly, idle.consume(KeyEvent(0, 700, KeyEvent.ACTION_DOWN, code, 1)))
+                assertEquals(wakeOnly, idle.consume(KeyEvent(KeyEvent.ACTION_UP, code)))
+                assertFalse(idle.consume(KeyEvent(KeyEvent.ACTION_DOWN, code)))
+                assertFalse(idle.consume(KeyEvent(KeyEvent.ACTION_UP, code)))
+            }
+            ui.waitForIdle()
+        }
+        ui.mainClock.advanceTimeBy(45_000)
+        ui.runOnIdle {
+            assertFalse(idle.dimmed)
+            idle.consume(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU))
+        }
+        ui.waitForIdle()
+        ui.mainClock.advanceTimeBy(45_000)
+        ui.runOnIdle { assertFalse(idle.dimmed) }
+        ui.mainClock.advanceTimeBy(16_000)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, wakeOnly = false)
+        ui.mainClock.advanceTimeBy(61_000)
+        press(KeyEvent.KEYCODE_DPAD_CENTER, wakeOnly = true)
+        ui.mainClock.advanceTimeBy(61_000)
+        press(KeyEvent.KEYCODE_BACK, wakeOnly = true)
+        ui.runOnIdle { watching.value = false }
+        ui.waitForIdle()
+        ui.mainClock.advanceTimeBy(61_000)
+        ui.runOnIdle { assertFalse(idle.dimmed) }
     }
 
     @Test fun skipPlayingRowsAndReachFiltersAndLimitWithoutTuning() {
@@ -78,6 +118,65 @@ class MultiviewPickerTest {
         ui.runOnIdle { assertNull(chosen) }
         send("Two", Key.DirectionCenter)
         ui.runOnIdle { assertEquals(other, chosen) }
+    }
+
+    @Test fun changeGroupRestoresTabAndOnlySelectingAChannelReplacesTheTile() {
+        val names = listOf("All Channels", "Current group") + List(18) { "Division $it" }
+        val index = mutableIntStateOf(11)
+        val playing = LiveChannel(1, "One", playlist = "local")
+        val next = LiveChannel(2, "Two", playlist = "local")
+        var chosen: LiveChannel? = null
+        ui.setContent {
+            MultiviewPicker(
+                if (index.intValue == 11) listOf(playing) else listOf(playing, next),
+                emptyList(), emptyList(), setOf(playing.key), true, null,
+                onSelect = { error("Lost selected lineup") }, onLimit = {}, onDismiss = { error("Closed picker") },
+                groups = MultiviewGroups(
+                    options = names, selectedIndex = index.intValue, onSelect = { index.intValue = it },
+                    failed = false, onRetry = {}, onSelectChannel = { chosen = it },
+                ),
+            )
+        }
+        send("Division 9", Key.DirectionCenter)
+        send("Division 9", Key.DirectionDown)
+        send("Division 10", Key.Back)
+        ui.onNodeWithText("One").assertIsNotEnabled()
+        send("Division 9", Key.DirectionCenter)
+        send("Division 9", Key.DirectionDown)
+        send("Division 10", Key.DirectionCenter)
+        send("Division 10", Key.DirectionDown)
+        ui.runOnIdle {
+            assertEquals(12, index.intValue)
+            assertNull(chosen)
+        }
+        send("Two", Key.DirectionCenter)
+        ui.runOnIdle { assertEquals(next, chosen) }
+    }
+
+    @Test fun retryUnavailableGroupAndStillSelectAFavorite() {
+        val attempt = mutableIntStateOf(0)
+        val favorite = LiveChannel(3, "Three", playlist = "local")
+        var chosen: LiveChannel? = null
+        ui.setContent {
+            MultiviewPicker(
+                emptyList(), listOf(favorite), emptyList(), emptySet(), false, null,
+                onSelect = { chosen = it }, onLimit = {}, onDismiss = {}, loading = attempt.intValue == 1,
+                groups = MultiviewGroups(
+                    options = listOf("All Channels"), selectedIndex = 0, onSelect = {},
+                    failed = attempt.intValue == 0, onRetry = { attempt.intValue++ },
+                    onSelectChannel = { error("Favorite is outside this group") },
+                ),
+            )
+        }
+        send("All Channels", Key.DirectionDown)
+        send("Try again", Key.DirectionCenter)
+        send("All Channels", Key.DirectionRight)
+        send("Favorites", Key.DirectionDown)
+        send("Three", Key.DirectionCenter)
+        ui.runOnIdle {
+            assertEquals(1, attempt.intValue)
+            assertEquals(favorite, chosen)
+        }
     }
 
     @Test fun swapOmitsSelectedTileAndReturnsTheOriginalTargetIndex() {

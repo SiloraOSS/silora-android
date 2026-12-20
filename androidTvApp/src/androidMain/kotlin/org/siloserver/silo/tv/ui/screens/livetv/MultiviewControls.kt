@@ -5,26 +5,80 @@ import androidx.compose.runtime.*
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LiveTile
+import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
 import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PromotedChannel
 
 private enum class Panel { Add, Actions, Change, Limit, Swap }
 
+internal const val MULTIVIEW_IDLE_MS = 60_000L
+
+// The activity handles Back before the player. Both paths must consume the
+// whole wake-up press, including long-press repeats and the matching release.
+internal class MultiviewIdle {
+    var dimmed by mutableStateOf(false)
+        private set
+    private var interaction by mutableIntStateOf(0)
+    private var wakeKey: Int? = null
+
+    @Composable
+    fun Track(watching: Boolean) {
+        LaunchedEffect(watching, interaction) {
+            if (!watching) {
+                reset()
+                return@LaunchedEffect
+            }
+            delay(MULTIVIEW_IDLE_MS)
+            dimmed = true
+        }
+    }
+
+    fun reset() {
+        dimmed = false
+        wakeKey = null
+    }
+
+    fun wake(): Boolean {
+        val wasDimmed = dimmed
+        dimmed = false
+        interaction++
+        return wasDimmed
+    }
+
+    fun consume(key: KeyEvent): Boolean {
+        val code = key.keyCode
+        if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0 && code == wakeKey) wakeKey = null
+        val slept = wake()
+        if (slept && key.action == KeyEvent.ACTION_DOWN && (code == KeyEvent.KEYCODE_BACK ||
+                code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER ||
+                code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_BUTTON_A)) {
+            wakeKey = code
+        }
+        if (wakeKey != code) return false
+        if (key.action == KeyEvent.ACTION_UP) wakeKey = null
+        return true
+    }
+}
+
 @UnstableApi
-internal class MultiviewControls(val session: LiveMultiview<LiveTile>) {
+internal class MultiviewControls(val session: LiveMultiview<LiveTile>, private val store: LiveTvStore? = null) {
     private val ok = GuidePress()
+    val idle = MultiviewIdle()
     private var panel by mutableStateOf<Panel?>(null)
     private var incoming: LiveTile? = null
     private var replacement by mutableStateOf<LiveChannel?>(null)
     private var selectNew by mutableStateOf<ChannelKey?>(null)
     private var order by mutableStateOf(emptyList<ChannelKey>())
     private var playlist by mutableStateOf<String?>(null)
+    private val origins = mutableMapOf<ChannelKey, MultiviewOrigin>()
+    fun origin(key: ChannelKey) = origins[key]
     var pip by mutableStateOf(false)
         private set
     val active get() = session.reserved != null || replacement != null
@@ -43,10 +97,12 @@ internal class MultiviewControls(val session: LiveMultiview<LiveTile>) {
 
     fun exit() {
         dismiss()
+        idle.reset()
         session.remove()
         replacement = null
         selectNew = null
         order = emptyList()
+        origins.clear()
         pip = false
     }
 
@@ -126,6 +182,7 @@ internal class MultiviewControls(val session: LiveMultiview<LiveTile>) {
 
     fun handle(key: KeyEvent, primary: LiveChannel, tune: (LiveChannel) -> Unit): Boolean {
         if (!active && !modal) return false
+        if (active && !modal && idle.consume(key)) return true
         if (key.keyCode == KeyEvent.KEYCODE_BACK) return false
         if (modal || replacement != null || session.slots.any { it.tile?.ready != true }) return true
         when (key.keyCode) {
@@ -154,7 +211,9 @@ internal class MultiviewControls(val session: LiveMultiview<LiveTile>) {
         val problem = session.problem
         val pending = selectNew?.let(::tile)
         val slots = session.slots
-        LaunchedEffect(slots, pending?.ready, active, problem) {
+        idle.Track(active && !modal)
+        LaunchedEffect(slots, pending?.ready, active, problem, replacement) {
+            origins.keys.retainAll(slots.map { it.channel.key } + listOfNotNull(replacement?.key))
             if (slots.size > 1 || !active) pip = false
             if (!active) {
                 order = emptyList()
@@ -230,28 +289,35 @@ internal class MultiviewControls(val session: LiveMultiview<LiveTile>) {
                 val lineup = sources.lineup(source)
                 val same = sameAccount(source)
                 val changing = panel == Panel.Change
-                MultiviewPicker(lineup.group, lineup.favorites, lineup.recent,
-                    same.mapTo(mutableSetOf()) { ChannelKey(source, it.id) }, changing, sources.verified(source),
-                    onSelect = { next ->
-                        dismiss()
-                        if (changing) {
-                            order = items.map { if (it.key == current.key) next.key else it.key }
-                            selectNew = next.key
-                            if (current.key == primary.key) promote(others.first(), tune, keepOthers = true, change = next)
-                            else session.add(next, replaceKey = current.key)
-                        } else {
-                            order = items.map { it.key } + next.key
-                            if (active) selectNew = next.key
-                            session.add(next)
-                        }
-                    },
+                val playing = same.mapTo(mutableSetOf()) { ChannelKey(source, it.id) }
+                fun select(next: LiveChannel, origin: MultiviewOrigin? = null) {
+                    dismiss()
+                    if (changing) {
+                        order = items.map { if (it.key == current.key) next.key else it.key }
+                        selectNew = next.key
+                        if (current.key == primary.key) promote(others.first(), tune, keepOthers = true, change = next)
+                        else session.add(next, replaceKey = current.key)
+                    } else {
+                        order = items.map { it.key } + next.key
+                        if (active) selectNew = next.key
+                        session.add(next)
+                    }
+                    if (origin != null && (replacement?.key == next.key || session.slots.any { it.channel.key == next.key })) {
+                        origins[next.key] = origin
+                    }
+                }
+                val initial = origins[current.key]?.takeIf { source == current.playlist }
+                val page = multiviewGroupPage(sources.guide(source), store, lineup, playing, initial, ::select)
+                MultiviewPicker(page.channels, lineup.favorites, lineup.recent,
+                    playing, changing, sources.verified(source),
+                    onSelect = { select(it) },
                     onLimit = limit,
                     onDismiss = ::dismiss,
                     playlists = sources.keys.map(sources::name),
                     playlistIndex = sources.keys.indexOf(source),
                     onPlaylist = { playlist = sources.keys[it] },
-                    loading = lineup.loading,
-                    allChannels = lineup.allChannels,
+                    loading = page.loading,
+                    groups = page.groups,
                     allowLimit = !changing && same.size < 2,
                 )
             }

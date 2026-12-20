@@ -8,6 +8,7 @@
     <string name="live_mv_remove">Remove channel</string>
     <string name="live_mv_expand">Full screen</string>
     <string name="live_mv_group">Current group</string>
+    <string name="live_mv_group_failed">Couldn’t load channels for this group.</string>
     <string name="live_mv_recent">Recents</string>
     <string name="live_mv_empty_favorites">No favorites in this playlist yet.</string>
     <string name="live_mv_empty_recent">No recently watched channels in this playlist.</string>

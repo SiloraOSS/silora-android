@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.ChannelLogo
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStore
@@ -46,6 +47,39 @@ class MultiviewSourcesTest {
         }.build()
         val provider = XtreamProvider(login.address, login.username, login.password, http)
         return PlaylistGuide(LivePlaylist(login, "Sports", verifiedConnections = verified), provider, store)
+    }
+
+    @Test fun namedGroupsReachBeyondTheAllChannelsLimitAndKeepPlaylistArtwork() = runBlocking {
+        val guide = guide(login)
+        val group = LiveGroup("late", "Sports")
+        val last = LiveChannel(99_999, "Final", groupId = group.id)
+        val rows = List(ALL_CHANNELS_LIMIT) { LiveChannel(it.toLong(), "News", groupId = "first") } + last
+        val logo = ChannelLogo("https://example.test/league.png")
+        guide.loadLogos(mapOf(last.id to logo))
+        val result = guide.multiviewChannels(store, group, rows, retry = false)
+        assertEquals(listOf(last.copy(playlist = guide.key, logo = logo)), result)
+        assertEquals(ALL_CHANNELS_LIMIT, guide.multiviewChannels(store, null, rows, retry = false).size)
+    }
+
+    @Test fun missingCategoryIdsLoadOnlyGroupMetadataAndReuseCachedNames() = runBlocking {
+        val calls = mutableListOf<String?>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            calls += url.queryParameter("action")
+            assertEquals("seven", url.queryParameter("category_id"))
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""[{"stream_id":17,"name":"Concert"}]""".toResponseBody()).build()
+        }.build()
+        val playlist = LivePlaylist(login)
+        store.savePlaylists(emptyList(), listOf(playlist))
+        val guide = PlaylistGuide(playlist, XtreamProvider(login.address, login.username, login.password, http), store)
+        val group = LiveGroup("seven", "Music")
+        val rows = listOf(LiveChannel(17, "Concert"))
+        repeat(2) {
+            val loaded = guide.multiviewChannels(store, group, rows, retry = false)
+            assertEquals(listOf(rows.single().copy(playlist = playlist.key)), loaded)
+        }
+        assertEquals(listOf<String?>("get_live_streams"), calls)
     }
 
     @Test fun hlsPlaylistCannotBeAddedAsATileButStillCountsForSharedLimits() {
