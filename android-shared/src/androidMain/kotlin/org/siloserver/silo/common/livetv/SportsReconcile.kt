@@ -43,7 +43,7 @@ private fun SportsEvent.identityHints(): Set<String> = buildSet {
     }
     if (isFight) {
         val label = fightLabel(title, league)
-        label?.number?.let { add("$league:${sportsWords(it)}") }
+        (label?.number ?: label?.named)?.let { add("$league:${sportsWords(it)}") }
         include(label?.pair?.first)
         include(label?.pair?.second)
         for (bout in bouts) {
@@ -157,7 +157,7 @@ private fun SportsEvent.mergeLocal(other: SportsEvent): SportsEvent {
         },
         start = earliest,
         end = listOfNotNull(end, other.end).maxOrNull(),
-        segments = (segments + other.segments).distinctBy { it.name },
+        segments = (segments + other.segments).distinct(),
         bouts = lineup,
     )
 }

@@ -186,6 +186,44 @@ class SportsFightTest {
         assertEquals(listOf(listOf(1L), listOf(2L)), distinct.map { it.ids() })
     }
 
+    @Test fun bulletSeparatedSegmentsPreserveTheConfirmedStartAndNeverBorrowABoutTime() {
+        val card = ufc.copy(start = kickoff - 4 * 3600)
+        val market = boxing.copy(segments = listOf(
+            SportsSegment("Undercard", kickoff - 3600), SportsSegment("Main card", kickoff),
+        ))
+        val rows = sportsDay(card, market, now = kickoff - 5 * 3600) {
+            add(1, "UFC 324: Gaethje vs Pimblett • Early prelims")
+            add(2, "Station", guide("UFC 324: Gaethje vs Pimblett · Main card"))
+            add(3, "Station", guide("Boxing: Serrano vs Tellez • Undercard", kickoff - 3600))
+            add(4, "Boxing: Serrano vs Tellez • Main card")
+        }
+        assertEquals(listOf("Early prelims", "Main card", "Undercard", "Main card"),
+            rows.flatMap { it.feeds }.map { it.segment })
+        assertEquals(kickoff - 4 * 3600, card.segmentStart("Early prelims"))
+        assertEquals(kickoff, card.segmentStart("Main card"))
+        assertNull(card.segmentStart("Undercard"))
+        assertNull(card.copy(segments = card.segments + SportsSegment("Main Card", kickoff - 600)).segmentStart("Main card"))
+        assertNull(card.copy(segments = emptyList(), bouts = listOf(main.copy(start = kickoff))).segmentStart("Main card"))
+    }
+
+    @Test fun distinctiveUnnumberedFightTitleRequiresATimedListingOrExplicitClock() {
+        val event = SportsEvent("untitled", "BOXING", kickoff, "Boxing: Harbor Lights")
+        fun SportsDiscovery.rows() {
+            add(1, "Station", guide("Boxing: Harbor Lights", desc = "Harbor Boxing presents Boxing: Harbor Lights."))
+            add(2, "Boxing: Harbor Lights")
+            add(3, "Station", guide("Boxing: Harbor Lights Replay"))
+            add(4, "Station", guide("Boxing: Fight Night"))
+            add(5, "Station", guide("Boxing: World Championship"))
+            add(6, "Station", guide("Boxing: Harbor"))
+        }
+        val remote = sportsDay(event) { rows() }.single()
+        assertEquals(listOf(1L), remote.ids())
+        val local = sportsDay { rows() }.single()
+        assertEquals(listOf(1L), local.ids())
+        assertTrue(equivalentSportsEvent(local.event, event))
+        assertTrue(local.event.bouts.isEmpty())
+    }
+
     @Test fun aBroadcastMayContinueOverMidnightWithoutClaimingTheBoutsStatus() {
         val midnight = kickoff + 6 * 3600
         val after = ufc.copy(start = midnight - 1800, end = midnight + 3600, status = SportsStatus.LIVE,

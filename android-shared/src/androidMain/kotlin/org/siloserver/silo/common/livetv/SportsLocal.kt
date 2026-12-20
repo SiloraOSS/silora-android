@@ -101,7 +101,7 @@ internal fun localPair(label: String): Pair<SportsParticipant, SportsParticipant
     val clock = feedClock.find(clean)
     val text = if (clock == null) clean else clean.take(clock.range.first) + " " +
         clean.substring(clock.range.last + 1).replaceFirst(suffix, "")
-    val match = text.trimEnd(' ', '|', '-', ':', '—', '–')
+    val match = text.trim(' ', '|', '-', ':', '—', '–', '•', '·')
     // Dashes and slashes often separate a station from its region. They
     // may corroborate a known pair but cannot establish a new pairing.
     val split = explicitPair.find(match) ?: return null

@@ -22,6 +22,15 @@ private fun segmentName(text: String): String? = when (fightSegment.find(text)?.
     else -> null
 }
 
+/** An event can have several overlapping feed labels. Expose an actual
+ * segment time only when the source gives one unambiguous instant. */
+internal fun SportsEvent.segmentStart(label: String): Long? {
+    val wanted = segmentName(label) ?: return null
+    return segments.mapNotNull { segment ->
+        segment.start?.takeIf { it > 0 && segmentName(segment.name) == wanted }
+    }.distinct().singleOrNull()
+}
+
 private fun cardName(number: MatchResult): String {
     val (series, id) = number.destructured
     val title = when (series.uppercase()) {
@@ -39,18 +48,36 @@ internal data class FightLabel(
     val number: String?,
     val pair: Pair<SportsParticipant, SportsParticipant>?,
     val segment: String?,
+    val named: String? = null,
 ) {
     fun localEvent(start: Long, end: Long?): SportsEvent? {
-        if (league == null) return null
-        val title = number ?: if (league == "UFC") "UFC Fight Night" else "Boxing"
+        // An unnumbered title alone can also be the permanent channel name.
+        // Only timed guide coverage can introduce one without a public slate.
+        if (league == null || named != null && end == null) return null
+        val title = number ?: named ?: if (league == "UFC") "UFC Fight Night" else "Boxing"
         val names = pair?.let { "${it.first.name} vs ${it.second.name}" }
-        val key = sportsWords(number ?: checkNotNull(names))
+        val key = sportsWords(number ?: named ?: checkNotNull(names))
         return SportsEvent(
             "local:$league:$start:$key", league, start, listOfNotNull(title, names).joinToString(": "),
             end = end, segments = listOfNotNull(segment?.let { SportsSegment(it, start.takeIf { it > 0 }) }),
             bouts = listOfNotNull(pair?.let { SportsBout(it.first, it.second, segment = segment) }), local = true,
         )
     }
+}
+
+private val fightTitle = Regex("""[\p{L}][\p{L} '-]{3,70}""")
+private val genericTitleWords = setOf(
+    "boxing", "ufc", "card", "night", "fight", "fights", "main", "live", "ppv", "championship", "world",
+    "sports", "network", "channel", "coverage", "show", "the", "event", "special", "tonight",
+)
+
+private fun namedCard(text: String, tag: MatchResult): String? {
+    val after = text.substring(tag.range.last + 1).trimStart()
+    if (!after.startsWith(':')) return null
+    val name = fightSegment.replace(after.drop(1), "").trim(' ', '•', '·')
+    if (!fightTitle.matches(name)) return null
+    if (sportsWords(name).split(' ').count { it.length > 2 && it !in genericTitleWords } < 2) return null
+    return tag.value + ": " + name
 }
 
 internal fun fightLabel(text: String, hint: String? = null): FightLabel? {
@@ -63,12 +90,13 @@ internal fun fightLabel(text: String, hint: String? = null): FightLabel? {
         sportsCompetition(text) != null -> return null
         else -> null
     }
-    val body = if (tag == null) text else text.substring(tag.range.last + 1).trimStart(':', '|', '-', ' ')
+    val body = if (tag == null) text else text.substring(tag.range.last + 1).trimStart(':', '|', '-', '•', '·', ' ')
     val pair = localPair(body)
-    if (number == null && pair == null) return null
+    val named = if (number == null && pair == null && tag != null) namedCard(text, tag) else null
+    if (number == null && pair == null && named == null) return null
     // A card number alone cannot rescue an explicit but malformed pair.
     if (pair == null && pairSeparator.containsMatchIn(body)) return null
-    return FightLabel(league, number?.let(::cardName), pair, segmentName(text))
+    return FightLabel(league, number?.let(::cardName), pair, segmentName(text), named)
 }
 
 /** Prefer explicit listing details. A generic title may omit an opponent or
@@ -98,12 +126,11 @@ private fun SportsStatus.unavailable() = this == SportsStatus.CANCELED || this =
 internal class SportsFightCard(val event: SportsEvent) {
     private val label = fightLabel(event.title, event.league)
     val number = label?.number
+    private val named = label?.named?.let(::sportsWords)
     private val pairs = event.bouts.map { it.first.asTeam(event.league) to it.second.asTeam(event.league) }
     private val headliner = label?.pair?.let { it.first.asTeam(event.league) to it.second.asTeam(event.league) }
-    private val starts = event.segments.mapNotNull { segment ->
-        val key = segmentName(segment.name) ?: return@mapNotNull null
-        segment.start?.let { key to it }
-    }.toMap()
+    private val starts = event.segments.mapNotNull { segmentName(it.name) }.distinct()
+        .mapNotNull { key -> event.segmentStart(key)?.let { key to it } }.toMap()
 
     private fun matchingPair(raw: Pair<SportsParticipant, SportsParticipant>): Boolean {
         val (left, right) = raw.first.asTeam(event.league) to raw.second.asTeam(event.league)
@@ -117,6 +144,8 @@ internal class SportsFightCard(val event: SportsEvent) {
     fun matches(label: FightLabel): Boolean {
         if (label.league != null && label.league != event.league) return false
         if (label.number != null && !label.number.equals(number, ignoreCase = true)) return false
+        if (label.named != null) return sportsWords(label.named) == named &&
+            (label.pair == null || matchingPair(label.pair))
         // Never show an old opponent after a replacement, even on a numbered card.
         if (headliner == null && pairs.isEmpty()) return label.number != null && label.pair == null
         return label.pair?.let(::matchingPair) ?: (label.number != null)
@@ -162,6 +191,7 @@ internal class FightMatcher(events: List<SportsEvent>, private val now: Long) {
     ): Pair<SportsEvent, SportsTiming>? {
         if (cards.isEmpty()) return null
         val label = fightLabel(raw) ?: return null
+        if (label.named != null && (feedStart == null || feedStart == 0L)) return null
         val hits = candidates(label).mapNotNull { card ->
             val anchor = card.anchor(label.segment)
             if (card.ended(label.segment, now) || programs.claimsSlot(anchor)) return@mapNotNull null
