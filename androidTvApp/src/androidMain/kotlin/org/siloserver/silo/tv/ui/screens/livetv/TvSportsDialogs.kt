@@ -56,6 +56,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.SportsCard
 import org.siloserver.silo.common.livetv.SportsChoice
@@ -213,6 +214,7 @@ internal fun SportsChannels(
     hideScores: Boolean,
     onBack: () -> Unit,
     favorite: () -> Unit,
+    unavailable: ((LiveChannel) -> Int?)? = null,
     choose: (SportsChoice) -> Unit,
 ) {
     val type = MaterialTheme.typography
@@ -287,13 +289,15 @@ internal fun SportsChannels(
                 style = type.bodySmall)
             SportsChoices(card.feeds.map { it.channel.key }) { index, modifier ->
                 val feed = card.feeds[index]
-                SportsButton(modifier, { if (!checking) choose(feed) }) { ink ->
+                val blocked = unavailable?.invoke(feed.channel)
+                SportsButton(modifier, { if (!checking && blocked == null) choose(feed) }, readOnly = blocked != null) { ink ->
                     val logo = if (showLogos) sources[feed.channel.playlist]?.logo(feed.channel) else null
                     if (logo != null) LiveChannelLogo(logo, Modifier.size(42.dp, 30.dp))
                     Column(Modifier.weight(1f)) {
                         Text(feed.name, color = ink, style = type.titleSmall, maxLines = 2,
                             overflow = TextOverflow.Ellipsis)
-                        Text("${feed.playlist}  ·  ${feed.reason}", color = ink.copy(alpha = .78f),
+                        val reason = if (blocked == null) feed.reason else stringResource(blocked)
+                        Text("${feed.playlist}  ·  $reason", color = ink.copy(alpha = .78f),
                             style = type.bodySmall, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     feed.segment?.let { segment ->
@@ -301,7 +305,8 @@ internal fun SportsChannels(
                             .padding(horizontal = 9.dp, vertical = 4.dp), color = ink, style = type.labelSmall,
                             fontSize = 14.sp, maxLines = 1)
                     }
-                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(21.dp), tint = ink)
+                    Icon(if (blocked == null) Icons.Filled.PlayArrow else Icons.Filled.Lock,
+                        null, Modifier.size(21.dp), tint = ink)
                 }
             }
         }

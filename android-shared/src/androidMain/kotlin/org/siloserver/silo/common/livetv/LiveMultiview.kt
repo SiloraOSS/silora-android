@@ -14,6 +14,7 @@ private const val RELEASE_WAIT_MS = 2_500L
 
 enum class MultiviewProblem {
     NotReady, OtherPlaylist, Duplicate, Busy, UnknownLimit, SingleConnection, Full, Account, Resources, Playback, SavingLimit,
+    ListingChanged,
 }
 
 // Counts may lag or include our streams. Always reserve at least the local
@@ -104,6 +105,7 @@ class LiveMultiview<T : AutoCloseable>(
         channel: LiveChannel,
         afterPromotion: Boolean = false,
         replaceKey: ChannelKey? = null,
+        stillCurrent: (() -> Boolean)? = null,
     ) {
         val owner = primary
         if (owner == null || promoting != null || (!afterPromotion && !owner.ready())) {
@@ -158,6 +160,8 @@ class LiveMultiview<T : AutoCloseable>(
                     !owner.ready() -> fail(MultiviewProblem.NotReady)
                     refusal != null -> fail(refusal)
                     slots.size + 1 > owner.capacity().coerceAtMost(4) -> fail(MultiviewProblem.Resources)
+                    // A provider may reuse an event slot during release or the account check.
+                    stillCurrent?.invoke() == false -> fail(MultiviewProblem.ListingChanged)
                     else -> {
                         val tile = owner.open(channel, ::fail)
                         if (request !in slots) tile?.close()

@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.siloserver.silo.android.ui.theme.SiloGroupedCell
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.SportsBoard
 import org.siloserver.silo.common.livetv.SportsCard
@@ -206,6 +207,7 @@ internal fun PhoneSportsDetails(
     favorite: (List<SportsFavorite>) -> Unit,
     inline: Boolean,
     detail: PhoneSportsDetailState = remember(card.id) { PhoneSportsDetailState() },
+    feedProblem: ((LiveChannel) -> Int?)? = null,
     choose: (SportsChoice) -> Unit,
 ) {
     val lineup = detail.lineup && card.bouts.isNotEmpty()
@@ -271,9 +273,12 @@ internal fun PhoneSportsDetails(
             item { Text(card.count, Modifier.padding(vertical = 12.dp), color = muted) }
         } else {
             items(card.feeds, key = { it.channel.key }) { feed ->
+                val problem = feedProblem?.invoke(feed.channel)
                 HorizontalDivider(color = liveRule)
                 Row(
-                    Modifier.fillMaxWidth().clickable(enabled = !checking, role = Role.Button) { choose(feed) }
+                    Modifier.fillMaxWidth().clickable(enabled = !checking && problem == null, role = Role.Button) {
+                        choose(feed)
+                    }
                         .heightIn(min = 64.dp).padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -282,8 +287,10 @@ internal fun PhoneSportsDetails(
                         feed.segment?.let { Text(it, color = liveAccent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
                         Text(feed.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Text("${feed.playlist}  ·  ${feed.reason}", color = muted, fontSize = 13.sp, lineHeight = 18.sp)
+                        if (problem != null) Text(stringResource(problem), color = muted,
+                            fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Icon(Icons.Rounded.PlayCircle, null, Modifier.size(26.dp), liveAccent)
+                    if (problem == null) Icon(Icons.Rounded.PlayCircle, null, Modifier.size(26.dp), liveAccent)
                 }
             }
         }

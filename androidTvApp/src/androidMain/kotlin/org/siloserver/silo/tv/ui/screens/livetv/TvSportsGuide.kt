@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -94,9 +96,11 @@ internal fun TvSportsGuide(
     onBack: () -> Unit,
     list: LazyListState = rememberLazyListState(),
     previewSpace: Dp = 0.dp,
+    unavailable: ((LiveChannel) -> Int?)? = null,
     play: (LiveChannel) -> Unit,
 ) {
     val board = state.observe(sources)
+    val picking = unavailable != null
     val currentPlay by rememberUpdatedState(play)
     val colors = MaterialTheme.colorScheme
     val day = remember { FocusRequester() }
@@ -134,12 +138,12 @@ internal fun TvSportsGuide(
     }
     BackHandler(onBack = onBack)
     Column(
-        Modifier.fillMaxSize().background(colors.background)
+        Modifier.fillMaxSize().background(if (picking) colors.background.copy(alpha = .94f) else colors.background)
             .background(Brush.verticalGradient(listOf(colors.primary.copy(alpha = .11f), Color.Transparent)))
-            .dismissGuideDialogOnBack(onBack).padding(horizontal = 48.dp).padding(top = 20.dp),
+            .dismissGuideDialogOnBack(onBack).padding(horizontal = if (picking) 24.dp else 48.dp).padding(top = 20.dp),
     ) {
         SportsHeader(
-            state, board, day, { menu = it }, { settings = true },
+            state, board, day, { menu = it }, { settings = true }, picking,
             Modifier.fillMaxWidth().padding(end = previewSpace)
                 .heightIn(min = if (previewSpace > 0.dp) 179.dp else 0.dp)
                 .onFocusChanged {
@@ -210,7 +214,7 @@ internal fun TvSportsGuide(
     }
     board.details?.let { card ->
         SportsChannels(card, board.checking, sources, showLogos, hideScores, state::closeDetails,
-            favorite = { choices = card.participants }) { choice ->
+            favorite = { choices = card.participants }, unavailable = unavailable) { choice ->
             state.tune(choice) { currentPlay(it) }
         }
     }
@@ -225,6 +229,7 @@ private fun SportsHeader(
     day: FocusRequester,
     select: (SportsMenu) -> Unit,
     settings: () -> Unit,
+    picking: Boolean,
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -233,7 +238,8 @@ private fun SportsHeader(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Filled.EmojiEvents, null, Modifier.size(29.dp), tint = colors.primary)
-            Text(stringResource(CommonR.string.sports_guide), Modifier.weight(1f), color = colors.onBackground,
+            Text(stringResource(if (picking) CommonR.string.sports_live_events else CommonR.string.sports_guide),
+                Modifier.weight(1f), color = colors.onBackground,
                 style = type.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             SportsButton(
                 Modifier.semantics { toggleableState = ToggleableState(state.favoritesOnly) },
@@ -347,6 +353,7 @@ internal fun SportsButton(
     onClick: () -> Unit,
     role: Role = Role.Button,
     enabled: Boolean = true,
+    readOnly: Boolean = false,
     content: @Composable RowScope.(Color) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -355,7 +362,10 @@ internal fun SportsButton(
         modifier.heightIn(min = 39.dp).clip(RoundedCornerShape(11.dp))
             .background(if (focused) colors.secondary else colors.onBackground.copy(alpha = .09f))
             .onFocusChanged { focused = it.isFocused }
-            .clickable(enabled = enabled, role = role, onClick = onClick)
+            // Unavailable feeds remain readable and scrollable by D-pad,
+            // including when every choice is already playing.
+            .then(if (readOnly) Modifier.semantics(mergeDescendants = true) { disabled() }.focusable()
+                else Modifier.clickable(enabled = enabled, role = role, onClick = onClick))
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),

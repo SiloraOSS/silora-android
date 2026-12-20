@@ -109,6 +109,14 @@ folds, search, normal PiP and Back with no tuning on browse.
 
 SG7 keeps favorite identities and the two default-on switches in `LiveTvStore` behind its identity barrier. `SportsPresentation.kt` prepares outcome-safe text for both UIs and accessibility. Keep the same masking while watching delayed video and mark stale scores on return. A scheduled start is never live confirmation. Keep tests for overlapping team names, canceled bouts, same-school teams, shared club IDs and sign-out. Exercise `PhoneSportsPreferences.kt`, `TvSportsDialogs.kt` and `TvSportsPreferencesTest` with a fight card. Do not conflate these favorites with saved channels.
 
+For SG8 keep Live events in both Add and Replace. Reuse the local guide in
+`MultiviewSportsDialog` on TV and `PhoneMultiviewPicker` on mobile. Keep
+`MultiviewSports.kt` eligibility hints local and require validation again at
+selection through the normal `LiveMultiview` owner. Verify account aliases,
+MPEG-TS, resources, failed replacements, survivor audio, privacy, Back and
+Home. Run `MultiviewSportsTest`, `TvMultiviewSportsTest`,
+`PhoneMultiviewSportsTest` and the existing Multiview regression suites.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

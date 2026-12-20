@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.ChangeCircle
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
@@ -46,9 +47,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.MultiviewProblem
+import org.siloserver.silo.common.livetv.sportsDisplayName
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
@@ -67,6 +70,7 @@ internal fun MultiviewTileLabel(
     modifier: Modifier = Modifier,
     source: String? = null,
     compact: Boolean = false,
+    hideScores: Boolean = false,
 ) {
     val chrome = TvPlayerChrome
     val style = if (compact) Modifier.height(30.dp).background(Color.Black.copy(alpha = .75f), RoundedCornerShape(6.dp))
@@ -77,7 +81,8 @@ internal fun MultiviewTileLabel(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         channel.logo?.let { LiveChannelLogo(it, Modifier.size(34.dp, 22.dp)) }
-        val name = if (source == null) channel.name else channel.name.removeSuffix(" · $source")
+        val display = channel.sportsDisplayName(hideScores, stringResource(CommonR.string.sports_channel_fallback))
+        val name = if (source == null) display else display.removeSuffix(" · $source")
         Text(name, Modifier.weight(1f, fill = !compact), style = TvPlayerType.Row,
             color = if (selected || compact) chrome.OverlayText else chrome.Graphite,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -154,6 +159,9 @@ internal fun MultiviewPicker(
     allChannels: Boolean = false,
     allowLimit: Boolean = !replacing,
     groups: MultiviewGroups? = null,
+    onLiveEvents: (() -> Unit)? = null,
+    restoreEvents: Boolean = false,
+    hideScores: Boolean = false,
 ) {
     var filter by remember(playlistIndex) { mutableStateOf(ChannelList.Group) }
     var choosingGroup by remember(playlistIndex) { mutableStateOf(false) }
@@ -161,6 +169,13 @@ internal fun MultiviewPicker(
     val tabs = remember { ChannelList.entries.associateWith { FocusRequester() } }
     val first = remember { FocusRequester() }
     val limitButton = remember { FocusRequester() }
+    val eventsButton = remember { FocusRequester() }
+    var eventsFocused by remember { mutableStateOf(false) }
+    val above = when {
+        onLiveEvents != null -> eventsButton
+        allowLimit -> limitButton
+        else -> FocusRequester.Cancel
+    }
     val playlistButton = remember { FocusRequester() }
     val choosePlaylist = playlists.size > 1
     val chooseGroup = groups != null && groups.options.size > 1
@@ -186,9 +201,19 @@ internal fun MultiviewPicker(
             }
             return@MultiviewPanel
         }
-        Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(if (replacing) R.string.live_mv_change else R.string.live_mv_add),
-                Modifier.weight(1f), style = TvPlayerType.DialogTitle)
+                Modifier.weight(1f), style = TvPlayerType.DialogTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (onLiveEvents != null) PanelButton(
+                Modifier.height(36.dp).focusRequester(eventsButton).onFocusChanged { eventsFocused = it.isFocused }.focusProperties {
+                    down = if (choosePlaylist) playlistButton else tabs.getValue(filter)
+                },
+                fill = TvPlayerChrome.ButtonRest, onClick = onLiveEvents,
+            ) { tint ->
+                Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(17.dp), tint)
+                Text(stringResource(CommonR.string.sports_live_events), color = tint, style = TvPlayerType.ButtonLabel)
+            }
             // Lowering a limit or clearing an override could invalidate
             // multiple pictures already playing on this subscription.
             if (allowLimit) PanelButton(
@@ -208,7 +233,7 @@ internal fun MultiviewPicker(
             PanelButton(
                 Modifier.fillMaxWidth().height(38.dp).focusRequester(playlistButton)
                     .focusProperties {
-                        up = if (allowLimit) limitButton else FocusRequester.Cancel
+                        up = above
                         down = tabs.getValue(filter)
                     }
                     .onPreviewKeyEvent {
@@ -241,11 +266,7 @@ internal fun MultiviewPicker(
                 PanelButton(
                     Modifier.weight(if (dropdown) 1.4f else 1f).height(38.dp).focusRequester(tabs.getValue(tab))
                         .focusProperties {
-                            up = when {
-                                choosePlaylist -> playlistButton
-                                allowLimit -> limitButton
-                                else -> FocusRequester.Cancel
-                            }
+                            up = if (choosePlaylist) playlistButton else above
                             down = if (canEnter) first else FocusRequester.Cancel
                         }
                         .onFocusChanged {
@@ -315,7 +336,9 @@ internal fun MultiviewPicker(
                             else Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.Tv, null, Modifier.size(20.dp), tint)
                             }
-                            Text(channel.name, Modifier.weight(1f), color = tint, style = TvPlayerType.Row,
+                            val display = channel.sportsDisplayName(hideScores,
+                                stringResource(CommonR.string.sports_channel_fallback))
+                            Text(display, Modifier.weight(1f), color = tint, style = TvPlayerType.Row,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (!enabled) Text(stringResource(R.string.live_mv_playing), color = tint, style = TvPlayerType.Value)
                         }
@@ -331,6 +354,14 @@ internal fun MultiviewPicker(
                 return@LaunchedEffect
             }
             initialEntry = false
+            if (restoreEvents && onLiveEvents != null) {
+                requestTvContentInitialFocus(
+                    awaitAttempt = { withFrameNanos { } },
+                    isContentFocused = { eventsFocused },
+                    requestFocus = eventsButton::requestFocus,
+                )
+                return@LaunchedEffect
+            }
             // Lazy placement can reject an initial focus request. Anchor only
             // on entry so switching tabs never pulls focus away from them.
             val target = if (available >= 0) first else tabs.getValue(filter)
@@ -499,6 +530,7 @@ internal fun MultiviewIssue(problem: MultiviewProblem, onLimit: () -> Unit, onDi
         MultiviewProblem.Resources -> R.string.live_mv_resources
         MultiviewProblem.Playback -> R.string.live_mv_playback
         MultiviewProblem.SavingLimit -> R.string.live_mv_save_error
+        MultiviewProblem.ListingChanged -> CommonR.string.sports_change
     }
     TvDialog(
         title = stringResource(R.string.live_tv_multiview),

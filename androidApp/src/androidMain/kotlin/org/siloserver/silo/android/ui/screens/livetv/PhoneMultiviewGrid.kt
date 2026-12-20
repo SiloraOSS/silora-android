@@ -75,6 +75,7 @@ import org.siloserver.silo.android.ui.screens.player.PlayerChrome
 import org.siloserver.silo.android.ui.screens.player.PlayerType
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.sportsDisplayName
 
 @Composable
 internal fun rememberMultiviewFold(): IntRect? {
@@ -94,7 +95,7 @@ internal fun rememberMultiviewFold(): IntRect? {
 }
 
 @Composable
-internal fun PhoneMultiviewGrid(pictures: PhoneMultiview, modifier: Modifier, onExpanded: () -> Unit) {
+internal fun PhoneMultiviewGrid(pictures: PhoneMultiview, modifier: Modifier, hideScores: Boolean, onExpanded: () -> Unit) {
     val fold = rememberMultiviewFold()
     val channels = pictures.channels
     val playing = pictures.audible.key
@@ -136,7 +137,7 @@ internal fun PhoneMultiviewGrid(pictures: PhoneMultiview, modifier: Modifier, on
         Layout(
             content = {
                 channels.forEach { channel ->
-                    key(channel.key) { Picture(pictures, channel, channel.key == playing, onExpanded) }
+                    key(channel.key) { Picture(pictures, channel, channel.key == playing, hideScores, onExpanded) }
                 }
             },
             modifier = Modifier.fillMaxSize().padding(start = 6.dp, end = 6.dp, bottom = 6.dp)
@@ -163,6 +164,7 @@ private fun Picture(
     pictures: PhoneMultiview,
     channel: LiveChannel,
     selected: Boolean,
+    hideScores: Boolean,
     onExpanded: () -> Unit,
 ) {
     val primary = channel.key == pictures.primary.key
@@ -171,7 +173,8 @@ private fun Picture(
     val ready = primary || tile?.ready == true
     val sound = stringResource(R.string.phone_mv_sound)
     val source = pictures.sources.takeIf { it.keys.size > 1 }?.name(channel.playlist)
-    val name = if (source == null) channel.name else "${channel.name}, $source"
+    val display = channel.sportsDisplayName(hideScores, stringResource(CommonR.string.sports_channel_fallback))
+    val name = if (source == null) display else "$display, $source"
     val label = stringResource(R.string.phone_mv_listen, name)
     val shape = RoundedCornerShape(12.dp)
     val stroke = if (selected) PlayerChrome.Highlight else PlayerChrome.PanelStroke
@@ -197,7 +200,7 @@ private fun Picture(
             if (selected) Icon(Icons.AutoMirrored.Rounded.VolumeUp, null,
                 Modifier.size(if (compact) 18.dp else 21.dp), tint = PlayerChrome.Highlight)
             Column(Modifier.weight(1f).clearAndSetSemantics {}) {
-                Text(channel.name, style = if (compact) PlayerType.PillLabel else PlayerType.HudTitle,
+                Text(display, style = if (compact) PlayerType.PillLabel else PlayerType.HudTitle,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (source != null) Text(source, style = PlayerType.RowDetail, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)

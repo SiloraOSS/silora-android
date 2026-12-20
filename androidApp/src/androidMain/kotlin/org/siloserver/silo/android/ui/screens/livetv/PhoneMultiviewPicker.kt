@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
@@ -43,12 +45,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,6 +76,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -91,9 +97,12 @@ import org.siloserver.silo.android.ui.screens.player.playerMenuPresentationFor
 import org.siloserver.silo.android.ui.screens.player.rememberPlayerMenuController
 import org.siloserver.silo.android.ui.screens.player.rememberTabletopPlayerPosture
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveSearchQuery
 import org.siloserver.silo.common.livetv.MultiviewSources
+import org.siloserver.silo.common.livetv.sportsDisplayName
+import org.siloserver.silo.common.livetv.sportsDisplayText
 
 private enum class PickerTab(val empty: Int) {
     Group(R.string.phone_live_no_channels),
@@ -107,10 +116,17 @@ internal fun PhoneMultiviewPicker(
     sources: MultiviewSources,
     initialPlaylist: String,
     playing: List<LiveChannel>,
-    replacing: Boolean,
+    replacing: ChannelKey?,
+    visit: PhoneSportsVisit,
+    hideScores: Boolean,
+    delayed: Boolean,
     onSelect: (LiveChannel) -> Unit,
+    onEvent: (LiveChannel) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val activity = LocalActivity.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var events by remember(visit) { mutableStateOf(false) }
     var selected by remember(initialPlaylist) { mutableStateOf(initialPlaylist) }
     val playlist = selected.takeIf { it in sources.keys } ?: sources.keys.firstOrNull()
     if (playlist == null) {
@@ -125,7 +141,7 @@ internal fun PhoneMultiviewPicker(
     val lineup = sources.lineup(playlist)
     val occupied = sources.occupiedChannels(playlist, playing)
     // Clearing a verified limit must never invalidate a split already using that subscription.
-    val allowLimit = !replacing && occupied.size < 2
+    val allowLimit = replacing == null && occupied.size < 2
     var editingLimit by remember(playlist) { mutableStateOf(false) }
     // A single Favorite or search result may be the entire current
     // group. Never strand the viewer with just the already playing row.
@@ -185,11 +201,30 @@ internal fun PhoneMultiviewPicker(
         showAll -> stringResource(R.string.phone_live_all)
         else -> (entry ?: original)?.group?.name ?: stringResource(R.string.phone_mv_picker_group)
     }
-    PickerMenu(onDismiss) { compact, dismiss ->
+    val scroll = remember(playlist, tab, groupKey, query?.trim()) { LazyListState() }
+    val fallback = stringResource(CommonR.string.sports_channel_fallback)
+    PickerMenu(onDismiss) { compact, dismiss, accepting ->
+        if (events) {
+            SideEffect { visit.guide.protectScores(delayed) }
+            PhoneSportsGuide(
+                visit, sources.sportsSources,
+                onBack = { visit.guide.closeDetails(); events = false },
+                feedProblem = { sources.eventProblem(it, playing, replacing) },
+                // A local recheck can complete during the dismiss animation,
+                // before the sheet has unmounted and canceled its coroutine.
+                play = {
+                    // PiP stays STARTED. Check the host synchronously while Compose
+                    // catches up with Home during selection of the first extra tile.
+                    if (accepting() && lifecycle.currentState == Lifecycle.State.RESUMED &&
+                        activity?.isInPictureInPictureMode != true) onEvent(it)
+                },
+            )
+            return@PickerMenu
+        }
         val filtering = query
         if (filtering == null) {
             PlayerSheetHeader(
-                title = stringResource(if (replacing) R.string.phone_mv_picker_change else R.string.phone_mv_picker_add),
+                title = stringResource(if (replacing != null) R.string.phone_mv_picker_change else R.string.phone_mv_picker_add),
                 onDismiss = dismiss,
             )
         } else {
@@ -199,7 +234,10 @@ internal fun PhoneMultiviewPicker(
             if (filtering == null) {
                 PlaylistBar(sources, playlist, allowLimit, onPlaylist = { selected = it },
                     onLimit = { editingLimit = true }, onSearch = { query = "" })
-                ChannelTabs(tab, groupName, chooseGroup) {
+                ChannelTabs(tab, groupName, chooseGroup, onEvents = {
+                    visit.guide.protectScores(delayed)
+                    events = true
+                }) {
                     if (it == PickerTab.Group && chooseGroup) choosing = true
                     else tab = it
                 }
@@ -210,8 +248,8 @@ internal fun PhoneMultiviewPicker(
         if (!compact) filters()
         key(playlist, tab, groupKey, filtering?.trim()) {
             val term = filtering.orEmpty().trim()
-            val rows = if (term.isEmpty()) channels else filteredRows(channels, term)
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().imePadding()) {
+            val rows = if (term.isEmpty()) channels else filteredRows(channels, term, hideScores)
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().imePadding(), state = scroll) {
                 if (compact && filtering == null) item { filters() }
                 when {
                     loading || rows == null -> item {
@@ -238,7 +276,7 @@ internal fun PhoneMultiviewPicker(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             PhoneChannelLogo(channel, guide, Modifier.size(34.dp))
-                            Text(channel.name, Modifier.weight(1f), style = PlayerType.RowTitle,
+                            Text(channel.sportsDisplayName(hideScores, fallback), Modifier.weight(1f), style = PlayerType.RowTitle,
                                 color = if (enabled) PlayerChrome.Paper else PlayerChrome.Graphite,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (!enabled) PlayerChip(stringResource(R.string.phone_mv_picker_playing))
@@ -268,7 +306,7 @@ internal fun PhoneMultiviewPicker(
 @Composable
 private fun PickerMenu(
     onDismiss: () -> Unit,
-    content: @Composable ColumnScope.(compact: Boolean, dismiss: () -> Unit) -> Unit,
+    content: @Composable ColumnScope.(compact: Boolean, dismiss: () -> Unit, accepting: () -> Boolean) -> Unit,
 ) {
     val window = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
@@ -290,7 +328,12 @@ private fun PickerMenu(
             .absolutePadding(left = with(density) { spine.right.toDp() } + 8.dp)
         Box(pane.windowInsetsPadding(WindowInsets.systemBars)) {
             PlayerMenu(menu, tabletopPaneHeight = tabletop?.let { height.dp }) {
-                content(height < 300f) { menu.dismiss() }
+                content(height < 300f, { menu.dismiss() }) {
+                    when (presentation) {
+                        PlayerMenuPresentation.Sheet -> menu.sheetState.targetValue != SheetValue.Hidden
+                        PlayerMenuPresentation.Docked -> menu.panelState.targetState
+                    }
+                }
             }
         }
     }
@@ -385,7 +428,13 @@ private fun GroupOption(name: String, current: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ChannelTabs(selected: PickerTab, groupName: String, choose: Boolean, onSelect: (PickerTab) -> Unit) {
+private fun ChannelTabs(
+    selected: PickerTab,
+    groupName: String,
+    choose: Boolean,
+    onEvents: () -> Unit,
+    onSelect: (PickerTab) -> Unit,
+) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 10.dp)) {
         for (tab in PickerTab.entries) {
             val active = tab == selected
@@ -403,6 +452,17 @@ private fun ChannelTabs(selected: PickerTab, groupName: String, choose: Boolean,
                         color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (tab == PickerTab.Group && choose) Icon(Icons.Rounded.KeyboardArrowDown,
                         stringResource(R.string.phone_live_group_title), Modifier.size(18.dp), tint = color)
+                }
+            }
+            if (tab == PickerTab.Group) {
+                Row(
+                    Modifier.clickable(role = Role.Button, onClick = onEvents).heightIn(min = 48.dp)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(17.dp), tint = PlayerChrome.Accent)
+                    Text(stringResource(CommonR.string.sports_live_events), style = PlayerType.Segment,
+                        color = PlayerChrome.Accent, maxLines = 1)
                 }
             }
         }
@@ -432,14 +492,15 @@ private fun ChannelFilter(playlist: String, query: String, onChange: (String) ->
 
 // Filter only the current tab, without starting guide or subscription requests.
 @Composable
-private fun filteredRows(channels: List<LiveChannel>, term: String): List<LiveChannel>? {
-    val rows by produceState<List<LiveChannel>?>(null, channels, term) {
+private fun filteredRows(channels: List<LiveChannel>, term: String, hideScores: Boolean): List<LiveChannel>? {
+    val rows by produceState<List<LiveChannel>?>(null, channels, term, hideScores) {
         value = null
         value = withContext(Dispatchers.Default) {
             val query = LiveSearchQuery(term)
             channels.filter { channel ->
                 ensureActive()
-                query.matches(channel.name) || channel.originalName?.let(query::matches) == true
+                query.matches(channel.name.sportsDisplayText(hideScores)) ||
+                    channel.originalName?.let { query.matches(it.sportsDisplayText(hideScores)) } == true
             }
         }
     }

@@ -75,6 +75,7 @@ import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LiveTile
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.common.livetv.hideSportsScores
 import org.siloserver.silo.common.livetv.listings
 import org.siloserver.silo.common.profiles.ProfileAwayTracker
 
@@ -176,10 +177,13 @@ internal fun PhoneChannelScreen(
     // Read in the player scope too. The schedule is absent in full screen.
     val now = rememberGuideClock().value
     val program = PhoneProgram(playback, listings.programs)
+    val delayed = program.recorded || program.behindMs >= 1_000L
     if (tune != null) {
-        val delayed = program.recorded || program.behindMs >= 1_000L
         SideEffect { onDelayedPlayback(delayed) }
     }
+    val hideScores = if (pictures.active || pictures.picking) {
+        tune == null || delayed || sources.hideSportsScores()
+    } else true
     // The Catch-up tab follows wall time. Previous follows the playhead, which
     // can still be in the earlier program after a pause or adaptive buffering.
     val checkAt = when {
@@ -215,7 +219,7 @@ internal fun PhoneChannelScreen(
         // inside the picker just as it is for a modal bottom sheet.
         val background = if (pictures.picking) Modifier.clearAndSetSemantics { } else Modifier
         if (pictures.active) {
-            PhoneMultiviewGrid(pictures, background) { panel.expand(true) }
+            PhoneMultiviewGrid(pictures, background, hideScores) { panel.expand(true) }
         } else Column(background.fillMaxSize().then(inset)) {
             if (embedded) ChannelHeader(channel, guide, panel, playback, favorite, { onFavorite(channel) }, onBack)
             BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -275,7 +279,7 @@ internal fun PhoneChannelScreen(
                 tune.fps, replay = program.recorded, tune.liveDelay, onDismiss = { panel.tool = null })
         }
         // The landscape picker is a docked Compose panel in this same window.
-        if (!inPip) PhoneMultiviewDialogs(pictures, catalog, pip.beforeAdd)
+        if (!inPip) PhoneMultiviewDialogs(pictures, catalog, pip.beforeAdd, hideScores, delayed)
     }
 }
 

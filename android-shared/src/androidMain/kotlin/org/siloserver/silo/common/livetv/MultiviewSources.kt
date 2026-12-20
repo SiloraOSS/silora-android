@@ -27,6 +27,10 @@ class MultiviewSources(
     // shared subscription limits, including HLS aliases of an MPEG-TS playlist.
     val keys = sources.keys.filter { provider(it) != null }
 
+    // Keep HLS matches visible with an explanation. The channel picker
+    // and the actual player still accept only live MPEG-TS subscriptions.
+    val sportsSources = sources.filterValues { it.playlist.enabled }
+
     private val names = buildMap {
         val used = mutableSetOf<String>()
         for ((key, source) in sources) {

@@ -26,6 +26,8 @@ import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LiveTileLimit
 import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.MultiviewSources
+import org.siloserver.silo.common.livetv.sportsCheck
+import org.siloserver.silo.common.livetv.sportsProblem
 
 // Device class limits additions. Actual system pressure can change after
 // admission, including while a provider check is still pending.
@@ -96,6 +98,10 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
     var message by mutableStateOf<Int?>(null)
         private set
     private var requested: String? = null
+    // Share the last filters and scroll position across Add and Replace in
+    // this player only. Opening the regular picker never observes a schedule.
+    private val visit = lazy(LazyThreadSafetyMode.NONE) { PhoneSportsVisit() }
+    val sports get() = visit.value
 
     fun tile(channel: LiveChannel) = group.slots.find { it.channel.key == channel.key }?.tile
 
@@ -123,26 +129,29 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
         picking = message == null
     }
 
-    fun choose(channel: LiveChannel, beforeAdd: () -> Unit) {
+    fun choose(channel: LiveChannel, beforeAdd: () -> Unit, event: Boolean = false) {
         if (!picking) return
         val old = changing
         dismiss()
         // Buffers can grow or playback can pause while the viewer browses.
-        message = problem(old)
+        // Recheck aliases and the replacement target after async event
+        // validation, before promoting a survivor or touching PiP.
+        message = problem(old) ?: if (event) sources.eventProblem(channel, channels, old?.key) else null
         if (message != null) return
+        val stillCurrent = if (event) sources.sportsCheck(channel) { sources } else null
         beforeAdd()
         requested = channel.playlist
         if (old == null) {
             order = channels.map { it.key } + channel.key
-            group.add(channel)
+            group.add(channel, stillCurrent = stillCurrent)
         } else if (old.key == primary.key) {
             if (!promoteSurvivor()) return
             order = channels.map { it.key } + channel.key
-            group.add(channel, afterPromotion = true)
+            group.add(channel, afterPromotion = true, stillCurrent = stillCurrent)
         } else {
             // Keep this picture’s position while the old transport drains.
             order = channels.map { if (it.key == old.key) channel.key else it.key }
-            group.add(channel, replaceKey = old.key)
+            group.add(channel, replaceKey = old.key, stillCurrent = stillCurrent)
         }
     }
 
@@ -170,6 +179,7 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
     }
 
     fun dismiss() {
+        if (visit.isInitialized()) sports.guide.closeDetails()
         picking = false
         changing = null
         editing = null
@@ -196,10 +206,28 @@ private fun MultiviewProblem.message() = when (this) {
     MultiviewProblem.Resources -> R.string.phone_mv_resources
     MultiviewProblem.Playback -> R.string.phone_mv_playback
     MultiviewProblem.SavingLimit -> R.string.phone_live_save_error
+    MultiviewProblem.ListingChanged -> CommonR.string.sports_change
+}
+
+internal fun MultiviewSources.eventProblem(
+    channel: LiveChannel,
+    playing: List<LiveChannel>,
+    replacing: ChannelKey?,
+) = when (val problem = sportsProblem(channel, playing, replacing)) {
+    MultiviewProblem.Duplicate -> CommonR.string.sports_already_playing
+    MultiviewProblem.OtherPlaylist -> CommonR.string.sports_unsupported_transport
+    MultiviewProblem.Full, MultiviewProblem.SingleConnection -> CommonR.string.sports_connection_limit
+    else -> problem?.message()
 }
 
 @Composable
-internal fun PhoneMultiviewDialogs(pictures: PhoneMultiview, catalog: PhoneLiveCatalog, beforeAdd: () -> Unit) {
+internal fun PhoneMultiviewDialogs(
+    pictures: PhoneMultiview,
+    catalog: PhoneLiveCatalog,
+    beforeAdd: () -> Unit,
+    hideScores: Boolean,
+    delayed: Boolean,
+) {
     val issue = pictures.group.problem
     val message = issue?.message() ?: pictures.message
     val editing = pictures.editing
@@ -218,8 +246,12 @@ internal fun PhoneMultiviewDialogs(pictures: PhoneMultiview, catalog: PhoneLiveC
         editing != null -> PhoneMultiviewLimit(pictures.sources, editing, pictures.channels, pictures::dismiss)
         pictures.picking -> PhoneMultiviewPicker(
             catalog, pictures.sources, pictures.changing?.playlist ?: pictures.primary.playlist, pictures.channels,
-            replacing = pictures.changing != null,
+            replacing = pictures.changing?.key,
+            visit = pictures.sports,
+            hideScores = hideScores,
+            delayed = delayed,
             onSelect = { channel -> pictures.choose(channel, beforeAdd) },
+            onEvent = { channel -> pictures.choose(channel, beforeAdd, event = true) },
             onDismiss = pictures::dismiss,
         )
     }

@@ -25,6 +25,7 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.MultiviewSources
+import org.siloserver.silo.common.livetv.hideSportsScores
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.screens.player.ProvideTvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
@@ -82,6 +83,7 @@ internal fun LivePictures(
     val count = pictures.size
     val pip = count == 2 && split?.pip == true
     val hints = count in 2..3 && !pip
+    val hideScores = count > 1 && (sources?.hideSportsScores() != false || split?.scoresProtected == true)
     val idle = count > 1 && split?.idle?.dimmed == true && !split.modal
     val chrome by animateFloatAsState(
         if (idle) 0f else 1f, tween(if (idle) 600 else 100), label = "Multiview controls",
@@ -102,7 +104,7 @@ internal fun LivePictures(
             // Keep each physical surface mounted across swaps and layout changes.
             // Slot zero is also the original preview and full-screen surface.
             pictures.forEachIndexed { index, picture ->
-                Picture(picture, index, count, pip, chrome)
+                Picture(picture, index, count, pip, chrome, hideScores)
             }
         }
     }
@@ -110,7 +112,7 @@ internal fun LivePictures(
 
 @UnstableApi
 @Composable
-private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, pip: Boolean, chrome: Float) {
+private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, pip: Boolean, chrome: Float, hideScores: Boolean) {
     val overlay = pip || count == 4
     val alignment = when {
         count == 3 && index == 1 -> Alignment.BottomCenter
@@ -166,11 +168,12 @@ private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, 
                     } else border.copy(alpha = border.alpha * chrome)
                     Box(Modifier.matchParentSize().border(3.dp, outline))
                     if (overlay) MultiviewTileLabel(picture.channel, picture.selected,
-                        Modifier.align(Alignment.BottomStart).alpha(chrome).padding(10.dp), picture.source, compact = true)
+                        Modifier.align(Alignment.BottomStart).alpha(chrome).padding(10.dp), picture.source, compact = true, hideScores = hideScores)
                     if (picture.loading) Text(stringResource(R.string.live_tv_tuning), Modifier.alpha(chrome), style = TvPlayerType.Row)
                 }
             }
-            if (count > 1 && !overlay) MultiviewTileLabel(picture.channel, picture.selected, Modifier.alpha(chrome), picture.source)
+            if (count > 1 && !overlay) MultiviewTileLabel(picture.channel, picture.selected,
+                Modifier.alpha(chrome), picture.source, hideScores = hideScores)
         }
     }
 }

@@ -7,10 +7,13 @@ private val sideScore = Regex(
     """(?i)[(\[]\s*(?:L|D|\d{1,3})\s*[)\]]|(?<![\d:])\d{1,3}(?:,|\s*/|\s+vs?\.?|\s+@|\s+at)?\s+\p{L}[^,]*?\s+\d{1,3}\b""",
 )
 private val suffixScore = Regex("""\s+\d{1,3}\s*[-–—:×]\s*\d{1,3}\s*$""")
+// SD and MD also identify channel quality and station locations. A decision
+// needs context, not just an abbreviation at the end of a station's name.
 private val outcomeWord = Regex(
-    """(?i)\b(?:def(?:eated|eats|eat)?\.?|beat(?:en|s)?|won|winner|wins?|loss|lost|loses?|victory|victorious|""" +
-        """draw|knocks?|knocked|knock[- ]?out|t?k\.?o\.?(?:s|['’]?d)?|submission|submit(?:s|ted|ting)?|decision|(?:U|S|M)D|DQ|""" +
-        """outpoints?|outpointed|via|armbar|chok(?:e[sd]?|ing)|taps? out|disqualifi(?:ed|cation)|prevails?|triumphs?|""" +
+    """(?i)\b(?:def(?:eated|eats|eat)?\.?|beat(?:en|s)?|won|winner|wins?(?!\s+sports\b)|loss|lost|loses?|victory|victorious|""" +
+        """draw|knocks?|knocked|knock[- ]?out|t?k\.?o\.?(?:s|['’]?d)?|submission|submit(?:s|ted|ting)?|decision|DQ|""" +
+        """(?:by|via)\s+[USM]D|[USM]D(?=\s*(?:\d|\)|\]|over\b))|""" +
+        """outpoints?|outpointed|armbar|chok(?:e[sd]?|ing)|taps? out|disqualifi(?:ed|cation)|prevails?|triumphs?|""" +
         """stoppage|finish(?:es|ed)?|round\s*\d+|r(?:nd)?\.?\s*\d+|result(?:s)?|no contest|""" +
         """retains?|champion|eliminated|advances?|penalt(?:y|ies)|walk[- ]?off|shutout|stuns?|stops?)\b""",
 )

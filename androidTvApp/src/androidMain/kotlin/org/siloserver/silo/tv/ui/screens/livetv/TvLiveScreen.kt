@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -105,6 +106,7 @@ import org.siloserver.silo.common.livetv.ProviderLogin
 import org.siloserver.silo.common.livetv.ProviderProblem
 import org.siloserver.silo.common.livetv.ReplayRequest
 import org.siloserver.silo.common.livetv.SportsGuideState
+import org.siloserver.silo.common.livetv.sportsDisplayName
 import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.inGuideOrder
@@ -359,7 +361,10 @@ private fun LiveBrowser(
         ?.let { sources.getValue(it.playlist).playlist.channel(it) }
     val guideInteraction = remember { mutableIntStateOf(0) }
     val pageHold = remember { GuidePageHold() }
-    val split = remember(sources) { MultiviewControls(LiveMultiview(scope), store) }
+    val showLogos by rememberUpdatedState(guide.showLogos)
+    val split = remember(sources) {
+        MultiviewControls(LiveMultiview(scope), store, delayed = { sports.scoresProtected }, showLogos = { showLogos })
+    }
     var pickerSource by remember(sources) { mutableStateOf<String?>(null) }
     val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
     var history by remember(sources) { mutableStateOf(emptyList<LiveChannel>()) }
@@ -369,7 +374,7 @@ private fun LiveBrowser(
     for (source in sources.values) key(source.key) {
         source.LoadGuide(store, refreshes) {
             val current = category
-            searching || sportsOpen || pickerSource == source.key ||
+            searching || sportsOpen || split.browsingEvents || pickerSource == source.key ||
                 current?.playlist == source.key || tuned?.channel?.playlist == source.key ||
                 current == Category.All() ||
                 (current == Category.Favorites() && favorites?.keys?.any { it.playlist == source.key } == true)
@@ -643,7 +648,7 @@ private fun LiveBrowser(
         if (updating) return
         editor?.let { return finishEdit(it) }
         when {
-            fullscreen && split.modal -> split.dismiss()
+            fullscreen && split.modal -> split.back()
             fullscreen && split.active -> if (!split.idle.wake()) split.exit()
             fullscreen && banner.panel != LiveBanner.Hidden -> banner.back()
             fullscreen -> {
@@ -905,9 +910,12 @@ private fun LiveBrowser(
                     favorites.orEmpty(), history, ALL_CHANNELS_LIMIT) { pickerSource = it }
             }
             // Only decorate the player labels. Persist the original name so renames take effect.
+            val hideOutcomes = sportsOpen && (sports.hideScores || sports.scoresProtected)
+            val fallback = stringResource(CommonR.string.sports_channel_fallback)
             fun playerLabel(item: LiveChannel): LiveChannel {
                 val source = sources.getValue(item.playlist)
-                val name = if (sources.size > 1) "${item.name} · ${multiviewSources.name(item.playlist)}" else item.name
+                val display = item.sportsDisplayName(hideOutcomes, fallback)
+                val name = if (sources.size > 1) "$display · ${multiviewSources.name(item.playlist)}" else display
                 return item.copy(name = name, logo = source.logo(item))
             }
             val recent = history.filterNot { it.key == channel.key }.map(::playerLabel)

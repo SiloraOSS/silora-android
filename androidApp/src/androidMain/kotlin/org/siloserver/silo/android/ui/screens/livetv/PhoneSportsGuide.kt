@@ -83,7 +83,7 @@ import org.siloserver.silo.common.livetv.SportsFilter
 import org.siloserver.silo.common.livetv.SportsGuideState
 import org.siloserver.silo.common.livetv.SportsMenu
 
-/** Lives in PhoneBrowse, outside both the playback composition and the saved instance bundle. */
+/** Each visit belongs to the browser or one Multiview player, never the saved instance bundle. */
 internal class PhoneSportsVisit {
     val guide = SportsGuideState()
     val list = LazyListState()
@@ -107,10 +107,12 @@ internal fun PhoneSportsGuide(
     visit: PhoneSportsVisit,
     sources: Map<String, PlaylistGuide>,
     onBack: () -> Unit,
+    feedProblem: ((LiveChannel) -> Int?)? = null,
     play: (LiveChannel) -> Unit,
 ) {
     val guide = visit.guide
     val board = guide.observe(sources)
+    val picking = feedProblem != null
     val latestPlay by rememberUpdatedState(play)
     val focus = LocalFocusManager.current
     val hideScores = guide.hideScores || guide.scoresProtected
@@ -124,7 +126,7 @@ internal fun PhoneSportsGuide(
     fun back() {
         focus.clearFocus()
         when {
-            board.checking -> guide.closeDetails()
+            board.checking || (picking && board.details != null) -> guide.closeDetails()
             visit.searching -> {
                 visit.searching = false
                 visit.edit("")
@@ -152,7 +154,8 @@ internal fun PhoneSportsGuide(
         }
     }
 
-    val fold = rememberMultiviewFold()
+    // The Multiview menu has already been placed on one side of the fold.
+    val fold = if (picking) null else rememberMultiviewFold()
     val density = LocalDensity.current
     var origin by remember { mutableStateOf(IntOffset.Zero) }
     BoxWithConstraints(Modifier.fillMaxSize().imePadding().onGloballyPositioned { origin = it.positionInWindow().round() }) {
@@ -165,7 +168,7 @@ internal fun PhoneSportsGuide(
             Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset { rect.topLeft }
                 .size(rect.width.toDp(), rect.height.toDp())
         }
-        val split = panes != null || maxWidth >= 600.dp || (maxWidth >= 540.dp && maxWidth > maxHeight)
+        val split = !picking && (panes != null || maxWidth >= 600.dp || (maxWidth >= 540.dp && maxWidth > maxHeight))
         val selected = board.details ?: board.cards.find { it.id == guide.anchor }
         val featured = selected ?: board.cards.firstOrNull()
         // The sheet and the inline pane display the same event during a resize.
@@ -175,8 +178,25 @@ internal fun PhoneSportsGuide(
             split -> Modifier.fillMaxWidth(.48f).fillMaxHeight()
             else -> Modifier.fillMaxSize()
         }
+        // Stay inside the existing player sheet or side panel. A second
+        // bottom sheet would cover both the picture and a separating hinge.
+        val choice = board.details
+        if (picking && choice != null) {
+            Column(left) {
+                Row(Modifier.heightIn(min = 48.dp).padding(start = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = ::back) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(CommonR.string.common_navigateBack))
+                    }
+                    Text(stringResource(CommonR.string.sports_live_events), Modifier.semantics { heading() },
+                        fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+                PhoneSportsDetails(choice, sources, board.checking, hideScores, ::favorites,
+                    inline = false, detail = detail, feedProblem = feedProblem) { watch(choice, it) }
+            }
+            return@BoxWithConstraints
+        }
         Column(left) {
-            SportsToolbar(visit, ::back) { favorites(guide.favorites) }
+            SportsToolbar(visit, picking, ::back) { favorites(guide.favorites) }
             Row(Modifier.fillMaxWidth().horizontalScroll(visit.filters).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 board.menus.forEach { menu ->
@@ -227,7 +247,7 @@ internal fun PhoneSportsGuide(
 }
 
 @Composable
-private fun SportsToolbar(visit: PhoneSportsVisit, onBack: () -> Unit, manageFavorites: () -> Unit) {
+private fun SportsToolbar(visit: PhoneSportsVisit, picking: Boolean, onBack: () -> Unit, manageFavorites: () -> Unit) {
     val search = stringResource(CommonR.string.sports_search)
     val focus = LocalFocusManager.current
     val field = remember { FocusRequester() }
@@ -256,7 +276,8 @@ private fun SportsToolbar(visit: PhoneSportsVisit, onBack: () -> Unit, manageFav
                 focusSearch = false
             }
         } else {
-            Text(stringResource(CommonR.string.sports_guide), Modifier.weight(1f).semantics { heading() },
+            Text(stringResource(if (picking) CommonR.string.sports_live_events else CommonR.string.sports_guide),
+                Modifier.weight(1f).semantics { heading() },
                 fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             IconButton(onClick = { visit.searching = true; focusSearch = true }) {
