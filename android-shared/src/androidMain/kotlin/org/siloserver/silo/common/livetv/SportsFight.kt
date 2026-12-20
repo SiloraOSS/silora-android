@@ -99,7 +99,7 @@ internal fun fightLabel(text: String, hint: String? = null): FightLabel? {
         else -> null
     }
     val body = if (tag == null) text else text.substring(tag.range.last + 1).trimStart(':', '|', '-', '•', '·', ' ')
-    val pair = localPair(body)
+    val pair = if (possibleEvent(body)) localPair(body) else null
     val named = if (number == null && pair == null && tag != null) namedCard(text, tag) else null
     if (number == null && pair == null && named == null) return null
     // A card number alone cannot rescue an explicit but malformed pair.
@@ -107,24 +107,47 @@ internal fun fightLabel(text: String, hint: String? = null): FightLabel? {
     return FightLabel(league, number?.let(::cardName), pair, segmentName(text), named)
 }
 
-/** Prefer explicit listing details. A generic title may omit an opponent or
- * the segment shown on a dedicated channel bearing the same card number. */
-internal fun fightProgramLabel(program: GuideProgram, raw: String, hint: String? = null): FightLabel? {
-    val tagged = fightTag.containsMatchIn(program.title)
-    if (!tagged && !pairSeparator.containsMatchIn(program.title)) return null
-    val title = fightLabel(program.title, hint)
-    if (title == null && (!tagged || pairSeparator.containsMatchIn(program.title))) return null
-    if (sportsExcluded.containsMatchIn(program.title) || sportsExcluded.containsMatchIn(program.description)) return null
-    val description = program.description.takeIf { it.isNotBlank() }?.let {
-        fightLabel(it, title?.league ?: sportsCompetition(program.title))
+/** Parse common listing text only once across discovery and matching.
+ * A numbered channel can supply a missing segment, but only on its own row. */
+internal class FightLabels {
+    private val labels = hashMapOf<String, FightLabel?>()
+    private val programs = hashMapOf<Pair<String, String>, FightLabel?>()
+
+    fun label(text: String): FightLabel? {
+        if (text.length > 320 || !possibleEvent(text)) return null
+        if (text in labels) return labels[text]
+        return fightLabel(text).also { if (labels.size < 1_024) labels[text] = it }
     }
-    val label = title ?: description ?: return null
-    if (label.number != null && description?.number != null && !label.number.equals(description.number, true)) return null
-    val provider = if (label.number != null) fightLabel(raw)?.takeIf { label.number.equals(it.number, true) } else null
-    return label.copy(
-        pair = label.pair ?: description?.pair,
-        segment = segmentName(program.title) ?: segmentName(program.description) ?: provider?.segment,
-    )
+
+    fun guide(program: GuideProgram, raw: String): FightLabel? {
+        if (!possibleEvent(program.title)) return null
+        val key = program.title to program.description
+        val parsed = if (key in programs) programs[key] else parse(program).also {
+            if (programs.size < 4_096) programs[key] = it
+        }
+        if (parsed?.number == null || parsed.segment != null) return parsed
+        val provider = label(raw)
+        return if (provider?.segment != null && parsed.number.equals(provider.number, true)) {
+            parsed.copy(segment = provider.segment)
+        } else parsed
+    }
+
+    private fun parse(program: GuideProgram): FightLabel? {
+        val tagged = fightTag.containsMatchIn(program.title)
+        if (!tagged && !pairSeparator.containsMatchIn(program.title)) return null
+        val title = label(program.title)
+        if (title == null && (!tagged || pairSeparator.containsMatchIn(program.title))) return null
+        if (sportsExcluded.containsMatchIn(program.title) || sportsExcluded.containsMatchIn(program.description)) return null
+        val description = program.description.takeIf { possibleEvent(it) }?.let {
+            fightLabel(it, title?.league ?: sportsCompetition(program.title))
+        }
+        val label = title ?: description ?: return null
+        if (label.number != null && description?.number != null && !label.number.equals(description.number, true)) return null
+        return label.copy(
+            pair = label.pair ?: description?.pair,
+            segment = segmentName(program.title) ?: segmentName(program.description),
+        )
+    }
 }
 
 internal val SportsEvent.isFight get() = league == "UFC" || league == "BOXING"
@@ -194,43 +217,35 @@ internal class FightTimes(private val event: SportsEvent) {
     }
 }
 
+// A local event needs a literal promotion tag or an explicit pair.
+// Matching already-known teams also allows punctuation such as a dash.
+private val eventTerms = SportsWordFilter(literal = true).also { words ->
+    for (token in listOf("ufc", "boxing", "pbc", "matchroom", "top", "golden", "v", "vs", "versus", "at")) {
+        words.add(token)
+    }
+}
+
+internal fun possibleEvent(text: String) = '@' in text || eventTerms.possible(text)
+
 /** Match the broadcast (or its named segment), never a particular live bout. */
-internal class FightMatcher(events: List<SportsEvent>, private val now: Long) {
+internal class FightMatcher(
+    events: List<SportsEvent>,
+    private val now: Long,
+    private val labels: FightLabels = FightLabels(),
+) {
     private val cards = events.filter { it.isFight }.map(::SportsFightCard)
     private val byNumber = cards.mapNotNull { card -> card.number?.lowercase()?.let { it to card } }
         .groupBy({ it.first }, { it.second })
-    private val terms = SportsWordFilter()
     private val byFighter = hashMapOf<String, MutableList<SportsFightCard>>()
 
     init {
-        // Keep numbered cards, promotion tags and bare pairs. A broadcaster
-        // can name both fighters without mentioning the sport at all.
-        for (token in listOf("ufc", "boxing", "pbc", "matchroom", "top", "golden", "v", "vs", "versus", "at")) {
-            terms.add(token)
-        }
         for (card in cards) card.index { name ->
             val matches = byFighter.getOrPut(name) { mutableListOf() }
             if (matches.lastOrNull() !== card) matches.add(card)
         }
     }
 
-    private val labels = hashMapOf<String, FightLabel?>()
-    private val programs = hashMapOf<Pair<GuideProgram, String?>, FightLabel?>()
     private val choices = hashMapOf<FightLabel, List<SportsFightCard>>()
-
-    fun label(text: String): FightLabel? {
-        if (text.length > 320 || !terms.possible(text) && '@' !in text) return null
-        if (text in labels) return labels[text]
-        return fightLabel(text).also { if (labels.size < 1_024) labels[text] = it }
-    }
-
-    private fun guideLabel(program: GuideProgram, raw: String): FightLabel? {
-        if (!terms.possible(program.title) && '@' !in program.title) return null
-        // Only a numbered channel can supply a missing program segment.
-        val key = program to raw.takeIf { label(it)?.number != null }
-        if (key in programs) return programs[key]
-        return fightProgramLabel(program, raw).also { if (programs.size < 1_024) programs[key] = it }
-    }
 
     // Boxing and UFC currently use the same fighter aliases. The index
     // shortlists only. An exact opponent check still decides every match.
@@ -254,7 +269,7 @@ internal class FightMatcher(events: List<SportsEvent>, private val now: Long) {
 
     fun program(raw: String, program: GuideProgram, listings: List<GuideProgram>): Pair<SportsEvent, FightLabel>? {
         if (cards.isEmpty() || program.end <= now) return null
-        val label = guideLabel(program, raw) ?: return null
+        val label = labels.guide(program, raw) ?: return null
         val match = candidates(label).singleOrNull { it.program.covers(program.start, label.segment) } ?: return null
         if (match.program.ended(label.segment, now)) return null
         val anchor = match.program.anchor(label.segment)
@@ -270,7 +285,7 @@ internal class FightMatcher(events: List<SportsEvent>, private val now: Long) {
         feedStart: Long?,
     ): Pair<SportsEvent, SportsTiming>? {
         if (cards.isEmpty()) return null
-        val label = label(raw) ?: return null
+        val label = labels.label(raw) ?: return null
         if (label.named != null && (feedStart == null || feedStart == 0L)) return null
         val hits = candidates(label).mapNotNull { card ->
             val anchor = card.channel.anchor(label.segment)
@@ -279,7 +294,7 @@ internal class FightMatcher(events: List<SportsEvent>, private val now: Long) {
                 return@mapNotNull null
             }
             if (programs.any { row ->
-                row.end <= now && guideLabel(row, raw)?.let { it.segment == label.segment && card.matches(it) } == true
+                row.end <= now && labels.guide(row, raw)?.let { it.segment == label.segment && card.matches(it) } == true
             }) return@mapNotNull null
             val timing = when {
                 anchor == 0L -> if (feedStart == null) null else SportsTiming.Unverified

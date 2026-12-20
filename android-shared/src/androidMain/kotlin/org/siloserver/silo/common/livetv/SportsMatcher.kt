@@ -83,6 +83,7 @@ private val unsupportedLeague = Regex(
 )
 
 internal fun sportsCompetition(text: String): String? {
+    if (!competitionWords.possible(text)) return null
     if (unsupportedLeague.containsMatchIn(text)) return "unsupported"
     val label = sportsLeagueLabel.find(text)?.value ?: return null
     val name = sportsWords(label)
@@ -157,24 +158,29 @@ private fun allowsShortName(text: String, full: String, label: String): Boolean 
 
 // An inexpensive negative test for unconnected labels. A collision only
 // admits extra work to the exact matcher. Non-ASCII names and apostrophes
-// need its full folding rules, so don't reject those here.
-internal class SportsWordFilter {
+// need its full folding rules, so don't reject those here. The literal
+// English tags and separators can be checked without folding names.
+internal class SportsWordFilter(private val literal: Boolean = false) {
     private val bits = BooleanArray(8_192)
 
     fun add(word: String) { bits[word.hashCode() and bits.lastIndex] = true }
 
-    fun possible(text: String): Boolean {
+    fun accepts(hash: Int) = bits[hash and bits.lastIndex]
+
+    fun possible(text: String, from: Int = 0, end: Int = text.length, firstOnly: Boolean = false): Boolean {
         var code = 0
         var word = false
-        for (c in text) {
-            if (c == '\'' || c.code > 127 && c != '•' && c != '·' && c != '–' && c != '—') return true
-            if (c.isLetterOrDigit()) {
-                // A card number can follow a promotion without whitespace.
-                if (c in '0'..'9' && word && bits[code and bits.lastIndex]) return true
+        for (i in from until end) {
+            val c = text[i]
+            if (literal && c.code > 127 && c.uppercaseChar().lowercaseChar().code <= 127) return true
+            if (!literal && (c == '\'' || c.code > 127 && c != '•' && c != '·' && c != '–' && c != '—')) return true
+            // A number can directly follow a promotion, as in UFC324.
+            if (c in 'a'..'z' || c in 'A'..'Z' || !literal && c in '0'..'9') {
                 code = code * 31 + c.lowercaseChar().code
                 word = true
             } else if (word) {
                 if (bits[code and bits.lastIndex]) return true
+                if (firstOnly) return false
                 code = 0
                 word = false
             }
@@ -224,9 +230,11 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
 
     internal val hasNames get() = names.isNotEmpty()
     internal fun plausibleToken(token: String) = token in initials
+    internal fun plausibleHash(hash: Int) = terms.accepts(hash)
 
     // Avoid reading full rows for everyday titles such as "News at Noon".
-    fun plausibleTitle(text: String) = sportsLeagueLabel.containsMatchIn(text) || sportTitle.containsMatchIn(text) ||
+    fun plausibleTitle(text: String) =
+        competitionWords.possible(text) && (sportsLeagueLabel.containsMatchIn(text) || sportTitle.containsMatchIn(text)) ||
         opponents(text, null).isNotEmpty()
 
     // Longest whole name next to the separator wins. "New York Giants" must
@@ -259,8 +267,36 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         return emptyList()
     }
 
+    // sides(..., false) must start with a known name or alias. Check that
+    // first word in the same slice before running regexes on an unrelated
+    // listing or its description. Keep punctuation and uncertain folding
+    // permissive. Only opponents() can confirm an actual fixture.
+    internal fun possiblePair(text: String): Boolean {
+        for (i in 1 until text.lastIndex) {
+            val after = when (text[i]) {
+                '@', '/', '-', '–', '—', '|' -> i + 1
+                'a', 'A' -> {
+                    if (!text[i + 1].equals('t', true)) continue
+                    if (text[i - 1].code <= 127 && text[i - 1].isLetterOrDigit()) continue
+                    i + 2
+                }
+                'v', 'V' -> {
+                    if (text[i - 1].code <= 127 && text[i - 1].isLetterOrDigit()) continue
+                    when {
+                        text[i + 1].equals('s', true) -> i + 2
+                        text.regionMatches(i, "versus", 0, 6, true) -> i + 6
+                        else -> i + 1
+                    }
+                }
+                else -> continue
+            }
+            if (terms.possible(text, after, minOf(text.length, after + longestName + 24), firstOnly = true)) return true
+        }
+        return false
+    }
+
     private fun opponents(text: String, league: String?): Set<SportsGame> {
-        if (names.isEmpty()) return emptySet()
+        if (names.isEmpty() || !possiblePair(text)) return emptySet()
         // "A vs B or C vs D" does not identify the regional broadcast.
         // Test the original text, before schedule or start time filtering
         // can make one of the alternatives appear to be the only match.
@@ -291,8 +327,8 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
     private val evidence = hashMapOf<GuideProgram, Evidence?>()
     private fun resolve(program: GuideProgram): Evidence? {
         val title = program.title
-        val byName = terms.possible(title)
-        if (!byName && !terms.possible(program.description)) return null
+        val byName = possiblePair(title)
+        if (!byName && (!competitionWords.possible(title) || !possiblePair(program.description))) return null
         val sports = sportsLeagueLabel.containsMatchIn(title) || sportTitle.containsMatchIn(title)
         if (!sports && !versus.containsMatchIn(title)) return null
         if (sportsExcluded.containsMatchIn(title)) return null
@@ -306,7 +342,7 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         if (games.isEmpty() || sportsExcluded.containsMatchIn(program.description)) return null
         val hits = games.filter {
             abs(program.start - it.start) <= SPORTS_START_SLOP && it.start < program.end &&
-                it.compatible(title) && (byTitle.isNotEmpty() || it.compatible(program.description))
+                (league != null || it.compatible(title)) && (byTitle.isNotEmpty() || it.compatible(program.description))
         }
         if (hits.isEmpty()) return null
         val source = if (byTitle.isEmpty()) SportsEvidence.GuideDescription else SportsEvidence.GuideTitle

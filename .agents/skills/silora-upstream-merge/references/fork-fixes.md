@@ -150,6 +150,8 @@ Prepare safe search terms and participant names once per published schedule on t
 
 Check the large-XMLTV cold path in `SportsDiscovery.firstSportsMatches` and `SportsCatalogTest`. It must honor conflicting guide rows and defer ambiguous names and fight cards to the full scan.
 
+When changing `SportsMatcher`, `SportsFight` or `SportsDiscovery`, update the inexpensive negative tests with any new delimiters, spellings and competition tokens. Keep alias, Unicode and shared-label fixtures passing.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

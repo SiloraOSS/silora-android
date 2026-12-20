@@ -60,6 +60,20 @@ class SportsDiscoveryTest {
         game("UCL", "Manchester City", "Juventus") to "UEFA Champions League",
     )
 
+    @Test fun sharedDescriptionCannotCombineDifferentCompetitionsOrRematches() {
+        val description = "Michigan at Ohio State"
+        val events = sportsDay {
+            add(1, "Station", guide("NCAAF", desc = description))
+            add(2, "Station", guide("NCAAB", desc = description))
+            add(3, "Station", guide("NCAAB", kickoff + 4 * HOUR, description))
+            add(4, "Station", guide("NCAAB", desc = description), playlist = "other")
+        }
+        assertEquals(listOf(1L), events.single { it.event.league == "NCAAF" }.ids())
+        val sameLeague = events.filter { it.event.league == "NCAAB" }
+        assertEquals(listOf(2L, 4L), sameLeague.single { it.event.start == kickoff }.ids())
+        assertEquals(listOf(3L), sameLeague.single { it.event.start == kickoff + 4 * HOUR }.ids())
+    }
+
     @Test fun aDifferentContinentalOrNationalCompetitionCannotBecomeUEFAOrEnglishPremierLeague() {
         val europe = game("UCL", "Arsenal", "Liverpool")
         val english = game("EPL", "Brighton", "Everton")

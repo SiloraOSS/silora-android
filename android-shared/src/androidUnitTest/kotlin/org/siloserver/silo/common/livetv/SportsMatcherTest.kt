@@ -32,6 +32,19 @@ class SportsMatcherTest {
     private fun listing(title: String, description: String = "", start: Long = kickoff) =
         GuideProgram(start, start + 7200, title, description)
 
+    @Test fun screeningRetainsEverySeparatorAndTheFirstWordOfAccentedAliases() {
+        val game = colts.copy(second = SportsTeam("Montréal", setOf("St. John's", "San José")))
+        val check = SportsMatcher(listOf(game))
+        for (separator in listOf(" v ", " VS. ", " versus ", " At ", "@", "–", "—", "/", "|", "-")) {
+            for (opponent in listOf("Montréal", "St. John’s", "San José")) {
+                val title = "Indianapolis Colts$separator$opponent"
+                assertTrue(check.possiblePair(title), title)
+                assertEquals(game, match("Station", listOf(listing(title)), schedule = check)?.game, title)
+            }
+        }
+        assertFalse(check.possiblePair("Program at Noon"))
+    }
+
     @Test fun repeatedEventChannelsUseTheirOwnProgramWindowAndProviderClock() {
         val first = LiveChannel(1, "NFL | 13:00 TEN @ IND", playlist = "first")
         val other = LiveChannel(1, first.name, playlist = "other")
