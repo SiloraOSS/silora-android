@@ -27,7 +27,9 @@ private val sportsHttp by lazy {
     OkHttpClient.Builder()
         .followRedirects(false)
         .followSslRedirects(false)
-        .retryOnConnectionFailure(false)
+        // Two-minute date polls outlive the service's idle timeout. Allow
+        // OkHttp to repeat this read-only GET on a fresh connection.
+        .retryOnConnectionFailure(true)
         .connectTimeout(4, TimeUnit.SECONDS)
         .callTimeout(16, TimeUnit.SECONDS)
         .build()

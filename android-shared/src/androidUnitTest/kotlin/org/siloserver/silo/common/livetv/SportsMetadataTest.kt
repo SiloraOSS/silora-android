@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 
 class SportsMetadataTest {
     private val day = LocalDate.of(2026, 12, 20)
@@ -85,6 +86,24 @@ class SportsMetadataTest {
                     assertNull(request.getHeader(header))
                 }
             }
+        }
+    }
+
+    @Test fun refreshUsesAFreshConnectionWhenTheServiceClosedItsIdleSocket() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val calendar = SportsCalendar(server.url("/"))
+            val from = utc + 8 * 3600
+            repeat(4) { poll ->
+                // Like an idle timeout, a successful reply can be followed by
+                // a socket close without a Connection: close header.
+                val body = page(game.replace("\"homeScore\":0", "\"homeScore\":$poll"))
+                server.enqueue(MockResponse().setBody(body).setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
+                val result = calendar.read(from, from + 100, utc + poll * SPORTS_REFRESH_SECONDS)
+                assertFalse(result.stale, "Stale data on poll $poll")
+                assertEquals(poll, result.events.single().homeScore)
+            }
+            assertEquals(4, server.requestCount)
         }
     }
 

@@ -88,8 +88,10 @@ and playback behavior. Verify the following after upstream changes.
   Silo, IPTV, account headers and viewing data. Only the IPTV test package
   may use the fixed loopback HTTP origin. Keep date-only requests, no
   redirects and no API key in Android. `SportsMetadataTest` covers partial
-  and stale days, bad rows, empty responses and cancellation. Browsing
-  must not tune a stream or poll subscription usage.
+  and stale days, bad rows, empty responses and cancellation. Keep connection
+  recovery for date GETs. Check that the two-minute poll refreshes after the
+  service closes idle sockets. Browsing must not tune a stream or poll
+  subscription usage.
 - **Discovery.** `SportsCatalog` uses `XmlGuideIndex.scanTitles`, PM4 order,
   gap filling, assignments and cached provider rows. Share successful XML
   windows only inside one playlist scan. Match original names and
