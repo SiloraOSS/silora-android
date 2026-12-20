@@ -6,7 +6,7 @@ import kotlin.math.abs
 // A numbered card is identified by promotion *and* series. "UFC 266" and
 // "UFC Fight Night 266" are different cards. A numbered PPV slot is neither.
 private val cardNumber = Regex(
-    """(?i)\b(UFC(?:\s+(?:Fight Night|FN))?|(?:Zuffa|U-Next|Top Rank|Matchroom|Golden Boy) Boxing)\s*#?\s*([1-9]\d{0,2})\b(?![:/]\d)""",
+    """(?i)\b(UFC(?:\s+(?:Fight Night|FN|Freedom))?|(?:Zuffa|U-Next|Top Rank|Matchroom|Golden Boy) Boxing)\s*#?\s*([1-9]\d{0,2})\b(?![:/]\d)""",
 )
 internal val fightTag = Regex("""(?i)\b(?:UFC(?:\s+(?:Fight Night|FN))?|boxing|PBC|Matchroom|Top Rank|Golden Boy)\b""")
 // A run of plain numbered slots on one playlist is a channel bank, not
@@ -51,6 +51,7 @@ private fun cardName(number: MatchResult): String {
     val (series, id) = number.destructured
     val title = when (series.uppercase()) {
         "UFC FN", "UFC FIGHT NIGHT" -> "UFC Fight Night"
+        "UFC FREEDOM" -> "UFC Freedom"
         "UFC" -> "UFC"
         else -> series
     }

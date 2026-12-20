@@ -20,6 +20,24 @@ class SportsFightTest {
     private val zuffa = SportsEvent("zub", "BOXING", kickoff, "Zuffa Boxing 1 Walsh vs Ocampo")
     private val boxing = SportsEvent("box", "BOXING", kickoff, "Amanda Serrano vs Reina Tellez")
 
+    @Test fun aSpecialUfcSeriesKeepsItsNumberAndOpponentsWhenTheProviderPrefixesTheSport() {
+        val special = SportsEvent("freedom", "UFC", kickoff, "UFC Freedom 250 Topuria vs Gaethje")
+        val ppv = SportsEvent("ppv", "UFC", kickoff, "UFC 250 Nunes vs Spencer")
+        val rows = sportsDay(special, ppv, now = kickoff - 3600) {
+            add(1, "Station", guide("UFC: UFC Freedom 250 Topuria vs Gaethje"))
+            add(2, "UFC Freedom 250 • Main Card")
+            add(3, "UFC 250: Nunes vs Spencer")
+            add(4, "UFC Freedom 250: Topuria vs Taylor")
+            add(5, "UFC Freedom 250 (Encore)")
+            add(6, "UFC 250: Topuria vs Gaethje")
+        }
+        val card = rows.single { it.event.id == special.id }
+        assertEquals(listOf(1L, 2L), card.ids())
+        assertEquals("Main card", card.feeds[1].segment)
+        assertEquals(listOf(3L), rows.single { it.event.id == ppv.id }.ids())
+        assertEquals(2, rows.size)
+    }
+
     @Test fun aTrailingSlotSeparatorIsNotATitle() {
         val rows = sportsDay {
             (1L..30L).forEach { add(it, "UFC $it:") }

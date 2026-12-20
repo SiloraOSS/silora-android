@@ -108,6 +108,8 @@ and playback behavior. Verify the following after upstream changes.
   including replay loops, changes of opponent and midnight rollover.
   In `SportsFightTest` separate plain UFC slot runs within one playlist
   and trailing separators from isolated offline cards and named segments.
+  Keep UFC Freedom, Fight Night and regular UFC numbers separate even
+  when station labels repeat the promotion before the full title.
 - **Freshness.** In `SportsGuideState`, coalesce polls without starving slow
   readers. Resample the clock on refresh so a successful reply cannot
   briefly hide Live now. Keep the stale and clock rollback checks.
