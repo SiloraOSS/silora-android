@@ -143,15 +143,15 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
         requested = channel.playlist
         if (old == null) {
             order = channels.map { it.key } + channel.key
-            group.add(channel, stillCurrent = stillCurrent)
+            group.add(channel, fromSports = event, stillCurrent = stillCurrent)
         } else if (old.key == primary.key) {
             if (!promoteSurvivor()) return
             order = channels.map { it.key } + channel.key
-            group.add(channel, afterPromotion = true, stillCurrent = stillCurrent)
+            group.add(channel, afterPromotion = true, fromSports = event, stillCurrent = stillCurrent)
         } else {
             // Keep this picture’s position while the old transport drains.
             order = channels.map { if (it.key == old.key) channel.key else it.key }
-            group.add(channel, replaceKey = old.key, stillCurrent = stillCurrent)
+            group.add(channel, replaceKey = old.key, fromSports = event, stillCurrent = stillCurrent)
         }
     }
 

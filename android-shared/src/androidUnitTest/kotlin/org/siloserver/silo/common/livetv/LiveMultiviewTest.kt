@@ -129,6 +129,32 @@ class LiveMultiviewTest {
         view.close()
     }
 
+    @Test fun onlyThePromotedSportsSlotCarriesDisplayPolicyToTheNextOwner() = runTest {
+        val sports = b.copy(name = "North vs South 3-1")
+        begin()
+        view.add(sports, fromSports = true)
+        advanceUntilIdle()
+        assertNull(view.promotingSport)
+        val tile = checkNotNull(view.takeExtra())
+        assertEquals(sports.key, view.promotingSport)
+        assertSame(sports, tile.channel)
+        assertEquals("North vs South", tile.channel.sportsDisplayName(true, "Feed"))
+        assertEquals("North vs South 3-1", tile.channel.sportsDisplayName(false, "Feed"))
+        val description = "North defeated South by decision"
+        assertEquals("", description.sportsDescription(true))
+        assertEquals(description, description.sportsDescription(false))
+        assertEquals("Live from the arena", "Live from the arena".sportsDescription(true))
+        view.releasePrimary()
+        begin(primary = sports)
+        assertNull(view.promotingSport)
+        tile.close()
+        view.add(a)
+        advanceUntilIdle()
+        checkNotNull(view.takeExtra()).close()
+        assertNull(view.promotingSport)
+        view.close()
+    }
+
     @Test fun promotionTransfersOwnershipOnceAndDrainsTheOldPrimaryBeforeAnotherCheck() = runTest {
         begin()
         view.add(b)

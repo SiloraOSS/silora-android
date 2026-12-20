@@ -2,7 +2,10 @@ package org.siloserver.silo.common.livetv
 
 // Provider labels can contain results before the viewer has even opened a card.
 // Keep unmodified names for local matching. Only the display model is scrubbed.
-private val scoreLine = Regex("""(?<![\d/])\d{1,3}\s*[-–—:×]\s*\d{1,3}(?!\d|\s*(?:[ap]\.?m|[ecmp][ds]?t|utc)\b)""", RegexOption.IGNORE_CASE)
+private val scoreLine = Regex(
+    """(?i)(?<![\d/])\d{1,3}\s*(?:[-–—×]\s*\d{1,3}(?!\d)|:\s*\d{1,3}(?!\d|\s*(?:[ap]\.?m|[ecmp][ds]?t|utc)\b))""",
+)
+private val winner = Regex("""(?i)[(\[]\s*W\s*[)\]]""")
 private val sideScore = Regex(
     """(?i)[(\[]\s*(?:L|D|\d{1,3})\s*[)\]]|(?<![\d:])\d{1,3}(?:,|\s*/|\s+vs?\.?|\s+@|\s+at)?\s+\p{L}[^,]*?\s+\d{1,3}\b""",
 )
@@ -19,6 +22,10 @@ private val outcomeWord = Regex(
 )
 internal fun sportsOutcome(label: String): Boolean {
     if (outcomeWord.containsMatchIn(label) || sideScore.containsMatchIn(label)) return true
+    // A single winner marker can appear without an accompanying loss.
+    // Keep paired women's team labels such as City (W) vs United (W).
+    if (('(' in label || '[' in label) && winner.findAll(label).singleOrNull() != null &&
+        (fightTag.containsMatchIn(label) || explicitPair.containsMatchIn(label))) return true
     if (!scoreLine.containsMatchIn(label)) return false
     // Numbered feeds frequently read "06: 13:00 Giants vs Patriots".
     // Only strip an actual clock before the pairing, never the score after it.
@@ -37,6 +44,9 @@ internal fun String.sportsChannelLabel(fallback: String): String {
     val prefix = replace(suffixScore, "").trimEnd()
     return if (prefix.isNotEmpty() && prefix != this && !sportsOutcome(prefix)) prefix else fallback
 }
+
+// An excerpt can still disclose who won even after stripping a trailing score.
+fun String.sportsDescription(hideScores: Boolean) = if (hideScores && sportsOutcome(this)) "" else this
 
 /** The full event, aliases and raw result fields never become semantics or search text. */
 internal fun SportsEvent.safeTitle(): String {

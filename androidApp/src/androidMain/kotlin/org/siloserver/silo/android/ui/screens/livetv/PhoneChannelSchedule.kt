@@ -64,6 +64,9 @@ import org.siloserver.silo.android.ui.theme.SiloGroupedCell
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.common.livetv.sportsDescription
+import org.siloserver.silo.common.livetv.sportsDisplayName
+import org.siloserver.silo.common.livetv.sportsDisplayText
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.R as CommonR
@@ -91,6 +94,7 @@ internal fun PhoneChannelSchedule(
     playingStart: Long?,
     onReplay: (GuideProgram) -> Unit,
     modifier: Modifier = Modifier,
+    hideScores: Boolean = false,
 ) {
     val catchUp = state.catchUp
     val list = if (catchUp) state.history else state.live
@@ -172,7 +176,7 @@ internal fun PhoneChannelSchedule(
                     val current = !catchUp && now in program.start until program.end
                     val playing = catchUp && program.start == playingStart
                     val replay = catchUp && !playing && program.canOpenArchive(days, now)
-                    ScheduleRow(program, narrow, current, playing, replay) {
+                    ScheduleRow(program, narrow, current, playing, replay, hideScores) {
                         if (replay) onReplay(program) else state.details = program
                     }
                     HorizontalDivider(color = liveRule)
@@ -181,7 +185,7 @@ internal fun PhoneChannelSchedule(
         }
     }
     state.details?.let { program ->
-        ScheduleDetails(channel, program) { state.details = null }
+        ScheduleDetails(channel, program, hideScores = hideScores) { state.details = null }
     }
 }
 
@@ -219,6 +223,7 @@ private fun ScheduleRow(
     current: Boolean,
     playing: Boolean,
     replay: Boolean,
+    hideScores: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -245,7 +250,7 @@ private fun ScheduleRow(
                     color = colors.onSurfaceVariant, fontSize = 13.sp, lineHeight = 17.sp)
             }
             Text(
-                programTitle(program), color = if (selected) liveAccent else colors.onSurface,
+                programTitle(program, hideScores), color = if (selected) liveAccent else colors.onSurface,
                 fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, letterSpacing = (-.15).sp,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
@@ -270,9 +275,11 @@ internal fun ScheduleDetails(
     channel: LiveChannel,
     program: GuideProgram,
     actions: (@Composable () -> Unit)? = null,
+    hideScores: Boolean = false,
     onClose: () -> Unit,
 ) {
-    val title = programTitle(program)
+    val title = programTitle(program, hideScores)
+    val channelName = channel.sportsDisplayName(hideScores, stringResource(CommonR.string.sports_channel_fallback))
     val timing = stringResource(
         R.string.phone_live_schedule_details_time,
         dayLabel(program.start), clockLabel(program.start), clockLabel(program.end), durationLabel(program),
@@ -283,9 +290,9 @@ internal fun ScheduleDetails(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge)
-                if (channel.name.isNotBlank() && channel.name != title) Text(channel.name, color = liveAccent)
+                if (channelName.isNotBlank() && channelName != title) Text(channelName, color = liveAccent)
                 Text(timing)
-                val description = program.description.trim()
+                val description = program.description.trim().sportsDescription(hideScores)
                 if (description.isNotEmpty() && !description.equals(title, ignoreCase = true)) Text(description)
             }
         },
@@ -318,5 +325,5 @@ private fun durationLabel(program: GuideProgram): String {
 }
 
 @Composable
-internal fun programTitle(program: GuideProgram): String =
-    program.title.trim().ifBlank { stringResource(R.string.phone_live_schedule_untitled) }
+internal fun programTitle(program: GuideProgram, hideScores: Boolean = false): String =
+    program.title.trim().sportsDisplayText(hideScores).ifBlank { stringResource(R.string.phone_live_schedule_untitled) }

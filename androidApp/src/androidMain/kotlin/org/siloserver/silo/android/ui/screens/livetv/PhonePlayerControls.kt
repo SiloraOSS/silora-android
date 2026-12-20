@@ -54,6 +54,7 @@ import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.screens.player.PlayerChrome
 import org.siloserver.silo.android.ui.screens.player.PlayerDisc
 import org.siloserver.silo.android.ui.screens.player.PlayerType
+import org.siloserver.silo.common.livetv.sportsDisplayText
 
 @Composable
 internal fun PhoneFavoriteButton(favorite: Boolean, onFavorite: () -> Unit) {
@@ -183,13 +184,14 @@ internal fun PhoneProgramControls(
     program: PhoneProgram,
     panel: PhonePanel,
     compact: Boolean,
+    hideScores: Boolean,
 ) {
     Column(Modifier.fillMaxWidth().background(PlayerChrome.Smoke).padding(
         horizontal = 12.dp, vertical = if (compact) 0.dp else 5.dp,
     )) {
         val show = program.show
         if (show != null) Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(show.title.ifBlank { stringResource(R.string.phone_live_schedule_untitled) },
+            Text(show.title.sportsDisplayText(hideScores).ifBlank { stringResource(R.string.phone_live_schedule_untitled) },
                 Modifier.weight(1f).padding(end = 8.dp), style = PlayerType.PanelTitle,
                 fontSize = if (compact) 15.sp else 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             PhoneLivePill(program, panel)

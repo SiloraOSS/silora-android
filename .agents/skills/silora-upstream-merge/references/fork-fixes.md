@@ -142,6 +142,8 @@ Retain a single `SportsSchedule.evidence` only for the current guide. `SportsGui
 
 `SportsWordFilter` and `FightMatcher` shortlist work. Full alias, league, broadcaster, segment and timing checks still decide each option. Re-run `SportsMatcherTest`, `SportsFightTest` and the synthetic comparison before changing token rules.
 
+Keep event origin tied to the current selection or tile on TV and mobile. Mask headings, schedule, current and next shows and descriptions at display time, including after Expand and during delayed playback. Verify with `SportsPreferencesTest`, `LiveMultiviewTest`, `PhoneMultiviewReturnTest` and a spoiler-bearing stream. Ordinary playback, channel identity, archive actions and stored names are unchanged.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

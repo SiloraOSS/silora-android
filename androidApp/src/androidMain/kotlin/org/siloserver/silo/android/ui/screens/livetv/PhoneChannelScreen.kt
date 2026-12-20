@@ -77,6 +77,7 @@ import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.hideSportsScores
 import org.siloserver.silo.common.livetv.listings
+import org.siloserver.silo.common.livetv.sportsDisplayName
 import org.siloserver.silo.common.profiles.ProfileAwayTracker
 
 /** A single clock for all visible rows, independent of the guide refresh interval. */
@@ -135,6 +136,7 @@ internal fun PhoneChannelScreen(
     group: List<LiveChannel> = emptyList(),
     multiview: LiveMultiview<LiveTile>,
     onDelayedPlayback: (Boolean) -> Unit = {},
+    fromSports: Boolean = false,
     onPromoted: (LiveChannel) -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
@@ -181,9 +183,12 @@ internal fun PhoneChannelScreen(
     if (tune != null) {
         SideEffect { onDelayedPlayback(delayed) }
     }
-    val hideScores = if (pictures.active || pictures.picking) {
+    val hideScores = if (pictures.active || pictures.picking || fromSports) {
         tune == null || delayed || sources.hideSportsScores()
     } else true
+    // Mask only the rendered strings. Replay and favorite callbacks still receive original data.
+    val protect = fromSports && hideScores
+    val label = channel.sportsDisplayName(protect, stringResource(CommonR.string.sports_channel_fallback))
     // The Catch-up tab follows wall time. Previous follows the playhead, which
     // can still be in the earlier program after a pause or adaptive buffering.
     val checkAt = when {
@@ -221,7 +226,7 @@ internal fun PhoneChannelScreen(
         if (pictures.active) {
             PhoneMultiviewGrid(pictures, background, hideScores) { panel.expand(true) }
         } else Column(background.fillMaxSize().then(inset)) {
-            if (embedded) ChannelHeader(channel, guide, panel, playback, favorite, { onFavorite(channel) }, onBack)
+            if (embedded) ChannelHeader(channel, label, guide, panel, playback, favorite, { onFavorite(channel) }, onBack)
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val split = embedded && maxWidth >= 540.dp && maxWidth > maxHeight
                 val compact = split && maxHeight < 320.dp
@@ -232,7 +237,7 @@ internal fun PhoneChannelScreen(
                     } else {
                         PhoneChannelSchedule(channel, listings.programs, days, now, state,
                             playingStart = tune?.takeUnless { it.unavailable }?.replay?.program?.start,
-                            onReplay = playback::playRecording, modifier = bounds)
+                            onReplay = playback::playRecording, modifier = bounds, hideScores = protect)
                     }
                 }
                 Row(Modifier.fillMaxSize()) {
@@ -257,7 +262,7 @@ internal fun PhoneChannelScreen(
                             if (!inPip && panel.full && panel.tool != PhonePlayerTool.Statistics &&
                                 (panel.controls || tune?.unavailable == true)) {
                                 PhoneFullScreenOverlay(playback, program, panel, favorite, { onFavorite(channel) },
-                                    onInfo = { state.details = program.show })
+                                    onInfo = { state.details = program.show }, hideScores = protect, channelName = label)
                             }
                             if (!inPip) {
                                 if (tune == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -265,7 +270,7 @@ internal fun PhoneChannelScreen(
                             }
                         }
                         if (embedded) {
-                            PhoneProgramControls(program, panel, compact)
+                            PhoneProgramControls(program, panel, compact, protect)
                             if (!split) schedule(Modifier.weight(1f).fillMaxWidth())
                         }
                     }
@@ -273,7 +278,9 @@ internal fun PhoneChannelScreen(
                 }
             }
         }
-        if (!inPip && panel.full) state.details?.let { show -> ScheduleDetails(channel, show) { state.details = null } }
+        if (!inPip && panel.full) state.details?.let { show ->
+            ScheduleDetails(channel, show, hideScores = protect) { state.details = null }
+        }
         if (!inPip) panel.tool?.let { tool ->
             if (tune != null) PhonePlayerTools(tool, tune.engine, tune.tracks, tune.trace,
                 tune.fps, replay = program.recorded, tune.liveDelay, onDismiss = { panel.tool = null })
@@ -286,6 +293,7 @@ internal fun PhoneChannelScreen(
 @Composable
 private fun ChannelHeader(
     channel: LiveChannel,
+    channelName: String,
     guide: PlaylistGuide,
     panel: PhonePanel,
     playback: PhonePlayback,
@@ -301,7 +309,7 @@ private fun ChannelHeader(
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(CommonR.string.common_navigateBack))
         }
         PhoneChannelLogo(channel, guide, Modifier.size(32.dp))
-        Text(channel.name, Modifier.weight(1f).padding(horizontal = 9.dp), fontWeight = FontWeight.SemiBold,
+        Text(channelName, Modifier.weight(1f).padding(horizontal = 9.dp), fontWeight = FontWeight.SemiBold,
             fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         PhoneFavoriteButton(favorite, onFavorite)
         PhonePlayerMenu(playback, panel)

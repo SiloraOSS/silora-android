@@ -106,6 +106,7 @@ import org.siloserver.silo.common.livetv.ProviderLogin
 import org.siloserver.silo.common.livetv.ProviderProblem
 import org.siloserver.silo.common.livetv.ReplayRequest
 import org.siloserver.silo.common.livetv.SportsGuideState
+import org.siloserver.silo.common.livetv.hideSportsScores
 import org.siloserver.silo.common.livetv.sportsDisplayName
 import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.common.livetv.clockSeconds
@@ -257,9 +258,17 @@ internal fun TvLiveScreen(
 }
 
 // Hold onto the tuned lineup while the guide browses other categories.
-private data class LiveTune(val lineup: List<LiveChannel>, val index: Int, val category: Category?) {
+private data class LiveTune(
+    val lineup: List<LiveChannel>,
+    val index: Int,
+    val category: Category?,
+    val fromSports: Boolean = false,
+) {
     val channel get() = lineup[index]
-    fun step(direction: Int) = copy(index = Math.floorMod(index + direction, lineup.size))
+    fun step(direction: Int): LiveTune {
+        val next = Math.floorMod(index + direction, lineup.size)
+        return copy(index = next, fromSports = fromSports && next == index)
+    }
 }
 
 // A trip to Settings can dispose the guide UI without losing the current tune.
@@ -508,10 +517,10 @@ private fun LiveBrowser(
     val lineup = editor?.channels ?: ordered
     // Search and Sports Guide hand their selection to the existing single player.
     // A channel outside the current group takes the normal guide return path.
-    fun playSelection(channel: LiveChannel, program: GuideProgram? = null) {
+    fun playSelection(channel: LiveChannel, program: GuideProgram? = null, fromSports: Boolean = false) {
         val inGroup = lineup?.indexOfFirst { it.key == channel.key } ?: -1
-        tuned = if (inGroup >= 0) LiveTune(checkNotNull(lineup), inGroup, selected)
-            else LiveTune(listOf(channel), 0, null)
+        tuned = if (inGroup >= 0) LiveTune(checkNotNull(lineup), inGroup, selected, fromSports)
+            else LiveTune(listOf(channel), 0, null, fromSports)
         replay = program?.let { ReplayRequest(it) }
         val now = clockSeconds()
         cursor.value = if (program != null && program.end <= now) {
@@ -681,7 +690,7 @@ private fun LiveBrowser(
                 // The recalled channel can play while its full catalog is loading.
                 // Restore channel stepping without reopening the stream.
                 val index = lineup.indexOfFirst { it.key == current.channel.key }
-                if (index >= 0) tuned = LiveTune(lineup, index, selected)
+                if (index >= 0) tuned = current.copy(lineup = lineup, index = index, category = selected)
             }
         }
     }
@@ -773,7 +782,7 @@ private fun LiveBrowser(
                     if (tunedChannel == null) sports.protectScores(false)
                     sportsOpen = false
                 },
-                play = { playSelection(it) },
+                play = { playSelection(it, fromSports = true) },
             )
         } else if (!fullscreen && loading) {
             val focus = remember { FocusRequester() }
@@ -910,7 +919,9 @@ private fun LiveBrowser(
                     favorites.orEmpty(), history, ALL_CHANNELS_LIMIT) { pickerSource = it }
             }
             // Only decorate the player labels. Persist the original name so renames take effect.
-            val hideOutcomes = sportsOpen && (sports.hideScores || sports.scoresProtected)
+            val fromSports = tuned?.fromSports == true
+            val hideOutcomes = (fromSports || sportsOpen) &&
+                (sports.scoresProtected || replay != null || multiviewSources.hideSportsScores())
             val fallback = stringResource(CommonR.string.sports_channel_fallback)
             fun playerLabel(item: LiveChannel): LiveChannel {
                 val source = sources.getValue(item.playlist)
@@ -922,6 +933,7 @@ private fun LiveBrowser(
             val activeReplay = replay
             LiveChannelPlayer(
                 onDelayedPlayback = sports::protectScores,
+                hideSportsScores = fromSports && hideOutcomes,
                 profileSelectionRequired = navigation.profileSelectionRequired,
                 recent = recent,
                 onWatched = { historyChanges.trySend(HistoryChange.Watched(channel)) },
@@ -946,7 +958,7 @@ private fun LiveBrowser(
                             }) else null
                         }.firstOrNull()
                     clearReplay()
-                    tuned = source ?: run {
+                    val next = source ?: run {
                         // A promoted picture can belong to a playlist outside the current
                         // guide group. Keep its own lineup for surfing and returning to the guide.
                         val rows = multiviewSources.lineup(target.playlist)
@@ -957,6 +969,7 @@ private fun LiveBrowser(
                         else LiveTune(list, index, if (favorite) Category.Favorites(target.playlist)
                             else Category.All(target.playlist))
                     }
+                    tuned = next.copy(fromSports = split.session.promotingSport == target.key)
                 },
                 provider = playing.provider,
                 verifiedConnections = playing.verifiedConnections,

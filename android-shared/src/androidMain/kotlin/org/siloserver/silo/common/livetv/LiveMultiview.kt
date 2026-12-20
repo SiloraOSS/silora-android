@@ -55,7 +55,7 @@ class LiveMultiview<T : AutoCloseable>(
         val open: (LiveChannel, (MultiviewProblem) -> Unit) -> T?,
     )
 
-    class Slot<T> internal constructor(val channel: LiveChannel) {
+    class Slot<T> internal constructor(val channel: LiveChannel, internal val fromSports: Boolean) {
         internal var check: Job? = null
         var tile by mutableStateOf<T?>(null)
             internal set
@@ -64,6 +64,9 @@ class LiveMultiview<T : AutoCloseable>(
     private var primary: Primary<T>? = null
     private var draining: Job? = null
     private var promoting: ChannelKey? = null
+    // Transfer display policy together with the selected tile, never with a saved channel.
+    var promotingSport: ChannelKey? = null
+        private set
     var slots by mutableStateOf<List<Slot<T>>>(emptyList())
         private set
     val reserved get() = slots.firstOrNull()?.channel?.key
@@ -81,6 +84,7 @@ class LiveMultiview<T : AutoCloseable>(
     ) {
         if (promoting != key) close()
         promoting = null
+        promotingSport = null
         primary = Primary(key, scope, ready, source, capacity, open)
     }
 
@@ -98,6 +102,7 @@ class LiveMultiview<T : AutoCloseable>(
         if (!keepOthers) remove()
         problem = null
         promoting = key
+        promotingSport = key.takeIf { slot.fromSports }
         return tile
     }
 
@@ -105,6 +110,7 @@ class LiveMultiview<T : AutoCloseable>(
         channel: LiveChannel,
         afterPromotion: Boolean = false,
         replaceKey: ChannelKey? = null,
+        fromSports: Boolean = false,
         stillCurrent: (() -> Boolean)? = null,
     ) {
         val owner = primary
@@ -129,7 +135,7 @@ class LiveMultiview<T : AutoCloseable>(
 
         // Close the old transport first. Only one addition can be pending.
         if (old != null) release(old)
-        val request = Slot<T>(channel)
+        val request = Slot<T>(channel, fromSports)
         slots = slots + request
         fun fail(reason: MultiviewProblem) {
             if (request !in slots) return
@@ -236,6 +242,7 @@ class LiveMultiview<T : AutoCloseable>(
         remove()
         if (promoting != null) waitForRelease()
         promoting = null
+        promotingSport = null
         primary = null
     }
 }

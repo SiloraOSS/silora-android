@@ -14,6 +14,23 @@ class PhoneMultiviewReturnTest {
     private val last = LiveChannel(10, "C", playlist = "a")
 
     @Test
+    fun aSportsSelectionKeepsItsOriginOnlyUntilTheNextOrdinaryTune() {
+        val browse = PhoneBrowse(GuideBrowseState())
+        val sport = sameId.copy(name = "North vs South 3-1")
+        browse.watch(sport, fromSports = true)
+        assertEquals(true, browse.selection?.fromSports)
+        assertEquals(sport, browse.selection?.channel)
+        browse.promote(first)
+        assertEquals(false, browse.selection?.fromSports)
+        browse.promote(sport, fromSports = true)
+        assertEquals(true, browse.selection?.fromSports)
+        assertEquals(sport, browse.selection?.channel)
+        browse.back()
+        browse.watch(sport)
+        assertEquals(false, browse.selection?.fromSports)
+    }
+
+    @Test
     fun combinedGroupRetainsCustomOrderAndMarksThePromotedChannelByPlaylistAndId() {
         val browse = PhoneBrowse(GuideBrowseState())
         val rows = listOf(last, sameId, first)

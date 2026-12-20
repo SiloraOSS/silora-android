@@ -99,6 +99,7 @@ internal data class PhoneSelection(
     val channel: LiveChannel,
     val recording: GuideProgram?,
     val group: List<LiveChannel>,
+    val fromSports: Boolean = false,
 )
 
 internal class PhoneBrowse(initial: GuideBrowseState) {
@@ -146,8 +147,13 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
 
     fun openSports() { sports = PhoneSportsVisit() }
 
-    fun watch(channel: LiveChannel, recording: GuideProgram? = null, group: List<LiveChannel> = emptyList()) {
-        selection = PhoneSelection(channel, recording, group)
+    fun watch(
+        channel: LiveChannel,
+        recording: GuideProgram? = null,
+        group: List<LiveChannel> = emptyList(),
+        fromSports: Boolean = false,
+    ) {
+        selection = PhoneSelection(channel, recording, group, fromSports)
     }
 
     var returnTo by mutableStateOf<ChannelKey?>(null)
@@ -155,7 +161,7 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
 
     // The old group can be a combined list or a search result. Preserve
     // it if possible, otherwise return to the survivor’s All Channels.
-    fun promote(channel: LiveChannel) {
+    fun promote(channel: LiveChannel, fromSports: Boolean = false) {
         val rows = selection?.group.orEmpty()
         val index = rows.indexOfFirst { it.key == channel.key }
         searchState = null
@@ -163,9 +169,9 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
         if (!browsing || index < 0 || (playlist != null && playlist != channel.playlist)) {
             select(channel.playlist)
             open(AllChannels)
-            watch(channel)
+            watch(channel, fromSports = fromSports)
         } else {
-            watch(channel, group = rows)
+            watch(channel, group = rows, fromSports = fromSports)
         }
         update(position.copy(channelIndex = index.coerceAtLeast(0), channelOffset = 0))
         returnTo = channel.key
@@ -258,10 +264,12 @@ private fun PhoneLiveContent(
                             }
                         },
                         onBack = browse::back, initialRecording = browse.selection?.recording,
-                        group = browse.selection?.group.orEmpty(), multiview = multiview, onPromoted = browse::promote)
+                        group = browse.selection?.group.orEmpty(), multiview = multiview,
+                        fromSports = browse.selection?.fromSports == true,
+                        onPromoted = { browse.promote(it, fromSports = multiview.promotingSport == it.key) })
                 }
                 sports != null -> PhoneSportsGuide(sports, catalog.guides, onBack = browse::back) {
-                    browse.watch(it)
+                    browse.watch(it, fromSports = true)
                 }
                 browse.browsing || browse.searchState != null -> {
                     BackHandler(onBack = browse::back)

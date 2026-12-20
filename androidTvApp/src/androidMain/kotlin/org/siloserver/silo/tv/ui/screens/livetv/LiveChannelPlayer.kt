@@ -162,6 +162,7 @@ internal fun LiveChannelPlayer(
     profileSelectionRequired: StateFlow<Boolean>? = null,
     onClearRecents: (() -> Unit)? = null,
     onDelayedPlayback: (Boolean) -> Unit = {},
+    hideSportsScores: Boolean = false,
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -970,6 +971,7 @@ internal fun LiveChannelPlayer(
                     window = window, onSeek = ::seekReplay, bufferedSeek = { activeReplay?.bufferedSeek(it) == true },
                     onReconnect = reconnectReplay,
                     onClearRecents = onClearRecents,
+                    hideSportsScores = hideSportsScores,
                     interruptedAtMs = if (reconnectReplay != null) activeReplay?.recoveryPositionMs else null,
                     onNextProgram = {
                         preloader?.cancel("skip")

@@ -81,6 +81,8 @@ import org.siloserver.silo.common.livetv.archiveRewindStep
 import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.progressAt
 import org.siloserver.silo.common.livetv.seekLimit
+import org.siloserver.silo.common.livetv.sportsDescription
+import org.siloserver.silo.common.livetv.sportsDisplayText
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.player.audioChannelLayoutLabel
@@ -122,6 +124,7 @@ internal fun NowPlayingBanner(
     onLive: () -> Unit,
     interruptedAtMs: Long? = null,
     onClearRecents: (() -> Unit)? = null,
+    hideSportsScores: Boolean = false,
 ) = key(channel.key, replay) {
     val (programs, api) = listings
     var now by remember { mutableLongStateOf(replay?.start ?: clockSeconds()) }
@@ -329,18 +332,21 @@ internal fun NowPlayingBanner(
                             style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                val title = current?.title?.ifBlank { stringResource(R.string.live_tv_guide_untitled) }
+                val title = current?.title?.sportsDisplayText(hideSportsScores)?.ifBlank { stringResource(R.string.live_tv_guide_untitled) }
                     ?: stringResource(if (api == null) R.string.live_tv_loading else R.string.live_tv_no_information)
                 Text(title, color = text, style = MaterialTheme.typography.headlineMedium, maxLines = if (expanded) 2 else 1, overflow = TextOverflow.Ellipsis)
                 val upNext = next?.let {
-                    val nextTitle = it.title.ifBlank { stringResource(R.string.live_tv_guide_untitled) }
+                    val nextTitle = it.title.sportsDisplayText(hideSportsScores).ifBlank { stringResource(R.string.live_tv_guide_untitled) }
                     stringResource(R.string.live_tv_up_next, time(it.start), nextTitle)
                 }
                 ProgramMetadataRow(upNext, videoLabels, audioLabel, text, secondary)
             }
         }
-        val description = current?.description?.takeIf { it.isNotBlank() }
-            ?: programs.firstOrNull { it.start == current?.start }?.description?.takeIf { it.isNotBlank() }
+        val rawDescription = current?.description?.takeIf { it.isNotBlank() }
+            ?: programs.firstOrNull { it.start == current?.start }?.description
+        val description = remember(rawDescription, hideSportsScores) {
+            rawDescription?.sportsDescription(hideSportsScores)?.takeIf { it.isNotBlank() }
+        }
         // Keep the shared header mounted while the body changes height under it.
         AnimatedContent(
             targetState = infoOnly,

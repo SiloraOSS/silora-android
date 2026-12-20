@@ -150,12 +150,14 @@ class SportsPreferencesTest {
 
     @Test fun outcomeVariantsDoNotLeakThroughChannelLabelsAliasesOrScoreOrdering() {
         for (outcome in listOf("City (3) vs United (1)", "City 102, United 98", "City 3 United 1",
+            "UFC 418: Vega [W] vs Knight", "City vs United 2-1 ET",
             "City [W] vs United [L]", "City 14:13 vs United", "UFC 418: Vega (W) vs Knight (L)",
             "Vega submitted Knight", "Vega chokes out Knight", "City 2 × 1 United", "Miami 114 / Dallas 115",
             "Vega outpoints Knight", "Vega KOs Knight", "Vega knocks Knight out", "Vega via armbar")) {
             assertTrue(sportsOutcome(outcome), outcome)
             assertEquals("Feed", outcome.sportsChannelLabel("Feed"))
         }
+        assertFalse(sportsOutcome("City (W) vs United (W) 13:00 ET"))
         val label = "NFL E 10: 13:00 Tennessee Titans vs Indianapolis Colts (CBS)"
         assertEquals(label, (label + " 12-20").sportsChannelLabel("Feed"))
         val numbered = game.copy(title = "City 3-1 United", home = a.copy(aliases = setOf("City won by 2 goals")))

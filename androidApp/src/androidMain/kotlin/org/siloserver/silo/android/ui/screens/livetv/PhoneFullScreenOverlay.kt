@@ -38,6 +38,7 @@ import org.siloserver.silo.android.ui.screens.player.PlayerChrome
 import org.siloserver.silo.android.ui.screens.player.PlayerDisc
 import org.siloserver.silo.android.ui.screens.player.PlayerType
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.sportsDisplayText
 
 @Composable
 internal fun PhoneFullScreenOverlay(
@@ -47,6 +48,8 @@ internal fun PhoneFullScreenOverlay(
     favorite: Boolean,
     onFavorite: () -> Unit,
     onInfo: () -> Unit,
+    hideScores: Boolean,
+    channelName: String,
 ) {
     val tune = program.tune
     val fade = Color.Black
@@ -67,7 +70,7 @@ internal fun PhoneFullScreenOverlay(
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, exit, tint = PlayerChrome.Paper)
                 }
                 PhoneChannelLogo(playback.channel, playback.guide, Modifier.size(32.dp))
-                Text(playback.channel.name, Modifier.weight(1f).padding(horizontal = 9.dp), style = PlayerType.HudTitle,
+                Text(channelName, Modifier.weight(1f).padding(horizontal = 9.dp), style = PlayerType.HudTitle,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 PhoneFavoriteButton(favorite, onFavorite)
                 if (!narrow) PhoneTrackButtons(tune, panel)
@@ -88,14 +91,17 @@ internal fun PhoneFullScreenOverlay(
             Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (program.show != null) Text(program.show.title.ifBlank { stringResource(R.string.phone_live_schedule_untitled) },
+                        if (program.show != null) Text(program.show.title.sportsDisplayText(hideScores).ifBlank {
+                            stringResource(R.string.phone_live_schedule_untitled)
+                        },
                             Modifier.weight(1f, fill = false).padding(end = 8.dp), style = PlayerType.PanelTitle,
                             fontSize = if (compact) 19.sp else 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         PhoneLivePill(program, panel)
                     }
                     val next = program.next
                     if (next != null && roomForNext) {
-                        Text(stringResource(R.string.phone_live_next_label, clockLabel(next.start), next.title),
+                        Text(stringResource(R.string.phone_live_next_label, clockLabel(next.start),
+                            if (hideScores) programTitle(next, true) else next.title),
                             style = PlayerType.RowTitle, color = PlayerChrome.Graphite,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

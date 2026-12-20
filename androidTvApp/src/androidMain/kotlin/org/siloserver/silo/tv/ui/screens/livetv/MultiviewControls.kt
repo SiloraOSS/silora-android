@@ -90,7 +90,7 @@ internal class MultiviewControls(
     val idle = MultiviewIdle()
     private var panel by mutableStateOf<Panel?>(null)
     private var incoming: LiveTile? = null
-    private class Replacement(val channel: LiveChannel, val stillCurrent: (() -> Boolean)?)
+    private class Replacement(val channel: LiveChannel, val fromSports: Boolean, val stillCurrent: (() -> Boolean)?)
     private var replacement by mutableStateOf<Replacement?>(null)
     private var selectNew by mutableStateOf<ChannelKey?>(null)
     private var order by mutableStateOf(emptyList<ChannelKey>())
@@ -211,7 +211,7 @@ internal class MultiviewControls(
     fun onPromoted() {
         val next = replacement ?: return
         replacement = null
-        session.add(next.channel, afterPromotion = true, stillCurrent = next.stillCurrent)
+        session.add(next.channel, afterPromotion = true, fromSports = next.fromSports, stillCurrent = next.stillCurrent)
     }
 
     fun handle(key: KeyEvent, primary: LiveChannel, tune: (LiveChannel) -> Unit): Boolean {
@@ -335,18 +335,19 @@ internal class MultiviewControls(
                 val changing = panel == Panel.Change
                 val playing = same.mapTo(mutableSetOf()) { ChannelKey(source, it.id) }
                 fun select(next: LiveChannel, origin: MultiviewOrigin? = null) {
-                    val check = if (events != null) sources.sportsCheck(next) { latestSources } else null
+                    val fromSports = events != null
+                    val check = if (fromSports) sources.sportsCheck(next) { latestSources } else null
                     dismiss()
                     if (changing) {
                         order = items.map { if (it.key == current.key) next.key else it.key }
                         selectNew = next.key
                         if (current.key == primary.key) {
-                            promote(others.first(), tune, keepOthers = true, change = Replacement(next, check))
-                        } else session.add(next, replaceKey = current.key, stillCurrent = check)
+                            promote(others.first(), tune, keepOthers = true, change = Replacement(next, fromSports, check))
+                        } else session.add(next, replaceKey = current.key, fromSports = fromSports, stillCurrent = check)
                     } else {
                         order = items.map { it.key } + next.key
                         if (active) selectNew = next.key
-                        session.add(next, stillCurrent = check)
+                        session.add(next, fromSports = fromSports, stillCurrent = check)
                     }
                     if (origin != null && (replacement?.channel?.key == next.key ||
                             session.slots.any { it.channel.key == next.key })) {
