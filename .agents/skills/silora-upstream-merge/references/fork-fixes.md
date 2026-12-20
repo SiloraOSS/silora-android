@@ -636,8 +636,9 @@ Keep the independent **Nerd statistics** and **Debug logging** switches
 off by default in `LiveTvExperiment`. Pass them through `TvLiveScreen` to
 `LiveChannelPlayer`. The first adds a `LivePlayerTools` shortcut and
 `LiveNerdStatistics` overlay. Back returns to that button. A mapped **Show
-nerd statistics** long press also enables live counters at tune time,
-including promoted tiles. Keep the button hidden when its switch is off.
+nerd statistics** long press also enables counters at tune time for live
+channels, promoted tiles and catch-up. Keep the button hidden when its
+switch is off.
 Back from `LiveBanner.ShortcutStatistics` returns directly to video. Verify one
 request sequence, no pause, visible-only refresh and no logcat output
 from statistics alone. Debug logging enables both trace tags at INFO.
@@ -1264,9 +1265,10 @@ request. Reserve automatic focus on Live for unavailable playback. Let the
 controls time out during replay, then open them and press OK to pause.
 Hide with Back, reopen, and press OK to resume. Check that the same replay
 continues and that moving to Live intentionally still returns to the broadcast.
-Hold Right with the live banner hidden to recall exactly one previous
-channel. Test no history, two successive switches, and normal Right presses
-in the controls, seek bar and recent row. Keep Channel +/− in the tuned lineup.
+From live or catch-up with the controls hidden, hold Right to tune exactly
+one previous channel live. Test no history, two successive switches, and
+normal Right presses in the controls, seek bar and recent row. Keep Channel
++/− in the tuned lineup.
 Record a channel in `TvLiveScreen` only after a full-screen frame or promotion
 of a playing preview. Check the 20-channel limit, profile and provider
 boundaries, restart and sign-out in `LiveTvStoreTest`. Store IDs and names only.
@@ -1376,14 +1378,18 @@ including contextual limits on actions such as Next Episode. Follow
 Keep the Remote Shortcuts category in the TV settings rail. When Live TV is
 enabled, keep a separate Live TV playback section and reset.
 `TvRemoteShortcutsStore` keeps these mappings beside the regular video mappings
-under distinct keys. In `LiveChannelPlayer`, apply assignments only during
-full-screen live playback with controls hidden, including the automatic
-information banner. Hold Left defaults to Show program details. Keep the saved
-`program_details` action mapped to `LiveBanner.Info` on every button. OK then
-Up still opens `LiveBanner.Details`. Hold Right defaults to Previous channel.
+under distinct keys. In `LiveChannelPlayer`, apply assignments in full-screen
+live and catch-up playback with the controls hidden or the automatic tuning
+banner visible. Hold Left defaults to Show program details. On any assigned
+button, `program_details` opens the compact panel via `LiveBanner.Info` on live
+and `LiveBanner.ReplayInfo` on catch-up. Preserve the automatic catch-up
+timeline. After a live seek into catch-up, a short Up should show controls,
+and holding Right on a focused seekbar should scrub. With controls hidden,
+Hold Right defaults to tuning the previous channel live.
 Check that the settings labels follow `LiveTvShortcutAction.resolve`.
-Assign `nerd_statistics` and check direct open and Back in
-`LiveRecoveryPlayerTest` with both statistics and debug switches off.
+Assign `nerd_statistics` and check direct open and Back with both statistics
+and debug switches off in `LiveRecoveryPlayerTest`. Keep counters available
+on live channels, recordings and preloaded next programs.
 Preserve the separate Player tools return path described under `tv-iptv`.
 Verify one action per hold, ordinary taps, visible OSD navigation, and
 profile and reset isolation in `TvProfileInputPreferencesTest`.

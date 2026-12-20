@@ -282,7 +282,7 @@
     <string name="live_tv_shortcut_nerd_statistics">Show nerd statistics</string>
     <string name="live_tv_shortcut_play_pause">Play / pause</string>
     <string name="live_tv_shortcut_reset">Reset Live TV shortcuts</string>
-    <string name="live_tv_shortcut_help">Hold a button during full-screen live playback with the controls hidden. Short presses keep their usual action. These shortcuts are saved for this profile on this TV.</string>
+    <string name="live_tv_shortcut_help">Hold a button while watching live TV or catch-up full screen with the controls hidden. Short presses keep their usual action. These shortcuts are saved for this profile on this TV.</string>
     <string name="live_tv_duration_minutes">%1$d min</string>
     <string name="live_tv_channel_catch_up">Channel supports catch-up</string>
     <string name="live_tv_play_catch_up">Play catch-up</string>

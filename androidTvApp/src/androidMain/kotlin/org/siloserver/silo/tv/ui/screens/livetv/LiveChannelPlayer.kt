@@ -247,9 +247,9 @@ internal fun LiveChannelPlayer(
         }
         // A mapped hold needs counters from the start of the tune, even when
         // the Player tools button is hidden. Keep logging independent.
-        val collectStats = nerdStatistics || (replay == null && TvRemoteButton.entries.any {
+        val collectStats = nerdStatistics || TvRemoteButton.entries.any {
             liveShortcutFor(it) == LiveTvShortcutAction.NerdStatistics
-        })
+        }
         val trace = promoted?.trace ?: prepared?.media?.trace ?: ChannelTrace.create(replay == null, debugLogging, collectStats)
         activeTrace = trace
         val audio = promoted?.audio ?: if (useAdaptive || trace != null) LiveAudioMonitor(trace).also { engine.addAnalyticsListener(it) } else null
@@ -289,7 +289,7 @@ internal fun LiveChannelPlayer(
                 archiveDays, budget, next = { schedules.nextReplay(channel, it, archiveDays) },
             ) { next, now, limit ->
                 val media = ReplayMedia(http, provider, channel, next, ReplayWindow(), now,
-                    ChannelTrace.create(false, debugLogging, nerdStatistics), item, limit)
+                    ChannelTrace.create(false, debugLogging, collectStats), item, limit)
                 loader.prepare(context, media, budget, bufferSize)
             }
         }
@@ -762,7 +762,7 @@ internal fun LiveChannelPlayer(
     }
     val windowInfo = LocalWindowInfo.current
     val shortcutEligible by rememberUpdatedState {
-        fullscreen && !searchOpen && replay == null && windowInfo.isWindowFocused && bannerState.panel.passive &&
+        fullscreen && !searchOpen && windowInfo.isWindowFocused && bannerState.panel.passive &&
             !split.active && !split.modal
     }
     val shortcutFor by rememberUpdatedState(liveShortcutFor)
@@ -782,7 +782,8 @@ internal fun LiveChannelPlayer(
             LiveTvShortcutAction.PreviousChannel -> recent.firstOrNull()?.let(onRecall)
             LiveTvShortcutAction.ChannelUp -> onStep(1)
             LiveTvShortcutAction.ChannelDown -> onStep(-1)
-            LiveTvShortcutAction.ProgramDetails -> bannerState.panel = LiveBanner.Info
+            LiveTvShortcutAction.ProgramDetails ->
+                bannerState.panel = if (replay == null) LiveBanner.Info else LiveBanner.ReplayInfo
             LiveTvShortcutAction.RecentChannels -> recent.firstOrNull()?.let {
                 bannerState.recentId = it.key
                 bannerState.panel = LiveBanner.Recent
@@ -809,7 +810,7 @@ internal fun LiveChannelPlayer(
             buttonFor = { if (it == AndroidKeyEvent.KEYCODE_BUTTON_A) TvRemoteButton.Select else tvRemoteShortcutButton(it) },
         )
     }
-    LifecycleResumeEffect(shortcutPresses) {
+    LifecycleResumeEffect(shortcutPresses, channel.key, replay) {
         onPauseOrDispose { shortcutPresses.cancelPending() }
     }
     LaunchedEffect(fullscreen, searchOpen, replay, bannerState, banner, windowInfo.isWindowFocused) {

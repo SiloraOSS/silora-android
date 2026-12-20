@@ -174,7 +174,7 @@ internal fun NowPlayingBanner(
     }
     val panel = state.panel
     val expanded = panel == LiveBanner.Details
-    val infoOnly = replay == null && state.showingInfo
+    val infoOnly = state.showingInfo(replay = replay != null)
     val focus = remember { LiveControl.entries.associateWith { FocusRequester() } }
     fun control(id: LiveControl) = Modifier
         .focusProperties { if (state.panel != LiveBanner.Controls) canFocus = false }

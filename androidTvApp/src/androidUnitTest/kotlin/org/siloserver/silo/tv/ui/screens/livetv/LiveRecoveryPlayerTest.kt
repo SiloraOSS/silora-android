@@ -388,10 +388,27 @@ class LiveRecoveryPlayerTest {
             press(select, held = true)
             ui.runOnIdle {
                 assertEquals(LiveBanner.Info, banner.panel)
+                shortcuts[TvRemoteButton.Select] = LiveTvShortcutAction.NerdStatistics
                 banner = LiveBannerState()
                 replay = ReplayRequest(GuideProgram(0, 3600, "Replay", "", "1970-01-01:00-00"))
             }
+            // A live seek that opens catch-up keeps the automatic timeline. An
+            // explicit hold shows compact information about the recording.
             ui.onNode(restart).assertExists()
+            press(left, held = true)
+            ui.runOnIdle { assertEquals(LiveBanner.ReplayInfo, banner.panel) }
+            ui.onNodeWithText("Replay").assertExists()
+            ui.onNode(restart).assertDoesNotExist()
+            press(select, held = true)
+            stats.assertExists()
+            ui.runOnIdle {
+                assertEquals(LiveBanner.ShortcutStatistics, banner.panel)
+                banner.back()
+                assertEquals(LiveBanner.Hidden, banner.panel)
+            }
+            stats.assertDoesNotExist()
+            press(left, held = true)
+            ui.runOnIdle { assertEquals(LiveBanner.ReplayInfo, banner.panel) }
             press(up)
             ui.runOnIdle {
                 assertEquals(LiveBanner.Controls, banner.panel)
@@ -404,6 +421,11 @@ class LiveRecoveryPlayerTest {
             ui.runOnIdle { banner.up(0, 3_600_000) }
             ui.onNodeWithText(context.getString(R.string.live_tv_seek_hint)).assertExists()
             assertEquals(original, remaining.fetchSemanticsNode().boundsInRoot)
+            press(right, held = true)
+            ui.runOnIdle {
+                assertEquals(LiveBanner.Seek, banner.panel)
+                assertEquals(listOf(previous), recalled)
+            }
             press(up)
             ui.runOnIdle { assertEquals(LiveBanner.Details, banner.panel) }
             assertEquals(original, remaining.fetchSemanticsNode().boundsInRoot)
@@ -413,6 +435,17 @@ class LiveRecoveryPlayerTest {
             press(down)
             ui.runOnIdle { assertEquals(LiveBanner.Controls, banner.panel) }
             assertEquals(original, remaining.fetchSemanticsNode().boundsInRoot)
+            ui.runOnIdle { banner.hide() }
+            press(select)
+            ui.runOnIdle {
+                assertEquals(LiveBanner.Controls, banner.panel)
+                banner.hide()
+            }
+            press(right, held = true)
+            ui.runOnIdle {
+                assertEquals(listOf(previous, previous), recalled)
+                assertEquals(LiveBanner.Hidden, banner.panel)
+            }
             ui.runOnIdle { visible.value = false }
             ui.waitForIdle()
         } finally {
