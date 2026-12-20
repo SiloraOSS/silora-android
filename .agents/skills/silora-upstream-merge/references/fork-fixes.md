@@ -112,6 +112,17 @@ and playback behavior. Verify the following after upstream changes.
   and trailing separators from isolated offline cards and named segments.
   Keep UFC Freedom, Fight Night and regular UFC numbers separate even
   when station labels repeat the promotion before the full title.
+- **Channel choices.** In `SportsChannelOrder`, rank already matched feeds
+  across playlists by event, team, national, regional sports and local
+  affiliate. Preserve ties and classify from original names and each
+  playlist's own groups. Keep the per-profile Local affiliates setting
+  in `SportsPreferences`. Check `SportsPresentation` counts, playlist
+  filters and Only events with channels in all three modes. Collapsed
+  groups mixed results and shows local-only feeds directly. Show at end
+  lists them individually. Hide also excludes them from tune validation.
+  Exercise `SportsPreferencesTest`, `TvMultiviewSportsTest` and the shared
+  rows in both regular pickers and Multiview Add and Replace. Expanding
+  the group must never select a stream or bypass an unavailable state.
 - **Freshness.** In `SportsGuideState`, coalesce polls without starving slow
   readers. Resample the clock on refresh so a successful reply cannot
   briefly hide Live now. Keep the stale and clock rollback checks.

@@ -12,6 +12,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import org.siloserver.silo.common.R
+
+@Serializable
+enum class LocalAffiliates(val label: Int) {
+    Collapsed(R.string.sports_affiliates_collapsed),
+    ShowAtEnd(R.string.sports_affiliates_show),
+    Hide(R.string.sports_affiliates_hide),
+}
 
 @Serializable
 data class SportsFavorite(val key: String, val name: String, val category: String, val fighter: Boolean)
@@ -21,6 +29,7 @@ internal data class SportsPreferences(
     val hideScores: Boolean = true,
     val channelsOnly: Boolean = true,
     val favorites: List<SportsFavorite> = emptyList(),
+    val localAffiliates: LocalAffiliates = LocalAffiliates.Collapsed,
 ) {
     fun toggle(person: SportsFavorite): SportsPreferences {
         val others = favorites.filterNot { it.key == person.key }

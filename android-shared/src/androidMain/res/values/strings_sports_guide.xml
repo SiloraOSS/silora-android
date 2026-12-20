@@ -35,6 +35,12 @@
     <string name="sports_checking">Checking listings…</string>
     <string name="sports_search">Search teams and fighters</string>
     <string name="sports_channels_only">Only events with channels</string>
+    <string name="sports_affiliates">Local affiliates</string>
+    <string name="sports_affiliates_count">Local affiliates (%1$d)</string>
+    <string name="sports_affiliates_collapsed">Collapsed</string>
+    <string name="sports_affiliates_show">Show at end</string>
+    <string name="sports_affiliates_hide">Hide</string>
+    <string name="sports_affiliates_expanded">Expanded</string>
     <string name="sports_show_all">Show all events</string>
     <string name="sports_no_events">No events found</string>
     <string name="sports_no_matches">No matching channels for these events</string>

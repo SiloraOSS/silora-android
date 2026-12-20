@@ -136,7 +136,7 @@ class TvMultiviewSportsTest {
         }
         val card = SportsCard("one", "East vs West", "NFL", "NFL", "Live now", "Live", "1 PM",
             live = true, upcoming = false, count = "3 channels", feeds = feeds, bouts = emptyList(),
-            participants = emptyList(), favorite = false, score = "East 3–2 West")
+            participants = emptyList(), favorite = false, score = "East 3–2 West", groupedAffiliates = 1)
         var chosen: SportsChoice? = null
         ui.setContent {
             SportsChannels(card, checking = false, sources = emptyMap(), showLogos = false, hideScores = true,
@@ -157,8 +157,39 @@ class TvMultiviewSportsTest {
         press("One", Key.DirectionDown)
         press("Two")
         press("Two", Key.DirectionDown)
+        ui.onNodeWithText("Three").assertDoesNotExist()
+        press("Local affiliates (1)")
+        press("Local affiliates (1)")
+        ui.onNodeWithText("Three").assertDoesNotExist()
+        press("Local affiliates (1)")
+        press("Local affiliates (1)", Key.DirectionDown)
         assertNull(chosen)
         press("Three")
+        assertEquals(feeds.last(), chosen)
+    }
+
+    @Test fun completingTheScanKeepsTheFocusedFeedWhenEarlierChannelsAreInserted() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val feeds = (1L..20L).map { id ->
+            val name = "Feed $id"
+            SportsChoice(LiveChannel(id, name, playlist = "local"), name, "Local", "Listed", null)
+        }
+        val listed = mutableStateOf(listOf(feeds.first(), feeds.last()))
+        var chosen: SportsChoice? = null
+        ui.setContent {
+            val card = SportsCard("one", "East vs West", "NFL", "NFL", "Live now", "Live", "1 PM",
+                live = true, upcoming = false, count = "Channels", feeds = listed.value, bouts = emptyList(),
+                participants = emptyList(), favorite = false, score = null)
+            SportsChannels(card, checking = false, sources = emptyMap(), showLogos = false, hideScores = true,
+                onBack = {}, favorite = {}) { chosen = it }
+        }
+        press("Feed 1", Key.DirectionDown)
+        ui.onNodeWithText("Feed 20").assertIsFocused()
+        ui.runOnIdle { listed.value = feeds }
+        ui.waitForIdle()
+        ui.onNodeWithText("Feed 20").assertIsDisplayed()
+        assertNull(chosen)
+        press("Feed 20")
         assertEquals(feeds.last(), chosen)
     }
 

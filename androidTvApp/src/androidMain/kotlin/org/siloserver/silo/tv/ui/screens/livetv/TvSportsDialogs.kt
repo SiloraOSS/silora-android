@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
@@ -34,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -44,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,7 +60,9 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LocalAffiliates
 import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.SportsAffiliateGroup
 import org.siloserver.silo.common.livetv.SportsCard
 import org.siloserver.silo.common.livetv.SportsChoice
 import org.siloserver.silo.common.livetv.SportsFavorite
@@ -83,23 +88,36 @@ private fun SportsDialog(width: Dp, onBack: () -> Unit, content: @Composable Col
     }
 }
 
-/** Request focus after the lazy item is composed, and only again if the
- * selected entry disappeared. Reordering channels must not change the choice. */
+/** Keep the selection visible when the full scan inserts higher-ranked
+ * feeds. Leave focus alone if the viewer moved to a header action. */
 @Composable
 private fun SportsChoices(
     keys: List<Any>,
     initial: Int = 0,
+    revealBelow: Boolean = false,
     row: @Composable (index: Int, modifier: Modifier) -> Unit,
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
     var anchor by remember { mutableStateOf(keys[initial]) }
     var opening by remember { mutableStateOf(true) }
+    var focused by remember { mutableStateOf<Any?>(null) }
+    // Snapshot before the lazy list can dispose an item that moved offscreen.
+    val previous = remember(keys) { focused }
     LaunchedEffect(keys) {
         if (anchor !in keys) {
             list.scrollToItem(0)
             anchor = keys.first()
-            opening = true
+            opening = previous != null
+        } else if (previous != null) {
+            withFrameNanos { }
+            if (anchor == previous && list.layoutInfo.visibleItemsInfo.none { it.key == previous }) {
+                list.scrollToItem(keys.indexOf(previous))
+                opening = true
+            }
         }
+    }
+    LaunchedEffect(revealBelow) {
+        if (revealBelow) list.animateScrollToItem(keys.indexOf(anchor).coerceAtLeast(0))
     }
     LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         items(keys.size, key = { keys[it] }) { index ->
@@ -109,7 +127,10 @@ private fun SportsChoices(
                 opening = false
             }
             row(index, Modifier.fillMaxWidth().focusRequester(target).onFocusChanged {
-                if (it.isFocused) anchor = keys[index]
+                if (it.isFocused) {
+                    anchor = keys[index]
+                    focused = anchor
+                } else if (focused == keys[index]) focused = null
             })
         }
     }
@@ -117,13 +138,25 @@ private fun SportsChoices(
 
 @Composable
 internal fun SportsOptions(menu: SportsMenu, onBack: () -> Unit, onChoose: (String) -> Unit) {
+    SportsOptionDialog(menu.title, menu.options.map { it.id }, menu.options.indexOf(menu.current),
+        onBack, { menu.options[it].label }, { onChoose(menu.options[it].id) })
+}
+
+@Composable
+private fun SportsOptionDialog(
+    title: String,
+    keys: List<Any>,
+    current: Int,
+    onBack: () -> Unit,
+    label: @Composable (Int) -> String,
+    choose: (Int) -> Unit,
+) {
     SportsDialog(420.dp, onBack) {
-        Text(menu.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall)
-        SportsChoices(menu.options.map { it.id }, menu.options.indexOf(menu.current)) { index, modifier ->
-            val option = menu.options[index]
-            val active = menu.current == option
-            SportsButton(modifier.semantics { selected = active }, { onChoose(option.id) }) { ink ->
-                Text(option.label, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.labelMedium,
+        Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall)
+        SportsChoices(keys, current) { index, modifier ->
+            val active = current == index
+            SportsButton(modifier.semantics { selected = active }, { choose(index) }) { ink ->
+                Text(label(index), Modifier.weight(1f), color = ink, style = MaterialTheme.typography.labelMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (active) Icon(Icons.Filled.Check, null, Modifier.size(20.dp), tint = ink)
             }
@@ -135,6 +168,7 @@ internal fun SportsOptions(menu: SportsMenu, onBack: () -> Unit, onChoose: (Stri
 internal fun SportsPreferencesDialog(state: SportsGuideState, onBack: () -> Unit, manage: () -> Unit) {
     val scores = remember { FocusRequester() }
     val favorites = remember { FocusRequester() }
+    var choosingAffiliates by remember { mutableStateOf(false) }
     val locked = state.scoresProtected
     val hidden = state.hideScores || locked
     SportsDialog(454.dp, onBack) {
@@ -161,7 +195,22 @@ internal fun SportsPreferencesDialog(state: SportsGuideState, onBack: () -> Unit
             Text(stringResource(R.string.tv_sports_manage), Modifier.weight(1f), color = ink, style = type.labelMedium)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink)
         }
+        SportsButton(Modifier.fillMaxWidth(), { choosingAffiliates = true }) { ink ->
+            Text(stringResource(CommonR.string.sports_affiliates), Modifier.weight(1f), color = ink, style = type.labelMedium)
+            Text(stringResource(state.localAffiliates.label), color = ink.copy(alpha = .8f), style = type.labelMedium)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink)
+        }
         LaunchedEffect(locked) { if (locked) favorites.requestFocus() else scores.requestFocus() }
+    }
+    if (choosingAffiliates) {
+        val modes = LocalAffiliates.entries
+        SportsOptionDialog(
+            stringResource(CommonR.string.sports_affiliates), modes, modes.indexOf(state.localAffiliates),
+            onBack = { choosingAffiliates = false }, label = { stringResource(modes[it].label) },
+        ) {
+            state.setLocalAffiliates(modes[it])
+            choosingAffiliates = false
+        }
     }
 }
 
@@ -220,6 +269,7 @@ internal fun SportsChannels(
     val type = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
     var lineup by remember(card.bouts.isEmpty()) { mutableStateOf(false) }
+    var expanded by remember(card.id) { mutableStateOf(false) }
     val close = remember { FocusRequester() }
     val bouts = remember { FocusRequester() }
     val people = remember { FocusRequester() }
@@ -287,8 +337,22 @@ internal fun SportsChannels(
         } else {
             if (card.upcoming) Text(stringResource(CommonR.string.sports_early), color = colors.onSurfaceVariant,
                 style = type.bodySmall)
-            SportsChoices(card.feeds.map { it.channel.key }) { index, modifier ->
-                val feed = card.feeds[index]
+            val rows = card.channelRows(expanded)
+            SportsChoices(rows.map { it.key }, revealBelow = expanded) { index, modifier ->
+                val feed = rows[index]
+                if (feed is SportsAffiliateGroup) {
+                    val status = stringResource(if (expanded) CommonR.string.sports_affiliates_expanded
+                        else CommonR.string.sports_affiliates_collapsed)
+                    SportsButton(modifier.semantics { stateDescription = status }, { expanded = !expanded },
+                        readOnly = checking) { ink ->
+                        Icon(if (expanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            null, Modifier.size(21.dp), tint = ink)
+                        Text(stringResource(CommonR.string.sports_affiliates_count, feed.count),
+                            Modifier.weight(1f), color = ink, style = type.titleSmall)
+                    }
+                    return@SportsChoices
+                }
+                feed as SportsChoice
                 val blocked = unavailable?.invoke(feed.channel)
                 SportsButton(modifier, { if (!checking && blocked == null) choose(feed) }, readOnly = blocked != null) { ink ->
                     val logo = if (showLogos) sources[feed.channel.playlist]?.logo(feed.channel) else null

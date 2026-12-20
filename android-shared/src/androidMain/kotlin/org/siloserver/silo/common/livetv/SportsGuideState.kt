@@ -33,6 +33,7 @@ import org.siloserver.silo.common.R
 
 private data class SportsInput(
     val search: SearchPlaylist,
+    val groups: List<LiveGroup>?,
     val assignments: Map<Long, EpgAssignment>,
     val enabled: List<String>,
     val titles: GuideTitleSnapshot?,
@@ -41,6 +42,7 @@ private data class SportsInput(
 
 private fun PlaylistGuide.sportsInput() = SportsInput(
     SearchPlaylist(this, catalog, schedules.index, catalogProblem != null || schedules.indexFailed),
+    groups,
     schedules.currentAssignments, schedules.enabledIds, schedules.titles, schedules.range,
 )
 
@@ -69,6 +71,10 @@ private class SportsRead(
 ) {
     private val api = inputs.map { it.programs() }
 
+    fun sameGroups(latest: List<SportsInput>) = inputs.size == latest.size && inputs.indices.all { i ->
+        inputs[i].search.source.key == latest[i].search.source.key && inputs[i].groups == latest[i].groups
+    }
+
     private fun SportsInput.programs() =
         if (EpgSource.PROVIDER.id in enabled) search.source.schedules.searchSnapshot().mapValues { it.value.programs }
         else emptyMap()
@@ -85,10 +91,13 @@ private class SportsRead(
 
 private class Tune(val event: SportsEvent, val feed: SportsChoice, val play: (LiveChannel) -> Unit)
 
-private suspend fun SportsSchedule.prepare() = withContext(Dispatchers.Default) {
+private suspend fun SportsSchedule.prepare(inputs: List<SportsInput>) = withContext(Dispatchers.Default) {
+    val groups = inputs.associate { input ->
+        input.search.source.key to input.groups.orEmpty().associate { it.id to it.name }
+    }
     listings.map {
         ensureActive()
-        SportsRowText(it)
+        SportsRowText(it, groups)
     }
 }
 
@@ -194,6 +203,7 @@ class SportsGuideState {
         private set
     val query get() = filters.query
     val channelsOnly get() = preferences.channelsOnly
+    val localAffiliates get() = preferences.localAffiliates
     val hideScores get() = preferences.hideScores
     val favorites get() = preferences.favorites
     val favoritesOnly get() = filters.favoritesOnly
@@ -228,6 +238,18 @@ class SportsGuideState {
     fun toggleChannels() {
         changePreferences { it.copy(channelsOnly = !it.channelsOnly) }
         update(filters)
+    }
+
+    fun setLocalAffiliates(mode: LocalAffiliates) {
+        if (localAffiliates == mode) return
+        changePreferences { it.copy(localAffiliates = mode) }
+        // A tablet can have details and a pending tune under the settings menu.
+        pending = null
+        if (mode == LocalAffiliates.Hide && channelsOnly) {
+            val selected = detail ?: return
+            val main = rows.find { it.event.id == selected.id }?.channels?.main.orEmpty()
+            if (main.none { filters.playlist.isEmpty() || filters.playlist == it.channel.playlist }) closeDetails()
+        }
     }
 
     fun clearFilters() = update(SportsFilters(day = filters.day))
@@ -377,8 +399,10 @@ class SportsGuideState {
             fun current() = events == metadata.events && inputs == latestInputs &&
                 inputs.all { it.search.source.sportsInput() == it }
             fun show(next: SportsSchedule, text: List<SportsRowText>) {
+                // A provider can move a group into Locals without changing
+                // the matched streams or the event metadata.
+                if (next.listings != schedule.listings || lastRead?.sameGroups(inputs) != true) rows = text
                 lastRead = reading.takeIf { next.complete }
-                if (next.listings != schedule.listings) rows = text
                 publish(next)
                 scannedMetadata = metadata
                 checkedAt = metadataCheckedAt
@@ -394,12 +418,12 @@ class SportsGuideState {
                     reading = SportsRead(inputs, events, from, until, at)
                     if (scannedDay != day && playlists.any { it.index != null && (it.catalog?.size ?: 0) >= 5_000 }) {
                         firstSportsMatches(events, playlists, from, until, at)?.let { first ->
-                            val text = first.prepare()
+                            val text = first.prepare(inputs)
                             if (current()) show(first, text)
                         }
                     }
                     val next = discoverSportsEvents(events, playlists, from, until, at)
-                    next to next.prepare()
+                    next to next.prepare(inputs)
                 },
                 publish = { (next, text) ->
                     show(next, text)
@@ -435,9 +459,13 @@ class SportsGuideState {
             currentCoroutineContext().ensureActive()
             if (pending !== request) return@LaunchedEffect
             val current = schedule.replacementFor(request.event)
+            val hiddenAffiliate = localAffiliates == LocalAffiliates.Hide && fresh != null &&
+                fresh.channelType(request.event, source?.groups?.find { it.id == fresh.channel.groupId }?.name) ==
+                    SportsChannelType.Affiliate
             val changedEvent = !request.event.local &&
                 metadata.events.none { request.event.sameBroadcastAs(it) }
-            if (fresh == null || !check.current(latestInputs, metadata.events, from, until, clockSeconds()) || changedEvent ||
+            if (fresh == null || hiddenAffiliate ||
+                !check.current(latestInputs, metadata.events, from, until, clockSeconds()) || changedEvent ||
                 current == null || !request.event.sameBroadcastAs(current.event) ||
                 current.feeds.none { it.channel.key == channel.key && it.segment == request.feed.segment }) {
                 rejectSelection()

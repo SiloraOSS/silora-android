@@ -13,6 +13,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -53,15 +54,97 @@ class SportsPreferencesTest {
         coroutineScope {
             original.sports.change(this) { it.copy(channelsOnly = false) }
             original.sports.change(this) { it.copy(hideScores = false) }
+            original.sports.change(this) { it.copy(localAffiliates = LocalAffiliates.Hide) }
             original.sports.change(this) { it.toggle(choice) }
         }
-        assertEquals(SportsPreferences(false, false, listOf(choice)), store().readSports())
+        assertEquals(SportsPreferences(false, false, listOf(choice), LocalAffiliates.Hide), store().readSports())
         assertEquals(SportsPreferences(), store(profile = "second").readSports())
         assertEquals(SportsPreferences(), store(account = "two").readSports())
         assertEquals(SportsPreferences(), store(server = "work").readSports())
         transitions.changing(IdentityTransitionKind.SIGN_OUT) { prefs.edit().clear().commit() }
         assertFailsWith<CancellationException> { original.saveSports(SportsPreferences(false)) }
         assertEquals(SportsPreferences(), store().readSports())
+    }
+
+    @Test fun existingProfilesDefaultToCollapsedWithoutChangingOtherChoices() {
+        val old = Json.decodeFromString<SportsPreferences>("""{"hideScores":false,"channelsOnly":false}""")
+        assertEquals(LocalAffiliates.Collapsed, old.localAffiliates)
+        assertFalse(old.hideScores)
+        assertFalse(old.channelsOnly)
+    }
+
+    @Test fun rankAcrossPlaylistsBeforeGroupingWithOriginalNamesAndPlaylistScopedGroups() {
+        val event = game.copy(league = "NFL", home = SportsParticipant("Green Bay Packers"),
+            away = SportsParticipant("Miami Dolphins"), title = "Green Bay Packers vs Miami Dolphins")
+        fun feed(id: Long, name: String, provider: String = "home", original: String? = null) =
+            SportsFeed(LiveChannel(id, name, playlist = provider, groupId = "8", originalName = original),
+                SportsEvidence.GuideTitle, SportsTiming.GuideStart)
+        // All have the same evidence, IDs overlap, and the viewer hides a
+        // prefix. Neither the reason nor the visible name alone gives the tier.
+        val station = feed(1, "Green Bay", "second")
+        val regional = feed(1, "US | FanDuel Sports Network North")
+        val team = feed(2, "Green Bay Packers", original = "US NFL Green Bay Packers HD")
+        val eventA = feed(3, "NFL B 04: Dolphins at Packers")
+        val national = feed(4, "US FOX EAST")
+        val eventB = feed(1, "NFL 08", "third")
+        val stationB = feed(5, "Miami", original = "FL | Miami | FOX 7 WSVN")
+        val row = SportsRowText(SportsListing(event,
+            listOf(station, regional, team, eventA, national, eventB, stationB)),
+            mapOf("home" to mapOf("8" to "US Entertainment"), "second" to mapOf("8" to "US | Local FOX")))
+        fun render(mode: LocalAffiliates, playlist: String = ""): SportsCard {
+            val view = SportsPresentation(context, now, LocalDate.now(),
+                mapOf("home" to "Primary", "second" to "Other", "third" to "Extra"),
+                SportsFilters(playlist = playlist), SportsPreferences(localAffiliates = mode))
+            val summary = view.cards(listOf(row)).single()
+            val card = view.card(row)
+            assertEquals(summary.count, card.count)
+            assertEquals(summary.hasChannels, card.feeds.isNotEmpty())
+            return card
+        }
+        val main = listOf(eventA, eventB, team, national, regional).map { it.channel }
+        val all = main + listOf(station.channel, stationB.channel)
+        val collapsed = render(LocalAffiliates.Collapsed)
+        assertEquals(all, collapsed.feeds.map { it.channel })
+        assertEquals("7 channels", collapsed.count)
+        assertEquals(SportsAffiliateGroup(2), collapsed.channelRows(false).last())
+        assertEquals(main, collapsed.channelRows(false).filterIsInstance<SportsChoice>().map { it.channel })
+        assertEquals(all, collapsed.channelRows(true).filterIsInstance<SportsChoice>().map { it.channel })
+        assertEquals(8, collapsed.channelRows(true).map { it.key }.distinct().size)
+        val shown = render(LocalAffiliates.ShowAtEnd)
+        assertEquals(all, shown.feeds.map { it.channel })
+        assertEquals(shown.feeds, shown.channelRows(false))
+        val hidden = render(LocalAffiliates.Hide)
+        assertEquals(main, hidden.feeds.map { it.channel })
+        assertEquals("5 channels", hidden.count)
+        assertEquals(hidden.feeds, hidden.channelRows(true))
+        val only = render(LocalAffiliates.Collapsed, "second")
+        assertEquals(station.channel.key, only.channelRows(false).single().key)
+        assertFalse(render(LocalAffiliates.Hide, "second").hasChannels)
+        assertEquals(1, render(LocalAffiliates.Collapsed, "home").groupedAffiliates)
+        assertEquals(0, render(LocalAffiliates.Collapsed, "third").groupedAffiliates)
+    }
+
+    @Test fun stationCreditsAndMarketNamesDoNotTurnDedicatedOrNationalFeedsIntoLocals() {
+        fun type(name: String, category: String? = null) =
+            SportsFeed(LiveChannel(1, name), SportsEvidence.GuideDescription, SportsTiming.GuideStart)
+                .channelType(game, category)
+        for (name in listOf("US FOX ONE 06: 13:00 Dolphins at Packers (FOX WFLX)", "NFL SD 01",
+            "GB-DAZN 061: 18:00 UTC Dolphins vs Packers", "NFL Sunday Ticket 03")) {
+            assertEquals(SportsChannelType.Event, type(name), name)
+        }
+        for (name in listOf("US FOX WEST", "ABC East", "NBC", "ESPN", "FS1", "FOX Sports 1",
+            "National", "CBS Sports Network", "Kids", "WILD", "New York Sports")) {
+            assertEquals(SportsChannelType.Network, type(name), name)
+        }
+        for (name in listOf("NESN", "US | YES", "NBC Sports Boston", "Monumental Sports Network")) {
+            assertEquals(SportsChannelType.Regional, type(name), name)
+        }
+        for (name in listOf("FOX 11 Green Bay", "CBS 2 New York", "AK | FAIRBANKS | FOX 2 KATN-DT2",
+            "ABC WABC", "KTTV", "WI | Green Bay | ABC 2 WBAY")) {
+            assertEquals(SportsChannelType.Affiliate, type(name), name)
+        }
+        assertEquals(SportsChannelType.Affiliate, type("Green Bay", "US LOCALS"))
+        assertEquals(SportsChannelType.Network, type("Local Sports", "Local Sports"))
     }
 
     @Test fun onlyVerifiedPeopleCanBeFollowedAndSeveralFavoritesStillProduceOneCard() {

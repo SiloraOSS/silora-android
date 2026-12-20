@@ -17,7 +17,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -36,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.LocalAffiliates
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.ProviderLogin
 import org.siloserver.silo.common.livetv.SportsCard
@@ -123,7 +126,13 @@ class TvSportsPreferencesTest {
         press("Favorite fighters", Key.Back)
         press("Hide scores")
         ui.onNodeWithText("Hide scores").assertIsOff()
-        press("Hide scores", Key.Back)
+        press("Hide scores", Key.DirectionDown)
+        press("Manage favorites", Key.DirectionDown)
+        press("Local affiliates")
+        ui.onNode(hasText("Collapsed") and isSelected()).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        press("Show at end")
+        assertEquals(LocalAffiliates.ShowAtEnd, state.localAffiliates)
+        press("Local affiliates", Key.Back)
         ui.onNodeWithText(result).assertIsDisplayed()
         ui.runOnIdle { state.protectScores(true) }
         ui.onNodeWithText(result).assertDoesNotExist()

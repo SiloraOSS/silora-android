@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.SportsBaseball
 import androidx.compose.material.icons.rounded.SportsBasketball
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +70,7 @@ import org.siloserver.silo.android.ui.theme.SiloGroupedCell
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.SportsAffiliateGroup
 import org.siloserver.silo.common.livetv.SportsBoard
 import org.siloserver.silo.common.livetv.SportsCard
 import org.siloserver.silo.common.livetv.SportsChoice
@@ -196,6 +199,7 @@ private fun SportsIdentity(card: SportsCard, showFavorite: Boolean = false) {
 
 internal class PhoneSportsDetailState {
     var lineup by mutableStateOf(false)
+    var affiliatesExpanded by mutableStateOf(false)
     val scroll = LazyListState()
 }
 
@@ -273,7 +277,26 @@ internal fun PhoneSportsDetails(
         } else if (card.feeds.isEmpty()) {
             item { Text(card.count, Modifier.padding(vertical = 12.dp), color = muted) }
         } else {
-            items(card.feeds, key = { it.channel.key }) { feed ->
+            items(card.channelRows(detail.affiliatesExpanded), key = { it.key }) { feed ->
+                if (feed is SportsAffiliateGroup) {
+                    val expanded = detail.affiliatesExpanded
+                    val status = stringResource(if (expanded) CommonR.string.sports_affiliates_expanded
+                        else CommonR.string.sports_affiliates_collapsed)
+                    HorizontalDivider(color = liveRule)
+                    Row(
+                        Modifier.fillMaxWidth().semantics { stateDescription = status }
+                            .clickable(enabled = !checking, role = Role.Button) { detail.affiliatesExpanded = !expanded }
+                            .heightIn(min = 56.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            null, Modifier.size(38.dp).padding(6.dp), liveAccent)
+                        Text(stringResource(CommonR.string.sports_affiliates_count, feed.count),
+                            color = liveAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    return@items
+                }
+                feed as SportsChoice
                 val problem = feedProblem?.invoke(feed.channel)
                 HorizontalDivider(color = liveRule)
                 Row(

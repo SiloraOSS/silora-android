@@ -35,13 +35,23 @@ enum class SportsFilter { DAY, SPORT, LEAGUE, PLAYLIST }
 data class SportsOption(val id: String, val label: String)
 data class SportsMenu(val filter: SportsFilter, val title: String, val current: SportsOption, val options: List<SportsOption>)
 
+sealed interface SportsChannelRow {
+    val key: Any
+}
+
+data class SportsAffiliateGroup(val count: Int) : SportsChannelRow {
+    override val key = "local-affiliates"
+}
+
 data class SportsChoice(
     val channel: LiveChannel,
     val name: String,
     val playlist: String,
     val reason: String,
     val segment: String?,
-)
+) : SportsChannelRow {
+    override val key get() = channel.key
+}
 
 data class SportsCard(
     val id: String,
@@ -62,7 +72,18 @@ data class SportsCard(
     // List rows need the count. Format feed and bout details only for the
     // one open event, not every channel in a full day's schedule.
     val hasChannels: Boolean = feeds.isNotEmpty(),
-)
+    val groupedAffiliates: Int = 0,
+) {
+    fun channelRows(expanded: Boolean): List<SportsChannelRow> {
+        if (groupedAffiliates == 0) return feeds
+        val split = feeds.size - groupedAffiliates
+        return buildList {
+            addAll(feeds.subList(0, split))
+            add(SportsAffiliateGroup(groupedAffiliates))
+            if (expanded) addAll(feeds.subList(split, feeds.size))
+        }
+    }
+}
 
 data class SportsBoard(
     val cards: List<SportsCard>,
@@ -91,7 +112,8 @@ internal fun searchableSportsText(text: String) =
 
 /** Extract safe text once on the discovery worker. Search, favorites and
  * clock ticks can then reuse it without rechecking every string for results. */
-internal class SportsRowText(val listing: SportsListing) {
+internal class SportsRowText(listing: SportsListing, groups: Map<String, Map<String, String>> = emptyMap()) {
+    val channels = SportsChannelOrder(listing, groups)
     val event = listing.event
     val title = event.safeTitle()
     val participants = event.favoriteOptions()
@@ -153,6 +175,7 @@ internal class SportsPresentation(
     private val stale: Boolean = false,
 ) {
     private val hidden = settings.hideScores || protected
+    private val localAffiliates = settings.localAffiliates
     private val favorites = settings.favorites.mapTo(mutableSetOf()) { it.key }
     private val strings = hashMapOf<Int, String>()
     private fun text(id: Int) = strings.getOrPut(id) { context.getString(id) }
@@ -215,11 +238,17 @@ internal class SportsPresentation(
         val event = row.event
         val section = section(event)
         val people = row.participants
-        val options = row.listing.feeds
-        val feeds = if (!details) emptyList() else options.mapIndexedNotNull { index, feed ->
+        fun included(feed: SportsFeed): Boolean {
+            val id = feed.channel.playlist
+            return id in playlists && (filters.playlist.isEmpty() || filters.playlist == id)
+        }
+        val main = row.channels.main
+        val locals = if (localAffiliates == LocalAffiliates.Hide) emptyList() else row.channels.affiliates
+        val localCount = locals.count(::included)
+        val total = main.count(::included) + localCount
+        val feeds = if (!details) emptyList() else (main + locals).filter(::included).mapIndexed { index, feed ->
             val channel = feed.channel
-            val name = playlists[channel.playlist] ?: return@mapIndexedNotNull null
-            if (filters.playlist.isNotEmpty() && filters.playlist != channel.playlist) return@mapIndexedNotNull null
+            val name = playlists.getValue(channel.playlist)
             val reason = text(reasonStrings.getValue(feed.evidence))
             val info = if (feed.timing == SportsTiming.Unverified) {
                 reason + " · " + text(R.string.sports_unconfirmed)
@@ -239,10 +268,6 @@ internal class SportsPresentation(
             SportsStatus.DELAYED -> text(R.string.sports_delayed)
             SportsStatus.POSTPONED -> text(R.string.sports_postponed)
             else -> timeLabel
-        }
-        val total = if (details) feeds.size else options.count {
-            val id = it.channel.playlist
-            id in playlists && (filters.playlist.isEmpty() || filters.playlist == id)
         }
         val count = counts.getOrPut(total) {
             if (total == 0) text(R.string.sports_no_feeds)
@@ -266,6 +291,8 @@ internal class SportsPresentation(
             text(group.text), status, timeLabel, section == SportsSection.LIVE,
             section == SportsSection.SOON || section == SportsSection.UPCOMING, count, feeds, bouts,
             people, people.any { it.key in favorites }, score, total > 0,
+            groupedAffiliates = if (details && localAffiliates == LocalAffiliates.Collapsed && total > localCount)
+                localCount else 0,
         )
     }
 
