@@ -34,6 +34,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.components.SiloConfirmDialog
 import org.siloserver.silo.common.livetv.LivePlaylist
@@ -56,6 +58,10 @@ internal fun MobilePlaylistForm(
     val changes = rememberPlaylistChanges()
     val reusable = previous?.takeIf { it.address == address.trim() && it.username == username.trim() }
     val ready = username.isNotBlank() && address.isNotBlank() && (password.isNotEmpty() || reusable != null)
+    val saved = reusable?.takeIf { password.isEmpty() }
+    // Revealing one credential never grants visibility to a replacement or the saved one.
+    var revealed by remember(previous, address, username, saved != null) { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { revealed = false }
 
     PlaylistPage(if (item == null) R.string.phone_live_playlist_add else R.string.phone_live_playlist_edit, onBack) {
         PlaylistHint(R.string.phone_live_playlist_setup)
@@ -65,6 +71,7 @@ internal fun MobilePlaylistForm(
             submitLabel = if (item == null) R.string.phone_live_playlist_connect else CommonR.string.common_save,
             replace = item != null && reusable == null,
             insecure = (reusable == null || password.isNotEmpty()) && address.trim().startsWith("http://", ignoreCase = true),
+            onSubmitAttempt = { revealed = false },
             onSubmit = {
                 if ("://" in name || name.any { it.isISOControl() }) {
                     changes.error = R.string.phone_live_playlist_invalid_name
@@ -87,7 +94,32 @@ internal fun MobilePlaylistForm(
                 keyboard = KeyboardType.Password,
                 hint = if (reusable != null) R.string.phone_live_playlist_reuse_password else null,
                 onDone = submit,
+                passwordVisible = revealed && saved == null,
+                trailingIcon = {
+                    val action = when {
+                        saved != null && revealed -> R.string.phone_live_playlist_hide_saved_password
+                        saved != null -> R.string.phone_live_playlist_show_saved_password
+                        revealed -> CommonR.string.signIn_hidePassword
+                        else -> CommonR.string.signIn_showPassword
+                    }
+                    IconButton(enabled = !changes.busy, onClick = { revealed = !revealed }) {
+                        Icon(
+                            imageVector = if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = stringResource(action),
+                        )
+                    }
+                },
             ) { password = it }
+            if (revealed && saved != null) {
+                Column {
+                    Text(
+                        stringResource(R.string.phone_live_playlist_saved_password),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(saved.password, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge)
+                }
+            }
         }
     }
 }
@@ -99,6 +131,7 @@ internal fun PlaylistEditor(
     @StringRes submitLabel: Int,
     insecure: Boolean,
     replace: Boolean = false,
+    onSubmitAttempt: () -> Unit = {},
     onSubmit: () -> Unit,
     fields: @Composable (submit: () -> Unit) -> Unit,
 ) {
@@ -114,6 +147,7 @@ internal fun PlaylistEditor(
     val focus = LocalFocusManager.current
     var confirming by remember { mutableStateOf(false) }
     fun submit() {
+        onSubmitAttempt()
         focus.clearFocus()
         if (!ready || changes.busy) return
         if (replace || insecure) confirming = true else onSubmit()
@@ -153,10 +187,11 @@ internal fun PlaylistField(
     keyboard: KeyboardType = KeyboardType.Text,
     @StringRes hint: Int? = null,
     onDone: (() -> Unit)? = null,
+    passwordVisible: Boolean = false,
+    trailingIcon: (@Composable () -> Unit)? = null,
     onChange: (String) -> Unit,
 ) {
-    var revealed by remember { mutableStateOf(false) }
-    val hidden = keyboard == KeyboardType.Password && !revealed
+    val hidden = keyboard == KeyboardType.Password && !passwordVisible
     OutlinedTextField(
         value = value,
         onValueChange = {
@@ -181,17 +216,6 @@ internal fun PlaylistField(
         ),
         keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
         visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
-        trailingIcon = if (label == R.string.phone_live_playlist_password) {
-            {
-                IconButton(onClick = { revealed = !revealed }) {
-                    Icon(
-                        imageVector = if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                        contentDescription = stringResource(
-                            if (revealed) CommonR.string.signIn_hidePassword else CommonR.string.signIn_showPassword,
-                        ),
-                    )
-                }
-            }
-        } else null,
+        trailingIcon = trailingIcon,
     )
 }

@@ -1,7 +1,9 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -10,11 +12,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -30,9 +34,12 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -41,6 +48,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -66,7 +74,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
@@ -77,6 +87,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LIVE_HISTORY_LIMIT
 import org.siloserver.silo.common.livetv.LiveChannel
@@ -103,7 +114,10 @@ import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
+import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeButton
+import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeButtonKind
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
+import org.siloserver.silo.tv.ui.components.tvImeAwareFieldContext
 
 private val LiveGuideOptions.previewWidth: Dp
     get() = if (twoLineNames) 288.dp else 304.dp
@@ -1023,6 +1037,22 @@ internal fun ProviderProblem.messageId() = when (this) {
 
 @Composable
 internal fun ProviderForm(playlist: LivePlaylist?, connect: suspend (LivePlaylist) -> Unit) {
+    // Protect initial setup on the activity. PlaylistManager also protects its dialog window.
+    val window = LocalActivity.current?.window
+    DisposableEffect(window) {
+        val secure = WindowManager.LayoutParams.FLAG_SECURE
+        val added = window != null && window.attributes.flags and secure == 0
+        if (added) window?.addFlags(secure)
+        onDispose { if (added) window?.clearFlags(secure) }
+    }
+    // BasicTextField can otherwise save credentials independently of the form.
+    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+        ProviderFields(playlist, connect)
+    }
+}
+
+@Composable
+private fun ProviderFields(playlist: LivePlaylist?, connect: suspend (LivePlaylist) -> Unit) {
     val saved = playlist?.login
     var name by remember { mutableStateOf(playlist?.name.orEmpty()) }
     val nameFocus = remember { FocusRequester() }
@@ -1036,7 +1066,10 @@ internal fun ProviderForm(playlist: LivePlaylist?, connect: suspend (LivePlaylis
     val usernameFocus = remember { FocusRequester() }
     val passwordFocus = remember { FocusRequester() }
     val connectFocus = remember { FocusRequester() }
-    val canReusePassword = saved != null && address.trim() == saved.address && username == saved.username
+    val reusable = saved?.takeIf { address.trim() == it.address && username == it.username }
+    val savedPassword = reusable?.takeIf { password.isEmpty() }
+    var revealed by remember(saved, address, username, savedPassword != null) { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { revealed = false }
     TvSelectToShowImeHost {
         Column(Modifier.width(420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.live_tv_setup))
@@ -1047,20 +1080,47 @@ internal fun ProviderForm(playlist: LivePlaylist?, connect: suspend (LivePlaylis
                 onImeAction = { usernameFocus.requestFocus() })
             TvMarqueeField(username, { username = it }, Icons.Filled.Person, stringResource(R.string.live_tv_username),
                 focusRequester = usernameFocus, enabled = !loading, onImeAction = { passwordFocus.requestFocus() })
-            TvMarqueeField(password, { password = it }, Icons.Filled.Lock,
-                stringResource(if (canReusePassword) R.string.live_tv_keep_password else R.string.live_tv_password),
-                isSecure = true, focusRequester = passwordFocus, enabled = !loading, imeAction = ImeAction.Done,
-                onImeAction = { connectFocus.requestFocus() })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).tvImeAwareFieldContext()) {
+                    TvMarqueeField(password, { password = it }, Icons.Filled.Lock,
+                        stringResource(if (reusable != null) R.string.live_tv_keep_password else R.string.live_tv_password),
+                        isSecure = true, revealed = revealed && savedPassword == null, focusRequester = passwordFocus,
+                        enabled = !loading, imeAction = ImeAction.Done, onImeAction = { connectFocus.requestFocus() })
+                }
+                val toggleDescription = stringResource(when {
+                    savedPassword != null && revealed -> R.string.live_tv_hide_saved_password
+                    savedPassword != null -> R.string.live_tv_show_saved_password
+                    revealed -> CommonR.string.tvSignIn_form_hidePassword
+                    else -> CommonR.string.tvSignIn_form_showPassword
+                })
+                TvMarqueeButton(
+                    onClick = { revealed = !revealed },
+                    kind = TvMarqueeButtonKind.Glass,
+                    enabled = !loading,
+                    modifier = Modifier.semantics { contentDescription = toggleDescription },
+                ) { ink ->
+                    Icon(if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
+                }
+            }
+            // Keep a revealed saved credential out of the editor and keyboard.
+            if (revealed && savedPassword != null) {
+                Column {
+                    Text(stringResource(R.string.live_tv_saved_password), style = MaterialTheme.typography.labelMedium)
+                    Text(savedPassword.password, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
             Button(
-                enabled = !loading && address.isNotBlank() && username.isNotBlank() && (password.isNotEmpty() || canReusePassword),
+                enabled = !loading && address.isNotBlank() && username.isNotBlank() && (password.isNotEmpty() || reusable != null),
                 modifier = Modifier.focusRequester(connectFocus),
                 onClick = {
                     if (!loading) {
+                        revealed = false
                         loading = true
                         problem = null
                         scope.launch {
                             try {
-                                val login = ProviderLogin(address.trim(), username, password.ifEmpty { checkNotNull(saved).password })
+                                val login = ProviderLogin(address.trim(), username, password.ifEmpty { checkNotNull(reusable).password })
                                 login.provider() // Validate the address before deriving the lineup key.
                                 connect(LivePlaylist.fromForm(login, name, playlist))
                             } catch (_: DuplicatePlaylist) {

@@ -111,6 +111,11 @@ to a provider or provider credentials to another guide. Run `LiveTvStoreTest`,
 providers sharing IDs, check scope selection, update cancellation, disabling,
 profile changes, cold restore, deletion and sign-out. Browsing and setup
 must open no video. Keep the phone resources in `res/values/phone_live*.xml`.
+In `MobilePlaylistForm`, check the eye on Add and Edit. Show a stored
+password only on request with the original server, username and blank draft.
+Display it separately from the editable field. Verify clearing a replacement,
+changing identity, confirming, submitting and leaving the app all remask it.
+Preserve the secure window, disabled state saving and masked XMLTV URL.
 `MobilePlaylistDetails` reads `PhoneLiveCatalog.cachedSubscription`.
 On returning from Channel name editor or EPG sources, verify no account
 request. Follow the same subscription cache rules as `tv-iptv`.
@@ -909,7 +914,13 @@ namespace. Explicit sign-out and server removal sweep those slots. Migrate the
 old login into the ordered encrypted playlist list in one edit. Share playlist
 order, names and enablement by Silo account on this TV. Preserve favorites,
 history and channel order per profile and provider lineup on password rotation.
-Exercise `PlaylistManager` from Settings and the guide’s category sidebar. Check enabled
+Exercise `PlaylistManager` from Settings and the guide’s category sidebar.
+In `ProviderForm`, check D-pad Right and Left between the password and eye,
+and OK to show or hide. On Edit, only show a saved password on request
+with the same login and an empty draft. Keep it out of the editor. Changing
+accounts, switching between saved and typed passwords, submitting or leaving
+the app must hide it. Keep the setup window and Edit dialog secure, and
+exclude credential fields from saved state. Check enabled
 playlists in saved order, all disabled, duplicate logins, removal across profiles and
 sign-out in `LiveTvStoreTest` and `LiveTvCacheReturnTest`. Keep the two sets
 of update controls in `PlaylistDetails`. `PlaylistUpdatePolicy` is per account

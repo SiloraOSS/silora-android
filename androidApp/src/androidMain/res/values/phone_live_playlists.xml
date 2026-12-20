@@ -15,6 +15,9 @@
     <string name="phone_live_playlist_address_hint">Include https:// or http:// and the port if needed.</string>
     <string name="phone_live_playlist_username">Username</string>
     <string name="phone_live_playlist_password">Password</string>
+    <string name="phone_live_playlist_saved_password">Saved password</string>
+    <string name="phone_live_playlist_show_saved_password">Show saved password</string>
+    <string name="phone_live_playlist_hide_saved_password">Hide saved password</string>
     <string name="phone_live_playlist_reuse_password">Leave blank to keep your password.</string>
     <string name="phone_live_playlist_connect">Connect</string>
     <string name="phone_live_playlist_replace">Replace playlist?</string>

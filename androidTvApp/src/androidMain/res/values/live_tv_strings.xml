@@ -108,6 +108,9 @@
     <string name="live_tv_address">Provider address (http or https)</string>
     <string name="live_tv_username">IPTV username</string>
     <string name="live_tv_password">IPTV password</string>
+    <string name="live_tv_saved_password">Saved password</string>
+    <string name="live_tv_show_saved_password">Show saved password</string>
+    <string name="live_tv_hide_saved_password">Hide saved password</string>
     <string name="live_tv_connect">Connect</string>
     <string name="live_tv_loading">Loading…</string>
     <string name="live_tv_bad_address">Enter the provider address with http:// or https:// and its port if required.</string>

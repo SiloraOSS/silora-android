@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.tv.material3.Button
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
@@ -148,7 +149,13 @@ internal fun PlaylistManager(
 
     LaunchedEffect(store) { load() }
     val colors = MaterialTheme.colorScheme
-    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = ::back,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            securePolicy = if (page == PlaylistPage.Edit) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit,
+        ),
+    ) {
         if (page == PlaylistPage.Details) {
             val item = requireNotNull(current)
             var policy by remember(item.key) { mutableStateOf<PlaylistUpdatePolicy?>(null) }
