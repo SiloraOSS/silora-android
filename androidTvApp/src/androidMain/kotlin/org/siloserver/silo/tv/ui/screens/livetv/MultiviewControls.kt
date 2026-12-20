@@ -18,7 +18,7 @@ import org.siloserver.silo.common.livetv.PromotedChannel
 
 private enum class Panel { Add, Actions, Change, Limit, Swap }
 
-internal const val MULTIVIEW_IDLE_MS = 60_000L
+internal const val MULTIVIEW_IDLE_MS = 30_000L
 
 // The activity handles Back before the player. Both paths must consume the
 // whole wake-up press, including long-press repeats and the matching release.

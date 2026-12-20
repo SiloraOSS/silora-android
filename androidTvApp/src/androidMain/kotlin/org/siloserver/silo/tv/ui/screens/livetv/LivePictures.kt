@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -156,8 +157,14 @@ private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, 
                     val border = if (picture.selected) TvPlayerChrome.Accent else if (pip) Color.Black else TvPlayerChrome.PanelStroke
                     // Only fade the chrome. Keep every video surface at exactly
                     // the same size and position, including the label gutters.
-                    val opacity = if (picture.selected) .22f + .78f * chrome else chrome
-                    Box(Modifier.matchParentSize().border(3.dp, border.copy(alpha = border.alpha * opacity)))
+                    val outline = if (picture.selected) {
+                        val brightness = lerp(.85f, 1f, chrome)
+                        border.copy(
+                            red = border.red * brightness, green = border.green * brightness,
+                            blue = border.blue * brightness, alpha = border.alpha * lerp(.16f, 1f, chrome),
+                        )
+                    } else border.copy(alpha = border.alpha * chrome)
+                    Box(Modifier.matchParentSize().border(3.dp, outline))
                     if (overlay) MultiviewTileLabel(picture.channel, picture.selected,
                         Modifier.align(Alignment.BottomStart).alpha(chrome).padding(10.dp), picture.source, compact = true)
                     if (picture.loading) Text(stringResource(R.string.live_tv_tuning), Modifier.alpha(chrome), style = TvPlayerType.Row)

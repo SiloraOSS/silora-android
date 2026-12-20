@@ -522,8 +522,9 @@ reservations even when active_cons is zero. Keep provider checks off the
 browsing path and wait for transport release before reusing a slot.
 
 Keep `MultiviewIdle` shared by the guide's Back handler and the player.
-With no dialog open, wait 60 seconds and check that only the audio outline
-remains at 22% opacity. Video brightness, position and playback stay unchanged.
+With no dialog open, wait 30 seconds and check that only the audio outline
+remains. In `LivePictures`, reduce its RGB values to 85% and opacity to 16%
+while idle. Video brightness, position and playback stay unchanged.
 Directions wake and switch audio immediately. Consume OK and Back through
 release on wake, including repeats. Check normal actions on the second press.
 

@@ -49,23 +49,23 @@ class MultiviewPickerTest {
             }
             ui.waitForIdle()
         }
-        ui.mainClock.advanceTimeBy(45_000)
+        ui.mainClock.advanceTimeBy(29_000)
         ui.runOnIdle {
             assertFalse(idle.dimmed)
             idle.consume(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU))
         }
         ui.waitForIdle()
-        ui.mainClock.advanceTimeBy(45_000)
+        ui.mainClock.advanceTimeBy(29_000)
         ui.runOnIdle { assertFalse(idle.dimmed) }
-        ui.mainClock.advanceTimeBy(16_000)
+        ui.mainClock.advanceTimeBy(2_000)
         press(KeyEvent.KEYCODE_DPAD_RIGHT, wakeOnly = false)
-        ui.mainClock.advanceTimeBy(61_000)
+        ui.mainClock.advanceTimeBy(31_000)
         press(KeyEvent.KEYCODE_DPAD_CENTER, wakeOnly = true)
-        ui.mainClock.advanceTimeBy(61_000)
+        ui.mainClock.advanceTimeBy(31_000)
         press(KeyEvent.KEYCODE_BACK, wakeOnly = true)
         ui.runOnIdle { watching.value = false }
         ui.waitForIdle()
-        ui.mainClock.advanceTimeBy(61_000)
+        ui.mainClock.advanceTimeBy(31_000)
         ui.runOnIdle { assertFalse(idle.dimmed) }
     }
 
