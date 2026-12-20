@@ -57,6 +57,10 @@ internal suspend fun scanSportsCatalog(
             }
         }
 
+        // The same guide ID can be assigned to many station variants.
+        // Only share the resolved XML window inside this playlist and scan,
+        // never a provider schedule or another channel's archive rights.
+        val windows = hashMapOf<String, List<GuideProgram>>()
         val empty = EpgRow(order, emptyMap())
         for (row in catalog) {
             ensureActive()
@@ -65,6 +69,9 @@ internal suspend fun scanSportsCatalog(
             val stream = assignment?.streamId ?: channel.id
             val guideId = assignment?.guideId ?: ids[stream]
             val api = cached[stream]?.programs.orEmpty()
+            val native = if (assignment == null) api else cached[channel.id]?.programs.orEmpty()
+            val shared = guideId?.takeIf { index != null && api.isEmpty() && native.isEmpty() }
+            var readFailed = false
             val xml = when {
                 startup != null && guideId != null -> {
                     // This cache is shared with the EPG. Seeding it with tomorrow's
@@ -73,17 +80,27 @@ internal suspend fun scanSportsCatalog(
                     EpgRow(order, mapOf(provider to XmlGuideRow(titles)))
                 }
                 index != null && order.isNotEmpty() && guideId != null &&
-                    (selectedOnly || guideId in candidates || api.isNotEmpty() || plausibleTitle(channel.providerName)) ->
-                    index.row(guideId, order) { complete = false }
+                    (selectedOnly || guideId in candidates || api.isNotEmpty() || plausibleTitle(channel.providerName)) -> {
+                    val prior = shared?.let(windows::get)
+                    if (prior != null) {
+                        visit(channel, prior)
+                        continue
+                    }
+                    index.row(guideId, order) {
+                        readFailed = true
+                        complete = false
+                    }
+                }
                 api.isNotEmpty() -> empty
                 else -> {
                     visit(channel, emptyList())
                     continue
                 }
             }
-            val native = if (assignment == null) api else cached[channel.id]?.programs.orEmpty()
             val listings = xml.listings(api, native, startup = startup != null)
-            visit(channel, listings.filter { it.end > now && it.start < limit && window.includes(it.start, it.end) })
+                .filter { it.end > now && it.start < limit && window.includes(it.start, it.end) }
+            if (!readFailed && shared != null && windows.size < 4_096) windows[shared] = listings
+            visit(channel, listings)
         }
     }
     complete

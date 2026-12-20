@@ -136,6 +136,8 @@ sides of a matchup, including West Virginia and San Francisco Giants.
 
 `SportsGuideState.observe` coalesces polls on an unchanged slate and cancels obsolete readers, days and fixtures. Keep `SPORTS_REFRESH_SECONDS` separate from the guide schedule cache lifetime and run `SportsScanTest` on a fresh compile.
 
+On large catalogs keep scan-local caches bounded. `SportsCatalog` shares successful XML-only windows within one playlist, `SportsDiscovery` keys slot times by original label and provider timezone, and `SportsMatcher` still checks each channel for conflicts. Retest `SportsCatalogTest` and `SportsDiscoveryTest` with shared guide IDs, aliases, Unicode, numbered cards and differing feed clocks.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

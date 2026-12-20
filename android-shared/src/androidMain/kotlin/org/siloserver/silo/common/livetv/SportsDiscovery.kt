@@ -1,6 +1,7 @@
 package org.siloserver.silo.common.livetv
 
 import java.time.ZoneId
+import java.util.IdentityHashMap
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -29,6 +30,7 @@ internal suspend fun discoverSportsEvents(
 private data class SportsRow(
     val channel: LiveChannel,
     val programs: List<GuideProgram>,
+    val relevant: List<GuideProgram>,
     val zone: ZoneId?,
     val feedStart: Long?,
 )
@@ -49,7 +51,13 @@ internal class SportsDiscovery(
     private val existing = SportsMatcher(slate.mapNotNull { it.asGame() })
     // The same titles occur on many affiliates. Bound the memo to this one
     // scan, including the cost of any unusually long provider strings.
-    private val titleMemo = mutableMapOf<String, Boolean>()
+    private val titleMemo = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 2_048
+    }
+    private data class Slot(val league: String?, val stamp: Long?)
+    private val slots = hashMapOf<Pair<String, ZoneId?>, Slot>()
+    private val knownRows = IdentityHashMap<List<GuideProgram>, List<GuideProgram>>()
+    private val seenPrograms = hashSetOf<GuideProgram>()
     private val rows = mutableListOf<SportsRow>()
     private val candidates = linkedSetOf<SportsEvent>()
 
@@ -64,45 +72,37 @@ internal class SportsDiscovery(
     fun plausible(title: String): Boolean {
         titleMemo[title]?.let { return it }
         // One station may have only the bare pair, another the league and full names.
-        val candidate = mayContainSports(title) && (existing.plausibleTitle(title) ||
-            fightTag.containsMatchIn(title) || barePair.containsMatchIn(title) && !news.containsMatchIn(title))
-        if (title.length <= 180) {
-            if (titleMemo.size == 1_024) titleMemo.clear()
-            titleMemo[title] = candidate
+        val candidate = when (screen(title, existing)) {
+            Signal.NONE -> false
+            Signal.PAIR -> barePair.containsMatchIn(title) && !news.containsMatchIn(title)
+            Signal.CHECK -> existing.plausibleTitle(title) || fightTag.containsMatchIn(title) ||
+                barePair.containsMatchIn(title) && !news.containsMatchIn(title)
         }
+        if (title.length <= 180) titleMemo[title] = candidate
         return candidate
-    }
-
-    // Most of a large TV lineup is unrelated to sports. Avoid expensive
-    // regular expressions on channel labels such as "US | Local 104 - HD".
-    private fun mayContainSports(text: String): Boolean {
-        var start = 0
-        for (i in 0..text.length) {
-            if (i < text.length) {
-                val c = text[i]
-                if (c == '@' || c.code > 127) return true
-                if (c.isLetterOrDigit()) continue
-            }
-            if (i > start) {
-                val token = text.substring(start, i).lowercase()
-                if (token in sportsTokens || existing.plausibleToken(token)) return true
-            }
-            start = i + 1
-        }
-        return false
     }
 
     fun visit(channel: LiveChannel, programs: List<GuideProgram>, zone: ZoneId? = null) {
         val raw = channel.providerName
-        val byName = plausible(raw)
-        val channelLeague = if (byName) sportsCompetition(raw) else null
-        var byGuide = false
-        for (program in programs) {
-            if (!plausible(program.title)) continue
-            byGuide = true
-            if (sportsExcluded.containsMatchIn(program.title) || sportsExcluded.containsMatchIn(program.description)) continue
+        val key = if (plausible(raw)) raw to zone else null
+        if (programs.isEmpty() && key == null) return
+        val known = key?.let(slots::get)
+        val slot = known ?: key?.let { Slot(sportsCompetition(raw), localFeedStart(raw, zone, from, until, now)) }
+        val channelLeague = slot?.league
+        val relevant = knownRows[programs] ?: programs.filter { plausible(it.title) }.also {
+            if (it.isNotEmpty() && knownRows.size < 4_096) knownRows[programs] = it
+        }
+        for (program in relevant) {
+            // A numbered card can take its segment from the channel name.
+            if (program in seenPrograms && (slot == null || !fightTag.containsMatchIn(program.title))) continue
             val hint = sportsCompetition(program.title)
-            if (hint == "UFC" || hint == "BOXING" || fightTag.containsMatchIn(program.title)) {
+            val fight = hint == "UFC" || hint == "BOXING" || fightTag.containsMatchIn(program.title)
+            // Only an explicit competition can identify a new local game.
+            // Unqualified titles can still match another station's fixture later.
+            if (!fight && hint == null && channelLeague == null) continue
+            if (seenPrograms.size < 2_048 && (if (fight) slot == null else hint != null)) seenPrograms.add(program)
+            if (sportsExcluded.containsMatchIn(program.title) || sportsExcluded.containsMatchIn(program.description)) continue
+            if (fight) {
                 val card = fightProgramLabel(program, raw, hint)?.localEvent(program.start, program.end)
                 if (card != null && card.inWindow()) candidates.add(card)
                 continue
@@ -112,10 +112,12 @@ internal class SportsDiscovery(
                 discover(program.description, program.start, program.end, hint)
             }
         }
-        if (!byName && !byGuide) return
-        val stamp = if (byName) localFeedStart(raw, zone, from, until, now) else null
-        if (stamp != null && !sportsExcluded.containsMatchIn(raw)) discover(raw, stamp, null, null)
-        rows.add(SportsRow(channel, programs, zone, stamp))
+        if (slot == null && relevant.isEmpty()) return
+        if (known == null && key != null && slot != null) {
+            if (slots.size < 2_048) slots[key] = slot
+            if (slot.stamp != null && !sportsExcluded.containsMatchIn(raw)) discover(raw, slot.stamp, null, null)
+        }
+        rows.add(SportsRow(channel, programs, relevant, zone, slot?.stamp))
     }
 
     private fun discover(label: String, start: Long, end: Long?, hint: String?): Boolean {
@@ -149,7 +151,7 @@ internal class SportsDiscovery(
         val fights = FightMatcher(active, now)
         val regional = RegionalBroadcasts(active)
         val feeds = mutableMapOf<String, MutableMap<ChannelKey, SportsFeed>>()
-        for ((channel, programs, zone, feedStart) in rows) {
+        for ((channel, programs, relevant, zone, feedStart) in rows) {
             currentCoroutineContext().ensureActive()
             val raw = channel.providerName
             fun add(id: String, feed: SportsFeed) {
@@ -163,7 +165,8 @@ internal class SportsDiscovery(
                     options[channel.key] = other.copy(segment = labels.joinToString(" · "))
                 }
             }
-            for (hit in games.match(channel, programs, zone)) {
+            val byName = screen(raw, games) != Signal.NONE
+            for (hit in games.match(channel, programs, zone, byName)) {
                 if (hit.game.id !in available) continue
                 // A rolling guide may no longer include kickoff. A current
                 // listing still takes priority over a stale channel name.
@@ -173,8 +176,8 @@ internal class SportsDiscovery(
                     (hit.game.start == 0L || !today) && feedStart == null) continue
                 add(hit.game.id, SportsFeed(channel, hit.evidence, hit.timing))
             }
-            for (program in programs) {
-                if (program.end <= now || !plausible(program.title)) continue
+            for (program in relevant) {
+                if (program.end <= now) continue
                 regional.match(channel, program)?.takeUnless { event ->
                     program.start > event.start && programs.any { event.start in it.start until it.end }
                 }?.let { event ->
@@ -184,7 +187,7 @@ internal class SportsDiscovery(
                 val reason = if (fightLabel(program.title) != null) SportsEvidence.GuideTitle else SportsEvidence.GuideDescription
                 add(event.id, SportsFeed(channel, reason, SportsTiming.GuideStart, label.segment))
             }
-            if (!today && feedStart == null) continue
+            if (!byName || !today && feedStart == null) continue
             val (event, timing) = fights.channel(raw, programs, zone, feedStart) ?: continue
             add(event.id, SportsFeed(channel, SportsEvidence.EventChannel, timing, fightLabel(raw)?.segment))
         }
@@ -196,11 +199,43 @@ internal class SportsDiscovery(
 }
 
 private val sportsTokens = setOf(
-    "v", "vs", "versus", "at", "nfl", "nba", "mlb", "nhl", "wnba", "ncaa", "ncaab", "ncaam", "ncaaw", "wncaab",
+    "nfl", "nba", "mlb", "nhl", "wnba", "ncaa", "ncaab", "ncaam", "ncaaw", "wncaab",
     "college", "ncaaf", "fbs", "fcs", "cfp", "march", "epl", "laliga", "liga", "ligamx", "serie", "seriea",
     "bundesliga", "ligue", "ligue1", "mls", "ucl", "premier", "champions", "ufc", "boxing", "pbc", "matchroom",
     "top", "golden", "football", "basketball", "baseball", "hockey", "soccer", "sports",
 )
+// A word from a competition or known team needs the full matcher.
+// A bare separator can support later discovery, except in news titles.
+private enum class Signal { NONE, PAIR, CHECK }
+
+private fun screen(text: String, matcher: SportsMatcher): Signal {
+    var signal = Signal.NONE
+    var start = 0
+    var accented = false
+    for (i in 0..text.length) {
+        if (i < text.length) {
+            val c = text[i]
+            if (c == '@') signal = Signal.PAIR
+            if (c.isLetterOrDigit()) {
+                if (c.code > 127) accented = true
+                continue
+            }
+            // The exact matcher strips apostrophes and combining marks.
+            if (matcher.hasNames && (c == '’' || c == '\'' ||
+                c.code > 127 && Character.getType(c) == Character.NON_SPACING_MARK.toInt())) return Signal.CHECK
+        }
+        if (i > start) {
+            val token = text.substring(start, i).lowercase()
+            if (token in sportsTokens || matcher.plausibleToken(token)) return Signal.CHECK
+            if (accented && matcher.hasNames && matcher.plausibleToken(sportsWords(token))) return Signal.CHECK
+            if (token == "v" || token == "vs" || token == "versus" || token == "at") signal = Signal.PAIR
+        }
+        accented = false
+        start = i + 1
+    }
+    return signal
+}
+
 private val barePair = Regex("""(?i)\b(?:vs?|versus|at)\b|@""")
 private val news = Regex("""(?i)\b(?:news|headlines?|weather|\d+(:\d+)?)\s+(?:at|@)\s+""")
 

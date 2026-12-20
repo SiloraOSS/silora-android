@@ -158,6 +158,7 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
     private val teamChannels = mutableMapOf<String, MutableList<SportsGame>>()
     private val initials = mutableSetOf<String>()
     private var longestName = 0
+    private val starts = LongArray(games.size) { games[it].start }.also { it.sort() }
 
     init {
         for (game in games.distinctBy { it.id }) {
@@ -187,6 +188,7 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         }
     }
 
+    internal val hasNames get() = names.isNotEmpty()
     internal fun plausibleToken(token: String) = token in initials
 
     // Avoid reading full rows for everyday titles such as "News at Noon".
@@ -249,8 +251,11 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         return found
     }
 
-    private fun listing(channel: LiveChannel, program: GuideProgram): SportsMatch? {
-        if (now != null && program.end <= now) return null
+    // Affiliates repeat the same game and description across feeds.
+    // Reuse only the guide evidence. A channel can still contradict it.
+    private class Evidence(val options: List<SportsGame>, val explicit: Boolean, val source: SportsEvidence)
+    private val evidence = hashMapOf<GuideProgram, Evidence?>()
+    private fun resolve(program: GuideProgram): Evidence? {
         val title = program.title
         val sports = sportsLeagueLabel.containsMatchIn(title) || sportTitle.containsMatchIn(title)
         if (!sports && !versus.containsMatchIn(title)) return null
@@ -263,13 +268,28 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
             byTitle.isNotEmpty() -> byTitle
             else -> opponents(program.description, league).filter { it.accepts(sportsCompetition(program.description)) }
         }
-        val game = games.singleOrNull {
+        val hits = games.filter {
             abs(program.start - it.start) <= SPORTS_START_SLOP && it.start < program.end &&
-                it.compatible(title) && (league != null || it.compatible(channel.providerName)) &&
-                (byTitle.isNotEmpty() || it.compatible(program.description))
-        } ?: return null
+                it.compatible(title) && (byTitle.isNotEmpty() || it.compatible(program.description))
+        }
+        if (hits.isEmpty()) return null
         val source = if (byTitle.isEmpty()) SportsEvidence.GuideDescription else SportsEvidence.GuideTitle
-        return SportsMatch(game, channel, source, SportsTiming.GuideStart)
+        return Evidence(hits, league != null, source)
+    }
+
+    private fun listing(channel: LiveChannel, program: GuideProgram): SportsMatch? {
+        if (now != null && program.end <= now) return null
+        // Only a fixture near the start of this listing can match. Keep
+        // every other listing on the row to resolve timing conflicts.
+        val index = starts.binarySearch(program.start - SPORTS_START_SLOP)
+        val first = starts.getOrNull(if (index < 0) -index - 1 else index) ?: return null
+        if (first > program.start + SPORTS_START_SLOP || first >= program.end) return null
+        val pick = if (program in evidence) evidence[program] else resolve(program).also {
+            if (evidence.size < 2_048) evidence[program] = it
+        }
+        if (pick == null) return null
+        val game = pick.options.singleOrNull { pick.explicit || it.compatible(channel.providerName) } ?: return null
+        return SportsMatch(game, channel, pick.source, SportsTiming.GuideStart)
     }
 
     private fun channelMatch(channel: LiveChannel, zone: ZoneId?): SportsMatch? {
@@ -301,14 +321,15 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         }.singleOrNull()
     }
 
-    fun match(channel: LiveChannel, programs: List<GuideProgram>, zone: ZoneId?): List<SportsMatch> {
+    fun match(channel: LiveChannel, programs: List<GuideProgram>, zone: ZoneId?, checkName: Boolean = true): List<SportsMatch> {
+        if (names.isEmpty()) return emptyList()
         val hits = programs.mapNotNull { program ->
             val hit = listing(channel, program) ?: return@mapNotNull null
             // A lower-priority entry clipped by PM4 can begin shortly after
             // kickoff. Keep the actual winner at kickoff authoritative.
             hit.takeUnless { program.start > it.game.start && programs.any { p -> it.game.start in p.start until p.end } }
         }.distinctBy { it.game.id }
-        if (!plausibleTitle(channel.providerName)) return hits
+        if (!checkName || !plausibleTitle(channel.providerName)) return hits
         val feed = channelMatch(channel, zone) ?: return hits
         if (hits.any { it.game.id == feed.game.id }) return hits
         // A stale event label must not overrule the effective PM4 listing.

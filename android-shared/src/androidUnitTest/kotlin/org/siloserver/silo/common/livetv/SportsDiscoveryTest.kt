@@ -135,6 +135,54 @@ class SportsDiscoveryTest {
         assertEquals(22L, after.single { it.event.local }.feeds.single().channel.id)
     }
 
+    @Test fun repeatedNamesKeepBothProviderClocksAndChannelSpecificConflicts() {
+        val raw = "NFL: Titans vs Colts 13:00"
+        val list = sportsDay {
+            add(1, raw)
+            add(2, raw, guide("Movie"))
+            add(1, raw, playlist = "west", zone = ZoneId.of("America/Denver"))
+            add(3, raw, playlist = "west", zone = ZoneId.of("America/Denver"))
+        }
+        assertEquals(listOf(kickoff, kickoff + 2 * HOUR), list.map { it.event.start })
+        assertEquals(listOf(ChannelKey("main", 1)), list.first().feeds.map { it.channel.key })
+        assertEquals(listOf(ChannelKey("west", 1), ChannelKey("west", 3)), list.last().feeds.map { it.channel.key })
+    }
+
+    @Test fun sharedListingEvidenceStillChecksTheChannelAndDescription() {
+        val pair = guide("Michigan vs Ohio State")
+        val list = sportsDay {
+            add(1, "NCAAF", pair)
+            add(2, "NCAAB", pair)
+            add(3, "NCAAF", pair.copy(description = "Highlights"))
+            add(4, "NCAAB", pair.copy())
+        }
+        assertEquals(listOf(1L), list.single { it.event.league == "NCAAF" }.ids())
+        assertEquals(listOf(2L, 4L), list.single { it.event.league == "NCAAB" }.ids())
+    }
+
+    @Test fun aRepeatedCardTitleStillUsesTheLocalBroadcastSegment() {
+        val listing = guide("UFC 324")
+        val list = sportsDay {
+            add(1, "Station", listing)
+            add(2, "UFC 324: Prelims", listing.copy())
+            add(3, "UFC 324: Main Card", listing)
+        }
+        assertEquals(listOf(null, "Prelims", "Main card"), list.single().feeds.map { it.segment })
+    }
+
+    @Test fun titleScreeningKeepsAccentsApostrophesAndTheKickoffTolerance() {
+        val event = game("MLS", "Montréal", "San José")
+        val club = game("NCAAB", "St. John's", "Hawaiʻi")
+        val list = sportsDay(event, club) {
+            add(1, "Station", guide("Montréal – San José", kickoff - 900))
+            add(2, "Station", guide("Montréal – San José", kickoff + 900))
+            add(3, "Station", guide("Montréal – San José", kickoff + 901))
+            add(4, "Station", guide("St. John’s – Hawaiʻi"))
+        }
+        assertEquals(listOf(1L, 2L), list.first().ids())
+        assertEquals(listOf(4L), list.last().ids())
+    }
+
     @Test fun exactRegionalListingsNeedTimingGuideAndUniqueStationEvidence() {
         val event = samples[3].first.copy(broadcasters = listOf("YES", "NBC Sports Washington", "CBS"))
         val row = guide("NBA Basketball")
