@@ -104,7 +104,9 @@ and playback behavior. Verify the following after upstream changes.
   Check short names against similarly named and reserve teams. Verify the
   late showing and campus controls in `SportsDiscoveryTest` and test
   the same aliases in `SportsPreferencesTest` search. Keep doubleheaders and scheduled legs distinct from
-  repeated showings. In `SportsFight` resolve segment evidence per station,
+  repeated showings. Reject condensed coverage such as “Mini - A vs B”
+  in `SportsMatcher` and local discovery, including without a schedule.
+  In `SportsFight` resolve segment evidence per station,
   including replay loops, changes of opponent and midnight rollover.
   In `SportsFightTest` separate plain UFC slot runs within one playlist
   and trailing separators from isolated offline cards and named segments.

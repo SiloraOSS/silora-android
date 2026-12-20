@@ -41,6 +41,22 @@ internal fun SportsDiscovery.add(
 internal fun SportsListing.ids() = feeds.map { it.channel.id }
 
 class SportsDiscoveryTest {
+    @Test fun condensedCoverageIsNotALiveFeedOrANewKickoff() {
+        val match = game("BUNDESLIGA", "Freiburg", "Stuttgart")
+        for (schedule in listOf(arrayOf(match), emptyArray())) {
+            val rows = sportsDay(*schedule, from = kickoff - HOUR) {
+                add(1, "Bundesliga", guide("Freiburg vs Stuttgart"))
+                add(2, "Bundesliga", guide("Mini - Freiburg vs Stuttgart", kickoff + 14 * HOUR, duration = 1800))
+                add(3, "Sports", guide("Bundesliga: Mini – SC Freiburg vs VfB Stuttgart"))
+                add(4, "Bundesliga Mini Match: Freiburg vs Stuttgart")
+                add(5, "Sports", guide("Bundesliga: Freiburg vs Stuttgart (Condensed Match)"))
+            }
+            assertEquals(listOf(1L), rows.single().ids())
+        }
+        // A participant name on its own is not a condensed program marker.
+        assertFalse(sportsExcluded.containsMatchIn("Boxing: Mini Cooper vs Jamie Smith"))
+    }
+
     @Test fun domesticAndEuropeanClubLabelsMatchBothOpponentsAndLeaveOtherClubsAlone() {
         val bundesliga = game("BUNDESLIGA", "Freiburg", "Stuttgart")
         val premier = game("EPL", "Arsenal", "Manchester United")

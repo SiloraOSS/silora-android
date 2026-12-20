@@ -62,6 +62,8 @@ private val versus = Regex("""(?i)\b(?:vs?|versus|at)\b|[@–—/|-]""")
 private val broadcastChoice = Regex("""(?i)\b(?:or|and)\b|[;/]""")
 internal val sportsExcluded = Regex(
     """(?i)\b(?:cancelled|canceled|postponed|replay|rerun|re[ -]?air|repeat of|encore|(?<!winter )classic|highlights?|preview|recap|studio|""" +
+        // A half-hour "Mini - A vs B" is condensed coverage, not a new fixture.
+        """mini(?=\s+[-–—]\s+)|mini[ -]match|condensed (?:match|game)|""" +
         """pre[ -]?(?:game|show)|post[ -]?(?:game|show)|countdown|analysis|talk|documentary|game[ -]?day|""" +
         """weigh[ -]?ins?|press conferences?|best of|(?:pre|post)[ -]?fight|face[ -]?offs?|embedded)\b""",
 )
