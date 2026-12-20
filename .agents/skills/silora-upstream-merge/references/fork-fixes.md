@@ -129,6 +129,11 @@ valid local feed, let the current guide disprove an old slot, and keep a
 later main card distinct from a live prelim. Run `SportsDiscoveryTest` and
 `SportsFightTest` across both playlist orders and midnight.
 
+Do not choose one of two advertised regional games solely because only
+one appears in a schedule. Preserve school and market qualifiers on both
+sides of a matchup, including West Virginia and San Francisco Giants.
+`SportsMatcherTest` also verifies legal slot, league and time prefixes.
+
 ## Phone Live TV (`phone-iptv`)
 
 Live TV milestone numbers below refer to the plan and reports in

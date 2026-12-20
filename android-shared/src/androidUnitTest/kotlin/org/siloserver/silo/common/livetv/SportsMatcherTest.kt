@@ -85,6 +85,20 @@ class SportsMatcherTest {
         assertNull(match("CBS", listOf(GuideProgram(kickoff - 120, kickoff, "Giants at Browns", ""))))
     }
 
+    @Test fun incompleteSchedulesCannotDecideBetweenRegionalAlternatives() {
+        val late = browns.copy(start = kickoff + 1800)
+        val partial = SportsMatcher(listOf(colts))
+        val both = SportsMatcher(listOf(colts, late))
+        for (source in listOf(partial, both)) {
+            val choices = "Colts at Titans OR Browns vs Giants depending on region"
+            assertNull(match("CBS", listOf(listing("NFL Football", choices)), schedule = source))
+            assertNull(match("CBS", listOf(listing("NFL Football: $choices")), schedule = source))
+            assertNull(match("NFL 03: $choices", schedule = source))
+            assertEquals(colts, match("CBS", listOf(listing("NFL Football", "Colts at Titans at 1 PM")),
+                schedule = source)?.game)
+        }
+    }
+
     @Test fun overlappingSourcesCannotMakeAClippedProgramWinAtKickoff() {
         val news = GuideProgram(kickoff - 1800, kickoff + 600, "News", "")
         val merged = fillGuideGaps(listOf(news), listOf(listing("Titans vs Colts")))
@@ -138,6 +152,47 @@ class SportsMatcherTest {
         assertNull(match("College Basketball: Nets vs Wizards"))
         assertNull(match("NCAAF Colts vs Titans"))
         assertNull(match("WNBA: Nets vs Wizards"))
+    }
+
+    @Test fun aLongerSchoolNameCannotBeReducedToAnotherTeam() {
+        val game = SportsGame("uva", "NCAAB", kickoff, SportsTeam("Virginia"), SportsTeam("Duke"))
+        val slate = SportsMatcher(listOf(game))
+        for (wrong in listOf("West Virginia vs Duke", "Duke vs West Virginia", "West-Virginia at Duke",
+            "West Virginia Wildcats vs Duke")) {
+            assertNull(match("US | NCAAB 03: $wrong", schedule = slate), wrong)
+            assertNull(match("Network", listOf(listing("NCAAB $wrong")), schedule = slate), wrong)
+            assertNull(match("Network", listOf(listing("College Basketball", wrong)), schedule = slate), wrong)
+        }
+        for (correct in listOf("NCAAB Virginia vs Duke", "Virginia vs Duke Blue Devils", "Duke Blue Devils at Virginia",
+            "US | NCAAB C 09: 13:00 ET Virginia vs Duke", "College Basketball: Virginia at Duke",
+            "US | Regional Feed - Virginia vs Duke", "ESPN2 Virginia vs Duke")) {
+            assertEquals(game, match(correct, schedule = slate)?.game, correct)
+        }
+        val event = SportsEvent(game.id, game.league, kickoff, "Virginia vs Duke",
+            SportsParticipant("Virginia"), SportsParticipant("Duke"))
+        val results = sportsDay(event) {
+            add(1, "NCAAB West Virginia vs Duke")
+            add(2, "Network", guide("NCAAB West Virginia vs Duke"))
+            add(3, "NCAAB Virginia vs Duke")
+        }
+        assertEquals(listOf(3L), results.single { !it.event.local }.ids())
+        assertEquals(listOf(1L, 2L), results.single { it.event.local }.ids())
+    }
+
+    @Test fun aNicknameCannotEraseAnotherMarket() {
+        val game = SportsGame("nyg", "NFL", kickoff,
+            SportsParticipant("New York Giants").asTeam("NFL"), SportsParticipant("Arizona Cardinals").asTeam("NFL"))
+        val slate = SportsMatcher(listOf(game))
+        for (wrong in listOf("San Francisco Giants vs Cardinals", "St. Louis Cardinals vs Giants",
+            "US | San Francisco Giants at Cardinals", "MLB: San Francisco Giants vs St. Louis Cardinals")) {
+            assertNull(match(wrong, schedule = slate), wrong)
+            assertNull(match("Network", listOf(listing(wrong)), schedule = slate), wrong)
+        }
+        for (correct in listOf("Giants vs Cardinals", "NY Giants vs Cardinals", "US | Giants vs Cardinals",
+            "NFL E 10: 13:00 Giants vs Cardinals", "Premium feed: Giants at Arizona Cardinals",
+            "NFL 02 FHD Giants at Cardinals", "Sunday Night Football Giants vs Cardinals")) {
+            assertEquals(game, match(correct, schedule = slate)?.game, correct)
+        }
     }
 
     @Test fun accentsQualityAndPunctuationDontChangeTheMatch() {

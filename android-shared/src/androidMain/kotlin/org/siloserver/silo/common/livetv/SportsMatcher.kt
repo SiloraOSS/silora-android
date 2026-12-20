@@ -56,6 +56,7 @@ internal fun sportsWords(text: String): String {
 }
 
 private val versus = Regex("""(?i)\b(?:vs?|versus|at)\b|[@–—/|-]""")
+private val broadcastChoice = Regex("""(?i)\b(?:or|and)\b|[;/]""")
 internal val sportsExcluded = Regex(
     """(?i)\b(?:cancelled|canceled|postponed|replay|rerun|re-air|(?<!winter )classic|highlights?|preview|recap|studio|""" +
         """pre[ -]?(?:game|show)|post[ -]?(?:game|show)|countdown|analysis|talk|documentary|game[ -]?day|""" +
@@ -132,6 +133,24 @@ internal fun List<GuideProgram>.claimsSlot(start: Long) = any {
     start == 0L || start in it.start until it.end || it.start in start..(start + SPORTS_START_SLOP)
 }
 
+// A slot number, clock, league or separated provider heading may precede
+// a short name. Other adjacent words could be part of a different school or market.
+private val headingBreak = Regex("""[|:,;•·]|(?<=\s)[/–—-](?=\s)""")
+private val headingWord = Regex(
+    """(?:\d+|[ecmp][ds]?t|utc|gmt|am|pm|us|usa|uk|ca|[uf]?hd|sd|[48]k|2160p|1080[pi]|720p|hdr(?:10)?|hevc|60fps|""" +
+        """live|sports|football|basketball|baseball|hockey|soccer|ncaa|espn\d*|abc|cbs|nbc|fox|""" +
+        """and|with|the|today|tonight|featuring)""",
+)
+
+private fun allowsShortName(text: String, full: String, label: String): Boolean {
+    if (label == full) return true
+    val prefix = full.dropLast(label.length + 1)
+    if (headingWord.matches(prefix.substringAfterLast(' ')) ||
+        sportsLeagueLabel.findAll(prefix).any { it.range.last == prefix.lastIndex }) return true
+    val boundary = headingBreak.findAll(text).lastOrNull() ?: return false
+    return sportsWords(text.substring(boundary.range.last + 1)) == label
+}
+
 /** Index team names once per slate instead of scanning every game for every title. */
 internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = null) {
     private data class Side(val game: SportsGame, val team: SportsTeam)
@@ -183,12 +202,21 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         val hasMascot = left && collegeSuffix.containsMatchIn(label)
         while (label.isNotEmpty()) {
             names[label]?.let { choices ->
-                if (left || label == full || schoolSuffixAllowed(full.substring(label.length))) return choices
+                if (left) {
+                    if (allowsShortName(text, full, label)) return choices
+                    // A full professional team name can also occur within prose.
+                    return choices.filter {
+                        it.game.league !in schoolLeagues && ' ' in label && sportsWords(it.team.name) == label
+                    }
+                }
+                if (label == full || schoolSuffixAllowed(full.substring(label.length))) return choices
                 return choices.filterNot { it.game.league in schoolLeagues }
             }
             if (hasMascot) {
                 val school = label.replace(collegeSuffix, "")
-                names[school]?.filter { it.game.league in schoolLeagues }?.takeIf { it.isNotEmpty() }?.let { return it }
+                names[school]?.filter { it.game.league in schoolLeagues }?.takeIf { it.isNotEmpty() }?.let {
+                    return if (allowsShortName(text, full, label)) it else emptyList()
+                }
             }
             label = if (left) label.substringAfter(' ', "") else label.substringBeforeLast(' ', "")
         }
@@ -197,6 +225,14 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
 
     private fun opponents(text: String, league: String?): Set<SportsGame> {
         if (names.isEmpty()) return emptySet()
+        // "A vs B or C vs D" does not identify the regional broadcast.
+        // Test the original text, before schedule or start time filtering
+        // can make one of the alternatives appear to be the only match.
+        val pairing = explicitPair.find(text)
+        if (pairing != null) {
+            val choice = broadcastChoice.find(text, pairing.range.last + 1)
+            if (choice != null && explicitPair.find(text, choice.range.last + 1) != null) return emptySet()
+        }
         val found = mutableSetOf<SportsGame>()
         val radius = longestName + 24
         for (separator in versus.findAll(text)) {
