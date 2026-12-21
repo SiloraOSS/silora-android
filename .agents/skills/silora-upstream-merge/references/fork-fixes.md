@@ -1241,11 +1241,12 @@ with base `#B43C28`. Compare focused and unfocused cells beside untagged listing
 Check the previous palette at 0% darkness, neutral at 0% strength, and
 unchanged light themes regardless of the saved darkness.
 In `LiveGuide`, check both sides of Now with focus on a tinted program.
-Use the same effective genre strength in `GuideCell` and `GuideFocus`.
-On dark themes, tagged programs with positive strength use 7.5% elapsed
-shading and 5% focus fill. Disabled colors, 0% strength, untagged
-listings and gaps keep 16% and 12%. Light themes keep 62% and 12%.
-Preserve the focus outline and sidebar dimming.
+Keep the 10% `guideFocusStyle` fill shared by `GuideFocus` and
+`GuideGenrePreview`. Check a mixed-playlist group, alternating tagged and
+untagged programs, 0% strength and disabled colors. Only elapsed shading
+varies here. Preserve 7.5% for dark genre tints, 16% for other dark cells
+and 62% on light themes. Keep the outline, continuous Now line, sidebar
+dimming and phone shading independent.
 `GuideGenre` IDs are persisted. Read previous title snapshots
 without genre bytes and per-stream JSON without genre IDs. In `XmlGuideIndex`
 match repeated program categories and keep past tags separate from listings.

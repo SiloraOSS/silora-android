@@ -627,8 +627,7 @@ internal fun LiveGuide(
                     }
                     if (editor == null && (gridFocused || categoriesOpen)) {
                         key(rowJump, channels.size, visible) {
-                            GuideFocus(selectedPrograms, position, index - top, trackWidth, rail, height,
-                                categoriesOpen, source.genreStrength())
+                            GuideFocus(selectedPrograms, position, index - top, trackWidth, rail, height, categoriesOpen)
                         }
                     }
                     // Keep the marker continuous through row gaps, even while the rows scroll.
@@ -818,7 +817,7 @@ private fun GuideRuler(rail: Dp, window: Long, now: Long, date: (Long) -> String
 @Composable
 private fun GuideFocus(
     programs: List<GuideProgram>, position: GuidePosition, row: Int, width: Dp, rail: Dp, height: Dp,
-    categoriesOpen: Boolean, genreStrength: Int,
+    categoriesOpen: Boolean,
 ) {
     val selected = programs.firstOrNull { position.time in it.start until it.end }
     val start = selected?.start ?: programs.lastOrNull { it.end <= position.time }?.end ?: position.window
@@ -830,14 +829,14 @@ private fun GuideFocus(
     Box(Modifier.offset(x = rail + width * left, y = height * y)
         .size((width * (right - left) - 2.dp).coerceAtLeast(2.dp), height - GuideRowGap)
         .alpha(if (categoriesOpen) .52f else 1f)
-        .guideFocusStyle(MaterialTheme.colorScheme, selected?.genre != null && genreStrength > 0))
+        .guideFocusStyle(MaterialTheme.colorScheme))
 }
 
-private fun Modifier.guideFocusStyle(colors: ColorScheme, tinted: Boolean): Modifier {
+private fun Modifier.guideFocusStyle(colors: ColorScheme): Modifier {
     val shape = RoundedCornerShape(5.dp)
     val color = colors.onBackground
-    val darkTint = tinted && colors.background.luminance() <= .5f
-    return background(color.copy(alpha = if (darkTint) .05f else .12f), shape).border(2.dp, color, shape)
+    // The focus layer stays constant as the outline crosses genres and playlists.
+    return background(color.copy(alpha = .10f), shape).border(2.dp, color, shape)
 }
 
 @Composable
@@ -982,7 +981,7 @@ internal fun GuideGenrePreview(strength: Int, darkness: Int) {
                     GuideGenre.News, strength, darkness)
                 GuideCell(split, end, nowX, stringResource(R.string.live_tv_genre_movies), false,
                     GuideGenre.Movies, strength, darkness)
-                Box(Modifier.size(split - 2.dp, rowHeight).guideFocusStyle(colors, strength > 0))
+                Box(Modifier.size(split - 2.dp, rowHeight).guideFocusStyle(colors))
             }
             Box(Modifier.fillMaxWidth().height(rowHeight)) {
                 GuideCell(0.dp, split, nowX, stringResource(R.string.live_tv_genre_sports), false,
