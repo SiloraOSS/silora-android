@@ -1176,7 +1176,7 @@ class PlayerViewModel(
     // The later part of a multi-part pick that plays before the shuffle moves on.
     private var shuffleNextPartFileId: Int? = null
     // Once per item: the server re-checks the next pick when the card opens.
-    private var shuffleRefreshedForPostRoll = false
+    private var shufflePostRollJob: Job? = null
     private var shuffleAdvanceJob: Job? = null
     private var shufflePickJob: Job? = null
     private var shuffleMessageJob: Job? = null
@@ -1957,7 +1957,7 @@ class PlayerViewModel(
         preEndDismissal.reset()
         pendingApproachingEndVideoEnded = null
         shuffleNextPartFileId = null
-        shuffleRefreshedForPostRoll = false
+        shufflePostRollJob = null
         resetPlaybackRecoveryState()
         upNextCountdownJob?.cancel()
         upNextCountdownJob = null
@@ -6810,10 +6810,7 @@ class PlayerViewModel(
                 if (videoEnded) playNextShufflePart(fileId)
                 return
             }
-            if (!shuffleRefreshedForPostRoll) {
-                shuffleRefreshedForPostRoll = true
-                refreshShuffleNext()
-            }
+            if (shufflePostRollJob == null) refreshShuffleNext()
         }
         // When `playback.next_up_enabled` is false (Next episode = Off), a
         // regular episode plays to the end without a Next Up card or
@@ -6962,9 +6959,16 @@ class PlayerViewModel(
         _uiState.update { it.copy(upNextCountdownSeconds = null) }
     }
 
-    internal fun continuesAfterEpisode(streamEnded: Boolean): Boolean =
-        nextUpTransitionGate.isActive || shuffleAdvanceJob?.isActive == true ||
-            (streamEnded && upNextCountdownJob?.isActive == true)
+    internal fun continuesAfterEpisode(streamEnded: Boolean): Boolean {
+        if (nextUpTransitionGate.isActive || shuffleAdvanceJob?.isActive == true) return true
+        if (!streamEnded) return false
+        if (upNextCountdownJob?.isActive == true) return true
+        // A late lookup can still arm the countdown. The pending flag alone
+        // survives on a final episode, so require a live request as well.
+        return pendingApproachingEndVideoEnded == true && !autoAdvanceHandled &&
+            (resolveNextEpisodeJob?.isActive == true || shufflePostRollJob?.isActive == true) &&
+            autoPlayNextEnabled.value && !autoPlayGuard.shouldGate()
+    }
 
     /**
      * Loads the resolved next episode in place, starting from the beginning.
@@ -7053,7 +7057,7 @@ class PlayerViewModel(
     private fun refreshShuffleNext() {
         val shuffle = shufflePlayback ?: return
         val forContentId = _uiState.value.contentId
-        viewModelScope.launch {
+        shufflePostRollJob = viewModelScope.launch {
             shuffle.refresh()
             publishShuffleNext(forContentId)
         }

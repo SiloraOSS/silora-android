@@ -2,6 +2,7 @@ package org.siloserver.silo.updates
 
 import android.content.ComponentName
 import android.content.Context
+import androidx.annotation.MainThread
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
@@ -11,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.Closeable
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -44,19 +46,23 @@ internal suspend fun SiloraPlaybackReader.automaticInstallBlock(
 }
 
 /**
- * Video screens own Up Next, including the server request for the next shuffle pick.
- * Register for the screen's lifetime so a worker in a cold process sees no stale handoff.
- * Registration and sampling both run on the player's main thread.
+ * Live TV owns its own players. A video screen can also be preparing a replacement
+ * while the service is idle. Sample each owner on the player's main thread, with
+ * no persisted state for a worker in a cold process to inherit.
  */
-object UpNextPlayback {
-    private val players = mutableListOf<(Boolean) -> Boolean>()
+object UpdatePlayback {
+    private val owners = mutableMapOf<Any, () -> Boolean>()
 
-    fun track(continues: (streamEnded: Boolean) -> Boolean): java.io.Closeable {
-        players.add(continues)
-        return java.io.Closeable { players.remove(continues) }
+    @MainThread
+    fun track(active: () -> Boolean): Closeable {
+        // During a handoff, retiring an earlier registration must never clear its successor.
+        val token = Any()
+        owners[token] = active
+        return Closeable { owners.remove(token) }
     }
 
-    internal fun continues(streamEnded: Boolean) = players.any { it(streamEnded) }
+    @MainThread
+    fun isActive(): Boolean = owners.values.any { it() }
 }
 
 /** Read the actual player state, including buffering with the intent to play. */
@@ -66,6 +72,7 @@ class SiloraMediaSession(context: Context) : SiloraPlaybackReader {
 
     override suspend fun read(): SiloraPlaybackStatus = withContext(Dispatchers.Main.immediate) {
         try {
+            if (UpdatePlayback.isActive()) return@withContext SiloraPlaybackStatus.PLAYING
             withTimeoutOrNull(5_000) {
                 val token = SessionToken(context, ComponentName(context.packageName, SERVICE_CLASS))
                 val future = MediaController.Builder(context, token).buildAsync()
@@ -99,10 +106,12 @@ class SiloraMediaSession(context: Context) : SiloraPlaybackReader {
     companion object {
         const val SERVICE_CLASS = "org.siloserver.silo.common.player.SiloPlaybackService"
 
+        @MainThread
         fun status(playbackState: Int, playWhenReady: Boolean): SiloraPlaybackStatus {
+            // A player may have opened while MediaController was connecting.
+            // A paused queue without a video owner can outlive its screen.
             val playing = playWhenReady && (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING)
-            val continuing = UpNextPlayback.continues(streamEnded = playbackState == Player.STATE_ENDED)
-            return if (playing || continuing) SiloraPlaybackStatus.PLAYING else SiloraPlaybackStatus.IDLE
+            return if (playing || UpdatePlayback.isActive()) SiloraPlaybackStatus.PLAYING else SiloraPlaybackStatus.IDLE
         }
     }
 }

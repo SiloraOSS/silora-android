@@ -116,6 +116,7 @@ import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 import org.siloserver.silo.tv.ui.screens.player.ProvideTvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.player.TvRemoteShortcutPressHandler
 import org.siloserver.silo.tv.ui.screens.player.tvRemoteShortcutButton
+import org.siloserver.silo.updates.UpdatePlayback
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -175,6 +176,7 @@ internal fun LiveChannelPlayer(
     var activeReplay by remember(channel.key, replay) { mutableStateOf<ReplaySession?>(null) }
     var reconnectReplay by remember(channel.key, replay) { mutableStateOf<(() -> Unit)?>(null) }
     var status by remember(channel.key, replay) { mutableStateOf<Int?>(R.string.live_tv_tuning) }
+    fun isUnavailable() = status == R.string.live_tv_unavailable || status == R.string.live_tv_replay_ended
     val banner = bannerState.panel
     val detailScroll = rememberScrollState()
     var rendered by remember(channel.key, replay) { mutableStateOf(false) }
@@ -604,7 +606,11 @@ internal fun LiveChannelPlayer(
                 trace.sample("sample", engine)
             }
         }
+        // The same owner covers preview, full screen and Multiview, including
+        // pauses, startup buffering and backoff between reconnect attempts.
+        val registration = UpdatePlayback.track { !isUnavailable() || multiview.slots.any { it.tile != null } }
         onPauseOrDispose {
+            registration.close()
             session?.close()
             startJob?.cancel()
             pacing?.cancel()
@@ -669,7 +675,7 @@ internal fun LiveChannelPlayer(
     LaunchedEffect(nerdStatistics, banner) {
         if (!nerdStatistics && banner == LiveBanner.Statistics) bannerState.back()
     }
-    val unavailable = status == R.string.live_tv_unavailable || status == R.string.live_tv_replay_ended
+    val unavailable = isUnavailable()
     // Open controls once per interruption so Back can still dismiss them.
     LaunchedEffect(unavailable, reconnectReplay, fullscreen, searchOpen, bannerState) {
         if (!fullscreen || searchOpen || !unavailable) return@LaunchedEffect

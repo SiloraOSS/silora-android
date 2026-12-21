@@ -1936,13 +1936,24 @@ never touches `silora-updates/`. On phone/tablet and TV, trace
 request and the start of the next episode. If upstream moves any of those
 steps, follow the new playback code and adapt the updater's check.
 
-Run `UpdatePolicyTest`. To verify the player integration on the affected client,
-enable **Install updates automatically** and **Wait until playback stops**, then
-let a background check find an update while a series plays on shuffle. Let one
-episode advance unattended. The offer should stay hidden and installation
-should wait throughout the handoff. Pause the next episode to see **Install
-now / Later**, resume to hide it, then pause again to confirm it remains
-available without selecting **Later**.
+Keep independent, main-thread `UpdatePlayback` registrations for ordinary
+video and Live TV. Check `VideoPlaybackActivity.kt`, `PlayerScreen`,
+`TvPlayerScreen`, `LiveChannelPlayer`, `PhonePlayerLifecycle` and both
+`PhoneUpdates` variants. The Play variant must compile without the updater.
+Sample owners before and after the media controller connects. Preserve
+`SiloraUpdates.backgroundInstallBlock` and the final Standard and Shizuku
+commit callbacks. Keep the manual installer, opt-out and permissions intact.
+
+Run `UpdatePolicyTest`, `UpdatePlaybackTest`, `AutomaticInstallPlaybackTest`,
+`VideoPlaybackActivityTest`, `LiveRecoveryPlayerTest` and
+`PlayerViewModelLoadOwnershipIntegrationTest`. With both automatic installation
+and **Wait until playback stops** enabled, check a signed test update through
+movie pause, episode countdown, delayed shuffle resolution and handoff.
+Also check guide and sports previews, retunes, retries, replay, Timeshift,
+Multiview and phone PiP. Keep offers hidden and automatic installs deferred
+during a resumable pause. Verify the next eligible retry after exit, terminal
+failure or EOF with no automatic successor. A stale paused service queue
+without a video owner must not block that retry.
 
 ## Interface styles (`ui-style`)
 

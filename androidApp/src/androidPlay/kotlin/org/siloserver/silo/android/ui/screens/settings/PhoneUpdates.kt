@@ -9,7 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 internal object PhoneUpdates {
     const val available = false
 
-    fun trackUpNext(continues: (Boolean) -> Boolean) = java.io.Closeable { }
+    fun trackPlayback(active: () -> Boolean) = java.io.Closeable { }
 
     fun onLaunch(context: Context) = Unit
 

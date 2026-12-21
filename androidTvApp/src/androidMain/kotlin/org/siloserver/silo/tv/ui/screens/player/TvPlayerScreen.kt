@@ -147,6 +147,7 @@ import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
 import org.siloserver.silo.common.pip.SiloPictureInPicturePlaybackState
 import org.siloserver.silo.common.pip.SiloPictureInPictureSurface
 import org.siloserver.silo.common.player.allowsAudioDelay
+import org.siloserver.silo.common.player.videoPlaybackInProgress
 import org.siloserver.silo.common.player.videoPlayerViewport
 import org.siloserver.silo.common.player.videoViewportBounds
 import org.siloserver.silo.common.player.ActivePlayerHolder
@@ -200,7 +201,7 @@ import org.siloserver.silo.model.playback.activeOriginalHttpClaims
 import org.siloserver.silo.model.settings.SubtitleAppearance
 import org.siloserver.silo.model.settings.SubtitlePositionPreset
 import org.siloserver.silo.model.watchtogether.RoomSnapshot
-import org.siloserver.silo.updates.UpNextPlayback
+import org.siloserver.silo.updates.UpdatePlayback
 import org.siloserver.silo.watchtogether.RoomTransportIntent
 import org.siloserver.silo.watchtogether.roomTransportAuthorized
 import org.siloserver.silo.player.formatSubtitleTrackDisplayLabel
@@ -455,8 +456,19 @@ fun TvPlayerScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnExit by rememberUpdatedState(onExit)
     val context = LocalContext.current
-    DisposableEffect(viewModel) {
-        val registration = UpNextPlayback.track(viewModel::continuesAfterEpisode)
+    var exitRequested by remember { mutableStateOf(false) }
+    DisposableEffect(viewModel, activePlayerHolder) {
+        val registration = UpdatePlayback.track {
+            if (exitRequested) return@track false
+            val live = viewModel.uiState.value
+            videoPlaybackInProgress(
+                playbackState = activePlayerHolder.player.value?.playbackState,
+                preparing = live.isLoading || viewModel.sessionState.value is SessionState.Reconnecting,
+                hasSource = live.streamUrl != null,
+                failed = live.error != null,
+                continuesAfterEpisode = viewModel::continuesAfterEpisode,
+            )
+        }
         onDispose { registration.close() }
     }
     val playerComposeView = LocalView.current
@@ -493,7 +505,6 @@ fun TvPlayerScreen(
     val audioCaps by audioCapabilityManager.capabilities.collectAsState()
     val rootFocus = remember { FocusRequester() }
     var playerRootHasFocus by remember { mutableStateOf(false) }
-    var exitRequested by remember { mutableStateOf(false) }
     // The open player menu and what Playback shows in its place. Kept while
     // the HUD is closed, so focus can return to the menu's button.
     var hudMenu by remember { mutableStateOf(TvPlayerMenu.Info) }

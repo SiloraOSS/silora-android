@@ -115,7 +115,7 @@ class UpdatePolicyTest {
     }
 
     @Test
-    fun playbackGuardIncludesBufferingAndAllowsPause() {
+    fun playbackGuardIncludesBufferingAndIgnoresAPausedQueueWithoutAnOwner() {
         assertEquals(SiloraPlaybackStatus.PLAYING, SiloraMediaSession.status(Player.STATE_READY, true))
         assertEquals(SiloraPlaybackStatus.PLAYING, SiloraMediaSession.status(Player.STATE_BUFFERING, true))
         assertEquals(SiloraPlaybackStatus.IDLE, SiloraMediaSession.status(Player.STATE_READY, false))
@@ -127,7 +127,9 @@ class UpdatePolicyTest {
         val offer = UpdatePrompt.UPDATE_AVAILABLE
         val settings = UpdateSettings(automatic = true)
         var shown: UpdatePrompt? = null
+        var ownerState = Player.STATE_IDLE
         suspend fun checkPlayback(state: Int, playWhenReady: Boolean, expectOffer: Boolean) {
+            ownerState = state
             val playback = SiloraMediaSession.status(state, playWhenReady)
             shown = offer.forPlayback(shown, playback)
             assertEquals(if (expectOffer) offer else null, shown)
@@ -141,10 +143,14 @@ class UpdatePolicyTest {
 
         var countdown = true
         var changingEpisode = false
-        UpNextPlayback.track { ended -> changingEpisode || (ended && countdown) }.use {
+        checkPlayback(Player.STATE_IDLE, false, true)
+        UpdatePlayback.track {
+            changingEpisode || ownerState == Player.STATE_READY || ownerState == Player.STATE_BUFFERING ||
+                (ownerState == Player.STATE_ENDED && countdown)
+        }.use {
             checkPlayback(Player.STATE_READY, true, false)
-            checkPlayback(Player.STATE_READY, false, true) // Deliberate pause during the credits.
-            checkPlayback(Player.STATE_READY, true, false) // The visible offer closes.
+            checkPlayback(Player.STATE_READY, false, false) // Deliberate pause during the credits.
+            checkPlayback(Player.STATE_READY, true, false)
             checkPlayback(Player.STATE_ENDED, false, false) // Up Next counts down.
             countdown = false
             changingEpisode = true
@@ -152,7 +158,7 @@ class UpdatePolicyTest {
             changingEpisode = false
             checkPlayback(Player.STATE_BUFFERING, true, false)
             checkPlayback(Player.STATE_READY, true, false)
-            checkPlayback(Player.STATE_READY, false, true)
+            checkPlayback(Player.STATE_READY, false, false)
             checkPlayback(Player.STATE_ENDED, false, true) // No automatic successor.
             changingEpisode = true
         }

@@ -47,8 +47,8 @@ import org.siloserver.silo.android.R
 import org.siloserver.silo.common.player.ActivePlayerHolder
 import org.siloserver.silo.updates.InstallMethod
 import org.siloserver.silo.updates.SiloraUpdates
-import org.siloserver.silo.updates.UpNextPlayback
 import org.siloserver.silo.updates.UpdateCheckInterval
+import org.siloserver.silo.updates.UpdatePlayback
 import org.siloserver.silo.updates.UpdatePrompt
 import org.siloserver.silo.updates.UpdateState
 import org.siloserver.silo.updates.UpdateStatus
@@ -60,7 +60,7 @@ import org.siloserver.silo.updates.R as UpdatesR
 internal object PhoneUpdates {
     const val available = true
 
-    fun trackUpNext(continues: (Boolean) -> Boolean) = UpNextPlayback.track(continues)
+    fun trackPlayback(active: () -> Boolean) = UpdatePlayback.track(active)
 
     fun onLaunch(context: Context) {
         SiloraUpdates.get(context).launch()

@@ -104,6 +104,7 @@ import org.siloserver.silo.common.player.RefreshRateMatcher
 import org.siloserver.silo.common.player.rememberPlayerSpinnerVisible
 import org.siloserver.silo.common.player.SessionState
 import org.siloserver.silo.common.player.SubtitleManager
+import org.siloserver.silo.common.player.videoPlaybackInProgress
 import org.siloserver.silo.common.player.videoPlayerViewport
 import org.siloserver.silo.common.player.VideoPlayerMediaSpec
 import org.siloserver.silo.common.player.plannedProgressiveBitrateBps
@@ -283,15 +284,32 @@ fun PlayerScreen(
     viewModel: PlayerViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
-    DisposableEffect(viewModel) {
-        val registration = PhoneUpdates.trackUpNext(viewModel::continuesAfterEpisode)
-        onDispose { registration.close() }
-    }
     val activity = context as? Activity
     val density = LocalDensity.current
     val tabletopPosture = rememberTabletopPlayerPosture(activity)
     val lifecycleOwner = LocalLifecycleOwner.current
     val activePlayerHolder: ActivePlayerHolder = koinInject()
+    var exitRequested by remember { mutableStateOf(false) }
+    DisposableEffect(viewModel, activePlayerHolder) {
+        val registration = PhoneUpdates.trackPlayback {
+            if (exitRequested) return@trackPlayback false
+            val live = viewModel.uiState.value
+            videoPlaybackInProgress(
+                playbackState = activePlayerHolder.player.value?.playbackState,
+                preparing = live.isLoading || viewModel.shouldApplyMediaMount(live.mediaMountGeneration) ||
+                    viewModel.sessionState.value is SessionState.Reconnecting,
+                hasSource = live.streamUrl != null,
+                failed = live.error != null,
+                continuesAfterEpisode = viewModel::continuesAfterEpisode,
+            )
+        }
+        // The controller and its paused source survive Activity recreation.
+        // Keep the owner until the replacement binds or the route is cleared.
+        viewModel.addCloseable("silora-update-playback", registration)
+        onDispose {
+            if (activity?.isChangingConfigurations != true) registration.close()
+        }
+    }
     val pictureInPictureCoordinator: SiloPictureInPictureCoordinator = koinInject()
     val playerSettingsStore: org.siloserver.silo.common.settings.PlayerSettingsStore = koinInject()
     val uiState by viewModel.presentationState.collectAsState()
@@ -368,7 +386,6 @@ fun PlayerScreen(
     }
     val refreshRateMatcher = remember { RefreshRateMatcher() }
     val audioCaps by audioCapabilityManager.capabilities.collectAsState()
-    var exitRequested by remember { mutableStateOf(false) }
     var dvSanitizerReported by remember { mutableStateOf(false) }
     var pictureInPictureVideoWidth by remember { mutableStateOf(16) }
     var pictureInPictureVideoHeight by remember { mutableStateOf(9) }

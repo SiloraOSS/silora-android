@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.siloserver.silo.android.ui.screens.audiobook.LocalAudiobookSession
+import org.siloserver.silo.android.ui.screens.settings.PhoneUpdates
 import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
 import org.siloserver.silo.common.pip.SiloPictureInPicturePlaybackState
 import org.siloserver.silo.common.pip.SiloPictureInPictureSurface
@@ -89,7 +90,14 @@ internal fun PhonePlaybackLifecycle(
         // under the keyguard. Keep this filter limited to protected system actions.
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         startIfUnlocked()
+        // One owner follows the selected channel through PiP, replay restoration,
+        // reconnects and Multiview promotion. An unavailable tune has exhausted retries.
+        val registration = PhoneUpdates.trackPlayback {
+            playback.session?.let { !it.unavailable }
+                ?: (starting?.isActive == true && profileSelectionRequired?.value != true)
+        }
         onStopOrDispose {
+            registration.close()
             identity.cancel()
             context.unregisterReceiver(receiver)
             stop()

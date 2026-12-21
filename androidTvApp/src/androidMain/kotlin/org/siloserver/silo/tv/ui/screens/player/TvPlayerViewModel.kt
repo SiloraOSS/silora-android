@@ -2023,7 +2023,7 @@ class TvPlayerViewModel(
     // The later part of a multi-part pick that plays before the shuffle moves on.
     private var shuffleNextPartFileId: Int? = null
     // Once per item: the server re-checks the next pick when the overlay opens.
-    private var shuffleRefreshedForPostRoll = false
+    private var shufflePostRollJob: Job? = null
     private var shuffleAdvanceJob: Job? = null
     private var shufflePickJob: Job? = null
     private var shuffleMessageJob: Job? = null
@@ -5922,10 +5922,7 @@ class TvPlayerViewModel(
                 if (videoEnded) playNextShufflePart(fileId)
                 return
             }
-            if (!shuffleRefreshedForPostRoll) {
-                shuffleRefreshedForPostRoll = true
-                refreshShuffleNext()
-            }
+            if (shufflePostRollJob == null) refreshShuffleNext()
         }
         // When `playback.next_up_enabled` is false (Next episode = Off), a
         // regular episode plays to the end without a Next Up card or
@@ -6032,9 +6029,7 @@ class TvPlayerViewModel(
         manualNextUp = false
         pendingApproachingEndVideoEnded = null
         // Threshold 0 (or less) = off: never gate, always allow auto-countdown.
-        val threshold = passOutThreshold.value
-        val passOutGated = threshold > 0 && autoAdvanceCount >= threshold
-        val autoCountdown = autoPlayNextEnabled.value && !passOutGated
+        val autoCountdown = canAutoAdvance()
         val current = _uiState.value
         // Pre-end commits anchor the countdown to the remaining playback time
         // (see startNextUpCountdown); only an at-end commit uses the wall clock.
@@ -6126,9 +6121,21 @@ class TvPlayerViewModel(
         advanceToNextEpisode()
     }
 
-    internal fun continuesAfterEpisode(streamEnded: Boolean): Boolean =
-        nextUpTransitionGate.isActive || shuffleAdvanceJob?.isActive == true ||
-            (streamEnded && nextUpCountdownJob?.isActive == true)
+    private fun canAutoAdvance(): Boolean {
+        val threshold = passOutThreshold.value
+        return autoPlayNextEnabled.value && (threshold <= 0 || autoAdvanceCount < threshold)
+    }
+
+    internal fun continuesAfterEpisode(streamEnded: Boolean): Boolean {
+        if (nextUpTransitionGate.isActive || shuffleAdvanceJob?.isActive == true) return true
+        if (!streamEnded) return false
+        if (nextUpCountdownJob?.isActive == true) return true
+        // A late lookup can still arm the countdown. The pending flag alone
+        // survives on a final episode, so require a live request as well.
+        return pendingApproachingEndVideoEnded == true && !autoAdvanceHandled &&
+            (resolveNextEpisodeJob?.isActive == true || shufflePostRollJob?.isActive == true) &&
+            canAutoAdvance()
+    }
 
     private fun advanceToNextEpisode() {
         nextUpCountdownJob?.cancel()
@@ -6223,7 +6230,7 @@ class TvPlayerViewModel(
             reachedCreditsOrEnd = false
             pendingApproachingEndVideoEnded = null
             shuffleNextPartFileId = null
-            shuffleRefreshedForPostRoll = false
+            shufflePostRollJob = null
             episodeSelectionHandoffSlot.replace(handoff)
             loadContent(
                 startPositionOverride = 0.0,
@@ -6302,7 +6309,7 @@ class TvPlayerViewModel(
     private fun refreshShuffleNext() {
         val shuffle = shufflePlayback ?: return
         val forContentId = _uiState.value.contentId
-        viewModelScope.launch {
+        shufflePostRollJob = viewModelScope.launch {
             shuffle.refresh()
             publishShuffleNext(forContentId)
         }
