@@ -317,6 +317,8 @@ Smart deadline and queue threshold. In `PhoneLivePreferences`, default adaptive 
 to on and preserve a saved Off. Check that the adaptive target and speed pickers only
 appear when enabled, survive a toggle and restart, and reach `PhoneTune.openLive`
 on first tune and retry. Keep the same defaults and thresholds as `tv-iptv`.
+Check that `PhonePlayback` uses the shared `AdaptiveLiveAudio` DD+ Atmos
+(JOC) policy and one-time decoder fallback for adaptive live tunes.
 Verify `PhonePlayback` uses `standardLiveRenderers` for replay and
 nonadaptive live audio. Test an AC-3-only channel and its replay on an
 emulator without a platform Dolby decoder. Verify sound with adaptive
@@ -981,10 +983,13 @@ Skip Forward in `NowPlayingBanner`. Use total delay for program timing, Timeshif
 and `LiveNerdStatistics`. Keep the live marker in `LiveBannerState` and
 `ProgramSeekRange` at the buffered edge and archive eligibility on wall time.
 Local returns to Live preserve the adaptive reserve. Retunes reset both delays.
-Keep `AdaptiveLiveAudio.kt` separate
-from library playback. Select decoded DD/DD+ only for supported PCM layouts
-at tune time. Verify six-channel PCM via AudioFlinger, the output and average
-in Nerd statistics, and normal passthrough with adaptive off and in catch-up.
+Keep `AdaptiveLiveAudio.kt` separate from library playback. Share the DD,
+DD+ and DD+ Atmos (`AUDIO_E_AC3_JOC`) check between `shouldDecode` and
+`retryWithoutDecode`. Require a local decoder and either stereo or verified
+5.1 PCM at the source sample rate. Run `AdaptiveLiveAudioTest` for the JOC
+layout, sample rate and single retry checks. On a real DD+ Atmos feed,
+verify six-channel PCM via AudioFlinger, the output and average in Nerd
+statistics, and normal passthrough with adaptive off and in catch-up.
 Preserve `standardLiveRenderers` in `AdaptiveLiveAudio.kt` for the
 nonadaptive branches in `LiveChannelPlayer`, `LiveTile` and `PhonePlayback`,
 and the `ReplayPreloader` builder in `ReplayPreload.kt`. Register the

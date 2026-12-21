@@ -52,15 +52,19 @@ class AdaptiveLiveAudio(private val context: Context) : DefaultRenderersFactory(
         override fun supportsFormat(format: Format) = getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
 
         override fun getFormatSupport(format: Format): Int =
-            if (decode(format)) AudioSink.SINK_FORMAT_UNSUPPORTED else super.getFormatSupport(format)
+            if (shouldDecode(format)) AudioSink.SINK_FORMAT_UNSUPPORTED else super.getFormatSupport(format)
 
         override fun getFormatOffloadSupport(format: Format): AudioOffloadSupport =
-            if (decode(format)) AudioOffloadSupport.DEFAULT_UNSUPPORTED else super.getFormatOffloadSupport(format)
+            if (shouldDecode(format)) AudioOffloadSupport.DEFAULT_UNSUPPORTED else super.getFormatOffloadSupport(format)
     }
 
-    private fun decode(format: Format): Boolean {
-        val mime = format.sampleMimeType
-        if (!allowDecode || (mime != MimeTypes.AUDIO_AC3 && mime != MimeTypes.AUDIO_E_AC3)) return false
+    // Media3 reports DD+ with Atmos metadata as a distinct JOC format.
+    private fun allowsAdaptiveDecode(mime: String?) = allowDecode &&
+        (mime == MimeTypes.AUDIO_AC3 || mime == MimeTypes.AUDIO_E_AC3 || mime == MimeTypes.AUDIO_E_AC3_JOC)
+
+    internal fun shouldDecode(format: Format): Boolean {
+        val mime = format.sampleMimeType ?: return false
+        if (!allowsAdaptiveDecode(mime)) return false
         if (format.channelCount != 2 && (format.channelCount != 6 || !supportsSurroundPcm(format.sampleRate))) return false
         return PlaybackSpeedAudioPolicy.shouldDecode(format, decodedAudioNeeded = true) {
             FfmpegAudioSupport.supportsMimeType(mime) || runCatching {
@@ -90,9 +94,8 @@ class AdaptiveLiveAudio(private val context: Context) : DefaultRenderersFactory(
     // Give the normal renderer one chance on this tune if a decoder or output
     // advertised support but failed. Network or video failures never switch audio.
     fun retryWithoutDecode(error: PlaybackException): Boolean {
-        if (!allowDecode || error !is ExoPlaybackException || error.type != ExoPlaybackException.TYPE_RENDERER) return false
-        val mime = error.rendererFormat?.sampleMimeType
-        if (mime != MimeTypes.AUDIO_AC3 && mime != MimeTypes.AUDIO_E_AC3) return false
+        if (error !is ExoPlaybackException || error.type != ExoPlaybackException.TYPE_RENDERER) return false
+        if (!allowsAdaptiveDecode(error.rendererFormat?.sampleMimeType)) return false
         allowDecode = false
         return true
     }
