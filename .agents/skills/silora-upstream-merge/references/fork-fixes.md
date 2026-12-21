@@ -1190,9 +1190,16 @@ Check cleanup and late writes with `ServerScopedJsonStatePurgerTest` and
 `LiveTvStoreTest`. Use `GuideTitleSnapshot` to fill the grid while the
 full guide opens.
 Store times, titles, genre IDs and mappings, capped at 4 MiB per playlist
-for 24 hours. Honor manual EPG assignments. A cached title alone must never
-authorize replay. Skip background requests when local titles cover the
-browsed time. Let visible rows with titles settle for 350 ms before fetching
+for 24 hours. Keep the two-hour TV span in sync with `GuidePosition`.
+`GuideSchedules.prefetch` checks the elapsed slice when the cursor already
+has a title. Use only a bounded local lookup for holes there. Preserve
+`XmlGuideIndex` and `GuideTitleSnapshot` compatibility, the 48-item large
+schedule preview in `LiveTvLineupFiles` and the grid-only title fallback in
+`EpgRow` and `ScheduleEntry`. Do not grant archive access or change non-grid
+results. Check `EpgPriorityTest`, `GuideIndexCompatibilityTest`,
+`GuidePositionTest` and `LiveTvStoreIntegrationTest`. Compare the row and
+left-edge states in `SiloraGuide` on page jumps. Honor manual EPG assignments.
+Skip background requests when local titles cover the browsed time. Let visible rows with titles settle for 350 ms before fetching
 details. Check the first visit, restart, rapid reversals and page jumps
 with `SiloraGuide` logging. Verify title-only rows in `XmlGuideIndexTest`
 and `LiveTvCacheReturnTest`, plus account isolation in `LiveTvStoreTest`.

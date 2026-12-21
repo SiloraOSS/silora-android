@@ -29,6 +29,7 @@ fun GuideSchedules.listings(
     days: Int,
     browsingAt: Long? = null,
     checkArchiveAt: Long? = null,
+    forGrid: Boolean = false,
 ): GuideListings {
     val assigned = assignment(channel)
     val order = enabledIds
@@ -38,8 +39,8 @@ fun GuideSchedules.listings(
         val snapshot = if (browsingAt != null && guide == null) titles else null
         val id = assigned?.guideId ?: guideIds[source.id]
         val saved = remember(snapshot, id) {
-            val recent = id?.let { snapshot?.programs(source.id, it, clockSeconds()) }.orEmpty()
-            EpgRow(order, mapOf(EpgSource.PROVIDER.id to XmlGuideRow(recent)))
+            val row = id?.let { snapshot?.gridRow(source.id, it, clockSeconds()) }
+            EpgRow(order, mapOf(EpgSource.PROVIDER.id to (row ?: XmlGuideRow(emptyList()))))
         }
         // The selected row moves between the grid and the header observer.
         // Seed both from the same XMLTV row so focus changes keep its cells.
@@ -64,12 +65,13 @@ fun GuideSchedules.listings(
             }
             native
         } else null
-        remember(xml, api, archive, guide) {
+        remember(xml, api, archive, guide, forGrid) {
             val display = api?.programs.orEmpty()
             val native = if (assigned == null && providerEnabled) display else archive?.programs.orEmpty()
             // A wider, previously saved index stays readable until its replacement is ready.
-            val listings = xml.listings(display, native, startup = guide == null)
-            GuideListings(range.window(clockSeconds()).filter(listings), api)
+            val listings = xml.listings(display, native, startup = guide == null, forGrid = forGrid)
+            val elapsed = if (forGrid && providerEnabled) api?.elapsedTitles.orEmpty() else emptyList()
+            GuideListings(range.window(clockSeconds()).filter(fillGuideGaps(listings, elapsed)), api)
         }
     }
 }
@@ -79,8 +81,12 @@ private suspend fun EpgIndex.loadRow(id: String) = withContext(Dispatchers.IO) {
 class GuideSchedules(private val provider: XtreamProvider, private val store: LiveTvStore) {
     private val cache = LruCache<Long, ScheduleEntry>(64)
     // A row, the player and a prefetch can all request the same stream.
-    private val locks = object : LruCache<Long, Mutex>(64) {
-        override fun create(key: Long) = Mutex()
+    private class RowRequest {
+        val mutex = Mutex()
+        var missingAt = 0L
+    }
+    private val requests = object : LruCache<Long, RowRequest>(64) {
+        override fun create(key: Long) = RowRequest()
     }
     fun cached(channel: LiveChannel): ScheduleEntry? = cache.get(channel.id)
     fun searchSnapshot(): Map<Long, ScheduleEntry> = cache.snapshot()
@@ -194,15 +200,36 @@ class GuideSchedules(private val provider: XtreamProvider, private val store: Li
         return cached(channel) ?: saved.also { cache.put(channel.id, it) }
     }
 
-    suspend fun prefetch(target: LiveChannel, slots: Semaphore, browsingAt: Long = clockSeconds()) {
+    suspend fun prefetch(
+        target: LiveChannel,
+        slots: Semaphore,
+        browsingAt: Long = clockSeconds(),
+        gridStart: Long? = null,
+    ) {
         val channel = listingChannel(target)
         val id = assignment(target)?.guideId ?: guideIds[channel.id]
-        val covered = id?.let { index?.loadRow(it)?.covers(browsingAt) ?: titles?.let { snapshot ->
+        val row = id?.let { index?.loadRow(it) ?: titles?.let { snapshot ->
             withContext(Dispatchers.Default) {
-                snapshot.programs(channel.id, id, clockSeconds()).any { browsingAt in it.start until it.end }
+                val provider = EpgSource.PROVIDER.id
+                EpgRow(listOf(provider), mapOf(provider to snapshot.gridRow(channel.id, id, clockSeconds())))
             }
         } }
-        if (!providerEnabled || covered == true) return
+        if (!providerEnabled) return
+        if (row?.covers(browsingAt) == true) {
+            // Older indexes may have only the current title. Try the existing
+            // local schedule for elapsed gaps, never poll a provider gap.
+            if (gridStart != null && cached(channel) == null) {
+                val now = clockSeconds()
+                if (row.coversElapsed(gridStart, now)) return
+                val request = checkNotNull(requests.get(channel.id))
+                if (now - request.missingAt !in 0 until 60L) {
+                    // Bound repeated misses on a quick return through the
+                    // same rows. A visible observer still reads immediately.
+                    if (restore(channel) == null) request.missingAt = now
+                }
+            }
+            return
+        }
         if (restore(channel)?.fresh(clockSeconds()) == true) return
         // A fast scroll should only read local files. Leave provider capacity
         // for newly visible rows and keep a pending read when it scrolls in.
@@ -261,16 +288,17 @@ class GuideSchedules(private val provider: XtreamProvider, private val store: Li
         archiveAt: Long? = null,
         onReady: (ScheduleEntry) -> Unit = {},
     ): ScheduleEntry =
-        checkNotNull(locks.get(channel.id)).withLock {
+        checkNotNull(requests.get(channel.id)).mutex.withLock {
             val previous = cached(channel)
             val now = clockSeconds()
             if (!force && previous != null && previous.fresh(now, archiveAt)) return previous.also(onReady)
             if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "requesting schedule")
             val entry = try {
                 val programs = provider.schedule(channel)
-                ScheduleEntry(range.window(now).filter(programs), now)
+                ScheduleEntry(range.window(now).filter(programs), now).keepElapsed(previous)
             } catch (_: ProviderFailure) {
-                ScheduleEntry(previous?.programs.orEmpty(), now, failed = true)
+                ScheduleEntry(previous?.programs.orEmpty(), now, failed = true,
+                    elapsedTitles = previous?.elapsedTitles.orEmpty())
             }
             cache.put(channel.id, entry)
             // Show a completed schedule before waiting for the atomic disk write.

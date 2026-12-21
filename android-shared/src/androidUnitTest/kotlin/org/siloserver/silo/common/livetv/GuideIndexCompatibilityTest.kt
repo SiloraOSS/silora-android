@@ -53,5 +53,15 @@ class GuideIndexCompatibilityTest {
             index.searchTitles(LiveSearchQuery("NEWS")) { id, _, _, title -> hits.add(id to title) }
             assertEquals(listOf("east" to "News", "west" to "Café News"), hits)
         }
+        // A legacy file contains the full broadcast if it was still on air
+        // when saved. A later non-grid lookup must not evict that TV title.
+        val later = west.end + 30
+        assertTrue(preview.programs(41, null, later).isEmpty())
+        assertEquals(west.copy(description = ""), preview.gridRow(41, null, later).recent.single())
+        XmlGuideIndex.reopen(RandomAccessFile(file, "r"), later).use { index ->
+            val row = index.row(41)
+            assertTrue(row.programs.isEmpty())
+            assertEquals(west.copy(description = ""), row.recent.single())
+        }
     }
 }

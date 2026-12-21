@@ -75,25 +75,54 @@ class EpgRow(
 ) {
     fun covers(time: Long) = rows.values.any { row -> row.programs.any { time in it.start until it.end } }
 
-    fun listings(api: List<GuideProgram>, archive: List<GuideProgram> = api, startup: Boolean = false): List<GuideProgram> {
-        if (order == listOf(EpgSource.PROVIDER.id)) {
-            val programs = rows[EpgSource.PROVIDER.id]?.mergeSchedule(api, startup) ?: api
-            return if (archive === api) programs else withChannelArchive(programs, archive)
+    internal fun coversElapsed(gridStart: Long, now: Long): Boolean {
+        val until = minOf(now, gridStart + TV_GUIDE_SPAN)
+        if (gridStart >= until) return true
+        // Only sort the few overlapping shows. A second source may bridge a
+        // gap in the first, and providers can use inclusive stop seconds.
+        val elapsed = ArrayList<GuideProgram>()
+        for (row in rows.values) {
+            for (p in row.programs) {
+                if (p.start <= gridStart && p.end >= until) return true
+                if (p.start < until && p.end > gridStart) elapsed.add(p)
+            }
+            row.recent.filterTo(elapsed) { it.start < until && it.end > gridStart }
         }
+        elapsed.sortBy { it.start }
+        var end = gridStart
+        for (program in elapsed) {
+            if (program.start > end + 1) return false
+            end = maxOf(end, program.end)
+        }
+        return end + 1 >= until
+    }
+
+    fun listings(
+        api: List<GuideProgram>,
+        archive: List<GuideProgram> = api,
+        startup: Boolean = false,
+        forGrid: Boolean = false,
+    ): List<GuideProgram> {
+        fun provider(row: XmlGuideRow?): List<GuideProgram> {
+            val programs = row?.mergeSchedule(api, startup) ?: api
+            val detailed = if (archive === api) programs else withChannelArchive(programs, archive)
+            return row?.withGridTitles(detailed, forGrid, startup && api.isNotEmpty()) ?: detailed
+        }
+        if (order == listOf(EpgSource.PROVIDER.id)) return provider(rows[EpgSource.PROVIDER.id])
         val byStart = archive.associateBy { it.start }
         var result = emptyList<GuideProgram>()
         for (id in order) {
             val row = rows[id]
             val layer = if (id == EpgSource.PROVIDER.id) {
-                val programs = row?.mergeSchedule(api, startup) ?: api
-                if (archive === api) programs else withChannelArchive(programs, archive)
+                provider(row)
             } else {
-                normalizedPrograms(row?.programs.orEmpty()).map { program ->
+                val matched = normalizedPrograms(row?.programs.orEmpty()).map { program ->
                     // A different duration could request the wrong recording.
                     // Accept the provider's inclusive end-second convention.
                     val native = byStart[program.start]?.takeIf { abs(it.end - program.end) <= 1 }
                     program.copy(archiveStart = native?.archiveStart, hasArchive = native?.hasArchive == true)
                 }
+                row?.withGridTitles(matched, forGrid) ?: matched
             }
             result = fillGuideGaps(result, layer)
         }

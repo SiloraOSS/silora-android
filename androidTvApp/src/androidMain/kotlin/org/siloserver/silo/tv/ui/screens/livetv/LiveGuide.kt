@@ -103,6 +103,7 @@ import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.listings
+import org.siloserver.silo.common.livetv.overlapsGuide
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.ui.components.TvDialog
@@ -219,6 +220,7 @@ internal fun LiveGuide(
     val listings = source.schedules.listings(
         channel, history, selection.time,
         checkArchiveAt = selection.time.takeIf { selection.freeScroll && !categoriesOpen && editor == null },
+        forGrid = true,
     )
     val schedule = listings.api
     val selectedPrograms = listings.programs
@@ -385,9 +387,9 @@ internal fun LiveGuide(
                 val nearby = channels[row]
                 key(nearby.key) {
                     val schedules = sources.getValue(nearby.playlist).schedules
-                    LaunchedEffect(schedules, schedules.index, schedules.assignment(nearby)) {
+                    LaunchedEffect(schedules, schedules.index, schedules.assignment(nearby), selection.window) {
                         if (Math.floorMod(row - top, channels.size) >= page) {
-                            schedules.prefetch(nearby, prefetchSlots, selection.time)
+                            schedules.prefetch(nearby, prefetchSlots, selection.time, selection.window)
                         }
                     }
                 }
@@ -543,17 +545,20 @@ internal fun LiveGuide(
                         key(item.key) {
                             val owner = sources.getValue(item.playlist)
                             val days = owner.days(item)
-                            val rowListings = if (row == index) listings else owner.schedules.listings(item, days, selection.time)
+                            val rowListings = if (row == index) listings else owner.schedules.listings(
+                                item, days, selection.time, forGrid = true,
+                            )
                             val data = rowListings.api
                             if (traceRows) {
-                                val ready = rowListings.programs.any { it.end > window && it.start < window + GUIDE_SPAN }
-                                val state = if (ready) "title" else if (data == null) "waiting" else "gap"
-                                DisposableEffect(state) {
+                                val missing = if (data == null) "waiting" else "gap"
+                                val state = if (rowListings.programs.any { it.overlapsGuide(window) }) "title" else missing
+                                val left = if (rowListings.programs.any { window in it.start until it.end }) "title" else missing
+                                DisposableEffect(state, left) {
                                     val entered = android.os.SystemClock.elapsedRealtime()
-                                    android.util.Log.d(GUIDE_LOG_TAG, "row $row $state xml=${owner.schedules.index != null}")
+                                    android.util.Log.d(GUIDE_LOG_TAG, "row $row $state xml=${owner.schedules.index != null} left=$left")
                                     onDispose {
                                         val elapsed = android.os.SystemClock.elapsedRealtime() - entered
-                                        android.util.Log.d(GUIDE_LOG_TAG, "end $row $state ms=$elapsed")
+                                        android.util.Log.d(GUIDE_LOG_TAG, "end $row $state ms=$elapsed left=$left")
                                     }
                                 }
                             }

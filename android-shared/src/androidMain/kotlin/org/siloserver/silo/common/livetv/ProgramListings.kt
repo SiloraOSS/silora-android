@@ -1,5 +1,11 @@
 package org.siloserver.silo.common.livetv
 
+// A grid following Now can stay on its original two-hour page until the cursor
+// leaves that page. Keep enough local titles for any position of the Now line.
+const val TV_GUIDE_SPAN = 2 * 3600L
+
+fun GuideProgram.overlapsGuide(startTime: Long) = end > startTime && start < startTime + TV_GUIDE_SPAN
+
 fun normalizedPrograms(programs: List<GuideProgram>): List<GuideProgram> {
     val sorted = programs.distinctBy { it.start }.sortedBy { it.start }
     return sorted.mapIndexed { index, program ->

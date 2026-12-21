@@ -5,6 +5,10 @@ import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.EpgRow
+import org.siloserver.silo.common.livetv.EpgSource
+import org.siloserver.silo.common.livetv.XmlGuideRow
+import org.siloserver.silo.common.livetv.overlapsGuide
 import org.siloserver.silo.common.livetv.GuideListings
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LIVE_REWIND_STEP_MS
@@ -246,6 +250,25 @@ class GuidePositionTest {
         assertEquals(start.time, end.step(programs, -1, now).time)
         assertEquals(start, start.step(programs, -1, now))
         assertEquals(7500L, start.at(700).step(programs, 1, now).time)
+    }
+
+    @Test fun aLeftPressCanReachTheAdjacentTitleBeyondTheCurrentWindowBeforeDetailsLoad() {
+        val left = guideTick(86_400)
+        val now = left + 17 * 60
+        val before = GuideProgram(left - GUIDE_TICK, left, "Previous", "")
+        val ended = GuideProgram(left, left + 12 * 60, "Ended", "")
+        val live = GuideProgram(ended.end, left + 3600, "Current", "")
+        val provider = EpgSource.PROVIDER.id
+        val row = XmlGuideRow(listOf(live), recent = listOf(before, ended))
+        val listings = EpgRow(listOf(provider), mapOf(provider to row)).listings(emptyList(), forGrid = true)
+        val atNow = GuidePosition(now)
+        val previous = atNow.unpin(listings, now)
+        assertEquals(ended.start, previous.time)
+        assertFalse(before.overlapsGuide(previous.window))
+        val earlier = previous.step(listings, -1, now)
+        assertEquals(before.start, earlier.time)
+        assertTrue(before.overlapsGuide(earlier.window))
+        assertEquals(atNow, earlier.pinned(now))
     }
 
     @Test fun unpinStaysUnlockedAcrossNowAndRowsUntilBack() {

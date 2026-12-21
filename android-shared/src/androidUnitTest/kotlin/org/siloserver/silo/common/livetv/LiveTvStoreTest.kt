@@ -508,6 +508,38 @@ class LiveTvStoreTest {
         assertTrue(checkNotNull(first.cachedSchedule(news.key)).partial)
     }
 
+    @Test fun oversizedRowsKeepTheLeftEdgeAndCurrentPageWithinTheExistingPreviewBudget() = runBlocking {
+        val first = store("a", "1", "first")
+        first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
+        val now = clockSeconds() - 1
+        val description = "x".repeat(3_000)
+        val programs = (-6..60).map { i ->
+            val start = now - 60 + i * 1800L
+            GuideProgram(start, start + 1800, "Title $i", description, "archive", true, GuideGenre.News)
+        }
+        first.cacheSchedule(news.key, ScheduleEntry(programs, now))
+        val saved = checkNotNull(store("a", "1", "second").cachedSchedule(news.key))
+        assertTrue(saved.partial)
+        assertEquals(48, saved.programs.size + saved.elapsedTitles.size)
+        assertEquals(listOf("Title -4", "Title -3", "Title -2", "Title -1"), saved.elapsedTitles.map { it.title })
+        assertTrue(saved.elapsedTitles.all { it.description.isEmpty() && it.archiveStart == null && !it.hasArchive })
+        assertEquals("Title 0", saved.programs.first().title)
+        assertEquals("Title 43", saved.programs.last().title)
+        assertEquals(GuideGenre.News, saved.elapsedTitles.last().genre)
+        val fresh = ScheduleEntry(programs.drop(6), now + 60).keepElapsed(saved)
+        assertEquals(saved.elapsedTitles, fresh.elapsedTitles)
+        assertEquals(programs.drop(6), fresh.programs)
+        // A second refresh starts at the next program. Keep the title that
+        // just ended, drop the oldest one and strip the previous replay grant.
+        val rollover = ScheduleEntry(programs.drop(7), programs[6].end).keepElapsed(fresh)
+        assertEquals(listOf("Title -3", "Title -2", "Title -1", "Title 0"), rollover.elapsedTitles.map { it.title })
+        assertTrue(rollover.elapsedTitles.all { it.description.isEmpty() && !it.hasArchive && it.archiveStart == null })
+        assertEquals("Title 1", rollover.programs.first().title)
+        assertTrue(fresh.elapsedTitles.none { it.canReplay(1, now) })
+        val corrected = ScheduleEntry(programs, now + 60).keepElapsed(fresh)
+        assertTrue(corrected.elapsedTitles.isEmpty())
+    }
+
     @Test fun cachedSchedulePreservesIndividualProgramGenresAndUntaggedListings() = runBlocking {
         val first = store("a", "1", "first")
         first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))

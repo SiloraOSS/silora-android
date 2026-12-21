@@ -29,17 +29,35 @@ import okio.BufferedSource
 import okio.ByteString.Companion.toByteString
 import org.xmlpull.v1.XmlPullParser
 
+// Use the high bit of the existing genre byte for a title outside the configured
+// history. The record layout and all previously written genre IDs stay readable.
+private const val GRID_TITLE_ONLY = 0x80
+
 private val gzipSignature = byteArrayOf(0x1f, 0x8b.toByte()).toByteString()
 
 fun GuideLineup.newIndex(directory: File, retainPast: Boolean = false, guideDays: Int = 0, pastDays: Int = 0) =
     XmlGuideIndex(directory, guideIds, channels.maxOfOrNull { it.archiveDays } ?: 0, retainPast, guideDays, pastDays)
 
-// Provider history needs only the genre tags for its Xtream schedule.
-// External guides can supply historical text but never archive rights.
+// The TV grid can fill the elapsed part of its page from recent titles.
+// Keep this separate from the schedule used for playback, search and phones.
 data class XmlGuideRow(
     val programs: List<GuideProgram>,
     val pastGenres: Map<Long, GuideGenre> = emptyMap(),
+    val recent: List<GuideProgram> = emptyList(),
 ) {
+    internal fun withGridTitles(listings: List<GuideProgram>, forGrid: Boolean, startup: Boolean = false): List<GuideProgram> {
+        if (!forGrid) return listings
+        // A show in the initial preview may have ended while the row stayed
+        // on screen. The arriving detailed schedule can start at its successor.
+        val titles = if (startup) recent + programs else recent
+        if (titles.isEmpty()) return listings
+        // Resolve native timing and rights first. A title must never split an
+        // authorized listing or inherit playback rights for a clipped fragment.
+        // GuideTrack clips against the animated window. Keep adjacent titles
+        // available to both the outgoing page and the next Left press.
+        return fillGuideGaps(listings, titles)
+    }
+
     fun mergeSchedule(api: List<GuideProgram>, startup: Boolean): List<GuideProgram> {
         // The startup snapshot has no descriptions. Preserve the detailed schedule
         // and its original times, including its priority over overlapping titles.
@@ -60,7 +78,7 @@ class XmlGuideIndex private constructor(
     private var file: RandomAccessFile,
     private val directory: File?,
     private val historyDays: Int,
-    private val restoredAt: Long,
+    private var restoredAt: Long,
     private val retainPast: Boolean,
     internal val range: GuideRange = GuideRange(),
 ) : Closeable {
@@ -183,6 +201,8 @@ class XmlGuideIndex private constructor(
         var id: String? = null
         var start = 0L
         var end = 0L
+        var inRange = false
+        var titleOnly = false
         var title = ""
         var description = ""
         var genre: GuideGenre? = null
@@ -198,7 +218,11 @@ class XmlGuideIndex private constructor(
                         if (id != null) {
                             start = seconds(parser.getAttributeValue(null, "start"))
                             end = seconds(parser.getAttributeValue(null, "stop"))
-                            if (start <= 0 || end <= start || !window.includes(start, end)) id = null
+                            inRange = window.includes(start, end)
+                            // A provider without catch-up can still name a show
+                            // that ended inside the current TV page.
+                            titleOnly = (!retainPast || !inRange) && end <= now && end > now - TV_GUIDE_SPAN
+                            if (start <= 0 || end <= start || (!inRange && !titleOnly)) id = null
                         }
                         title = ""
                         description = ""
@@ -206,7 +230,9 @@ class XmlGuideIndex private constructor(
                         programDepth = parser.depth
                     }
                     "title" -> if (id != null && title.isEmpty()) title = parser.nextText()
-                    "desc" -> if (id != null && (end > now || retainPast) && description.isEmpty()) description = parser.nextText()
+                    "desc" -> if (id != null && !titleOnly && (end > now || retainPast) && description.isEmpty()) {
+                        description = parser.nextText()
+                    }
                     "category", "genre" -> if (id != null && parser.depth == programDepth + 1) {
                         // Only immediate program tags count. Ignore nested metadata
                         // and cap the dictionary even for feeds with unique tags.
@@ -223,7 +249,7 @@ class XmlGuideIndex private constructor(
                 }
             } else if (parser.eventType == XmlPullParser.END_TAG && parser.name == "programme") {
                 val channel = id ?: continue
-                if (title.isNotBlank()) {
+                if (inRange && title.isNotBlank()) {
                     val text = title.take(20_000)
                     val bytes = text.toByteArray()
                     search.writeLong(titleMask(text))
@@ -235,9 +261,10 @@ class XmlGuideIndex private constructor(
                     data.titleCount++
                     if (end > now) hasListings = true
                 }
+                val recent = titleOnly && title.isNotBlank()
                 if (end <= now) {
-                    data.history.add(channel)
-                    if (!retainPast && genre == null) {
+                    if (inRange) data.history.add(channel)
+                    if (!recent && (!inRange || (!retainPast && genre == null))) {
                         id = null
                         continue
                     }
@@ -249,13 +276,14 @@ class XmlGuideIndex private constructor(
                 }
                 // Start timestamps are positive. A negative one marks a history
                 // tag with no title, description or timing authority.
-                output.writeLong(if (end <= now && !retainPast) -start else start)
-                output.writeByte(genre?.id ?: 0)
-                if (end > now || retainPast) {
+                val full = end > now || retainPast || recent
+                output.writeLong(if (full) start else -start)
+                output.writeByte((genre?.id ?: 0) or (if (inRange) 0 else GRID_TITLE_ONLY))
+                if (full) {
                     if (!retainPast) snapshot.add(channel, start, end, title, genre)
                     output.writeLong(end)
                     // Modified UTF-8 needs at most three bytes per UTF-16 code unit.
-                    output.writeUTF(title.take(20_000))
+                    output.writeUTF(title.take(if (recent) 240 else 20_000))
                     output.writeUTF(description.take(20_000))
                 }
                 block.size = output.size() - block.offset
@@ -268,6 +296,7 @@ class XmlGuideIndex private constructor(
         output.flush()
         search.flush()
         val startup = if (retainPast) ByteArray(0) else snapshot.encode(ids)
+        restoredAt = now
         complete = true
         return startup
     }
@@ -335,6 +364,7 @@ class XmlGuideIndex private constructor(
         val locations = data.blocks[id] ?: return XmlGuideRow(emptyList())
         if (!file.channel.isOpen) return XmlGuideRow(emptyList())
         val pastGenres = mutableMapOf<Long, GuideGenre>()
+        val recent = mutableListOf<GuideProgram>()
         val programs = buildList {
             for (block in locations) {
                 val bytes = ByteArray(block.size)
@@ -348,23 +378,29 @@ class XmlGuideIndex private constructor(
                 val input = DataInputStream(ByteArrayInputStream(bytes))
                 while (input.available() > 0) {
                     val start = input.readLong()
-                    val genre = GuideGenre.fromId(input.readUnsignedByte())
+                    val tag = input.readUnsignedByte()
+                    val gridOnly = tag and GRID_TITLE_ONLY != 0
+                    val genre = GuideGenre.fromId(tag and GRID_TITLE_ONLY.inv())
                     if (start < 0L) {
                         if (genre != null) pastGenres[-start] = genre
                     } else {
                         val end = input.readLong()
                         val title = input.readUTF()
                         val description = input.readUTF()
-                        // Restore past provider titles through Xtream. External
-                        // history remains visible without replay permission.
-                        if (!retainPast && end <= restoredAt) {
-                            if (genre != null) pastGenres[start] = genre
+                        // Also applies when an airing in a v1 guide ended
+                        // between writing the index and reopening it.
+                        if (gridOnly || (!retainPast && end <= restoredAt)) {
+                            if (!gridOnly && genre != null) pastGenres[start] = genre
+                            if (end > restoredAt - TV_GUIDE_SPAN && title.isNotBlank()) {
+                                recent.add(GuideProgram(start, end, title, "", genre = genre))
+                            }
                         } else add(GuideProgram(start, end, title, description, genre = genre))
                     }
                 }
             }
         }
-        return XmlGuideRow(programs, pastGenres).also { rows.put(id, it) }
+        val history = if (recent.isEmpty()) emptyList() else normalizedPrograms(recent)
+        return XmlGuideRow(programs, pastGenres, history).also { rows.put(id, it) }
     }
 
     @Synchronized override fun close() {

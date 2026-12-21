@@ -21,6 +21,7 @@ import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.GuideSchedules
+import org.siloserver.silo.common.livetv.GuideTitleSnapshot
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.LivePlaylist
@@ -94,6 +95,41 @@ class LiveTvStoreIntegrationTest {
         assertEquals(ChannelKey(b.key, 4000), combined.last().key)
         assertEquals(ChannelKey(b.key, 10_000), allChannels(listOf(b))!!.last().key)
         assertEquals(10_001, b.catalog!!.size)
+    }
+
+    @Test fun coveredCursorPrefetchChecksTheSavedLeftEdgeWithoutRequestingProviderGaps() = runBlocking {
+        val store = store("a", "1", "first")
+        store.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
+        val now = clockSeconds()
+        val left = now - 600
+        val ended = GuideProgram(left - 120, now - 60, "Previous", "")
+        val saved = ScheduleEntry(listOf(ended), now - 1800)
+        store.cacheSchedule(news.key, saved)
+        val titles = GuideTitleSnapshot.Builder(now).apply {
+            for (id in listOf("older", "complete", "gap", "interior")) add(id, ended.end, now + 3600, "Current")
+            add("complete", ended.start, ended.end, ended.title)
+            add("interior", ended.start, left + 180, "First")
+        }.encode(mapOf(news.id to "older", 21L to "complete", 22L to "gap", 23L to "interior"))
+        store.cacheGuideTitles(source, titles)
+        val http = OkHttpClient.Builder().addInterceptor { error("A covered cursor must not trigger a request") }.build()
+        val schedules = GuideSchedules(XtreamProvider(login.address, login.username, login.password, http), store)
+        schedules.restoreTitles(source)
+        val slots = Semaphore(2)
+        schedules.prefetch(news, slots, now, gridStart = ended.end)
+        assertNull(schedules.cached(news))
+        schedules.prefetch(news, slots, now, gridStart = left)
+        assertEquals(saved, schedules.cached(news))
+        val complete = news.copy(id = 21L)
+        store.cacheSchedule(complete.key, saved)
+        schedules.prefetch(complete, slots, now, gridStart = left)
+        assertNull(schedules.cached(complete))
+        val gap = news.copy(id = 22L)
+        repeat(3) { schedules.prefetch(gap, slots, now, gridStart = left) }
+        assertNull(schedules.cached(gap))
+        val interior = news.copy(id = 23L)
+        store.cacheSchedule(interior.key, saved)
+        schedules.prefetch(interior, slots, now, gridStart = left)
+        assertEquals(saved, schedules.cached(interior))
     }
 
     @Test fun prefetchedRowsSurviveRestartAndStayScopedToTheLineup() = runBlocking {

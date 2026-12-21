@@ -15,6 +15,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import org.siloserver.silo.common.livetv.GUIDE_PREVIEW_LIMIT
+import org.siloserver.silo.common.livetv.TV_GUIDE_SPAN
 
 /** Provider-scoped group, channel, schedule and artwork snapshots. */
 class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
@@ -181,9 +183,17 @@ class LiveTvLineupFiles(filesDir: File, serverId: String, accountId: String) {
         // Large archives still get a small preview while the full row reloads.
         val full = Json.encodeToString(schedule).toByteArray(Charsets.UTF_8)
         val bytes = if (full.size <= MAX_SCHEDULE_BYTES) full else {
-            val upcoming = schedule.programs.asSequence().filter { it.end > schedule.refreshed }
-                .take(48).map { it.copy(description = "", title = it.title.take(240)) }.toList()
-            Json.encodeToString(Schedule(schedule.refreshed, upcoming, partial = true)).toByteArray(Charsets.UTF_8)
+            // Protect the current and next visible cells before spending the
+            // same 48 slots on recent titles and then more distant programs.
+            val now = schedule.refreshed
+            val upcoming = schedule.programs.asSequence().filter { it.end > now }.take(GUIDE_PREVIEW_LIMIT).toList()
+            val room = GUIDE_PREVIEW_LIMIT - upcoming.count { it.start < now + TV_GUIDE_SPAN }
+            val ended = schedule.programs.asReversed().asSequence()
+                .filter { it.end > now - TV_GUIDE_SPAN && it.end <= now }.take(room)
+                .map { it.copy(archiveStart = null, hasArchive = false) }.toList().asReversed()
+            val preview = (ended + upcoming.take(GUIDE_PREVIEW_LIMIT - ended.size))
+                .map { it.copy(description = "", title = it.title.take(240)) }
+            Json.encodeToString(Schedule(now, preview, partial = true)).toByteArray(Charsets.UTF_8)
         }
         ServerScopedJsonAccess.withWriter(root, server) {
             val target = file(lineup, "schedule-$streamId")

@@ -402,12 +402,17 @@ class LiveTvStore(
         val now = clockSeconds()
         if (now - saved.refreshed !in 0 until 86_400L) return@cacheAccess null
         val window = readPolicy(key.playlist).range.window(now)
-        ScheduleEntry(saved.programs.mapNotNull {
+        val programs = saved.programs.mapNotNull {
             if (!window.includes(it.start, it.end)) return@mapNotNull null
             GuideProgram(it.start, it.end, it.title, it.description, it.archiveStart, it.hasArchive,
                 genre = GuideGenre.fromId(it.genreId ?: 0))
-        }, saved.refreshed, partial = saved.partial ||
-            saved.refreshed * 1000L < preferences.getLong(guideChangedPrefix + key.playlist, 0L))
+        }
+        // Previous partial files only held upcoming programs. In newer ones
+        // the leading, already ended entries are grid titles, never recordings.
+        val elapsed = if (saved.partial) programs.takeWhile { it.end <= saved.refreshed } else emptyList()
+        val current = if (elapsed.isEmpty()) programs else programs.drop(elapsed.size)
+        val expired = saved.refreshed * 1000L < preferences.getLong(guideChangedPrefix + key.playlist, 0L)
+        ScheduleEntry(current, saved.refreshed, partial = saved.partial || expired, elapsedTitles = elapsed)
     }
 
     suspend fun cacheSchedule(key: ChannelKey, entry: ScheduleEntry) = cacheAccess {

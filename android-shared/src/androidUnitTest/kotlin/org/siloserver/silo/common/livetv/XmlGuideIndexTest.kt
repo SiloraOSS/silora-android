@@ -5,10 +5,13 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -20,6 +23,67 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class XmlGuideIndexTest {
+    @Test fun elapsedGridTitlesSurviveStartupAndReopenWithoutCatchUpOrExtraSearchHistory() = runBlocking {
+        val dir = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        val file = Files.createTempFile(dir.toPath(), "tv-guide", ".bin").toFile()
+        val now = Instant.parse("2026-12-13T08:17:00Z").epochSecond
+        val left = now - 17 * 60
+        val xml = """
+            <tv>
+              <programme channel="one" start="20261213050000" stop="20261213061700"><title>Expired</title></programme>
+              <programme channel="one" start="20261213061700" stop="20261213075000"><title>Earlier</title></programme>
+              <programme channel="one" start="20261213075000" stop="20261213081200"><title>News</title><category>News</category></programme>
+              <programme channel="one" start="20261213081200" stop="20261213090000"><title>Today</title></programme>
+              <programme channel="one" start="20261213090000" stop="20261213100000"><title>Next</title></programme>
+            </tv>
+        """.trimIndent()
+        fun checkRow(row: XmlGuideRow) {
+            val provider = EpgSource.PROVIDER.id
+            val epg = EpgRow(listOf(provider), mapOf(provider to row))
+            assertEquals(listOf("Today", "Next"), epg.listings(emptyList()).map { it.title })
+            assertEquals(listOf("Earlier", "News"), row.recent.map { it.title })
+            val rowTitles = epg.listings(emptyList(), forGrid = true)
+            val grid = rowTitles.filter { it.overlapsGuide(left) }
+            assertEquals(listOf("News", "Today", "Next"), grid.map { it.title })
+            assertEquals(GuideGenre.News, grid.first().genre)
+            assertFalse(grid.first().canReplay(7, now))
+            assertTrue(epg.coversElapsed(left, now))
+            assertFalse(epg.covers(left))
+            assertEquals(listOf("Today", "Next"), rowTitles.filter { it.overlapsGuide(grid.first().end) }.map { it.title })
+        }
+        try {
+            XmlGuideIndex(dir, mapOf(1L to "one")).use { index ->
+                val snapshot = checkNotNull(GuideTitleSnapshot.decode(index.build(xml.byteInputStream(), now), now))
+                // A non-grid caller can be the first to populate the shared row cache.
+                assertEquals(listOf("Today", "Next"), snapshot.programs(1, null, now).map { it.title })
+                checkRow(snapshot.gridRow(1, null, now))
+                checkRow(index.row(1))
+                assertFalse(index.hasHistory("one"))
+                index.searchTitles(LiveSearchQuery("News")) { _, _, _, _ -> error("Unexpected search history") }
+                FileOutputStream(file).use { index.writeTo(it, file) }
+            }
+            XmlGuideIndex.reopen(RandomAccessFile(file, "r"), now).use { checkRow(it.row(1)) }
+            // An external-only playlist can also have zero archive days.
+            fun checkExternal(external: XmlGuideIndex) {
+                val layer = EpgRow(listOf("local"), mapOf("local" to external.row(1)))
+                assertEquals(listOf("Today", "Next"), layer.listings(emptyList()).map { it.title })
+                val visible = layer.listings(emptyList(), forGrid = true).filter { it.overlapsGuide(left) }
+                assertEquals(listOf("News", "Today", "Next"), visible.map { it.title })
+                assertFalse(external.hasHistory("one"))
+                assertEquals(GuideGenre.News, visible.first().genre)
+                assertFalse(visible.first().canReplay(7, now))
+            }
+            XmlGuideIndex(dir, mapOf(1L to "one"), retainPast = true).use { external ->
+                external.build(xml.byteInputStream(), now)
+                checkExternal(external)
+                FileOutputStream(file).use { external.writeTo(it, file) }
+            }
+            XmlGuideIndex.reopen(RandomAccessFile(file, "r"), now, retainPast = true).use { checkExternal(it) }
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun futureLimitKeepsHistoryAndWholeProgramsButExcludesStartsAtTheBoundary() {
         val dir = Files.createTempDirectory("guide-window").toFile()
         val now = Instant.parse("2026-12-13T08:00:00Z").epochSecond
@@ -146,6 +210,29 @@ class XmlGuideIndexTest {
             assertTrue(preview.programs(stream, null, now + 300).isEmpty())
         }
         assertEquals(setOf("station-1", "station-400", "station-700"), preview.recentIds())
+    }
+
+    @Test fun denseStartupRowsPreferTheCurrentPageToDistantTitlesWithinTheSameLimit() {
+        val now = 1_800_000_000L
+        val builder = GuideTitleSnapshot.Builder(now)
+        builder.add("grid", now - 900, now, "Previous")
+        repeat(90) { i ->
+            val start = now + i * 900
+            builder.add("grid", start, start + 900, "Quarter $i")
+        }
+        repeat(64) { i ->
+            val start = now - 3840 + i * 60
+            builder.add("busy", start, start + 60, "Brief $i")
+        }
+        builder.add("busy", now, now + 900, "Current")
+        builder.add("busy", now + 900, now + 1800, "Upcoming")
+        val bytes = builder.encode(mapOf(1L to "grid", 2L to "busy"))
+        val snapshot = checkNotNull(GuideTitleSnapshot.decode(bytes, now))
+        val grid = snapshot.gridRow(1, null, now)
+        assertEquals("Previous", grid.recent.single().title)
+        assertEquals("Quarter 0", grid.programs.first().title)
+        assertEquals(64, grid.programs.size + grid.recent.size)
+        assertEquals(listOf("Current", "Upcoming"), snapshot.programs(2L, null, now).map { it.title })
     }
 
     @Test fun joinsInterleavedProgramsByProviderIdAndNormalizesOffsets() {

@@ -4,9 +4,10 @@ import java.util.TimeZone
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.TV_GUIDE_SPAN
 
 internal const val GUIDE_TICK = 30 * 60L
-internal const val GUIDE_SPAN = 4 * GUIDE_TICK
+internal const val GUIDE_SPAN = TV_GUIDE_SPAN
 
 internal fun guideTick(time: Long): Long {
     val offset = TimeZone.getDefault().getOffset(time * 1000L) / 1000L
