@@ -37,6 +37,7 @@ internal data class SportsPreferences(
     val favorites: List<SportsFavorite> = emptyList(),
     val localAffiliates: LocalAffiliates = LocalAffiliates.Collapsed,
     val channelSort: SportsChannelSort = SportsChannelSort.Default,
+    val showGameClock: Boolean = false,
 ) {
     fun toggle(person: SportsFavorite): SportsPreferences {
         val others = favorites.filterNot { it.key == person.key }

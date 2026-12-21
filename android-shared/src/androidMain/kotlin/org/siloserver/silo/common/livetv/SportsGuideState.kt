@@ -260,6 +260,9 @@ class SportsGuideState(private val session: Session = Session()) {
     val localAffiliates get() = preferences.localAffiliates
     val channelSort get() = preferences.channelSort
     val hideScores get() = preferences.hideScores
+    val showGameClock get() = preferences.showGameClock
+    val gameClockHint get() = if (hideScores || scoresProtected) R.string.sports_game_clock_hidden
+        else R.string.sports_game_clock_hint
     val favorites get() = preferences.favorites
     val favoritesOnly get() = filters.favoritesOnly
 
@@ -273,6 +276,10 @@ class SportsGuideState(private val session: Session = Session()) {
 
     fun toggleScores() {
         if (!scoresProtected) changePreferences { it.copy(hideScores = !it.hideScores) }
+    }
+
+    fun toggleGameClock() {
+        if (!scoresProtected && !hideScores) changePreferences { it.copy(showGameClock = !it.showGameClock) }
     }
 
     fun toggleFavorite(person: SportsFavorite) = changePreferences { it.toggle(person) }

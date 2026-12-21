@@ -37,6 +37,9 @@
     <string name="sports_checking_more" tools:ignore="TypographyEllipsis">Checking listings...</string>
     <string name="sports_search">Search teams and fighters</string>
     <string name="sports_channels_only">Only events with channels</string>
+    <string name="sports_show_game_clock">Show game clock</string>
+    <string name="sports_game_clock_hint">NFL and NCAA football. Updates may lag.</string>
+    <string name="sports_game_clock_hidden">Available when scores are visible.</string>
     <string name="sports_affiliates">Local affiliates</string>
     <string name="sports_affiliates_count">Local affiliates (%1$d)</string>
     <string name="sports_affiliates_collapsed">Collapsed</string>

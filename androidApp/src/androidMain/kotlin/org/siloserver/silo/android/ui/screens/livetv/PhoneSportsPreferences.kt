@@ -104,6 +104,21 @@ internal fun SportsOptionsMenu(guide: SportsGuideState, manageFavorites: () -> U
             )
             DropdownMenuItem(
                 text = {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        Text(stringResource(CommonR.string.sports_show_game_clock))
+                        Text(stringResource(guide.gameClockHint), fontSize = 13.sp, lineHeight = 17.sp)
+                    }
+                },
+                modifier = Modifier.semantics {
+                    role = Role.Switch
+                    toggleableState = ToggleableState(guide.showGameClock)
+                },
+                trailingIcon = { Switch(checked = guide.showGameClock, onCheckedChange = null, enabled = !hidden) },
+                enabled = !hidden,
+                onClick = guide::toggleGameClock,
+            )
+            DropdownMenuItem(
+                text = {
                     Column {
                         Text(stringResource(CommonR.string.sports_affiliates))
                         Text(stringResource(guide.localAffiliates.label), fontSize = 13.sp,

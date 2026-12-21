@@ -53,7 +53,7 @@ data class SportsEvent(
     val bouts: List<SportsBout> = emptyList(),
     val segments: List<SportsSegment> = emptyList(),
     val result: String? = null,
-    // Accept the service's clock for compatibility. Only the period is shown.
+    // The optional clock is a reported snapshot. Never count down between updates.
     val period: String? = null,
     val clock: String? = null,
     @Transient val local: Boolean = false,

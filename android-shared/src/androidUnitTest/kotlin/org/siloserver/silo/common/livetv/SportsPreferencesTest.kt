@@ -54,13 +54,14 @@ class SportsPreferencesTest {
         val choice = game.favoriteOptions().first()
         coroutineScope {
             original.sports.change(this) { it.copy(channelsOnly = false) }
+            original.sports.change(this) { it.copy(showGameClock = true) }
             original.sports.change(this) { it.copy(hideScores = true) }
             original.sports.change(this) { it.copy(localAffiliates = LocalAffiliates.Hide) }
             original.sports.change(this) { it.copy(channelSort = SportsChannelSort.ByPlaylist) }
             original.sports.change(this) { it.toggle(choice) }
         }
-        assertEquals(SportsPreferences(true, false, listOf(choice), LocalAffiliates.Hide, SportsChannelSort.ByPlaylist),
-            store().readSports())
+        assertEquals(SportsPreferences(true, false, listOf(choice), LocalAffiliates.Hide,
+            SportsChannelSort.ByPlaylist, showGameClock = true), store().readSports())
         assertEquals(SportsPreferences(), store(profile = "second").readSports())
         assertEquals(SportsPreferences(), store(account = "two").readSports())
         assertEquals(SportsPreferences(), store(server = "work").readSports())
@@ -86,6 +87,7 @@ class SportsPreferencesTest {
         val old = Json.decodeFromString<SportsPreferences>("""{"hideScores":false,"channelsOnly":false}""")
         assertEquals(LocalAffiliates.Collapsed, old.localAffiliates)
         assertEquals(SportsChannelSort.Default, old.channelSort)
+        assertFalse(old.showGameClock)
         assertFalse(old.hideScores)
         assertFalse(old.channelsOnly)
     }
@@ -307,17 +309,20 @@ class SportsPreferencesTest {
     @Test fun progressOnlyAccompaniesFreshVisibleScoresInRowsAndDetails() {
         val live = game.copy(league = "NFL", period = "Q3", clock = "11:49")
         fun row(event: SportsEvent) = SportsRowText(SportsListing(event, emptyList()))
-        val view = show()
         val sample = row(live)
-        assertEquals("3 – 1 · Q3", view.cards(listOf(sample)).single().scoreLine)
-        assertEquals("3 – 1 · Q3", view.card(sample).scoreLine)
-        assertEquals("1 – 3 · Q3", view.card(row(live.copy(title = "United at City"))).scoreLine)
+        assertEquals("3 – 1 · Q3", show().cards(listOf(sample)).single().scoreLine)
+        assertEquals("3 – 1 · Q3", show().card(sample).scoreLine)
+        val settings = SportsPreferences(showGameClock = true)
+        val view = show(settings)
+        assertEquals("3 – 1 · Q3 11:49", view.cards(listOf(sample)).single().scoreLine)
+        assertEquals("3 – 1 · Q3 11:49", view.card(sample).scoreLine)
+        assertEquals("1 – 3 · Q3 11:49", view.card(row(live.copy(title = "United at City"))).scoreLine)
         assertEquals("3 – 1 · Halftime", view.card(row(live.copy(period = "HT"))).scoreLine)
         assertEquals("3 – 1 · Q3", view.card(row(live.copy(clock = null))).scoreLine)
         assertEquals("3 – 1", view.card(row(live.copy(status = SportsStatus.FINAL))).scoreLine)
-        assertEquals("Last known · 3 – 1", show(stale = true).card(sample).scoreLine)
-        assertTrue(show(filters = SportsFilters(query = "11:49")).cards(listOf(sample)).isEmpty())
-        for (render in listOf(show(SportsPreferences(hideScores = true)), show(delayed = true))) {
+        assertEquals("Last known · 3 – 1", show(settings, stale = true).card(sample).scoreLine)
+        assertTrue(show(settings, filters = SportsFilters(query = "11:49")).cards(listOf(sample)).isEmpty())
+        for (render in listOf(show(settings.copy(hideScores = true)), show(settings, delayed = true))) {
             assertNull(render.card(sample).scoreLine)
             assertNull(render.cards(listOf(sample)).single().progress)
         }
@@ -328,14 +333,18 @@ class SportsPreferencesTest {
     }
 
     @Test fun scoresAndBoutResultsRefreshOnExistingRowsIncludingOpenDetails() {
-        val before = game.copy(league = "NFL", period = "Q2")
+        val before = game.copy(league = "NFL", period = "Q2", clock = "1:10")
         val listing = SportsListing(before, listOf(SportsFeed(LiveChannel(1, "Station", playlist = "home"),
             SportsEvidence.GuideTitle, SportsTiming.GuideStart)))
         val row = SportsRowText(listing)
+        val settings = SportsPreferences(showGameClock = true)
+        val tick = show(settings, results = mapOf(game.id to before.copy(clock = "0:29")))
+        assertEquals("Q2 0:29", tick.cards(listOf(row)).single().progress)
+        assertEquals("Q2 0:29", tick.card(row).progress)
         val bout = fight.bouts.single().copy(result = "Decision")
         val results = mapOf(game.id to before.copy(homeScore = 10, period = "HT"),
             fight.id to fight.copy(bouts = listOf(bout), result = "New result"))
-        val view = show(results = results)
+        val view = show(settings, results = results)
         assertEquals("10 – 1 · Halftime", view.cards(listOf(row)).single().scoreLine)
         val details = view.card(row)
         assertEquals("10 – 1 · Halftime", details.scoreLine)
@@ -346,13 +355,14 @@ class SportsPreferencesTest {
         assertEquals("Last known · 10 – 1", show(stale = true, results = results).card(row).scoreLine)
     }
 
-    @Test fun gameClocksAreIgnoredAndOnlyRecognizedPeriodsAreShown() {
+    @Test fun onlyVerifiedFootballQuarterClocksAreShownWhenEnabled() {
+        val view = show(SportsPreferences(showGameClock = true))
         fun line(league: String, period: String?, clock: String? = "0:30"): String? {
             val event = game.copy(league = league, period = period, clock = clock)
-            return show().card(SportsRowText(SportsListing(event, emptyList()))).scoreLine
+            return view.card(SportsRowText(SportsListing(event, emptyList()))).scoreLine
         }
-        assertEquals("3 – 1 · Q1", line("NCAAF", "Q1", "15:00"))
-        assertEquals("3 – 1 · Q4", line("NFL", "Q4"))
+        assertEquals("3 – 1 · Q1 15:00", line("NCAAF", "Q1", "15:00"))
+        assertEquals("3 – 1 · Q4 0:30", line("NFL", "Q4"))
         for (invalid in listOf("15:01", "11:60", "5:6", "10:43 final", "55:00")) {
             assertEquals("3 – 1 · Q2", line("NFL", "Q2", invalid))
         }

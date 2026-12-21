@@ -214,7 +214,9 @@ internal fun SportsEvent.section(now: Long): SportsSection = when (status) {
     }
 }
 
-private val quarterPeriods = setOf("Q1", "Q2", "Q3", "Q4", "HT", "OT")
+private val footballClock = Regex("""(?:0?[0-9]|1[0-4]):[0-5][0-9]|15:00""")
+private val quarters = setOf("Q1", "Q2", "Q3", "Q4")
+private val quarterPeriods = quarters + setOf("HT", "OT")
 private val collegeHalves = setOf("1H", "2H", "HT", "OT")
 private val hockeyPeriods = setOf("P1", "P2", "P3", "OT", "SO")
 private val soccerPeriods = setOf("1H", "2H", "HT", "ET")
@@ -239,6 +241,7 @@ internal class SportsPresentation(
     private val results: Map<String, SportsEvent> = emptyMap(),
 ) {
     private val hidden = settings.hideScores || protected
+    private val showGameClock = settings.showGameClock
     private val localAffiliates = settings.localAffiliates
     private val favorites = settings.favorites.mapTo(mutableSetOf()) { it.key }
     private val strings = hashMapOf<Int, String>()
@@ -255,6 +258,8 @@ internal class SportsPresentation(
             else -> return null
         }
         if (period !in allowed) return null
+        if (showGameClock && sport == R.string.sports_football && period in quarters &&
+            clock != null && footballClock.matches(clock)) return "$period $clock"
         return if (period == "HT") text(R.string.sports_halftime) else period
     }
     private val time = DateFormat.getTimeFormat(context)

@@ -200,6 +200,19 @@ internal fun SportsPreferencesDialog(state: SportsGuideState, onBack: () -> Unit
             }
             Icon(icon, null, Modifier.size(20.dp), tint = ink)
         }
+        SportsButton(
+            Modifier.fillMaxWidth().semantics { toggleableState = ToggleableState(state.showGameClock) },
+            state::toggleGameClock, role = Role.Switch, enabled = !hidden,
+        ) { ink ->
+            val color = if (hidden) ink.copy(alpha = .55f) else ink
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(CommonR.string.sports_show_game_clock), color = color, style = type.labelMedium)
+                Text(stringResource(state.gameClockHint), color = if (hidden) color else ink.copy(alpha = .8f),
+                    style = type.bodySmall, fontSize = 14.sp)
+            }
+            Icon(if (state.showGameClock) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                null, Modifier.size(20.dp), tint = color)
+        }
         SportsButton(Modifier.fillMaxWidth().focusRequester(favorites), manage) { ink ->
             Text(stringResource(R.string.tv_sports_manage), Modifier.weight(1f), color = ink, style = type.labelMedium)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink)

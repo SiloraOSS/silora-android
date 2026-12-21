@@ -180,17 +180,22 @@ and playback behavior. Verify the following after upstream changes.
   for active dates. Resample time on reply and retain stale and rollback
   protection. In `SportsPresentation` update scores, periods and bout
   results without rematching channels or interrupting a pending choice.
-  Accept optional `period` and `clock` on `SportsEvent`. Show only the
-  verified period or Halftime alongside a fresh, visible live score.
-  Check `SportsMetadataTest`, `SportsPreferencesTest`, both pickers and
-  detail views for absent game clocks and unchanged kickoff times.
+  Accept optional `period` and `clock` on `SportsEvent`. Show a verified
+  period or Halftime with a fresh, visible live score. Default
+  `SportsPreferences.showGameClock` off. When enabled, append only the
+  reported NFL or NCAA football time (0:00–15:00) to Q1–Q4. Never count
+  down locally. Disable the switch while scores are hidden and preserve
+  the saved choice in `TvSportsDialogs` and `PhoneSportsPreferences`.
+  Check `SportsMetadataTest`, `SportsPreferencesTest`, `TvSportsPreferencesTest`
+  and `PhoneSportsGuideTest`. Verify lists, details and both Multiview
+  pickers with clocks on, off or unavailable and unchanged kickoff times.
   In `TvSportsGuide`, keep scores and periods centered across mixed
   channel counts. Check 1, 9, 34 and 116 channels at 100% and 115% text
   size in the TV list and Multiview picker.
 - **Privacy.** Keep Only events with channels on by default. Show scores
   when a loaded profile has no explicit Hide scores value, including older
   profiles. Hide results until loading succeeds and during delayed viewing.
-  Keep both switches and team and fighter IDs in `LiveTvStore` behind
+  Keep the preferences and team and fighter IDs in `LiveTvStore` behind
   the sign-out barrier. Distinguish channel favorites,
   school programs and shared club IDs. Check `SportsPreferencesTest` and
   `TvSportsPreferencesTest`. Prepare safe search terms off the UI thread.

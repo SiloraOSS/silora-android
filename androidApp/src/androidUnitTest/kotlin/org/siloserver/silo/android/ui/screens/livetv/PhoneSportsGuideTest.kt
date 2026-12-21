@@ -10,6 +10,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -161,5 +164,14 @@ class PhoneSportsGuideTest {
         ui.onNodeWithText("All sports").assertIsDisplayed()
         ui.onNodeWithText("All leagues").assertExists()
         ui.onNodeWithText("All playlists").assertExists()
+
+        ui.onNodeWithContentDescription("Sports Guide options").performClick()
+        val clock = ui.onNodeWithText("Show game clock")
+        clock.assertIsDisplayed().assertIsOff().performClick()
+        clock.assertIsOn()
+        ui.onNodeWithText("Hide scores").performClick()
+        clock.assertIsNotEnabled().assertIsOn()
+        ui.onNodeWithText("Hide scores").performClick()
+        clock.performClick().assertIsOff()
     }
 }
