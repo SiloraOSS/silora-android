@@ -237,6 +237,34 @@ class SportsCatalogTest {
         }
     }
 
+    @Test fun unzonedEventNameCannotOverrideANewListingOrSelectATimedRematch() = runBlocking {
+        val name = "NFL B 15: 20:20 SNF Lions at Vikings"
+        val slot = LiveChannel(15, name)
+        val ids = mapOf(15L to "event")
+        val owner = source("slots", GuideLineup(ids, emptyMap(), listOf(slot)))
+        val until = now + 21600
+        val game = discoverSportsEvents(emptyList(), listOf(owner.snapshot()), now, until, now).listings.single()
+        val feed = game.feeds.single()
+        assertEquals(0L, game.event.start)
+        assertEquals(SportsTiming.Unverified, feed.timing)
+        suspend fun check(input: SearchPlaylist, events: List<SportsEvent> = emptyList()) =
+            game.event.recheckFeed(feed.channel.key, null, events, listOf(input), now, until, now,
+                requireIndependentRow = true)
+        assertEquals(feed, check(owner.snapshot()))
+        val replacement = slot.copy(name = "NFL B 15: 20:20 Packers at Dolphins")
+        assertNull(check(owner.snapshot().copy(catalog = listOf(replacement))))
+        val timed = game.event.copy(id = "first", start = now, local = false)
+        assertNull(check(owner.snapshot(), listOf(timed, timed.copy(id = "second", start = now + 10800))))
+        assertNull(check(owner.snapshot(), listOf(timed.copy(status = SportsStatus.CANCELED))))
+        xml("""
+            <programme channel="event" start="20261220180000" stop="20261220210000">
+                <title>Local News</title>
+            </programme>
+        """, ids).use { reader ->
+            assertNull(check(owner.snapshot(provider.id to reader)))
+        }
+    }
+
     @Test fun aLocalSelectionNeedsTheFullSlateButOnlyRereadsItsOwnEffectiveGuideRow() = runBlocking {
         val slots = source("sports", GuideLineup(emptyMap(), emptyMap(), listOf(
             LiveChannel(1, "NFL Tennessee Titans"),
@@ -256,6 +284,13 @@ class SportsCatalogTest {
             val slot = ChannelKey(slots.key, 1L)
             val key = ChannelKey(other.key, 1L)
             assertEquals(setOf(slot, key), game.feeds.map { it.channel.key }.toSet())
+            suspend fun duringScan(channel: ChannelKey) = game.event.recheckFeed(
+                channel, null, emptyList(), sources, now, until, now, requireIndependentRow = true,
+            )
+            // The title establishes this game on its own. Its team channel
+            // cannot establish which game is airing without the other row.
+            assertEquals(key, duringScan(key)?.channel?.key)
+            assertNull(duringScan(slot))
             suspend fun checkAt(channel: ChannelKey, at: Long) = game.event.recheckFeed(
                 channel, null, emptyList(), sources, now, until, at, result.evidence,
             )
@@ -266,6 +301,7 @@ class SportsCatalogTest {
             // Even with the same slate, a correction on the selected station is binding.
             other.schedules.assign(key, EpgAssignment(11L, "alternate", "Alternate"))
             assertNull(checkAt(key, now))
+            assertNull(duringScan(key))
         }
     }
 

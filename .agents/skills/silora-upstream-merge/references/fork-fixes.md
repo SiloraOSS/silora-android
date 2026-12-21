@@ -165,6 +165,17 @@ and playback behavior. Verify the following after upstream changes.
   scan continues. Keep playlist-only suggestions separate on mixed boards.
   Run `SportsScanTest`, `SportsCatalogTest`, `XmlGuideIndexTest` and
   `LiveSearchTest`. Verify 239 and 240 seconds and a manual refresh.
+- **Tuning during a scan.** In `SportsGuideState`, a manual refresh or
+  four-minute deadline starts discovery without discarding unchanged
+  competitors needed to validate a single selection. Keep
+  `SportsRead.tuneEvidence` separate from permission to skip a scan.
+  Re-read the selected channel. When inputs change, let a playlist matchup
+  proceed if its row independently confirms the same event. An event feed
+  naming both opponents can confirm an untimed local game without guessing
+  a time zone. Keep cross-channel checks for team-only feeds and fight
+  segments. Check `TvSportsTuningTest` with another playlist blocked and
+  `SportsCatalogTest` with a conflicting program, changed assignment,
+  cancellation and timed rematch.
 - **Scores.** Keep `SportsCalendar` on the original two-minute schedule
   for active dates. Resample time on reply and retain stale and rollback
   protection. In `SportsPresentation` update scores, periods and bout

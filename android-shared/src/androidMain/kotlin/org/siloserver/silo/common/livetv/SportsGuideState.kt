@@ -77,6 +77,7 @@ internal class SportsRead(
     private val until: Long,
     private val sampled: Long,
     private val elapsed: Long = SystemClock.elapsedRealtime() / 1000,
+    val revision: Int = 0,
 ) {
     private val api = inputs.map { it.programs() }
 
@@ -95,6 +96,17 @@ internal class SportsRead(
     // Undated ET/PT/UTC clocks can roll into a different provider day.
     fun expiresAt(schedule: SportsSchedule) =
         minOf(sampled + SPORTS_LISTING_SECONDS, schedule.nextChange, (sampled / 3600 + 1) * 3600)
+
+    // The four-minute deadline and Refresh require a new scan, but neither
+    // changes which other games can compete for the selected slot. Recheck
+    // just that row if the complete discovery still has the same inputs.
+    fun tuneEvidence(
+        latest: List<SportsInput>, slate: List<SportsEvent>, start: Long, end: Long, now: Long,
+        schedule: SportsSchedule, elapsedNow: Long = SystemClock.elapsedRealtime() / 1000,
+    ): List<SportsEvent>? = schedule.evidence.takeIf {
+        schedule.complete && now < schedule.nextChange &&
+            current(latest, slate, start, end, now, elapsedNow = elapsedNow)
+    }
 
     fun current(
         latest: List<SportsInput>, slate: List<SportsEvent>, start: Long, end: Long, now: Long,
@@ -152,8 +164,8 @@ internal fun SportsSchedule.replacementFor(event: SportsEvent): SportsListing? =
     listings.firstOrNull { it.event.id == event.id }
         ?: listings.singleOrNull { equivalentSportsEvent(it.event, event) }
 
-/** A different channel may now confirm that prelims ended or an untimed
- * slot belongs to another game. Recheck those against all enabled listings. */
+/** Rebuild the selected matchup from its own row when possible. Team-only
+ * channels and fight segments can depend on other stations' listings. */
 internal suspend fun SportsEvent.recheckFeed(
     key: ChannelKey,
     segment: String?,
@@ -163,20 +175,31 @@ internal suspend fun SportsEvent.recheckFeed(
     until: Long,
     now: Long,
     evidence: List<SportsEvent>? = null,
+    requireIndependentRow: Boolean = false,
 ): SportsFeed? {
+    if (requireIndependentRow && isFight) return null
     val source = playlists.singleOrNull { it.source.key == key.playlist } ?: return null
     val current = withContext(Dispatchers.Default) { source.catalog?.firstOrNull { it.id == key.id } } ?: return null
     // Always reload the selected row and rematch it at the current time.
     // On unchanged inputs its competitors and cross-station segment times
     // are already known. Never retain the raw XML rows between scans.
-    val targeted = evidence != null || !local && !(isFight && segment != null)
+    val targeted = requireIndependentRow || evidence != null || !local && !(isFight && segment != null)
     val candidates = if (targeted) listOf(source.copy(catalog = listOf(current))) else playlists
     val check = discoverSportsEvents(events, candidates, from, until, now, selectedOnly = targeted, evidence = evidence)
-    if (evidence != null && !check.complete) return null
+    if ((requireIndependentRow || evidence != null) && !check.complete) return null
     val hit = check.replacementFor(this) ?: return null
     if (!sameBroadcastAs(hit.event)) return null
     if (segment != null && segment.split(" · ").any { segmentStart(it) != hit.event.segmentStart(it) }) return null
-    return hit.feeds.firstOrNull { it.channel.key == key && it.segment == segment }
+    val feed = hit.feeds.firstOrNull { it.channel.key == key && it.segment == segment } ?: return null
+    if (!requireIndependentRow) return feed
+    // A feed such as "20:20 Lions at Vikings" names the matchup even
+    // without a time zone. It must independently reproduce the same
+    // untimed event, never choose a kickoff or a leg of a doubleheader.
+    return when (feed.evidence) {
+        SportsEvidence.TeamChannel, SportsEvidence.RegionalListing -> null
+        SportsEvidence.EventChannel -> feed.takeIf { it.timing != SportsTiming.Unverified || local && start == 0L }
+        SportsEvidence.GuideTitle, SportsEvidence.GuideDescription -> feed
+    }
 }
 
 /** A poll can finish during or after a slow XMLTV read. If the events
@@ -292,7 +315,6 @@ class SportsGuideState(private val session: Session = Session()) {
 
     fun refresh() {
         changed = false
-        lastRead = null
         refreshRequest++
     }
 
@@ -437,7 +459,9 @@ class SportsGuideState(private val session: Session = Session()) {
         }
         val events = fixtures
         val revision = refreshRequest
-        fun reusable(at: Long) = lastRead?.current(inputs, metadata.events, from, until, at, schedule) == true
+        fun reusable(at: Long) = lastRead?.let {
+            it.revision == revision && it.current(inputs, metadata.events, from, until, at, schedule)
+        } == true
         LaunchedEffect(this, service, inputs, events, from, until, active, revision) {
             if (!active) return@LaunchedEffect
             scanning = !reusable(clockSeconds())
@@ -465,7 +489,7 @@ class SportsGuideState(private val session: Session = Session()) {
                 reusable = ::reusable,
                 scan = { at ->
                     scanning = true
-                    reading = SportsRead(inputs, events, from, until, at)
+                    reading = SportsRead(inputs, events, from, until, at, revision = revision)
                     if (scannedDay != day && playlists.any { it.index != null && (it.catalog?.size ?: 0) >= 5_000 }) {
                         firstSportsMatches(events, playlists, from, until, at)?.let { first ->
                             val text = first.prepare(inputs)
@@ -487,26 +511,33 @@ class SportsGuideState(private val session: Session = Session()) {
             if (request == null || !active) return@LaunchedEffect
             val channel = request.feed.channel
             val source = sources[channel.playlist]
-            // Playback can warm another guide row before Back. Join the
-            // fresh scan if that changes cross-channel evidence instead of
-            // running two whole-lineup reads at the same time.
-            if (scanning && (request.event.local || request.event.isFight) && !reusable(clockSeconds())) {
+            val needsContext = request.event.local || request.event.isFight && request.feed.segment != null
+            var check: SportsRead
+            var fresh: SportsFeed?
+            var triedRow = false
+            while (true) {
+                val at = clockSeconds()
+                val slate = metadata.events
+                check = SportsRead(inputs, slate, from, until, at)
+                val evidence = lastRead?.tuneEvidence(inputs, slate, from, until, at, schedule)
+                val tryRow = !triedRow && needsContext && evidence == null
+                fresh = try {
+                    if (source == null || !source.playlist.enabled ||
+                        !source.store.isCurrent(source.playlist)) null
+                    else request.event.recheckFeed(
+                        channel.key, request.feed.segment, slate, inputs.map { it.search }, from, until, at, evidence,
+                        requireIndependentRow = tryRow,
+                    )
+                } catch (_: IOException) { null }
+                currentCoroutineContext().ensureActive()
+                if (pending !== request) return@LaunchedEffect
+                if (!tryRow || fresh != null) break
+                // Only join discovery if the selected row cannot establish
+                // the match by itself. Never queue a second full scan behind it.
+                triedRow = true
                 snapshotFlow { scanning }.first { !it }
                 if (pending !== request) return@LaunchedEffect
             }
-            val at = clockSeconds()
-            val slate = metadata.events
-            val check = SportsRead(inputs, slate, from, until, at)
-            val evidence = schedule.evidence.takeIf { reusable(at) }
-            val fresh = try {
-                if (source == null || !source.playlist.enabled ||
-                    !source.store.isCurrent(source.playlist)) null
-                else request.event.recheckFeed(
-                    channel.key, request.feed.segment, slate, inputs.map { it.search }, from, until, at, evidence,
-                )
-            } catch (_: IOException) { null }
-            currentCoroutineContext().ensureActive()
-            if (pending !== request) return@LaunchedEffect
             val current = schedule.replacementFor(request.event)
             val hiddenAffiliate = localAffiliates == LocalAffiliates.Hide && fresh != null &&
                 fresh.channelType(request.event, source?.groups?.find { it.id == fresh.channel.groupId }?.name) ==

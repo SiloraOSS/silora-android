@@ -3,6 +3,7 @@ package org.siloserver.silo.common.livetv
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
@@ -73,6 +74,22 @@ class SportsScanTest {
         assertFalse(reusable(125, changing))
         val beforeHour = SportsRead(emptyList(), events, 0, 86_400, 3_580, elapsed = 0)
         assertEquals(3_600L, beforeHour.expiresAt(rows))
+    }
+
+    @Test fun theFourMinuteRefreshCanReuseCompetitorsForOneFeedButNotAcrossARealChange() {
+        val game = SportsEvent("1", "NFL", 200, "A vs B", status = SportsStatus.LIVE)
+        val events = listOf(game)
+        val schedule = SportsSchedule(emptyList(), true, events, nextChange = 600)
+        val read = SportsRead(emptyList(), events, 0, 86_400, 100, elapsed = 0)
+        fun evidence(at: Long, rows: SportsSchedule = schedule, event: SportsEvent = game, elapsed: Long = at - 100) =
+            read.tuneEvidence(emptyList(), listOf(event), 0, 86_400, at, rows, elapsed)
+        assertFalse(read.current(emptyList(), events, 0, 86_400, 340, schedule, elapsedNow = 240))
+        assertEquals(events, evidence(340, event = game.copy(homeScore = 17)))
+        assertNull(evidence(340, schedule.copy(complete = false)))
+        assertNull(evidence(340, event = game.copy(status = SportsStatus.FINAL)))
+        assertNull(evidence(340, elapsed = 100))
+        assertNull(evidence(600))
+        assertNull(evidence(3_600, schedule.copy(nextChange = Long.MAX_VALUE)))
     }
 
     @Test fun aScheduleThatArrivesDuringASelectionCanChangeTheMatchButScoresAloneCannot() {
