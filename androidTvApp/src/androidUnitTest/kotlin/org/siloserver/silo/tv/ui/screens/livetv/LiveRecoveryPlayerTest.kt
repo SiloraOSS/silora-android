@@ -34,8 +34,10 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +68,7 @@ import org.siloserver.silo.tv.BuildConfig
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
+import org.siloserver.silo.updates.UpdatePlayback
 
 // Count actual HTTP requests, including any retries hidden inside the media loader.
 @RunWith(RobolectricTestRunner::class)
@@ -254,6 +257,62 @@ class LiveRecoveryPlayerTest {
 
     @Test fun adaptiveBufferingStopsRetryingOnRejection() {
         checkRequests(timeshift = false, responses = listOf(503, 403), adaptive = true)
+    }
+
+    @Test fun updateProtectionFollowsTheTuneAcrossPreviewRetuneAndPausedReplay() {
+        val release = CountDownLatch(1)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            exchange.use {
+                release.await(15, TimeUnit.SECONDS)
+                it.sendResponseHeaders(403, -1)
+            }
+        }
+        server.start()
+        try {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store = LiveTvStore(context.getSharedPreferences("update-player", 0), context.filesDir,
+                "server", "test", "profile", DefaultIdentityTransitionBarrier(), 0)
+            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test", liveTvHttpClient())
+            val schedules = GuideSchedules(provider, store)
+            val banner = LiveBannerState()
+            val pickingProfile = MutableStateFlow(true)
+            var visible by mutableStateOf(true)
+            var fullscreen by mutableStateOf(false)
+            var channel by mutableStateOf(LiveChannel(1, "First"))
+            var replay by mutableStateOf<ReplayRequest?>(null)
+            ui.setContent {
+                if (visible) LiveChannelPlayer(
+                    provider, channel, null, schedules, fullscreen, banner, emptyList(),
+                    {}, {}, Modifier, 1, true, LiveBufferSize.Default, LivePlaybackBuffer.Three,
+                    false, replay, {}, {}, profileSelectionRequired = pickingProfile, onStep = {},
+                )
+            }
+            ui.runOnIdle {
+                assertFalse(UpdatePlayback.isActive())
+                pickingProfile.value = false
+            }
+            ui.runOnIdle {
+                assertTrue(UpdatePlayback.isActive())
+                fullscreen = true
+            }
+            ui.runOnIdle {
+                assertTrue(UpdatePlayback.isActive())
+                channel = LiveChannel(2, "Second")
+            }
+            ui.runOnIdle {
+                assertTrue(UpdatePlayback.isActive())
+                replay = ReplayRequest(GuideProgram(0, 3600, "Replay", "", "1970-01-01:00-00"), paused = true)
+            }
+            ui.runOnIdle {
+                assertTrue(UpdatePlayback.isActive())
+                visible = false
+            }
+            ui.runOnIdle { assertFalse(UpdatePlayback.isActive()) }
+        } finally {
+            release.countDown()
+            server.stop(0)
+        }
     }
 
     @Test fun liveRemoteSwitchesChannelsAndRunsShortcutsOnlyWithControlsHidden() {
@@ -527,6 +586,7 @@ class LiveRecoveryPlayerTest {
                 ui.onAllNodes(hasText(unavailable)).fetchSemanticsNodes().isNotEmpty()
             }
             ui.runOnIdle {
+                assertFalse(UpdatePlayback.isActive()) // No more retries, even with the preview still composed.
                 fullscreen = true
                 banner.panel = LiveBanner.Tools
             }

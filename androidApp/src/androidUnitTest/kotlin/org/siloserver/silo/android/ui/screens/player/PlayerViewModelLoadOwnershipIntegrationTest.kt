@@ -1243,6 +1243,7 @@ class PlayerViewModelLoadOwnershipIntegrationTest {
             viewModel.onApproachingEnd(videoEnded = true)
             assertTrue(viewModel.uiState.value.showUpNext)
             assertEquals(PlayerViewModel.UP_NEXT_COUNTDOWN_SECONDS, viewModel.uiState.value.upNextCountdownSeconds)
+            assertTrue(viewModel.continuesAfterEpisode(streamEnded = true))
 
             viewModel.playUpNextNow()
             starter.awaitRequestCount(2)
@@ -1261,8 +1262,10 @@ class PlayerViewModelLoadOwnershipIntegrationTest {
 
             starter.complete(1, ready(successor, "session-b"))
             viewModel.awaitState { it.sessionId == "session-b" && !it.isLoading }
+            assertTrue(viewModel.continuesAfterEpisode(streamEnded = false))
             viewModel.onFirstVideoFrameRendered(viewModel.uiState.value.mediaMountGeneration)
             runCurrent()
+            assertFalse(viewModel.continuesAfterEpisode(streamEnded = false))
             // The advance already named the following pick; no sequential episode replaces it.
             assertEquals("episode-c", viewModel.uiState.value.nextEpisode?.contentId)
             assertTrue(viewModel.uiState.value.nextEpisode?.isEpisode == true)
@@ -1336,7 +1339,7 @@ class PlayerViewModelLoadOwnershipIntegrationTest {
 
     @Test
     fun aShuffleWithOnePlayableItemShowsFinishedAndPlayNowDoesNothing() = runTest(dispatcher) {
-        val server = FakeShuffleServer().apply {
+        val server = FakeShuffleServer(dispatcher).apply {
             read = FakeShuffleServer.shuffle(FakeShuffleServer.EPISODE_A, FakeShuffleServer.EPISODE_A)
         }
         val starter = DeferredNonCooperativeStarter()
@@ -1346,7 +1349,10 @@ class PlayerViewModelLoadOwnershipIntegrationTest {
             val viewModel = fixture.viewModel
             startShuffledEpisode(starter, viewModel)
             viewModel.onApproachingEnd(videoEnded = true)
+            // A final shuffle lookup can still arm auto-play until it confirms there is no next pick.
+            assertTrue(viewModel.continuesAfterEpisode(streamEnded = true))
             runCurrent()
+            assertFalse(viewModel.continuesAfterEpisode(streamEnded = true))
             assertTrue(viewModel.uiState.value.showUpNext)
             assertNull(viewModel.uiState.value.nextEpisode)
             assertNull(viewModel.uiState.value.upNextCountdownSeconds)
