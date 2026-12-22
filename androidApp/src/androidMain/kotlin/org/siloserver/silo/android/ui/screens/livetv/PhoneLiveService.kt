@@ -2,8 +2,10 @@ package org.siloserver.silo.android.ui.screens.livetv
 
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ContentResolver
 import android.content.Intent
 import android.os.Looper
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -84,11 +86,11 @@ class PhoneLiveService : MediaSessionService() {
             .setSlots(CommandButton.SLOT_FORWARD, CommandButton.SLOT_OVERFLOW)
             .build()
         // Only the bundled Silora mark, never a provider logo or network fetch.
-        val mark = resources.openRawResource(R.mipmap.ic_launcher_foreground).use { it.readBytes() }
+        val mark = "${ContentResolver.SCHEME_ANDROID_RESOURCE}://$packageName/${R.mipmap.ic_launcher_foreground}".toUri()
         fun label(title: Int) = MediaMetadata.Builder()
             .setTitle(getString(title))
             .setArtist(getString(CommonR.string.silora_app_name))
-            .setArtworkData(mark, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            .setArtworkUri(mark)
             .setIsPlayable(true)
             .build()
         val controls = LiveControls(audio, owner, label(R.string.phone_live_title),

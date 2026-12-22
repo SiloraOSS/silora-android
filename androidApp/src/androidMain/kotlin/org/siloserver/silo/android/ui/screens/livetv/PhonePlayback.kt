@@ -78,6 +78,13 @@ import org.siloserver.silo.common.livetv.timeshiftBytes
 import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
 import org.siloserver.silo.common.player.PlaybackBufferPolicy
 
+// No renderer is enabled for a silent video while listening. Media3 can
+// report ENDED immediately instead of READY. Empty tracks also occur normally
+// between periods and during recovery, so only act on known media groups.
+internal fun Tracks.lacksBackgroundAudio() =
+    (containsType(C.TRACK_TYPE_VIDEO) || containsType(C.TRACK_TYPE_AUDIO)) &&
+        !isTypeSelected(C.TRACK_TYPE_AUDIO)
+
 /** Owned by the composition. A playing service must never root the screen or its catalog. */
 internal class PhonePlaybackUi(
     val onWatched: (LiveChannel) -> Unit,
@@ -324,9 +331,8 @@ internal class PhoneTune(
     var rendered by mutableStateOf(false)
         private set
     val hasAudio get() = tracks.audio.any { it.selected }
-    // Track selection is temporarily empty while recovering or changing programs.
-    // A settled video-only tune must not silently hold a background provider slot.
-    val missingAudio get() = status == null && engine.playbackState == Player.STATE_READY && !hasAudio
+    val missingAudio get() = status == R.string.phone_live_audio_unavailable ||
+        (status == null && engine.playbackState == Player.STATE_READY && !hasAudio)
     // A successor archive may start and finish entirely with the screen off.
     // Its audio advances replay recovery, but cannot qualify as a PiP picture.
     private var heard = false
@@ -632,6 +638,7 @@ internal class PhoneTune(
 
     override fun onTracksChanged(tracks: Tracks) {
         this.tracks = LiveTracks(tracks)
+        if (owner.hidden && tracks.lacksBackgroundAudio()) status = R.string.phone_live_audio_unavailable
         if (owner.hidden && activelyPlaying && hasAudio) heard = true
     }
 
@@ -650,6 +657,12 @@ internal class PhoneTune(
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
+        // Do not skip a silent archive, jump to live or retry a valid silent
+        // response. The background owner reports the problem and releases it.
+        if (owner.hidden && engine.currentTracks.lacksBackgroundAudio()) {
+            status = R.string.phone_live_audio_unavailable
+            return
+        }
         when (playbackState) {
             Player.STATE_IDLE -> Unit
             Player.STATE_READY -> {

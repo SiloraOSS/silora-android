@@ -2,6 +2,12 @@ package org.siloserver.silo.android.ui.screens.livetv
 
 import android.app.Application
 import android.content.Context
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -82,6 +88,21 @@ class PhoneLiveAudioTest {
         assertTrue(active.listening)
         assertFalse(active.copy(playing = false).listening)
         assertFalse(active.copy(interrupted = true).listening)
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test fun silentSuccessorEndsListeningButAnEmptyTransitionDoesNot() {
+        fun group(type: String, selected: Boolean) = Tracks.Group(
+            TrackGroup(Format.Builder().setSampleMimeType(type).build()),
+            false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(selected),
+        )
+        val video = group(MimeTypes.VIDEO_H264, false)
+        val audio = group(MimeTypes.AUDIO_AAC, true)
+        assertFalse(Tracks.EMPTY.lacksBackgroundAudio())
+        assertFalse(Tracks(listOf(video, audio)).lacksBackgroundAudio())
+        assertFalse(Tracks(listOf(audio)).lacksBackgroundAudio())
+        assertTrue(Tracks(listOf(video)).lacksBackgroundAudio())
+        assertTrue(Tracks(listOf(video, group(MimeTypes.AUDIO_AAC, false))).lacksBackgroundAudio())
     }
 
     @Test fun disabledPlaylistCannotLeaveASelectedRowOrSearchResultsForRetuning() {

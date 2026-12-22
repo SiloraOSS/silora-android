@@ -309,7 +309,10 @@ For mobile background audio (3J), keep the device opt-in in
 `PhoneLiveService` only from an established, visible single channel. It projects
 `PhoneLiveAudio` under its own Media3 session and notification 1003. Leave
 the library and Cast services and media-button entry point alone. Use only
-the bundled Silora mark. No tune arguments, provider artwork, station labels
+the bundled Silora mark via its local resource URI. An audio-less successor
+may go straight to ENDED. Verify that known silent video cannot advance
+the archive or trigger retries, and that empty transitional tracks remain
+eligible for recovery. No tune arguments, provider artwork, station labels
 or program titles belong in system controls. Keep the immutable launch action
 free of playback parameters. Verify a previous session cannot restart or stop
 a later one. Test `PhoneLiveAudioTest`, `LiveTvStoreTest` and
