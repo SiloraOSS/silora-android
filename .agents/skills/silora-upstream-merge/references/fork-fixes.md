@@ -1,6 +1,6 @@
 # Silora fork preservation checklist
 
-Updated December 19, 2026. This is the source/test map for active IDs in
+Updated December 21, 2026. This is the source/test map for active IDs in
 [FORK_DIFFERENCES.md](../../../../FORK_DIFFERENCES.md), not a separate approval
 list. Required behavior and status belong in that manifest. Recheck these
 pointers against current code when integrating upstream; do not use an old
@@ -2215,6 +2215,16 @@ the TV buttons wrap into separate rows when both labels cannot fit. The live
 preview should remain visible when the overlay opens before the video ends.
 See `PlayerNextUpScreen.kt`, `PlayerScreen.kt`, and `TvPlayerScreen.kt`.
 
+
+## Android shared test heap (`android-shared-test-heap`)
+
+Keep `maxHeapSize = "1536m"` on `Test` tasks in `android-shared/build.gradle.kts`.
+Leave the Gradle daemon and other modules unchanged. Run
+`./gradlew :android-shared:testDebugUnitTest :android-shared:testReleaseUnitTest --info`
+without a local override. Check for `-Xmx1536m` on the test workers and
+verify `PgsSupExtractorTest` and `ParallelRangeTest` in the full run. Retire the
+override only after an upstream fix or equivalent heap setting passes both
+suites repeatedly.
 
 ## Identity and builds (`identity`, `release-tooling`)
 

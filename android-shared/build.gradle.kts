@@ -202,6 +202,12 @@ android {
     }
 }
 
+// The oversized PGS subtitle fixture can exhaust the default test worker heap
+// when it runs alongside the rest of the Android shared suite.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    maxHeapSize = "1536m"
+}
+
 // Room schema export — the generated JSON schemas are committed under
 // android-shared/schemas/ and are the source of truth for migration tests.
 room {
