@@ -2,7 +2,9 @@ package org.siloserver.silo.android.ui.screens.livetv
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.media.AudioDeviceInfo
+import androidx.activity.ComponentActivity
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -24,6 +26,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.android.R
@@ -52,6 +55,25 @@ class PhoneLiveAudioTest {
         context.getSharedPreferences("test-playlists", 0), context.filesDir, "server", "account", profile,
         transitions, transitions.generation.value,
     )
+
+    @Test fun pipDismissalCanLoseTheWindowFlagBeforeStopButExpansionClearsTheVisit() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+        val pip = PhonePipVisit(activity)
+        controller.pause()
+        assertFalse(pip.entered)
+        activity.onPictureInPictureModeChanged(true, Configuration())
+        activity.onPictureInPictureModeChanged(false, Configuration())
+        assertFalse(activity.isInPictureInPictureMode)
+        assertTrue(pip.entered)
+        controller.resume()
+        assertFalse(pip.entered)
+        pip.close()
+        controller.pause()
+        activity.onPictureInPictureModeChanged(true, Configuration())
+        assertFalse(pip.entered)
+        controller.stop().destroy()
+    }
 
     @Test fun optInIsLocalAndIndependentOfTheOtherPlaybackSettings() {
         val defaults = preferences.playback.value
@@ -135,7 +157,7 @@ class PhoneLiveAudioTest {
 
     @androidx.annotation.OptIn(UnstableApi::class)
     @Test fun archiveKeepsSelectedLanguagesButNeverInheritsTheHiddenVideoFlag() {
-        val defaults = TrackSelectionParameters.Builder(context).build()
+        val defaults = TrackSelectionParameters.DEFAULT
         fun choice(mime: String, language: String) = TrackSelectionOverride(
             TrackGroup(Format.Builder().setSampleMimeType(mime).setLanguage(language).build()), 0,
         )

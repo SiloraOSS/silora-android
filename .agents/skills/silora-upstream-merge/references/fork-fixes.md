@@ -329,7 +329,10 @@ own old guide readers. A lost recording or an audio-less
 successor must not hold the background slot. Disable or remove a playlist
 while listening, unlock and try the old row. Check there is no new request
 or stale guide. Verify a removed playlist cancels old tap actions. Confirm Stop dismisses a pinned Activity without
-exposing the browser in PiP.
+exposing the browser in PiP. Keep `PhonePipVisit` in `PhonePlayerLifecycle.kt`
+scoped to the opted-in, started screen. Android 8 can clear the window flag
+before Stop. Verify X ends listening before and after locking in PiP. Expanding
+then pressing Home with PiP denied should still allow background listening.
 Verify the same TS request through lock, Home and PiP, including the denied
 PiP path, replay, and return after Activity destruction. In `LiveLoadControl`
 keep the preceding video keyframe inside the current allocation for opt-in

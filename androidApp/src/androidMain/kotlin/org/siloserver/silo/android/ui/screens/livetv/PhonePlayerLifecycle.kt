@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Rect
 import android.os.PowerManager
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -19,7 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.content.ContextCompat
+import androidx.core.util.Consumer
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -40,6 +44,35 @@ import org.siloserver.silo.common.pip.SiloPictureInPicturePlaybackState
 import org.siloserver.silo.common.pip.SiloPictureInPictureSurface
 import org.siloserver.silo.common.settings.PlayerSettingsStore
 import kotlin.math.roundToInt
+
+/** On Android 8 the window can lose its PiP flag before onStop when X is
+ * pressed. Expansion resumes the activity. Only remember confirmed PiP
+ * entry for this started interval, never an attempted launch. */
+internal class PhonePipVisit(private val activity: ComponentActivity) :
+    DefaultLifecycleObserver, Consumer<PictureInPictureModeChangedInfo>, AutoCloseable {
+    var entered = activity.isInPictureInPictureMode
+        private set
+
+    init {
+        activity.addOnPictureInPictureModeChangedListener(this)
+        activity.lifecycle.addObserver(this)
+    }
+
+    override fun accept(value: PictureInPictureModeChangedInfo) {
+        if (value.isInPictureInPictureMode || activity.lifecycle.currentState == Lifecycle.State.RESUMED) {
+            entered = value.isInPictureInPictureMode
+        }
+    }
+
+    override fun onResume(owner: LifecycleOwner) {
+        entered = activity.isInPictureInPictureMode
+    }
+
+    override fun close() {
+        activity.lifecycle.removeObserver(this)
+        activity.removeOnPictureInPictureModeChangedListener(this)
+    }
+}
 
 /** PiP stays STARTED. Only a foreground session that has already played
  * can outlive the screen. Other tunes retain the release-and-restore path. */
@@ -166,6 +199,7 @@ internal fun PhonePlaybackLifecycle(
         // System UI can send USER_PRESENT from a different UID after onStart ran
         // under the keyguard. Keep this filter limited to protected system actions.
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        val pip = if (audio != null && activity is ComponentActivity) PhonePipVisit(activity) else null
         startIfUnlocked()
         // One owner follows the selected channel through PiP, replay restoration,
         // reconnects and Multiview promotion. An unavailable tune has exhausted retries.
@@ -177,8 +211,9 @@ internal fun PhonePlaybackLifecycle(
             registration.close()
             identity.cancel()
             context.unregisterReceiver(receiver)
-            val closingPip = activity?.isInPictureInPictureMode == true && unlocked() &&
-                !activity.isChangingConfigurations && !playback.hidden
+            pip?.close()
+            val closingPip = activity != null && (activity.isInPictureInPictureMode || pip?.entered == true) &&
+                unlocked() && !activity.isChangingConfigurations && !playback.hidden
             stop(keepAudio = !closingPip && activity?.isFinishing != true, exit = closingPip && audio != null)
         }
     }
