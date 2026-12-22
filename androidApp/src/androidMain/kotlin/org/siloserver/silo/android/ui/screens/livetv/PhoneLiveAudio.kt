@@ -97,10 +97,8 @@ internal class PhoneLiveAudio(
         return item.title.takeIf { store.profileVisitKey == item.visit }
     }
 
-    fun recordingUnavailable(playback: PhonePlayback, store: LiveTvStore) {
-        if (store.identityCurrent) error.value = PhoneAudioFailure(
-            store.profileVisitKey, R.string.phone_live_recording_unavailable,
-        )
+    fun unavailable(playback: PhonePlayback, store: LiveTvStore, title: Int) {
+        if (store.identityCurrent) error.value = PhoneAudioFailure(store.profileVisitKey, title)
         release(playback)
         playback.end()
     }
@@ -152,7 +150,7 @@ internal class PhoneLiveAudio(
             } catch (_: IOException) {
                 // Fail closed if the encrypted account slot becomes unreadable.
             }
-            stop(owner)
+            if (owner === current.value) unavailable(playback, store, R.string.phone_live_playlist_unavailable)
         }
         owner.scope.launch {
             selectionRequired.first { it }
@@ -197,8 +195,7 @@ internal class PhoneLiveAudio(
                     if (playback.hidden) {
                         val title = if (playback.session?.missingAudio == true) R.string.phone_live_audio_unavailable
                             else playback.session?.status ?: R.string.phone_live_unavailable
-                        error.value = PhoneAudioFailure(store.profileVisitKey, title)
-                        stop(owner)
+                        unavailable(playback, store, title)
                     } else release(owner)
                 } else {
                     owner.state.value = state

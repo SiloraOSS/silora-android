@@ -316,7 +316,10 @@ a later one. Test `PhoneLiveAudioTest`, `LiveTvStoreTest` and
 `ProfileLaunchPreferencesTest`. Check profile changes, playlist removal, Cast
 handoff, transient and permanent focus loss, noisy route loss and the two-minute
 hidden pause deadline, including sleep. A lost recording or an audio-less
-successor must not hold the background slot.
+successor must not hold the background slot. Disable or remove a playlist
+while listening, unlock and try the old row. Check there is no new request
+or stale guide. Verify a removed playlist cancels old tap actions. Confirm Stop dismisses a pinned Activity without
+exposing the browser in PiP.
 Verify the same TS request through lock, Home and PiP, including the denied
 PiP path, replay, and return after Activity destruction. In `LiveLoadControl`
 keep the preceding video keyframe inside the current allocation for opt-in

@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LifecycleStartEffect
+import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.screens.audiobook.LocalAudiobookSession
 import org.siloserver.silo.android.ui.screens.settings.PhoneUpdates
 import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
@@ -90,17 +92,31 @@ internal fun PhonePlaybackLifecycle(
                 // Navigation removes this route before clearing the flag if a picker is needed.
                 // A return that keeps the same profile can continue without another onStart.
                 profileSelectionRequired?.first { !it }
+                // A different screen may have disabled or replaced the playlist
+                // while this catalog was stopped. Verify before opening a socket.
+                if (audio != null) {
+                    val current = try {
+                        catalog.store.isCurrent(playback.guide.playlist)
+                    } catch (_: IOException) {
+                        false
+                    }
+                    if (!current) {
+                        audio.unavailable(playback, catalog.store, R.string.phone_live_playlist_unavailable)
+                        return@launch
+                    }
+                }
                 if (!unlocked()) {
                     starting = null
                     return@launch
                 }
-                if (!playback.attached(ui) || playback.finished || !catalog.store.identityCurrent) return@launch
+                if (!playback.attached(ui) || playback.finished || !catalog.store.identityCurrent ||
+                    profileSelectionRequired?.value == true) return@launch
                 audio?.beforeStart(playback)
                 if (playback.finished) return@launch
                 book?.stop()
                 playback.setAudioOnly(false)
                 if (!playback.start()) {
-                    audio?.recordingUnavailable(playback, catalog.store)
+                    audio?.unavailable(playback, catalog.store, R.string.phone_live_recording_unavailable)
                     return@launch
                 }
                 if (audio != null && profileSelectionRequired != null) {

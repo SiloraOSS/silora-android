@@ -203,6 +203,14 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
 
     fun returned() { returnTo = null }
 
+    fun playlistUnavailable() {
+        selection = null
+        searchState = null
+        browsing = false
+        returned()
+        closeSports()
+    }
+
     fun back() {
         when {
             selection != null -> selection = null
@@ -249,7 +257,12 @@ private fun PhoneLiveContent(
     LaunchedEffect(lifecycle, audio, store) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             audio.failure.filterNotNull().collect { failure ->
-                audio.takeFailure(store, failure)?.let { messages.showSnackbar(context.getString(it)) }
+                val title = audio.takeFailure(store, failure) ?: return@collect
+                if (title == R.string.phone_live_playlist_unavailable) {
+                    browse.playlistUnavailable()
+                    catalog.reload()
+                }
+                messages.showSnackbar(context.getString(title))
             }
         }
     }

@@ -152,7 +152,12 @@ internal fun PhoneChannelScreen(
         } else retained.takeIf { audio.returning(catalog.store) === it && it.channel.key == initialChannel.key }
     }
     if (playback == null || playback.finished) {
-        LaunchedEffect(Unit) { onBack() }
+        val activity = LocalActivity.current
+        LaunchedEffect(Unit) {
+            // A media Stop can arrive from a headset while the Activity is
+            // pinned. Never replace the picture with a tiny, private guide.
+            if (activity?.isInPictureInPictureMode == true) activity.finish() else onBack()
+        }
         return
     }
     val panel = remember(playback) { PhonePanel().apply { full = playback.returnFullScreen } }

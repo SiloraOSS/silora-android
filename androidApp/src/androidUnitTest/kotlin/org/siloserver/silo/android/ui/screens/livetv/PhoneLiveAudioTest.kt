@@ -16,6 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.android.R
+import org.siloserver.silo.common.livetv.GuideBrowseState
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveMultiview
@@ -57,7 +58,7 @@ class PhoneLiveAudioTest {
         val player = expiredRecording(first)
         assertFalse(player.start())
         assertNull(player.session)
-        audio.recordingUnavailable(player, first)
+        audio.unavailable(player, first, R.string.phone_live_recording_unavailable)
         assertTrue(player.finished)
         assertNull(audio.active.value)
         val failure = assertNotNull(audio.failure.value)
@@ -67,9 +68,9 @@ class PhoneLiveAudioTest {
 
     @Test fun noFailureCrossesAProfileOrSignOutEvenAfterReturningToTheSameAccount() = runBlocking {
         val first = store("first")
-        audio.recordingUnavailable(expiredRecording(first), first)
+        audio.unavailable(expiredRecording(first), first, R.string.phone_live_recording_unavailable)
         assertNull(audio.takeFailure(store("other"), assertNotNull(audio.failure.value)))
-        audio.recordingUnavailable(expiredRecording(first), first)
+        audio.unavailable(expiredRecording(first), first, R.string.phone_live_recording_unavailable)
         val failure = assertNotNull(audio.failure.value)
         transitions.changing(IdentityTransitionKind.SIGN_OUT) {}
         assertFalse(first.sameVisit(store("first")))
@@ -81,6 +82,19 @@ class PhoneLiveAudioTest {
         assertTrue(active.listening)
         assertFalse(active.copy(playing = false).listening)
         assertFalse(active.copy(interrupted = true).listening)
+    }
+
+    @Test fun disabledPlaylistCannotLeaveASelectedRowOrSearchResultsForRetuning() {
+        val browse = PhoneBrowse(GuideBrowseState())
+        val channel = LiveChannel(1, "Studio", playlist = "gone")
+        browse.open(AllChannels)
+        browse.search()
+        browse.watch(channel, group = listOf(channel))
+        browse.playlistUnavailable()
+        assertNull(browse.selection)
+        assertNull(browse.searchState)
+        assertFalse(browse.browsing)
+        assertNull(browse.returnTo)
     }
 
     @Test fun repeatedEventsDoNotExtendPauseOrReviveItAfterDeepSleep() {

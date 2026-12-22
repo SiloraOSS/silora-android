@@ -3,6 +3,7 @@
     <string name="phone_live_background_audio_hint">Keep listening with the screen off or in another app. Picture-in-picture takes priority. Listening keeps a provider connection open and may use as much data as video.</string>
     <string name="phone_live_audio_stop">Stop</string>
     <string name="phone_live_recording_unavailable">This recording is no longer available.</string>
+    <string name="phone_live_playlist_unavailable">This playlist is no longer available.</string>
     <string name="phone_live_audio_unavailable">This channel has no playable audio.</string>
     <string name="phone_live_tuning">Tuning…</string>
     <string name="phone_live_buffering">Buffering…</string>
