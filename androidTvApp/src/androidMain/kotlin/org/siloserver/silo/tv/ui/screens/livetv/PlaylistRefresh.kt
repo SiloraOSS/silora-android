@@ -37,6 +37,7 @@ internal fun PlaylistUpdateMenu(
     source: PlaylistGuide,
     refreshes: PlaylistRefreshes,
     guideScope: CoroutineScope,
+    groupActions: @Composable () -> Unit,
     dismiss: () -> Unit,
 ) {
     val playlist = source.playlist
@@ -73,6 +74,7 @@ internal fun PlaylistUpdateMenu(
             { update(PlaylistUpdate.Channels) }, Modifier.focusRequester(first))
         GuideMenuAction(R.string.live_tv_update_epg, Icons.Filled.Schedule,
             if (hasEpg == true) ({ update(PlaylistUpdate.Guide) }) else null)
+        groupActions()
         PlaylistUpdateSummary(
             refreshes.report(store, playlist, PlaylistUpdate.Channels),
             refreshes.report(store, playlist, PlaylistUpdate.Guide),

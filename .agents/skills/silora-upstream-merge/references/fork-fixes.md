@@ -1150,6 +1150,24 @@ namespace. Explicit sign-out and server removal sweep those slots. Migrate the
 old login into the ordered encrypted playlist list in one edit. Share playlist
 order, names and enablement by Silo account on this TV. Preserve favorites,
 history and channel order per profile and provider lineup on password rotation.
+Keep TV sidebar visibility and order in `ChannelGroupLayout` and
+`LiveTvStore` under the current profile and lineup, with a separate combined
+layout. Remove each playlist's layouts across profiles when removing that
+playlist. Keep the encrypted envelope unchanged. In `LiveTvBackup` and the
+TV restore preview, payload 3 offers **Group visibility and order** separately
+from channel order. Older payloads leave layouts alone. Run
+`ChannelGroupLayoutTest` and `LiveTvBackupStoreTest`.
+
+In `TvLiveScreen`, use `ChannelGroups` for sidebar rows and visible return
+destinations, including Sports Guide, Recents and restart. Keep the catalog
+complete. Check `GroupManagement` and `PlaylistUpdateMenu` with both hold
+and ordinary OK. Verify hiding all groups, recovery on a collapsed playlist,
+and independent combined rows. In `GroupEditor`, move hidden and visible rows
+to both ends, place with OK or Back, save with Back and reset order without
+changing visibility. Verify the preview stays connected, a visibility edit
+does not save an order, and a refresh preserves edits by ID. Repeat the
+navigation and playback return checks in `LiveTvCacheReturnTest`.
+
 Exercise `PlaylistManager` from Settings and the guide’s category sidebar.
 In `ProviderForm`, check D-pad Right and Left between the password and eye,
 and OK to show or hide. On Edit, only show a saved password on request

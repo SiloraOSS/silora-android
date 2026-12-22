@@ -9,7 +9,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 const val MAX_LIVE_TV_BACKUP_BYTES = 8 * 1024 * 1024
 
 enum class LiveTvBackupCategory {
-    Playlists, Favorites, ChannelOrder, Epg, Schedules, Guide, Playback, Shortcuts,
+    Playlists, Favorites, ChannelOrder, Groups, Epg, Schedules, Guide, Playback, Shortcuts,
 }
 
 internal class BackupSession(
@@ -24,6 +24,7 @@ internal class BackupSession(
         add(LiveTvBackupCategory.Playlists)
         add(LiveTvBackupCategory.Favorites)
         add(LiveTvBackupCategory.ChannelOrder)
+        if (backup.version >= 3) add(LiveTvBackupCategory.Groups)
         if (backup.version >= 2) {
             add(LiveTvBackupCategory.Epg)
             add(LiveTvBackupCategory.Schedules)
@@ -68,13 +69,16 @@ internal class LiveTvBackup(
     val allChannels: List<Pair<Int, Long>>,
     val allFavorites: List<Pair<Int, Long>>,
     val settings: LiveTvBackupSettings? = null,
+    val combinedGroups: ChannelGroupLayout? = null,
 ) {
     fun validatedPlaylists(): List<LivePlaylist> {
-        require(version in 1..2 && playlists.size in 1..256)
-        require(version == 2 || settings == null)
+        require(version in 1..3 && playlists.size in 1..256)
+        require(version >= 2 || settings == null)
+        if (version < 3) require(combinedGroups == null) else requireNotNull(combinedGroups).validate(combined = true)
         settings?.validate()
         for (row in playlists) {
             if (version == 1) require(row.epg == null) else requireNotNull(row.epg).validate()
+            if (version < 3) require(row.groups == null) else requireNotNull(row.groups).validate(combined = false)
         }
         val items = playlists.map { it.validatedPlaylist() }
         require(items.distinctBy { it.key }.size == items.size)
@@ -126,6 +130,7 @@ internal class BackupPlaylist(
     val favorites: Map<Long, String>,
     val orders: Map<String, List<Long>>,
     val epg: BackupEpg? = null,
+    val groups: ChannelGroupLayout? = null,
 ) {
     fun validatedPlaylist(): LivePlaylist {
         require(name.isNotBlank() && name.length <= 512 && name.none { it.isISOControl() })

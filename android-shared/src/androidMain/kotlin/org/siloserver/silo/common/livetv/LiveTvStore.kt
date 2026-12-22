@@ -346,7 +346,7 @@ class LiveTvStore(
             edit.remove(subscriptionPrefix + removed)
             edit.remove(updatePrefix + removed).remove(sourcesPrefix + removed).remove(guideChangedPrefix + removed)
             edit.remove(epgPrefix + removed)
-            val scopes = listOf("favorites", "history", "order").map { "$prefix$it.$removed." }
+            val scopes = listOf("favorites", "history", "order", "groups").map { "$prefix$it.$removed." }
             for (key in preferences.all.keys) {
                 if (scopes.any { key.startsWith(it) }) edit.remove(key)
                 if (key.startsWith(categoryPrefix) && preferences.getString(key, null)?.startsWith("$removed:") == true) {
@@ -613,6 +613,31 @@ class LiveTvStore(
 
     private fun favoritesKey(playlist: String) = prefix + "favorites.$playlist.$profileId"
 
+    private fun groupsKey(playlist: String?) = prefix + "groups." + (playlist ?: "global") + "." + profileId
+
+    private fun readGroups(playlist: String?) = preferences.getString(groupsKey(playlist), null)?.let {
+        Json.decodeFromString<ChannelGroupLayout>(it).also { layout -> layout.validate(playlist == null) }
+    } ?: ChannelGroupLayout()
+
+    suspend fun groupLayouts(playlists: Set<String>): Map<String?, ChannelGroupLayout> = access {
+        buildMap {
+            put(null, readGroups(null))
+            for (key in playlists) put(key, readGroups(key))
+        }
+    }
+
+    suspend fun saveGroupLayouts(changes: Map<String?, ChannelGroupLayout>) = access {
+        val current = readPlaylists(migrate = false).mapTo(mutableSetOf()) { it.key }
+        val edit = preferences.edit()
+        for ((key, layout) in changes) {
+            require(key == null || key in current)
+            layout.validate(key == null)
+            if (layout == ChannelGroupLayout()) edit.remove(groupsKey(key))
+            else edit.putString(groupsKey(key), Json.encodeToString(layout))
+        }
+        if (!edit.commit()) throw LiveTvStorageFailure()
+    }
+
     private fun orderKey(playlist: String?, category: String) =
         prefix + "order." + (playlist ?: "global") + "." + Json.encodeToString(listOf(profileId, category))
 
@@ -763,6 +788,8 @@ class LiveTvStore(
         key == playlistsKey || key == loginKey || key == seededKey || profileOrder(key) != null ||
             key.startsWith(sourcesPrefix) || key.startsWith(epgPrefix) || key.startsWith(updatePrefix) ||
             key.startsWith(guideChangedPrefix) ||
+            (key.startsWith(prefix + "groups.") &&
+                key.removePrefix(prefix + "groups.").substringAfter('.') == profileId) ||
             (key.startsWith(prefix + "favorites.") &&
                 key.removePrefix(prefix + "favorites.").substringAfter('.') == profileId)
     }
@@ -817,14 +844,14 @@ class LiveTvStore(
             BackupPlaylist(item.login.address, item.login.username, item.login.password, item.name, item.enabled,
                 item.transport.name, item.channelNames.prefixes, item.channelNames.suffixes, readFavorites(item.key), orders,
                 BackupEpg.from(readSources(item.key), readAssignments(item.key), readPolicy(item.key),
-                    item.genreColors.takeUnless { it == settings?.guide?.genreColors }))
+                    item.genreColors.takeUnless { it == settings?.guide?.genreColors }), readGroups(item.key))
         }
         fun combined(category: String) = globalOrder(category, items).mapNotNull { key ->
             val index = indices[key.playlist] ?: return@mapNotNull null
             if (category == "favorites" && key.id !in playlists[index].favorites) return@mapNotNull null
             index to key.id
         }
-        LiveTvBackup(2, playlists, combined("all"), combined("favorites"), settings).encode()
+        LiveTvBackup(3, playlists, combined("all"), combined("favorites"), settings, readGroups(null)).encode()
     }
 
     internal suspend fun previewBackup(
@@ -893,6 +920,14 @@ class LiveTvStore(
                 changes[updatePrefix + key] = policy.encode()
                 if (policy.range != readPolicy(key).range) changes[guideChangedPrefix + key] = System.currentTimeMillis()
             }
+        }
+        if (rows.isNotEmpty() && LiveTvBackupCategory.Groups in selected) {
+            fun restoreGroups(key: String?, layout: ChannelGroupLayout?) {
+                changes[groupsKey(key)] = if (layout == ChannelGroupLayout()) null
+                    else Json.encodeToString(requireNotNull(layout))
+            }
+            restoreGroups(null, session.backup.combinedGroups)
+            for ((key, row) in rows) restoreGroups(key, row.groups)
         }
         val favorites = LiveTvBackupCategory.Favorites in selected
         val order = LiveTvBackupCategory.ChannelOrder in selected

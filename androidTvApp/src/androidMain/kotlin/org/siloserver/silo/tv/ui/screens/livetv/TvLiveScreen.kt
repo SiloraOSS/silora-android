@@ -42,6 +42,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -89,11 +90,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.ChannelGroupLayout
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LIVE_HISTORY_LIMIT
 import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
@@ -143,16 +144,6 @@ private sealed interface HistoryChange {
     data class Clear(val keys: Set<ChannelKey>) : HistoryChange
 }
 
-private sealed interface Category {
-    val playlist: String?
-    data class Favorites(override val playlist: String? = null) : Category
-    data class All(override val playlist: String? = null) : Category
-    data class Group(override val playlist: String, val group: LiveGroup) : Category
-    data class Header(override val playlist: String, val name: String, val expanded: Boolean, val failed: Boolean) : Category
-    data class Retry(override val playlist: String) : Category
-    data object Playlists : Category { override val playlist: String? = null }
-}
-
 private suspend fun restoreCategory(key: String, sources: Map<String, PlaylistGuide>): Category? {
     val playlist = key.substringBefore(':').takeUnless { it == "global" }
     if (playlist != null && playlist !in sources) return null
@@ -169,13 +160,14 @@ private suspend fun restoreCategory(key: String, sources: Map<String, PlaylistGu
 }
 
 @Composable
-private fun Category.title() = when (this) {
+internal fun Category.title() = when (this) {
     is Category.Favorites -> stringResource(R.string.live_tv_favorites)
     is Category.All -> stringResource(R.string.live_tv_all_channels)
     is Category.Group -> group.name
     is Category.Header -> name
     is Category.Retry -> stringResource(R.string.live_tv_retry)
     Category.Playlists -> stringResource(R.string.live_tv_playlists)
+    Category.Empty -> stringResource(R.string.live_tv_groups)
 }
 
 @Composable
@@ -189,6 +181,7 @@ internal fun TvLiveScreen(
 ) {
     var playlists by remember { mutableStateOf<List<LivePlaylist>?>(null) }
     var sources by remember { mutableStateOf(emptyMap<String, PlaylistGuide>()) }
+    var layouts by remember { mutableStateOf(emptyMap<String?, ChannelGroupLayout>()) }
     var managing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -196,6 +189,7 @@ internal fun TvLiveScreen(
         error = null
         try {
             val saved = store.playlists()
+            layouts = store.groupLayouts(saved.filter { it.enabled }.mapTo(mutableSetOf()) { it.key })
             playlists = saved
             sources = buildMap {
                 for (item in saved.filter { it.enabled }) {
@@ -223,7 +217,7 @@ internal fun TvLiveScreen(
     }
     val saved = playlists
     if (sources.isNotEmpty()) {
-        LiveBrowser(store, sources, guide, navigation, onExit, liveShortcutFor, onEdit = { managing = true })
+        LiveBrowser(store, sources, layouts, guide, navigation, onExit, liveShortcutFor, onEdit = { managing = true })
         return
     }
     val loadError = error
@@ -300,6 +294,7 @@ private class LiveGuideVisit(first: String) : ViewModel() {
 private fun LiveBrowser(
     store: LiveTvStore,
     sources: Map<String, PlaylistGuide>,
+    initialLayouts: Map<String?, ChannelGroupLayout>,
     guide: LiveGuideOptions,
     navigation: LiveNavigation,
     onExit: () -> Unit,
@@ -322,6 +317,12 @@ private fun LiveBrowser(
     var sportsOpen by remember(store) { mutableStateOf(false) }
     val sportsList = rememberLazyListState()
     val categoriesOpen = panel != GuidePanel.Grid
+    val manager = remember(sources) { GroupManagement() }
+    var layouts by remember(sources) { mutableStateOf(initialLayouts) }
+    val groups by remember(sources, guide.showCombinedGroups) {
+        derivedStateOf { ChannelGroups(sources, layouts, guide.showCombinedGroups) }
+    }
+    LaunchedEffect(categoriesOpen) { if (!categoriesOpen) manager.returnTo = null }
     val scope = rememberCoroutineScope()
     var saveFailed by remember { mutableStateOf(false) }
     // A quick hold of Back can follow a group selection while its write is still in flight.
@@ -352,28 +353,14 @@ private fun LiveBrowser(
                     // Browse from the first row. Only reopenGuide follows the tune back from full screen.
                     cursor.value = GuidePosition(clockSeconds())
                 }
-                categorySaves.trySend(item.key())
+                if (item != Category.Empty) categorySaves.trySend(item.key())
                 category = item
                 panel = GuidePanel.Grid
             }
         }
     }
     var favorites by remember { mutableStateOf<Map<ChannelKey, String>?>(null) }
-    // A saved group or a tune from before a trip to Settings can still point
-    // to a combined list. Keep the channel's playlist when narrowing the view.
-    fun visibleGroup(item: Category, anchor: ChannelKey?): Category {
-        if (guide.showCombinedGroups || item.playlist != null) return item
-        val playlist = anchor?.playlist ?: sources.keys.first()
-        return when (item) {
-            is Category.All -> Category.All(playlist)
-            is Category.Favorites -> {
-                val saved = favorites
-                val owner = if (saved == null || anchor in saved) playlist else saved.keys.firstOrNull()?.playlist
-                Category.Favorites(owner ?: playlist)
-            }
-            else -> item
-        }
-    }
+    fun visibleGroup(item: Category, anchor: ChannelKey?) = groups.resolve(item, anchor, favorites)
     var replay by visit.replay
     var fullscreen by visit.fullscreen
     var replayReturn by visit.replayReturn
@@ -533,6 +520,7 @@ private fun LiveBrowser(
         is Category.All -> remember(selected, included.map { it.catalog }, recalledChannel) {
             allChannels(included, recalledChannel)
         }
+        Category.Empty -> emptyList()
         else -> channels
     }
     val ordered = remember(sourceChannels, order) {
@@ -546,6 +534,7 @@ private fun LiveBrowser(
         val row = source.catalog?.firstOrNull { it.id == key.id } ?: return null
         val group = source.groups?.firstOrNull { it.id == row.groupId } ?: return null
         val destination = Category.Group(source.key, group)
+        if (!groups.shown(destination)) return null
         select(destination)
         expanded = expanded + source.key
         // Start immediately while the guide loads the group's saved channel order.
@@ -573,11 +562,9 @@ private fun LiveBrowser(
             (it == selected && lineup != null) ||
                 (it is Category.Favorites && favorites != null && key !in favorites.orEmpty())
         }
-        return when {
-            origin != null -> visibleGroup(origin, key)
-            key in favorites.orEmpty() -> Category.Favorites(key.playlist)
-            else -> Category.All(key.playlist)
-        }
+        val preferred = origin ?: if (key in favorites.orEmpty()) Category.Favorites(key.playlist)
+            else Category.All(key.playlist)
+        return visibleGroup(preferred, key).takeUnless { it == selected }
     }
     fun expandPreview() {
         val current = tuned ?: return
@@ -601,7 +588,7 @@ private fun LiveBrowser(
             select(destination)
             if (destination is Category.All) recalledChannel = channel
             destination.playlist?.let { expanded = expanded + it }
-        } else if (current.category != selected) {
+        } else if (current.category != selected && selected != Category.Empty) {
             // Channel surfing may have brought the tune back into the browsed group.
             categorySaves.trySend(selected.key())
         }
@@ -616,6 +603,16 @@ private fun LiveBrowser(
             destination.playlist?.let { expanded = expanded + it }
             recalledChannel = tuned?.channel?.takeIf { destination is Category.All }
         } else if (returning && !fullscreen) reopenGuide()
+    }
+    // If every built-in view is hidden, a cold start can precede the first cached group.
+    LaunchedEffect(groups) {
+        if (category == Category.Empty) {
+            val next = visibleGroup(Category.Empty, tuned?.channel?.key)
+            if (next != Category.Empty) {
+                category = next
+                next.playlist?.let { expanded = expanded + it }
+            }
+        }
     }
     LaunchedEffect(guide.showPreview) {
         if (!guide.showPreview && !fullscreen) {
@@ -647,6 +644,26 @@ private fun LiveBrowser(
             } finally {
                 updating = false
             }
+        }
+    }
+    fun saveGroups(changes: Map<String?, ChannelGroupLayout>, highlighted: Category) {
+        if (changes.isEmpty()) {
+            manager.returnTo = manager.editor?.start
+            manager.editor = null
+            return
+        }
+        saveChanges {
+            store.saveGroupLayouts(changes)
+            layouts = layouts + changes
+            val next = visibleGroup(selected, tuned?.channel?.key ?: cursor.value.channelKey)
+            if (next.key() != selected.key()) {
+                select(next)
+                next.playlist?.let { expanded = expanded + it }
+                panel = GuidePanel.Categories
+            }
+            if (manager.editor != null) highlighted.playlist?.let { expanded = expanded + it }
+            manager.returnTo = groups.focusAfterEdit(highlighted)
+            manager.editor = null
         }
     }
     fun finishEdit(draft: GuideEditor) {
@@ -692,7 +709,7 @@ private fun LiveBrowser(
     val inactivityTimer = if (guide.inactivityTimeout.durationMs > 0 && guide.showPreview &&
         !fullscreen && (hasGrid || categoriesOpen) && !navigation.profileOpen &&
         !searching && !sportsOpen && !helpOpen &&
-        !exitPrompt && !saveFailed && editor == null && !updating
+        !exitPrompt && !saveFailed && editor == null && !manager.open && !updating
     ) GuideInactivityTimer(guide.inactivityTimeout.durationMs, guideInteraction, ::expandPreview) else null
 
     fun back(shortPress: Boolean = true) {
@@ -707,6 +724,10 @@ private fun LiveBrowser(
         }
         if (helpOpen) return dismissHelp()
         if (updating) return
+        manager.editor?.let {
+            if (it.moving) it.select() else saveGroups(it.changes(), it.current)
+            return
+        }
         editor?.let { return finishEdit(it) }
         when {
             fullscreen && split.modal -> split.back()
@@ -747,23 +768,7 @@ private fun LiveBrowser(
             }
         }
     }
-    val categories = buildList {
-        if (guide.showCombinedGroups) {
-            add(Category.Favorites())
-            add(Category.All())
-        }
-        add(Category.Playlists)
-        for (source in sources.values) {
-            val open = source.key in expanded
-            add(Category.Header(source.key, source.playlist.name, open, source.groupsProblem != null))
-            if (open) {
-                if (source.groupsProblem != null) add(Category.Retry(source.key))
-                add(Category.Favorites(source.key))
-                add(Category.All(source.key))
-                source.groups.orEmpty().forEach { add(Category.Group(source.key, it)) }
-            }
-        }
-    }
+    val categories = groups.sidebar(expanded)
     // Keep Back on the common parent so a hold that expands the preview also
     // consumes the release, even after focus has moved to the full-screen player.
     val backPress = remember(selected) { GuidePress() }
@@ -809,7 +814,7 @@ private fun LiveBrowser(
         }
         if (sportsOpen && !fullscreen) return@onPreviewKeyEvent false
         backPress.handle(key, { back() }) {
-            if (!helpOpen && !fullscreen && tuned != null && editor == null && !updating) {
+            if (!helpOpen && !fullscreen && tuned != null && editor == null && !manager.open && !updating) {
                 expandPreview()
             } else {
                 back(shortPress = false)
@@ -846,7 +851,7 @@ private fun LiveBrowser(
                 ) { panel = GuidePanel.Categories },
             )
             LaunchedEffect(categoriesOpen) { if (!categoriesOpen) focus.requestFocus() }
-        } else if (!fullscreen) LiveColumn(
+        } else if (!fullscreen && !(selected == Category.Empty && categoriesOpen)) LiveColumn(
             title = if (hasGrid) null else selected.title(),
             standardPreview = hasGrid && guide.standardPreview,
             sideMargin = sideMargin,
@@ -861,6 +866,7 @@ private fun LiveBrowser(
             when {
                 blockingProblem != null || lineup.isNullOrEmpty() || favorites == null -> {
                     val message = blockingProblem ?: when {
+                        selected == Category.Empty -> R.string.live_tv_groups_empty
                         selected is Category.Favorites && selected.playlist != null -> R.string.live_tv_empty_playlist_favorites
                         selected is Category.Favorites -> R.string.live_tv_empty_favorites
                         else -> R.string.live_tv_empty_channels
@@ -1079,7 +1085,6 @@ private fun LiveBrowser(
             GuideNavigationHelp(guide, ::dismissHelp, Modifier.align(Alignment.BottomCenter))
         }
         if (!fullscreen && !searching && !sportsOpen) {
-            var updateSource by remember(sources) { mutableStateOf<PlaylistGuide?>(null) }
             CategorySidebar(
                 slide = slide,
                 panel = panel,
@@ -1096,11 +1101,11 @@ private fun LiveBrowser(
                     sportsOpen = true
                 },
                 onSelect = ::select,
-                onPlaylistHold = { updateSource = sources[it] },
+                manager = manager,
+                sources = sources,
+                saving = updating,
             )
-            updateSource?.let { source ->
-                PlaylistUpdateMenu(store, source, refreshes, scope) { updateSource = null }
-            }
+            GroupActions(manager, groups, sources, store, refreshes, scope, ::saveGroups)
         }
     }
 }
@@ -1271,17 +1276,6 @@ private fun ProviderFields(playlist: LivePlaylist?, connect: suspend (LivePlayli
     }
 }
 
-private fun Category.key() = "${playlist ?: "global"}:${localKey()}"
-
-private fun Category.localKey() = when (this) {
-    is Category.Header -> "header"
-    is Category.Retry -> "retry"
-    Category.Playlists -> "playlists"
-    is Category.Favorites -> "favorites"
-    is Category.All -> "all"
-    is Category.Group -> "group-${group.id}"
-}
-
 @Composable
 private fun CategorySidebar(
     slide: State<Dp>,
@@ -1293,7 +1287,9 @@ private fun CategorySidebar(
     onSearch: () -> Unit,
     onSports: () -> Unit,
     onSelect: (Category) -> Unit,
-    onPlaylistHold: (String) -> Unit,
+    manager: GroupManagement,
+    sources: Map<String, PlaylistGuide>,
+    saving: Boolean,
 ) {
     // Keep the shortcut measurements between visits to groups. Opening the
     // first panel shouldn't have to size the second panel's labels as well.
@@ -1313,6 +1309,8 @@ private fun CategorySidebar(
             .background(MaterialTheme.colorScheme.surface)
             .padding(start = 28.dp, end = 18.dp, top = 28.dp, bottom = 22.dp)
             .onPreviewKeyEvent {
+                if (saving) return@onPreviewKeyEvent true
+                if (manager.editor != null) return@onPreviewKeyEvent false
                 val event = it.nativeKeyEvent
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
@@ -1329,13 +1327,23 @@ private fun CategorySidebar(
                 }
             },
     ) {
-        Text(stringResource(R.string.live_tv_groups), style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
-        CategoryList(
-            categories, active, onSelect, onPlaylistHold,
-            open = panel != GuidePanel.Grid,
-            navigationOpen = panel == GuidePanel.Navigation,
-        )
+        val draft = manager.editor
+        if (draft != null) {
+            GroupEditorList(draft, sources, saving)
+        } else key(manager.returnTo) {
+            Text(stringResource(R.string.live_tv_groups), style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
+            if (active == Category.Empty) {
+                Text(stringResource(R.string.live_tv_groups_empty), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp))
+            }
+            CategoryList(
+                categories, active, onSelect, onHold = { manager.menu = it },
+                returnTo = manager.returnTo,
+                open = panel != GuidePanel.Grid,
+                navigationOpen = panel == GuidePanel.Navigation,
+            )
+        }
     }
 }
 
@@ -1344,15 +1352,18 @@ private fun CategoryList(
     categories: List<Category>,
     active: Category,
     onSelect: (Category) -> Unit,
-    onPlaylistHold: (String) -> Unit,
+    onHold: (Category) -> Unit,
+    returnTo: Category?,
     open: Boolean,
     navigationOpen: Boolean,
 ) {
     val activeKey = active.key()
     // Browsing groups should not change which one the guide displays.
-    var highlighted by remember(open, activeKey) { mutableStateOf(activeKey) }
+    var highlighted by remember(open, activeKey) { mutableStateOf(returnTo?.key() ?: activeKey) }
     val initial = categories.indexOfFirst { it.key() == highlighted }.takeIf { it >= 0 }
-        ?: categories.indexOfFirst { it is Category.Header && it.playlist == active.playlist }.coerceAtLeast(0)
+        ?: categories.indexOfFirst {
+            it is Category.Header && (active == Category.Empty || it.playlist == active.playlist)
+        }.coerceAtLeast(0)
     // With the combined rows hidden, leave room above All Channels for
     // Playlists, the playlist name and Favorites.
     val rowsAbove = if (categories.firstOrNull() == Category.Playlists) 3 else 2
@@ -1376,7 +1387,7 @@ private fun CategoryList(
     ) {
         itemsIndexed(categories, key = { _, item -> item.key() }) { i, item ->
             val allFavorites = item is Category.Favorites && item.playlist == null
-            val label = if (allFavorites) stringResource(R.string.live_tv_all_favorites) else item.title()
+            val label = item.sidebarTitle()
             val description = if (!allFavorites && (item is Category.Favorites || item is Category.All)) {
                 val parent = categories.firstOrNull { it is Category.Header && it.playlist == item.playlist }
                 val scope = (parent as? Category.Header)?.name ?: stringResource(R.string.live_tv_all_playlists)
@@ -1387,18 +1398,19 @@ private fun CategoryList(
                 (i == 0 && code == KeyEvent.KEYCODE_DPAD_UP) ||
                     (i == categories.lastIndex && code == KeyEvent.KEYCODE_DPAD_DOWN)
             }
-            val showUpdates: (() -> Unit)? = if (item is Category.Header) {
-                { onPlaylistHold(item.playlist) }
-            } else null
+            val actions: (() -> Unit)? = when (item) {
+                is Category.Header, is Category.Group, is Category.All, is Category.Favorites -> { -> onHold(item) }
+                else -> null
+            }
             // Use the guide's hold timing even on remotes that only send a down and an up.
-            val headerKeys = if (showUpdates != null) {
+            val rowKeys = if (actions != null) {
                 val press = remember { GuidePress() }
                 Modifier.onFocusChanged { if (!it.isFocused) press.cancel() }.onPreviewKeyEvent {
                     val key = it.nativeKeyEvent
                     when (key.keyCode) {
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
                         KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
-                            press.handle(key, { onSelect(item) }, showUpdates)
+                            press.handle(key, { onSelect(item) }, actions)
                             true
                         }
                         else -> false
@@ -1407,9 +1419,9 @@ private fun CategoryList(
             } else Modifier
             Button(
                 onClick = { onSelect(item) },
-                onLongClick = showUpdates,
+                onLongClick = actions,
                 modifier = Modifier.fillMaxWidth().padding(start = if (item.playlist != null && item !is Category.Header) 14.dp else 0.dp)
-                    .then(description).then(boundary).then(headerKeys)
+                    .then(description).then(boundary).then(rowKeys)
                     .then(if (initial == i) Modifier.focusRequester(focus) else Modifier)
                     .onFocusChanged { if (it.isFocused) highlighted = item.key() },
             ) {

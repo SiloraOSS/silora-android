@@ -17,6 +17,7 @@ import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.ChannelOrder
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Epg
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Favorites
+import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Groups
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Playback
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Playlists
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Schedules
@@ -89,6 +90,55 @@ class LiveTvBackupStoreTest {
         assertEquals(ProviderLogin("https://legacy.example", "customer", "secret-login"), destination.playlists().single().login)
     }
 
+    @Test fun groupLayoutsAreIndependentOfChannelOrderAndOtherProfiles() = runBlocking {
+        val source = store("source")
+        source.savePlaylists(emptyList(), listOf(first, second))
+        val combined = ChannelGroupLayout(hidden = setOf("all"))
+        val custom = ChannelGroupLayout(setOf("group-21"), listOf("all", "group-21", "favorites"))
+        source.saveGroupLayouts(mapOf(null to combined, first.key to custom))
+        assertEquals(ChannelGroupLayout(), source.groupLayouts(both)[second.key])
+        val target = store("destination")
+        target.savePlaylists(emptyList(), listOf(first))
+        target.saveChannelOrder(first.key, "all", listOf(c, a))
+        val other = store("destination", "other")
+        other.saveGroupLayouts(mapOf(first.key to combined))
+        val backup = source.exportBackup()
+        val preview = target.selectBackup(target.previewBackup(backup), setOf(Groups))
+        target.restoreBackup(preview)
+        assertEquals(listOf(first), target.playlists())
+        assertEquals(listOf(c.key, a.key), target.channelOrder(first.key, "all"))
+        assertEquals(custom, store("destination").groupLayouts(both)[first.key])
+        assertEquals(combined, target.groupLayouts(both)[null])
+        assertEquals(combined, other.groupLayouts(both)[first.key])
+
+        val stale = target.previewBackup(backup)
+        target.saveGroupLayouts(mapOf(first.key to custom.copy(order = emptyList())))
+        assertFailsWith<LiveTvStorageFailure> { target.restoreBackup(stale) }
+        target.removePlaylist(listOf(first), first)
+        target.savePlaylists(emptyList(), listOf(first))
+        assertEquals(ChannelGroupLayout(), target.groupLayouts(both)[first.key])
+        assertEquals(ChannelGroupLayout(), other.groupLayouts(both)[first.key])
+    }
+
+    @Test fun olderAndPartialRestoresLeaveExistingGroupChoicesIntact() = runBlocking {
+        val target = store("destination")
+        val payload = export()
+        target.savePlaylists(emptyList(), listOf(first))
+        val custom = ChannelGroupLayout(hidden = setOf("all", "group-3"))
+        target.saveGroupLayouts(mapOf(first.key to custom))
+        val legacy = payload.decodeToString().replace("\"version\":3", "\"version\":2")
+            .replace(",\"groups\":{}", "").replace(",\"combinedGroups\":{}", "")
+        val preview = target.previewBackup(legacy.encodeToByteArray())
+        assertFalse(Groups in preview.available)
+        target.restoreBackup(preview)
+        assertEquals(custom, target.groupLayouts(both)[first.key])
+        val current = target.previewBackup(payload)
+        target.restoreBackup(target.selectBackup(current, setOf(ChannelOrder)))
+        assertEquals(custom, target.groupLayouts(both)[first.key])
+        target.restoreBackup(target.selectBackup(target.previewBackup(payload), setOf(Groups)))
+        assertEquals(ChannelGroupLayout(), target.groupLayouts(both)[first.key])
+    }
+
     @Test fun offlineRoundTripKeepsDisabledLineupsAndCollidingStreamIdsSeparate() = runBlocking {
         val payload = export()
         for (omitted in listOf("History only", "Other profile", "verifiedConnections", "viewer")) {
@@ -102,7 +152,7 @@ class LiveTvBackupStoreTest {
         assertEquals(0, preview.existingPlaylists)
         assertEquals(3, preview.favorites)
         assertEquals(5, preview.orders)
-        assertEquals(setOf(Playlists, Favorites, ChannelOrder, Epg, Schedules), preview.available)
+        assertEquals(setOf(Playlists, Favorites, ChannelOrder, Groups, Epg, Schedules), preview.available)
         assertEquals(preview.available, preview.selected)
         assertFalse("epg.example" in preview.toString())
         assertFalse("private-A" in preview.toString())
@@ -407,7 +457,7 @@ class LiveTvBackupStoreTest {
         val password = "portable test".toCharArray()
         val payload = export()
         val file = LiveTvBackupFile.encrypt(payload, password)
-        val future = payload.decodeToString().replace("\"version\":2", "\"version\":3")
+        val future = payload.decodeToString().replace("\"version\":3", "\"version\":4")
         val target = store("destination")
         target.savePlaylists(emptyList(), listOf(first))
         target.toggle(c)
@@ -434,8 +484,12 @@ class LiveTvBackupStoreTest {
         val before = prefs.all.toMap()
         for (invalid in listOf(
             json.dropLast(2),
-            json.replace("\"version\":2", "\"version\":3"),
-            json.replace("\"version\":2", "\"version\":1"),
+            json.replace("\"version\":3", "\"version\":4"),
+            json.replace("\"version\":3", "\"version\":2"),
+            json.replace("\"version\":3", "\"version\":1"),
+            json.replace("\"combinedGroups\":{}", "\"combinedGroups\":{\"hidden\":[\"group-1\"]}"),
+            json.replace("\"groups\":{}", "\"groups\":{\"order\":[\"all\",\"all\"]}"),
+            json.replace("\"groups\":{}", "\"groups\":{\"hidden\":[\"header\"]}"),
             json.replace("https://epg.example", "file:///epg.example"),
             json.replace("\"guideDays\":3", "\"guideDays\":4"),
             json.replace("https://one.example", "https://one.example?key=secret"),
