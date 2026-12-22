@@ -75,7 +75,7 @@ internal fun rememberPhoneLiveCatalog(store: LiveTvStore): PhoneLiveCatalog {
 
 /** One signed-in profile's catalog. The encrypted store checks the identity generation on every operation. */
 internal class PhoneLiveCatalog(
-    private val store: LiveTvStore,
+    val store: LiveTvStore,
     private val refreshes: PlaylistRefreshes,
     private val directory: File,
     val http: OkHttpClient = phoneLiveHttp,

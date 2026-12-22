@@ -8,6 +8,7 @@ import java.io.RandomAccessFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -200,6 +201,24 @@ class LiveTvStore(
 
     // Sports filters span all playlists in one signed-in profile.
     val sportsVisitKey get() = "$sportsKey.$generation"
+
+    val identityCurrent get() = transitions.generation.value == generation
+
+    /** Observe the account slot even when no catalog is on screen. Register before
+     * checking the saved login so that an edit during attachment cannot be missed. */
+    suspend fun awaitPlaylistRemoval(playlist: LivePlaylist) {
+        val changed = Channel<Unit>(Channel.CONFLATED)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == playlistsKey) changed.trySend(Unit)
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        try {
+            while (isCurrent(playlist)) changed.receive()
+        } finally {
+            preferences.unregisterOnSharedPreferenceChangeListener(listener)
+            changed.close()
+        }
+    }
 
     suspend fun awaitIdentityChange() {
         transitions.generation.first { it != generation }

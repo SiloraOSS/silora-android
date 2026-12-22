@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.video.FixedFrameRateEstimator
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -54,6 +55,7 @@ import org.siloserver.silo.common.livetv.LiveTimeshift
 import org.siloserver.silo.common.livetv.LiveTracks
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTune
+import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PlaylistGuide
@@ -76,6 +78,13 @@ import org.siloserver.silo.common.livetv.timeshiftBytes
 import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
 import org.siloserver.silo.common.player.PlaybackBufferPolicy
 
+/** Owned by the composition. A playing service must never root the screen or its catalog. */
+internal class PhonePlaybackUi(
+    val onWatched: (LiveChannel) -> Unit,
+    val onPromoted: (LiveChannel) -> Unit,
+    val sources: () -> MultiviewSources,
+)
+
 /** One owner for a selected channel. Layout, orientation, guide and track changes never replace it. */
 @androidx.annotation.OptIn(UnstableApi::class)
 internal class PhonePlayback(
@@ -84,12 +93,49 @@ internal class PhonePlayback(
     channel: LiveChannel,
     guide: PlaylistGuide,
     val options: PhonePlaybackOptions,
-    private val onWatched: (LiveChannel) -> Unit,
-    private val onPromoted: (LiveChannel) -> Unit,
+    ui: PhonePlaybackUi,
     initialRecording: GuideProgram? = null,
     val multiview: LiveMultiview<LiveTile>,
-    val sources: () -> MultiviewSources,
 ) {
+    private var screen = WeakReference(ui)
+    var hidden by mutableStateOf(false)
+        private set
+    var endedByUser by mutableStateOf(false)
+        private set
+    var returnFullScreen = false
+    var fromSports = false
+
+    fun sources() = checkNotNull(screen.get()).sources()
+
+    fun attach(ui: PhonePlaybackUi, selected: PlaylistGuide) {
+        screen = WeakReference(ui)
+        guide = selected
+    }
+
+    fun detach(ui: PhonePlaybackUi, store: LiveTvStore) {
+        if (screen.get() !== ui) return
+        screen.clear()
+        if (hidden && session != null) {
+            // A recreated Activity gets a new catalog. Retain only the tuned feed's
+            // native replay capability, never all channel rows, artwork or indexes.
+            val days = guide.days(channel)
+            guide = PlaylistGuide(guide.playlist, guide.provider, store).also {
+                it.groupLoaded(listOf(channel.copy(archiveDays = days)))
+            }
+        }
+    }
+
+    fun setAudioOnly(value: Boolean) {
+        if (hidden == value) return
+        hidden = value
+        session?.setAudioOnly(value)
+    }
+
+    fun end() {
+        endedByUser = true
+        stop()
+    }
+
     var channel by mutableStateOf(channel)
         private set
     var guide by mutableStateOf(guide)
@@ -107,10 +153,10 @@ internal class PhonePlayback(
         private set
 
     suspend fun start() {
-        if (session != null) return
+        if (endedByUser || session != null) return
         val request = resumeReplay?.let { restore(it) }
         currentCoroutineContext().ensureActive()
-        if (session == null) open(request, resumePaused)
+        if (!endedByUser && session == null) open(request, resumePaused)
     }
 
     private suspend fun restore(request: ReplayRequest): ReplayRequest? {
@@ -138,6 +184,7 @@ internal class PhonePlayback(
     }
 
     fun stop() {
+        hidden = false
         pictures.dismiss()
         val active = session ?: return
         resumePaused = active.resumePaused
@@ -153,6 +200,7 @@ internal class PhonePlayback(
     }
 
     fun open(request: ReplayRequest? = null, paused: Boolean = request?.paused == true) {
+        if (endedByUser) return
         // Close the old request before creating a live or archive source, including on a rapid second tap.
         session?.close()
         val next = PhoneTune(this, request, paused)
@@ -180,7 +228,7 @@ internal class PhonePlayback(
         resumeReplay = null
         val next = PhoneTune(this, null, paused, promoted)
         session = next
-        onPromoted(survivor)
+        screen.get()?.onPromoted?.invoke(survivor)
         next.start()
         return true
     }
@@ -188,7 +236,7 @@ internal class PhonePlayback(
     fun watched() {
         if (recorded) return
         recorded = true
-        onWatched(channel)
+        screen.get()?.onWatched?.invoke(channel)
     }
 }
 
@@ -302,7 +350,12 @@ internal class PhoneTune(
     }
     val interruptedAtMs get() = if (unavailable && reconnectReplay != null) archive?.recoveryPositionMs else null
 
+    fun setAudioOnly(hidden: Boolean) {
+        if (!closed) engine.setWakeMode(if (hidden) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
+    }
+
     fun start() {
+        if (owner.hidden) setAudioOnly(true)
         trace?.configuration(size, options.buffer.takeIf { live })
         val transfer = inherited
         inherited = null

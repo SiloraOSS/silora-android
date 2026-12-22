@@ -1,4 +1,9 @@
 <resources>
+    <string name="phone_live_background_audio">Background audio</string>
+    <string name="phone_live_background_audio_hint">Keep listening with the screen off or in another app. Picture-in-picture takes priority when available. Listening uses a provider connection and can use as much data as watching.</string>
+    <string name="phone_live_audio_replay">Catch-up</string>
+    <string name="phone_live_audio_listening">Listening live</string>
+    <string name="phone_live_audio_stop">Stop</string>
     <string name="phone_live_tuning">Tuning…</string>
     <string name="phone_live_buffering">Buffering…</string>
     <string name="phone_live_reconnecting">Reconnecting…</string>

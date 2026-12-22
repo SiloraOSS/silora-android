@@ -20,6 +20,7 @@ internal data class PhonePlaybackOptions(
     val forward: LiveForwardSkip = LiveForwardSkip.Thirty,
     val statistics: Boolean = false,
     val timeshift: Boolean = false,
+    val backgroundAudio: Boolean = false,
 )
 
 /** Device preferences only. All provider and viewing state belongs in LiveTvStore. */
@@ -54,6 +55,7 @@ internal class PhoneLivePreferences(context: Context) {
             forward = LiveForwardSkip.entries.firstOrNull { it.seconds == forwardSeconds } ?: defaults.forward,
             statistics = saved["statistics"] as? Boolean ?: defaults.statistics,
             timeshift = saved["timeshift"] as? Boolean ?: defaults.timeshift,
+            backgroundAudio = saved["background_audio"] as? Boolean ?: defaults.backgroundAudio,
         )
     }
 
@@ -68,6 +70,7 @@ internal class PhoneLivePreferences(context: Context) {
             putInt("forward_seconds", options.forward.seconds)
             putBoolean("statistics", options.statistics)
             putBoolean("timeshift", options.timeshift)
+            putBoolean("background_audio", options.backgroundAudio)
         }
         playbackOptions.value = options
     }

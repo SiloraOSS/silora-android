@@ -140,21 +140,34 @@ internal fun PhoneChannelScreen(
     onPromoted: (LiveChannel) -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
-    val panel = remember { PhonePanel() }
+    val audio = koinInject<PhoneLiveAudio>()
     val sources by rememberUpdatedState(remember(catalog.guides, catalog.favorites, catalog.recent, group) {
         catalog.multiviewSources(group)
     })
+    val ui = remember(catalog, multiview) { PhonePlaybackUi(onWatched, onPromoted) { sources } }
     val playback = remember(catalog, multiview) {
-        PhonePlayback(context, catalog.http, initialChannel, initialGuide, options, onWatched, onPromoted,
-            initialRecording, multiview) { sources }
+        audio.returning(catalog.store)?.takeIf { it.channel.key == initialChannel.key && it.multiview === multiview }
+            ?: PhonePlayback(context, catalog.http, initialChannel, initialGuide, options, ui, initialRecording, multiview)
+    }
+    val panel = remember(playback) { PhonePanel().apply { full = playback.returnFullScreen } }
+    SideEffect {
+        playback.returnFullScreen = panel.full
+        playback.fromSports = fromSports
+    }
+    LaunchedEffect(playback.endedByUser) {
+        if (playback.endedByUser) onBack()
     }
     val channel = playback.channel
     val guide = playback.guide
     val state = key(channel.key) { rememberPhoneScheduleState(initialRecording) }
     WatchMultiviewMemory(context, multiview)
-    DisposableEffect(playback) {
+    DisposableEffect(playback, ui) {
+        playback.attach(ui, initialGuide)
         onPlayerVisible(true)
-        onDispose { onPlayerVisible(false) }
+        onDispose {
+            playback.detach(ui, catalog.store)
+            onPlayerVisible(false)
+        }
     }
     PhonePlaybackLifecycle(playback, catalog, koinInject<ProfileAwayTracker>().selectionRequired)
     val pictures = playback.pictures
@@ -246,7 +259,7 @@ internal fun PhoneChannelScreen(
                         val video = if (!embedded || split) Modifier.weight(1f) else Modifier.height(height)
                         Box(video.fillMaxWidth().background(Color.Black)) {
                             PhoneVideoSurface(
-                                tune?.engine, panel.full && !inPip,
+                                tune?.engine?.takeUnless { playback.hidden }, panel.full && !inPip,
                                 onTap = {
                                     if (panel.full) {
                                         panel.restartTimer()

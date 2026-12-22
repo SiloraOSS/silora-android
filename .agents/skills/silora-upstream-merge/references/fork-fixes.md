@@ -299,10 +299,24 @@ Keep TV controls and layout in the TV module, as described in `tv-iptv`.
 
 Pass `ProfileAwayTracker.selectionRequired` from `PhoneChannelScreen` to
 `PhonePlaybackLifecycle`. Wait before restoring media and check the keyguard
-again after waiting. With PiP disabled, select Every Time, leave an active
+again after waiting. With PiP and Background audio off, select Every Time, leave an active
 recording with Home, and reopen from the launcher. Verify zero media requests
 until a profile is chosen. Preserve the previous position on an allowed
 return and cancel pending starts on screen off or disposal.
+
+For mobile background audio (3J), keep the device opt-in in
+`PhoneLivePreferences` and `PhonePlaybackSettings`. Start the private phone
+`PhoneLiveService` only from an established, visible single channel. It projects
+`PhoneLiveAudio` under its own Media3 session and notification 1003. Leave
+the library and Cast services and media-button entry point alone. No tune
+arguments, artwork, station labels or program titles belong in system controls.
+Verify the same TS request through lock, Home and PiP, including the denied
+PiP path, replay, and return after Activity destruction. A user exit or identity
+change must cancel the tune, any retry, the notification and the update guard.
+Keep `LiveTvStore` playlist ownership checks and `ProfileAwayTracker` wired
+through `AndroidModule`. Check that hidden listening keeps a profile active
+and a pause starts its ordinary away interval. Repeat split-player release
+checks with this setting enabled. Keep TV behavior unchanged.
 
 `PhoneLiveHome`, `PhoneLiveCatalog`, `PhonePlaylistReader`, `MobilePlaylists`,
 `MobilePlaylistDetails`, `MobilePlaylistForms` and `MobileEpgSources` reuse the

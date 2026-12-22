@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.siloserver.silo.android.R
@@ -208,11 +210,29 @@ private fun PhoneLiveContent(
     onPlayerVisible: (Boolean) -> Unit,
 ) {
     val catalog = rememberPhoneLiveCatalog(store)
+    val audio = koinInject<PhoneLiveAudio>()
+    val returning = remember(store) { audio.returning(store) }
     val browse = remember(store) { PhoneBrowse(initial) }
     val scope = rememberCoroutineScope()
     // Keep the shared release wait when leaving the player and immediately
     // tuning again from the browser. Each phone profile owns a separate group.
-    val multiview = remember(store) { LiveMultiview<LiveTile>(scope) }
+    val multiview = remember(store) {
+        // Only the short connection drain delay uses this scope. A retained
+        // tune must not keep a Compose coroutine context or Activity alive.
+        returning?.multiview ?: LiveMultiview<LiveTile>(CoroutineScope(Dispatchers.Main.immediate))
+    }
+    LaunchedEffect(returning, catalog.loading) {
+        if (returning != null && !catalog.loading && audio.returning(store) === returning) {
+            val channel = returning.channel
+            if (catalog.guides[channel.playlist]?.playlist?.login != returning.guide.login) {
+                audio.release(returning)
+                returning.end()
+                return@LaunchedEffect
+            }
+            browse.position.group?.let(browse::open)
+            browse.watch(channel, returning.session?.replay?.program, fromSports = returning.fromSports)
+        }
+    }
     val messages = remember { SnackbarHostState() }
     val saveFailure = stringResource(R.string.phone_live_save_error)
     var settings by remember { mutableStateOf(false) }

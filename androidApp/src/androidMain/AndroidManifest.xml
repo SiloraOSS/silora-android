@@ -136,6 +136,12 @@
             </intent-filter>
         </service>
 
+        <!-- No cold start from a media button. Only an existing phone tune can publish controls. -->
+        <service
+            android:name=".ui.screens.livetv.PhoneLiveService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <!-- Phone-only Media3 projection of playback controlled on a Silo TV.
              It is started explicitly, so it does not compete with the local
              playback service as the package's media-button cold-start target. -->
