@@ -785,6 +785,15 @@ internal fun LiveChannelPlayer(
             else -> bannerState.panel = LiveBanner.Controls
         }
     }
+    fun handlePlaybackKey(code: Int) {
+        val engine = player ?: return
+        if (unavailable || tuningLive || !engine.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)) return
+        when (code) {
+            AndroidKeyEvent.KEYCODE_MEDIA_PLAY -> engine.play()
+            AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> engine.pause()
+            AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> if (engine.playWhenReady) engine.pause() else engine.play()
+        }
+    }
     val shortcutHold by rememberUpdatedState<(LiveTvShortcutAction) -> Unit> { action ->
         interaction++
         when (action) {
@@ -802,11 +811,7 @@ internal fun LiveChannelPlayer(
             LiveTvShortcutAction.NerdStatistics -> if (player != null && activeTrace != null) {
                 bannerState.panel = LiveBanner.ShortcutStatistics
             }
-            LiveTvShortcutAction.PlayPause -> player?.let { engine ->
-                if (!unavailable && !tuningLive && engine.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)) {
-                    if (engine.playWhenReady) engine.pause() else engine.play()
-                }
-            }
+            LiveTvShortcutAction.PlayPause -> handlePlaybackKey(AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         }
     }
     val shortcutPresses = remember(scope) {
@@ -836,6 +841,16 @@ internal fun LiveChannelPlayer(
         val first = down && key.repeatCount == 0
         val code = key.keyCode
         when (code) {
+            AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_MEDIA_PLAY,
+            AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                // Own the entire press. Otherwise Android can send it to the library
+                // media session, which can take audio focus away from Live TV.
+                if (first && !key.isCanceled) {
+                    interaction++
+                    handlePlaybackKey(code)
+                }
+                true
+            }
             AndroidKeyEvent.KEYCODE_CHANNEL_UP, AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> {
                 if (first && bannerState.panel != LiveBanner.Picker) {
                     onStep(if (code == AndroidKeyEvent.KEYCODE_CHANNEL_UP) 1 else -1)

@@ -1499,6 +1499,13 @@ stepping through the tuned lineup like Channel +/− during live playback. Check
 short presses with and without assigned shortcuts. A custom hold must only
 run its assigned action. Press OK to show controls, then Up for details or
 Down for recent channels (tools if empty). See `LiveRecoveryPlayerTest`.
+In the full-screen `LiveChannelPlayer` remote handler, consume Play/Pause,
+Play and Pause after Multiview handling. Act on the first down event only.
+Keep explicit Play and Pause idempotent and guard tuning and unavailable
+streams. A leaked event can start the library session and interrupt Live TV.
+Run `LiveRecoveryPlayerTest.liveRemoteSwitchesChannelsAndRunsShortcutsOnlyWithControlsHidden`.
+On TV check key 85 twice, 126 and 127 with controls hidden and visible.
+Check audio and video resume on the same channel, then try catch-up.
 With controls hidden, check OK, Left and Right on live TV and all directions
 and OK on replay. Each should focus Play/Pause without activating it.
 In `LiveChannelPlayer`, keep `ProvideTvPlayerChrome` around full-screen

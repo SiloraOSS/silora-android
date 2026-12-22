@@ -22,9 +22,11 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.core.view.allViews
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ApplicationProvider
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
@@ -315,6 +317,7 @@ class LiveRecoveryPlayerTest {
         }
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     @Test fun liveRemoteSwitchesChannelsAndRunsShortcutsOnlyWithControlsHidden() {
         val release = CountDownLatch(1)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -456,6 +459,29 @@ class LiveRecoveryPlayerTest {
                 shortcuts[TvRemoteButton.Select] = LiveTvShortcutAction.NerdStatistics
                 banner = LiveBannerState()
                 replay = ReplayRequest(GuideProgram(0, 3600, "Replay", "", "1970-01-01:00-00"))
+            }
+            // The stalled replay lets us check the real player's requested state
+            // without needing a decoder. A held media key must act exactly once.
+            fun assertPlaying(expected: Boolean) = ui.runOnIdle {
+                val view = ui.activity.window.decorView.allViews.filterIsInstance<PlayerView>().single()
+                assertEquals(expected, checkNotNull(view.player).playWhenReady)
+            }
+            assertPlaying(true)
+            press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, held = true)
+            assertPlaying(false)
+            press(KeyEvent.KEYCODE_MEDIA_PAUSE)
+            assertPlaying(false)
+            press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            assertPlaying(true)
+            ui.runOnIdle { banner.hide() }
+            press(KeyEvent.KEYCODE_MEDIA_PAUSE)
+            assertPlaying(false)
+            press(KeyEvent.KEYCODE_MEDIA_PLAY)
+            press(KeyEvent.KEYCODE_MEDIA_PLAY)
+            assertPlaying(true)
+            ui.runOnIdle {
+                assertEquals(LiveBanner.Hidden, banner.panel)
+                banner.panel = LiveBanner.Info
             }
             // A live seek that opens catch-up keeps the automatic timeline. An
             // explicit hold shows compact information about the recording.
