@@ -29,9 +29,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.siloserver.silo.android.R
@@ -102,6 +106,9 @@ internal data class PhoneSelection(
     val recording: GuideProgram?,
     val group: List<LiveChannel>,
     val fromSports: Boolean = false,
+    // A restored selection may only attach to this owner. If Stop wins
+    // between navigation and composition it must not trigger a new tune.
+    val retained: PhonePlayback? = null,
 )
 
 internal class PhoneBrowse(initial: GuideBrowseState) {
@@ -167,6 +174,12 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
         selection = PhoneSelection(channel, recording, group, fromSports)
     }
 
+    fun resume(playback: PhonePlayback) {
+        position.group?.let(::open)
+        selection = PhoneSelection(playback.channel, playback.session?.replay?.program,
+            emptyList(), playback.fromSports, retained = playback)
+    }
+
     var returnTo by mutableStateOf<ChannelKey?>(null)
         private set
 
@@ -211,7 +224,6 @@ private fun PhoneLiveContent(
 ) {
     val catalog = rememberPhoneLiveCatalog(store)
     val audio = koinInject<PhoneLiveAudio>()
-    val returning = remember(store) { audio.returning(store) }
     val browse = remember(store) { PhoneBrowse(initial) }
     val scope = rememberCoroutineScope()
     // Keep the shared release wait when leaving the player and immediately
@@ -219,21 +231,28 @@ private fun PhoneLiveContent(
     val multiview = remember(store) {
         // Only the short connection drain delay uses this scope. A retained
         // tune must not keep a Compose coroutine context or Activity alive.
-        returning?.multiview ?: LiveMultiview<LiveTile>(CoroutineScope(Dispatchers.Main.immediate))
+        audio.returning(store)?.multiview ?: LiveMultiview<LiveTile>(CoroutineScope(Dispatchers.Main.immediate))
     }
-    LaunchedEffect(returning, catalog.loading) {
-        if (returning != null && !catalog.loading && audio.returning(store) === returning) {
-            val channel = returning.channel
-            if (catalog.guides[channel.playlist]?.playlist?.login != returning.guide.login) {
-                audio.release(returning)
-                returning.end()
-                return@LaunchedEffect
-            }
-            browse.position.group?.let(browse::open)
-            browse.watch(channel, returning.session?.replay?.program, fromSports = returning.fromSports)
+    LaunchedEffect(store, catalog.loading) {
+        if (catalog.loading || browse.selection != null) return@LaunchedEffect
+        val returning = audio.returning(store) ?: return@LaunchedEffect
+        if (catalog.guides[returning.channel.playlist]?.playlist?.login == returning.guide.login) {
+            browse.resume(returning)
+        } else {
+            audio.release(returning)
+            returning.end()
         }
     }
     val messages = remember { SnackbarHostState() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val context = LocalContext.current
+    LaunchedEffect(lifecycle, audio, store) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            audio.failure.filterNotNull().collect { failure ->
+                audio.takeFailure(store, failure)?.let { messages.showSnackbar(context.getString(it)) }
+            }
+        }
+    }
     val saveFailure = stringResource(R.string.phone_live_save_error)
     var settings by remember { mutableStateOf(false) }
     var playlists by remember { mutableStateOf<PlaylistPageMode?>(null) }
@@ -281,6 +300,7 @@ private fun PhoneLiveContent(
                 channel != null && guide != null -> {
                     val playback by preferences.playback.collectAsState()
                     PhoneChannelScreen(catalog, channel, guide, playback, onPlayerVisible,
+                        retained = browse.selection?.retained,
                         onDelayedPlayback = { delayed -> sports?.guide?.protectScores(delayed) },
                         onFavorite = toggleFavorite,
                         onWatched = { watched ->

@@ -308,8 +308,15 @@ For mobile background audio (3J), keep the device opt-in in
 `PhoneLivePreferences` and `PhonePlaybackSettings`. Start the private phone
 `PhoneLiveService` only from an established, visible single channel. It projects
 `PhoneLiveAudio` under its own Media3 session and notification 1003. Leave
-the library and Cast services and media-button entry point alone. No tune
-arguments, artwork, station labels or program titles belong in system controls.
+the library and Cast services and media-button entry point alone. Use only
+the bundled Silora mark. No tune arguments, provider artwork, station labels
+or program titles belong in system controls. Keep the immutable launch action
+free of playback parameters. Verify a previous session cannot restart or stop
+a later one. Test `PhoneLiveAudioTest`, `LiveTvStoreTest` and
+`ProfileLaunchPreferencesTest`. Check profile changes, playlist removal, Cast
+handoff, transient and permanent focus loss, noisy route loss and the two-minute
+hidden pause deadline, including sleep. A lost recording or an audio-less
+successor must not hold the background slot.
 Verify the same TS request through lock, Home and PiP, including the denied
 PiP path, replay, and return after Activity destruction. In `LiveLoadControl`
 keep the preceding video keyframe inside the current allocation for opt-in

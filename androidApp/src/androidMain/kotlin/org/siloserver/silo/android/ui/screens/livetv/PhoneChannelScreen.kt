@@ -135,6 +135,7 @@ internal fun PhoneChannelScreen(
     initialRecording: GuideProgram? = null,
     group: List<LiveChannel> = emptyList(),
     multiview: LiveMultiview<LiveTile>,
+    retained: PhonePlayback? = null,
     onDelayedPlayback: (Boolean) -> Unit = {},
     fromSports: Boolean = false,
     onPromoted: (LiveChannel) -> Unit,
@@ -146,21 +147,23 @@ internal fun PhoneChannelScreen(
     })
     val ui = remember(catalog, multiview) { PhonePlaybackUi(onWatched, onPromoted) { sources } }
     val playback = remember(catalog, multiview) {
-        audio.returning(catalog.store)?.takeIf { it.channel.key == initialChannel.key && it.multiview === multiview }
-            ?: PhonePlayback(context, catalog.http, initialChannel, initialGuide, options, ui, initialRecording, multiview)
+        if (retained == null) {
+            PhonePlayback(context, catalog.http, initialChannel, initialGuide, options, ui, initialRecording, multiview)
+        } else retained.takeIf { audio.returning(catalog.store) === it && it.channel.key == initialChannel.key }
+    }
+    if (playback == null || playback.finished) {
+        LaunchedEffect(Unit) { onBack() }
+        return
     }
     val panel = remember(playback) { PhonePanel().apply { full = playback.returnFullScreen } }
     SideEffect {
         playback.returnFullScreen = panel.full
         playback.fromSports = fromSports
     }
-    LaunchedEffect(playback.endedByUser) {
-        if (playback.endedByUser) onBack()
-    }
     val channel = playback.channel
     val guide = playback.guide
     val state = key(channel.key) { rememberPhoneScheduleState(initialRecording) }
-    WatchMultiviewMemory(context, multiview)
+    WatchMultiviewMemory(context, playback.multiview)
     DisposableEffect(playback, ui) {
         playback.attach(ui, initialGuide)
         onPlayerVisible(true)
@@ -169,7 +172,7 @@ internal fun PhoneChannelScreen(
             onPlayerVisible(false)
         }
     }
-    PhonePlaybackLifecycle(playback, catalog, koinInject<ProfileAwayTracker>().selectionRequired)
+    PhonePlaybackLifecycle(playback, catalog, koinInject<ProfileAwayTracker>().selectionRequired, ui)
     val pictures = playback.pictures
     BackHandler {
         when {

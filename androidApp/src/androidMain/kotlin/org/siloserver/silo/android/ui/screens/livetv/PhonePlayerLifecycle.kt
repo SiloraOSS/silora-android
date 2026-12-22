@@ -26,6 +26,8 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -44,6 +46,7 @@ internal fun PhonePlaybackLifecycle(
     playback: PhonePlayback,
     catalog: PhoneLiveCatalog,
     profileSelectionRequired: StateFlow<Boolean>? = null,
+    ui: PhonePlaybackUi? = null,
 ) {
     val book = LocalAudiobookSession.current
     val activity = LocalActivity.current
@@ -53,7 +56,8 @@ internal fun PhonePlaybackLifecycle(
             // Disposing a route while the Activity stays visible is an exit.
             // A system-destroyed Activity can leave a listening service behind.
             val visible = (activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED)
-            if (activity?.isFinishing == true || (visible == true && !activity.isChangingConfigurations)) {
+            if (playback.attached(ui) && (activity?.isFinishing == true ||
+                    (visible == true && !activity.isChangingConfigurations))) {
                 audio?.release(playback)
                 playback.stop()
             }
@@ -65,12 +69,13 @@ internal fun PhonePlaybackLifecycle(
         val power = context.getSystemService(PowerManager::class.java)
         val keyguard = context.getSystemService(KeyguardManager::class.java)
         var starting: Job? = null
-        fun stop(keepAudio: Boolean = false) {
+        fun stop(keepAudio: Boolean = false, exit: Boolean = false) {
             starting?.cancel()
             starting = null
+            if (!playback.attached(ui)) return
             if (keepAudio && audio?.hide(playback) == true) return
             audio?.release(playback)
-            playback.stop()
+            if (exit) playback.end() else playback.stop()
         }
         // A profile change can precede route disposal. Retire the entire
         // group, including an in-flight check or retry, on the old identity.
@@ -80,7 +85,7 @@ internal fun PhonePlaybackLifecycle(
         }
         fun unlocked() = power?.isInteractive != false && keyguard?.isKeyguardLocked != true
         fun startIfUnlocked() {
-            if (!identity.isActive || starting != null || !unlocked() || playback.endedByUser) return
+            if (!identity.isActive || starting != null || !unlocked() || playback.finished) return
             starting = scope.launch {
                 // Navigation removes this route before clearing the flag if a picker is needed.
                 // A return that keeps the same profile can continue without another onStart.
@@ -89,15 +94,25 @@ internal fun PhonePlaybackLifecycle(
                     starting = null
                     return@launch
                 }
-                if (playback.endedByUser) return@launch
+                if (!playback.attached(ui) || playback.finished || !catalog.store.identityCurrent) return@launch
+                audio?.beforeStart(playback)
+                if (playback.finished) return@launch
                 book?.stop()
                 playback.setAudioOnly(false)
-                playback.start()
+                if (!playback.start()) {
+                    audio?.recordingUnavailable(playback, catalog.store)
+                    return@launch
+                }
                 if (audio != null && profileSelectionRequired != null) {
-                    snapshotFlow {
-                        !playback.pictures.active && playback.session?.run { activelyPlaying && hasAudio } == true
-                    }.collect { ready ->
-                        if (ready && unlocked()) audio.publish(playback, catalog.store, profileSelectionRequired)
+                    audio.remotePlayback().distinctUntilChanged().collectLatest { casting ->
+                        if (casting) return@collectLatest
+                        snapshotFlow {
+                            !playback.pictures.active && playback.session?.run { activelyPlaying && hasAudio } == true
+                        }.collect { ready ->
+                            if (ready && playback.attached(ui) && unlocked()) {
+                                audio.publish(playback, catalog.store, profileSelectionRequired)
+                            }
+                        }
                     }
                 }
             }
@@ -128,8 +143,9 @@ internal fun PhonePlaybackLifecycle(
             registration.close()
             identity.cancel()
             context.unregisterReceiver(receiver)
-            val closingPip = activity?.isInPictureInPictureMode == true && unlocked() && !playback.hidden
-            stop(keepAudio = !closingPip && activity?.isFinishing != true)
+            val closingPip = activity?.isInPictureInPictureMode == true && unlocked() &&
+                !activity.isChangingConfigurations && !playback.hidden
+            stop(keepAudio = !closingPip && activity?.isFinishing != true, exit = closingPip && audio != null)
         }
     }
 }

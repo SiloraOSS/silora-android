@@ -145,7 +145,16 @@ val androidModule = module {
     // passes on cold start.
     single<SharedPreferences> { createSecureSharedPrefs(androidContext()) }
     single { org.siloserver.silo.android.ui.screens.livetv.PhoneLivePreferences(androidContext()) }
-    single { org.siloserver.silo.android.ui.screens.livetv.PhoneLiveAudio(androidContext(), get(), get()) }
+    single {
+        org.siloserver.silo.android.ui.screens.livetv.PhoneLiveAudio(androidContext(), get(), get()) {
+            kotlinx.coroutines.flow.combine(
+                get<SiloCastSessionManager>().castState, get<SiloCastController>().state,
+            ) { cast, remote ->
+                (cast.isConnected && cast.isPlaybackActive) || (remote.isConnected &&
+                    (remote.isPlaying || remote.playbackState?.isBuffering == true || remote.playbackState?.isLoading == true))
+            }
+        }
+    }
 
     // External sign-in (OIDC): the one native flow the phone may have in
     // flight. Its own scope, so redeeming a code outlives the activity that

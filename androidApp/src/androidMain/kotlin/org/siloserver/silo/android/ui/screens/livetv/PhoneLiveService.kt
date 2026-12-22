@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.siloserver.silo.android.MainActivity
 import org.siloserver.silo.android.R
+import org.siloserver.silo.common.R as CommonR
 
 /** Only an already playing, explicitly selected phone channel can own this service. */
 @UnstableApi
@@ -82,10 +83,16 @@ class PhoneLiveService : MediaSessionService() {
             .setDisplayName(getString(R.string.phone_live_audio_stop))
             .setSlots(CommandButton.SLOT_FORWARD, CommandButton.SLOT_OVERFLOW)
             .build()
-        val controls = LiveControls(
-            audio, owner, getString(R.string.phone_live_title),
-            getString(R.string.phone_live_audio_listening), getString(R.string.phone_live_audio_replay),
-        )
+        // Only the bundled Silora mark, never a provider logo or network fetch.
+        val mark = resources.openRawResource(R.mipmap.ic_launcher_foreground).use { it.readBytes() }
+        fun label(title: Int) = MediaMetadata.Builder()
+            .setTitle(getString(title))
+            .setArtist(getString(CommonR.string.silora_app_name))
+            .setArtworkData(mark, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            .setIsPlayable(true)
+            .build()
+        val controls = LiveControls(audio, owner, label(R.string.phone_live_title),
+            label(R.string.phone_live_schedule_catch_up))
         val session = MediaSession.Builder(this, controls)
             .setId(owner.id)
             .setSessionActivity(open)
@@ -130,14 +137,13 @@ class PhoneLiveService : MediaSessionService() {
 }
 
 // The only commands issued to the real tune are play, pause and stop. No source
-// URI, channel name, artwork, playlist or program text can cross the process boundary.
+// URI, channel name, provider artwork, playlist or program text can cross the process boundary.
 @UnstableApi
 private class LiveControls(
     private val audio: PhoneLiveAudio,
     private val owner: PhoneAudioSession,
-    private val title: String,
-    private val listening: String,
-    private val replay: String,
+    private val live: MediaMetadata,
+    private val replay: MediaMetadata,
 ) : SimpleBasePlayer(Looper.getMainLooper()), MediaSession.Callback {
     private val commands = Player.Commands.Builder().addAll(
         Player.COMMAND_PLAY_PAUSE, Player.COMMAND_STOP, Player.COMMAND_RELEASE,
@@ -162,11 +168,7 @@ private class LiveControls(
 
     override fun getState(): State {
         val state = owner.state.value
-        val metadata = MediaMetadata.Builder()
-            .setTitle(title)
-            .setArtist(if (state.replay) replay else listening)
-            .setIsPlayable(true)
-            .build()
+        val metadata = if (state.replay) replay else live
         val item = MediaItemData.Builder(owner.id)
             .setMediaItem(MediaItem.Builder().setMediaId(owner.id).setMediaMetadata(metadata).build())
             .setMediaMetadata(metadata)

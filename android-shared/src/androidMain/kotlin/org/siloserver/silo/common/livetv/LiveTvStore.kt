@@ -202,6 +202,14 @@ class LiveTvStore(
     // Sports filters span all playlists in one signed-in profile.
     val sportsVisitKey get() = "$sportsKey.$generation"
 
+    // A pending UI message may outlive its Activity. Keep a local scope key,
+    // never the store, its preferences or the provider login, for that message.
+    val profileVisitKey get() = "${prefix}profile.$profileId.$generation"
+
+    /** A fresh Activity must re-open the same account, profile and generation. */
+    fun sameVisit(other: LiveTvStore) = prefix == other.prefix && profileId == other.profileId &&
+        generation == other.generation && transitions === other.transitions && identityCurrent
+
     val identityCurrent get() = transitions.generation.value == generation
 
     /** Observe the account slot even when no catalog is on screen. Register before

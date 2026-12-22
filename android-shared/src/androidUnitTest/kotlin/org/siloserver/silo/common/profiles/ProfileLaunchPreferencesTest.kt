@@ -204,6 +204,45 @@ class ProfileLaunchPreferencesTest {
     }
 
     @Test
+    fun `listening outlasts an hour and a pause starts one new away interval`() {
+        var now = start
+        val store = ProfileLaunchPreferences(InMemoryPrefs()) { now }
+        store.setBehavior(ProfileLaunchBehavior.AfterOneHour)
+        var listening = true
+        val tracker = ProfileAwayTracker(store, ActivePlayerHolder(), isListening = { listening })
+        tracker.onBackground()
+        now += hour + 1
+        tracker.onForeground()
+        assertFalse(tracker.selectionRequired.value)
+        tracker.onBackground()
+        listening = false
+        tracker.onRemotePlaybackChanged()
+        val pausedAt = now
+        now += 120_000L
+        tracker.onRemotePlaybackChanged()
+        assertEquals(pausedAt, store.state.value.backgroundedAtMs)
+        now = pausedAt + hour + 1
+        tracker.onForeground()
+        assertTrue(tracker.selectionRequired.value)
+    }
+
+    @Test
+    fun `resuming listening while away cancels the clock but never clears a required choice`() {
+        val store = ProfileLaunchPreferences(InMemoryPrefs()) { start }
+        store.setBehavior(ProfileLaunchBehavior.EveryTime)
+        var listening = false
+        val tracker = ProfileAwayTracker(store, ActivePlayerHolder(), isListening = { listening })
+        tracker.onBackground()
+        assertEquals(start, store.state.value.backgroundedAtMs)
+        listening = true
+        tracker.onRemotePlaybackChanged()
+        assertNull(store.state.value.backgroundedAtMs)
+        tracker.requestSelection()
+        tracker.onForeground()
+        assertTrue(tracker.selectionRequired.value)
+    }
+
+    @Test
     fun `Cast that stops while Silo is hidden starts the away clock, so Every Time asks`() {
         val store = ProfileLaunchPreferences(InMemoryPrefs()) { start }
         store.setBehavior(ProfileLaunchBehavior.EveryTime)

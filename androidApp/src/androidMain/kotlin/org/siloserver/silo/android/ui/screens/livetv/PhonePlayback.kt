@@ -100,15 +100,22 @@ internal class PhonePlayback(
     private var screen = WeakReference(ui)
     var hidden by mutableStateOf(false)
         private set
-    var endedByUser by mutableStateOf(false)
+    var finished by mutableStateOf(false)
         private set
     var returnFullScreen = false
     var fromSports = false
+
+    fun attached(ui: PhonePlaybackUi?) = ui == null || screen.get() === ui
 
     fun sources() = checkNotNull(screen.get()).sources()
 
     fun attach(ui: PhonePlaybackUi, selected: PlaylistGuide) {
         screen = WeakReference(ui)
+        if (selected !== guide && selected.catalog == null && guide.days(channel) > 0) {
+            // The replacement reader loads asynchronously. Do not lose the
+            // archive window during a program boundary in the meantime.
+            selected.groupLoaded(listOf(channel.copy(archiveDays = guide.days(channel))))
+        }
         guide = selected
     }
 
@@ -127,12 +134,13 @@ internal class PhonePlayback(
 
     fun setAudioOnly(value: Boolean) {
         if (hidden == value) return
+        if (value) pictures.dismiss()
         hidden = value
         session?.setAudioOnly(value)
     }
 
     fun end() {
-        endedByUser = true
+        finished = true
         stop()
     }
 
@@ -152,23 +160,30 @@ internal class PhonePlayback(
     var session by mutableStateOf<PhoneTune?>(null)
         private set
 
-    suspend fun start() {
-        if (endedByUser || session != null) return
-        val request = resumeReplay?.let { restore(it) }
+    // A valid continuation can reach the live edge. A recording that expired
+    // during a lifecycle fallback must not be mistaken for that transition.
+    private class Target(val replay: ReplayRequest? = null)
+
+    suspend fun start(): Boolean {
+        if (finished || session != null) return true
+        val recording = resumeReplay
+        val target = if (recording == null) Target() else restore(recording)
         currentCoroutineContext().ensureActive()
-        if (!endedByUser && session == null) open(request, resumePaused)
+        if (target == null && options.backgroundAudio) return false
+        if (!finished && session == null) open(target?.replay, resumePaused)
+        return true
     }
 
-    private suspend fun restore(request: ReplayRequest): ReplayRequest? {
+    private suspend fun restore(request: ReplayRequest): Target? {
         val days = guide.days(channel)
         val now = clockSeconds()
         val program = request.program
         if (days <= 0) return null
         request.nextProgramOffsetMs(now * 1000)?.let { offset ->
             val next = guide.schedules.nextReplay(channel, program, days) ?: return null
-            return next.awaitContinuation(offset) { !request.paused }
+            return Target(next.awaitContinuation(offset) { !request.paused })
         }
-        if (program.canOpenArchive(days, now)) return request
+        if (program.canOpenArchive(days, now)) return Target(request)
         if (program.hasArchive || program.end > now || program.start < now - days * 86_400L) return null
         // A panel may set has_archive only when the program finishes. Verify the same
         // recording on the tuned channel if that happened while the app was stopped.
@@ -180,7 +195,7 @@ internal class PhonePlayback(
         } catch (_: ProviderFailure) {
             null
         } ?: return null
-        return fresh.continueAt(request.positionMs, clockSeconds(), request.paused)
+        return Target(fresh.continueAt(request.positionMs, clockSeconds(), request.paused))
     }
 
     fun stop() {
@@ -200,7 +215,7 @@ internal class PhonePlayback(
     }
 
     fun open(request: ReplayRequest? = null, paused: Boolean = request?.paused == true) {
-        if (endedByUser) return
+        if (finished) return
         // Close the old request before creating a live or archive source, including on a rapid second tap.
         session?.close()
         val next = PhoneTune(this, request, paused)
@@ -299,8 +314,9 @@ internal class PhoneTune(
         private set
     var videoSize by mutableStateOf(VideoSize.UNKNOWN)
         private set
-    val resumePaused get() = !playing ||
-        engine.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+    var interrupted by mutableStateOf(false)
+        private set
+    val resumePaused get() = !playing || interrupted
     var tracks by mutableStateOf(LiveTracks(Tracks.EMPTY))
         private set
     var fps by mutableFloatStateOf(-1f)
@@ -308,6 +324,9 @@ internal class PhoneTune(
     var rendered by mutableStateOf(false)
         private set
     val hasAudio get() = tracks.audio.any { it.selected }
+    // Track selection is temporarily empty while recovering or changing programs.
+    // A settled video-only tune must not silently hold a background provider slot.
+    val missingAudio get() = status == null && engine.playbackState == Player.STATE_READY && !hasAudio
     // A successor archive may start and finish entirely with the screen off.
     // Its audio advances replay recovery, but cannot qualify as a PiP picture.
     private var heard = false
@@ -383,6 +402,7 @@ internal class PhoneTune(
         val estimator = FixedFrameRateEstimator { estimate -> fps = estimate }
         engine.setVideoFrameMetadataListener { presentationUs, _, _, _ -> estimator.onNextFrame(presentationUs * 1000) }
         engine.addListener(this)
+        onPlaybackSuppressionReasonChanged(engine.playbackSuppressionReason)
         engine.setAudioAttributes(AudioAttributes.DEFAULT, true)
         if (live && !usingHls && loadControl is LiveLoadControl) {
             owner.multiview.begin(
@@ -597,6 +617,10 @@ internal class PhoneTune(
         if (live) tune.playingChanged(isPlaying, SystemClock.elapsedRealtime())
         if (!isPlaying) adapt(false)
         if (isPlaying && rendered) owner.watched()
+    }
+
+    override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+        interrupted = playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
