@@ -78,6 +78,7 @@ internal class SportsRead(
     private val sampled: Long,
     private val elapsed: Long = SystemClock.elapsedRealtime() / 1000,
     val revision: Int = 0,
+    val confirmedLive: Set<String> = emptySet(),
 ) {
     private val api = inputs.map { it.programs() }
 
@@ -176,6 +177,7 @@ internal suspend fun SportsEvent.recheckFeed(
     now: Long,
     evidence: List<SportsEvent>? = null,
     requireIndependentRow: Boolean = false,
+    confirmedLive: Set<String> = emptySet(),
 ): SportsFeed? {
     if (requireIndependentRow && isFight) return null
     val source = playlists.singleOrNull { it.source.key == key.playlist } ?: return null
@@ -185,7 +187,8 @@ internal suspend fun SportsEvent.recheckFeed(
     // are already known. Never retain the raw XML rows between scans.
     val targeted = requireIndependentRow || evidence != null || !local && !(isFight && segment != null)
     val candidates = if (targeted) listOf(source.copy(catalog = listOf(current))) else playlists
-    val check = discoverSportsEvents(events, candidates, from, until, now, selectedOnly = targeted, evidence = evidence)
+    val check = discoverSportsEvents(events, candidates, from, until, now, selectedOnly = targeted, evidence = evidence,
+        confirmedLive = confirmedLive)
     if ((requireIndependentRow || evidence != null) && !check.complete) return null
     val hit = check.replacementFor(this) ?: return null
     if (!sameBroadcastAs(hit.event)) return null
@@ -466,10 +469,16 @@ class SportsGuideState(private val session: Session = Session()) {
         }
         val events = fixtures
         val revision = refreshRequest
+        // A failed poll can turn a live result into a last-known result
+        // without changing any of the fixture fields used by sameSlate.
+        val confirmedLive = remember(metadata, metadataCheckedAt, now) {
+            metadata.confirmedLiveGames(metadataCheckedAt, now)
+        }
         fun reusable(at: Long) = lastRead?.let {
-            it.revision == revision && it.current(inputs, metadata.events, from, until, at, schedule)
+            it.revision == revision && it.confirmedLive == confirmedLive &&
+                it.current(inputs, metadata.events, from, until, at, schedule)
         } == true
-        LaunchedEffect(this, service, inputs, events, from, until, active, revision) {
+        LaunchedEffect(this, service, inputs, events, from, until, active, revision, confirmedLive) {
             if (!active) return@LaunchedEffect
             scanning = !reusable(clockSeconds())
             var reading: SportsRead? = null
@@ -496,14 +505,14 @@ class SportsGuideState(private val session: Session = Session()) {
                 reusable = ::reusable,
                 scan = { at ->
                     scanning = true
-                    reading = SportsRead(inputs, events, from, until, at, revision = revision)
+                    reading = SportsRead(inputs, events, from, until, at, revision = revision, confirmedLive = confirmedLive)
                     if (scannedDay != day && playlists.any { it.index != null && (it.catalog?.size ?: 0) >= 5_000 }) {
-                        firstSportsMatches(events, playlists, from, until, at)?.let { first ->
+                        firstSportsMatches(events, playlists, from, until, at, confirmedLive)?.let { first ->
                             val text = first.prepare(inputs)
                             if (current()) show(first, text)
                         }
                     }
-                    val next = discoverSportsEvents(events, playlists, from, until, at)
+                    val next = discoverSportsEvents(events, playlists, from, until, at, confirmedLive = confirmedLive)
                     next to next.prepare(inputs)
                 },
                 publish = { (next, text) ->
@@ -525,15 +534,17 @@ class SportsGuideState(private val session: Session = Session()) {
             while (true) {
                 val at = clockSeconds()
                 val slate = metadata.events
-                check = SportsRead(inputs, slate, from, until, at)
-                val evidence = lastRead?.tuneEvidence(inputs, slate, from, until, at, schedule)
+                val live = metadata.confirmedLiveGames(metadataCheckedAt, at)
+                check = SportsRead(inputs, slate, from, until, at, confirmedLive = live)
+                val evidence = lastRead?.takeIf { it.confirmedLive == live }
+                    ?.tuneEvidence(inputs, slate, from, until, at, schedule)
                 val tryRow = !triedRow && needsContext && evidence == null
                 fresh = try {
                     if (source == null || !source.playlist.enabled ||
                         !source.store.isCurrent(source.playlist)) null
                     else request.event.recheckFeed(
                         channel.key, request.feed.segment, slate, inputs.map { it.search }, from, until, at, evidence,
-                        requireIndependentRow = tryRow,
+                        requireIndependentRow = tryRow, confirmedLive = live,
                     )
                 } catch (_: IOException) { null }
                 currentCoroutineContext().ensureActive()
@@ -551,8 +562,11 @@ class SportsGuideState(private val session: Session = Session()) {
                     SportsChannelType.Affiliate
             val changedEvent = !request.event.local &&
                 metadata.events.none { request.event.sameBroadcastAs(it) }
+            val checkedNow = clockSeconds()
+            val lostConfirmation = request.event.id in check.confirmedLive &&
+                request.event.id !in metadata.confirmedLiveGames(metadataCheckedAt, checkedNow)
             if (fresh == null || hiddenAffiliate ||
-                !check.current(latestInputs, metadata.events, from, until, clockSeconds()) || changedEvent ||
+                !check.current(latestInputs, metadata.events, from, until, checkedNow) || changedEvent || lostConfirmation ||
                 current == null || !request.event.sameBroadcastAs(current.event) ||
                 current.feeds.none { it.channel.key == channel.key && it.segment == request.feed.segment }) {
                 rejectSelection()

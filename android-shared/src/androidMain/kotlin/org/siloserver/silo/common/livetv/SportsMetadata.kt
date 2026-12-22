@@ -67,6 +67,17 @@ private const val RETAIN_SECONDS = 12 * 3600L
 internal fun SportsMetadata.forDisplay(checkedAt: Long, now: Long): SportsMetadata =
     if (!stale && updatedAt != null && now - checkedAt !in 0..(2 * SPORTS_REFRESH_SECONDS)) copy(stale = true) else this
 
+// Only an up-to-date status can outlast an EPG slot. A live fight card
+// doesn't establish that a particular prelim or main-card feed is still on.
+internal fun SportsMetadata.confirmedLiveGames(checkedAt: Long, now: Long): Set<String> {
+    if (updatedAt == null || forDisplay(checkedAt, now).stale) return emptySet()
+    return buildSet {
+        for (event in events) {
+            if (!event.local && !event.isFight && event.status == SportsStatus.LIVE) add(event.id)
+        }
+    }
+}
+
 private val sportsJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
 internal fun decodeSportsPage(body: String, day: LocalDate): SportsMetadata {

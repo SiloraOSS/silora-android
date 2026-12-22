@@ -171,6 +171,184 @@ class SportsCatalogTest {
         }
     }
 
+    @Test fun mondayNightHeadingsDoNotHideAnotherPlaylistsEventChannels() = runBlocking {
+        val start = Instant.parse("2026-12-22T01:15:00Z").epochSecond
+        val game = SportsEvent("game", "NFL", start, "Kansas City Chiefs vs New England Patriots",
+            SportsParticipant("Kansas City Chiefs"), SportsParticipant("New England Patriots"), SportsStatus.SCHEDULED)
+        val from = start - 17 * 3600
+        val until = from + 24 * 3600
+        // Even the station numbers can overlap across playlists.
+        val first = source("first", lineup.copy(channels = listOf(
+            LiveChannel(1, "NFL B 16: 20:15 MNF Patriots at Chiefs"),
+        )))
+        val second = source("second", lineup.copy(channels = listOf(
+            LiveChannel(1, "NFL 01: Patriots vs. Chiefs (12.21 8:15 PM ET)"),
+        )))
+        xml("""
+            <programme channel="one" start="20261221230000" stop="20261222011500">
+                <title>Upcoming: MNF Patriots at Chiefs (starts Mon 21 Dec 8:15 PM ET)</title></programme>
+            <programme channel="one" start="20261222011500" stop="20261222044500">
+                <title>MNF Patriots at Chiefs</title></programme>
+            <programme channel="one" start="20261222044500" stop="20261222054500">
+                <title>Ended: MNF Patriots at Chiefs</title></programme>
+        """).use { a ->
+            xml("""
+                <programme channel="one" start="20261222004500" stop="20261222011500">
+                    <title>TEAMS ARE WARMING UP Patriots vs. Chiefs</title></programme>
+                <programme channel="one" start="20261222011500" stop="20261222044500">
+                    <title>Patriots vs. Chiefs</title></programme>
+            """).use { b ->
+                val playlists = listOf(first.snapshot(provider.id to a), second.snapshot(provider.id to b))
+                for (at in listOf(start - 3600, start + 900)) {
+                    val events = listOf(if (at < start) game else game.copy(status = SportsStatus.LIVE))
+                    val feeds = if (at < start) playlists else playlists.reversed()
+                    val initial = firstSportsMatches(events, feeds, from, until, at)
+                    val schedule = discoverSportsEvents(events, feeds, from, until, at)
+                    assertTrue(schedule.complete)
+                    assertEquals(listOf(game.id), schedule.listings.map { it.event.id })
+                    val choices = schedule.listings.single().feeds
+                    assertEquals(2, choices.size)
+                    assertEquals(setOf(first.key, second.key), choices.map { it.channel.playlist }.toSet())
+                    assertEquals(choices, initial?.listings?.single()?.feeds)
+                    for (choice in choices) {
+                        assertEquals(choice, events.single().recheckFeed(choice.channel.key, null, events,
+                            feeds, from, until, at, schedule.evidence))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun overlappingSlotNoticesKeepOnlyConfirmedGamesUntilTheirOriginalEnd() = runBlocking {
+        val start = now + 900
+        val end = start + 3 * 3600 + 1800
+        val game = SportsEvent("game", "NFL", start, "Kansas City Chiefs vs New England Patriots",
+            SportsParticipant("Kansas City Chiefs"), SportsParticipant("New England Patriots"), SportsStatus.LIVE)
+        val events = listOf(game)
+        val station = "NFL 02: Patriots vs. Chiefs (12.20 1:15 PM ET)"
+        val ids = mapOf(1L to "two", 2L to "two", 3L to "two", 4L to "two", 5L to "two", 6L to "one")
+        val channels = listOf(
+            LiveChannel(1, station),
+            LiveChannel(2, station.replace("02:", "03:")),
+            LiveChannel(3, station.replace("1:15", "1:10")),
+            LiveChannel(4, station.replace("Patriots", "Bills")),
+            LiveChannel(5, station.replace("12.20", "12.19")),
+            LiveChannel(6, station.replace("02:", "01:")),
+        )
+        val owner = source("slots", GuideLineup(ids, emptyMap(), channels))
+        val title = "Patriots vs. Chiefs ᴸⁱᵛᵉ"
+        val filler = "NFL 02 - OFFLINE NFL 02"
+        val programs = """
+            <programme channel="two" start="20261220181500" stop="20261220214500"><title>$title</title></programme>
+            <programme channel="two" start="20261220190000" stop="20261220200000"><title>$filler</title></programme>
+            <programme channel="two" start="20261220200000" stop="20261220210000"><title>$filler</title></programme>
+            <programme channel="two" start="20261220210000" stop="20261220220000"><title>$filler</title></programme>
+            <programme channel="one" start="20261220181500" stop="20261220214500"><title>$title</title></programme>
+            <programme channel="one" start="20261220210000" stop="20261220220000">
+                <title>POSSIBLE OVERTIME New England Patriots at Kansas City Chiefs - Sunday, Dec 20 1:15 PM (EST)</title>
+            </programme>
+        """
+        val until = now + 6 * 3600
+        xml(programs, ids).use { reader ->
+            val feeds = listOf(owner.snapshot(provider.id to reader))
+            for (at in listOf(now + 3600, now + 7200, end - 1)) {
+                val full = discoverSportsEvents(events, feeds, now, until, at)
+                val listing = full.listings.single()
+                assertEquals(listOf(1L, 6L), listing.ids(), "at $at")
+                assertEquals(listing.feeds, firstSportsMatches(events, feeds, now, until, at)?.listings?.single()?.feeds)
+                for (feed in listing.feeds) {
+                    assertEquals(SportsEvidence.GuideTitle, feed.evidence)
+                    assertEquals(feed, game.recheckFeed(feed.channel.key, null, events, feeds, now, until, at, full.evidence))
+                    assertNull(game.recheckFeed(feed.channel.key, null, events, feeds, now, until, end, full.evidence))
+                }
+                if (at == end - 1) assertEquals(end, full.nextChange)
+            }
+            assertTrue(discoverSportsEvents(events, feeds, now, until, end).listings.single().feeds.isEmpty())
+            val live = SportsMetadata(events, end).confirmedLiveGames(end, end)
+            val overtime = discoverSportsEvents(events, feeds, now, until, end, confirmedLive = live)
+            // The two different feeds share a valid kickoff listing even after its end.
+            assertTrue(overtime.listings.single().ids().containsAll(listOf(1L, 6L)))
+            val choice = overtime.listings.single().feeds.first { it.channel.id == 1L }
+            assertEquals(choice, game.recheckFeed(choice.channel.key, null, events, feeds, now, until, end,
+                overtime.evidence, confirmedLive = live))
+            assertNull(game.recheckFeed(choice.channel.key, null, events, feeds, now, until, end, overtime.evidence))
+            // The regular guide still has the shorter slot and the provider's own next program.
+            val normal = reader.row("two").mergeSchedule(emptyList(), startup = false)
+            assertEquals(now + 3600, normal.first().end)
+            assertEquals(filler, normal[1].title)
+        }
+        // A later filler must not revive a game after a real replacement, or extend a short broadcast.
+        for (changed in listOf(programs.replaceFirst(filler, "Local News"),
+            programs.replaceFirst("20261220214500", "20261220190000"),
+            programs.replaceFirst(title, "Giants at Browns"))) {
+            xml(changed, ids).use { reader ->
+                val feeds = listOf(owner.snapshot(provider.id to reader))
+                val schedule = discoverSportsEvents(events, feeds, now, until, end - 1)
+                assertEquals(listOf(6L), schedule.listings.single { it.event.id == game.id }.ids())
+            }
+        }
+    }
+
+    @Test fun freshLiveStatusKeepsTheKickoffStationThroughNightlyNewsAndMidnight() = runBlocking {
+        val end = now + 3 * 3600
+        val at = end + 900
+        val game = SportsEvent("verified", "NFL", now, "Indianapolis Colts vs Tennessee Titans",
+            SportsParticipant("Indianapolis Colts"), SportsParticipant("Tennessee Titans"), SportsStatus.LIVE, end)
+        val owner = source("affiliate")
+        xml("""
+            <programme channel="one" start="20261220180000" stop="20261220210000">
+                <title>NFL Football: Indianapolis Colts at Tennessee Titans</title></programme>
+            <programme channel="one" start="20261220210000" stop="20261220220000">
+                <title>Nightly News</title></programme>
+        """).use { reader ->
+            val feeds = listOf(owner.snapshot(provider.id to reader))
+            val page = SportsMetadata(listOf(game), at)
+            val live = page.confirmedLiveGames(at, at)
+            val until = end + 24 * 3600
+            // Simulate local midnight at the guide handoff to the news.
+            val discovery = discoverSportsEvents(page.events, feeds, end, until, at, confirmedLive = live)
+            val feed = discovery.listings.single().feeds.single()
+            assertEquals(SportsEvidence.GuideTitle, feed.evidence)
+            assertEquals(feed, game.recheckFeed(feed.channel.key, null, page.events, feeds, end, until, at,
+                discovery.evidence, confirmedLive = live))
+            val stale = page.copy(stale = true).confirmedLiveGames(at, at)
+            assertTrue(stale.isEmpty())
+            assertNull(game.recheckFeed(feed.channel.key, null, page.events, feeds, end, until, at,
+                discovery.evidence, confirmedLive = stale))
+            for (status in listOf(SportsStatus.FINAL, SportsStatus.DELAYED, SportsStatus.CANCELED,
+                SportsStatus.POSTPONED, SportsStatus.SCHEDULED, SportsStatus.UNKNOWN)) {
+                val changed = page.copy(events = listOf(game.copy(status = status)))
+                val games = changed.confirmedLiveGames(at, at)
+                assertTrue(games.isEmpty())
+                assertNull(game.recheckFeed(feed.channel.key, null, changed.events, feeds, now, until, at,
+                    confirmedLive = games))
+            }
+        }
+    }
+
+    @Test fun slotNoticesDoNotOverrideAnAssignmentOrHigherPriorityGuide() = runBlocking {
+        val channel = LiveChannel(1, "NFL 02: Titans vs. Colts (12.20 1:00 PM ET)")
+        val event = SportsEvent("verified", "NFL", now, "Tennessee Titans vs Indianapolis Colts",
+            SportsParticipant("Tennessee Titans"), SportsParticipant("Indianapolis Colts"), SportsStatus.SCHEDULED)
+        val plain = source("plain", lineup.copy(channels = listOf(channel)))
+        val assigned = source("assigned", lineup.copy(channels = listOf(channel)))
+        assigned.schedules.assign(ChannelKey(assigned.key, 1), EpgAssignment(2, "one", "Assigned"))
+        val priority = source("priority", lineup.copy(channels = listOf(channel)), sources = listOf(local, provider))
+        val program = """
+            <programme channel="one" start="20261220180000" stop="20261220210000"><title>Titans vs. Colts</title></programme>
+            <programme channel="one" start="20261220190000" stop="20261220200000"><title>NFL 02 - OFFLINE NFL 02</title></programme>
+        """
+        xml(program).use { providerXml ->
+            xml(program.replace("20261220210000", "20261220190000")).use { preferred ->
+                val feeds = listOf(plain.snapshot(provider.id to providerXml),
+                    assigned.snapshot(provider.id to providerXml),
+                    priority.snapshot(local.id to preferred, provider.id to providerXml))
+                val schedule = discoverSportsEvents(listOf(event), feeds, now, now + 14400, now + 3900)
+                assertEquals(plain.key, schedule.listings.single().feeds.single().channel.playlist)
+            }
+        }
+    }
+
     @Test fun combatSelectionRechecksLaterCoverageFromAnotherPlaylist() = runBlocking {
         val card = SportsEvent("ufc", "UFC", now, "UFC 324 Gaethje vs Pimblett", status = SportsStatus.SCHEDULED)
         val events = listOf(card)

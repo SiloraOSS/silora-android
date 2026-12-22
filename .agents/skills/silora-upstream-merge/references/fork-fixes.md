@@ -106,10 +106,24 @@ and playback behavior. Verify the following after upstream changes.
   the same aliases in `SportsPreferencesTest` search. Keep doubleheaders and scheduled legs distinct from
   repeated showings. Reject condensed coverage such as “Mini - A vs B”
   in `SportsMatcher` and local discovery, including without a schedule.
-  Keep warmup, overtime and game-over notices from creating matches
-  while retaining their guide slots. For early coverage outside the
-  usual 15 minutes, require a dedicated event slot, exact zoned kickoff
-  and the same two opponents in the guide title. Check stale dates,
+  Keep warmup, overtime, game-over and leading “Upcoming:” or “Ended:”
+  notices from creating matches while retaining their guide slots.
+  In `SportsMatcher`, allow “MNF” before a known short team name.
+  Check `SportsDiscoveryTest` for notice rejection and `SportsCatalogTest`
+  for a single Monday night fixture with both playlists’ feeds through
+  selection before and after kickoff. Pass `SportsMetadata.confirmedLiveGames`
+  through `SportsGuideState`, `SportsDiscovery` and `SportsMatcher` for
+  initial matches, full scans, cached results and tune validation. Keep
+  verified team feeds when a fresh live status outlasts a listing, even
+  after local midnight. Recheck final, stale and unavailable status.
+  In `SportsCatalog`, use `EpgRow.primaryProviderProgram` only for the
+  matching numbered NFL slot. Without live confirmation, restore coverage
+  through contiguous same-slot offline or same-game overtime notices only
+  until the original XMLTV end. Preserve assigned sources, ordinary EPG
+  rows and replay exclusions. See `SportsCatalogTest` and `SportsDiscoveryTest`.
+  For coverage starting more than 15 minutes early, require a dedicated
+  event slot, exact zoned kickoff and the same two opponents in the
+  guide title. Check stale dates,
   overlapping and expired slots in `SportsMatcherTest`. Replay the full
   XMLTV schedule through discovery and tune validation in `SportsCatalogTest`.
   In `SportsFight` resolve segment evidence per station,

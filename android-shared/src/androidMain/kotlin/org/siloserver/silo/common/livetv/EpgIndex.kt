@@ -73,6 +73,14 @@ class EpgRow(
     private val order: List<String>,
     private val rows: Map<String, XmlGuideRow>,
 ) {
+    // Read the original stop time before normalization clips overlapping
+    // listings. Never use a lower-priority provider to extend another source.
+    internal fun primaryProviderProgram(start: Long): GuideProgram? {
+        val provider = EpgSource.PROVIDER.id
+        if (order.firstOrNull() != provider) return null
+        return rows[provider]?.programs?.singleOrNull { it.start == start }
+    }
+
     fun covers(time: Long) = rows.values.any { row -> row.programs.any { time in it.start until it.end } }
 
     internal fun coversElapsed(gridStart: Long, now: Long): Boolean {

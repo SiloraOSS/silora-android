@@ -18,6 +18,7 @@ internal suspend fun firstSportsMatches(
     from: Long,
     until: Long,
     now: Long,
+    confirmedLive: Set<String> = emptySet(),
 ): SportsSchedule? = withContext(Dispatchers.Default) {
     if (events.isEmpty()) return@withContext null
     val matcher = SportsMatcher(events.mapNotNull { it.asGame() }, now)
@@ -33,7 +34,8 @@ internal suspend fun firstSportsMatches(
         if (rows.isEmpty()) null else playlist.copy(catalog = rows)
     }
     if (shortlist.isEmpty()) return@withContext null
-    val first = discoverSportsEvents(events, shortlist, from, until, now, selectedOnly = true, evidence = events)
+    val first = discoverSportsEvents(events, shortlist, from, until, now, selectedOnly = true, evidence = events,
+        confirmedLive = confirmedLive)
     if (!first.complete) return@withContext null
     // A second game or a later fight segment can be identified solely by a
     // different station. Defer those and all untimed slots to the full pass.
@@ -57,10 +59,17 @@ internal suspend fun discoverSportsEvents(
     providerZones: Map<String, ZoneId> = emptyMap(),
     selectedOnly: Boolean = false,
     evidence: List<SportsEvent>? = null,
+    confirmedLive: Set<String> = emptySet(),
 ): SportsSchedule = withContext(Dispatchers.Default) {
     require(until > from)
-    val discovery = SportsDiscovery(events, from, until, now)
-    val complete = scanSportsCatalog(playlists, from, until, discovery::plausible, now, selectedOnly) { channel, programs ->
+    val discovery = SportsDiscovery(events, from, until, now, confirmedLive)
+    // A game that crosses local midnight can still need yesterday's kickoff
+    // row. Keep the visible day and the service's eight-hour lookback intact.
+    val scanFrom = if (now in from until until) events.fold(from) { first, event ->
+        if (event.id in confirmedLive) minOf(first, event.start.coerceAtLeast(from - 8 * 3600)) else first
+    } else from
+    val complete = scanSportsCatalog(playlists, scanFrom, until, discovery::plausible, now, selectedOnly,
+        schedule = discovery.existing) { channel, programs ->
         discovery.visit(channel, programs, providerZones[channel.playlist])
     }
     val slate = evidence ?: discovery.reconcile()
@@ -81,6 +90,7 @@ internal class SportsDiscovery(
     private val from: Long,
     private val until: Long,
     private val now: Long,
+    private val confirmedLive: Set<String> = emptySet(),
 ) {
     private val today = now in from until until
     // A broadcaster can put a 23:58 fixture on the other side of midnight.
@@ -89,7 +99,7 @@ internal class SportsDiscovery(
     private val slate = events.filter {
         it.inWindow() || it.start > 0 && (!distinctFixture(it.start, from) || !distinctFixture(it.start, until))
     }
-    private val existing = SportsMatcher(slate.mapNotNull { it.asGame() })
+    val existing = SportsMatcher(slate.mapNotNull { it.asGame() })
     // The same titles occur on many affiliates. Bound the memo to this one
     // scan, including the cost of any unusually long provider strings.
     private val titleMemo = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
@@ -230,7 +240,7 @@ internal class SportsDiscovery(
             for (segment in event.segments) boundary(segment.start)
             for (segment in event.guideSegments) boundary(segment.start)
         }
-        val games = SportsMatcher(reconciled.mapNotNull { it.asGame() }, now)
+        val games = SportsMatcher(reconciled.mapNotNull { it.asGame() }, now, confirmedLive)
         val available = active.mapTo(hashSetOf()) { it.id }
         val live = active.filter { it.status == SportsStatus.LIVE }.mapTo(hashSetOf()) { it.id }
         val fights = FightMatcher(active, now, fightLabels)
@@ -253,21 +263,24 @@ internal class SportsDiscovery(
             val byName = screen(raw, games) != Signal.NONE
             for (hit in games.match(channel, programs, zone, byName)) {
                 if (hit.game.id !in available) continue
-                // A rolling guide may no longer include kickoff. A current
-                // listing still takes priority over a stale channel name.
+                // A fresh status can keep a named matchup through an overrun.
+                // A team name alone never identifies the broadcast.
                 if (hit.timing != SportsTiming.GuideStart && (hit.game.start <= now || hit.game.id in live) &&
+                    !(hit.game.id in confirmedLive && hit.evidence == SportsEvidence.EventChannel) &&
                     programs.any { now in it.start until it.end }) continue
                 if (hit.evidence == SportsEvidence.EventChannel &&
                     (hit.game.start == 0L || !today) && feedStart == null) continue
                 add(hit.game.id, SportsFeed(channel, hit.evidence, hit.timing))
             }
             for (program in relevant) {
-                if (program.end <= now) continue
+                if (program.end <= now && confirmedLive.isEmpty()) continue
                 regional.match(channel, program)?.takeUnless { event ->
-                    program.start > event.start && programs.any { event.start in it.start until it.end }
+                    program.end <= now && event.id !in confirmedLive ||
+                        program.start > event.start && programs.any { event.start in it.start until it.end }
                 }?.let { event ->
                     add(event.id, SportsFeed(channel, SportsEvidence.RegionalListing, SportsTiming.GuideStart))
                 }
+                if (program.end <= now) continue
                 val (event, label) = fights.program(raw, program, programs) ?: continue
                 val reason = if (fightLabels.label(program.title) != null) SportsEvidence.GuideTitle else SportsEvidence.GuideDescription
                 add(event.id, SportsFeed(channel, reason, SportsTiming.GuideStart, label.segment))

@@ -41,6 +41,30 @@ internal fun SportsDiscovery.add(
 internal fun SportsListing.ids() = feeds.map { it.channel.id }
 
 class SportsDiscoveryTest {
+    @Test fun freshLiveStatusExtendsOnlyTheIdentifiedMatchup() = runBlocking {
+        val game = game("NFL", "Tennessee Titans", "Indianapolis Colts").copy(status = SportsStatus.LIVE)
+        val other = game("NFL", "New York Giants", "Cleveland Browns")
+        val events = listOf(game, other)
+        val at = kickoff + 3 * HOUR
+        val metadata = SportsMetadata(events, at)
+        suspend fun scan(live: Set<String>): List<List<Long>> {
+            val scanner = SportsDiscovery(events, kickoff - HOUR, kickoff + 6 * HOUR, at, live)
+            val news = guide("Nightly News", at)
+            scanner.add(1, "Affiliate", guide("NFL Colts at Titans"), news)
+            scanner.add(2, "Network", guide("NFL Giants at Browns"), news)
+            scanner.add(3, "NFL 02: Colts at Titans (12.20 1:00 PM ET)", news)
+            scanner.add(4, "NFL Tennessee Titans", news)
+            scanner.add(5, "Local", guide("NFL Highlights: Colts at Titans"), news)
+            scanner.add(6, "NFL 03: Colts at Titans", guide("NFL Giants at Browns"), news)
+            scanner.add(7, "Station", guide("NFL Colts at Titans", start = at - HOUR, duration = 900), news)
+            return scanner.listings().map { it.ids() }
+        }
+        assertEquals(listOf(listOf(1L, 3L), emptyList()), scan(metadata.confirmedLiveGames(at, at)))
+        assertEquals(listOf(emptyList<Long>(), emptyList()), scan(metadata.confirmedLiveGames(at - 241, at)))
+        assertTrue(metadata.copy(updatedAt = null).confirmedLiveGames(at, at).isEmpty())
+        assertTrue(metadata.copy(events = listOf(game.copy(local = true))).confirmedLiveGames(at, at).isEmpty())
+    }
+
     @Test fun ongoingGameRechecksWhenAnotherProgramTakesOverItsNamedChannel() = runBlocking {
         // Kickoff is outside the rolling guide and its 15-minute tolerance.
         val game = game("NFL", "Tennessee Titans", "Indianapolis Colts", kickoff - 1800)
@@ -59,7 +83,7 @@ class SportsDiscoveryTest {
     @Test fun schedulePlaceholdersAreNeitherLocalEventsNorEvidenceForTheNamedGame() {
         val official = game("NFL", "Tennessee Titans", "Indianapolis Colts")
         for (prefix in listOf("NFL GAME LATER TODAY", "TEAMS ARE WARMING UP", "POSSIBLE OVERTIME",
-            "GAME OVER", "NFL GAME OVER", "Next Event:")) {
+            "GAME OVER", "NFL GAME OVER", "Next Event:", "Upcoming:", "Ended:")) {
             val row = guide("$prefix Indianapolis Colts at Tennessee Titans")
             val label = "NFL 11: Colts vs. Titans (12.20 1:00 PM ET)"
             // Keep the guide slot occupied so the channel name cannot overrule it.

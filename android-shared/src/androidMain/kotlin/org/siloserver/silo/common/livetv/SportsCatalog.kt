@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+private val numberedNflSlot = Regex("""(?i)^(NFL \d{1,4})\s*:""")
+
 /** Visit every enabled channel, even without listings. A missing catalog or failed read makes the scan partial. */
 internal suspend fun scanSportsCatalog(
     playlists: List<SearchPlaylist>,
@@ -13,6 +15,7 @@ internal suspend fun scanSportsCatalog(
     plausibleTitle: (String) -> Boolean,
     rangeNow: Long = now,
     selectedOnly: Boolean = false,
+    schedule: SportsMatcher? = null,
     visit: (LiveChannel, List<GuideProgram>) -> Unit,
 ): Boolean = withContext(Dispatchers.IO) {
     var complete = true
@@ -70,7 +73,13 @@ internal suspend fun scanSportsCatalog(
             val guideId = assignment?.guideId ?: ids[stream]
             val api = cached[stream]?.programs.orEmpty()
             val native = if (assignment == null) api else cached[channel.id]?.programs.orEmpty()
-            val shared = guideId?.takeIf { index != null && api.isEmpty() && native.isEmpty() }
+            // A slot-specific exception must never leak to another channel
+            // sharing its guide ID, including manually assigned channels.
+            val slot = if (schedule != null && assignment == null && index != null &&
+                channel.providerName.startsWith("NFL ", ignoreCase = true)) {
+                numberedNflSlot.find(channel.providerName)?.groupValues?.get(1)
+            } else null
+            val shared = guideId?.takeIf { slot == null && index != null && api.isEmpty() && native.isEmpty() }
             var readFailed = false
             val xml = when {
                 startup != null && guideId != null -> {
@@ -100,7 +109,10 @@ internal suspend fun scanSportsCatalog(
             val listings = xml.listings(api, native, startup = startup != null)
                 .filter { it.end > now && it.start < limit && window.includes(it.start, it.end) }
             if (!readFailed && shared != null && windows.size < 4_096) windows[shared] = listings
-            visit(channel, listings)
+            val effective = if (schedule != null && slot != null && !readFailed) {
+                schedule.retainOverlappingGame(channel, slot, xml, listings, rangeNow)
+            } else listings
+            visit(channel, effective)
         }
     }
     complete

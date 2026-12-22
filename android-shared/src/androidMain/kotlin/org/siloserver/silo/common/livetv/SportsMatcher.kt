@@ -42,7 +42,7 @@ suspend fun matchSportsChannels(
     require(until > now)
     val matcher = SportsMatcher(games.filter { it.start < until })
     val matches = mutableListOf<SportsMatch>()
-    val complete = scanSportsCatalog(playlists, now, until, matcher::plausibleTitle) { channel, programs ->
+    val complete = scanSportsCatalog(playlists, now, until, matcher::plausibleTitle, schedule = matcher) { channel, programs ->
         matches += matcher.match(channel, programs, providerZones[channel.playlist])
     }
     return SportsMatches(matches, complete)
@@ -70,7 +70,8 @@ internal val sportsExcluded = Regex(
 // Providers repeat the full matchup on schedule notices around a broadcast.
 // Keep these rows in the guide for slot ownership, never as fixtures or feeds.
 private val scheduleNotice = Regex(
-    """(?i)\b(?:game (?:later today|over)|teams (?:are )?warming up|possible overtime|next event(?=\s*:))\b""",
+    """(?i)^\s*(?:upcoming|ended)\s*:|""" +
+        """\b(?:game (?:later today|over)|teams (?:are )?warming up|possible overtime|next event(?=\s*:))\b""",
 )
 
 internal fun sportsPlaceholder(title: String): Boolean {
@@ -163,7 +164,7 @@ internal fun List<GuideProgram>.claimsSlot(start: Long) = any {
 private val headingBreak = Regex("""[|:,;•·]|(?<=\s)[/–—-](?=\s)""")
 private val headingWord = Regex(
     """(?:\d+|[ecmp][ds]?t|utc|gmt|am|pm|us|usa|uk|ca|[uf]?hd|sd|[48]k|2160p|1080[pi]|720p|hdr(?:10)?|hevc|60fps|""" +
-        """live|sports|football|basketball|baseball|hockey|soccer|ncaa|espn\d*|abc|cbs|nbc|fox|""" +
+        """live|sports|football|basketball|baseball|hockey|soccer|ncaa|mnf|espn\d*|abc|cbs|nbc|fox|""" +
         """and|with|the|today|tonight|featuring)""",
 )
 
@@ -228,7 +229,11 @@ internal class SportsWordFilter(private val literal: Boolean = false) {
 }
 
 /** Index team names once per slate instead of scanning every game for every title. */
-internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = null) {
+internal class SportsMatcher(
+    games: List<SportsGame>,
+    private val now: Long? = null,
+    private val confirmedLive: Set<String> = emptySet(),
+) {
     private data class Side(val game: SportsGame, val team: SportsTeam)
     private val names = mutableMapOf<String, MutableList<Side>>()
     private val teamChannels = mutableMapOf<String, MutableList<SportsGame>>()
@@ -236,6 +241,8 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
     private var longestName = 0
     private val terms = SportsWordFilter()
     private val starts = LongArray(games.size) { games[it].start }.also { it.sort() }
+    private val firstLiveStart = games.minOfOrNull { if (it.id in confirmedLive) it.start else Long.MAX_VALUE }
+        ?: Long.MAX_VALUE
 
     init {
         for (game in games.distinctBy { it.id }) {
@@ -399,7 +406,10 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
     }
 
     private fun listing(channel: LiveChannel, program: GuideProgram): SportsMatch? {
-        if (now != null && program.end <= now) return null
+        // Use the original matchup at kickoff to identify a station. A
+        // following program cannot end a game the schedule still reports live.
+        val ended = now != null && program.end <= now
+        if (ended && program.end <= firstLiveStart) return null
         // Only a fixture near the start of this listing can match. Keep
         // every other listing on the row to resolve timing conflicts.
         val index = starts.binarySearch(program.start - SPORTS_START_SLOP)
@@ -410,6 +420,7 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         }
         if (pick == null) return null
         val game = pick.options.singleOrNull { pick.explicit || it.compatible(channel.providerName) } ?: return null
+        if (ended && game.id !in confirmedLive) return null
         return SportsMatch(game, channel, pick.source, SportsTiming.GuideStart)
     }
 
@@ -445,6 +456,43 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         }.singleOrNull()
     }
 
+    // Some providers lay hourly slot notices over an explicit game. Only
+    // restore coverage inside that game's raw XMLTV interval. A real
+    // intervening listing (even one that already ended) ends the match.
+    fun retainOverlappingGame(
+        channel: LiveChannel,
+        slot: String,
+        xml: EpgRow,
+        programs: List<GuideProgram>,
+        at: Long,
+    ): List<GuideProgram> {
+        val current = programs.indexOfFirst { at in it.start until it.end }
+        if (current <= 0) return programs
+        val raw = channel.providerName
+        val feed = channelMatch(raw, null) ?: return programs
+        val game = feed.game
+        if (feed.evidence != SportsEvidence.EventChannel || game.league != "NFL" ||
+            !feedDate.containsMatchIn(raw) || !confirmsSportsStart(raw, game.start, null)) return programs
+        val kickoff = programs.indexOfFirst { it.start == game.start }
+        if (kickoff !in 0 until current) return programs
+        val original = xml.primaryProviderProgram(game.start) ?: return programs
+        if (original.end <= at || original.title != programs[kickoff].title) return programs
+        val hit = listing(channel, original) ?: return programs
+        if (hit.evidence != SportsEvidence.GuideTitle || hit.game != game) return programs
+        for (i in kickoff + 1..current) {
+            if (programs[i - 1].end != programs[i].start) return programs
+            val title = programs[i].title.trim()
+            if (title.equals("$slot - OFFLINE $slot", ignoreCase = true)) continue
+            if (!title.startsWith("POSSIBLE OVERTIME ", ignoreCase = true) ||
+                !confirmsSportsStart(title, game.start, null) ||
+                opponents(title.drop("POSSIBLE OVERTIME ".length), game.league).singleOrNull() != game) return programs
+        }
+        // Recheck at the next slot boundary. This copy never reaches the
+        // player, regular guide, archive permissions or the shared row cache.
+        val active = original.copy(end = minOf(original.end, programs[current].end))
+        return fillGuideGaps(listOf(active), programs)
+    }
+
     // A dedicated feed can announce the actual kickoff while its guide lists
     // the broadcast start. Require independent title evidence for that game.
     // This depends on the channel, so never cache it with the shared guide row.
@@ -452,7 +500,7 @@ internal class SportsMatcher(games: List<SportsGame>, private val now: Long? = n
         if (feed.timing != SportsTiming.ProviderClock || feed.evidence != SportsEvidence.EventChannel) return false
         val game = feed.game
         val slot = programs.singleOrNull { game.start in it.start until it.end } ?: return false
-        if (now != null && slot.end <= now) return false
+        if (now != null && slot.end <= now && game.id !in confirmedLive) return false
         if (game.start - slot.start <= SPORTS_START_SLOP || distinctFixture(slot.start, game.start)) return false
         if (!sportsEventSlot.containsMatchIn(sportsWords(epgSearchName(raw))) ||
             !confirmsSportsStart(raw, game.start, zone)) return false
