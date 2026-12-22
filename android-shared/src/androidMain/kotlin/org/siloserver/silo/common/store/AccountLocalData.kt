@@ -14,6 +14,7 @@ import org.siloserver.silo.common.requests.RequestSearchPreferences
 import org.siloserver.silo.common.admin.AdminMenuPreferences
 import org.siloserver.silo.common.search.RecentSearchesStore
 import org.siloserver.silo.common.profiles.ProfileLaunchPreferences
+import org.siloserver.silo.common.settings.AccountDeviceSettings
 import org.siloserver.silo.common.settings.UiStyleStore
 import org.siloserver.silo.model.server.ServerEntry
 import org.siloserver.silo.network.ServerRegistry
@@ -254,6 +255,7 @@ class AccountLocalData(
             HOME_SECTIONS_PREFS,
             ONBOARDING_PREFS,
             SERIES_AUTO_RESET_PREFS,
+            AccountDeviceSettings.PREFS_NAME,
             // Silora's TV keyboard and remote choices carry the same account token.
             "silo_tv_search_keyboard",
             "silo_tv_remote_shortcuts",

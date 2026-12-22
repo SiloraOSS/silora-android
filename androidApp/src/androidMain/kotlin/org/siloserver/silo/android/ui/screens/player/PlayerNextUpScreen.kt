@@ -30,7 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
@@ -411,12 +411,13 @@ private fun NextUpActionButtons(
         modifier = modifier.amberGlassControl(outlinedShape),
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            imageVector = Icons.Filled.Close,
             contentDescription = null,
             tint = textColor,
             modifier = Modifier.size(18.dp),
         )
-        Text(stringResource(CommonR.string.common_back), color = textColor)
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(stringResource(CommonR.string.upNext_close), color = textColor)
     }
 }
 

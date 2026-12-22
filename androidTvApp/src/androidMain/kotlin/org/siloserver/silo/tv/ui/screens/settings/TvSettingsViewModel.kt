@@ -3,6 +3,7 @@ package org.siloserver.silo.tv.ui.screens.settings
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import org.siloserver.silo.common.direct.SiloDirect
 import org.siloserver.silo.common.settings.AdvisoryAgeState
 import org.siloserver.silo.common.settings.AdvisoryAgeStore
 import org.siloserver.silo.common.settings.CardPresentationStore
@@ -49,10 +50,12 @@ import org.siloserver.silo.tv.data.preferences.SubtitleSize
 import org.siloserver.silo.common.profiles.ProfileLaunchPreferences
 import org.siloserver.silo.tv.watchnext.WatchNextSeeder
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.siloserver.silo.common.settings.SettingsSaveError
@@ -103,12 +106,19 @@ class TvSettingsViewModel(
         }
 
     /**
-     * Playback → Connection: the measured speed, **Test speed** and Auto's
+     * Playback → Connection: the measured speed, **Test speed**, the Silo
+     * Direct speed while the account has a Direct client, and Auto's
      * budget. Null without the probe; hidden unless the server measures speed.
      */
     val connectionSpeed: ConnectionSpeedSettingsModel? = bandwidthProbe?.let { probe ->
-        playbackConnection?.let { connection -> ConnectionSpeedSettingsModel(probe, connection, viewModelScope) }
+        playbackConnection?.let { connection ->
+            ConnectionSpeedSettingsModel(probe, connection, viewModelScope, directClient = SiloDirect.hasClient)
+        }
     }
+
+    /** The server refused to enroll this device for Silo Direct: the account has its most devices on it. */
+    val directDeviceLimitReached: StateFlow<Boolean> =
+        SiloDirect.deviceLimitReached.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     enum class NavAction { SWITCH_PROFILE }
 

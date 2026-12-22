@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -104,6 +106,7 @@ internal class PlayerColors(palette: UiStylePalette?) : PlayerOsdColors(palette)
     val DiscStroke = palette?.border ?: Color.White.copy(alpha = 0.13f)
     val PanelStroke = palette?.border ?: Color.White.copy(alpha = 0.09f)
     val Raised = palette?.raised ?: Color.White.copy(alpha = 0.075f)
+    val ActiveStroke = FocusOutline ?: Paper
     val Group = palette?.surface ?: Color.White.copy(alpha = 0.05f)
     val GroupSeparator = palette?.border ?: Color.White.copy(alpha = 0.06f)
 
@@ -113,7 +116,7 @@ internal class PlayerColors(palette: UiStylePalette?) : PlayerOsdColors(palette)
     val DiscSize = 40.dp
     val TouchSize = 48.dp
     val PanelRadius = 24.dp
-    val PanelWidth = 372.dp
+    val PanelWidth = 336.dp
     val typography = PlayerTypography(this)
 }
 
@@ -127,10 +130,9 @@ internal class PlayerTypography(colors: PlayerOsdColors) {
         letterSpacing = 0.09.em,
         color = colors.Graphite,
     )
-    val HudTitle = base.copy(fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em)
-    val Time = base.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
-    val PillLabel = base.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-    val PillValue = base.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.Graphite)
+    val HudTitle = base.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em)
+    val Time = base.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    val PillLabel = base.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     val PanelTitle = base.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em)
     val RowTitle = base.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp)
     val RowDetail = base.copy(fontSize = 11.5.sp, color = colors.Graphite, lineHeight = 15.sp)
@@ -141,6 +143,7 @@ internal class PlayerTypography(colors: PlayerOsdColors) {
         letterSpacing = 0.1.em,
         color = colors.Graphite,
     )
+    // The Live TV Multiview picker still uses segmented channel and sports filters.
     val Segment = base.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     val SmallButton = base.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
     val Chip = base.copy(
@@ -241,14 +244,15 @@ internal fun PlayerIconDisc(
     modifier: Modifier = Modifier,
     size: Dp = PlayerChrome.DiscSize,
     iconSize: Dp = 22.dp,
-    enabled: Boolean = true,
+    active: Boolean = false,
 ) {
     PlayerDisc(
         contentDescription = contentDescription,
         onClick = onClick,
         modifier = modifier,
         size = size,
-        enabled = enabled,
+        stroke = if (active) PlayerChrome.ActiveStroke else PlayerChrome.DiscStroke,
+        fill = if (active) PlayerChrome.Smoke else PlayerChrome.Disc,
     ) {
         Icon(
             imageVector = icon,
@@ -259,56 +263,44 @@ internal fun PlayerIconDisc(
     }
 }
 
-/**
- * A labeled control on the bottom row: icon, what it opens, and what it is set
- * to now ("Chapters · Scene 10"). Compact mode keeps only the icon for narrow
- * windows, the way iOS falls back through `ViewThatFits`.
- */
+/** A pill on the video surface. Retain the spoken name even when only the icon fits. */
 @Composable
 internal fun PlayerActionPill(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    value: String? = null,
-    compact: Boolean = false,
-    enabled: Boolean = true,
+    showIcon: Boolean = true,
+    showLabel: Boolean = true,
+    active: Boolean = false,
+    stateDescription: String? = null,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(percent = 50)
     Row(
         modifier = modifier
-            .minimumInteractiveComponentSize()
-            .height(36.dp)
+            .heightIn(min = PlayerChrome.TouchSize)
+            .widthIn(min = PlayerChrome.TouchSize)
             .clip(shape)
-            .background(PlayerChrome.Disc)
-            .border(1.dp, PlayerChrome.DiscStroke, shape)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.32f)
-            .padding(start = if (compact) 8.5.dp else 11.dp, end = if (compact) 8.5.dp else 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = if (compact) label else null,
-            tint = PlayerChrome.Accent,
-            modifier = Modifier.size(19.dp),
-        )
-        if (!compact) {
-            Text(text = label, style = PlayerType.PillLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!value.isNullOrBlank()) {
-                // The value gives way first when the pill is squeezed.
-                Text(
-                    text = value,
-                    style = PlayerType.PillValue,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .widthIn(max = 160.dp),
-                )
+            .background(if (active) PlayerChrome.Smoke else PlayerChrome.Disc)
+            .border(1.dp, if (active) PlayerChrome.ActiveStroke else PlayerChrome.DiscStroke, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                if (active) selected = true
+                stateDescription?.let { this.stateDescription = it }
             }
+            .padding(horizontal = if (showLabel) 14.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        if (showIcon) {
+            Icon(
+                imageVector = icon,
+                contentDescription = if (showLabel) null else label,
+                tint = PlayerChrome.Accent,
+                modifier = Modifier.size(20.dp),
+            )
         }
+        if (showLabel) Text(text = label, style = PlayerType.PillLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -366,56 +358,6 @@ internal fun PlayerPanelHeader(
                 tint = PlayerChrome.Accent,
                 modifier = Modifier.size(20.dp),
             )
-        }
-    }
-}
-
-internal data class PlayerSegment(val label: String, val count: Int? = null)
-
-/**
- * Pill segmented control. The selected segment inverts to Paper, the same
- * rule the TV uses for focus.
- */
-@Composable
-internal fun PlayerSegmentedControl(
-    segments: List<PlayerSegment>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(19.dp))
-            .background(PlayerChrome.Raised)
-            .padding(3.dp),
-    ) {
-        segments.forEachIndexed { index, segment ->
-            val selected = index == selectedIndex
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (selected) PlayerChrome.FocusFill else Color.Transparent)
-                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) }),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val color = if (selected) PlayerChrome.Ink else PlayerChrome.Graphite
-                Text(text = segment.label, style = PlayerType.Segment.copy(color = color), maxLines = 1)
-                segment.count?.let { count ->
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = count.toString(),
-                        style = PlayerType.Segment.copy(
-                            color = color.copy(alpha = color.alpha * 0.55f),
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp,
-                        ),
-                    )
-                }
-            }
         }
     }
 }
@@ -480,7 +422,7 @@ internal fun PlayerChip(text: String, modifier: Modifier = Modifier) {
             .background(PlayerChrome.Chip)
             .padding(horizontal = 5.dp, vertical = 1.5.dp),
     ) {
-        Text(text = text.uppercase(), style = PlayerType.Chip, maxLines = 1)
+        Text(text = text.uppercase(), style = PlayerType.Chip)
     }
 }
 
@@ -497,6 +439,7 @@ internal fun PlayerTrackRow(
     modifier: Modifier = Modifier,
     detail: String? = null,
     chips: List<String> = emptyList(),
+    maxLines: Int = 2,
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
 ) {
@@ -529,26 +472,26 @@ internal fun PlayerTrackRow(
     ) {
         leading?.invoke()
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     text = title,
                     style = PlayerType.RowTitle.copy(
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     ),
-                    maxLines = 2,
+                    maxLines = maxLines,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
-                chips.forEach { chip ->
-                    Spacer(Modifier.width(6.dp))
-                    PlayerChip(chip)
-                }
+                chips.forEach { chip -> PlayerChip(chip) }
             }
             if (!detail.isNullOrBlank()) {
                 Text(
                     text = detail,
                     style = PlayerType.RowDetail,
-                    maxLines = 2,
+                    maxLines = maxLines,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )

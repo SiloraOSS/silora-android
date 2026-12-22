@@ -25,6 +25,7 @@ import org.siloserver.silo.common.settings.connectionRateLabel
 import org.siloserver.silo.common.settings.connectionSpeedLabel
 import org.siloserver.silo.common.settings.connectionSpeedMessageLabel
 import org.siloserver.silo.common.settings.connectionSpeedSkipLabel
+import org.siloserver.silo.common.settings.directSpeedLabel
 import org.siloserver.silo.common.settings.learnedLimitLabel
 import org.siloserver.silo.common.settings.rememberMinuteClock
 import org.siloserver.silo.domain.player.BufferingQualityMode
@@ -98,7 +99,10 @@ private fun passOutThresholdLabel(count: Int) =
 /**
  * Playback → Video quality: Resolution, Max bitrate, Cellular quality,
  * Lower quality when buffering (inline pills), conditional Buffering limit + Reset,
- * and conditional Connection speed + Test.
+ * a note when the account has its most devices on Silo Direct
+ * ([directDeviceLimitReached]), and conditional Connection speed + Test with
+ * the Silo Direct connection speed under it while the account has a Direct
+ * client.
  */
 @Composable
 fun PlaybackVideoQualitySection(
@@ -111,6 +115,7 @@ fun PlaybackVideoQualitySection(
     learnedLimit: PlaybackLearnedLimitV2?,
     learnedLimitResetFailed: Boolean,
     connectionSpeed: ConnectionSpeedUiState?,
+    directDeviceLimitReached: Boolean,
     deviceOverrides: Set<String>,
     onResolutionSelected: (String) -> Unit,
     onMaxBitrateSelected: (Int?) -> Unit,
@@ -200,6 +205,10 @@ fun PlaybackVideoQualitySection(
             }
         }
 
+        if (directDeviceLimitReached) {
+            SettingsProse(body = stringResource(CommonR.string.error_direct_device_limit))
+        }
+
         if (connectionSpeed?.visible == true) {
             val skipped = connectionSpeed.skipped
             SettingsRow(
@@ -224,6 +233,12 @@ fun PlaybackVideoQualitySection(
                         )
                     }
                 }
+            }
+            connectionSpeed.direct?.let { direct ->
+                SettingsRow(
+                    label = stringResource(CommonR.string.settings_connection_directSpeed),
+                    description = directSpeedLabel(direct, now),
+                )
             }
             connectionSpeed.message?.takeIf { skipped == null }?.let {
                 SettingsProse(body = connectionSpeedMessageLabel(it))

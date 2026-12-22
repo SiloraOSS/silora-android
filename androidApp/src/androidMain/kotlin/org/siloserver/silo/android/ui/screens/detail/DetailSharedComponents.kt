@@ -11,6 +11,18 @@ import org.siloserver.silo.common.ui.theme.videoClubJacket
 import org.siloserver.silo.common.ui.theme.VideoClubPaper
 
 import org.siloserver.silo.android.ui.metadata.*
+import org.siloserver.silo.common.episodegaps.SeasonPickerModel
+import org.siloserver.silo.common.episodegaps.iconTint
+import org.siloserver.silo.common.episodegaps.foldRun
+import org.siloserver.silo.common.episodegaps.selectableSeason
+import org.siloserver.silo.common.episodegaps.holds
+import org.siloserver.silo.common.episodegaps.icon
+import org.siloserver.silo.common.episodegaps.seasonPickerAccessibilityLabel
+import org.siloserver.silo.common.episodegaps.seasonPickerDate
+import org.siloserver.silo.common.episodegaps.seasonPickerOutline
+import org.siloserver.silo.common.episodegaps.seasonRunText
+import org.siloserver.silo.model.catalog.SeasonPickerEntry
+import org.siloserver.silo.model.catalog.SeasonPicker
 import org.siloserver.silo.common.i18n.LocaleFormat
 import org.siloserver.silo.common.i18n.displayUppercase
 import org.siloserver.silo.common.i18n.localizedResources
@@ -91,6 +103,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import org.koin.compose.koinInject
 import org.siloserver.silo.android.cast.SiloCastController
@@ -156,6 +169,7 @@ import org.siloserver.silo.model.catalog.EpisodeCodeStyle
 import org.siloserver.silo.common.i18n.text
 import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.ui.theme.amberGlassControl
+import org.siloserver.silo.common.ui.theme.buttonCorner
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
@@ -1749,7 +1763,8 @@ fun VersionPillButton(
 @Composable
 fun HeroActionStack(
     primaryLabel: String,
-    onPlay: () -> Unit,
+    /** Null hides Play, where there is nothing to play. */
+    onPlay: (() -> Unit)?,
     isFavorite: Boolean,
     isInWatchlist: Boolean,
     isWatched: Boolean,
@@ -1782,12 +1797,14 @@ fun HeroActionStack(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        PrimaryPillButton(
-            label = primaryLabel,
-            onClick = { if (onPlayFromBeginning != null) showResumeDialog = true else onPlay() },
-            progress = primaryProgress,
-            playsOnConnectedTv = playsOnConnectedTv,
-        )
+        if (onPlay != null) {
+            PrimaryPillButton(
+                label = primaryLabel,
+                onClick = { if (onPlayFromBeginning != null) showResumeDialog = true else onPlay() },
+                progress = primaryProgress,
+                playsOnConnectedTv = playsOnConnectedTv,
+            )
+        }
         // Fork: six equal columns are too tight on a narrow phone, so with
         // Download and More both present the Trailer action moves into More.
         val trailerInRow = onPlayTrailer != null && !(downloadSlot != null && overflow != null)
@@ -1890,7 +1907,7 @@ fun HeroActionStack(
         }
     }
 
-    if (showResumeDialog && onPlayFromBeginning != null) {
+    if (showResumeDialog && onPlay != null && onPlayFromBeginning != null) {
         val stoppedAt = resumeStoppedAtLabel
         SiloDialog(
             title = stringResource(CommonR.string.detail_resumeDialog_title),
@@ -1984,16 +2001,20 @@ fun SeasonChips(
     modifier: Modifier = Modifier,
     /** Long-press menu on a chip; null hides it. */
     onSeasonWatchedChange: ((Season, Boolean) -> Unit)? = null,
+    /** The series' seasons with the ones the library has none of; null lists [seasons] alone. */
+    picker: SeasonPickerModel? = null,
 ) {
     // The series overview deliberately keeps its single selected chip. iOS
     // renders "Season 1" even when there is no alternative season because it
     // anchors the browser before the "Season 1 Episodes" heading.
-    if (seasons.isEmpty()) return
-    val palette = LocalUiStyle.current.palette
+    val entries = picker?.entries ?: remember(seasons) { seasons.map { SeasonPickerEntry.Library(it) } }
+    if (entries.isEmpty()) return
+    val style = LocalUiStyle.current
+    val palette = style.palette
+    val chipShape = uiStyleButtonShape(PillShape)
+    val cornerPx = with(LocalDensity.current) { style.buttonCorner?.toPx() }
 
-    val selectedSeasonIndex = seasons.indexOfFirst {
-        it.seasonNumber == selectedSeasonNumber
-    }
+    val selectedSeasonIndex = entries.indexOfFirst { it.holds(selectedSeasonNumber) }
     // The row opens at its start, so Specials (always first) stay in view
     // whenever the selected chip fits there too.
     val listState = rememberLazyListState()
@@ -2002,7 +2023,10 @@ fun SeasonChips(
     // Bring the selected chip into view when it doesn't fit: on opening (a
     // later season on a narrow screen) and after pager swipes. Leave the row
     // alone while the chip is fully visible so nearby swipes don't move it.
-    LaunchedEffect(selectedSeasonIndex, seasons.size) {
+    // Keyed on the selected season and the seasons listed, not the entries,
+    // so unfolding or folding a run leaves the row where it is, even when the
+    // run holds the selection.
+    LaunchedEffect(selectedSeasonNumber, seasons.size, picker?.unavailableCount) {
         if (selectedSeasonIndex < 0) return@LaunchedEffect
         // Wait for the first layout; an empty one reads as "not visible".
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
@@ -2031,60 +2055,110 @@ fun SeasonChips(
         modifier = modifier.fillMaxWidth(),
     ) {
         items(
-            seasons,
-            key = { it.contentId },
+            entries,
+            key = { it.key },
             contentType = { "season-chip" },
-        ) { season ->
-            val isSelected = season.seasonNumber == selectedSeasonNumber
-            val label = phoneSeasonLabel(localizedResources(), season)
-            val isWatched = season.userData?.played == true
+        ) { entry ->
+            val resources = localizedResources()
+            val season = entry.selectableSeason
+            val isSelected = entry.holds(selectedSeasonNumber)
+            val fill = if (isSelected) palette?.focusedSurface ?: Color.White
+            else palette?.surface ?: Color.White.copy(alpha = 0.06f)
+            val labelColor = if (isSelected) palette?.onFocusedSurface ?: Color.Black else palette?.text ?: Color.White
+            val onLight = isSelected && fill.luminance() > 0.5f
+            val label = season?.let { phoneSeasonLabel(resources, it) } ?: seasonRunText(entry).orEmpty()
+            val accessibilityLabel = seasonPickerAccessibilityLabel(entry, label)
+            val isWatched = season?.userData?.played == true
+            val librarySeason = (entry as? SeasonPickerEntry.Library)?.season
+            val markable = librarySeason != null && onSeasonWatchedChange != null && librarySeason.episodeCount > 0
+            // Only a library season has metadata to manage.
+            val manageable = librarySeason != null && LocalManagement.current != null
             val menu = remember { CardMenuState() }
             // iOS PhoneSeasonChips: 14pt (semibold selected / medium
             // unselected), hpad 16, height 36, unselected fill white-0.06.
+            // A season the library has none of keeps its amber or dashed
+            // outline and its marker icon, selected or not.
             Box {
                 Surface(
-                    shape = uiStyleButtonShape(PillShape),
-                    color = if (isSelected) palette?.focusedSurface ?: Color.White
-                    else palette?.surface ?: Color.White.copy(alpha = 0.06f),
+                    shape = chipShape,
+                    color = fill,
                     border = when {
+                        entry !is SeasonPickerEntry.Library -> null
                         palette != null -> androidx.compose.foundation.BorderStroke(1.dp, if (isSelected) palette.focusOutline else palette.border)
                         isSelected -> null
                         else -> androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
                     },
                     modifier = Modifier
                         .height(36.dp)
+                        .seasonPickerOutline(entry, cornerRadius = { cornerPx ?: it.height / 2 }, onLight = onLight)
+                        .then(
+                            if (accessibilityLabel != null) {
+                                Modifier.semantics { contentDescription = accessibilityLabel }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .cardMenuClickable(
                             menu = menu,
-                            hasMenu = LocalManagement.current != null || (onSeasonWatchedChange != null && season.episodeCount > 0),
-                            onClick = { onSeasonSelected(season.seasonNumber) },
+                            hasMenu = markable || manageable,
+                            onClick = {
+                                val run = entry.foldRun
+                                if (run != null) picker?.toggleRun(run) else season?.let { onSeasonSelected(it.seasonNumber) }
+                            },
                         ),
                 ) {
-                    Box(modifier = Modifier.amberGlassControl(), contentAlignment = Alignment.Center) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .amberGlassControl()
+                            .padding(horizontal = 16.dp)
+                            // The chip's own label stands in for its text.
+                            .then(if (accessibilityLabel != null) Modifier.clearAndSetSemantics {} else Modifier),
+                    ) {
+                        entry.icon?.let { icon ->
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = entry.iconTint(onLight = onLight),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                         Text(
                             text = label,
                             fontSize = 14.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) palette?.onFocusedSurface ?: Color.Black else palette?.text ?: Color.White,
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = labelColor,
                         )
+                        // An upcoming season names its premiere date.
+                        seasonPickerDate(entry)?.let { date ->
+                            Text(
+                                text = date,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = labelColor.copy(alpha = 0.65f),
+                            )
+                        }
                     }
                 }
-                CardActionMenu(menu) {
-                    if (onSeasonWatchedChange != null && season.episodeCount > 0) WatchedActionRow(
-                        text = stringResource(
-                            if (isWatched) {
-                                CommonR.string.detail_more_markSeasonUnwatched
-                            } else {
-                                CommonR.string.detail_more_markSeasonWatched
+                if (librarySeason != null && (markable || manageable)) {
+                    CardActionMenu(menu) {
+                        if (markable) WatchedActionRow(
+                            text = stringResource(
+                                if (isWatched) {
+                                    CommonR.string.detail_more_markSeasonUnwatched
+                                } else {
+                                    CommonR.string.detail_more_markSeasonWatched
+                                },
+                            ),
+                            isWatched = isWatched,
+                            onClick = {
+                                menu.dismiss()
+                                onSeasonWatchedChange?.invoke(librarySeason, !isWatched)
                             },
-                        ),
-                        isWatched = isWatched,
-                        onClick = {
-                            menu.dismiss()
-                            onSeasonWatchedChange?.invoke(season, !isWatched)
-                        },
-                    )
-                    ManageRow(MetadataTarget(season.contentId, "season", label, series = LocalSeries.current)) { menu.dismiss() }
+                        )
+                        ManageRow(MetadataTarget(librarySeason.contentId, "season", label, series = LocalSeries.current)) { menu.dismiss() }
+                    }
                 }
             }
         }
@@ -2133,9 +2207,10 @@ object HeroMetadata {
         if (runtimeMinutes > 0) add(runtimeText(resources, runtimeMinutes))
     }
 
+    /** The year and season count; only [librarySeasons] count once read, not missing or upcoming ones. */
     @Composable
-    fun seriesFactsLine(detail: ItemDetail): List<String> {
-        val seasons = detail.seasonCount?.takeIf { it > 0 }
+    fun seriesFactsLine(detail: ItemDetail, librarySeasons: List<Season> = emptyList()): List<String> {
+        val seasons = SeasonPicker.seasonCount(librarySeasons, detail.seasonCount)
             ?.let { pluralStringResource(CommonR.plurals.catalog_seasons, it, it) }
         return buildList {
             if (detail.year > 0) add(LocaleFormat.integer(detail.year))

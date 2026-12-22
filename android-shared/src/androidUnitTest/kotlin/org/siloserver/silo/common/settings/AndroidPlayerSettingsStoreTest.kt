@@ -2365,6 +2365,34 @@ class AndroidPlayerSettingsStoreTest {
     }
 
     @Test
+    fun `the connection path is the saved account's while the app runs, whatever its profile, and is not saved`() = runTest {
+        val first = "11111111-1111-4111-8111-111111111111"
+        val second = "22222222-2222-4222-8222-222222222222"
+        var profile: String? = "p1"
+        // The stub context fails on any access: neither reading nor setting the path touches the device's storage.
+        fun store() = AndroidPlayerSettingsStore(
+            context = mockContextStub(),
+            legacyCache = fakeLegacyCache,
+            getActiveProfileId = { profile },
+            getServerUrl = { "https://a.example" },
+            serverSettingsFlusher = fakeFlusher,
+            getActiveAccountId = { first },
+            dataStoreFactory = { _, id -> PreferenceDataStoreFactory.create(produceFile = { File(tempFolder.root, "ds_path_$id.preferences_pb") }) },
+        )
+        val store = store()
+        assertEquals(CONNECTION_PATH_AUTOMATIC, store.connectionPathFlow(first).first())
+        store.setConnectionPath(first, CONNECTION_PATH_DIRECT_ONLY)
+        profile = "p2"
+        assertEquals(CONNECTION_PATH_DIRECT_ONLY, store.connectionPathFlow(first).first())
+        assertEquals(CONNECTION_PATH_AUTOMATIC, store.connectionPathFlow(second).first())
+        assertEquals(CONNECTION_PATH_AUTOMATIC, store().connectionPathFlow(first).first(), "the next launch")
+
+        // An unknown value is automatic.
+        store.setConnectionPath(first, "sideways")
+        assertEquals(CONNECTION_PATH_AUTOMATIC, store.connectionPathFlow(first).first())
+    }
+
+    @Test
     fun `setThemeMusicMode writes ui theme_music_enabled then ui theme_music_loop in order`() = runTest {
         val store = newStore()
 

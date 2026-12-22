@@ -369,7 +369,10 @@ subscription and never poll counts on browse or sound changes. Low-RAM
 phones can share a 24 MiB budget between two pictures. Active low memory
 allows only the original stream.
 
-Keep `PhoneMultiviewPicker` and `PhoneMultiviewGrid` on the phone. Run
+Keep `PhoneMultiviewPicker` and `PhoneMultiviewGrid` on the phone. When
+`PlayerChrome.kt` changes, check the Channels and Sports tabs still use
+`PlayerType.Segment` and the playlist limit uses `PlayerActionPill` with
+`showLabel = !compact`. Verify the icon retains its accessible name. Run
 `PhoneMultiviewBoundsTest` plus the phone probe. Check the docked picker
 above the schedule, portrait and landscape, folding and split screen.
 Retain players by channel identity, keep controls off the hinge and
@@ -1595,7 +1598,9 @@ rail when Silora regains window focus and the shortcut disappears.
 Keep customizable long-press shortcuts and ordinary short-press behavior,
 including contextual limits on actions such as Next Episode. Follow
 `TvRemoteShortcutsStore.kt`, `TvRemoteShortcutPressHandler.kt`,
-`TvRemoteShortcutsSettingsPane.kt`, and player integration.
+`TvRemoteShortcutsSettingsPane.kt`, `TvPlayerScreen.kt` and `TvPlayerBack.kt`.
+Back should close the shortcut sleep timer picker in the video player.
+An error screen should skip controls hidden under it.
 
 Keep the Remote Shortcuts category in the TV settings rail. When Live TV is
 enabled, keep a separate Live TV playback section and reset.
@@ -1770,7 +1775,8 @@ poster path is a text field in the same record view.
 
 Keep embedded YouTube playback, external fallback, and the detail-page Trailer
 action. On TV, keep the Trailer button in the detail hero’s last-action focus
-restoration, with Play as the fallback if Trailer disappears. Follow
+restoration. If Trailer disappears, check the fallback in `TvHeroActionFocus`
+with a playable season (Play) and an unavailable season (Watchlist). Follow
 `YoutubeTrailerActivity.kt`, `YoutubeTrailerLauncher.kt`, both
 manifests, `TrailerRail.kt`/`primaryTrailer()`, phone `TrailersRail.kt` and detail
 components, and `TvItemDetailScreen.kt`.
@@ -2146,8 +2152,10 @@ Movie and series details blend their artwork into the chosen palette in
 `DetailPageSurface.kt` and `TvItemDetailScreen.kt`. Preserve the artwork
 fade, including the expanded phone hero, and apply the same palette to
 playback actions and season and episode selection. See `DetailSharedComponents.kt`,
-`EpisodeParts.kt`, `TvSquaredButtons.kt`, `TvSeasonPicker.kt`, and the
-custom TV episode and trailer cards.
+`EpisodeParts.kt`, `TvSquaredButtons.kt`, `TvSeasonPicker.kt` and `TvEpisodeGapCard.kt`.
+Expand and fold a run of missing seasons. Check the missing and upcoming marks
+beside the selected fill and TV focus outline. In Spotlight, a gap should
+never show playback progress from the previously selected episode.
 
 Switch through the style picker and restart on Pokémon to verify persistence.
 Saved selections for the previous Pokémon Red (`pokemon`) and Pokémon Yellow
@@ -2164,7 +2172,10 @@ provide their palette to the OSD. On TV, follow the Play/Pause call in
 `TvPlayerTransportCluster.kt` to its focus styling. Keep the shared
 roles in `PlayerOsdColors.kt` and the client-specific surfaces in
 `PlayerChrome.kt` and `TvPlayerChrome.kt`. Check Play/Pause over a bright
-frame, scrub the timeline, and open the playback settings. On TV, move focus
+frame, scrub the timeline, and open the playback settings. On mobile, open
+Audio and Subtitles separately from `PlayerControls.kt`. Check the active
+subtitle outline, fine scrubbing in `PlayerProgressBar.kt`, Night Mode in
+Playback and the unlock button in `PlayerTouchLock.kt`. On TV, move focus
 from Play/Pause into each available Audio, Subtitles and Playback menu beside
 the timeline. In `TvPlayerMenu.kt` and `TvPlayerHud.kt` verify that Back restores
 the opening control. Exercise the Remote Shortcuts actions and Player Stats.
@@ -2178,9 +2189,10 @@ Bars should stay black at stock opacity settings. Keep `Scrim` themed for
 individual badges and notices.
 
 Open the player's Up Next overlay from its transport controls, then check it
-again near an episode's end. Verify the backdrop, Play Now, D-pad focus,
-autoplay countdown ring, and the On Deck card progress. Check that the live
-preview remains visible when the overlay opens before the video ends.
+again near an episode's end. Verify the backdrop, Play Next Up, Exit Playback,
+D-pad focus, autoplay countdown ring and On Deck card progress. Check that
+the TV buttons wrap into separate rows when both labels cannot fit. The live
+preview should remain visible when the overlay opens before the video ends.
 See `PlayerNextUpScreen.kt`, `PlayerScreen.kt`, and `TvPlayerScreen.kt`.
 
 

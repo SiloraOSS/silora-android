@@ -2,6 +2,7 @@ package org.siloserver.silo.android.ui.screens.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import org.siloserver.silo.common.direct.SiloDirect
 import org.siloserver.silo.model.profile.ActiveProfileStore
 import org.siloserver.silo.android.auth.SignOutTeardown
 import org.siloserver.silo.common.player.audio.NightModeParameters
@@ -44,11 +45,13 @@ import org.siloserver.silo.repository.PlaybackConnectionRepository
 import org.siloserver.silo.common.player.probe.BandwidthProbeScheduler
 import org.siloserver.silo.common.settings.ConnectionSpeedSettingsModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.siloserver.silo.common.settings.SettingsSaveError
@@ -248,19 +251,30 @@ class SettingsViewModel(
     val seekIntervals = SeekIntervalSettingsModel(seekIntervalStore, audiobookSettingsStore, viewModelScope)
 
     /**
-     * Playback → Connection: the measured speed, **Test speed** and Auto's
+     * Playback → Connection: the measured speed, **Test speed**, the Silo
+     * Direct speed while the account has a Direct client, and Auto's
      * budget. Null without the probe; hidden unless the server measures speed.
      * On cellular and metered networks the phone's Cellular quality applies.
      */
     val connectionSpeed: ConnectionSpeedSettingsModel? = bandwidthProbe?.let { probe ->
         playbackConnection?.let { connection ->
-            ConnectionSpeedSettingsModel(probe, connection, viewModelScope, hasCellularQuality = true)
+            ConnectionSpeedSettingsModel(
+                probe,
+                connection,
+                viewModelScope,
+                hasCellularQuality = true,
+                directClient = SiloDirect.hasClient,
+            )
         }
     }.also { model ->
         model?.settings?.onEach { settings ->
             _uiState.update { it.copy(learnedLimit = settings?.connection?.learnedLimit) }
         }?.launchIn(viewModelScope)
     }
+
+    /** The server refused to enroll this device for Silo Direct: the account has its most devices on it. */
+    val directDeviceLimitReached: StateFlow<Boolean> =
+        SiloDirect.deviceLimitReached.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     init {
         loadUserInfo()

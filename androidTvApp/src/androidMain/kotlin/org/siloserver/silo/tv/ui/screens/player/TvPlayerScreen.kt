@@ -34,12 +34,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +52,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -77,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -147,6 +151,7 @@ import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
 import org.siloserver.silo.common.pip.SiloPictureInPicturePlaybackState
 import org.siloserver.silo.common.pip.SiloPictureInPictureSurface
 import org.siloserver.silo.common.player.allowsAudioDelay
+import org.siloserver.silo.common.player.streamMayTakeLocalRoute
 import org.siloserver.silo.common.player.videoPlaybackInProgress
 import org.siloserver.silo.common.player.videoPlayerViewport
 import org.siloserver.silo.common.player.videoViewportBounds
@@ -171,6 +176,7 @@ import org.siloserver.silo.common.player.video.ManualMarkerKind
 import org.siloserver.silo.common.player.SessionState
 import org.siloserver.silo.common.player.rememberPlayerSpinnerVisible
 import org.siloserver.silo.common.player.SiloPlaybackService
+import org.siloserver.silo.common.player.stopSessionPlayerOnScreenExit
 import org.siloserver.silo.common.player.SleepTimerState
 import org.siloserver.silo.common.player.SubtitleManager
 import org.siloserver.silo.common.player.VideoPlayerMediaSpec
@@ -212,7 +218,6 @@ import org.siloserver.silo.tv.cast.TvSiloCastReceiver
 import org.siloserver.silo.tv.data.preferences.PlaybackQuality
 import org.siloserver.silo.tv.diagnostics.TvPlaybackReturnTrace
 import org.siloserver.silo.tv.ui.screens.cast.TvRemotePlaybackTransition
-import org.siloserver.silo.tv.ui.components.TvErrorScreen
 import org.siloserver.silo.tv.ui.components.TvMediaCard
 import org.siloserver.silo.tv.ui.focus.TvContentInitialFocusMaxAttempts
 import org.siloserver.silo.tv.ui.focus.TvFocusLog
@@ -505,6 +510,11 @@ fun TvPlayerScreen(
     val audioCaps by audioCapabilityManager.capabilities.collectAsState()
     val rootFocus = remember { FocusRequester() }
     var playerRootHasFocus by remember { mutableStateOf(false) }
+    // While an error shows, its first button holds the focus the root
+    // otherwise does (see tvPlayerRootFocusTarget).
+    val errorFocus = remember { FocusRequester() }
+    var errorHasFocus by remember { mutableStateOf(false) }
+    val showingError = state.error != null
     // The open player menu and what Playback shows in its place. Kept while
     // the HUD is closed, so focus can return to the menu's button.
     var hudMenu by remember { mutableStateOf(TvPlayerMenu.Info) }
@@ -624,6 +634,10 @@ fun TvPlayerScreen(
         videoBackend?.let { backend ->
             viewModel.onBackendCapabilities(backend.capabilities)
         }
+    }
+    // The stats' Connection path row follows each mount and the Local route.
+    LaunchedEffect(videoBackend) {
+        videoBackend?.connectionPath?.collect(viewModel::onConnectionPath)
     }
     // The decoder's output range, for subtitle brightness. A reading from a
     // mount other than the backend's current one counts as unknown. It is
@@ -941,14 +955,18 @@ fun TvPlayerScreen(
     // pill's dismissal does: the scrubber with the controls up, otherwise the
     // player root, which must own focus while the overlay is hidden.
     suspend fun refocusAfterPillHides() {
-        if (viewModel.uiState.value.showControls) {
+        // Under an error screen, its first button stands in for the root.
+        // Asked on each attempt: an error can arrive while this waits, and a
+        // request to the root would then land on a button picked by geometry.
+        fun errorShown() = viewModel.uiState.value.error != null
+        if (viewModel.uiState.value.showControls && !errorShown()) {
             requestIdleOverlayFocus(TvIdleOverlayFocusTarget.Scrubber)
         } else {
             requestFocusUntilObserved(
                 maxAttempts = TvContentInitialFocusMaxAttempts,
                 awaitAttempt = { withFrameNanos { } },
-                requestFocus = rootFocus::requestFocus,
-                isFocused = { playerRootHasFocus },
+                requestFocus = { (if (errorShown()) errorFocus else rootFocus).requestFocus(FocusDirection.Enter) },
+                isFocused = { if (errorShown()) errorHasFocus else playerRootHasFocus },
             )
         }
     }
@@ -1245,6 +1263,7 @@ fun TvPlayerScreen(
         viewModel.setControlsVisible(true)
     }
 
+    val latestVideoBackend by rememberUpdatedState(videoBackend)
     DisposableEffect(context) {
         val sessionToken = SessionToken(
             context,
@@ -1265,15 +1284,13 @@ fun TvPlayerScreen(
             // SiloPlaybackService keeps running (background playback after
             // leaving the screen). MainTvActivity declares configChanges, so this
             // dispose only fires on a real screen exit, not a config change.
-            // Mirrors phone PlayerScreen's dispose.
-            mediaController?.let { controller ->
-                runCatching {
-                    controller.pause()
-                    controller.stop()
-                    controller.clearMediaItems()
-                }
-                controller.release()
-            }
+            // A player screen that replaced this one may already have mounted
+            // its stream: that one is left playing. Mirrors phone PlayerScreen's dispose.
+            stopSessionPlayerOnScreenExit(
+                player = activePlayerHolder.player.value,
+                ownMountInstanceId = latestVideoBackend?.activeMountInstanceId,
+            )
+            mediaController?.release()
             mediaController = null
             if (!future.isDone) future.cancel(true)
         }
@@ -1307,50 +1324,41 @@ fun TvPlayerScreen(
                 "scrubbing=${state.isScrubbing} menu=$hudMenu detail=$playbackDetail " +
                 "cleanSeek=$cleanSeekRate paused=${state.isPaused}"
         }
-        when {
-            consumePillAnsweredBackPress() -> Unit
-            cleanSeekRate != 0 -> stopCleanPlaybackSeek()
-            state.isScrubbing -> viewModel.cancelScrub()
-            // Below the seek/scrub entries deliberately: a Back during a scrub
-            // belongs to the scrub. Above the overlays because the countdown is
-            // the most transient thing on screen. Handled HERE and not only in
-            // the legacy key bridge — on API 36 Back never reaches
-            // dispatchKeyEvent, so a countdown Back would otherwise fall
-            // through to hiding the controls or exiting the player. Only the
-            // timed pills take Back, and only while on screen: the HUD and Up
-            // Next do not compose them, and Back there belongs to them.
-            // Consumed whatever dismiss returns: where the key bridge also sees
-            // Back, it has already dismissed the pill by the time this runs,
-            // and the press must not fall through to an exit.
-            latestIntroSkipState.isTimed && !state.hudOpen && !state.showNextUp -> {
-                viewModel.onDismissIntroPrompt()
-            }
-            latestSegmentSkipState.isTimed && !state.hudOpen && !state.showNextUp -> {
-                viewModel.onDismissSegmentPrompt()
-            }
-            // Same rank as the intro pill, while it is on screen (the HUD and
-            // Up Next do not compose it). Falls through when the pill went
-            // away first and did not consume the press.
-            bufferingPill.isVisible && !state.hudOpen && !state.showNextUp &&
-                viewModel.onBufferingBack() -> Unit
-            lowerQuality != null && !state.showControls -> qualityOffer.dismissed = true
-            showShortcutSleepPicker -> showShortcutSleepPicker = false
-            // On the Up-Next overlay, Back exits the player (matches tvOS, where
-            // the Up-Next "Back" button dismisses the whole player).
-            state.showNextUp -> leavePlayerOnTv()
-            state.hudOpen -> viewModel.closeHUD()
-            showPartyPanel -> showPartyPanel = false
-            // While PLAYING, Back steps controls -> hidden before exiting.
-            // While PAUSED, hiding controls would just strand a frozen frame,
-            // so Back falls through to the exit (or room-leave) flow instead —
-            // Apple parity (silo-apple f12a928).
-            state.showControls && !state.isPaused -> viewModel.setControlsVisible(false)
-            // In a party: Back opens the party panel over the retained
-            // player (Leave, and for the host Stop and End). Never an exit.
-            watchParty != null -> showPartyPanel = true
-            else -> {
-                leavePlayerOnTv()
-            }
+        val step = tvPlayerBackStep(
+            TvPlayerBackState(
+                cleanSeeking = cleanSeekRate != 0,
+                scrubbing = state.isScrubbing,
+                introPromptTimed = latestIntroSkipState.isTimed,
+                segmentPromptTimed = latestSegmentSkipState.isTimed,
+                bufferingPillVisible = bufferingPill.isVisible,
+                qualityOffered = lowerQuality != null,
+                shortcutSleepPickerOpen = showShortcutSleepPicker,
+                showNextUp = state.showNextUp,
+                hudOpen = state.hudOpen,
+                partyPanelOpen = showPartyPanel,
+                showControls = state.showControls,
+                paused = state.isPaused,
+                inWatchParty = watchParty != null,
+                // As it is at the press, like the rest: the composition can
+                // be a frame behind an error that just came or went.
+                showingError = state.error != null,
+            ),
+            pillAnsweredThisPress = ::consumePillAnsweredBackPress,
+            bufferingPillTakesBack = viewModel::onBufferingBack,
+        )
+        when (step) {
+            TvPlayerBackStep.Answered -> Unit
+            TvPlayerBackStep.StopCleanSeek -> stopCleanPlaybackSeek()
+            TvPlayerBackStep.CancelScrub -> viewModel.cancelScrub()
+            TvPlayerBackStep.DismissIntroPrompt -> viewModel.onDismissIntroPrompt()
+            TvPlayerBackStep.DismissSegmentPrompt -> viewModel.onDismissSegmentPrompt()
+            TvPlayerBackStep.DismissQualityOffer -> qualityOffer.dismissed = true
+            TvPlayerBackStep.CloseShortcutSleepPicker -> showShortcutSleepPicker = false
+            TvPlayerBackStep.CloseHud -> viewModel.closeHUD()
+            TvPlayerBackStep.ClosePartyPanel -> showPartyPanel = false
+            TvPlayerBackStep.HideControls -> viewModel.setControlsVisible(false)
+            TvPlayerBackStep.OpenPartyPanel -> showPartyPanel = true
+            TvPlayerBackStep.Leave -> leavePlayerOnTv()
         }
     }
 
@@ -1393,10 +1401,10 @@ fun TvPlayerScreen(
                 }
                 return@handler true
             }
-            // Drop HDMI Pause before it can reveal controls on its way to the session.
+            // Drop a mode switch's Pause before it can reveal controls on its way to the session.
             if (DisplayModeSwitchGuard.shouldIgnorePauseKey(
                     event = event,
-                    isPlaying = activePlayerHolder.player.value?.isPlaying == true,
+                    playWhenReady = activePlayerHolder.player.value?.playWhenReady == true,
                 )
             ) {
                 return@handler true
@@ -2521,13 +2529,14 @@ fun TvPlayerScreen(
                 ?: 0.0,
             audioPassthroughCodecs = plan.validatedPassthroughCodecs(),
             requestHeaders = state.requestHeaders,
+            authorizedMediaOriginSessionId = state.authorizedMediaOriginSessionId,
             expectedDynamicRange = plan?.source?.hdrFormat,
             expectedColorRange = plan.validatedColorRangeFallback(),
             transformations = plan?.executableMedia3ClientTransformations().orEmpty(),
             runtimeCorrections = plan?.runtimeCorrections.orEmpty(),
             activeClaims = plan?.activeOriginalHttpClaims().orEmpty(),
-            // Watch Party playback stays on the saved address.
-            allowsLocalRoute = roomId.isNullOrBlank(),
+            // Watch Party playback stays on the saved address, but on a Direct-only device.
+            allowsLocalRoute = streamMayTakeLocalRoute(inWatchParty = !roomId.isNullOrBlank(), plan),
             plannedBitrateBps = plannedProgressiveBitrateBps(plan, delivery),
         )
         state.sessionId?.let { sessionId ->
@@ -2593,13 +2602,14 @@ fun TvPlayerScreen(
                 ?: 0.0,
             audioPassthroughCodecs = plan.validatedPassthroughCodecs(),
             requestHeaders = state.requestHeaders,
+            authorizedMediaOriginSessionId = state.authorizedMediaOriginSessionId,
             expectedDynamicRange = plan?.source?.hdrFormat,
             expectedColorRange = plan.validatedColorRangeFallback(),
             transformations = plan?.executableMedia3ClientTransformations().orEmpty(),
             runtimeCorrections = plan?.runtimeCorrections.orEmpty(),
             activeClaims = plan?.activeOriginalHttpClaims().orEmpty(),
-            // Watch Party playback stays on the saved address.
-            allowsLocalRoute = roomId.isNullOrBlank(),
+            // Watch Party playback stays on the saved address, but on a Direct-only device.
+            allowsLocalRoute = streamMayTakeLocalRoute(inWatchParty = !roomId.isNullOrBlank(), plan),
             plannedBitrateBps = plannedProgressiveBitrateBps(plan, delivery),
         )
         // The same plan, remounted: its coming wait is a reload, not a stall.
@@ -2709,9 +2719,10 @@ fun TvPlayerScreen(
     }
 
     // Ensure the outer Box owns focus when the overlay is hidden so the first
-    // remote key press can reach onPreviewKeyEvent.
-    LaunchedEffect(state.showControls, showShortcutSleepPicker) {
-        if (!state.showControls && !showShortcutSleepPicker && !state.hudOpen && !state.showNextUp) {
+    // remote key press can reach onPreviewKeyEvent. Not under an error screen,
+    // which takes focus for its first button.
+    LaunchedEffect(state.showControls, showingError, showShortcutSleepPicker) {
+        if (!state.showControls && !showingError && !showShortcutSleepPicker && !state.hudOpen && !state.showNextUp) {
             // The outer Box must own focus while the overlay is hidden or the
             // first remote press never reaches onPreviewKeyEvent — the viewer
             // presses once, nothing happens, and presses again.
@@ -2772,20 +2783,14 @@ fun TvPlayerScreen(
                 },
             )
             .onGloballyPositioned { playerRootBounds = it.videoViewportBounds() }
-            .focusRequester(rootFocus)
-            .onFocusChanged { playerRootHasFocus = it.isFocused }
-            .focusable()
+            .tvPlayerRootFocusTarget(rootFocus, showingError) { playerRootHasFocus = it }
             .onPreviewKeyEvent { event ->
-                // Hidden Left/Right is classified from the complete Android
-                // press lifecycle by TvPlayerRemoteKeyBridge above. Handling it
-                // again here would turn the initial Down into an eager skip and
-                // make a 300ms hold impossible to distinguish from a tap.
-                if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
-                    event.nativeKeyEvent.keyCode != KeyEvent.KEYCODE_BACK &&
-                    event.nativeKeyEvent.keyCode != KeyEvent.KEYCODE_DPAD_LEFT &&
-                    event.nativeKeyEvent.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT &&
-                    !showShortcutSleepPicker &&
-                    !state.showControls
+                if (!showShortcutSleepPicker && tvPlayerRootKeyRevealsControls(
+                        keyCode = event.nativeKeyEvent.keyCode,
+                        action = event.nativeKeyEvent.action,
+                        showControls = state.showControls,
+                        showingError = showingError,
+                    )
                 ) {
                     viewModel.setControlsVisible(true)
                 }
@@ -2793,7 +2798,7 @@ fun TvPlayerScreen(
             },
     ) {
         when {
-            state.error != null -> TvErrorScreen(
+            state.error != null -> TvPlayerErrorScreen(
                 message = tvPlayerErrorText(state.error!!, state.errorRes),
                 // Server-unreachable: Retry re-probes then reloads, and Try Anyway
                 // bypasses the gate (issue #33). Other errors keep the plain retry.
@@ -2801,9 +2806,20 @@ fun TvPlayerScreen(
                     if (state.serverUnreachable) viewModel.retryServerReachability()
                     else viewModel.retry()
                 },
-                secondaryActionLabel = stringResource(CommonR.string.player_tryAnyway).takeIf { state.serverUnreachable },
-                onSecondaryAction = { viewModel.playIgnoringServerReachability() }
-                    .takeIf { state.serverUnreachable },
+                // Silo rule 5: the Direct-unavailable stop offers the one-tap switch beside Retry.
+                secondaryActionLabel = when {
+                    state.serverUnreachable -> stringResource(CommonR.string.player_tryAnyway)
+                    state.error == state.directUnavailableStop -> stringResource(CommonR.string.player_error_switchToAutomatic)
+                    else -> null
+                },
+                onSecondaryAction = when {
+                    state.serverUnreachable -> viewModel::playIgnoringServerReachability
+                    state.error == state.directUnavailableStop -> viewModel::switchToAutomatic
+                    else -> null
+                },
+                focusRequester = errorFocus,
+                hasFocus = { errorHasFocus },
+                onHasFocusChange = { errorHasFocus = it },
             )
             state.streamUrl != null -> {
                 val controller = mediaController
@@ -3335,8 +3351,9 @@ fun TvPlayerScreen(
                 watchParty = watchParty,
                 panelOpen = showPartyPanel,
                 isInPictureInPictureMode = isInPictureInPictureMode,
-                playerFocus = rootFocus,
-                playerFocused = playerRootHasFocus,
+                // Closing the panel returns focus where the player holds it.
+                playerFocus = if (showingError) errorFocus else rootFocus,
+                playerFocused = if (showingError) errorHasFocus else playerRootHasFocus,
                 onPanelOpenChange = { showPartyPanel = it },
                 exit = stopPlaybackAndExit,
             )
@@ -3981,7 +3998,7 @@ private fun TvRoomIndicator(
  * surface; the pass-out gate now manifests as the overlay appearing WITHOUT a
  * countdown ring (the user must explicitly choose).
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun TvPlayerNextUpOverlay(
     nextEpisode: NextEpisodeState?,
@@ -4244,7 +4261,7 @@ private fun TvPlayerNextUpOverlay(
                                     title = stringResource(CommonR.string.upNext_playNow),
                                     onClick = onPlayNow,
                                     modifier = Modifier
-                                        .width(220.dp)
+                                        .tvNextUpPillWidth(min = 220.dp)
                                         .focusRequester(primaryFocus),
                                 )
                                 if (countdownSeconds != null) {
@@ -4261,23 +4278,29 @@ private fun TvPlayerNextUpOverlay(
                                     title = stringResource(CommonR.string.upNext_pickAnother),
                                     onClick = onPickAnother,
                                     enabled = !shuffle.pickingAnother,
-                                    modifier = Modifier.width(260.dp),
+                                    modifier = Modifier.tvNextUpPillWidth(min = 260.dp),
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            // Keep Watching and Exit Playback share a row when both
+                            // fit the panel; longer translations stack them, as on
+                            // Apple TV.
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
                                 if (!videoEnded || countdownSeconds != null) {
                                     TvDialogActionRow(
                                         palette = palette,
                                         title = if (videoEnded) stringResource(CommonR.string.silora_cancel_autoplay) else stringResource(CommonR.string.upNext_keepWatching),
                                         onClick = onKeepWatching,
-                                        modifier = Modifier.width(220.dp),
+                                        modifier = Modifier.tvNextUpPillWidth(min = 220.dp),
                                     )
                                 }
                                 TvDialogActionRow(
                                     palette = palette,
-                                    title = stringResource(CommonR.string.common_back),
+                                    title = stringResource(CommonR.string.upNext_close),
                                     onClick = onBack,
-                                    modifier = Modifier.width(140.dp),
+                                    modifier = Modifier.tvNextUpPillWidth(min = 140.dp),
                                 )
                             }
                             shuffle?.message?.let { message ->
@@ -4359,22 +4382,22 @@ private fun TvPlayerNextUpOverlay(
                                     title = stringResource(CommonR.string.upNext_keepWatching),
                                     onClick = onKeepWatching,
                                     modifier = Modifier
-                                        .width(260.dp)
+                                        .tvNextUpPillWidth(min = 260.dp)
                                         .focusRequester(primaryFocus),
                                 )
                                 TvDialogActionRow(
                                     palette = palette,
-                                    title = stringResource(CommonR.string.common_back),
+                                    title = stringResource(CommonR.string.upNext_close),
                                     onClick = onBack,
-                                    modifier = Modifier.width(160.dp),
+                                    modifier = Modifier.tvNextUpPillWidth(min = 160.dp),
                                 )
                             } else {
                                 TvDialogActionRow(
                                     palette = palette,
-                                    title = stringResource(CommonR.string.common_back),
+                                    title = stringResource(CommonR.string.upNext_close),
                                     onClick = onBack,
                                     modifier = Modifier
-                                        .width(160.dp)
+                                        .tvNextUpPillWidth(min = 160.dp)
                                         .focusRequester(primaryFocus),
                                 )
                             }
@@ -4394,6 +4417,13 @@ private fun TvPlayerNextUpOverlay(
         }
     }
 }
+
+/**
+ * Width of an Up Next action pill: [min] at least, and wider when a translation
+ * needs it, so the label stays on one line (tvOS parity).
+ */
+private fun Modifier.tvNextUpPillWidth(min: Dp): Modifier =
+    widthIn(min = min).width(IntrinsicSize.Max)
 
 /**
  * Full-screen artwork behind the Up Next overlay (tvOS `backgroundArtwork`):

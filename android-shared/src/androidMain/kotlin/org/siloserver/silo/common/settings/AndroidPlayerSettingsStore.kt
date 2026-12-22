@@ -36,6 +36,7 @@ import org.siloserver.silo.repository.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
@@ -411,6 +413,21 @@ class AndroidPlayerSettingsStore(
 
     override val downloadsWifiOnlyFlow: Flow<Boolean> =
         profileScopedFlow(true) { p, s -> p.boolFor(s, PlaybackSettingsKeys.DownloadsWifiOnly, true) }
+
+    /**
+     * The accounts set to Direct only while the app runs. Nothing is saved,
+     * and a `direct_only` an earlier build saved is not read: that account
+     * plays as every other does.
+     */
+    private val directOnlyAccounts = MutableStateFlow(emptySet<String>())
+
+    override fun connectionPathFlow(accountId: String): Flow<String> = directOnlyAccounts
+        .map { if (accountId in it) CONNECTION_PATH_DIRECT_ONLY else CONNECTION_PATH_AUTOMATIC }
+        .distinctUntilChanged()
+
+    override suspend fun setConnectionPath(accountId: String, value: String) {
+        directOnlyAccounts.update { if (value == CONNECTION_PATH_DIRECT_ONLY) it + accountId else it - accountId }
+    }
 
     override val keepWatchedDownloadsFlow: Flow<Boolean> =
         profileScopedFlow(false) { p, s -> p.boolFor(s, PlaybackSettingsKeys.KeepWatchedDownloads, false) }

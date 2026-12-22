@@ -4,6 +4,81 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-21 18:23 PST — upstream d3962e4fc
+
+**Merge inputs** — Silora `main` at `a844fa4c5cff5822096aba6706fa789a7564b1b9` and Silo Android
+`main` at `d3962e4fc6a47d0c69041de548fbecc971d722fc`. These 11 commits bring automatic
+Silo Direct video playback to both apps, separate phone track menus, touch
+lock, finer seeking and season availability. They also improve subtitle
+selection, AVI playback, older Android background work and Fire TV mode changes.
+
+**Upstream commits added**
+
+- ae4ea6454 fix(player): fit video around camera cutouts and above the fold (#1306)
+- 478a6b98a fix(subtitles): start on the film's subtitles, not a commentary track (#1305)
+- a08a0c34e fix(work): stop downloads and Watch Next sync failing on Android 11 and older (#1304)
+- 192eccc84 fix(player): pass the server's Content-Type to Media3 so AVI files keep their video (#1303)
+- 97fd4c6df feat(player): add separate track menus and touch lock on Android phones and tablets (#1297)
+- aa5ed6d4f feat(detail): show missing and upcoming seasons in the season picker (#1207)
+- f91885807 feat(player): fit the Next Up buttons and say Exit Playback, as on Apple (#1046)
+- a7e821b7a feat(playback): use Silo Direct for video on Android and Android TV (#1292)
+- da65c5dea fix(tv): ignore the pause a Fire TV Cube sends after a mode switch (#1312)
+- 3d462c3a2 fix(tv): keep HD audio passthrough through a frame rate switch (#1314)
+- d3962e4fc feat(playback): make Silo Direct automatic and drop the Connection path setting (#1313)
+
+**Silora merge decisions**
+
+- Resolved 13 conflicts. Preserved `sports-guide` strict matching by default,
+  optional fuzzy matching, playlist grouping and overtime handling. The only
+  change under `phone-iptv` or `tv-iptv` was to adapt the phone Multiview
+  playlist limit button to the new player control API. Compact mode keeps the
+  icon and its accessible label.
+- Kept `in-app-updates` playback tracking on both clients alongside Direct
+  recovery and session cleanup. Automatic installs still wait through a
+  resumable pause, episode countdown, shuffle and handoff when configured.
+  Retained independent Live TV ownership and the TV exit signal.
+- Combined Direct route cleanup with `night-mode` audio cleanup and updated the
+  new player test fixtures. Preserved `hevc-levels`, `tv-subtitle-size`,
+  `tv-ai-audio-source` and independent `tv-display` settings. Account cleanup
+  now clears Direct device settings alongside Silora's scoped preferences.
+- Preserved `ui-style` accents and black video fades with the new track menus,
+  touch lock and precision seeking. Kept the themed Up Next artwork, countdown
+  and Cancel autoplay action with upstream's labels and button wrapping.
+  Retained `up-next-setting`, `up-next-fixes`, `credits-auto-skip` and the
+  `tv-remote` sleep timer shortcut in the new TV Back handler.
+- Missing and upcoming seasons keep their status alongside selection and TV
+  focus. Retained `trailers` focus restoration. If Trailer disappears, focus
+  returns to Play when available and to Watchlist otherwise. Spotlight clears
+  progress on missing episodes.
+- Kept `admin-console`, `identity` and `release-tooling`. Updated the playback
+  debug command example for Silora's application ID. No active fork difference
+  was retired.
+
+**Validation**
+
+- Both apps compiled for release. The phone also compiled with the Play
+  channel's updater stub. All four merged Play manifests omit the installer
+  permission and updater components. Release lint passed for both apps and
+  Android shared with warnings under the existing baselines.
+- Of 16,174 host test results, 16,167 passed. Release skipped seven debug-only
+  Direct tests that passed in debug. Phone ran 1,126 debug tests and TV ran
+  1,662. Debug and release each reported 2,903 shared, 3,734 Android shared,
+  18 libass bridge and 38 updater cases. Verified 955 Live TV executions
+  across variants, including Sports Guide and Multiview, plus the playback
+  ownership and automatic install tests.
+- The existing oversized PGS subtitle fixture exhausted the default test
+  heap intermittently. The complete run passed with a temporary 1.5 GiB
+  Android shared test heap. Project settings and the fixture are unchanged.
+- Supply-chain checks and self-tests, the release debug-switch self-test,
+  catalog and Silora string checks and 246 CI and release helper tests
+  passed. Verified the Direct 0.1.0 AAR, module metadata, license and
+  third-party notice against the official release checksums.
+- Reviewed both parent diffs and found no unresolved conflicts. The sole
+  staged whitespace warning also occurs in upstream's diff. Preserved the
+  trailing space on line 276 of `silo_direct_third_party_notices.txt` to
+  ship the exact vendor file. All other paths passed the whitespace check.
+- No APK or bundle build, device playback, live server or installer testing.
+
 ## 2026-12-19 11:39 PST — upstream ee5370fbe
 
 **Merge inputs** — Silora `main` at `870e23fe1eef037d6771b15709c46c8c5f1d0c24` and Silo Android

@@ -376,7 +376,7 @@ private fun PlaylistBar(
         if (allowLimit) {
             val value = sources.guide(playlist).verifiedConnections?.toString() ?: stringResource(CommonR.string.player_versions_auto)
             PlayerActionPill(Icons.Rounded.Tune, stringResource(R.string.phone_mv_picker_limit, value), onLimit,
-                compact = compact)
+                showLabel = !compact)
         }
         IconButton(onClick = onSearch) {
             Icon(Icons.Rounded.Search, stringResource(R.string.phone_mv_picker_filter), tint = PlayerChrome.Accent)

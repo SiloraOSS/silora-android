@@ -16,6 +16,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import org.siloserver.silo.player.DolbyVisionPolicy
 
+/** How every account's video may reach this device: Direct when there is a path, unless the regular one measured much faster. */
+const val CONNECTION_PATH_AUTOMATIC = "automatic"
+
+/** The other connection path: never the regular path, except on a covering Local route. No screen offers it. */
+const val CONNECTION_PATH_DIRECT_ONLY = "direct_only"
+
 /**
  * How far the phone player may expand a picture whose letterbox is encoded into
  * the video (see the player's `LetterboxMatte`). Expansion never crops picture —
@@ -148,6 +154,21 @@ interface PlayerSettingsStore {
     val downloadsWifiOnlyFlow: Flow<Boolean>
     val keepWatchedDownloadsFlow: Flow<Boolean>
     val defaultDownloadQualityFlow: Flow<String>
+
+    /**
+     * The Silo Direct connection path of saved account [accountId]
+     * (`AccountEntry.localAccountId`) on this device while the app runs:
+     * `automatic`, unless [setConnectionPath] chose `direct_only`. The device
+     * enrolls with it, so it is kept per account, not per profile or address.
+     */
+    fun connectionPathFlow(accountId: String): Flow<String> = flowOf(CONNECTION_PATH_AUTOMATIC)
+
+    /**
+     * Sets [connectionPathFlow] of saved account [accountId] on this device;
+     * anything but `direct_only` is `automatic`. Never saved and never sent to
+     * the server: the coordinator hands it to Silo Direct, which enrolls again.
+     */
+    suspend fun setConnectionPath(accountId: String, value: String) = Unit
 
     // Doubles
     val playbackSpeedFlow: Flow<Double>

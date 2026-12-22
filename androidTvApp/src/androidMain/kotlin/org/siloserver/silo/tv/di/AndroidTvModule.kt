@@ -341,6 +341,8 @@ val androidTvModule = module {
             profileRepository = get(),
             offlineMediaResolver = get(),
             audiobookSettings = get(),
+            playerSettings = get(),
+            activePlayer = get(),
             seekIntervalStore = get(),
             audiobookSeekRouter = get(),
             savedStateHandle = get(),
@@ -797,6 +799,7 @@ val androidTvModule = module {
             seriesTrackChoiceWriter = get(),
             trickplayManifests = get(),
             identityTransitions = get(),
+            serverRegistry = get(),
         )
     }
 

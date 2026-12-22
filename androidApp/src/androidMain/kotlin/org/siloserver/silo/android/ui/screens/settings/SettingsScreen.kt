@@ -648,7 +648,10 @@ private fun TabletTwoPaneSettings(
 }
 
 @Composable
-private fun matchesCategory(category: MobileSettingsCategory, search: SettingsSearch): Boolean =
+private fun matchesCategory(
+    category: MobileSettingsCategory,
+    search: SettingsSearch,
+): Boolean =
     search.matches(stringResource(category.titleRes), stringResource(category.subtitleRes)) || when (category) {
         MobileSettingsCategory.General -> search.matches(
             *searchTerms(CommonR.string.settings_search_terms_experimental),
@@ -706,7 +709,7 @@ private fun matchesCategory(category: MobileSettingsCategory, search: SettingsSe
         )
     }
 
-private class SettingsSearch(query: String) {
+internal class SettingsSearch(query: String) {
     private val needle = query.trim()
     fun matches(vararg terms: String): Boolean =
         needle.isEmpty() || terms.any { it.contains(needle, ignoreCase = true) }
