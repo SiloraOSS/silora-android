@@ -92,6 +92,18 @@ and playback behavior. Verify the following after upstream changes.
   recovery for date GETs. Check that the two-minute poll refreshes after the
   service closes idle sockets. Browsing must not tune a stream or poll
   subscription usage.
+- **Channel matching.** Default existing and new profiles to Strict (0)
+  in `SportsPreferences`. Check `SportsFuzzyDiscoveryTest` for allowlisted
+  broadcasts, alternative wording (1), a single typo (2) and league-qualified
+  truncation (3). Keep `SportsFuzzyMatcher` local, limited to unique scheduled
+  team pairings with an exact opponent and corroborating time. Check
+  `SportsDiscovery` and `SportsGuideState` for matching level changes during a
+  scan, cache reuse and selection rechecks against effective guide rows
+  (`SportsCatalogTest`). Preserve sorting and grouping in `SportsPresentation`
+  and `SportsPreferencesTest`. Check Channel matching in `TvSportsDialogs`
+  and `PhoneSportsPreferences`, including both Multiview pickers. Verify ≈
+  and its accessibility description in the normal channel rows on TV and
+  in `PhoneSportsCards`. Exact results stay unmarked at every level.
 - **Discovery.** `SportsCatalog` uses `XmlGuideIndex.scanTitles`, PM4 order,
   gap filling, assignments and cached provider rows. Share successful XML
   windows only inside one playlist scan. Match original names and
@@ -108,7 +120,9 @@ and playback behavior. Verify the following after upstream changes.
   in `SportsMatcher` and local discovery, including without a schedule.
   Keep warmup, overtime, game-over and leading “Upcoming:” or “Ended:”
   notices from creating matches while retaining their guide slots.
-  In `SportsMatcher`, allow “MNF” before a known short team name.
+  In `SportsMatcher`, keep explicit headings such as “MNF” and “Prime Feed”
+  compatible with exact short names at Level 0. Headings alone cannot
+  identify a game. Preserve the original channel text.
   Check `SportsDiscoveryTest` for notice rejection and `SportsCatalogTest`
   for a single Monday night fixture with both playlists’ feeds through
   selection before and after kickoff. Pass `SportsMetadata.confirmedLiveGames`

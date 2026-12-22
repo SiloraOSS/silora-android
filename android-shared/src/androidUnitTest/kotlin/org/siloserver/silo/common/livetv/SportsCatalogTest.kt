@@ -219,6 +219,43 @@ class SportsCatalogTest {
         }
     }
 
+    @Test fun fuzzyMatchingUsesTheEffectiveGuideAndRechecksTheCurrentLevel() = runBlocking {
+        val game = SportsEvent("nfl", "NFL", now, "Tennessee Titans vs Indianapolis Colts",
+            SportsParticipant("Tennessee Titans"), SportsParticipant("Indianapolis Colts"), SportsStatus.LIVE)
+        val events = listOf(game)
+        val owner = source("league", sources = listOf(local, provider))
+        val until = now + 4 * 3600
+        val row = """<programme channel="one" start="20261220180000" stop="20261220200000">
+            <title>NFL: Colts take on Titnas</title></programme>"""
+        xml(row).use { providerGuide ->
+            xml("""<programme channel="one" start="20261220200000" stop="20261220220000">
+                <title>Local news</title></programme>""").use { gaps ->
+                val sources = listOf(owner.snapshot(local.id to gaps, provider.id to providerGuide))
+                suspend fun scan(mode: SportsMatching) =
+                    discoverSportsEvents(events, sources, now, until, now, matching = mode)
+                assertTrue(scan(SportsMatching.Flexible).listings.single { it.event.id == game.id }.feeds.isEmpty())
+                val result = scan(SportsMatching.Relaxed)
+                val choice = result.listings.single().feeds.single()
+                assertTrue(result.complete)
+                assertTrue(choice.fuzzy)
+                suspend fun check(mode: SportsMatching) = game.recheckFeed(choice.channel.key, null, events,
+                    sources, now, until, now, result.evidence, matching = mode)
+                assertEquals(choice, check(SportsMatching.Aggressive))
+                assertNull(check(SportsMatching.Strict))
+                val later = now + 3 * 3600
+                assertEquals(choice, game.recheckFeed(choice.channel.key, null, events, sources, now, until, later,
+                    confirmedLive = setOf(game.id), matching = SportsMatching.Relaxed))
+                assertNull(game.recheckFeed(choice.channel.key, null, events, sources, now, until, later,
+                    matching = SportsMatching.Relaxed))
+                xml(row.replace("NFL: Colts take on Titnas", "Local news")).use { override ->
+                    val changed = listOf(owner.snapshot(local.id to override, provider.id to providerGuide))
+                    assertNull(game.recheckFeed(choice.channel.key, null, events, changed, now, until, now,
+                        result.evidence, matching = SportsMatching.Aggressive))
+                }
+            }
+        }
+    }
+
     @Test fun overlappingSlotNoticesKeepOnlyConfirmedGamesUntilTheirOriginalEnd() = runBlocking {
         val start = now + 900
         val end = start + 3 * 3600 + 1800

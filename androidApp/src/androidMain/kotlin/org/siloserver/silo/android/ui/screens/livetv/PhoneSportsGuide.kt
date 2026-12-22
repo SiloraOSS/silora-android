@@ -187,7 +187,7 @@ internal fun PhoneSportsGuide(
             remember(highlighted?.id, board.detailsFor) { highlighted?.let { board.detailsFor(it.id) } }
         } else highlighted
         // The sheet and the inline pane display the same event during a resize.
-        val detail = remember(visit, featured?.id, guide.localAffiliates, guide.channelSort) {
+        val detail = remember(visit, featured?.id, guide.localAffiliates, guide.channelMatching, guide.channelSort) {
             PhoneSportsDetailState(guide.channelSort, guide::setChannelSort)
         }
         val left = when {

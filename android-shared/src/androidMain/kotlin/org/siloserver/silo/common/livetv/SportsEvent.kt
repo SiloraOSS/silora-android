@@ -67,6 +67,7 @@ data class SportsFeed(
     val evidence: SportsEvidence,
     val timing: SportsTiming,
     val segment: String? = null,
+    val fuzzy: Boolean = false,
 )
 
 data class SportsListing(val event: SportsEvent, val feeds: List<SportsFeed>)

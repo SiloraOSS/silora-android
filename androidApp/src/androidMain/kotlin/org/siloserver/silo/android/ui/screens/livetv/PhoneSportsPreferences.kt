@@ -55,6 +55,7 @@ import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LocalAffiliates
 import org.siloserver.silo.common.livetv.SportsFavorite
 import org.siloserver.silo.common.livetv.SportsGuideState
+import org.siloserver.silo.common.livetv.SportsMatching
 
 @Composable
 internal fun SportsFavoritesFilter(active: Boolean, toggle: () -> Unit) {
@@ -79,6 +80,7 @@ internal fun SportsFavoritesFilter(active: Boolean, toggle: () -> Unit) {
 internal fun SportsOptionsMenu(guide: SportsGuideState, manageFavorites: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var affiliates by remember { mutableStateOf(false) }
+    var matching by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Rounded.MoreVert, stringResource(R.string.sports_mobile_options))
@@ -117,17 +119,14 @@ internal fun SportsOptionsMenu(guide: SportsGuideState, manageFavorites: () -> U
                 enabled = !hidden,
                 onClick = guide::toggleGameClock,
             )
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text(stringResource(CommonR.string.sports_affiliates))
-                        Text(stringResource(guide.localAffiliates.label), fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                },
-                trailingIcon = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
-                onClick = { open = false; affiliates = true },
-            )
+            SportsPreferenceItem(CommonR.string.sports_affiliates, guide.localAffiliates.label) {
+                open = false
+                affiliates = true
+            }
+            SportsPreferenceItem(CommonR.string.sports_channel_matching, guide.channelMatching.label) {
+                open = false
+                matching = true
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.sports_mobile_manage)) },
                 leadingIcon = { Icon(Icons.Rounded.Star, null, tint = liveAccent) },
@@ -141,35 +140,78 @@ internal fun SportsOptionsMenu(guide: SportsGuideState, manageFavorites: () -> U
         }
     }
     if (affiliates) {
-        AlertDialog(
-            onDismissRequest = { affiliates = false },
-            title = { Text(stringResource(CommonR.string.sports_affiliates),
-                fontSize = 20.sp, fontWeight = FontWeight.Bold) },
-            text = {
-                LazyColumn(Modifier.fillMaxWidth().selectableGroup()) {
-                    items(LocalAffiliates.entries) { mode ->
-                        val active = mode == guide.localAffiliates
-                        Row(
-                            Modifier.fillMaxWidth().selectable(active, role = Role.RadioButton) {
-                                guide.setLocalAffiliates(mode)
-                                affiliates = false
-                            }.heightIn(min = 52.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = active, onClick = null)
-                            Text(stringResource(mode.label), fontSize = 16.sp)
+        SportsPreferencePicker(
+            CommonR.string.sports_affiliates, LocalAffiliates.entries, guide.localAffiliates,
+            label = { it.label }, close = { affiliates = false }, choose = guide::setLocalAffiliates,
+        )
+    }
+    if (matching) {
+        SportsPreferencePicker(
+            CommonR.string.sports_channel_matching, SportsMatching.entries, guide.channelMatching,
+            label = { it.label }, description = { it.description }, hint = CommonR.string.sports_matching_hint,
+            close = { matching = false }, choose = guide::setChannelMatching,
+        )
+    }
+}
+
+@Composable
+private fun SportsPreferenceItem(@StringRes title: Int, @StringRes value: Int, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(stringResource(title))
+                Text(stringResource(value), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        trailingIcon = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun <T> SportsPreferencePicker(
+    @StringRes title: Int,
+    modes: List<T>,
+    current: T,
+    label: (T) -> Int,
+    description: ((T) -> Int)? = null,
+    @StringRes hint: Int? = null,
+    close: () -> Unit,
+    choose: (T) -> Unit,
+) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(title), fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().selectableGroup()) {
+                if (hint != null) item {
+                    Text(stringResource(hint), Modifier.padding(bottom = 8.dp), color = muted)
+                }
+                items(modes) { mode ->
+                    val active = mode == current
+                    Row(
+                        Modifier.fillMaxWidth().selectable(active, role = Role.RadioButton) {
+                            choose(mode)
+                            close()
+                        }.heightIn(min = 52.dp).padding(vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = active, onClick = null)
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(label(mode)), fontSize = 16.sp)
+                            if (description != null) Text(stringResource(description(mode)), color = muted,
+                                fontSize = 13.sp, lineHeight = 17.sp)
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { affiliates = false }) {
-                    Text(stringResource(CommonR.string.common_cancel), color = liveAccent)
-                }
-            },
-        )
-    }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = close) { Text(stringResource(CommonR.string.common_cancel), color = liveAccent) }
+        },
+    )
 }
 
 @StringRes

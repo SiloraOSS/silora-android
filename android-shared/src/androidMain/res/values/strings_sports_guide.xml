@@ -46,6 +46,17 @@
     <string name="sports_affiliates_show">Show at end</string>
     <string name="sports_affiliates_hide">Hide</string>
     <string name="sports_affiliates_expanded">Expanded</string>
+    <string name="sports_channel_matching">Channel matching</string>
+    <string name="sports_matching_strict">0 – Strict</string>
+    <string name="sports_matching_flexible">1 – Flexible</string>
+    <string name="sports_matching_relaxed">2 – Relaxed</string>
+    <string name="sports_matching_aggressive">3 – Aggressive</string>
+    <string name="sports_matching_strict_description">Default. Allows known broadcast labels.</string>
+    <string name="sports_matching_flexible_description">Allows extra broadcast wording.</string>
+    <string name="sports_matching_relaxed_description">Also allows minor team name typos.</string>
+    <string name="sports_matching_aggressive_description">Also allows incomplete team names.</string>
+    <string name="sports_matching_hint">≈ marks approximate channel matches.</string>
+    <string name="sports_matching_approximate">Approximate channel match</string>
     <string name="sports_show_all">Show all events</string>
     <string name="sports_no_events">No events found</string>
     <string name="sports_no_matches">No matching channels for these events</string>

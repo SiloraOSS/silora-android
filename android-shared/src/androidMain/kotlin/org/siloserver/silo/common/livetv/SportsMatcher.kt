@@ -139,7 +139,7 @@ private val broadSport = Regex("""(?i)\b(?:football|basketball|baseball|hockey|s
 private val basketball = setOf("NBA", "NCAAB", "WNCAAB")
 internal val soccerLeagues = setOf("EPL", "LALIGA", "BUNDESLIGA", "SERIEA", "LIGUE1", "MLS", "LIGAMX", "UCL")
 
-private fun SportsGame.compatible(text: String): Boolean {
+internal fun SportsGame.compatible(text: String): Boolean {
     val code = sportsCompetition(text)
     if (code != null) return accepts(code)
     if (women.containsMatchIn(text) && league != "WNCAAB" || men.containsMatchIn(text) && league == "WNCAAB") return false
@@ -164,9 +164,17 @@ internal fun List<GuideProgram>.claimsSlot(start: Long) = any {
 private val headingBreak = Regex("""[|:,;•·]|(?<=\s)[/–—-](?=\s)""")
 private val headingWord = Regex(
     """(?:\d+|[ecmp][ds]?t|utc|gmt|am|pm|us|usa|uk|ca|[uf]?hd|sd|[48]k|2160p|1080[pi]|720p|hdr(?:10)?|hevc|60fps|""" +
-        """live|sports|football|basketball|baseball|hockey|soccer|ncaa|mnf|espn\d*|abc|cbs|nbc|fox|""" +
+        """live|sports|football|basketball|baseball|hockey|soccer|ncaa|espn\d*|abc|cbs|nbc|fox|""" +
         """and|with|the|today|tonight|featuring)""",
 )
+
+// Explicit broadcast headings may precede an exact team even on Strict.
+// Never accept "feed" or "prime" on its own, or remove words from a team.
+internal val nflHeading = Regex("""(?i)\b(?:mnf|snf|tnf)\b""")
+internal const val BROADCAST_LABELS =
+    """mnf|snf|tnf|(?:prime|special) feed|(?:prime|playbook with) next ?gen stats|""" +
+        """(?:on field|field pass) with (?:the )?pat ma?cafee(?: show)?|with peyton and eli"""
+private val allowedBroadcastHeading = Regex("""\b(?:$BROADCAST_LABELS)$""")
 
 // "Ipswich HD" can be coverage of Ipswich Town. "Ipswich United" cannot.
 private val clubReserve = Regex("""^ (?:ii|u ?\d+|reserves?|youth)\b""")
@@ -186,6 +194,7 @@ private fun allowsShortName(text: String, full: String, label: String): Boolean 
     if (label == full) return true
     val prefix = full.dropLast(label.length + 1)
     if (headingWord.matches(prefix.substringAfterLast(' ')) ||
+        allowedBroadcastHeading.containsMatchIn(prefix) ||
         sportsLeagueLabel.findAll(prefix).any { it.range.last == prefix.lastIndex }) return true
     val boundary = headingBreak.findAll(text).lastOrNull() ?: return false
     return sportsWords(text.substring(boundary.range.last + 1)) == label
@@ -358,16 +367,20 @@ internal class SportsMatcher(
             if (choice != null && explicitPair.find(text, choice.range.last + 1) != null) return emptySet()
         }
         val found = mutableSetOf<SportsGame>()
-        val radius = longestName + 24
+        // Leave room for the longer alternate-feed headings before the away team.
+        val leftRadius = longestName + 48
+        val rightRadius = longestName + 24
+        val football = nflHeading.containsMatchIn(text)
         for (separator in versus.findAll(text)) {
             val before = separator.range.first
             val after = separator.range.last + 1
-            val left = sides(text.substring(maxOf(0, before - radius), before), true)
+            val left = sides(text.substring(maxOf(0, before - leftRadius), before), true)
             if (left.isEmpty()) continue
-            val raw = text.substring(after, minOf(text.length, after + radius))
+            val raw = text.substring(after, minOf(text.length, after + rightRadius))
             val home = if (left.any { it.game.league in schoolLeagues }) schoolRank.replaceFirst(raw, "") else raw
             val right = sides(home, false)
             for ((game, team) in left) {
+                if (football && game.league != "NFL") continue
                 if (!game.accepts(league) || home != raw && game.league !in schoolLeagues) continue
                 if (right.any { it.game == game && it.team != team }) found.add(game)
             }

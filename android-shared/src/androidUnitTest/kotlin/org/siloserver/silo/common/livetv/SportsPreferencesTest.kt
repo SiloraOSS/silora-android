@@ -44,8 +44,9 @@ class SportsPreferencesTest {
         filters: SportsFilters = SportsFilters(),
         stale: Boolean = false,
         results: Map<String, SportsEvent> = emptyMap(),
+        scannedMatching: SportsMatching = settings.channelMatching,
     ) = SportsPresentation(context, now, LocalDate.now(), mapOf("home" to "Primary"),
-        filters, settings, delayed, stale, results)
+        filters, settings, delayed, stale, results, scannedMatching)
 
     @Test fun choicesAreProfileScopedAndASignedOutSessionCannotRecreateThem() = runBlocking {
         val original = store()
@@ -58,10 +59,11 @@ class SportsPreferencesTest {
             original.sports.change(this) { it.copy(hideScores = true) }
             original.sports.change(this) { it.copy(localAffiliates = LocalAffiliates.Hide) }
             original.sports.change(this) { it.copy(channelSort = SportsChannelSort.ByPlaylist) }
+            original.sports.change(this) { it.copy(channelMatching = SportsMatching.Relaxed) }
             original.sports.change(this) { it.toggle(choice) }
         }
         assertEquals(SportsPreferences(true, false, listOf(choice), LocalAffiliates.Hide,
-            SportsChannelSort.ByPlaylist, showGameClock = true), store().readSports())
+            SportsChannelSort.ByPlaylist, showGameClock = true, channelMatching = SportsMatching.Relaxed), store().readSports())
         assertEquals(SportsPreferences(), store(profile = "second").readSports())
         assertEquals(SportsPreferences(), store(account = "two").readSports())
         assertEquals(SportsPreferences(), store(server = "work").readSports())
@@ -87,9 +89,33 @@ class SportsPreferencesTest {
         val old = Json.decodeFromString<SportsPreferences>("""{"hideScores":false,"channelsOnly":false}""")
         assertEquals(LocalAffiliates.Collapsed, old.localAffiliates)
         assertEquals(SportsChannelSort.Default, old.channelSort)
+        assertEquals(SportsMatching.Strict, old.channelMatching)
+        assertEquals(SportsMatching.Strict, SportsGuideState().channelMatching)
         assertFalse(old.showGameClock)
         assertFalse(old.hideScores)
         assertFalse(old.channelsOnly)
+    }
+
+    @Test fun approximateChannelsStayInTheirNormalOrderWithAnIndependentMarker() {
+        val source = listOf(false, true, false).mapIndexed { index, fuzzy ->
+            SportsFeed(LiveChannel(index.toLong(), "Sports $index", playlist = "home"),
+                SportsEvidence.GuideTitle, SportsTiming.GuideStart, fuzzy = fuzzy)
+        }
+        val row = SportsRowText(SportsListing(game, source))
+        val options = show(SportsPreferences(channelMatching = SportsMatching.Aggressive)).card(row)
+        assertEquals("3 channels", options.count)
+        assertEquals(source.map { it.channel }, options.feeds.map { it.channel })
+        assertEquals(listOf(false, true, false), options.feeds.map { it.fuzzy })
+        val lower = show(SportsPreferences(channelMatching = SportsMatching.Flexible),
+            scannedMatching = SportsMatching.Aggressive).card(row)
+        assertEquals(options.feeds.filterNot { it.fuzzy }, lower.feeds)
+        assertEquals(lower.feeds, show().card(row).feeds)
+        val higher = show(SportsPreferences(channelMatching = SportsMatching.Aggressive),
+            scannedMatching = SportsMatching.Relaxed).card(row)
+        assertEquals(options.feeds, higher.feeds)
+        for (sort in SportsChannelSort.entries) {
+            assertEquals(options.feeds, options.channelRows(sort, SportsChannelSections()))
+        }
     }
 
     @Test fun rankAcrossPlaylistsBeforeGroupingWithOriginalNamesAndPlaylistScopedGroups() {

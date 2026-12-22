@@ -28,6 +28,14 @@ enum class SportsChannelSort(val label: Int) {
 }
 
 @Serializable
+enum class SportsMatching(val label: Int, val description: Int) {
+    Strict(R.string.sports_matching_strict, R.string.sports_matching_strict_description),
+    Flexible(R.string.sports_matching_flexible, R.string.sports_matching_flexible_description),
+    Relaxed(R.string.sports_matching_relaxed, R.string.sports_matching_relaxed_description),
+    Aggressive(R.string.sports_matching_aggressive, R.string.sports_matching_aggressive_description),
+}
+
+@Serializable
 data class SportsFavorite(val key: String, val name: String, val category: String, val fighter: Boolean)
 
 @Serializable
@@ -38,6 +46,7 @@ internal data class SportsPreferences(
     val localAffiliates: LocalAffiliates = LocalAffiliates.Collapsed,
     val channelSort: SportsChannelSort = SportsChannelSort.Default,
     val showGameClock: Boolean = false,
+    val channelMatching: SportsMatching = SportsMatching.Strict,
 ) {
     fun toggle(person: SportsFavorite): SportsPreferences {
         val others = favorites.filterNot { it.key == person.key }

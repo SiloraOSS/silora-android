@@ -19,23 +19,26 @@ internal suspend fun firstSportsMatches(
     until: Long,
     now: Long,
     confirmedLive: Set<String> = emptySet(),
+    matching: SportsMatching = SportsMatching.Strict,
 ): SportsSchedule? = withContext(Dispatchers.Default) {
     if (events.isEmpty()) return@withContext null
     val matcher = SportsMatcher(events.mapNotNull { it.asGame() }, now)
     if (!matcher.hasNames) return@withContext null
+    val fuzzy = if (matching == SportsMatching.Strict) null else SportsFuzzyMatcher(events, matching)
     val shortlist = playlists.mapNotNull { playlist ->
         if (!playlist.source.playlist.enabled || playlist.failed) return@mapNotNull null
         val rows = playlist.catalog?.filter { row ->
             ensureActive()
             val name = row.providerName
-            matcher.possiblePair(name) && explicitPair.containsMatchIn(name) &&
-                matcher.match(row, emptyList(), null).isNotEmpty()
+            (matcher.possiblePair(name) && explicitPair.containsMatchIn(name) &&
+                matcher.match(row, emptyList(), null).isNotEmpty()) ||
+                (fuzzy != null && feedClock.containsMatchIn(name) && fuzzy.possible(name))
         }.orEmpty()
         if (rows.isEmpty()) null else playlist.copy(catalog = rows)
     }
     if (shortlist.isEmpty()) return@withContext null
     val first = discoverSportsEvents(events, shortlist, from, until, now, selectedOnly = true, evidence = events,
-        confirmedLive = confirmedLive)
+        confirmedLive = confirmedLive, matching = matching)
     if (!first.complete) return@withContext null
     // A second game or a later fight segment can be identified solely by a
     // different station. Defer those and all untimed slots to the full pass.
@@ -60,9 +63,10 @@ internal suspend fun discoverSportsEvents(
     selectedOnly: Boolean = false,
     evidence: List<SportsEvent>? = null,
     confirmedLive: Set<String> = emptySet(),
+    matching: SportsMatching = SportsMatching.Strict,
 ): SportsSchedule = withContext(Dispatchers.Default) {
     require(until > from)
-    val discovery = SportsDiscovery(events, from, until, now, confirmedLive)
+    val discovery = SportsDiscovery(events, from, until, now, confirmedLive, matching)
     // A game that crosses local midnight can still need yesterday's kickoff
     // row. Keep the visible day and the service's eight-hour lookback intact.
     val scanFrom = if (now in from until until) events.fold(from) { first, event ->
@@ -91,6 +95,7 @@ internal class SportsDiscovery(
     private val until: Long,
     private val now: Long,
     private val confirmedLive: Set<String> = emptySet(),
+    matching: SportsMatching = SportsMatching.Strict,
 ) {
     private val today = now in from until until
     // A broadcaster can put a 23:58 fixture on the other side of midnight.
@@ -100,6 +105,10 @@ internal class SportsDiscovery(
         it.inWindow() || it.start > 0 && (!distinctFixture(it.start, from) || !distinctFixture(it.start, until))
     }
     val existing = SportsMatcher(slate.mapNotNull { it.asGame() })
+    // Limit approximate evidence to independently scheduled games. A typo
+    // discovered in one playlist must never become an alias in another.
+    private val fuzzy = if (matching == SportsMatching.Strict || !existing.hasNames) null
+        else SportsFuzzyMatcher(slate, matching)
     // The same titles occur on many affiliates. Bound the memo to this one
     // scan, including the cost of any unusually long provider strings.
     private val titleMemo = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
@@ -141,7 +150,7 @@ internal class SportsDiscovery(
         val candidate = when (screen(title, existing)) {
             Signal.NONE -> false
             Signal.PAIR -> barePair.containsMatchIn(title) && !news.containsMatchIn(title)
-            Signal.CHECK -> existing.plausibleTitle(title) || possibleEvent(title) &&
+            Signal.CHECK -> existing.plausibleTitle(title) || fuzzy?.possible(title) == true || possibleEvent(title) &&
                 (fightTag.containsMatchIn(title) || barePair.containsMatchIn(title) && !news.containsMatchIn(title))
         } && !sportsPlaceholder(title)
         if (title.length <= 180) titleMemo[title] = candidate
@@ -215,6 +224,7 @@ internal class SportsDiscovery(
             // even if a provider name has the wrong league or the event was canceled.
             if (!pairSeparator.containsMatchIn(label)) return false
             if (existing.identifiesPair(label, hint, start)) return true
+            if (fuzzy?.recognizes(label, start, hint) == true) return true
             localTeamEvent(label, start, end, hint)
         } ?: return false
         if (!event.inWindow()) return false
@@ -284,6 +294,14 @@ internal class SportsDiscovery(
                 val (event, label) = fights.program(raw, program, programs) ?: continue
                 val reason = if (fightLabels.label(program.title) != null) SportsEvidence.GuideTitle else SportsEvidence.GuideDescription
                 add(event.id, SportsFeed(channel, reason, SportsTiming.GuideStart, label.segment))
+            }
+            // Same channel key and ordering as any other choice. Strict
+            // evidence (including a regional listing) has first refusal.
+            fuzzy?.match(channel, programs, relevant, zone, feedStart, now, confirmedLive) { game, source ->
+                if (game.id in available) {
+                    val timing = if (source == SportsEvidence.GuideTitle) SportsTiming.GuideStart else SportsTiming.ProviderClock
+                    add(game.id, SportsFeed(channel, source, timing, fuzzy = true))
+                }
             }
             if (!byName || !today && feedStart == null) continue
             val (event, timing) = fights.channel(raw, programs, zone, feedStart) ?: continue

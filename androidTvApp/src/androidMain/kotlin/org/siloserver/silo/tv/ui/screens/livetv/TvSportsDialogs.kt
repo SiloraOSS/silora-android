@@ -46,6 +46,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -72,6 +73,7 @@ import org.siloserver.silo.common.livetv.SportsChoice
 import org.siloserver.silo.common.livetv.SportsFavorite
 import org.siloserver.silo.common.livetv.SportsGroupRow
 import org.siloserver.silo.common.livetv.SportsGuideState
+import org.siloserver.silo.common.livetv.SportsMatching
 import org.siloserver.silo.common.livetv.SportsMenu
 import org.siloserver.silo.common.livetv.SportsPlaylistGroup
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
@@ -148,7 +150,7 @@ private fun SportsChoices(
 @Composable
 internal fun SportsOptions(menu: SportsMenu, onBack: () -> Unit, onChoose: (String) -> Unit) {
     SportsOptionDialog(menu.title, menu.options.map { it.id }, menu.options.indexOf(menu.current),
-        onBack, { menu.options[it].label }, { onChoose(menu.options[it].id) })
+        onBack, { menu.options[it].label }) { onChoose(menu.options[it].id) }
 }
 
 @Composable
@@ -158,15 +160,23 @@ private fun SportsOptionDialog(
     current: Int,
     onBack: () -> Unit,
     label: @Composable (Int) -> String,
+    hint: String? = null,
+    description: (@Composable (Int) -> String)? = null,
     choose: (Int) -> Unit,
 ) {
     SportsDialog(420.dp, onBack) {
-        Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall)
+        val type = MaterialTheme.typography
+        Text(title, color = MaterialTheme.colorScheme.onSurface, style = type.headlineSmall)
+        if (hint != null) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = type.bodySmall)
         SportsChoices(keys, current) { index, modifier ->
             val active = current == index
             SportsButton(modifier.semantics { selected = active }, { choose(index) }) { ink ->
-                Text(label(index), Modifier.weight(1f), color = ink, style = MaterialTheme.typography.labelMedium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f)) {
+                    Text(label(index), color = ink, style = type.labelMedium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (description != null) Text(description(index), color = ink.copy(alpha = .8f),
+                        style = type.bodySmall, fontSize = 14.sp)
+                }
                 if (active) Icon(Icons.Filled.Check, null, Modifier.size(20.dp), tint = ink)
             }
         }
@@ -178,6 +188,7 @@ internal fun SportsPreferencesDialog(state: SportsGuideState, onBack: () -> Unit
     val scores = remember { FocusRequester() }
     val favorites = remember { FocusRequester() }
     var choosingAffiliates by remember { mutableStateOf(false) }
+    var choosingMatching by remember { mutableStateOf(false) }
     val locked = state.scoresProtected
     val hidden = state.hideScores || locked
     SportsDialog(454.dp, onBack) {
@@ -222,6 +233,12 @@ internal fun SportsPreferencesDialog(state: SportsGuideState, onBack: () -> Unit
             Text(stringResource(state.localAffiliates.label), color = ink.copy(alpha = .8f), style = type.labelMedium)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink)
         }
+        SportsButton(Modifier.fillMaxWidth(), { choosingMatching = true }) { ink ->
+            Text(stringResource(CommonR.string.sports_channel_matching), Modifier.weight(1f),
+                color = ink, style = type.labelMedium)
+            Text(stringResource(state.channelMatching.label), color = ink.copy(alpha = .8f), style = type.labelMedium)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink)
+        }
         LaunchedEffect(locked) { if (locked) favorites.requestFocus() else scores.requestFocus() }
     }
     if (choosingAffiliates) {
@@ -232,6 +249,18 @@ internal fun SportsPreferencesDialog(state: SportsGuideState, onBack: () -> Unit
         ) {
             state.setLocalAffiliates(modes[it])
             choosingAffiliates = false
+        }
+    }
+    if (choosingMatching) {
+        val modes = SportsMatching.entries
+        SportsOptionDialog(
+            stringResource(CommonR.string.sports_channel_matching), modes, modes.indexOf(state.channelMatching),
+            onBack = { choosingMatching = false }, label = { stringResource(modes[it].label) },
+            hint = stringResource(CommonR.string.sports_matching_hint),
+            description = { stringResource(modes[it].description) },
+        ) {
+            state.setChannelMatching(modes[it])
+            choosingMatching = false
         }
     }
 }
@@ -412,6 +441,11 @@ internal fun SportsChannels(
                         Text(segment, Modifier.background(ink.copy(alpha = .09f), RoundedCornerShape(8.dp))
                             .padding(horizontal = 9.dp, vertical = 4.dp), color = ink, style = type.labelSmall,
                             fontSize = 14.sp, maxLines = 1)
+                    }
+                    if (feed.fuzzy) {
+                        val match = stringResource(CommonR.string.sports_matching_approximate)
+                        Text("≈", Modifier.clearAndSetSemantics { stateDescription = match },
+                            color = ink.copy(alpha = .78f), style = type.labelMedium, fontSize = 17.sp)
                     }
                     Icon(if (blocked == null) Icons.Filled.PlayArrow else Icons.Filled.Lock,
                         null, Modifier.size(21.dp), tint = ink)

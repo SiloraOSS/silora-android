@@ -61,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
@@ -380,7 +381,17 @@ internal fun PhoneSportsDetails(
                         if (problem != null) Text(stringResource(problem), color = muted,
                             fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    if (problem == null) Icon(Icons.Rounded.PlayCircle, null, Modifier.size(26.dp), liveAccent)
+                    if (feed.fuzzy || problem == null) Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (feed.fuzzy) {
+                            val match = stringResource(CommonR.string.sports_matching_approximate)
+                            Text("≈", Modifier.clearAndSetSemantics { stateDescription = match },
+                                color = muted, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                        }
+                        if (problem == null) Icon(Icons.Rounded.PlayCircle, null, Modifier.size(26.dp), liveAccent)
+                    }
                 }
             }
         }

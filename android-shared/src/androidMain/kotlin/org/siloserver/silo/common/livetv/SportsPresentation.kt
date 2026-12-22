@@ -77,6 +77,7 @@ data class SportsChoice(
     val segment: String?,
     val groupName: String? = null,
     val canOmitReason: Boolean = false,
+    val fuzzy: Boolean = false,
 ) : SportsChannelRow {
     override val key get() = channel.key
     val source get() = if (groupName == null) playlist else "$playlist  ·  $groupName"
@@ -239,7 +240,11 @@ internal class SportsPresentation(
     protected: Boolean = false,
     private val stale: Boolean = false,
     private val results: Map<String, SportsEvent> = emptyMap(),
+    scannedMatching: SportsMatching = settings.channelMatching,
 ) {
+    // A stricter setting takes effect immediately. Keep the previous
+    // exact choices usable until the new scan qualifies additional rows.
+    private val includeFuzzy = settings.channelMatching != SportsMatching.Strict && scannedMatching <= settings.channelMatching
     private val hidden = settings.hideScores || protected
     private val showGameClock = settings.showGameClock
     private val localAffiliates = settings.localAffiliates
@@ -325,6 +330,7 @@ internal class SportsPresentation(
         val section = section(event)
         val people = row.participants
         fun included(feed: SportsFeed): Boolean {
+            if (feed.fuzzy && !includeFuzzy) return false
             val id = feed.channel.playlist
             return id in playlists && (filters.playlist.isEmpty() || filters.playlist == id)
         }
@@ -348,7 +354,7 @@ internal class SportsPresentation(
             val info = (listOfNotNull(warning) + times + reason).joinToString(" · ")
             SportsChoice(channel, label, name, info, feed.segment, groupName,
                 canOmitReason = groupName != null && warning == null && times.isEmpty() &&
-                    feed.evidence != SportsEvidence.RegionalListing)
+                    feed.evidence != SportsEvidence.RegionalListing, fuzzy = feed.fuzzy)
         }
         val playlistOrder = if (feeds.isEmpty()) emptyList() else {
             val matching = feeds.mapTo(mutableSetOf()) { it.channel.playlist }
