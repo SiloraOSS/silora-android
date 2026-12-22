@@ -268,8 +268,9 @@ internal class PhoneTune(
     private val live = replay == null
     private val capacity = if (live && options.timeshift) timeshiftBytes(budget) else 0
     private val size = LiveBufferSize.Default
-    private val loadControl = promoted?.loadControl ?: if (live) LiveLoadControl(size, budget - capacity, mobile = true)
-        else replayLoadControl(budget, size)
+    private val loadControl = promoted?.loadControl ?: if (live) {
+        LiveLoadControl(size, budget - capacity, mobile = true, retainKeyframe = options.backgroundAudio)
+    } else replayLoadControl(budget, size, retainKeyframe = options.backgroundAudio)
     private val adaptiveAudio = promoted?.adaptiveAudio ?: if (live && options.adaptive) AdaptiveLiveAudio(context) else null
     private val item = MediaItem.fromUri(channelUri)
     val trace = promoted?.trace ?: ChannelTrace.create(live, debugLogging = false, nerdStatistics = options.statistics)
@@ -306,6 +307,11 @@ internal class PhoneTune(
         private set
     var rendered by mutableStateOf(false)
         private set
+    val hasAudio get() = tracks.audio.any { it.selected }
+    // A successor archive may start and finish entirely with the screen off.
+    // Its audio advances replay recovery, but cannot qualify as a PiP picture.
+    private var heard = false
+    private val played get() = rendered || heard
     var liveDelay by mutableStateOf(LivePlaybackDelay())
         private set
     // A delayed single channel must stay on its own timeline. An already
@@ -339,6 +345,7 @@ internal class PhoneTune(
             source = { next, openedAt ->
                 window = next
                 rendered = false
+                heard = false
                 reconnectReplay = null
                 if (status != R.string.phone_live_reconnecting && status != R.string.phone_live_recovery_skip) {
                     status = R.string.phone_live_tuning
@@ -351,7 +358,12 @@ internal class PhoneTune(
     val interruptedAtMs get() = if (unavailable && reconnectReplay != null) archive?.recoveryPositionMs else null
 
     fun setAudioOnly(hidden: Boolean) {
-        if (!closed) engine.setWakeMode(if (hidden) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
+        if (closed) return
+        engine.setWakeMode(if (hidden) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
+        // Keep all audio and caption overrides. The load control retains the
+        // preceding video keyframe so re-enabling video need not seek audio.
+        engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, hidden).build()
     }
 
     fun start() {
@@ -581,6 +593,7 @@ internal class PhoneTune(
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         activelyPlaying = isPlaying
+        if (isPlaying && owner.hidden && hasAudio) heard = true
         if (live) tune.playingChanged(isPlaying, SystemClock.elapsedRealtime())
         if (!isPlaying) adapt(false)
         if (isPlaying && rendered) owner.watched()
@@ -595,6 +608,7 @@ internal class PhoneTune(
 
     override fun onTracksChanged(tracks: Tracks) {
         this.tracks = LiveTracks(tracks)
+        if (owner.hidden && activelyPlaying && hasAudio) heard = true
     }
 
     override fun onPositionDiscontinuity(
@@ -621,19 +635,20 @@ internal class PhoneTune(
                 if (!waiting && !changingProgram) status = null
             }
             Player.STATE_BUFFERING -> if (archive != null) {
-                archive.onBuffering(rendered)
+                archive.onBuffering(played)
                 if (status == R.string.phone_live_recovery_skip) return
                 if (archive.retrying) status = R.string.phone_live_reconnecting
-                else if (rendered && !changingProgram) status = R.string.phone_live_buffering
+                else if (played && !changingProgram) status = R.string.phone_live_buffering
             } else if (ready && !waiting) {
                 trace?.startStall()
                 status = R.string.phone_live_buffering
             }
             Player.STATE_ENDED -> if (archive != null) {
                 trace?.endStall()
-                val played = rendered
+                val hadOutput = played
                 rendered = false
-                archive.onEnded(played)
+                heard = false
+                archive.onEnded(hadOutput)
             } else recover(true)
         }
     }
@@ -642,8 +657,9 @@ internal class PhoneTune(
         if (tune.transport?.reportedFailure != true) trace?.playerError(error.errorCode)
         if (archive != null) {
             trace?.endStall()
-            archive.onError(rendered, error)
+            archive.onError(played, error)
             rendered = false
+            heard = false
             return
         }
         if (owner.multiview.extra != null && (error.errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED ||

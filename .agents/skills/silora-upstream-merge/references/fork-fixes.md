@@ -311,7 +311,13 @@ For mobile background audio (3J), keep the device opt-in in
 the library and Cast services and media-button entry point alone. No tune
 arguments, artwork, station labels or program titles belong in system controls.
 Verify the same TS request through lock, Home and PiP, including the denied
-PiP path, replay, and return after Activity destruction. A user exit or identity
+PiP path, replay, and return after Activity destruction. In `LiveLoadControl`
+keep the preceding video keyframe inside the current allocation for opt-in
+phone playback, including a promoted tile. Test `LiveLoadControlTest` and
+check AudioFlinger for a stable track, advancing frames and no flushes or
+underruns on return. Recheck this when updating Media3. Replayed audio
+counts towards recovery even if a successor had no video surface.
+A user exit or identity
 change must cancel the tune, any retry, the notification and the update guard.
 Keep `LiveTvStore` playlist ownership checks and `ProfileAwayTracker` wired
 through `AndroidModule`. Check that hidden listening keeps a profile active

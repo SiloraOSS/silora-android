@@ -70,7 +70,7 @@ internal class PhoneLiveAudio(
     fun publish(playback: PhonePlayback, store: LiveTvStore, selectionRequired: StateFlow<Boolean>) {
         if (current.value?.playback === playback) return
         val tune = playback.session ?: return
-        if (!tune.activelyPlaying || tune.unavailable || playback.pictures.active || playback.hidden ||
+        if (!tune.activelyPlaying || !tune.hasAudio || tune.unavailable || playback.pictures.active || playback.hidden ||
             !playback.options.backgroundAudio || !store.identityCurrent || selectionRequired.value) return
         current.value?.let(::stop)
         val owner = PhoneAudioSession(playback, store, selectionRequired, tune.controls())

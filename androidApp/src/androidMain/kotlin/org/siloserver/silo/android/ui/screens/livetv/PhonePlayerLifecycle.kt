@@ -95,7 +95,7 @@ internal fun PhonePlaybackLifecycle(
                 playback.start()
                 if (audio != null && profileSelectionRequired != null) {
                     snapshotFlow {
-                        !playback.pictures.active && playback.session?.activelyPlaying == true
+                        !playback.pictures.active && playback.session?.run { activelyPlaying && hasAudio } == true
                     }.collect { ready ->
                         if (ready && unlocked()) audio.publish(playback, catalog.store, profileSelectionRequired)
                     }
