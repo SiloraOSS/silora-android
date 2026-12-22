@@ -2,6 +2,9 @@ package org.siloserver.silo.android.ui.screens.livetv
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.SystemClock
 import androidx.compose.runtime.snapshotFlow
 import androidx.media3.common.Player
@@ -12,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,11 +23,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.screens.settings.PhoneUpdates
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.player.ActivePlayerHolder
+
+internal fun isExternalListeningDevice(type: Int) = when (type) {
+    AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
+    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET,
+    AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_HEARING_AID,
+    AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE,
+    AudioDeviceInfo.TYPE_USB_ACCESSORY, AudioDeviceInfo.TYPE_LINE_ANALOG -> true
+    else -> false
+}
 
 internal data class PhoneAudioState(
     val playing: Boolean,
@@ -103,6 +117,46 @@ internal class PhoneLiveAudio(
         playback.end()
     }
 
+    // The visible lifecycle covers restore, initial buffering and any retries
+    // before publication. A retained session takes over when controls go live.
+    suspend fun guardAccess(playback: PhonePlayback, store: LiveTvStore, selectionRequired: StateFlow<Boolean>) {
+        coroutineScope {
+            launch {
+                selectionRequired.first { it }
+                release(playback)
+                playback.end()
+            }
+            launch {
+                // Android may omit AUDIO_BECOMING_NOISY when output is idle.
+                // Media3 handles a playing route. Also protect delayed starts,
+                // recovery and focus interruptions, without polling for devices.
+                val manager = context.getSystemService(AudioManager::class.java) ?: return@launch
+                val devices = object : AudioDeviceCallback() {
+                    override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+                        if (isActive && !playback.pictures.active &&
+                            removedDevices.any { it.isSink && isExternalListeningDevice(it.type) }) {
+                            playback.session?.pausePendingStart()
+                        }
+                    }
+                }
+                manager.registerAudioDeviceCallback(devices, null)
+                try {
+                    awaitCancellation()
+                } finally {
+                    manager.unregisterAudioDeviceCallback(devices)
+                }
+            }
+            snapshotFlow { playback.guide.playlist }.collectLatest { playlist ->
+                try {
+                    store.awaitPlaylistRemoval(playlist)
+                } catch (_: IOException) {
+                    // Fail closed if the encrypted account slot becomes unreadable.
+                }
+                if (!playback.finished) unavailable(playback, store, R.string.phone_live_playlist_unavailable)
+            }
+        }
+    }
+
     fun beforeStart(playback: PhonePlayback) {
         val existing = current.value ?: return
         if (existing.playback !== playback || existing.pause.expired()) stop(existing)
@@ -144,18 +198,7 @@ internal class PhoneLiveAudio(
             store.awaitIdentityChange()
             stop(owner)
         }
-        owner.scope.launch {
-            try {
-                store.awaitPlaylistRemoval(playback.guide.playlist)
-            } catch (_: IOException) {
-                // Fail closed if the encrypted account slot becomes unreadable.
-            }
-            if (owner === current.value) unavailable(playback, store, R.string.phone_live_playlist_unavailable)
-        }
-        owner.scope.launch {
-            selectionRequired.first { it }
-            stop(owner)
-        }
+        owner.scope.launch { guardAccess(playback, store, selectionRequired) }
         owner.scope.launch {
             preferences.enabled.first { !it }
             stop(owner)

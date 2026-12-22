@@ -2,17 +2,22 @@ package org.siloserver.silo.android.ui.screens.livetv
 
 import android.app.Application
 import android.content.Context
+import android.media.AudioDeviceInfo
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -116,6 +121,53 @@ class PhoneLiveAudioTest {
         assertNull(browse.searchState)
         assertFalse(browse.browsing)
         assertNull(browse.returnTo)
+    }
+
+    @Test fun disconnectDuringBufferingCoversListeningRoutesOnly() {
+        assertTrue(isExternalListeningDevice(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP))
+        assertTrue(isExternalListeningDevice(AudioDeviceInfo.TYPE_WIRED_HEADPHONES))
+        assertTrue(isExternalListeningDevice(AudioDeviceInfo.TYPE_USB_HEADSET))
+        assertTrue(isExternalListeningDevice(AudioDeviceInfo.TYPE_BLE_HEADSET))
+        assertFalse(isExternalListeningDevice(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        assertFalse(isExternalListeningDevice(AudioDeviceInfo.TYPE_BUILTIN_MIC))
+        assertFalse(isExternalListeningDevice(AudioDeviceInfo.TYPE_TELEPHONY))
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test fun archiveKeepsSelectedLanguagesButNeverInheritsTheHiddenVideoFlag() {
+        val defaults = TrackSelectionParameters.Builder(context).build()
+        fun choice(mime: String, language: String) = TrackSelectionOverride(
+            TrackGroup(Format.Builder().setSampleMimeType(mime).setLanguage(language).build()), 0,
+        )
+        val audio = choice(MimeTypes.AUDIO_AAC, "es")
+        val captions = choice(MimeTypes.TEXT_VTT, "fr")
+        val previous = defaults.buildUpon().setOverrideForType(audio).setOverrideForType(captions)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+        val next = defaults.forPhoneTune(previous)
+        assertEquals(previous.overrides, next.overrides)
+        assertEquals(listOf("es"), next.preferredAudioLanguages.toList())
+        assertEquals(listOf("fr"), next.preferredTextLanguages.toList())
+        assertFalse(C.TRACK_TYPE_VIDEO in next.disabledTrackTypes)
+        assertFalse(C.TRACK_TYPE_TEXT in next.disabledTrackTypes)
+        val off = defaults.forPhoneTune(previous.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build())
+        assertTrue(C.TRACK_TYPE_TEXT in off.disabledTrackTypes)
+        assertEquals(listOf(audio), off.overrides.values.toList())
+        assertTrue(defaults.forPhoneTune(null).overrides.isEmpty())
+    }
+
+    @Test fun sportsPickerStateBelongsToTheAttachedScreenOnly() {
+        val store = store("first")
+        val playback = expiredRecording(store)
+        fun screen() = PhonePlaybackUi({}, {}) { error("No sources needed") }
+        val first = screen()
+        playback.attach(first, playback.guide)
+        val visit = playback.pictures.sports
+        playback.pictures.dismiss()
+        assertSame(visit, playback.pictures.sports)
+        playback.detach(first, store)
+        val second = screen()
+        playback.attach(second, playback.guide)
+        assertNotSame(visit, playback.pictures.sports)
     }
 
     @Test fun repeatedEventsDoNotExtendPauseOrReviveItAfterDeepSleep() {

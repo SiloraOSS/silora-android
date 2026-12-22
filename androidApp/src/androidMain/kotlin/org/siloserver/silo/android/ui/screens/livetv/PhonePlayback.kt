@@ -12,6 +12,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
@@ -85,12 +86,44 @@ internal fun Tracks.lacksBackgroundAudio() =
     (containsType(C.TRACK_TYPE_VIDEO) || containsType(C.TRACK_TYPE_AUDIO)) &&
         !isTypeSelected(C.TRACK_TYPE_AUDIO)
 
+/** Carry only explicit choices within this channel. A new recording can
+ * have different track group IDs, so also give the selector a language
+ * preference. Never carry a hidden renderer or a muted tile to a new tune. */
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun TrackSelectionParameters.forPhoneTune(previous: TrackSelectionParameters?): TrackSelectionParameters =
+    buildUpon().apply {
+        setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+        previous?.overrides?.values?.forEach { choice ->
+            val index = choice.trackIndices.singleOrNull() ?: return@forEach
+            val format = choice.mediaTrackGroup.getFormat(index)
+            when (choice.type) {
+                C.TRACK_TYPE_AUDIO -> {
+                    format.language?.let { setPreferredAudioLanguage(it) }
+                    setPreferredAudioRoleFlags(format.roleFlags)
+                }
+                C.TRACK_TYPE_TEXT -> {
+                    if (C.TRACK_TYPE_TEXT in previous.disabledTrackTypes) return@forEach
+                    setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    format.language?.let { setPreferredTextLanguage(it) }
+                    setPreferredTextRoleFlags(format.roleFlags)
+                }
+                C.TRACK_TYPE_VIDEO -> Unit
+                else -> return@forEach
+            }
+            setOverrideForType(choice)
+        }
+    }.build()
+
 /** Owned by the composition. A playing service must never root the screen or its catalog. */
 internal class PhonePlaybackUi(
     val onWatched: (LiveChannel) -> Unit,
     val onPromoted: (LiveChannel) -> Unit,
     val sources: () -> MultiviewSources,
-)
+) {
+    // The Sports Guide visit can retain guide readers, channel indexes and
+    // Compose scroll state. Keep it with the picker UI, outside the service.
+    val sports = lazy(LazyThreadSafetyMode.NONE) { PhoneSportsVisit() }
+}
 
 /** One owner for a selected channel. Layout, orientation, guide and track changes never replace it. */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -115,6 +148,12 @@ internal class PhonePlayback(
     fun attached(ui: PhonePlaybackUi?) = ui == null || screen.get() === ui
 
     fun sources() = checkNotNull(screen.get()).sources()
+
+    fun pickerSports() = checkNotNull(screen.get()).sports.value
+
+    fun dismissPickerSports() {
+        screen.get()?.sports?.takeIf { it.isInitialized() }?.value?.guide?.closeDetails()
+    }
 
     fun attach(ui: PhonePlaybackUi, selected: PlaylistGuide) {
         screen = WeakReference(ui)
@@ -162,6 +201,7 @@ internal class PhonePlayback(
     val tileHttp by lazy { liveHttp.newBuilder().connectionPool(ConnectionPool()).build() }
     private var recorded = false
     private var resumePaused = false
+    private var resumeTracks: TrackSelectionParameters? = null
     // A recording selected in search must never tune the live stream on its way in.
     private var resumeReplay = initialRecording?.let { ReplayRequest(it) }
     var session by mutableStateOf<PhoneTune?>(null)
@@ -211,6 +251,7 @@ internal class PhonePlayback(
         val active = session ?: return
         resumePaused = active.resumePaused
         resumeReplay = active.resumeRequest()
+        if (options.backgroundAudio && !finished) resumeTracks = active.engine.trackSelectionParameters
         session = null
         active.close()
     }
@@ -223,11 +264,13 @@ internal class PhonePlayback(
 
     fun open(request: ReplayRequest? = null, paused: Boolean = request?.paused == true) {
         if (finished) return
+        val choices = if (options.backgroundAudio) session?.engine?.trackSelectionParameters ?: resumeTracks else null
+        resumeTracks = null
         // Close the old request before creating a live or archive source, including on a rapid second tap.
         session?.close()
         val next = PhoneTune(this, request, paused)
         session = next
-        next.start()
+        next.start(choices)
     }
 
     // Claim the existing decoder and transport synchronously, before any
@@ -391,7 +434,7 @@ internal class PhoneTune(
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, hidden).build()
     }
 
-    fun start() {
+    fun start(choices: TrackSelectionParameters? = null) {
         if (owner.hidden) setAudioOnly(true)
         trace?.configuration(size, options.buffer.takeIf { live })
         val transfer = inherited
@@ -403,8 +446,7 @@ internal class PhoneTune(
             // The tile already registered its analytics listener.
             engine.setHandleAudioBecomingNoisy(true)
         }
-        engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        engine.trackSelectionParameters = engine.trackSelectionParameters.forPhoneTune(choices)
         val estimator = FixedFrameRateEstimator { estimate -> fps = estimate }
         engine.setVideoFrameMetadataListener { presentationUs, _, _, _ -> estimator.onNextFrame(presentationUs * 1000) }
         engine.addListener(this)
@@ -492,6 +534,10 @@ internal class PhoneTune(
     fun toggle() {
         if (unavailable || closed) return
         if (waiting) playing = !playing else engine.playWhenReady = !engine.playWhenReady
+    }
+
+    fun pausePendingStart() {
+        if (waiting) playing = false else if (playing && !activelyPlaying) engine.pause()
     }
 
     fun seekLocal(position: Long, behindMs: Long) {

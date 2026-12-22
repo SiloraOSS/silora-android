@@ -75,7 +75,16 @@ internal fun PhonePlaybackLifecycle(
             starting?.cancel()
             starting = null
             if (!playback.attached(ui)) return
-            if (keepAudio && audio?.hide(playback) == true) return
+            if (keepAudio && audio != null) {
+                // A failed or finished source is never a resume request. A
+                // screen change must not start a new retry cycle on its own.
+                val failed = playback.session?.takeIf { it.unavailable && !playback.pictures.active }
+                if (failed != null) {
+                    audio.unavailable(playback, catalog.store, failed.status ?: R.string.phone_live_unavailable)
+                    return
+                }
+                if (audio.hide(playback)) return
+            }
             audio?.release(playback)
             if (exit) playback.end() else playback.stop()
         }
@@ -113,6 +122,15 @@ internal fun PhonePlaybackLifecycle(
                     profileSelectionRequired?.value == true) return@launch
                 audio?.beforeStart(playback)
                 if (playback.finished) return@launch
+                if (audio != null && profileSelectionRequired != null) {
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        audio.active.collectLatest { session ->
+                            if (session?.playback !== playback && !playback.finished) {
+                                audio.guardAccess(playback, catalog.store, profileSelectionRequired)
+                            }
+                        }
+                    }
+                }
                 book?.stop()
                 playback.setAudioOnly(false)
                 if (!playback.start()) {
