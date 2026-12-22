@@ -39,7 +39,7 @@ Do not require Matt to understand or manage Git worktrees.
    checkout, then build from the final commit. Apply the deferred Latest
    comparison first if upstream was already included. For release-only and
    unmodified unpublished-main candidates, build and verify the pinned
-   commit on the selected route. With `--local`, use the
+   commit on the selected route. On the default local route, use the
    [exact-commit archive checks](local-release.md#prepare-the-exact-archive).
    Record completed checks and every ref or commit created by this execution
    in the receipt.

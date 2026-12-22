@@ -1,6 +1,6 @@
 ---
 name: silora-merge-and-release
-description: Merge upstream and release Silora, or release unpublished main commits when upstream is current. Use --extended-highlights for detailed What Changed notes in the apps and Discord. Use --no-publish for signed local test APKs, --github (default) for GitHub releases, --local for locally built APKs, or --release-only for the current branch. Use --edrock-sync for adopted Edrock changes, --unattended for one approved live release, or --dry-run to preview. Use silora-upstream-merge for merge-only requests.
+description: Merge upstream and release Silora, or release unpublished main commits when upstream is current. Use --extended-highlights for detailed What Changed notes in the apps and Discord. Use --no-publish for signed local test APKs, --local (default) to publish locally built APKs, --github to compile on GitHub, or --release-only for the current branch. Use --edrock-sync for adopted Edrock changes, --unattended for one approved live release, or --dry-run to preview. Use silora-upstream-merge for merge-only requests.
 ---
 
 # Silora merge and release
@@ -11,7 +11,7 @@ tooling.
 ## Select the mode first
 
 - `--extended-highlights` opts this run into [detailed What Changed notes](references/release-announcement.md#extended-highlights)
-  for Discord and both APKs. For example, `$silora-merge-and-release --local --extended-highlights`.
+  for Discord and both APKs. For example, `$silora-merge-and-release --extended-highlights`.
   It works with every route, including dry runs and test builds. Show the
   proposed wording **before the signed build** and wait for edits or acceptance
   on interactive runs. This wording check grants no push or publication
@@ -29,14 +29,18 @@ tooling.
   It builds both signed APKs locally and reports progress to the existing
   Discord staff log. Follow that reference for source selection and execution
   and use the shared approval rules below.
-- **Live** mode defaults to one publication confirmation. `--github` selects the
-  **cloud** route, the default for a merge-and-release invocation. **Silora
-  Automation Release** builds and publishes the exact validated commit.
-- `--local` selects the **local** route. GitHub verifies and publishes the
-  exact signed APKs from local validation. Read
+- For new merge-and-release runs, **default to `--local`**. Omitting the
+  route flag is equivalent to selecting `--local`, including for dry runs
+  and unpublished main commits. Record `release_route: local`. GitHub verifies
+  and publishes the exact signed phone and TV APKs built locally. This keeps
+  the Sports Guide origin from the signing directory when configured. Read
   [local APK releases](references/local-release.md) before preparing the merge.
-  Both routes check for [unpublished main commits](references/unpublished-main.md)
-  when upstream is already included.
+- Only an explicit `--github` selects the **cloud** route for a new run.
+  **Silora Automation Release** builds and publishes the validated commit
+  on GitHub without access to the local Sports Guide file.
+- Both routes check for [unpublished main commits](references/unpublished-main.md)
+  when upstream is already included. Live mode defaults to one publication
+  confirmation.
 - `--edrock-sync` adds [Edrock maintenance](references/edrock-sync.md) after
   upstream integration and before the signed release build. It works with
   cloud, local, dry-run, and build-only merge routes. `--release-only` and
@@ -45,7 +49,7 @@ tooling.
   the push to `SiloraOSS/silora-android` `main` if needed and publication for
   that run. Run the same validation and skip the confirmation pause. It works
   with both release routes and with `--release-only`. For example,
-  `$silora-merge-and-release --local --unattended` validates and publishes
+  `$silora-merge-and-release --unattended` validates and publishes
   both signed APKs for an eligible release. `--approved` remains an alias.
 - `dry-run`, `--dry-run`, or "run this as a dry run" selects **dry-run** mode.
   Prepare the selected source and signed builds with tests and lint, then show
@@ -70,10 +74,12 @@ Resolve unrecognized mode flags and conflicting route choices before starting
 live work. In particular, `--github` and `--local` select different routes.
 
 Record the operation, mode, release route, Edrock and extended highlights
-choices and any invocation approval before any notification or merge. Older receipts default to the merge
-operation and cloud route when those fields are absent. Dry-run restrictions
-apply through errors and resumptions until Matt explicitly selects Release
-this result for the concrete review. An unambiguous "Continue with release"
+choices and any invocation approval before any notification or merge.
+On resumption, preserve the recorded operation and route. For legacy receipts
+only, interpret an absent operation as `merge` and an absent route as `cloud`.
+
+Dry-run restrictions apply through errors and resumptions until Matt
+explicitly selects Release this result for the concrete review. An unambiguous "Continue with release"
 reply to that review has the same meaning. Record the selection and its approved
 inputs before switching to live mode. A request to continue local dry-run
 checks, an unrelated yes, silence, or an older approval does not authorize
@@ -194,7 +200,7 @@ Before the signed release build, prepare and, when extended, review the
 from the full range between verified GitHub Latest and the candidate. Use the private
 execution directory for the file and pass it to the signed local validation
 build for both routes. Omit `--highlights-file` when there is no summary file.
-For a live `--local` run, send the first
+For live runs on the local route, send the first
 [local APK milestone](references/local-release.md#staff-milestones) after the
 final release commit is pinned and the highlights are ready, before building.
 

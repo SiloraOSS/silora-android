@@ -2224,7 +2224,11 @@ are enabled. As of December 6, 2026, GitHub reported Silora Daily and the
 inherited workflows listed in the manifest as manually disabled.
 Follow the [release skill](../../silora-merge-and-release/SKILL.md) for
 `--no-publish`, the local reservation and release lock, and the exact-SHA
-GitHub and local archive handoffs. Preserve the verified GitHub Latest baseline
+GitHub and local archive handoffs. Check that new merge-and-release runs
+without a route flag follow `--local`, including dry runs and unpublished main
+commits. Only explicit `--github` selects cloud compilation for new runs.
+Keep saved routes and legacy receipt handling intact.
+Preserve the verified GitHub Latest baseline
 for the shared What Changed summary, the exact highlights through APK staging
 and Discord publication, and the separately generated GitHub commit list.
 Keep `--extended-highlights` opt-in and the pre-build wording review in

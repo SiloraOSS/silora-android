@@ -163,9 +163,10 @@ automatic cleanup or future scheduled work. If Matt selects Release this
 result, do not replay start/validating messages for the completed local preview.
 Use the same execution ID. The `validating` and `handoff` events and GitHub
 result notifications below apply to cloud. Use the checkout notifier for
-[local APK milestones](local-release.md#staff-milestones) on `--local` and
-`--release-only`. For upstream-merge start and pre-candidate events, and
-cloud merge validation, use the installed sender:
+[local APK milestones](local-release.md#staff-milestones) on the local route,
+including runs with no route flag and `--release-only`. Use the installed
+sender for upstream-merge start, pre-candidate events and cloud merge
+validation.
 
 ```sh
 python3 /home/albinoman887/Workspace/SigmaStreams/Staging/silora-upstream-automation/local-notifier/notify-local-automation.py EVENT \

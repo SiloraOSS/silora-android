@@ -1,8 +1,9 @@
 # Publish the signed local APKs
 
-`--local` and `--release-only` use `./release.sh local` and **Silora Publish
-Local Build** (`fork-local-release.yml`) in `SiloraOSS/silora-android`. GitHub verifies the
-uploaded payload and publishes under the shared `silora-release` lock. The
+The default merge-and-release route (`--local`) and `--release-only` use
+`./release.sh local` and **Silora Publish Local Build** (`fork-local-release.yml`)
+in `SiloraOSS/silora-android`. GitHub verifies the uploaded payload and
+publishes under the shared `silora-release` lock. The
 publisher checks Android version ordering and keeps both public APK filenames.
 The same archive checks apply to interactive and invocation approval.
 
