@@ -319,6 +319,21 @@ private fun LiveBrowser(
     val categoriesOpen = panel != GuidePanel.Grid
     val scope = rememberCoroutineScope()
     var saveFailed by remember { mutableStateOf(false) }
+    // A quick hold of Back can follow a group selection while its write is still in flight.
+    // Write in order and keep only the latest pending destination.
+    val categorySaves = remember(store) { Channel<String>(Channel.CONFLATED) }
+    LaunchedEffect(categorySaves) {
+        var saved: String? = null
+        for (key in categorySaves) {
+            if (key == saved) continue
+            try {
+                store.saveGuideCategory(key)
+                saved = key
+            } catch (_: LiveTvStorageFailure) {
+                saveFailed = true
+            }
+        }
+    }
     fun select(item: Category) {
         when (item) {
             Category.Playlists -> onEdit()
@@ -332,13 +347,7 @@ private fun LiveBrowser(
                     // Browse from the first row. Only reopenGuide follows the tune back from full screen.
                     cursor.value = GuidePosition(clockSeconds())
                 }
-                scope.launch {
-                    try {
-                        store.saveGuideCategory(item.key())
-                    } catch (_: LiveTvStorageFailure) {
-                        saveFailed = true
-                    }
-                }
+                categorySaves.trySend(item.key())
                 category = item
                 panel = GuidePanel.Grid
             }
@@ -538,6 +547,28 @@ private fun LiveBrowser(
         } else GuidePosition(now, channelKey = channel.key)
         openFullscreen()
     }
+    fun fallbackGroup(current: LiveTune): Category? {
+        val key = current.channel.key
+        // Stream IDs alone can point to a different feed on another playlist.
+        if (lineup === current.lineup || lineup.orEmpty().any { it.key == key }) return null
+        // A history tune may have no group, or the viewer may have removed a favorite.
+        val origin = current.category?.takeUnless {
+            (it == selected && lineup != null) ||
+                (it is Category.Favorites && favorites != null && key !in favorites.orEmpty())
+        }
+        return when {
+            origin != null -> visibleGroup(origin, key)
+            key in favorites.orEmpty() -> Category.Favorites(key.playlist)
+            else -> Category.All(key.playlist)
+        }
+    }
+    fun expandPreview() {
+        val current = tuned ?: return
+        // A restart may happen before Back reopens the guide. Save the destination
+        // without moving the cursor, changing the tune or consuming replay history.
+        fallbackGroup(current)?.let { categorySaves.trySend(it.key()) }
+        openFullscreen()
+    }
     fun reopenGuide() {
         val current = tuned
         val history = replayReturn
@@ -548,21 +579,14 @@ private fun LiveBrowser(
             return
         }
         val channel = current.channel
-        // Channel keys include the playlist. A stream ID alone can point to a different feed.
-        if (lineup.orEmpty().none { it.key == channel.key }) {
-            // A history tune may have no group, or the viewer may have removed a favorite.
-            val origin = current.category?.takeUnless {
-                (it == selected && lineup != null) ||
-                    (it is Category.Favorites && favorites != null && channel.key !in favorites.orEmpty())
-            }
-            val destination = when {
-                origin != null -> visibleGroup(origin, channel.key)
-                channel.key in favorites.orEmpty() -> Category.Favorites(channel.playlist)
-                else -> Category.All(channel.playlist)
-            }
+        val destination = fallbackGroup(current)
+        if (destination != null) {
             select(destination)
             if (destination is Category.All) recalledChannel = channel
             destination.playlist?.let { expanded = expanded + it }
+        } else if (current.category != selected) {
+            // Channel surfing may have brought the tune back into the browsed group.
+            categorySaves.trySend(selected.key())
         }
         cursor.value = position.restoreLiveChannel(channel.key)
     }
@@ -652,7 +676,7 @@ private fun LiveBrowser(
         !fullscreen && (hasGrid || categoriesOpen) && !navigation.profileOpen &&
         !searching && !sportsOpen && !helpOpen &&
         !exitPrompt && !saveFailed && editor == null && !updating
-    ) GuideInactivityTimer(guide.inactivityTimeout.durationMs, guideInteraction, ::openFullscreen) else null
+    ) GuideInactivityTimer(guide.inactivityTimeout.durationMs, guideInteraction, ::expandPreview) else null
 
     fun back(shortPress: Boolean = true) {
         pageHold.cancel()
@@ -768,7 +792,7 @@ private fun LiveBrowser(
         if (sportsOpen && !fullscreen) return@onPreviewKeyEvent false
         backPress.handle(key, { back() }) {
             if (!helpOpen && !fullscreen && tuned != null && editor == null && !updating) {
-                openFullscreen()
+                expandPreview()
             } else {
                 back(shortPress = false)
             }

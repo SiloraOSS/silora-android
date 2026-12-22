@@ -1031,6 +1031,77 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasContentDescription("East news,", substring = true)).assertIsFocused()
     }
 
+    @Test fun holdingBackBeforeRestartRestoresPlaylistFavorites() {
+        checkPlaylistGroupAfterFullscreenRestart(fromAllChannels = false)
+    }
+
+    @Test fun holdingBackBeforeRestartRestoresPlaylistAllChannelsEvenForAFavorite() {
+        checkPlaylistGroupAfterFullscreenRestart(fromAllChannels = true)
+    }
+
+    private fun checkPlaylistGroupAfterFullscreenRestart(fromAllChannels: Boolean) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = LiveTvStore(context.getSharedPreferences("fullscreen-restart", 0), context.filesDir,
+            "server", "viewer", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val east = LivePlaylist(ProviderLogin("https://east.invalid", "viewer", "example"), "East")
+        val west = LivePlaylist(ProviderLogin("https://west.invalid", "viewer", "example"), "West")
+        val headlines = LiveChannel(8, "Headlines", playlist = east.key)
+        val news = LiveChannel(7, "East news", playlist = east.key)
+        val sports = LiveGroup("10", "Sports")
+        val match = LiveChannel(9, "Match", groupId = sports.id)
+        val origin = if (fromAllChannels) "${east.key}:all" else "${east.key}:favorites"
+        val heading = if (fromAllChannels) "All Channels · East" else "Favorites · East"
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(east, west))
+            store.dismissGuideHelp()
+            store.toggle(headlines)
+            // A known All Channels origin should win over the Favorites fallback.
+            store.toggle(news)
+            store.toggle(LiveChannel(7, "West news", playlist = west.key))
+            store.recordChannel(news)
+            store.saveGuideCategory(origin)
+            store.cacheGroups(east.login, listOf(sports))
+            store.cacheAllChannels(east.login, listOf(headlines, news, match))
+            store.cacheChannels(east.login, sports, listOf(match))
+        }
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        fun visit() = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
+        val entry = mutableStateOf<ViewModelStoreOwner?>(visit())
+        ui.setContent {
+            entry.value?.let { owner ->
+                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                    TvLiveScreen(store, navigation, LiveGuideOptions(showCombinedGroups = false), onExit = {}) {
+                        XtreamProvider(it.address, it.username, it.password, http)
+                    }
+                }
+            }
+        }
+        awaitText(heading)
+        awaitText("Headlines")
+        ui.onNode(hasContentDescription("East news,", substring = true)).assertIsFocused()
+        press(Key.DirectionLeft)
+        awaitText("Sports")
+        ui.onNodeWithText("Sports").performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Sports · East")
+        ui.onNode(hasContentDescription("Match,", substring = true)).assertIsFocused()
+        ui.onNode(hasText("East news · East", substring = true)).assertIsDisplayed()
+        ui.waitUntil(5_000) { runBlocking { store.guideCategory() == "${east.key}:group-10" } }
+
+        hold(Key.Back)
+        ui.onNodeWithText("Sports · East").assertDoesNotExist()
+        ui.waitUntil(5_000) { runBlocking { store.guideCategory() == origin } }
+        // Dispose the visit from full screen without giving the guide a chance to reopen.
+        ui.runOnIdle { entry.value = null }
+        ui.waitForIdle()
+        ui.runOnIdle { entry.value = visit() }
+        awaitText(heading)
+        awaitText("Headlines")
+        ui.onNode(hasContentDescription("East news,", substring = true)).assertIsFocused()
+        press(Key.DirectionUp) // Keep the preview label distinct from the guide header.
+        ui.onNode(hasText("East news · East", substring = true)).assertIsDisplayed()
+    }
+
     @Test fun backExitsAndNewVisitsRestoreTheChosenGroupIndependentlyOfThePreview() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val context = ApplicationProvider.getApplicationContext<Context>()

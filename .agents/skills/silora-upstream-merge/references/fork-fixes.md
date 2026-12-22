@@ -1381,9 +1381,16 @@ preserves replay position. With the banner hidden, Back from live playback
 focuses the tuned channel at Now using the same third-row rule. Check future listings and duplicate stream IDs across
 playlists in `LiveTvCacheReturnTest`. Repeat with history and preview off.
 If the browsed group excludes the tune, preserve a valid original group.
-In `TvLiveScreen.reopenGuide`, fall back to the tuned playlist’s Favorites
-only for a matching channel key, otherwise use its All Channels view.
-Keep startup restoration independent. In `LiveTvCacheReturnTest`, run
+In `TvLiveScreen`, share `fallbackGroup` between `expandPreview` and
+`reopenGuide`. Fall back to the tuned playlist’s Favorites only for a matching
+channel key, otherwise use its All Channels view. A held Back press and the
+guide inactivity timeout must save the return group before the viewer
+ever reopens the grid. Serialize group saves so a pending browse cannot
+overwrite the destination. Stop the app in full screen, relaunch and verify
+the playing row in the playlist’s Favorites or All Channels. Test the
+same favorite from both groups with combined groups hidden.
+Stopping directly in the guide must still preserve the browsed group.
+In `LiveTvCacheReturnTest`, run both `holdingBackBeforeRestart` tests,
 `returningToARecalledFavoriteUsesItsOwnPlaylistFavorites` and
 `favoriteWithSameStreamIdOnAnotherPlaylistDoesNotChangeAllChannelsFallback`.
 In `PlaylistGuide`, keep a recalled channel
