@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,10 +62,15 @@ internal fun PhoneFullScreenOverlay(
     ) {
         val compact = maxHeight < 340.dp
         val narrow = maxWidth < 520.dp
+        val sidePadding = if (narrow) 6.dp else 17.dp
+        // Reserve full touch targets for the bottom row, including Restart and Info when listed.
+        val bottomIcons = if (program.show != null) 5 else 3
+        val liveWidth = 32.dp + 32.dp * LocalDensity.current.fontScale
+        val tracksInMenu = narrow && maxWidth - sidePadding * 2 < 48.dp * bottomIcons + liveWidth
         val roomForNext = maxHeight >= 300.dp
         val badgeWidth = maxWidth * .43f
         val exit = stringResource(R.string.phone_live_leave_fullscreen)
-        Column(Modifier.fillMaxSize().padding(horizontal = if (narrow) 6.dp else 17.dp, vertical = if (compact) 1.dp else 6.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = sidePadding, vertical = if (compact) 1.dp else 6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { panel.expand(false) }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, exit, tint = PlayerChrome.Paper)
@@ -74,7 +80,7 @@ internal fun PhoneFullScreenOverlay(
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 PhoneFavoriteButton(favorite, onFavorite)
                 if (!narrow) PhoneTrackButtons(tune, panel)
-                PhonePlayerMenu(playback, panel)
+                PhonePlayerMenu(playback, panel, showTrackOptions = tracksInMenu)
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (tune != null && !tune.unavailable) {
@@ -90,14 +96,13 @@ internal fun PhoneFullScreenOverlay(
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (program.show != null) Text(program.show.title.sportsDisplayText(hideScores).ifBlank {
+                    if (program.show != null) Text(
+                        program.show.title.sportsDisplayText(hideScores).ifBlank {
                             stringResource(R.string.phone_live_schedule_untitled)
                         },
-                            Modifier.weight(1f, fill = false).padding(end = 8.dp), style = PlayerType.PanelTitle,
-                            fontSize = if (compact) 19.sp else 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        PhoneLivePill(program, panel)
-                    }
+                        Modifier.padding(end = 8.dp), style = PlayerType.PanelTitle,
+                        fontSize = if (compact) 19.sp else 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                     val next = program.next
                     if (next != null && roomForNext) {
                         Text(stringResource(R.string.phone_live_next_label, clockLabel(next.start),
@@ -115,7 +120,8 @@ internal fun PhoneFullScreenOverlay(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (program.show != null) PhoneRestart(program, panel)
                 Spacer(Modifier.weight(1f))
-                if (narrow) PhoneTrackButtons(tune, panel)
+                if (narrow && !tracksInMenu) PhoneTrackButtons(tune, panel)
+                PhoneLivePill(program, panel)
                 if (program.show != null) IconButton(onClick = onInfo) {
                     Icon(Icons.Rounded.Info, stringResource(R.string.phone_live_schedule_details),
                         tint = PlayerChrome.Paper)

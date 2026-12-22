@@ -68,7 +68,7 @@ internal fun PhoneFavoriteButton(favorite: Boolean, onFavorite: () -> Unit) {
 }
 
 @Composable
-internal fun PhonePlayerMenu(playback: PhonePlayback, panel: PhonePanel) {
+internal fun PhonePlayerMenu(playback: PhonePlayback, panel: PhonePanel, showTrackOptions: Boolean = !panel.full) {
     Box {
         IconButton(onClick = { panel.menu = true }) {
             Icon(Icons.Rounded.MoreVert, stringResource(R.string.phone_live_channel_options), tint = PlayerChrome.Paper)
@@ -94,7 +94,7 @@ internal fun PhonePlayerMenu(playback: PhonePlayback, panel: PhonePanel) {
                     playback.pictures.open()
                 },
             )
-            if (!panel.full) {
+            if (showTrackOptions) {
                 option(PhonePlayerTool.Audio, Icons.Rounded.GraphicEq, !session?.tracks?.audio.isNullOrEmpty())
                 option(PhonePlayerTool.Subtitles, Icons.Rounded.ClosedCaption, !session?.tracks?.captions.isNullOrEmpty())
             }
