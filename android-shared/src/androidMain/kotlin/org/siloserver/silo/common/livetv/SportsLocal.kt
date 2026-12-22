@@ -129,6 +129,10 @@ private val extra = Regex(
 private val leading = Regex("""(?i)^(?:[a-z] ?)?#?\d{1,3}(?:\s*[:|.-]\s*|\s+)""")
 private val suffix = Regex("""(?i)^\s*(?:[CEPM][DS]?T|GMT|UTC)\b""")
 private val name = Regex("""[\p{L}\d][\p{L}\d \-'.’&]{1,63}""")
+private const val monthName = """(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|""" +
+    """Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?"""
+private const val dayNumber = """(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?"""
+private val dateSide = Regex("""(?i)(?:$dayNumber[\s-]+$monthName|$monthName[\s-]+$dayNumber)(?:[\s-]+\d{4})?""")
 private val outcome = Regex("""(?i)\b(?:won|wins?|winner|defeats?|def\.|by KO|TKO|knockout|decision|stoppage|final score)\b""")
 private val invalidSide = setOf(
     "tba", "tbd", "unknown", "team", "network", "live", "espn", "ppv", "bye", "news", "now", "noon", "today", "midnight",
@@ -158,11 +162,16 @@ internal fun localPair(label: String): Pair<SportsParticipant, SportsParticipant
     // may corroborate a known pair but cannot establish a new pairing.
     val split = explicitPair.find(match) ?: return null
     if (split.next() != null) return null
-    val left = match.take(split.range.first).substringAfterLast(':').substringAfterLast('|')
-        .substringAfterLast(',').trim().replaceFirst(leading, "").trim()
+    val leftLabel = match.take(split.range.first).substringAfterLast(':').substringAfterLast('|')
+        .substringAfterLast(',').trim()
+    val left = leftLabel.replaceFirst(leading, "").trim()
     val right = match.substring(split.range.last + 1).substringBefore('|').substringBefore(',')
         .trim().trimEnd('.').trim()
     if (!name.matches(left) || !name.matches(right) || left.equals(right, true)) return null
+    // A provider's "@" can introduce an airtime. Check the original left side
+    // too when the channel prefix rule shortened "20 Dec" to "Dec".
+    if (left != leftLabel && dateSide.matches(leftLabel)) return null
+    if (dateSide.matches(left) || dateSide.matches(right)) return null
     if (listOf(left, right).any { it.count(Char::isLetter) < 2 || sportsWords(it) in invalidSide }) return null
     return SportsParticipant(left) to SportsParticipant(right)
 }

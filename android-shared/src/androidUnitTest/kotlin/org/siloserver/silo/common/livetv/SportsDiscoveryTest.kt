@@ -97,6 +97,29 @@ class SportsDiscoveryTest {
         assertEquals(listOf(2L), actual.single().ids())
     }
 
+    @Test fun broadcastDatesDoNotCreateLocalGamesFromChannelsOrGuideRows() {
+        val scheduled = game("NFL", "Los Angeles Rams", "Dallas Cowboys")
+        val rows = sportsDay(scheduled) {
+            add(1, "NFL: Fantasy Focus @ 20 Dec 01:00 PM ET")
+            add(2, "Network", guide("NFL: RedZone @ 20 Dec 01:00 PM ET"))
+            add(3, "Network", guide("NFL Football", desc = "RedZone at Dec 20"))
+            add(4, "NFL: Cowboys @ Rams @ 20 Dec 01:00 PM ET")
+            add(5, "Network", guide("NFL: San Francisco 49ers @ Seattle Seahawks"))
+            add(6, "Network", guide("NBA: Philadelphia 76ers vs Boston Celtics"))
+        }
+        assertEquals(listOf(4L), rows.single { it.event.id == scheduled.id }.ids())
+        assertEquals(setOf("San Francisco 49ers vs Seattle Seahawks", "Philadelphia 76ers vs Boston Celtics"),
+            rows.filter { it.event.local }.map { it.event.title }.toSet())
+    }
+
+    @Test fun writtenDatesCannotBeEitherOpponent() {
+        for (date in listOf("20 Dec", "dec 20", "20 December", "DEC. 20", "December 20th 2026", "1 Sep", "01-Jan")) {
+            assertNull(localPair("RedZone @ $date"), date)
+            assertNull(localPair("$date vs RedZone"), date)
+        }
+        assertNull(localPair("B 01 20 Dec vs RedZone"))
+    }
+
     @Test fun condensedCoverageIsNotALiveFeedOrANewKickoff() {
         val match = game("BUNDESLIGA", "Freiburg", "Stuttgart")
         for (schedule in listOf(arrayOf(match), emptyArray())) {

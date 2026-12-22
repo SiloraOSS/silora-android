@@ -138,6 +138,11 @@ and playback behavior. Verify the following after upstream changes.
   in `SportsMatcher` and local discovery, including without a schedule.
   Keep warmup, overtime, game-over and leading “Upcoming:” or “Ended:”
   notices from creating matches while retaining their guide slots.
+  In `SportsLocal.localPair`, reject a written date occupying either side
+  of a pairing, including when stripping the channel number would turn
+  “20 Dec” into “Dec”. Run `SportsDiscoveryTest` on channel names, guide
+  titles and descriptions. Keep the 49ers, 76ers and scheduled games
+  with dates after the matchup.
   In `SportsMatcher`, keep explicit headings such as “MNF” and “Prime Feed”
   compatible with exact short names at Level 0. Headings alone cannot
   identify a game. Preserve the original channel text.
