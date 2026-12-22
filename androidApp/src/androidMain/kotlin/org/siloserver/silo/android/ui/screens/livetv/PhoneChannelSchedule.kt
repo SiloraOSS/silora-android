@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,17 +72,63 @@ import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.R as CommonR
 
-/** Owned by the channel screen, outside the portrait, landscape and full-screen branches. */
-internal class PhoneScheduleState {
-    val live = LazyListState()
-    val history = LazyListState()
-    var catchUp by mutableStateOf(false)
-    var details by mutableStateOf<GuideProgram?>(null)
+// Only these values can follow a tune across Activity destruction. A row's
+// index can change as older programs leave Live and new recordings arrive.
+internal data class PhoneScheduleAnchor(val start: Long, val offset: Int)
+internal data class PhoneSchedulePosition(
+    val catchUp: Boolean,
+    val live: PhoneScheduleAnchor?,
+    val history: PhoneScheduleAnchor?,
+)
+
+internal class PhoneScheduleList(initial: PhoneScheduleAnchor?) {
+    val list = LazyListState()
+    private var pending by mutableStateOf(initial)
+    private var requested: PhoneScheduleAnchor? = null
+    val restoring get() = pending != null
+
+    fun position(): PhoneScheduleAnchor? {
+        pending?.let { return it }
+        val index = list.firstVisibleItemIndex
+        val offset = list.firstVisibleItemScrollOffset
+        if (index == 0 && offset == 0) return null
+        val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        // A second recreation can arrive before the requested row is measured.
+        return (row?.key as? Long)?.let { PhoneScheduleAnchor(it, offset) } ?: requested
+    }
+
+    fun restore(rows: List<GuideProgram>, scrolled: Boolean) {
+        val anchor = pending ?: return
+        if (scrolled) {
+            pending = null
+            return
+        }
+        // XMLTV and the provider's recording flags arrive independently. Stay at
+        // the top if the program expired, or wait for it in a later batch.
+        val index = rows.indexOfFirst { it.start == anchor.start }
+        if (index < 0) return
+        pending = null
+        requested = anchor
+        list.requestScrollToItem(index, anchor.offset)
+    }
+
+    fun reset() {
+        pending = null
+        requested = null
+        list.requestScrollToItem(0)
+    }
 }
 
-@Composable
-internal fun rememberPhoneScheduleState(initialRecording: GuideProgram? = null): PhoneScheduleState = remember {
-    PhoneScheduleState().apply { catchUp = initialRecording != null && initialRecording.end <= clockSeconds() }
+/** Owned by the channel screen, outside the portrait, landscape and full-screen branches. */
+internal class PhoneScheduleState(initialRecording: GuideProgram?, restored: PhoneSchedulePosition?) {
+    val live = PhoneScheduleList(restored?.live)
+    val history = PhoneScheduleList(restored?.history)
+    var catchUp by mutableStateOf(
+        restored?.catchUp ?: (initialRecording != null && initialRecording.end <= clockSeconds()),
+    )
+    var details by mutableStateOf<GuideProgram?>(null)
+
+    fun position() = PhoneSchedulePosition(catchUp, live.position(), history.position())
 }
 
 @Composable
@@ -97,7 +144,7 @@ internal fun PhoneChannelSchedule(
     hideScores: Boolean = false,
 ) {
     val catchUp = state.catchUp
-    val list = if (catchUp) state.history else state.live
+    val tab = if (catchUp) state.history else state.live
     val layout = LocalConfiguration.current
     val landscape = layout.orientation == Configuration.ORIENTATION_LANDSCAPE
     val scale = LocalDensity.current.fontScale
@@ -118,6 +165,11 @@ internal fun PhoneChannelSchedule(
         } else ordered.dropWhile { it.end <= now }
     }
 
+    if (tab.restoring) {
+        // A new recording above a keyed row can change its index without a scroll.
+        val scrolled = tab.list.isScrollInProgress
+        LaunchedEffect(tab, rows, scrolled) { tab.restore(rows, scrolled) }
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val narrow = maxWidth < 300.dp || scale > 1.25f
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -125,7 +177,7 @@ internal fun PhoneChannelSchedule(
                 Modifier.fillMaxWidth().padding(top = if (landscape) 0.dp else 12.dp, bottom = 5.dp)
                     .background(SiloGroupedCell, CircleShape).selectableGroup(),
             ) {
-                val backToNow = !catchUp && state.live.canScrollBackward
+                val backToNow = !catchUp && state.live.list.canScrollBackward
                 ScheduleTab(
                     label = stringResource(if (backToNow) R.string.phone_live_schedule_back_now else R.string.phone_live_schedule_live),
                     icon = Icons.Rounded.WifiTethering,
@@ -133,7 +185,7 @@ internal fun PhoneChannelSchedule(
                     narrow = narrow,
                 ) {
                     state.catchUp = false
-                    state.live.requestScrollToItem(0)
+                    state.live.reset()
                 }
                 ScheduleTab(
                     label = stringResource(R.string.phone_live_schedule_catch_up),
@@ -141,11 +193,11 @@ internal fun PhoneChannelSchedule(
                     selected = catchUp,
                     narrow = narrow,
                 ) {
-                    if (catchUp) state.history.requestScrollToItem(0)
+                    if (catchUp) state.history.reset()
                     state.catchUp = true
                 }
             }
-            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = tab.list) {
                 if (rows.isEmpty()) item {
                     val empty = when {
                         !catchUp -> R.string.phone_live_schedule_missing

@@ -143,6 +143,7 @@ internal class PhonePlayback(
     var finished by mutableStateOf(false)
         private set
     var returnFullScreen = false
+    var returnSchedule: PhoneSchedulePosition? = null
     var fromSports = false
 
     fun attached(ui: PhonePlaybackUi?) = ui == null || screen.get() === ui
@@ -288,6 +289,7 @@ internal class PhonePlayback(
         previous.close()
         val promoted = tile.promote()
         channel = survivor
+        returnSchedule = null
         guide = target
         recorded = false
         resumeReplay = null

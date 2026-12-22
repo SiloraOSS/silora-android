@@ -192,6 +192,41 @@ class PhoneLiveAudioTest {
         assertNotSame(visit, playback.pictures.sports)
     }
 
+    @Test fun scheduleReturnFollowsTheProgramAcrossReloadsAndNewRecordings() {
+        fun show(start: Long) = GuideProgram(start, start + 60, "Program", "", "", hasArchive = true)
+        val saved = PhoneSchedulePosition(true, PhoneScheduleAnchor(360, 27), PhoneScheduleAnchor(120, 14))
+        val screen = PhoneScheduleState(null, saved)
+        screen.history.restore(emptyList(), scrolled = false)
+        screen.history.restore(listOf(show(180)), scrolled = false)
+        assertEquals(saved, screen.position())
+        assertTrue(screen.catchUp)
+        val rows = listOf(show(240), show(180), show(120))
+        screen.history.restore(rows, scrolled = false)
+        assertEquals(2, screen.history.list.firstVisibleItemIndex)
+        assertEquals(14, screen.history.list.firstVisibleItemScrollOffset)
+        assertEquals(saved, screen.position())
+        screen.history.reset()
+        screen.history.restore(rows, scrolled = false)
+        assertEquals(0, screen.history.list.firstVisibleItemIndex)
+        screen.live.restore(listOf(show(300), show(360)), scrolled = false)
+        assertEquals(1, screen.live.list.firstVisibleItemIndex)
+        assertEquals(27, screen.live.list.firstVisibleItemScrollOffset)
+    }
+
+    @Test fun aMissingProgramOrManualResetCannotScrollToAnUnrelatedRow() {
+        fun show(start: Long) = GuideProgram(start, start + 60, "Program", "", "", hasArchive = true)
+        val saved = PhoneSchedulePosition(false, PhoneScheduleAnchor(60, 19), PhoneScheduleAnchor(120, 7))
+        val screen = PhoneScheduleState(show(60), saved)
+        assertFalse(screen.catchUp)
+        screen.live.restore(listOf(show(180), show(240)), scrolled = false)
+        assertEquals(0, screen.live.list.firstVisibleItemIndex)
+        screen.live.restore(listOf(show(180), show(240)), scrolled = true)
+        screen.live.restore(listOf(show(30), show(60)), scrolled = false)
+        screen.history.reset()
+        screen.history.restore(listOf(show(180), show(120)), scrolled = false)
+        assertEquals(PhoneSchedulePosition(false, null, null), screen.position())
+    }
+
     @Test fun repeatedEventsDoNotExtendPauseOrReviveItAfterDeepSleep() {
         val pause = PhoneAudioPause()
         assertEquals(120_000L, pause.update(true, 1_000L))

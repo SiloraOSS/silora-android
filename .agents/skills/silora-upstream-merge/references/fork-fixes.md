@@ -325,8 +325,14 @@ scoped to the opt-in player. Check explicit audio and subtitle choices on
 an automatic archive boundary, without copying a disabled video renderer.
 A failed foreground source must not restart through Home or lock. Keep
 the `PhoneMultiview.kt` picker visit in `PhonePlaybackUi` so a service cannot
-own old guide readers. A lost recording or an audio-less
-successor must not hold the background slot. Disable or remove a playlist
+own old guide readers. In `PhoneChannelScreen.kt` and `PhoneChannelSchedule.kt`,
+retain only the tab and each scrolled program's start time and offset in
+`PhonePlayback`. Check both Live and Catch-up after destroying a hidden
+Activity and tapping the media card. A changing schedule should restore
+the program by time as XMLTV and provider rows arrive, leave expired rows
+behind and honor manual scrolling or Back to Now. Discard the position when
+promoting a different channel. A lost recording or an audio-less successor
+must not hold the background slot. Disable or remove a playlist
 while listening, unlock and try the old row. Check there is no new request
 or stale guide. Verify a removed playlist cancels old tap actions. Confirm Stop dismisses a pinned Activity without
 exposing the browser in PiP. Keep `PhonePipVisit` in `PhonePlayerLifecycle.kt`

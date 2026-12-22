@@ -34,7 +34,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -167,12 +166,14 @@ internal fun PhoneChannelScreen(
     }
     val channel = playback.channel
     val guide = playback.guide
-    val state = key(channel.key) { rememberPhoneScheduleState(initialRecording) }
+    val state = remember(playback, channel.key) { PhoneScheduleState(initialRecording, playback.returnSchedule) }
+    val currentSchedule by rememberUpdatedState(state)
     WatchMultiviewMemory(context, playback.multiview)
     DisposableEffect(playback, ui) {
         playback.attach(ui, initialGuide)
         onPlayerVisible(true)
         onDispose {
+            if (playback.hidden && playback.attached(ui)) playback.returnSchedule = currentSchedule.position()
             playback.detach(ui, catalog.store)
             onPlayerVisible(false)
         }
