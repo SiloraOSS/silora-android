@@ -86,7 +86,7 @@ internal val sportsLeagueLabel = Regex(
         """w?ncaa[fbwm]|fcs|fbs|cfp|march madness|""" +
         """(?:monday|thursday|sunday) night football|""" +
         """mls|major league soccer|epl|(?:english )?premier league|la ?liga|bundesliga|serie ?a|ligue ?1|liga ?mx|""" +
-        """ucl|(?:uefa )?champions league|ufc|boxing)\b""",
+        """ucl|(?:uefa )?champions league|ufc|boxing|aew|all elite wrestling)\b""",
 )
 private val sportTitle = Regex("""(?i)\b(?:football|basketball|baseball|hockey|soccer|live sports)\b""")
 
@@ -107,6 +107,7 @@ internal fun sportsCompetition(text: String): String? {
     val label = sportsLeagueLabel.find(text)?.value ?: return null
     val name = sportsWords(label)
     return when {
+        name == "aew" || name == "all elite wrestling" -> "AEW"
         name.endsWith("wbb") -> if (men.containsMatchIn(text)) "unsupported" else "WNCAAB"
         name.endsWith("mbb") -> if (women.containsMatchIn(text)) "unsupported" else "NCAAB"
         "night football" in name -> "NFL"

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.SportsBaseball
 import androidx.compose.material.icons.rounded.SportsBasketball
 import androidx.compose.material.icons.rounded.SportsFootball
 import androidx.compose.material.icons.rounded.SportsHockey
+import androidx.compose.material.icons.rounded.SportsKabaddi
 import androidx.compose.material.icons.rounded.SportsMma
 import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.Star
@@ -170,6 +171,7 @@ private fun SportsEventCard(card: SportsCard, active: Boolean, hideScores: Boole
             "NHL" -> Icons.Rounded.SportsHockey
             "MLB" -> Icons.Rounded.SportsBaseball
             "UFC", "BOXING" -> Icons.Rounded.SportsMma
+            "AEW" -> Icons.Rounded.SportsKabaddi
             else -> Icons.Rounded.SportsSoccer
         }
         Box(Modifier.size(42.dp).background(liveAccent.copy(alpha = .12f), CircleShape),

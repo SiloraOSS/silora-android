@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.SportsBaseball
 import androidx.compose.material.icons.filled.SportsBasketball
 import androidx.compose.material.icons.filled.SportsFootball
 import androidx.compose.material.icons.filled.SportsHockey
+import androidx.compose.material.icons.filled.SportsKabaddi
 import androidx.compose.material.icons.filled.SportsMma
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Star
@@ -321,6 +322,7 @@ private fun SportsCard.icon() = when (code) {
     "MLB" -> Icons.Filled.SportsBaseball
     "NHL" -> Icons.Filled.SportsHockey
     "UFC", "BOXING" -> Icons.Filled.SportsMma
+    "AEW" -> Icons.Filled.SportsKabaddi
     else -> Icons.Filled.SportsSoccer
 }
 

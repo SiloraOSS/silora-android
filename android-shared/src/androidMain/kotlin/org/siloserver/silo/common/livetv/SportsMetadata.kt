@@ -93,8 +93,14 @@ internal fun decodeSportsPage(body: String, day: LocalDate): SportsMetadata {
             require(event.league in sportsLeagues && event.start in start until start + 86_400L)
             require(event.end == null || event.end > event.start)
             require(event.bouts.size <= 100 && event.segments.size <= 30)
-            require(event.league == "BOXING" || event.league == "UFC" ||
-                (!event.home?.name.isNullOrBlank() && !event.away?.name.isNullOrBlank()))
+            if (event.league == "AEW") {
+                // Wrestling schedules describe broadcasts, not games or individual bouts.
+                require(event.title.startsWith("AEW ") && event.title.drop(4).isNotBlank())
+                require(event.home == null && event.away == null && event.bouts.isEmpty() &&
+                    event.homeScore == null && event.awayScore == null && event.result == null)
+            } else {
+                require(event.isFight || (!event.home?.name.isNullOrBlank() && !event.away?.name.isNullOrBlank()))
+            }
             event
         } catch (_: IllegalArgumentException) {
             partial = true
@@ -110,7 +116,8 @@ internal fun decodeSportsPage(body: String, day: LocalDate): SportsMetadata {
 private suspend fun fetchSportsPage(origin: HttpUrl, day: LocalDate): SportsMetadata? =
     suspendCancellableCoroutine { continuation ->
         val url = origin.newBuilder().addPathSegments("v1/events").addQueryParameter("date", day.toString()).build()
-        val call = sportsHttp.newCall(Request.Builder().url(url).build())
+        // Opt into show-only events. Older services ignore this fixed format version.
+        val call = sportsHttp.newCall(Request.Builder().url(url).header("X-Silora-Sports", "2").build())
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) = continuation.resume(null)

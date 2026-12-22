@@ -6,7 +6,7 @@ internal enum class SportsChannelType { Event, Team, Network, Regional, Affiliat
 
 internal val sportsEventSlot = Regex(
     """\b(?:nfl|nba|wnba|mlb|nhl|ncaa[fbmw]?|college football|college basketball|mls|epl|ucl|""" +
-        """premier league|la liga|bundesliga|serie a|ligue 1|liga mx|ufc|boxing|ppv|dazn|fox one|espn plus) """ +
+        """premier league|la liga|bundesliga|serie a|ligue 1|liga mx|ufc|boxing|aew|ppv|dazn|fox one|espn plus) """ +
         """(?:[a-z] |game |event )?\d{1,4}\b|\bsunday ticket\b""",
 )
 private val teamGroup = Regex("""\b(?:nfl|nba|mlb|nhl|mls) teams?\b""")

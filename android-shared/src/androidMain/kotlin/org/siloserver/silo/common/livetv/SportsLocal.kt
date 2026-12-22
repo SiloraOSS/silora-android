@@ -174,7 +174,7 @@ internal fun localTeamEvent(
     hint: String? = null,
 ): SportsEvent? {
     val league = sportsCompetition(label) ?: hint ?: return null
-    if (league == "UFC" || league == "BOXING" || league == "WNBA" ||
+    if (league == "UFC" || league == "BOXING" || league == "AEW" || league == "WNBA" ||
         league == "college basketball" || league == "unsupported") return null
     if (start == 0L && fixtureNumber.containsMatchIn(label)) return null
     val marker = sportsLeagueLabel.find(label)

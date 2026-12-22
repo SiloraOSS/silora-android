@@ -165,17 +165,29 @@ internal class SportsDiscovery(
         val key = if (plausible(raw)) raw to zone else null
         if (programs.isEmpty() && key == null) return
         val known = key?.let(slots::get)
-        val slot = known ?: key?.let { Slot(sportsCompetition(raw), localFeedStart(raw, zone, from, until, now)) }
+        val slot = known ?: key?.let {
+            val league = sportsCompetition(raw)
+            val timed = if (league == "AEW") raw.aewTimeLabel() else raw
+            Slot(league, localFeedStart(timed, zone, from, until, now))
+        }
         val channelLeague = slot?.league
         val relevant = knownRows[programs] ?: programs.filter { plausible(it.title) }.also {
             if (it.isNotEmpty() && knownRows.size < 4_096) knownRows[programs] = it
         }
         for (program in relevant) {
-            val candidate = possibleEvent(program.title)
-            if (!candidate && !possibleEvent(program.description)) continue
             // A numbered card can take its segment from the channel name.
             if (program in seenPrograms && (slot == null || !fightTag.containsMatchIn(program.title))) continue
             val hint = sportsCompetition(program.title)
+            if (hint == "AEW") {
+                if (seenPrograms.size < 2_048) seenPrograms.add(program)
+                val show = aewShow(program.title, program.description) ?: continue
+                if (!program.title.matchesAewYear(program.start)) continue
+                val event = show.localEvent(program.start, program.end)
+                if (event.inWindow()) candidates.add(event)
+                continue
+            }
+            val candidate = possibleEvent(program.title)
+            if (!candidate && !possibleEvent(program.description)) continue
             val fight = candidate && (hint == "UFC" || hint == "BOXING" || fightTag.containsMatchIn(program.title))
             // Only an explicit competition can identify a new local game.
             // Unqualified titles can still match another station's fixture later.
@@ -202,7 +214,12 @@ internal class SportsDiscovery(
         if (known == null && key != null && slot != null) {
             if (slots.size < 2_048) slots[key] = slot
         }
-        if (slot?.stamp != null && !numberedSlots.collect(channel, slot.stamp) &&
+        if (channelLeague == "AEW") {
+            // Bare 24/7 channel names cannot establish a new airing. A scheduled
+            // show can still match a dedicated feed that has no clock of its own.
+            if (known == null && slot.stamp != null && raw.matchesAewYear(slot.stamp.takeIf { it > 0 } ?: now) &&
+                feedClock.containsMatchIn(raw.aewTimeLabel())) discover(raw, slot.stamp, null, "AEW")
+        } else if (slot?.stamp != null && !numberedSlots.collect(channel, slot.stamp) &&
             known == null && possibleEvent(raw) && !sportsExcluded.containsMatchIn(raw)) {
             discover(raw, slot.stamp, null, null)
         }
@@ -217,7 +234,9 @@ internal class SportsDiscovery(
     }
 
     private fun identify(label: String, start: Long, end: Long?, hint: String?): Boolean {
-        val event = if (hint == "UFC" || hint == "BOXING" || fightTag.containsMatchIn(label)) {
+        val event = if (hint == "AEW") {
+            aewShow(label)?.localEvent(start, end)
+        } else if (hint == "UFC" || hint == "BOXING" || fightTag.containsMatchIn(label)) {
             fightLabel(label, hint)?.localEvent(start, end)
         } else {
             // Keep a recognized pairing under its verified competition and time,
@@ -226,8 +245,8 @@ internal class SportsDiscovery(
             if (existing.identifiesPair(label, hint, start)) return true
             if (fuzzy?.recognizes(label, start, hint) == true) return true
             localTeamEvent(label, start, end, hint)
-        } ?: return false
-        if (!event.inWindow()) return false
+        }
+        if (event == null || !event.inWindow()) return false
         candidates.add(event)
         return true
     }
@@ -254,6 +273,7 @@ internal class SportsDiscovery(
         val available = active.mapTo(hashSetOf()) { it.id }
         val live = active.filter { it.status == SportsStatus.LIVE }.mapTo(hashSetOf()) { it.id }
         val fights = FightMatcher(active, now, fightLabels)
+        val wrestling = AewMatcher(active, now)
         val regional = RegionalBroadcasts(active)
         val feeds = mutableMapOf<String, MutableMap<ChannelKey, SportsFeed>>()
         for ((channel, programs, relevant, zone, feedStart) in rows) {
@@ -284,6 +304,11 @@ internal class SportsDiscovery(
             }
             for (program in relevant) {
                 if (program.end <= now && confirmedLive.isEmpty()) continue
+                wrestling.program(program, programs)?.let { event ->
+                    if (program.end > now || event.id in confirmedLive) {
+                        add(event.id, SportsFeed(channel, SportsEvidence.GuideTitle, SportsTiming.GuideStart))
+                    }
+                }
                 regional.match(channel, program)?.takeUnless { event ->
                     program.end <= now && event.id !in confirmedLive ||
                         program.start > event.start && programs.any { event.start in it.start until it.end }
@@ -304,6 +329,11 @@ internal class SportsDiscovery(
                 }
             }
             if (!byName || !today && feedStart == null) continue
+            if (feedStart != null) {
+                wrestling.channel(raw, programs, zone)?.let { (event, timing) ->
+                    add(event.id, SportsFeed(channel, SportsEvidence.EventChannel, timing))
+                }
+            }
             val (event, timing) = fights.channel(raw, programs, zone, feedStart) ?: continue
             add(event.id, SportsFeed(channel, SportsEvidence.EventChannel, timing, fightLabels.label(raw)?.segment))
         }
@@ -319,7 +349,7 @@ private val sportsTokens = setOf(
     "nfl", "nba", "mlb", "nhl", "wnba", "ncaa", "ncaab", "ncaam", "ncaaw", "wncaab", "mbb", "wbb",
     "college", "ncaaf", "fbs", "fcs", "cfp", "march", "epl", "laliga", "liga", "ligamx", "serie", "seriea",
     "bundesliga", "ligue", "ligue1", "mls", "ucl", "premier", "champions", "ufc", "boxing", "pbc", "matchroom",
-    "top", "golden", "football", "basketball", "baseball", "hockey", "soccer", "sports",
+    "top", "golden", "football", "basketball", "baseball", "hockey", "soccer", "sports", "aew", "wrestling",
 )
 // Include the unsupported competition markers so the full matcher can
 // still reject an otherwise plausible cross-competition fixture.

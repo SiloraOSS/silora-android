@@ -92,12 +92,24 @@ and playback behavior. Verify the following after upstream changes.
   `-PsiloraSportsOrigin` takes precedence. An empty override or missing
   configuration keeps discovery local. Keep requests independent of
   Silo, IPTV, account headers and viewing data. Only the IPTV test package
-  may use the fixed loopback HTTP origin. Keep date-only requests, no
-  redirects and no API key in Android. `SportsMetadataTest` covers partial
+  may use the fixed loopback HTTP origin. Keep a date-only query and
+  fixed `X-Silora-Sports: 2` request header for AEW. Verify that the
+  metadata proxy forwards it and the service varies responses by version.
+  Older clients must still get their original lineup. Keep redirects off
+  and the API key outside Android. `SportsMetadataTest` covers partial
   and stale days, bad rows, empty responses and cancellation. Keep connection
   recovery for date GETs. Check that the two-minute poll refreshes after the
   service closes idle sockets. Browsing must not tune a stream or poll
   subscription usage.
+- **Wrestling.** Keep AEW shows separate from team games and UFC or
+  boxing cards. Check `SportsWrestling`, `SportsDiscovery`, `SportsReconcile`
+  and `SportsGuideState` for matching and revalidation by title, episode
+  and time. Run `SportsWrestlingTest` and `SportsCatalogTest` with and
+  without a schedule. Keep Dynamite and Collision separate at the same
+  start time. Exclude replays, generic slots and unrelated promotions.
+  Verify Wrestling → AEW, search by show and promotion, and score-free
+  rows in `TvSportsGuide`, `PhoneSportsCards` and both Multiview pickers.
+  Check filtering and search in `SportsPreferencesTest`.
 - **Channel matching.** Default existing and new profiles to Strict (0)
   in `SportsPreferences`. Check `SportsFuzzyDiscoveryTest` for allowlisted
   broadcasts, alternative wording (1), a single typo (2) and league-qualified

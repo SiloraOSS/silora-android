@@ -33,6 +33,7 @@ internal val sportsLeagues = linkedMapOf(
     "UCL" to SportsLeague("UEFA Champions League", R.string.sports_soccer),
     "UFC" to SportsLeague("UFC", R.string.sports_mma),
     "BOXING" to SportsLeague("Boxing", R.string.sports_boxing),
+    "AEW" to SportsLeague("AEW", R.string.sports_wrestling),
 )
 
 enum class SportsFilter { DAY, SPORT, LEAGUE, PLAYLIST }
@@ -177,7 +178,11 @@ internal class SportsRowText(listing: SportsListing, private val groups: Map<Str
     val title = event.safeTitle()
     val participants = event.favoriteOptions()
     private val terms = buildSet {
-        add(searchableSportsText(title))
+        val searchTitle = searchableSportsText(title)
+        add(searchTitle)
+        if (event.league == "AEW") {
+            add(searchTitle.replaceFirst("aew", "all elite wrestling"))
+        }
         fun addNames(person: SportsParticipant) {
             addAll(clubNames(event.league, sportsWords(person.name)))
             for (raw in person.aliases + person.name) {

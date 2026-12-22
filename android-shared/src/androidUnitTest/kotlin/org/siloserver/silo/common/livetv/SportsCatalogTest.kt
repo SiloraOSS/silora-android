@@ -139,6 +139,35 @@ class SportsCatalogTest {
         }
     }
 
+    @Test fun wrestlingFindsXmlAndEventFeedsAndRechecksTheSelectedShow() = runBlocking {
+        val station = source("network")
+        val named = source("ppv", lineup.copy(channels = listOf(LiveChannel(1, "AEW Dynamite 1PM ET"))))
+        val events = listOf(SportsEvent("d", "AEW", now, "AEW Dynamite #377 Holiday Bash"),
+            SportsEvent("c", "AEW", now, "AEW Collision #176 Holiday Bash"))
+        val until = now + 8 * 3600
+        val listing = """<programme channel="one" start="20261220180000" stop="20261220200000">
+            <title>All Elite Wrestling: Dynamite  ᴸᶦᵛᵉ</title></programme>"""
+        xml(listing).use { reader ->
+            val feeds = listOf(station.snapshot(provider.id to reader), named.snapshot())
+            val schedule = discoverSportsEvents(events, feeds, now, until, now)
+            assertTrue(schedule.complete)
+            val choices = schedule.listings.first().feeds
+            assertEquals(listOf(SportsEvidence.GuideTitle, SportsEvidence.EventChannel), choices.map { it.evidence })
+            assertTrue(schedule.listings.last().feeds.isEmpty())
+            for (choice in choices) {
+                assertEquals(choice, events.first().recheckFeed(choice.channel.key, null, events,
+                    feeds, now, until, now, schedule.evidence))
+            }
+            val offline = discoverSportsEvents(emptyList(), feeds, now, until, now).listings.single()
+            assertTrue(offline.event.local)
+            assertEquals(choices, offline.feeds)
+            xml(listing.replace("Dynamite", "Collision")).use { changed ->
+                assertNull(events.first().recheckFeed(choices.first().channel.key, null, events,
+                    listOf(station.snapshot(provider.id to changed)), now, until, now, schedule.evidence))
+            }
+        }
+    }
+
     @Test fun earlyFootballCoverageSurvivesTheFullXmlScanAndSelectionRecheck() = runBlocking {
         val start = Instant.parse("2026-12-20T21:25:00Z").epochSecond
         val game = SportsEvent("game", "NFL", start, "Los Angeles Rams vs Dallas Cowboys",

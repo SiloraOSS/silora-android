@@ -146,6 +146,7 @@ internal fun SportsEvent.sameBroadcastAs(other: SportsEvent): Boolean {
         listOf(it.first.identity(), it.second.identity(), it.segment, it.start)
     }
     return id == other.id && league == other.league && start == other.start &&
+        (league != "AEW" || title == other.title) &&
         home?.identity() == other.home?.identity() && away?.identity() == other.away?.identity() &&
         (!isFight || title == other.title && segments == other.segments && lineup() == other.lineup()) &&
         other.status !in setOf(SportsStatus.POSTPONED, SportsStatus.CANCELED, SportsStatus.FINAL)

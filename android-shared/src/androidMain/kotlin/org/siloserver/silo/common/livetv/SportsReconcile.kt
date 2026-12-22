@@ -31,6 +31,10 @@ internal fun equivalentSportsEvent(a: SportsEvent, b: SportsEvent): Boolean {
         fightLabel(a.title, a.league)?.number != null || fightLabel(b.title, b.league)?.number != null)
     val tolerance = if (sameBroadcast) FIGHT_WINDOW else SPORTS_START_SLOP
     if (a.start > 0 && b.start > 0 && abs(a.start - b.start) > tolerance) return false
+    if (a.league == "AEW") {
+        val other = aewShow(b.title) ?: return false
+        return aewShow(a.title)?.matches(other) == true
+    }
     return if (a.isFight) a.sameCard(b) else a.sameOpponentPair(b)
 }
 
@@ -41,7 +45,9 @@ private fun SportsEvent.identityHints(): Set<String> = buildSet {
         if (team == null) return
         for (name in team.asTeam(league).aliases + team.name) add("$league:${sportsWords(name)}")
     }
-    if (isFight) {
+    if (league == "AEW") {
+        aewShow(title)?.let { add("AEW:" + it.name) }
+    } else if (isFight) {
         val label = fightLabel(title, league)
         (label?.number ?: label?.named)?.let { add("$league:${sportsWords(it)}") }
         include(label?.pair?.first)
@@ -133,6 +139,9 @@ internal suspend fun reconcileSportsEvents(
 }
 
 private fun SportsEvent.suppresses(candidate: SportsEvent): Boolean {
+    // The same weekly show runs again on delayed feeds. Do not turn those
+    // showings (or an outdated episode number) into additional live events.
+    if (league == "AEW") return candidate.start == 0L || abs(start - candidate.start) < 24 * 3600
     if (!isFight) {
         // Regional stations can rebroadcast the exact fixture several
         // hours apart without a replay label. Don't create new kickoffs

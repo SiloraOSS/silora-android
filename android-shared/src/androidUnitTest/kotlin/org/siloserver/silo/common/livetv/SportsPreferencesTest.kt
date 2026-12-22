@@ -289,6 +289,29 @@ class SportsPreferencesTest {
         assertTrue(show(filters = SportsFilters(query = "Stuttgart Kickers")).cards(rows).isEmpty())
     }
 
+    @Test fun wrestlingFiltersAndSearchFindShowsWithoutTeamOrFightActions() {
+        val event = SportsEvent("201", "AEW", now + 900, "AEW Dynamite", status = SportsStatus.SCHEDULED)
+        val rows = listOf(event, game, fight).map { SportsRowText(SportsListing(it, emptyList())) }
+        val sports = show().menus().single { it.filter == SportsFilter.SPORT }.options
+        val wrestling = SportsFilters(sport = sports.single { it.label == "Wrestling" }.id)
+        val view = show(filters = wrestling)
+        val leagues = view.menus().single { it.filter == SportsFilter.LEAGUE }.options
+        assertEquals(listOf("All leagues", "AEW"), leagues.map { it.label })
+        val card = view.cards(rows).single()
+        assertEquals(event.title, card.title)
+        assertEquals("AEW", card.league)
+        assertTrue(card.upcoming)
+        assertEquals(card.time, card.status)
+        val details = view.card(rows.first())
+        assertTrue(details.participants.isEmpty())
+        assertTrue(details.bouts.isEmpty())
+        assertNull(details.score)
+        assertEquals(event.id, show(filters = SportsFilters(league = "AEW")).cards(rows).single().id)
+        for (query in listOf("AEW", "dynamite", "All Elite Wrestling Dynamite")) {
+            assertEquals(event.id, show(filters = SportsFilters(query = query)).cards(rows).single().id)
+        }
+    }
+
     @Test fun listCountsFollowThePlaylistAndAgreeWithTheFullChannelPicker() {
         val channels = listOf("home", "other").map { source ->
             SportsFeed(LiveChannel(8, "Network", playlist = source),

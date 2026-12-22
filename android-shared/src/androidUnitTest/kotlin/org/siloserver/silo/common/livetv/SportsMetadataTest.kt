@@ -50,6 +50,19 @@ class SportsMetadataTest {
         }
     }
 
+    @Test fun namedAewShowsNeedNoParticipantsAndCannotInjectScoresOrMatchResults() {
+        val show = """{"id":"6","league":"AEW","start":$utc,"title":"AEW Collision #176 Holiday Bash","status":"scheduled"}"""
+        val parsed = decodeSportsPage(page(show), day)
+        assertFalse(parsed.partial)
+        val event = parsed.events.single()
+        assertEquals("AEW Collision #176 Holiday Bash", event.safeTitle())
+        assertNull(event.asGame())
+        val malformed = decodeSportsPage(page(show, game.replace("NHL", "AEW"), card.replace("UFC", "AEW"),
+            show.replace("AEW Collision #176 Holiday Bash", "AEW"), show.dropLast(1) + ""","result":"Winner"}"""), day)
+        assertTrue(malformed.partial)
+        assertEquals(parsed.events, malformed.events)
+    }
+
     @Test fun missingTeamsAllowedOnlyForCardsAndUnknownRowsDoNotPoisonTheDay() {
         val data = decodeSportsPage(page(
             game, card, "{}", card.replace("UFC", "NHL"), game.replace("NHL", "unknown"),
@@ -102,6 +115,7 @@ class SportsMetadataTest {
                 val request = server.takeRequest()
                 assertEquals("GET", request.method)
                 assertEquals("/v1/events?date=2026-12-20", request.path)
+                assertEquals("2", request.getHeader("X-Silora-Sports"))
                 assertEquals(0L, request.bodySize)
                 for (header in listOf("Authorization", "Cookie", "X-API-KEY", "X-Silo-Client")) {
                     assertNull(request.getHeader(header))
