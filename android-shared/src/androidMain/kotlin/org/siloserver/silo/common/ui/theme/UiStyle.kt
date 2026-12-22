@@ -39,7 +39,7 @@ data class UiStylePalette(
 }
 
 // Slate blue for large highlights, with a lighter accent for small indicators.
-private val SiloBluePalette = UiStylePalette(
+private val SiloraBluePalette = UiStylePalette(
     background = Color(0xFF0B1021),
     chrome = Color(0xFF111B2E),
     surface = Color(0xFF17263C),
@@ -313,11 +313,12 @@ private val SpotlightPalette = UiStylePalette(
 )
 
 val UiStyle.usesSiloArtwork: Boolean
-    get() = this == UiStyle.Silo || this == UiStyle.SiloBlue
+    get() = this == UiStyle.Silo
 
 @get:DrawableRes
 private val UiStyle.themedSiloraWordmark: Int?
     get() = when (this) {
+        UiStyle.SiloraBlue -> R.drawable.ui_style_silora_blue_wordmark
         UiStyle.SiloraPurple -> R.drawable.ui_style_silora_purple_wordmark
         UiStyle.BatmanComic -> R.drawable.ui_style_batman_comic_wordmark
         UiStyle.BatmanDarkKnight -> R.drawable.ui_style_batman_dark_knight_wordmark
@@ -345,7 +346,7 @@ val UiStyle.profileButtonArtwork: Int?
 val UiStyle.palette: UiStylePalette?
     get() = when (this) {
         UiStyle.Default, UiStyle.Silo -> null
-        UiStyle.SiloBlue -> SiloBluePalette
+        UiStyle.SiloraBlue -> SiloraBluePalette
         UiStyle.Sigma -> SigmaPalette
         UiStyle.SiloraPurple -> SiloraPurplePalette
         UiStyle.BatmanComic -> BatmanComicPalette
@@ -368,7 +369,7 @@ val UiStyle.labelRes: Int
     get() = when (this) {
         UiStyle.Default -> R.string.silora_ui_style_default
         UiStyle.Silo -> R.string.silora_ui_style_silo
-        UiStyle.SiloBlue -> R.string.silora_ui_style_silo_blue
+        UiStyle.SiloraBlue -> R.string.silora_ui_style_silora_blue
         UiStyle.Sigma -> R.string.silora_ui_style_sigma
         UiStyle.SiloraPurple -> R.string.silora_ui_style_silora_purple
         UiStyle.BatmanComic -> R.string.silora_ui_style_batman_comic
@@ -392,7 +393,7 @@ fun UiStyleArtwork(
     modifier: Modifier = Modifier,
 ) {
     val (artwork, description) = when (style) {
-        UiStyle.Silo, UiStyle.SiloBlue -> R.drawable.ui_style_silo_reference to R.string.silora_ui_style_silo_artwork
+        UiStyle.Silo -> R.drawable.ui_style_silo_reference to R.string.silora_ui_style_silo_artwork
         UiStyle.Sigma -> R.drawable.ui_style_sigma_wordmark to R.string.silora_ui_style_sigma_brand
         UiStyle.BatmanComic -> R.drawable.ui_style_batman_emblem to R.string.silora_ui_style_batman_emblem
         UiStyle.Pokemon -> R.drawable.ui_style_poke_ball to R.string.silora_ui_style_poke_ball

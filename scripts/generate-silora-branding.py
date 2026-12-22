@@ -19,6 +19,7 @@ SPLASH_DURATION = "1.6"
 PRISM_FACETS = ("#5736B4", "#B59AF4", "#6856A3", "#6544C6")
 THEMED_WORDMARK_COLORS = {
     # Prism gradient start/end, side facet, and front facet, followed by lettering.
+    "silora_blue": (("#315F9B", "#A0C3E8", "#5685B7", "#478AD5"), "#B6D9FF"),
     "silora_purple": (PRISM_FACETS, "#D8C3FF"),
     "batman_comic": (("#8B602D", "#F1CF8C", "#AD8044", "#DAB06A"), "#F1CF8C"),
     "batman_dark_knight": (("#54636D", "#C6D4DA", "#73828B", "#A8BAC2"), "#CCD9DF"),

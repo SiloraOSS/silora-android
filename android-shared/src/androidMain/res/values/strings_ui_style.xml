@@ -4,7 +4,7 @@
     <string name="silora_ui_style_device">Applies to this profile on this device.</string>
     <string name="silora_ui_style_default">Default</string>
     <string name="silora_ui_style_silo" translatable="false">Silo</string>
-    <string name="silora_ui_style_silo_blue">Silo Blue</string>
+    <string name="silora_ui_style_silora_blue">Silora Blue</string>
     <string name="silora_ui_style_sigma" translatable="false">Sigma</string>
     <string name="silora_ui_style_silora_purple">Silora Purple</string>
     <string name="silora_ui_style_batman_comic">Batman · Comic</string>

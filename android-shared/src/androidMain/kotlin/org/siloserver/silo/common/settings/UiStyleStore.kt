@@ -14,7 +14,7 @@ import org.siloserver.silo.network.ServerRegistry
 enum class UiStyle(val id: String, val tvOnly: Boolean = false) {
     Default("default"),
     Silo("silo"),
-    SiloBlue("silo_blue"),
+    SiloraBlue("silo_blue"), // Keep existing profile selections after the rename.
     Sigma("sigma"),
     SiloraPurple("silora_purple"),
     BatmanComic("batman_comic"),

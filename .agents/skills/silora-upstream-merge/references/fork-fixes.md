@@ -2146,15 +2146,17 @@ removal purges that account's choices while preserving the fallback.
 `UiStyleStoreTest` covers inheritance, switching, relaunch, incomplete identity
 and account cleanup.
 
-Default uses Silora branding and Silo
-uses the stock palette with the original upstream wordmark. Both Silo presets
-show that wordmark in the signed-in header and style settings. Keep each
+Default uses Silora branding. Only Silo uses the original upstream wordmark
+in the signed-in header and style settings with the stock palette. Keep each
 mark's native aspect ratio. For the Silo preset, use upstream as the reference
 when changing appearance, layout, or navigation. Keep a shared fix when a
 stock-only path would add substantial maintenance, as with Calendar focus.
 The TV Browse menu scrolling away with the posters is an accepted exception.
-Silo Blue uses layered navy, steel-blue fills and a
-cool focus outline. Sigma uses graphite and forest-green fills, a sage
+Silora Blue retains the `silo_blue` preference ID, layered navy, steel-blue
+fills and cool focus outline. Verify an existing selection shows Silora Blue
+and the 3:1 blue Silora wordmark in phone and TV headers and style settings.
+Keep `usesSiloArtwork` limited to Silo in `UiStyle.kt`.
+Sigma uses graphite and forest-green fills, a sage
 `#A6C9AE` focus outline, and glossy SigmaStreams branding. Silora
 Purple uses plum surfaces and lavender highlights. Batman · Comic uses ink-blue
 surfaces and gold highlights. Batman · Dark Knight uses charcoal and frosted

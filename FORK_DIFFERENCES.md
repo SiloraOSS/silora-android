@@ -101,8 +101,9 @@ overrides when the saved account is removed.
 Preserve upstream behavior when practical. Shared fixes such as Calendar focus and the Browse
 menu can apply when maintaining a separate stock path would be cumbersome.
 
-**Silo Blue** uses layered navy and muted steel-blue surfaces. Both Silo presets show the
-original upstream wordmark in the signed-in header and style settings.
+**Silora Blue** retains the layered navy and muted steel-blue surfaces and saved selections
+from Silo Blue. The signed-in header and style settings use a blue Silora wordmark.
+Only **Silo** uses the original upstream wordmark.
 
 **Sigma** pairs graphite and forest-green surfaces with the original sage #A6C9AE focus
 outline, a separate muted green #86AD73 progress fill, and glossy SigmaStreams artwork.
