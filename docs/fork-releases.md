@@ -330,14 +330,22 @@ source/
 ├── silo-android/
 └── silora-signing/
     ├── release.jks
-    └── signing.json
+    ├── signing.json
+    └── sports-origin.txt (optional)
 ```
 
 `signing.json` contains `password` and `alias` strings, plus `key_password`
 only when the key password differs from the keystore password. Restrict the
-directory to mode `700` and both files to mode `600`. These private files stay
+directory to mode `700` and each file to mode `600`. These private files stay
 outside the repository. To use a different folder, set `SILORA_SIGNING_DIR` or
 pass `./build.sh --signing-dir /private/path`.
+
+For hosted Sports Guide data, put one HTTPS origin, including any custom
+port, in `sports-origin.txt`. Both apps embed that address in the APK.
+Keep the API key on the server. When running Gradle directly,
+`-PsiloraSportsOrigin` overrides the file. An empty override
+(`-PsiloraSportsOrigin=`) or a build without either source uses only local
+playlist and guide data.
 
 Use `./build.sh --check` to validate the saved signing certificate and calculate
 the version without compiling. Both modes fetch official version tags and the

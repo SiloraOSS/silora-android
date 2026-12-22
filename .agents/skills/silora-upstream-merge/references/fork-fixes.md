@@ -84,7 +84,13 @@ controller tests and signed-device checks in the
 Keep this entry until both apps provide equivalent local matching, privacy
 and playback behavior. Verify the following after upstream changes.
 
-- **Data boundary.** Keep `siloraSportsOrigin` optional and independent of
+- **Data boundary.** Keep the hosted address outside Git. For both apps,
+  `android-shared/build.gradle.kts` reads `sports-origin.txt` from
+  `SILORA_SIGNING_DIR` (default `../silora-signing`). Verify that
+  `scripts/build-local-release.py` passes the resolved signing directory
+  even in a separate checkout. Check explicit ports in `SportsMetadataTest`.
+  `-PsiloraSportsOrigin` takes precedence. An empty override or missing
+  configuration keeps discovery local. Keep requests independent of
   Silo, IPTV, account headers and viewing data. Only the IPTV test package
   may use the fixed loopback HTTP origin. Keep date-only requests, no
   redirects and no API key in Android. `SportsMetadataTest` covers partial

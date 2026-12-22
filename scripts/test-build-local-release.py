@@ -81,6 +81,7 @@ class LocalReleaseTests(unittest.TestCase):
             (root / "release.jks").write_bytes(b"test key")
             (root / "signing.json").write_text(json.dumps({"password": "saved password", "alias": "saved alias"}))
             with mock.patch.dict(os.environ, {
+                "SILORA_SIGNING_DIR": "/wrong/signing-dir",
                 "SILO_RELEASE_KEYSTORE": "/wrong/global.jks",
                 "SILO_RELEASE_KEYSTORE_PASSWORD": "wrong password",
                 "SILO_RELEASE_KEY_ALIAS": "wrong alias",
@@ -88,6 +89,7 @@ class LocalReleaseTests(unittest.TestCase):
                 "ALLOW_DEBUG_RELEASE_SIGNING": "true",
             }), mock.patch.object(build, "capture", return_value=b"public certificate") as capture:
                 env, fingerprint = build.signing_environment(root)
+            self.assertEqual(env["SILORA_SIGNING_DIR"], str(root.resolve()))
             self.assertEqual(env["SILO_RELEASE_KEYSTORE"], str(root / "release.jks"))
             self.assertEqual(env["SILO_RELEASE_KEYSTORE_PASSWORD"], "saved password")
             self.assertEqual(env["SILO_RELEASE_KEY_PASSWORD"], "saved password")

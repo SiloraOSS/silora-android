@@ -46,6 +46,7 @@ def signing_environment(directory):
         raise ValueError("signing.json key_password must be a nonempty string when supplied")
     env = os.environ.copy()
     env.update({
+        "SILORA_SIGNING_DIR": str(directory),
         "SILO_RELEASE_KEYSTORE": str(keystore),
         "SILO_RELEASE_KEYSTORE_PASSWORD": settings["password"],
         "SILO_RELEASE_KEY_ALIAS": settings["alias"],

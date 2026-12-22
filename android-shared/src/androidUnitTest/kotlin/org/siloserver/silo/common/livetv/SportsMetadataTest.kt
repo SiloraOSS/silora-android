@@ -40,6 +40,16 @@ class SportsMetadataTest {
         assertEquals(origin, sportsOrigin("https://sports.invalid", prod))
     }
 
+    @Test fun httpsOriginPreservesTheSportsGatewayPort() {
+        val base = "https://sports.invalid:8443"
+        for (applicationId in listOf("org.silora.app", "org.silora.app.iptvtest")) {
+            val url = checkNotNull(sportsOrigin(base, applicationId)).newBuilder()
+                .addPathSegments("v1/events").addQueryParameter("date", day.toString()).build()
+            assertEquals("$base/v1/events?date=$day", url.toString())
+            assertNull(sportsOrigin("", applicationId))
+        }
+    }
+
     @Test fun missingTeamsAllowedOnlyForCardsAndUnknownRowsDoNotPoisonTheDay() {
         val data = decodeSportsPage(page(
             game, card, "{}", card.replace("UFC", "NHL"), game.replace("NHL", "unknown"),
