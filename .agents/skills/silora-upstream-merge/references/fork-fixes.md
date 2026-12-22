@@ -1102,9 +1102,14 @@ their expanded width behind a start-aligned clip while only icons show.
 Only the shortcut should announce the label. Verify opening, closing and
 reversing the slide with a live preview, including long labels. Check a
 release trace for repeated text layout during the 200 ms animation.
-Check the active profile's avatar and visible Movies
-and Series libraries. Right and Back should restore the highlighted group
-and then the original guide cell without retuning. Dismiss the profile
+Check the active profile's avatar and visible Movies and Series libraries.
+Keep `focusRestorer()` on the `CategoryList` in `TvLiveScreen` to prevent
+a brief focus on the first visible group from starting a second scroll.
+Repeat Left → Right and Left → Back midway down a long list. Check the
+highlighted group's screen position, then return to the original guide
+cell without retuning. Run the Leanback check in
+`LiveTvCacheReturnTest.returnOpensGroupsAndFavoritesWhileProviderIsBlocked`.
+Dismiss the profile
 menu back to its shortcut. Open Settings with Live TV selected and check
 `LiveGuideVisit` reopens at Now on the tuned channel with the new layout.
 Check preview off, disabling Live TV, and player release on tab changes.

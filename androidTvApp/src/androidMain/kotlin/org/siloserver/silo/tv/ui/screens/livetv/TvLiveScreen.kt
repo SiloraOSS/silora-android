@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -1332,7 +1333,10 @@ private fun CategoryList(
     }
     LazyColumn(
         state = state,
-        modifier = Modifier.fillMaxWidth(),
+        // When the navigation shortcuts lose focus, return directly to the
+        // highlighted group. Focusing the first visible row even briefly starts
+        // a competing TV scroll before the explicit request below can run.
+        modifier = Modifier.fillMaxWidth().focusRestorer(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         itemsIndexed(categories, key = { _, item -> item.key() }) { i, item ->

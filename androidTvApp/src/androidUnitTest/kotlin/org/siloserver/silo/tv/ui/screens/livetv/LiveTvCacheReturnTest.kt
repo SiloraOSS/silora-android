@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -49,6 +50,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.siloserver.silo.common.livetv.ChannelKey
@@ -1253,6 +1255,8 @@ class LiveTvCacheReturnTest {
 
     @Test fun returnOpensGroupsAndFavoritesWhileProviderIsBlocked() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        // A television qualifier alone doesn't enable Compose's TV focus scrolling.
+        shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
         val prefs = context.getSharedPreferences("lineup-test", 0)
         val transitions = DefaultIdentityTransitionBarrier()
         fun store() = LiveTvStore(prefs, context.filesDir, "server", "account", "profile", transitions, 0)
@@ -1354,7 +1358,19 @@ class LiveTvCacheReturnTest {
             news.assertIsFocused()
             press(Key.DirectionLeft)
             repeat(12) { press(Key.DirectionDown) }
-            ui.onNodeWithText("Extra 11").assertIsFocused()
+            val highlighted = ui.onNodeWithText("Extra 11")
+            val top = highlighted.assertIsFocused().fetchSemanticsNode().boundsInRoot.top
+            // Returning to the same group must also leave it in the same screen row.
+            for (returnKey in listOf(Key.DirectionRight, Key.Back, Key.DirectionRight)) {
+                press(Key.DirectionLeft)
+                ui.onNodeWithText("Live TV").assertIsFocused()
+                press(returnKey)
+                assertEquals(top, highlighted.assertIsFocused().fetchSemanticsNode().boundsInRoot.top)
+            }
+            press(Key.DirectionDown)
+            ui.onNodeWithText("Extra 12").assertIsFocused()
+            press(Key.DirectionUp)
+            highlighted.assertIsFocused()
             ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
             ui.onNodeWithText("Channel groups").assertDoesNotExist()
             news.assertIsFocused()
