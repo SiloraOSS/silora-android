@@ -192,6 +192,12 @@ and playback behavior. Verify the following after upstream changes.
   Test overlapping IDs, late matches, focus, profile isolation and locked
   choices in `SportsPreferencesTest`, `TvMultiviewSportsTest` and
   `PhoneMultiviewSportsTest`.
+- **TV guide return.** Keep the rechecked feed in `TvLiveScreen.playSelection`.
+  Use `tuneInProviderGroup` when the feed is outside the current provider
+  group or the viewer started in All Channels or Favorites. Back from the
+  player returns to the same event, then to the feed in the regular guide.
+  Run the `sportsGuideGroup` cases in `LiveTvCacheReturnTest` and check
+  `sportsGuideOpensOnlyTheChosenFeedAndReturnsToTheSameEvent`.
 - **Session.** Keep the Sports Guide filters, calendar and last complete
   matches in the current Live TV visit. In `TvLiveScreen` close details on
   Back. Key `LiveSportsVisit` by `LiveTvStore.sportsVisitKey` within the
@@ -1380,6 +1386,12 @@ Verify that `LiveTune` keeps the original channel list and the player
 preserves replay position. With the banner hidden, Back from live playback
 focuses the tuned channel at Now using the same third-row rule. Check future listings and duplicate stream IDs across
 playlists in `LiveTvCacheReturnTest`. Repeat with history and preview off.
+For Recents, keep an explicit Multiview origin or matching playback or guide
+lineup. For a history-only match, use `tuneInProviderGroup` in `TvLiveScreen`.
+Resolve the stream ID in its own playlist’s catalog and require a listed group.
+Save and expand that group. Restore the ordered lineup for channel stepping
+during full-screen playback without retuning. Check the `sportsGuideGroup`
+cases in `LiveTvCacheReturnTest` with overlapping stream IDs and preview off.
 If the browsed group excludes the tune, preserve a valid original group.
 In `TvLiveScreen`, share `fallbackGroup` between `expandPreview` and
 `reopenGuide`. Fall back to the tuned playlist’s Favorites only for a matching

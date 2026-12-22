@@ -272,6 +272,11 @@ private data class LiveTune(
     }
 }
 
+private fun List<LiveChannel>.tuneFor(key: ChannelKey, category: Category?): LiveTune? {
+    val index = indexOfFirst { it.key == key }
+    return if (index < 0) null else LiveTune(this, index, category)
+}
+
 // The Live TV navigation entry outlives Settings and playlist edits. A new
 // entry starts with default filters, even when the profile is unchanged.
 private class LiveSportsVisit : ViewModel() {
@@ -534,12 +539,24 @@ private fun LiveBrowser(
         order?.let { sourceChannels?.inGuideOrder(it) }
     }
     val lineup = editor?.channels ?: ordered
-    // Search and Sports Guide hand their selection to the existing single player.
-    // A channel outside the current group takes the normal guide return path.
+    // History doesn't store group membership. Check the owning playlist's current
+    // catalog before switching groups for a recent channel or a Sports Guide feed.
+    fun tuneInProviderGroup(key: ChannelKey): LiveTune? {
+        val source = sources[key.playlist] ?: return null
+        val row = source.catalog?.firstOrNull { it.id == key.id } ?: return null
+        val group = source.groups?.firstOrNull { it.id == row.groupId } ?: return null
+        val destination = Category.Group(source.key, group)
+        select(destination)
+        expanded = expanded + source.key
+        // Start immediately while the guide loads the group's saved channel order.
+        return LiveTune(listOf(source.playlist.channel(row)), 0, destination)
+    }
     fun playSelection(channel: LiveChannel, program: GuideProgram? = null, fromSports: Boolean = false) {
-        val inGroup = lineup?.indexOfFirst { it.key == channel.key } ?: -1
-        tuned = if (inGroup >= 0) LiveTune(checkNotNull(lineup), inGroup, selected, fromSports)
-            else LiveTune(listOf(channel), 0, null, fromSports)
+        val active = lineup?.tuneFor(channel.key, selected)
+        val sportsTune = if (fromSports && active?.category !is Category.Group) {
+            tuneInProviderGroup(channel.key)
+        } else null
+        tuned = (sportsTune ?: active ?: LiveTune(listOf(channel), 0, null)).copy(fromSports = fromSports)
         replay = program?.let { ReplayRequest(it) }
         val now = clockSeconds()
         cursor.value = if (program != null && program.end <= now) {
@@ -714,7 +731,8 @@ private fun LiveBrowser(
         if (!fullscreen) guideInteraction.intValue++
         back()
     }
-    if (guide.showPreview && !sportsOpen && !lineup.isNullOrEmpty()) {
+    val loadingTunedGroup = fullscreen && tuned?.category == selected && tuned?.lineup?.size == 1
+    if (!lineup.isNullOrEmpty() && (loadingTunedGroup || (guide.showPreview && !sportsOpen))) {
         LaunchedEffect(selected, lineup) {
             val current = tuned
             if (current == null) {
@@ -722,7 +740,7 @@ private fun LiveBrowser(
                 val index = lineup.indexOfFirst { it.key == target }.coerceAtLeast(0)
                 tuned = LiveTune(lineup, index, selected)
             } else if (current.lineup.size == 1 && (current.category == null || current.category == selected)) {
-                // The recalled channel can play while its full catalog is loading.
+                // The chosen channel can play while its full group is loading.
                 // Restore channel stepping without reopening the stream.
                 val index = lineup.indexOfFirst { it.key == current.channel.key }
                 if (index >= 0) tuned = current.copy(lineup = lineup, index = index, category = selected)
@@ -979,20 +997,14 @@ private fun LiveBrowser(
                 onRecall = { target ->
                     // A tile can come from a group the guide hasn't visited.
                     val picked = split.origin(target.key)?.let { origin ->
-                        val index = origin.channels.indexOfFirst { it.key == target.key }
-                        if (index < 0) null else LiveTune(origin.channels, index,
-                            origin.group?.let { Category.Group(target.playlist, it) } ?: Category.All(target.playlist))
+                        val category = origin.group?.let { Category.Group(target.playlist, it) } ?: Category.All(target.playlist)
+                        origin.channels.tuneFor(target.key, category)
                     }
-                    // History can span groups. Prefer the original lineup for channel keys.
-                    val source = picked ?: sequenceOf(tuned?.lineup, lineup, history)
-                        .filterNotNull().mapNotNull { list ->
-                            val index = list.indexOfFirst { it.key == target.key }
-                            if (index >= 0) LiveTune(list, index, when {
-                                list === tuned?.lineup -> tuned?.category
-                                list === lineup -> selected
-                                else -> null
-                            }) else null
-                        }.firstOrNull()
+                    // Keep an explicit lineup (including Favorites or All Channels) when it fits.
+                    val source = picked
+                        ?: tuned?.takeIf { it.category != null }?.let { it.lineup.tuneFor(target.key, it.category) }
+                        ?: lineup?.tuneFor(target.key, selected)
+                        ?: history.tuneFor(target.key, null)?.let { tuneInProviderGroup(target.key) ?: it }
                     clearReplay()
                     val next = source ?: run {
                         // A promoted picture can belong to a playlist outside the current
@@ -1000,10 +1012,8 @@ private fun LiveBrowser(
                         val rows = multiviewSources.lineup(target.playlist)
                         val favorite = target.key in favorites.orEmpty()
                         val list = if (favorite) rows.favorites else rows.group
-                        val index = list.indexOfFirst { it.key == target.key }
-                        if (index < 0) LiveTune(listOf(target), 0, null)
-                        else LiveTune(list, index, if (favorite) Category.Favorites(target.playlist)
-                            else Category.All(target.playlist))
+                        val category = if (favorite) Category.Favorites(target.playlist) else Category.All(target.playlist)
+                        list.tuneFor(target.key, category) ?: LiveTune(listOf(target), 0, null)
                     }
                     tuned = next.copy(fromSports = split.session.promotingSport == target.key)
                 },

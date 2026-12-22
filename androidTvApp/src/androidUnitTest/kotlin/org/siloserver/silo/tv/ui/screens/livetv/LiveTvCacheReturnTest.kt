@@ -205,6 +205,109 @@ class LiveTvCacheReturnTest {
         }
     }
 
+    @Test fun sportsGuideGroupKeepsAnInGroupTune() {
+        checkSportsGroupReturn(sameGroup = true)
+    }
+
+    @Test fun sportsGuideGroupFollowsTheChosenFeedAcrossGroups() {
+        checkSportsGroupReturn()
+    }
+
+    @Test fun sportsGuideGroupTakesPrecedenceOverAllChannels() {
+        checkSportsGroupReturn(fromAll = true)
+    }
+
+    @Test fun sportsGuideGroupFollowsAFeedRecalledAcrossPlaylistsWithTheSameStreamId() {
+        checkSportsGroupReturn(recall = true)
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun checkSportsGroupReturn(sameGroup: Boolean = false, fromAll: Boolean = false, recall: Boolean = false) {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/live/") { exchange -> exchange.use { it.sendResponseHeaders(403, -1) } }
+        server.start()
+        try {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val store = LiveTvStore(context.getSharedPreferences("sports-return", 0), context.filesDir,
+                "server", "sports", "profile", DefaultIdentityTransitionBarrier(), 0)
+            val address = "http://127.0.0.1:${server.address.port}"
+            val east = LivePlaylist(ProviderLogin(address, "east", "example"), "East")
+            val west = LivePlaylist(ProviderLogin(address, "west", "example"), "West")
+            val nfl = LiveGroup("10", "US NFL")
+            val feeds = LiveGroup("20", "NFL Game Pass")
+            val destination = if (sameGroup) nfl else feeds
+            val first = LiveChannel(1, "NFL Network", groupId = nfl.id)
+            val event = "Giants vs Patriots"
+            val target = LiveChannel(3, "NFL B 06: 13:00 $event", groupId = destination.id)
+            val start = if (recall) east else west
+            val heading = if (fromAll) "All Channels" else nfl.name
+            val channels = listOf(first, LiveChannel(2, "Pregame", groupId = feeds.id), target)
+            runBlocking {
+                store.savePlaylists(emptyList(), listOf(east, west))
+                store.dismissGuideHelp()
+                val duplicate = LiveChannel(target.id, "Other station", groupId = nfl.id)
+                store.saveCatalog(east, PlaylistCatalog(listOf(nfl),
+                    GuideLineup(emptyMap(), emptyMap(), listOf(first, duplicate))))
+                store.saveCatalog(west, PlaylistCatalog(listOf(nfl, feeds), GuideLineup(emptyMap(), emptyMap(), channels)))
+                store.saveGuideCategory(if (fromAll) "${start.key}:all" else "${start.key}:group-${nfl.id}")
+                // The offline player has no first frame, so supply the previously watched feed.
+                if (recall) store.recordChannel(west.channel(target))
+            }
+            val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+            val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+            ui.setContent {
+                TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = !recall), onExit = {}) {
+                    XtreamProvider(it.address, it.username, it.password, http)
+                }
+            }
+            val unavailable = context.getString(R.string.live_tv_unavailable)
+            awaitText("$heading · ${start.name}")
+            ui.onNode(hasContentDescription("${first.name},", substring = true)).assertIsFocused()
+            press(Key.DirectionCenter)
+            awaitText(unavailable)
+            if (recall) {
+                press(Key.DirectionCenter)
+                press(Key.DirectionDown)
+                ui.onNodeWithText("${target.name} · West").assertIsFocused()
+                press(Key.DirectionCenter)
+            } else {
+                press(Key.Back)
+                press(Key.Back)
+                awaitText("$heading · ${start.name}")
+                press(Key.DirectionLeft)
+                press(Key.DirectionLeft)
+                awaitText("Sports Guide")
+                ui.onNodeWithText("Sports Guide").performSemanticsAction(SemanticsActions.OnClick)
+                awaitText(event)
+                ui.onNodeWithText(event).performSemanticsAction(SemanticsActions.OnClick)
+                awaitText("Choose a channel")
+                ui.onNodeWithText(target.name).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+            }
+            awaitText(unavailable)
+            if (fromAll) {
+                // Channel up wraps inside the feed's group, even before returning to the EPG.
+                press(Key.ChannelUp)
+                awaitText("Pregame · West")
+                awaitText(unavailable)
+                press(Key.ChannelDown)
+                awaitText(unavailable)
+            }
+            press(Key.Back)
+            press(Key.Back)
+            if (!recall) {
+                awaitText(event)
+                ui.onNodeWithText(event).assertIsFocused()
+                press(Key.Back)
+            }
+            awaitText(target.name)
+            ui.onNodeWithText("${destination.name} · West").assertIsDisplayed()
+            ui.onNode(hasContentDescription("${target.name},", substring = true)).assertIsFocused()
+            ui.waitUntil(5_000) { runBlocking { store.guideCategory() == "${west.key}:group-${destination.id}" } }
+        } finally {
+            server.stop(0)
+        }
+    }
+
     @Test fun playerToolsReturnToFullscreenFromSearchAndSettingsWithPreviewOff() {
         val requests = AtomicInteger()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
