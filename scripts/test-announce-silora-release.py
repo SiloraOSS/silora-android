@@ -89,6 +89,17 @@ class ReleaseAnnouncementTest(unittest.TestCase):
         self.assertIn(f"### What changed\n\n{notes}\n\n", body)
         self.assertNotIn(announce.highlights.EXTENDED_HEADER, body)
 
+    def test_sectioned_embed_keeps_titles_outside_lists_without_emoji(self):
+        summary = (f"{announce.highlights.EXTENDED_HEADER}\n### Sports Guide\n- Scores. *(Silora)*\n"
+                   "### Live TV\n- Channels. *(Silora)*\n### General improvements and fixes\n"
+                   "- Downloads. *(Silo upstream)*\n")
+        announce.highlights.validate(summary.encode())
+        body = announce.embed_body(RELEASE, summary)
+        self.assertIn("### Sports Guide\n\n- Scores. *(Silora)*\n\n### Live TV\n\n- Channels. *(Silora)*\n\n"
+                      "### General improvements and fixes\n\n- Downloads. *(Silo upstream)*\n\n", body)
+        self.assertNotIn("📢", body)
+        self.assertNotIn(announce.highlights.EXTENDED_HEADER, body)
+
     def test_preflight_and_final_embed_count_utf16_units_including_links(self):
         # The bullets alone fit. Adding the three release URLs pushes the embed over 4,000.
         notes = f"- {'📺' * 115} *(Silora)*\n" * 15

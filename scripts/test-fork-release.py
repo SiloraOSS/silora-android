@@ -10,6 +10,7 @@ import tempfile
 import textwrap
 import unittest
 from unittest import mock
+from zipfile import ZipFile
 
 spec = importlib.util.spec_from_file_location("fork_release", Path(__file__).with_name("fork-release.py"))
 release = importlib.util.module_from_spec(spec)
@@ -18,6 +19,27 @@ UPSTREAM = {"version": "1.0.0", "build": 26, "tag": "v1.0.0-beta.26"}
 
 
 class ForkReleaseTest(unittest.TestCase):
+    def test_github_sections_come_from_the_verified_apks_before_the_commit_log(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(release, "recent_changes", return_value="## Recent changes\n\n"):
+            root = Path(tmp)
+            data = (release.highlights.EXTENDED_HEADER + "\n### Sports Guide\n- Scores. *(Silora)*\n"
+                    "### Live TV\n- More channels. *(Silora)*\n").encode()
+            info = dict(self.info(), release_highlights_sha256=hashlib.sha256(data).hexdigest())
+            for module in ("androidApp", "androidTvApp"):
+                apk = root / module / "build/outputs/apk/release" / f"{module}-universal-release.apk"
+                apk.parent.mkdir(parents=True)
+                with ZipFile(apk, "w") as archive:
+                    archive.writestr("assets/" + release.highlights.ASSET, data)
+            release.package(root, info, root / "dist")
+            notes = (root / "dist/RELEASE_NOTES.md").read_text()
+            self.assertIn("## What changed\n\n### Sports Guide\n\n- Scores. *(Silora)*\n\n"
+                          "### Live TV\n\n- More channels. *(Silora)*\n\n## Recent changes", notes)
+            self.assertNotIn(release.highlights.EXTENDED_HEADER, notes)
+            with ZipFile(apk, "w") as archive:
+                archive.writestr("assets/" + release.highlights.ASSET, data + b"\n")
+            with self.assertRaisesRegex(ValueError, "differ from the reviewed summary"):
+                release.package(root, info, root / "other")
+
     def info(self, now=None, run=1, run_id=123456789):
         return release.metadata(now or dt.datetime(2026, 10, 22, 1, tzinfo=dt.timezone.utc), run,
                                 "a" * 40, "b" * 40, upstream=UPSTREAM, run_id=run_id)

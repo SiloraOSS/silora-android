@@ -195,18 +195,14 @@ class SiloraUpdates private constructor(private val context: Context) {
             return
         }
         val highlights = try {
-            context.assets.open("silora-release-highlights.md").bufferedReader().useLines { lines ->
-                lines.filter { it.startsWith("- ") }.joinToString("\n\n") { line ->
-                    "• " + line.removePrefix("- ").removeSuffix(" *(Silora)*").removeSuffix(" *(Silo upstream)*")
-                }
-            }
+            context.assets.open("silora-release-highlights.md").bufferedReader().use { it.readText() }
         } catch (_: FileNotFoundException) {
             ""
         } catch (error: IOException) {
             Log.w("SiloraUpdates", "Could not read the bundled release highlights.", error)
             return
         }
-        if (highlights.isBlank()) store.markWhatChangedHandled(initialCode)
+        if (highlights.lineSequence().none { it.startsWith("- ") }) store.markWhatChangedHandled(initialCode)
         else _state.update { it.copy(whatChanged = highlights) }
     }
 

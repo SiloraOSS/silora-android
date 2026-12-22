@@ -11,8 +11,9 @@ from zipfile import BadZipFile, ZipFile
 
 ASSET = "silora-release-highlights.md"
 BULLET = re.compile(r"- (.+) \*\((?:Silora|Silo upstream)\)\*")
+HEADING = re.compile(r"### [A-Za-z0-9][A-Za-z0-9 &()/,'’-]{0,63}")
 # Keep the opt-in inside the reviewed bytes across local builds, cloud handoffs
-# and retries. Android reads only "- " lines. Discord omits this line too.
+# and retries. Only labeled bullets and optional extended headings are visible.
 EXTENDED_HEADER = "<!-- silora:extended-highlights -->"
 SHORT_MAX_BYTES = 2048
 MAX_BYTES = 12 * 1024  # Up to three UTF-8 bytes per Discord UTF-16 unit.
@@ -24,22 +25,37 @@ def parse(summary):
     extended = lines[0] == EXTENDED_HEADER
     if extended:
         lines = lines[1:]
-    bullets = [line for line in lines if line]
-    if not bullets:
+    entries = [line for line in lines if line]
+    if not entries:
         raise ValueError("Add at least one verified release highlight.")
-    if not all(BULLET.fullmatch(line) for line in bullets):
-        raise ValueError("Use one bullet per line ending in *(Silora)* or *(Silo upstream)*.")
-    return extended, bullets
+    for i, line in enumerate(entries):
+        if BULLET.fullmatch(line):
+            continue
+        if extended and HEADING.fullmatch(line) and line == line.rstrip():
+            if not entries[0].startswith("### ") or i + 1 == len(entries) or not BULLET.fullmatch(entries[i + 1]):
+                raise ValueError("Start each section with a heading followed by at least one labeled bullet.")
+            continue
+        raise ValueError("Use one bullet per line ending in *(Silora)* or *(Silo upstream)*. "
+                         "Only extended highlights support plain ### section headings.")
+    return extended, entries
 
 
-def embed_body(title, date, url, bullets):
+def markdown(entries):
+    """Separate section headings from the surrounding Markdown lists."""
+    return "\n".join(f"\n{line}\n" if line.startswith("### ") else line for line in entries).strip()
+
+
+def embed_body(title, date, url, entries):
     downloads = url.replace("/releases/tag/", "/releases/download/", 1)
     footer = (f"[Phone and tablet APK]({downloads}/silora-phone.apk) · "
               f"[Android TV APK]({downloads}/silora-tv.apk) · "
               f"[Full release notes]({url})")
-    notes = "\n".join(bullets)
-    body = (f"## 📢 {title}\n{date} · Android phones, tablets, and TV\n\n"
-            f"### What changed\n\n{notes}\n\n{footer}")
+    notes = markdown(entries)
+    if not notes.startswith("### "):
+        title = f"📢 {title}"
+        notes = f"### What changed\n\n{notes}"
+    body = (f"## {title}\n{date} · Android phones, tablets, and TV\n\n"
+            f"{notes}\n\n{footer}")
     units = len(body.encode("utf-16-le")) // 2
     if units > EMBED_LIMIT:
         raise ValueError("Shorten the release highlights to fit one Discord embed "
@@ -50,14 +66,16 @@ def embed_body(title, date, url, bullets):
 def validate(data):
     if len(data) > MAX_BYTES:
         raise ValueError(f"Release highlights exceed {MAX_BYTES} UTF-8 bytes.")
-    extended, bullets = parse(data.decode("utf-8"))
+    extended, entries = parse(data.decode("utf-8"))
     if not extended:
         if len(data) > SHORT_MAX_BYTES:
             raise ValueError(f"Release highlights exceed {SHORT_MAX_BYTES} UTF-8 bytes.")
-        if len(bullets) > 4:
+        if len(entries) > 4:
             raise ValueError("Write one to four release highlights.")
     limit = 240 if extended else 120
-    for line in bullets:
+    for line in entries:
+        if line.startswith("### "):
+            continue
         text = BULLET.fullmatch(line)[1]
         if len(text) > limit or text != text.strip():
             raise ValueError(f"Use up to {limit} characters per highlight before its origin label.")
@@ -68,7 +86,7 @@ def validate(data):
         # Reserve a 96-unit title and a 20-digit suffix for either release route.
         embed_body("X" * 96, "Dec 31, 2099",
                    "https://github.com/SiloraOSS/silora-android/releases/tag/"
-                   "build-2099-12-31.235959.99999999999999999999", bullets)
+                   "build-2099-12-31.235959.99999999999999999999", entries)
     return hashlib.sha256(data).hexdigest()
 
 
@@ -98,11 +116,12 @@ def verify(apk, expected):
         raise ValueError(f"{apk.name}: Missing the bundled release highlights.") from error
     if validate(data) != expected:
         raise ValueError(f"{apk.name}: Bundled release highlights differ from the reviewed summary.")
+    return data
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("draft", type=Path, help="plain labeled bullet lines")
+    parser.add_argument("draft", type=Path, help="labeled bullets with optional extended ### headings")
     parser.add_argument("--extended-highlights", action="store_true",
                         help="allow longer notes within the single Discord embed budget")
     parser.add_argument("--output", type=Path, required=True, help="new private file to review and bundle")

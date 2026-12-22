@@ -219,6 +219,14 @@ def package(root, info, out, *, targets=("phone", "tv")):
     for path in sources.values():
         if not path.is_file() or path.stat().st_size == 0:
             raise ValueError(f"missing or empty release APK: {path}")
+    # Read only the reviewed, checksum-matched sections from the selected APKs.
+    summary = ""
+    if digest := info.get("release_highlights_sha256"):
+        for path in sources.values():
+            data = highlights.verify(path, digest)
+        _, entries = highlights.parse(data.decode("utf-8"))
+        if entries[0].startswith("### "):
+            summary = "## What changed\n\n" + highlights.markdown(entries) + "\n\n"
     changelog = recent_changes(root, info)
     out.mkdir(parents=True, exist_ok=True)
     for name, source in sources.items():
@@ -232,6 +240,7 @@ def package(root, info, out, *, targets=("phone", "tv")):
         "Silora is a fork of the Silo Android clients. **Ignore HEVC Level Limits** is on by default. "
         "Silora omits HEVC level limits from the capabilities it reports for playback and downloads "
         "so it can attempt playback even when a file exceeds the decoder's reported HEVC level.\n\n"
+        + summary
         + changelog
         + "## Downloads\n\n"
         + ("- `silora-phone.apk`: Android phones and tablets.\n" if "phone" in targets else "")

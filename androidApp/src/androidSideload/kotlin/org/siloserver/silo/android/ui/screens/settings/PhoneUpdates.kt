@@ -45,6 +45,7 @@ import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
 import org.siloserver.silo.android.R
 import org.siloserver.silo.common.player.ActivePlayerHolder
+import org.siloserver.silo.common.ui.formatReleaseHighlights
 import org.siloserver.silo.updates.InstallMethod
 import org.siloserver.silo.updates.SiloraUpdates
 import org.siloserver.silo.updates.UpdateCheckInterval
@@ -366,7 +367,12 @@ internal object PhoneUpdates {
                         }
                     }
                 },
-                text = { Text(whatChanged, Modifier.verticalScroll(rememberScrollState())) },
+                text = {
+                    Text(
+                        text = remember(whatChanged) { formatReleaseHighlights(whatChanged) },
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                    )
+                },
                 confirmButton = {
                     TextButton(onClick = dismiss) { Text(stringResource(UpdatesR.string.updates_got_it)) }
                 },

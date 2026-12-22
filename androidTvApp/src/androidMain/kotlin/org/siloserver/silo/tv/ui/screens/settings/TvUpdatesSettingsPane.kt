@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.siloserver.silo.common.player.ActivePlayerHolder
+import org.siloserver.silo.common.ui.formatReleaseHighlights
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
@@ -435,7 +436,7 @@ internal fun TvWhatChangedDialog(version: String, whatChanged: String, onDismiss
             )
         }
         Text(
-            text = whatChanged,
+            text = remember(whatChanged) { formatReleaseHighlights(whatChanged) },
             style = TvPlayerType.Body,
             modifier = Modifier.fillMaxWidth().tvDialogScrollIndicators(scroll).verticalScroll(scroll),
         )

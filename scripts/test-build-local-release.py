@@ -31,6 +31,17 @@ class ReleaseHighlightsTests(unittest.TestCase):
             with self.subTest(size=len(invalid)), self.assertRaises(ValueError):
                 highlights.validate(invalid)
 
+    def test_sections_only_in_extended_notes_and_each_needs_a_labeled_bullet(self):
+        header = highlights.EXTENDED_HEADER + "\n"
+        section = "### Sports Guide\n"
+        bullet = "- Watch a game. *(Silora)*\n"
+        highlights.validate((header + section + bullet).encode())
+        for invalid in (section + bullet, header + section, header + section * 2 + bullet,
+                        header + bullet + section + bullet, header + section + "- No origin.\n",
+                        header + "### @everyone\n" + bullet, header + "### 📺 Live TV\n" + bullet):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                highlights.validate(invalid.encode())
+
     def test_extended_bullet_length_and_source(self):
         header = (highlights.EXTENDED_HEADER + "\n").encode()
         bullet = b"- " + b"x" * 240 + b" *(Silo upstream)*"

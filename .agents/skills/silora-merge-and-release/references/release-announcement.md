@@ -51,9 +51,15 @@ which devices it affects and where to find new options when useful. Include
 important fixes as well as new features. Group related minor changes by
 origin. Aim for 8–15 bullets for a large release, using fewer or more as the
 changes warrant. Allow up to 240 characters per bullet before its origin.
-Avoid extra headings, code, commit lists and implementation details.
+Group related changes under plain `### Topic` headings when helpful, for
+example `### Sports Guide`, `### Live TV`, then `### General improvements and fixes`.
+Use no emoji or origin labels on headings. If using sections, start with a
+heading and put at least one labeled bullet under each. Both apps render
+headings in bold. Discord and GitHub keep them above their bullets, with
+the separate GitHub commit list following the summary. Avoid code, commit
+lists and implementation details in highlights.
 
-Write only the labeled bullet lines to a private `highlights-draft.md`.
+Write the optional headings and labeled bullets to a private `highlights-draft.md`.
 Before any signed build, run the offline check below in the selected checkout
 under the [reservation](execution.md#coordinate-with-other-local-runs).
 
@@ -73,7 +79,7 @@ the build, verification, handoff and announcement.
 Only this preparation helper takes the skill's `--extended-highlights` switch.
 The marker is invisible in Discord and both apps.
 
-Show Matt the full proposed bullets and baseline in chat. For an interactive
+Show Matt the full proposed headings, bullets and baseline in chat. For an interactive
 run, save `awaiting_highlights_review`, release the reservation and wait for
 wording acceptance or edits. On resumption reclaim the reservation and
 recheck the pinned source (including any staged merge tree), Latest and

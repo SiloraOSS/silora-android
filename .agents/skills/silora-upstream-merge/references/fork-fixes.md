@@ -1955,7 +1955,9 @@ Sideloaded phone and TV builds use the same installer and update rules.
   after an automatic install, and per-build `What Changed` delivery in
   `SiloraUpdates.kt`. Preserve the shared release highlights asset and the
   phone's picture-in-picture dialog suppression. Read every bullet and omit
-  the extended file marker and origin labels on both clients. In
+  the extended file marker and origin labels on both clients. Keep
+  `ReleaseHighlights.kt` and `ReleaseHighlightsTest.kt` in `android-shared`.
+  Both clients render section headings in bold above their first bullet. In
   `TvUpdatesSettingsPane.kt`, `TvWhatChangedDialog` opts into reserving action
   space in `TvDialog.kt` and shares `tvDialogScrollIndicators` with
   `TvExpandableSynopsis.kt`. Check short and overflowing notes on TV. Verify
@@ -2238,6 +2240,9 @@ full-embed length check and shared renderer used by
 `scripts/announce-silora-release.py`. Check `test-build-local-release.py` and
 `test-announce-silora-release.py` for byte-identical local and cloud notes,
 hidden marker, origin labels and rejection of oversized announcements.
+Keep optional plain `###` headings in extended notes only. Check
+`test-fork-release.py` for sections from the verified APKs above the separate
+GitHub commit list. Include headings and spacing in the Discord size check.
 Use the release scripts' tests for source and archive identity, release order,
 dependency retries, and verified announcements.
 Preserving these files does not authorize running a release or changing its
