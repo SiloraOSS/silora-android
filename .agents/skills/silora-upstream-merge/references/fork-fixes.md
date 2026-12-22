@@ -1097,7 +1097,12 @@ Use the normal signed TV build. Preserve the signed-in account and profile
 guard in `LiveTvRoute` inside `TvMainShell`. Keep the old outer route in
 `TvAppNavigation` for saved stacks. The shell must let the guide handle
 Up, Back and long presses. Check `LiveNavigationSidebar` with a second tap
-of Left from groups. Check the active profile's avatar and visible Movies
+of Left from groups. In `Shortcut`, keep the auto-sized labels measured at
+their expanded width behind a start-aligned clip while only icons show.
+Only the shortcut should announce the label. Verify opening, closing and
+reversing the slide with a live preview, including long labels. Check a
+release trace for repeated text layout during the 200 ms animation.
+Check the active profile's avatar and visible Movies
 and Series libraries. Right and Back should restore the highlighted group
 and then the original guide cell without retuning. Dismiss the profile
 menu back to its shortcut. Open Settings with Live TV selected and check

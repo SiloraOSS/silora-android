@@ -1259,16 +1259,18 @@ private fun CategorySidebar(
     onSelect: (Category) -> Unit,
     onPlaylistHold: (String) -> Unit,
 ) {
-    if (panel == GuidePanel.Grid && slide.value == 0.dp) return
+    // Keep the shortcut measurements between visits to groups. Opening the
+    // first panel shouldn't have to size the second panel's labels as well.
     LiveNavigationSidebar(
         navigation = navigation,
-        width = slide.value - CategorySidebarWidth,
+        width = { slide.value - CategorySidebarWidth },
         expanded = panel == GuidePanel.Navigation,
         onCategories = { onPanel(GuidePanel.Categories) },
         onGuide = { onPanel(GuidePanel.Grid) },
         onSearch = onSearch,
         onSports = onSports,
     )
+    if (panel == GuidePanel.Grid && slide.value == 0.dp) return
     Column(
         Modifier.fillMaxHeight().width(CategorySidebarWidth)
             .offset { IntOffset(slide.value.roundToPx() - CategorySidebarWidth.roundToPx(), 0) }

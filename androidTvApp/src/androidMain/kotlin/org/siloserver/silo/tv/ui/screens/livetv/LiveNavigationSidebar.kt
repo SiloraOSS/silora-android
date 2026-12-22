@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -37,19 +37,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
@@ -66,7 +70,7 @@ internal val LiveNavigationWidth = 184.dp
 @Composable
 internal fun LiveNavigationSidebar(
     navigation: LiveNavigation,
-    width: Dp,
+    width: () -> Dp,
     expanded: Boolean,
     onCategories: () -> Unit,
     onGuide: () -> Unit,
@@ -86,8 +90,18 @@ internal fun LiveNavigationSidebar(
     val colors = MaterialTheme.colorScheme
     Column(
         Modifier.fillMaxHeight()
-            .offset(x = (width - LiveIconWidth).coerceAtMost(0.dp))
-            .width(width.coerceIn(LiveIconWidth, LiveNavigationWidth))
+            .layout { measurable, constraints ->
+                // Read the slide during layout so the shortcuts don't recompose every frame.
+                val visible = width().roundToPx()
+                val rail = constraints.constrainWidth(
+                    visible.coerceIn(LiveIconWidth.roundToPx(), LiveNavigationWidth.roundToPx()),
+                )
+                val child = measurable.measure(constraints.copy(minWidth = rail, maxWidth = rail))
+                layout(child.width, child.height) {
+                    // A fast second Left can request focus before the icons reach the screen.
+                    if (visible > 0 || expanded) child.placeRelative((visible - rail).coerceAtMost(0), 0)
+                }
+            }
             .background(colors.surfaceVariant)
             .padding(horizontal = 12.dp, vertical = 20.dp)
             .focusGroup()
@@ -179,11 +193,20 @@ private fun Shortcut(
                 avatar?.invoke()
             }
         }
-        if (expanded) BasicText(
-            label, Modifier.padding(end = 7.dp),
-            style = MaterialTheme.typography.labelLarge.copy(color = foreground),
-            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 18.sp),
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        // Size the label once while the icons are showing. Only the reveal changes
+        // width during the slide, so auto-size never searches again for each frame.
+        Box(
+            Modifier.clipToBounds()
+                .wrapContentWidth(Alignment.Start, unbounded = true)
+                .width(LiveNavigationWidth - LiveIconWidth)
+                .then(if (expanded) Modifier else Modifier.clearAndSetSemantics {}),
+        ) {
+            BasicText(
+                label, Modifier.padding(end = 7.dp),
+                style = MaterialTheme.typography.labelLarge.copy(color = foreground),
+                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 18.sp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
