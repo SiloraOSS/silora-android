@@ -2227,6 +2227,17 @@ Follow `scripts/generate-silora-branding.py`, `scripts/sync-silora-strings.py`,
 and `TvLauncherIconAssetsTest`. `ClientBuildIdentity.kt` avoids repeating the
 upstream build number in Settings when the fork version label already has it.
 
+For `identity`, keep the shared `StartupSplashAsset.kt` selection in
+`StartupSplashVideo` on TV and mobile. Read the device's current local date
+once per splash. Run `StartupSplashAssetTest` for both year boundaries,
+time zones and tiers. Preserve the AVC capability check, original playback
+timing, sizing, black background and fades. Check both optimized APKs for
+`startup_splash.mp4` and `startup_splash_hd.mp4` plus
+`startup_splash_christmas.mp4` and `startup_splash_christmas_hd.mp4` in
+shared raw resources. The first file in each pair is 720p30 and the second
+is 1080p60. Regenerating branding must leave the two supplied Christmas
+videos byte-for-byte intact.
+
 Preserve existing fork workflows, signing/version metadata, APK verification,
 and Linux/macOS build helpers when resolving overlaps. Local signed builds
 retain matching R8 mappings beside their APKs. Relevant files include

@@ -110,6 +110,7 @@ def render(name, width, height):
 
 
 def generate_splash():
+    # Only regenerate the two original files. Seasonal videos are supplied separately.
     # Keep the existing decoder tiers: 720p30 AVC 3.1 for weaker TV boxes,
     # and 1080p60 AVC 4.2 for devices that advertise support for it.
     raw = ROOT / "android-shared/src/androidMain/res/raw"

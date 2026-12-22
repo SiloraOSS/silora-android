@@ -5,6 +5,9 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
 import androidx.annotation.RawRes
+import java.time.Clock
+import java.time.LocalDate
+import java.time.Month
 import org.siloserver.silo.common.R
 
 /**
@@ -22,7 +25,15 @@ import org.siloserver.silo.common.R
  */
 @RawRes
 fun startupSplashRes(): Int =
-    if (supportsAvc1080p60()) R.raw.startup_splash_hd else R.raw.startup_splash
+    startupSplashRes(Clock.systemDefaultZone(), hd = supportsAvc1080p60())
+
+// Resolve the device's local date once per splash, never once per process.
+@RawRes
+internal fun startupSplashRes(clock: Clock, hd: Boolean): Int =
+    when (LocalDate.now(clock).month) {
+        Month.DECEMBER -> if (hd) R.raw.startup_splash_christmas_hd else R.raw.startup_splash_christmas
+        else -> if (hd) R.raw.startup_splash_hd else R.raw.startup_splash
+    }
 
 private const val HD_WIDTH = 1920
 private const val HD_HEIGHT = 1080
