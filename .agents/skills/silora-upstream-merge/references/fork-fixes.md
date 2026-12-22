@@ -1216,9 +1216,12 @@ targets the named playlist and EPG is unavailable with no enabled sources.
 See `LiveTvCacheReturnTest` and `PlaylistRefreshesTest`.
 Keep **Guide inactivity timeout** in Live TV guide settings. Verify the
 10-minute default and **Off** in `LiveTvExperimentTest`. In `TvLiveScreen`,
-expire only while the foreground grid has a playing preview. The timeout
-uses the existing full-screen transition and keeps the current player and
-stream. Check input resets and focus loss in `GuideInactivityTimerTest`.
+time the foreground grid and both sidebars from the last input. Clear the
+sidebar when expanding the tuned preview, without selecting a highlighted
+group or retuning. In `LiveChannelPlayer`, keep the countdown composed
+through buffering and reconnects. Wait for playing video if the deadline
+passes during recovery. Check input during recovery, focus loss and disabled
+previews in `GuideInactivityTimerTest`.
 With favorites in only one playlist, verify the other playlist’s empty
 message refers only to that playlist. Global Favorites should still show the
 saved channels. Each All Channels view has a 10,000-channel cap. Keep the full catalog

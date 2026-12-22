@@ -364,6 +364,7 @@ private fun LiveBrowser(
     var fullscreen by visit.fullscreen
     var replayReturn by visit.replayReturn
     fun openFullscreen() {
+        panel = GuidePanel.Grid
         // Freeze the guide time at entry. Seeking or continuing into the next recording
         // must not move the viewer's original place in history.
         replayReturn = cursor.value.takeIf { replay != null && it.freeScroll && it.time < clockSeconds() }
@@ -648,7 +649,8 @@ private fun LiveBrowser(
     }
     var exitPrompt by remember { mutableStateOf(false) }
     val inactivityTimer = if (guide.inactivityTimeout.durationMs > 0 && guide.showPreview &&
-        !fullscreen && hasGrid && !categoriesOpen && !searching && !sportsOpen && !helpOpen &&
+        !fullscreen && (hasGrid || categoriesOpen) && !navigation.profileOpen &&
+        !searching && !sportsOpen && !helpOpen &&
         !exitPrompt && !saveFailed && editor == null && !updating
     ) GuideInactivityTimer(guide.inactivityTimeout.durationMs, guideInteraction, ::openFullscreen) else null
 
@@ -766,7 +768,6 @@ private fun LiveBrowser(
         if (sportsOpen && !fullscreen) return@onPreviewKeyEvent false
         backPress.handle(key, { back() }) {
             if (!helpOpen && !fullscreen && tuned != null && editor == null && !updating) {
-                panel = GuidePanel.Grid
                 openFullscreen()
             } else {
                 back(shortPress = false)

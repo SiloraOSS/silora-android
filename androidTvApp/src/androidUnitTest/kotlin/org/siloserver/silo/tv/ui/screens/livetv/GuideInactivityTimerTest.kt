@@ -21,16 +21,15 @@ import org.robolectric.annotation.Config
 class GuideInactivityTimerTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
 
+    private val input = mutableIntStateOf(0)
+    private val playing = mutableStateOf(true)
+    private val focused = mutableStateOf(true)
+    private val timeout = mutableLongStateOf(1_000)
+    private val previewEnabled = mutableStateOf(true)
+    private var expansions = 0
+
     @Test fun interactionAndLossOfFocusRestartTheIdlePeriod() {
-        val input = mutableIntStateOf(0)
-        val focused = mutableStateOf(true)
-        val window = object : WindowInfo { override val isWindowFocused get() = focused.value }
-        var expansions = 0
-        ui.setContent {
-            CompositionLocalProvider(LocalWindowInfo provides window) {
-                GuideInactivityTimer(1_000, input) { expansions++ }.Countdown()
-            }
-        }
+        startPreview()
         ui.mainClock.advanceTimeBy(800)
         update { input.intValue++ }
         ui.mainClock.advanceTimeBy(800)
@@ -49,26 +48,66 @@ class GuideInactivityTimerTest {
         ui.runOnIdle { assertEquals(1, expansions) }
     }
 
-    @Test fun offAndRemovalOfThePlayingPreviewPreventExpansion() {
-        val input = mutableIntStateOf(0)
-        val timeout = mutableLongStateOf(0)
-        val playingPreview = mutableStateOf(true)
-        val window = object : WindowInfo { override val isWindowFocused = true }
-        var expansions = 0
-        ui.setContent {
-            CompositionLocalProvider(LocalWindowInfo provides window) {
-                if (playingPreview.value) GuideInactivityTimer(timeout.longValue, input) { expansions++ }.Countdown()
-            }
-        }
+    @Test fun offAndRemovalOfThePreviewPreventExpansion() {
+        timeout.longValue = 0
+        startPreview()
         ui.mainClock.advanceTimeBy(1_500)
         update {
             assertEquals(0, expansions)
             timeout.longValue = 1_000
         }
         ui.mainClock.advanceTimeBy(800)
-        update { playingPreview.value = false }
+        update { previewEnabled.value = false }
         ui.mainClock.advanceTimeBy(2_000)
         ui.runOnIdle { assertEquals(0, expansions) }
+    }
+
+    @Test fun bufferingDoesNotMoveTheDeadline() {
+        startPreview()
+        ui.mainClock.advanceTimeBy(400)
+        update { playing.value = false }
+        ui.mainClock.advanceTimeBy(400)
+        update { playing.value = true }
+        ui.runOnIdle { assertEquals(0, expansions) }
+        ui.mainClock.advanceTimeBy(300)
+        ui.runOnIdle { assertEquals(1, expansions) }
+    }
+
+    @Test fun reconnectPastTheDeadlineExpandsOnlyWhenPlaybackResumes() {
+        startPreview()
+        ui.mainClock.advanceTimeBy(800)
+        update { playing.value = false }
+        ui.mainClock.advanceTimeBy(2_000)
+        update {
+            assertEquals(0, expansions)
+            playing.value = true
+        }
+        ui.runOnIdle { assertEquals(1, expansions) }
+    }
+
+    @Test fun inputWhileWaitingForRecoveryStartsANewIdlePeriod() {
+        startPreview()
+        update { playing.value = false }
+        ui.mainClock.advanceTimeBy(1_100)
+        update {
+            input.intValue++
+            playing.value = true
+        }
+        ui.mainClock.advanceTimeBy(800)
+        ui.runOnIdle { assertEquals(0, expansions) }
+        ui.mainClock.advanceTimeBy(300)
+        ui.runOnIdle { assertEquals(1, expansions) }
+    }
+
+    private fun startPreview() {
+        val window = object : WindowInfo { override val isWindowFocused get() = focused.value }
+        ui.setContent {
+            CompositionLocalProvider(LocalWindowInfo provides window) {
+                if (previewEnabled.value) {
+                    GuideInactivityTimer(timeout.longValue, input) { expansions++ }.Countdown(playing.value)
+                }
+            }
+        }
     }
 
     private fun update(block: () -> Unit) {

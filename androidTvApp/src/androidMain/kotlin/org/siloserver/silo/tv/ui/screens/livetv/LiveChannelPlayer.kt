@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -655,9 +654,7 @@ internal fun LiveChannelPlayer(
     }
     val tuningLive = replay == null && (status == R.string.live_tv_tuning || status == R.string.live_tv_reconnecting_live)
     val showingVideo = rendered && !tuningLive
-    if (!fullscreen && showingVideo && videoPlaying) {
-        key(channel.key, replay) { guideInactivityTimer?.Countdown() }
-    }
+    guideInactivityTimer?.Countdown(previewPlaying = showingVideo && videoPlaying)
     LaunchedEffect(fullscreen, channel.key, replay, showingVideo) {
         if (fullscreen && showingVideo) onWatched()
     }
