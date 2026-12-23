@@ -58,6 +58,7 @@ import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.tv.ui.components.TvDialogActionStyle
 import org.siloserver.silo.tv.ui.components.tvDialogScrollIndicators
 import org.siloserver.silo.tv.ui.focus.claimFocusOrReport
+import org.siloserver.silo.tv.ui.screens.player.ProvideTvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 import org.siloserver.silo.tv.ui.theme.TvRailScrollSpec
 import org.siloserver.silo.updates.InstallMethod
@@ -367,18 +368,15 @@ internal fun TvUpdateDialogs(updates: SiloraUpdates, ready: Boolean, launch: Int
             updates.dismissUpdateOffer(release.versionCode)
             prompt = null
         }
-        TvDialog(
-            title = stringResource(R.string.updates_offer_title),
-            message = stringResource(R.string.updates_offer_message, release.versionName),
-            actions = listOf(
-                TvDialogAction(stringResource(R.string.updates_later), onClick = {
-                    updates.later(release.versionCode)
-                    prompt = null
-                }),
-                TvDialogAction(stringResource(R.string.updates_install_now), onClick = {
-                    if (updates.installNow(context, R.string.updates_permission)) dismiss()
-                }, style = TvDialogActionStyle.Primary),
-            ),
+        TvUpdateOfferDialog(
+            version = release.versionName,
+            onLater = {
+                updates.later(release.versionCode)
+                prompt = null
+            },
+            onInstall = {
+                if (updates.installNow(context, R.string.updates_permission)) dismiss()
+            },
             onDismissRequest = dismiss,
         )
     } else if (ready && prompt == UpdatePrompt.STANDALONE_UPDATER && noticePending && !state.busy) {
@@ -397,6 +395,26 @@ internal fun TvUpdateDialogs(updates: SiloraUpdates, ready: Boolean, launch: Int
             updates.dismissWhatChanged()
             prompt = null
         }
+    }
+}
+
+@Composable
+internal fun TvUpdateOfferDialog(
+    version: String,
+    onLater: () -> Unit,
+    onInstall: () -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    ProvideTvPlayerChrome {
+        TvDialog(
+            title = stringResource(R.string.updates_offer_title),
+            message = stringResource(R.string.updates_offer_message, version),
+            actions = listOf(
+                TvDialogAction(stringResource(R.string.updates_later), onLater),
+                TvDialogAction(stringResource(R.string.updates_install_now), onInstall, style = TvDialogActionStyle.Primary),
+            ),
+            onDismissRequest = onDismissRequest,
+        )
     }
 }
 

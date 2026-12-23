@@ -2379,6 +2379,9 @@ Sideloaded phone and TV builds use the same installer and update rules.
   storage failures, and recovery of Standard and Shizuku submissions. Preserve
   the distinction between a cancelled or abandoned session and one whose
   result is still unknown.
+- The TV update offer in `TvUpdateOfferDialog` uses `ProvideTvPlayerChrome`
+  so the dialog card, text and focused action follow the active UI style.
+  Verify a custom palette and initial focus on **Later**.
 - Check the one-time standalone updater notice, the opt-in system notification
   after an automatic install, and per-build `What Changed` delivery in
   `SiloraUpdates.kt`. Preserve the shared release highlights asset and the
