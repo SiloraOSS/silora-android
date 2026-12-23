@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
@@ -62,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -1134,6 +1136,7 @@ private fun LiveBrowser(
             else Modifier.align(Alignment.TopEnd)
                 .padding(top = if (guide.standardPreview) StandardGuideTop else 24.dp, end = sideMargin)
                 .width(guide.previewWidth).aspectRatio(16f / 9f)
+                .shadow(6.dp, RoundedCornerShape(8.dp), clip = true)
             val playing = sources.getValue(channel.playlist)
             val group = tuned?.takeIf { it.category != null }?.lineup ?: lineup
             val multiviewSources = remember(sources, group, favorites, history) {

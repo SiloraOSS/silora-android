@@ -74,6 +74,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -213,10 +216,10 @@ internal fun LiveGuide(
     val channel = channels[index]
     val moving = editor is GuideEditor.Reorder && editor.moving
     val source = sources.getValue(channel.playlist)
-    val categoryTitle = when {
-        sources.size == 1 -> category
-        global -> "$category · ${stringResource(R.string.live_tv_all_playlists)}"
-        else -> "$category · ${source.playlist.name}"
+    val playlistLabel = when {
+        sources.size == 1 -> null
+        global -> stringResource(R.string.live_tv_all_playlists)
+        else -> source.playlist.name
     }
     val displayName = channel.displayName
     val channelLabel = if (global && sources.size > 1) "$displayName · ${source.playlist.name}" else displayName
@@ -330,32 +333,53 @@ internal fun LiveGuide(
         else -> stringResource(R.string.live_tv_not_recorded, label)
     }
     val range = program?.let { "${time(it.start)} – ${time(it.end)}" } ?: time(position.time)
-    val programTitleStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp, lineHeight = 32.sp)
-    Column(header.fillMaxWidth().height(headerHeight - hintHeight)) {
-        if (categoriesOpen && options.showPreview) {
-            // Stack the metadata so the title can wrap without moving the preview or the grid.
-            Text(channelLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(heading, Modifier.padding(vertical = 2.dp), style = programTitleStyle,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(range, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val stacked = categoriesOpen && options.showPreview
+    val ink = MaterialTheme.colorScheme.onBackground
+    val metadataStyle = MaterialTheme.typography.labelSmall.copy(letterSpacing = (-.2).sp)
+    val groupHeading = buildAnnotatedString {
+        when (editor) {
+            is GuideEditor.Favorites -> append("${stringResource(R.string.live_tv_manage_favorites)} · ")
+            is GuideEditor.Reorder -> append("${stringResource(R.string.live_tv_reorder)} · ")
+            null -> Unit
+        }
+        append(category)
+        if (playlistLabel != null) {
+            pushStyle(SpanStyle(color = ink.copy(alpha = .65f), fontWeight = FontWeight.Medium, letterSpacing = 0.sp))
+            append(" · $playlistLabel")
+            pop()
+        }
+    }
+    val day = date(position.time)
+    val scheduleLabel = if (day == date(now)) range else "$day  ·  $range"
+    Column(header.fillMaxWidth().height(headerHeight - hintHeight).padding(top = if (options.standardPreview) 13.dp else 0.dp)) {
+        if (stacked) {
+            Text(channelLabel, style = metadataStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         } else {
-            val groupHeading = when (editor) {
-                is GuideEditor.Favorites -> "${stringResource(R.string.live_tv_manage_favorites)} · $categoryTitle"
-                is GuideEditor.Reorder -> "${stringResource(R.string.live_tv_reorder)} · $categoryTitle"
-                null -> categoryTitle
-            }
-            Text(groupHeading, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Column(Modifier.fillMaxWidth().padding(top = if (options.showPreview) 10.dp else 6.dp)) {
-                Text(heading, style = programTitleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("$channelLabel   ·   ${date(position.time)}   ·   $range", style = MaterialTheme.typography.bodyMedium,
+            Text(groupHeading, color = ink.copy(alpha = .8f),
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = .35.sp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(heading, Modifier.padding(top = if (options.showPreview && !stacked) 9.dp else 3.dp),
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 30.sp, lineHeight = 35.sp, letterSpacing = (-.8).sp),
+            maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().padding(top = if (options.showPreview) 5.dp else 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!stacked) {
+                Text("$channelLabel  ·", Modifier.weight(1f, fill = false), style = metadataStyle,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(scheduleLabel, style = metadataStyle.copy(fontWeight = FontWeight.Normal), color = ink.copy(alpha = .92f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (program != null && now in program.start until program.end) {
+                GuideProgress(program, now)
             }
         }
         Text(program?.description.orEmpty(),
-            modifier = Modifier.fillMaxWidth().padding(top = if (options.showPreview) 8.dp else 0.dp),
-            style = MaterialTheme.typography.bodyMedium, overflow = TextOverflow.Ellipsis)
+            modifier = Modifier.fillMaxWidth().padding(top = if (options.showPreview) 10.dp else 3.dp),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 17.5.sp, letterSpacing = (-.15).sp),
+            color = ink.copy(alpha = .8f), overflow = TextOverflow.Ellipsis)
     }
-    val rail = (if (options.twoLineNames) 252.dp else 230.dp) + (if (editor != null) 33.dp else 0.dp)
+    val rail = (if (options.twoLineNames) 272.dp else 250.dp) + (if (editor != null) 33.dp else 0.dp)
     val numberStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", textAlign = TextAlign.Center)
     // Center numbers in the same space across groups. Fit longer numbers without moving logos or names.
     val numberWidth = if (options.showChannelNumbers) {
@@ -657,7 +681,7 @@ internal fun LiveGuide(
         val restartable = listing != null && listing.end > now && listing.canOpenArchive(history, now)
         GuideChannelMenu(
             channel = channelLabel,
-            category = categoryTitle,
+            category = if (playlistLabel != null) "$category · $playlistLabel" else category,
             favorite = channel.key in favorites,
             help = {
                 menuOpen = false
@@ -802,6 +826,19 @@ private fun animatedGuideWindow(target: Long): Long {
 }
 
 @Composable
+private fun GuideProgress(program: GuideProgram, now: Long) {
+    val colors = MaterialTheme.colorScheme
+    val played = (now - program.start).toFloat() / (program.end - program.start)
+    val shape = RoundedCornerShape(2.dp)
+    Box(Modifier.size(64.dp, 3.dp).background(colors.onBackground.copy(alpha = .22f), shape)) {
+        Box(Modifier.fillMaxWidth(played).fillMaxHeight().background(colors.primary, shape))
+    }
+    Text(stringResource(R.string.live_tv_minutes_left, (program.end - now + 59) / 60),
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 15.5.sp),
+        color = colors.primary, maxLines = 1)
+}
+
+@Composable
 private fun GuideRuler(rail: Dp, window: Long, now: Long, date: (Long) -> String, time: (Long) -> String, height: Dp) {
     Row(Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.width(rail).padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically,
@@ -860,7 +897,7 @@ internal fun Modifier.guideNameMarquee(enabled: Boolean = true): Modifier =
 
 @Composable
 private fun GuideChannelName(name: String, color: Color, twoLines: Boolean, scroll: Boolean, modifier: Modifier) {
-    val style = MaterialTheme.typography.labelLarge.copy(color = color)
+    val style = MaterialTheme.typography.labelLarge.copy(color = color, fontSize = 17.sp, letterSpacing = (-.35).sp)
     if (!scroll) {
         Text(name, modifier, maxLines = if (twoLines) 2 else 1, overflow = TextOverflow.Ellipsis, style = style)
         return

@@ -987,8 +987,25 @@ internal fun LiveChannelPlayer(
                 R.string.live_tv_reconnecting_live -> stringResource(R.string.live_tv_preview_reconnecting, channel.name)
                 else -> stringResource(if (replay == null) R.string.live_tv_preview_channel else R.string.live_tv_replay_channel, channel.name)
             }
-            Text(caption, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = .72f)).padding(horizontal = 5.dp))
+            // Only the ordinary live label times out. Keep tuning, replay and recovery messages visible.
+            val transient = status == null && replay == null && showingVideo
+            var showCaption by remember(channel.key, transient) { mutableStateOf(true) }
+            LaunchedEffect(channel.key, transient) {
+                if (transient) {
+                    delay(2500)
+                    showCaption = false
+                }
+            }
+            AnimatedVisibility(
+                visible = showCaption,
+                modifier = Modifier.align(Alignment.BottomStart).padding(7.dp),
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                Text(caption, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.background(Color.Black.copy(alpha = .72f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 7.dp, vertical = 2.dp))
+            }
         } else if (!searchOpen) ProvideTvPlayerChrome {
             if (canSplit && multiviewSources != null) {
                 split.Panels(channel, multiviewSources, onRecall)

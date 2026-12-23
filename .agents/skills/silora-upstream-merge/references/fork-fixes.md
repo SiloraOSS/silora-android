@@ -891,13 +891,14 @@ errors immediately. Check manual and startup entry frame by frame. Run the
 slow-provider case in `LiveTvCacheReturnTest` to verify Left and OK open groups.
 
 Keep the standard `LiveGuide.kt` header local to the TV guide. Use
-18 sp semibold for the group, 26 sp semibold for the selected program
-and 18 sp regular for the channel, time and description. Preserve seven
-visible rows in the standard layout and `LiveTitle` on other Live TV screens.
+15 sp semibold for the group, a softer playlist label, 30 sp semibold for
+the title, 16 sp for channel and time and 17.5 sp for the synopsis. Check
+`GuideProgress` on a current listing and verify it disappears in gaps,
+history and future listings. Keep the date for other days. Preserve seven
+rows in the standard layout and `LiveTitle` on other Live TV screens.
 
 In `LiveGuide`, `categoriesOpen && options.showPreview` selects the compact
-header. Keep the 26 sp semibold title on up to two lines between the 18 sp
-channel name and 18 sp time range. Fit the 18 sp description into the
+header. Allow two title lines between the channel and time. Fit the synopsis into the
 remaining height. Press Left at Now, then Right. Check short and long titles,
 missing descriptions and long channel names. Check that the channel and
 time each stay on one line and that the grid and preview stay in place.
@@ -1211,10 +1212,14 @@ two- and three-digit group sizes and verify the number's center, logo
 and channel name stay put. Check that 10,000 displays in full and hiding
 numbers frees the space for names.
 Hiding clocks and arrows must leave replay eligibility intact. Check every
-combination of two-line names and scrolling. In `LiveGuide`, reserve 230 dp
-for the channel name and logo column with single-line names and 252 dp with
-two-line names. Fit guide logos inside 42 × 30 dp without stretching them.
-Check wide and square logos beside channel numbers and long names.
+combination of two-line names and scrolling. In `LiveGuide`, keep the channel
+column, ruler and grid aligned at 250 dp for one line and 272 dp for two.
+Keep the two-line column 22 dp wider when adjusting both layouts.
+With numbers and logos on, check a row with a visible catch-up clock and a
+long name such as `CINEMAX ACTION HD EAST`. With two-line names and scrolling
+off, at least `CINEMAX ACTIO` must fit before the automatic ellipsis.
+Fit guide logos inside 42 × 30 dp without stretching them. Check wide and
+square logos beside channel numbers and long names.
 In `TvLiveScreen`, keep 12 dp guide side margins with preview
 on or off. Check that the preview aligns with the right edge of the grid
 and returns to the 48 dp Search margin when Search opens. Keep the focus
@@ -1647,7 +1652,9 @@ on route exit and Home on the SHIELD. On a fullscreen tune, check
 In `LiveChannelPlayer`, keep full-screen playback status in a separate
 upper-left overlay. Record restart and a seek. Verify that buffering leaves
 the timeline in place and does not reopen a hidden banner. Keep the guide
-preview caption in the preview.
+preview caption inside the rounded preview. Fade the normal live label
+2.5 seconds after video renders. Recheck channel changes, replay, recovery
+and buffering statuses and return from full screen with the same player.
 Verify automatic dismissal and pause/resume. Share `LiveBannerState`
 between `TvLiveScreen` and `LiveChannelPlayer`. Back closes the innermost
 panel first, hides the banner, then returns to the guide. Check the remote
