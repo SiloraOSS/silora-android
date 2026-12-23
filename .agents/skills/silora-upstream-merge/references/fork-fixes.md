@@ -1502,8 +1502,9 @@ in Management to keep subscription details in view. Press Down then Right
 from Edit playlist. Keep it out of `EpgSourceManager`. Disable the switch
 when the playlist is disabled and keep its value. Verify D-pad selection
 and per-playlist persistence through `PlaylistManager.saveItem` in
-`LiveTvCacheReturnTest`. Only the TV form passes `defaultGenreColors = true`
-to `LivePlaylist.fromForm`. Retain saved opt-outs on edit. `rememberLiveTvStore`
+`LiveTvCacheReturnTest`. In `LiveTvStoreTest`, verify that `LivePlaylist.fromForm`
+defaults genre colors to off for new playlists and preserves the saved
+choice when editing the same lineup. `rememberLiveTvStore`
 passes `LiveTvExperiment.legacyGenreColors` to `LiveTvStore.open` for existing
 playlists without the field. Leave that legacy key read-only for other accounts.
 In All Channels and All Favorites, check alternating rows with identical stream

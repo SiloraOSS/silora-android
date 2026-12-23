@@ -1426,7 +1426,7 @@ private fun ProviderFields(playlist: LivePlaylist?, connect: suspend (LivePlayli
                             try {
                                 val login = ProviderLogin(address.trim(), username, password.ifEmpty { checkNotNull(reusable).password })
                                 login.provider() // Validate the address before deriving the lineup key.
-                                connect(LivePlaylist.fromForm(login, name, playlist, defaultGenreColors = true))
+                                connect(LivePlaylist.fromForm(login, name, playlist))
                             } catch (_: DuplicatePlaylist) {
                                 problem = R.string.live_tv_duplicate
                             } catch (failure: ProviderFailure) {

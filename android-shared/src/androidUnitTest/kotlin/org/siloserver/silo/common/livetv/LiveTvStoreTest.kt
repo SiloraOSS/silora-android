@@ -151,8 +151,6 @@ class LiveTvStoreTest {
         val added = LivePlaylist.fromForm(login.copy(username = "third"), "", null)
         assertEquals(LiveTransport.MpegTs, added.transport)
         assertFalse(added.genreColors)
-        assertTrue(LivePlaylist.fromForm(added.login, "", null, defaultGenreColors = true).genreColors)
-        assertFalse(LivePlaylist.fromForm(added.login, "Edited", added, defaultGenreColors = true).genreColors)
         val changed = listOf(
             saved[0].copy(transport = LiveTransport.MpegTs), saved[1].copy(enabled = true, genreColors = false), added,
         )
