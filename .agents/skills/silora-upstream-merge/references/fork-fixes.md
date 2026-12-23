@@ -1519,8 +1519,12 @@ Show sliders when fills are on and
 `LiveTvStore.hasGenreColors()` finds an enabled playlist using colors.
 **Genre color strength** ranges from 0–100% and defaults to 25% without a
 saved value. Keep **Genre color darkness** on dark themes (0–50%, default 20%).
-In `TvSettingsScreen.GenreColorDialog`, check both entry rows, Up/Down to
-switch sliders, 5% Left/Right steps, OK to save both and Back to cancel.
+In `TvSettingsScreen.GenreColorDialog`, open each row and verify focus starts
+on that slider. Keep `TvDialog(initialFocusIndex = null)` so an action button
+does not take focus on open. Left/Right adjusts sliders in 5% steps and OK
+saves. Press Down past the sliders to reach the buttons. **Reset to default**
+previews the visible sliders’ defaults from `LiveGuideOptions`. Verify Save
+applies the preview, Back cancels it and light themes preserve hidden darkness.
 Check upgrades and persistence after disabling colors in `LiveTvExperimentTest`.
 `GuideGenrePreview` reuses `GuideCell` and `guideFocusStyle` for live feedback.
 In `guideProgramColor`, darken only the base RGB before blending with neutral.

@@ -84,7 +84,8 @@ internal fun Modifier.tvDialogSurface(
  * The one TV confirmation and alert: a title, what happens, and a row of
  * buttons in the order given. Focus starts on the first [TvDialogActionStyle.Default]
  * action — the safe way out — so a stray Select never runs the destructive
- * one; pass [initialFocusIndex] to choose another.
+ * one; pass [initialFocusIndex] to choose another, or null when the
+ * dialog content places focus itself.
  *
  * Drawn in its own window. Callers already inside a Popup or an in-window
  * overlay use [TvDialogCard] directly so they keep their own window.
@@ -96,7 +97,7 @@ fun TvDialog(
     actions: List<TvDialogAction>,
     modifier: Modifier = Modifier,
     message: String? = null,
-    initialFocusIndex: Int = defaultTvDialogFocusIndex(actions),
+    initialFocusIndex: Int? = defaultTvDialogFocusIndex(actions),
     width: Dp = TvDialogDefaults.Width,
     reserveActionSpace: Boolean = false,
     content: (@Composable ColumnScope.() -> Unit)? = null,
@@ -140,7 +141,7 @@ fun TvDialogCard(
     actions: List<TvDialogAction>,
     modifier: Modifier = Modifier,
     message: String? = null,
-    initialFocusIndex: Int = defaultTvDialogFocusIndex(actions),
+    initialFocusIndex: Int? = defaultTvDialogFocusIndex(actions),
     width: Dp = TvDialogDefaults.Width,
     reserveActionSpace: Boolean = false,
     content: (@Composable ColumnScope.() -> Unit)? = null,
@@ -150,6 +151,7 @@ fun TvDialogCard(
     // A dialog window or focusable popup hands focus to its first control on
     // its own, so ask for the intended button until that button holds it.
     LaunchedEffect(initialFocusIndex) {
+        if (initialFocusIndex == null) return@LaunchedEffect
         requestFocusUntilObserved(
             maxAttempts = TvContentInitialFocusMaxAttempts,
             awaitAttempt = { withFrameNanos { } },

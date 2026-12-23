@@ -27,6 +27,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -209,6 +210,7 @@ import org.siloserver.silo.tv.data.preferences.SubtitleMode
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.tv.ui.components.TvDialogActionStyle
+import org.siloserver.silo.tv.ui.components.rememberTvDialogInitialFocus
 import org.siloserver.silo.tv.ui.components.TvSignOutDialog
 import org.siloserver.silo.tv.ui.components.tvDialogSurface
 import org.siloserver.silo.tv.ui.focus.TvContentInitialFocusMaxAttempts
@@ -3205,52 +3207,81 @@ internal fun GenreColorDialog(
     val dark = MaterialTheme.colorScheme.background.luminance() <= .5f
     var strength by rememberSaveable { mutableIntStateOf(guide.genreColorStrength) }
     var darkness by rememberSaveable { mutableIntStateOf(guide.genreColorDarkness) }
-    var selectDarkness by rememberSaveable { mutableStateOf(startOnDarkness) }
-    val adjustingDarkness = dark && selectDarkness
+    val save = { onSave(strength, darkness) }
     TvDialog(
         title = stringResource(R.string.live_tv_genre_colors),
-        message = stringResource(if (dark) R.string.live_tv_genre_adjust_hint else R.string.live_tv_genre_strength_hint),
+        message = stringResource(R.string.live_tv_genre_adjust_hint),
         width = 540.dp,
         onDismissRequest = onDismiss,
+        initialFocusIndex = null,
         actions = listOf(
-            TvDialogAction(stringResource(R.string.live_tv_save), { onSave(strength, darkness) }, TvDialogActionStyle.Primary),
+            TvDialogAction(stringResource(R.string.live_tv_save), save, TvDialogActionStyle.Primary),
+            TvDialogAction(
+                label = stringResource(R.string.live_tv_genre_reset_default),
+                onClick = {
+                    val defaults = LiveGuideOptions()
+                    strength = defaults.genreColorStrength
+                    if (dark) darkness = defaults.genreColorDarkness
+                },
+            ),
         ),
         modifier = Modifier.onPreviewKeyEvent { event ->
-            val range = if (adjustingDarkness) GenreColorDarknesses else GenreColorStrengths
-            val delta = when (event.key) {
-                Key.Back -> {
-                    if (event.type == KeyEventType.KeyUp) onDismiss()
-                    return@onPreviewKeyEvent true
-                }
-                Key.DirectionUp, Key.DirectionDown -> {
-                    if (event.type == KeyEventType.KeyDown) selectDarkness = event.key == Key.DirectionDown
-                    return@onPreviewKeyEvent true
-                }
-                Key.DirectionLeft -> -range.step
-                Key.DirectionRight -> range.step
-                else -> return@onPreviewKeyEvent false
-            }
-            if (event.type == KeyEventType.KeyDown) {
-                val current = if (adjustingDarkness) darkness else strength
-                val next = (current + delta).coerceIn(range.first, range.last)
-                if (adjustingDarkness) darkness = next else strength = next
-            }
+            if (event.key != Key.Back) return@onPreviewKeyEvent false
+            if (event.type == KeyEventType.KeyUp) onDismiss()
             true
         },
     ) {
         GuideGenrePreview(guide.copy(genreColorStrength = strength, genreColorDarkness = darkness))
-        GenreColorSlider(R.string.live_tv_genre_strength_label, strength, GenreColorStrengths.last, !adjustingDarkness)
+        val first = remember { FocusRequester() }
+        val initialFocus = rememberTvDialogInitialFocus(first).focusRequester(first)
+        GenreColorSlider(
+            R.string.live_tv_genre_strength_label, strength, GenreColorStrengths,
+            modifier = if (dark && startOnDarkness) Modifier else initialFocus,
+            onSave = save,
+            onChange = { strength = it },
+        )
         if (dark) {
-            GenreColorSlider(R.string.live_tv_genre_darkness_label, darkness, GenreColorDarknesses.last, adjustingDarkness)
+            GenreColorSlider(
+                R.string.live_tv_genre_darkness_label, darkness, GenreColorDarknesses,
+                modifier = if (startOnDarkness) initialFocus else Modifier,
+                onSave = save,
+                onChange = { darkness = it },
+            )
         }
     }
 }
 
 @Composable
-private fun GenreColorSlider(@StringRes label: Int, value: Int, maximum: Int, active: Boolean) {
+private fun GenreColorSlider(
+    @StringRes label: Int,
+    value: Int,
+    range: IntProgression,
+    modifier: Modifier,
+    onSave: () -> Unit,
+    onChange: (Int) -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val active by interactionSource.collectIsFocusedAsState()
     val shape = RoundedCornerShape(8.dp)
     Row(
-        modifier = Modifier.semantics { selected = active }
+        modifier = modifier
+            .onPreviewKeyEvent { event ->
+                val delta = when (event.key) {
+                    Key.DirectionLeft -> -range.step
+                    Key.DirectionRight -> range.step
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (event.type == KeyEventType.KeyDown) {
+                    onChange((value + delta).coerceIn(range.first, range.last))
+                }
+                true
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClickLabel = stringResource(R.string.live_tv_save),
+                onClick = onSave,
+            )
             .then(if (active) Modifier.border(2.dp, Color.White, shape) else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -3258,7 +3289,7 @@ private fun GenreColorSlider(@StringRes label: Int, value: Int, maximum: Int, ac
     ) {
         Text(stringResource(label), Modifier.width(104.dp), color = Color.White, style = MaterialTheme.typography.bodyMedium)
         LinearProgressIndicator(
-            progress = { value.toFloat() / maximum },
+            progress = { value.toFloat() / range.last },
             modifier = Modifier.weight(1f),
             color = if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = .6f),
             trackColor = Color.White.copy(alpha = .16f),

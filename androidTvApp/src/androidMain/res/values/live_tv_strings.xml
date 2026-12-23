@@ -109,7 +109,7 @@
     <string name="live_tv_genre_strength_label">Strength</string>
     <string name="live_tv_genre_darkness_label">Darkness</string>
     <string name="live_tv_genre_adjust_hint">Up/Down to choose. Left/Right to adjust. Back to cancel.</string>
-    <string name="live_tv_genre_strength_hint">Press Left or Right to adjust. Press Back to cancel.</string>
+    <string name="live_tv_genre_reset_default">Reset to default</string>
     <string name="live_tv_genre_news">News</string>
     <string name="live_tv_genre_sports">Sports</string>
     <string name="live_tv_genre_movies">Movies</string>
