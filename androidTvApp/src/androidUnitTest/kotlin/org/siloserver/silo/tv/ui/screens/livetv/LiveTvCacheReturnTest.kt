@@ -31,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -1075,6 +1076,8 @@ class LiveTvCacheReturnTest {
         runBlocking {
             store.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
             store.cacheAllChannels(login, (1L..10_001L).map { LiveChannel(it, "Station $it") })
+            store.toggle(LiveChannel(1, "Station 1", playlist = login.lineupKey()))
+            store.saveGuideCategory("global:all")
             store.dismissGuideHelp()
         }
         val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
@@ -1086,11 +1089,25 @@ class LiveTvCacheReturnTest {
         }
         awaitText("Station 1")
         ui.onNodeWithText("1").assertIsDisplayed()
+        val numberEnd = ui.onNodeWithText("1").fetchSemanticsNode().boundsInRoot.right
+        val nameStart = ui.onNodeWithText("Station 1").fetchSemanticsNode().boundsInRoot.left
         press(Key.DirectionUp)
         awaitText("Station 10000")
-        ui.onNodeWithText("10000").assertIsDisplayed()
+        ui.onNodeWithText("10000").assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            getLayout(layouts)
+            assertTrue(!layouts.single().hasVisualOverflow)
+        }
         ui.onNode(hasContentDescription("10000 Station 10000,", substring = true)).assertIsFocused()
         assertEquals(10_001, runBlocking { store.cachedChannels(login)?.size })
+
+        // A one-channel group must keep the same column positions as All Channels.
+        press(Key.DirectionLeft)
+        ui.onNodeWithText("All Favorites").performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("Station 1")
+        ui.onNodeWithText("2").assertDoesNotExist()
+        assertEquals(numberEnd, ui.onNodeWithText("1").fetchSemanticsNode().boundsInRoot.right)
+        assertEquals(nameStart, ui.onNodeWithText("Station 1").fetchSemanticsNode().boundsInRoot.left)
     }
 
     @Test fun guideOpensOnLastWatchedChannelFromTheRightPlaylistEvenWhenAnotherFeedHasTheSameId() {

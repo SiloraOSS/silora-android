@@ -115,6 +115,7 @@ import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 private const val GUIDE_ROW_MS = 158
 private const val GUIDE_TIME_MS = 179
 private const val GUIDE_PAGE_REPEAT_MS = 400L
+private const val GUIDE_NUMBER_DIGITS = 4
 private val GuideRowGap = 3.dp
 
 /** The grid starts paging. Its parent also sees releases and keys intercepted before the grid, such as Back. */
@@ -356,12 +357,12 @@ internal fun LiveGuide(
     }
     val rail = (if (options.twoLineNames) 252.dp else 230.dp) + (if (editor != null) 33.dp else 0.dp)
     val numberStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", textAlign = TextAlign.End)
-    // Size once for the whole group so logos stay aligned when scrolling past 9, 99, etc.
+    // Keep the number edge, logo and name fixed across groups. Fit longer numbers inside the same space.
     val numberWidth = if (options.showChannelNumbers) {
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
-        remember(channels.size, measurer, density, numberStyle) {
-            val sample = "8".repeat(channels.size.toString().length)
+        remember(measurer, density, numberStyle) {
+            val sample = "8".repeat(GUIDE_NUMBER_DIGITS)
             with(density) { measurer.measure(sample, numberStyle).size.width.toDp() }
         }
     } else null
@@ -590,11 +591,15 @@ internal fun LiveGuide(
                                         }
                                     }
                                     if (numberWidth != null) {
-                                        Text(
-                                            (row + 1).toString(),
+                                        val number = (row + 1).toString()
+                                        BasicText(
+                                            number,
                                             modifier = Modifier.padding(end = if (options.showLogos) 6.dp else 0.dp).width(numberWidth),
                                             style = numberStyle,
-                                            color = if (picked) colors.onSecondary else colors.onBackground.copy(alpha = .82f),
+                                            color = { if (picked) colors.onSecondary else colors.onBackground.copy(alpha = .82f) },
+                                            autoSize = if (number.length > GUIDE_NUMBER_DIGITS) {
+                                                TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = numberStyle.fontSize)
+                                            } else null,
                                             maxLines = 1,
                                         )
                                     }

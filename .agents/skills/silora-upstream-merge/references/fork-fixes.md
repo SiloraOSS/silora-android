@@ -1204,8 +1204,11 @@ Keep **Show channel numbers** off by default in `LiveTvExperiment`. Use
 the one-based row in the ordered group, including the reorder draft.
 Never use provider IDs or viewport positions. Check persistence in
 `LiveTvExperimentTest` and group changes, reordering and wrapping to
-10,000 in `LiveTvCacheReturnTest`. Keep numbers aligned before the logo
-or name and return their space to the name when disabled.
+10,000 in `LiveTvCacheReturnTest`. In `LiveGuide`, measure four tabular
+digits independently of the active group and fit longer numbers inside
+that width. Switch between two- and three-digit group sizes and verify
+the number's right edge, logo and channel name stay put. Check that
+10,000 displays in full and hiding numbers frees the space for names.
 Hiding clocks and arrows must leave replay eligibility intact. Check every
 combination of two-line names and scrolling. In `LiveGuide`, reserve 230 dp
 for the channel name and logo column with single-line names and 252 dp with
