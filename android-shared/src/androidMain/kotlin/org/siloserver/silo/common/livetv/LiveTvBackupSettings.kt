@@ -28,6 +28,7 @@ data class LiveTvBackupSettings(
         val reverseGuidePaging: Boolean = false,
         val onePlaylistAtATime: Boolean = false,
         val scrollGroupNames: Boolean = false,
+        val previewGroupsOnFocus: Boolean = false,
     )
 
     @Serializable

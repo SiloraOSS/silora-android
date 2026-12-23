@@ -783,7 +783,19 @@ class LiveTvCacheReturnTest {
         press(Key.DirectionUp)
         press(Key.DirectionLeft)
         ui.onNodeWithText("West").assertIsFocused()
-        click("Western stations")
+        ui.runOnIdle { options.value = options.value.copy(previewGroupsOnFocus = true) }
+        ui.mainClock.advanceTimeBy(500)
+        awaitText("Eastern news") // A playlist header does not preview a group.
+        press(Key.DirectionDown)
+        ui.mainClock.advanceTimeBy(500)
+        ui.onNode(hasContentDescription("Favorites · West")).assertIsFocused()
+        awaitText("Western news")
+        ui.onNodeWithText("Eastern news").assertDoesNotExist()
+        ui.onNode(hasText("News · West", substring = true)).assertIsDisplayed()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        ui.onNodeWithText("Western stations").assertIsFocused()
+        press(Key.DirectionCenter) // Enter immediately without waiting for a preview.
         awaitText("Western stations · West")
         ui.onNode(clock).assertDoesNotExist()
         ui.onNode(hasText("News · West", substring = true)).assertIsDisplayed()
@@ -1015,8 +1027,12 @@ class LiveTvCacheReturnTest {
         ui.onNodeWithText("Leave Live TV?").assertDoesNotExist()
         ui.onNode(hasContentDescription("Station 18, Current,", substring = true)).assertIsFocused()
         press(Key.Back)
+        ui.onNodeWithText("Channel groups").assertIsDisplayed()
+        ui.onNodeWithText("Leave Live TV?").assertDoesNotExist()
+        press(Key.Back)
         ui.onNodeWithText("Stay").assertIsFocused()
         ui.onNodeWithText("Stay").performSemanticsAction(SemanticsActions.OnClick)
+        press(Key.DirectionRight)
         ui.onNode(hasContentDescription("Station 18, Current,", substring = true)).assertIsFocused()
     }
 
@@ -1085,6 +1101,28 @@ class LiveTvCacheReturnTest {
         ui.runOnIdle { options.value = options.value.copy(loopChannels = false) }
         ui.onNodeWithText("First").assertIsDisplayed()
         assertEquals(restoredTop, ui.onNodeWithText("West news").fetchSemanticsNode().boundsInRoot.top)
+        // A highlight is a temporary view. Right cancels it, including a pending preview.
+        press(Key.Back)
+        press(Key.DirectionDown)
+        ui.mainClock.advanceTimeBy(500)
+        ui.onNodeWithText("Local stations").assertIsFocused()
+        ui.onNodeWithText("First").assertIsDisplayed()
+        ui.onNodeWithText("Station 1").assertDoesNotExist()
+        ui.runOnIdle { options.value = options.value.copy(previewGroupsOnFocus = true) }
+        ui.mainClock.advanceTimeBy(500)
+        awaitText("Station 1")
+        ui.onNodeWithText("Local stations").assertIsFocused()
+        ui.onNode(hasText("West news · West", substring = true)).assertIsDisplayed()
+        assertEquals(null, runBlocking { store.guideCategory() })
+        press(Key.DirectionRight)
+        awaitText("First")
+        ui.onNode(hasContentDescription("West news,", substring = true)).assertIsFocused()
+        press(Key.DirectionLeft)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        ui.mainClock.advanceTimeBy(500)
+        ui.onNodeWithText("Station 1").assertDoesNotExist()
+        ui.onNode(hasContentDescription("West news,", substring = true)).assertIsFocused()
         press(Key.DirectionUp)
         ui.onNode(hasContentDescription("First,", substring = true)).assertIsFocused()
         ui.onNodeWithText("Channel groups").assertDoesNotExist()
@@ -1092,6 +1130,8 @@ class LiveTvCacheReturnTest {
         fun switchGroup(direction: Key, name: String, first: String) {
             press(Key.DirectionLeft)
             press(direction)
+            ui.mainClock.advanceTimeBy(500)
+            awaitText(first)
             press(Key.DirectionCenter)
             awaitText("$name · West")
             ui.onNode(hasContentDescription("$first,", substring = true)).assertIsFocused()
@@ -1195,7 +1235,8 @@ class LiveTvCacheReturnTest {
         ui.setContent {
             entry.value?.let { owner ->
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                    TvLiveScreen(store, navigation, LiveGuideOptions(showCombinedGroups = false), onExit = {}) {
+                    val options = LiveGuideOptions(showCombinedGroups = false, previewGroupsOnFocus = fromAllChannels)
+                    TvLiveScreen(store, navigation, options, onExit = {}) {
                         XtreamProvider(it.address, it.username, it.password, http)
                     }
                 }
@@ -1212,6 +1253,14 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasText("East news · East", substring = true)).assertIsDisplayed()
         ui.waitUntil(5_000) { runBlocking { store.guideCategory() == "${east.key}:group-10" } }
 
+        if (fromAllChannels) {
+            press(Key.Back)
+            press(Key.DirectionUp)
+            ui.mainClock.advanceTimeBy(500)
+            ui.onNodeWithText("All Channels").assertIsFocused()
+            awaitText("Headlines")
+            assertEquals("${east.key}:group-10", runBlocking { store.guideCategory() })
+        }
         hold(Key.Back)
         ui.onNodeWithText("Sports · East").assertDoesNotExist()
         ui.waitUntil(5_000) { runBlocking { store.guideCategory() == origin } }
@@ -1226,7 +1275,7 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasText("East news · East", substring = true)).assertIsDisplayed()
     }
 
-    @Test fun backExitsAndNewVisitsRestoreTheChosenGroupIndependentlyOfThePreview() {
+    @Test fun backOpensGroupsBeforeExitAndNewVisitsRestoreTheChosenGroupIndependentlyOfThePreview() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = LiveTvStore(context.getSharedPreferences("saved-category", 0), context.filesDir,
@@ -1260,6 +1309,8 @@ class LiveTvCacheReturnTest {
         }
         fun reopen() {
             press(Key.Back)
+            ui.onNodeWithText("Channel groups").assertIsDisplayed()
+            press(Key.Back)
             ui.onNodeWithText("Stay").assertIsFocused()
             ui.onNodeWithText("Leave").performSemanticsAction(SemanticsActions.OnClick)
             ui.runOnIdle {
@@ -1269,6 +1320,8 @@ class LiveTvCacheReturnTest {
         }
         awaitText("Favorites · All playlists")
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onNodeWithText("All Favorites").assertIsFocused()
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
         ui.onNodeWithText("Stay").assertIsFocused()
         ui.runOnIdle {
             val dialog = ShadowDialog.getLatestDialog()
@@ -1276,6 +1329,8 @@ class LiveTvCacheReturnTest {
             dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
         }
         ui.onNodeWithText("Leave Live TV?").assertDoesNotExist()
+        ui.onNodeWithText("All Favorites").assertIsFocused()
+        press(Key.DirectionRight)
         ui.runOnIdle { options.value = options.value.copy(showCombinedGroups = false) }
         awaitText("Favorites · East")
         press(Key.DirectionLeft)
@@ -1284,7 +1339,7 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasContentDescription("All Channels · All playlists")).assertDoesNotExist()
         ui.onNode(hasContentDescription("All Channels · East")).assertIsDisplayed()
         ui.onNode(hasContentDescription("Favorites · East")).assertIsFocused()
-        press(Key.Back)
+        press(Key.DirectionRight)
         reopen()
         awaitText("Favorites · East")
         ui.runOnIdle { options.value = options.value.copy(showCombinedGroups = true) }
@@ -1298,7 +1353,7 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasContentDescription("Headlines,", substring = true)).assertIsFocused()
         press(Key.DirectionLeft)
         press(Key.DirectionDown)
-        press(Key.Back)
+        press(Key.DirectionRight)
         ui.onNode(hasContentDescription("Headlines,", substring = true)).assertIsFocused()
         reopen()
         awaitText("Favorites · East")
@@ -1312,11 +1367,17 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasContentDescription("Match,", substring = true)).assertIsFocused()
         ui.onNode(hasText("News · East", substring = true)).assertIsDisplayed()
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onNodeWithText("Sports").assertIsFocused()
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
         ui.onNodeWithText("Stay").assertIsFocused()
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
         ui.onNodeWithText("Leave Live TV?").assertDoesNotExist()
+        ui.onNodeWithText("Sports").assertIsFocused()
+        press(Key.DirectionRight)
         ui.onNode(hasContentDescription("Match,", substring = true)).assertIsFocused()
         ui.runOnIdle { options.value = options.value.copy(confirmExit = false) }
+        press(Key.Back)
+        ui.onNodeWithText("Sports").assertIsFocused()
         press(Key.Back)
         ui.runOnIdle { assertEquals(null, entry.value) }
     }
@@ -1566,7 +1627,7 @@ class LiveTvCacheReturnTest {
             ui.onNodeWithText("Extra 12").assertIsFocused()
             press(Key.DirectionUp)
             highlighted.assertIsFocused()
-            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            press(Key.DirectionRight)
             ui.onNodeWithText("Channel groups").assertDoesNotExist()
             news.assertIsFocused()
             press(Key.DirectionLeft)

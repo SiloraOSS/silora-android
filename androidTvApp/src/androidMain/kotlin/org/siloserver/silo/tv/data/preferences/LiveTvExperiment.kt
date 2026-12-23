@@ -36,6 +36,7 @@ internal data class LiveGuideOptions(
     val showPreview: Boolean = true,
     val showCombinedGroups: Boolean = true,
     val playlistLayout: PlaylistLayout = PlaylistLayout.Stacked,
+    val previewGroupsOnFocus: Boolean = false,
     val showLogos: Boolean = true,
     val showChannelNumbers: Boolean = false,
     val genreColorStrength: Int = 50,
@@ -101,6 +102,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             showCombinedGroups = prefs.getBoolean(COMBINED_GROUPS, defaults.showCombinedGroups),
             playlistLayout = PlaylistLayout.entries.firstOrNull { it.name == prefs.getString(PLAYLIST_LAYOUT, null) }
                 ?: defaults.playlistLayout,
+            previewGroupsOnFocus = prefs.getBoolean(PREVIEW_GROUPS_ON_FOCUS, defaults.previewGroupsOnFocus),
             confirmExit = prefs.getBoolean(CONFIRM_EXIT, defaults.confirmExit),
             showLogos = prefs.getBoolean(LOGOS, defaults.showLogos),
             showChannelNumbers = prefs.getBoolean(CHANNEL_NUMBERS, defaults.showChannelNumbers),
@@ -145,6 +147,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         PREVIEW to showPreview,
         COMBINED_GROUPS to showCombinedGroups,
         PLAYLIST_LAYOUT to playlistLayout.name,
+        PREVIEW_GROUPS_ON_FOCUS to previewGroupsOnFocus,
         CONFIRM_EXIT to confirmExit,
         LOGOS to showLogos,
         CHANNEL_NUMBERS to showChannelNumbers,
@@ -209,6 +212,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val PREVIEW = "live_tv_guide_preview"
         const val COMBINED_GROUPS = "live_tv_guide_combined_groups"
         const val PLAYLIST_LAYOUT = "live_tv_guide_playlist_layout"
+        const val PREVIEW_GROUPS_ON_FOCUS = "live_tv_guide_preview_groups_on_focus"
         const val CONFIRM_EXIT = "live_tv_confirm_exit"
         const val LOGOS = "live_tv_guide_logos"
         const val CHANNEL_NUMBERS = "live_tv_guide_channel_numbers"

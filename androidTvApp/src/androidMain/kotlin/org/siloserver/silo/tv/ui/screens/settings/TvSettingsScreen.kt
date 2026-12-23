@@ -3576,6 +3576,12 @@ private fun LiveTvInterfaceRows(
         else R.string.live_tv_combined_groups_footer,
     ))
     SettingsToggleRow(
+        label = stringResource(R.string.live_tv_preview_groups_on_focus),
+        checked = guide.previewGroupsOnFocus,
+        onCheckedChange = { liveTv.setGuide(guide.copy(previewGroupsOnFocus = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_preview_groups_on_focus_footer))
+    SettingsToggleRow(
         label = stringResource(R.string.live_tv_loop_channels),
         checked = guide.loopChannels,
         onCheckedChange = { liveTv.setGuide(guide.copy(loopChannels = it)) },

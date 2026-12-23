@@ -259,7 +259,7 @@ internal fun LiveGuide(
         schedule.failed -> unavailable
         else -> empty
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(cursor) {
         while (true) {
             now = clockSeconds()
             if (position.followNow) position = position.at(now)
@@ -395,7 +395,7 @@ internal fun LiveGuide(
                 }
             }
             // Anchor to the provider ID before a cached lineup is replaced or reordered.
-            LaunchedEffect(channels) {
+            LaunchedEffect(channels, cursor) {
                 val current = position
                 position = current.row(current.indexIn(channels), channels)
             }

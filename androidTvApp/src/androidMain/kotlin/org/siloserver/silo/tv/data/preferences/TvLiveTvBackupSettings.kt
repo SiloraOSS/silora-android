@@ -26,6 +26,7 @@ internal class TvLiveTvBackupSettings(
                 showPreview = showPreview,
                 showCombinedGroups = showCombinedGroups,
                 onePlaylistAtATime = playlistLayout == PlaylistLayout.OneAtATime,
+                previewGroupsOnFocus = previewGroupsOnFocus,
                 showLogos = showLogos,
                 showChannelNumbers = showChannelNumbers,
                 // The store supplies the BR2 fallback from the account's playlists on export.
@@ -92,6 +93,7 @@ internal fun LiveGuideOptions.withGuide(settings: Guide) = copy(
     showPreview = settings.showPreview,
     showCombinedGroups = settings.showCombinedGroups,
     playlistLayout = if (settings.onePlaylistAtATime) PlaylistLayout.OneAtATime else PlaylistLayout.Stacked,
+    previewGroupsOnFocus = settings.previewGroupsOnFocus,
     showLogos = settings.showLogos,
     showChannelNumbers = settings.showChannelNumbers,
     genreColorStrength = settings.genreColorStrength,

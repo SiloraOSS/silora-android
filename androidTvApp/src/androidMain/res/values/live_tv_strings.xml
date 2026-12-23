@@ -90,6 +90,8 @@
     <string name="live_tv_combined_playlist_footer">Include All playlists for quick access to All Favorites and All Channels across playlists.</string>
     <string name="live_tv_show_combined_groups">Show combined channel groups</string>
     <string name="live_tv_combined_groups_footer">Show All Favorites and All Channels across all playlists at the top of the sidebar.</string>
+    <string name="live_tv_preview_groups_on_focus">Preview channel groups on focus</string>
+    <string name="live_tv_preview_groups_on_focus_footer">Pause on a group to see its listings without changing channels. Press OK to enter or Right to go back.</string>
     <string name="live_tv_show_logos">Show channel logos</string>
     <string name="live_tv_show_channel_numbers">Show channel numbers</string>
     <string name="live_tv_channel_numbers_footer">Number channels from 1 in each group. Numbers follow your channel order.</string>
@@ -330,8 +332,8 @@
     <string name="live_tv_help_hold_left">Hold Left at Now</string>
     <string name="live_tv_help_history">Browse earlier programs</string>
     <string name="live_tv_help_back">Press Back</string>
-    <string name="live_tv_help_now">Return to Now, or exit Live TV if already there</string>
-    <string name="live_tv_help_confirm_exit">Return to Now, then confirm before leaving</string>
+    <string name="live_tv_help_now">Return to Now, then groups, then exit Live TV</string>
+    <string name="live_tv_help_confirm_exit">Return to Now, then groups, then confirm exit</string>
     <string name="live_tv_help_hold_back">Hold Back</string>
     <string name="live_tv_help_expand">Watch the preview full screen</string>
     <string name="live_tv_guide_watch">Watch channel live</string>

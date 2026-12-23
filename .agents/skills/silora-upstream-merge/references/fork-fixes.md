@@ -858,7 +858,7 @@ visible rows in the standard layout and `LiveTitle` on other Live TV screens.
 In `LiveGuide`, `categoriesOpen && options.showPreview` selects the compact
 header. Keep the 26 sp semibold title on up to two lines between the 18 sp
 channel name and 18 sp time range. Fit the 18 sp description into the
-remaining height. Press Left at Now, then Back. Check short and long titles,
+remaining height. Press Left at Now, then Right. Check short and long titles,
 missing descriptions and long channel names. Check that the channel and
 time each stay on one line and that the grid and preview stay in place.
 With preview off, opening Channel groups should keep the standard header.
@@ -886,10 +886,12 @@ release. Check that a subsequent Left press and hold scroll normally.
 Cross Now in both directions, change rows
 and verify Back repins. In `TvLiveScreen`, tap Back after browsing several
 hours ahead with Right alone. Verify the grid returns to Now on the same row
-without retuning. At Now a short Back press opens the default-on confirmation.
+without retuning. At Now a short Back press opens Channel groups on the
+selected row. A second Back from groups opens the default-on confirmation.
 Check both remote Back and system Back. Stay is focused first. Stay and Back
-keep the preview and guide selection. Leave releases playback and exits.
-Disabling **Confirm before leaving Live TV** restores immediate exit.
+keep the highlighted group, playback and guide selection. Leave releases
+playback and exits. Disabling **Confirm before leaving Live TV** skips the
+prompt from groups. Back from navigation still returns to groups.
 Check `GuideNavigationHelp`, `LiveTvCacheReturnTest` and `LiveTvExperimentTest`.
 In `LiveGuide`, keep the ruler clock on local time as the date follows the
 browsed window. Check minute changes, 12/24-hour formats and both row heights.
@@ -1255,6 +1257,17 @@ the sidebar. Hold OK on a provider name for its update and group menu.
 Check Left to navigation, Right to the unchanged grid and reopening on the
 active group in `LiveTvCacheReturnTest` and on a TV remote.
 
+Keep **Interface & EPG → Preview channel groups on focus** off by default
+and independent of **Show channel preview**. In both layouts, `CategoryList`
+waits 250 ms on a visible group. Skip playlist headers and utility rows.
+In `TvLiveScreen`, keep the selected lineup and cursor while
+`rememberGuideLineup` loads the highlighted group. Only OK selects it.
+Verify quick scrolling, OK before and after the delay, Right to the original
+cell, and holding Back to expand the existing tune during a preview in
+`LiveTvCacheReturnTest`. Check `previewGroupsOnFocus` persistence and Guide
+backup defaults in `LiveTvExperimentTest`, `TvLiveTvBackupSettingsTest`
+and `LiveTvBackupStoreTest`.
+
 Keep **Scroll long channel group names** off by default and independent of
 channel name scrolling. In `TvLiveScreen` and `GroupEditorList`, use
 `guideNameMarquee` from `LiveGuide` on the focused label only. Check both
@@ -1467,7 +1480,7 @@ separate from the cursor. In `LiveGuide`, Left at the live edge opens
 same animated offset. Only the header narrows around the fixed preview.
 Check that channel names, the time ruler and the grid slide together,
 the current cell stays visible and the player keeps running. Check Right
-and Back restore the same cell and OK selects Favorites, All Channels,
+restores the same cell and OK selects Favorites, All Channels,
 or a single group. Default All Channels to provider
 order, including channels without EPG IDs. Reuse the streamed guide lineup
 and its account-scoped cache. Check `LiveTvCacheReturnTest`, `GuidePositionTest`
@@ -1493,8 +1506,8 @@ Wrap only on a press past an end. Keep short lists in order. Verify that
 the names and cells scroll together under a steady third-row outline in
 the guide and both editors. Check a carried channel and jumps to either end.
 Run `GuidePositionTest` and `LiveTvCacheReturnTest` for position and return.
-Preview off restores focus only. Verify Back
-at Now calls the route’s exit handler directly and Left opens the sidebar.
+With channel preview off, restore focus only. Verify Back and Left at Now
+both open the sidebar, even when exit confirmation is disabled.
 `LiveChannelPlayer` keeps one player and video surface while the guide
 switches between preview and full screen. For Milestone 4, verify a fresh
 OK tap tunes another channel in the preview and a second tap expands it.
