@@ -779,6 +779,10 @@ class LiveTvCacheReturnTest {
         press(Key.DirectionRight)
         ui.onNodeWithText("West").assertIsFocused()
         ui.onNodeWithText("Eastern stations").assertDoesNotExist()
+        hold(Key.DirectionLeft)
+        ui.onNodeWithText("Live TV").assertIsFocused()
+        press(Key.DirectionRight)
+        ui.onNodeWithText("West").assertIsFocused()
         press(Key.DirectionUp)
         ui.onNodeWithText("Playlists").assertIsFocused()
         ui.runOnIdle { options.value = options.value.copy(loopChannels = false) }

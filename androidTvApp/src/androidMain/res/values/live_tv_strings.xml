@@ -86,7 +86,7 @@
     <string name="live_tv_playlist_layout_stacked">Stacked</string>
     <string name="live_tv_playlist_layout_one">One at a time</string>
     <string name="live_tv_playlist_layout_stacked_footer">Show playlists in one list. Press OK on a playlist name to expand or collapse its groups.</string>
-    <string name="live_tv_playlist_layout_one_footer">In Channel groups, focus the playlist name at the top and press Left or Right to switch playlists.</string>
+    <string name="live_tv_playlist_layout_one_footer">On the playlist name, tap Left or Right to switch playlists. Hold Left to open the side menu.</string>
     <string name="live_tv_combined_playlist_footer">Include All playlists for quick access to All Favorites and All Channels across playlists.</string>
     <string name="live_tv_show_combined_groups">Show combined channel groups</string>
     <string name="live_tv_combined_groups_footer">Show All Favorites and All Channels across all playlists at the top of the sidebar.</string>

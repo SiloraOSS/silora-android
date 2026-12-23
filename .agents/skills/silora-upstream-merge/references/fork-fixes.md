@@ -1294,9 +1294,14 @@ hide the arrows and highlight the divider on focus.
 Check `PlaylistName` with similar names in both views. Verify that “SigmaStreams”
 and “SigmaStreams Plus” fit at default text size, and that longer names
 keep their suffix when the middle is truncated.
-Test wraparound with and without combined groups, one playlist, hidden
-groups and provider failures. Only the focused name cycles playlists in
-the sidebar. Hold OK on a provider name for its update and group menu.
+Test playlist cycling with and without combined groups, one playlist,
+hidden groups and provider failures. Describe Hold Left in the One at a time
+settings footer. Keep the divider directly below the name in both focus
+states. In `PlaylistSelector`, use `GuidePress` to switch on a Left tap or
+open navigation on a hold, never both. Test key repeats and a down/up
+pair without repeats. Right or Back from the
+menu returns to the same name. With one choice Left still opens navigation
+immediately. Hold OK on a provider name for its update and group menu.
 Check Left to navigation, Right to the unchanged grid and reopening on the
 active group in `LiveTvCacheReturnTest` and on a TV remote.
 

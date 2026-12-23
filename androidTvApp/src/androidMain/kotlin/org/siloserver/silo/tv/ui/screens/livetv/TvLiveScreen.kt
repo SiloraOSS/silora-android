@@ -1598,6 +1598,7 @@ private fun CategoryList(
             header, groups.canSwitch,
             focused = selectorFocused,
             onSwitch = { right -> playlist = groups.adjacentPlaylist(playlist, right) },
+            onNavigation = { onPanel(GuidePanel.Navigation) },
             onHold = { onHold(header) },
             modifier = Modifier.then(if (groups.canSwitch) Modifier else panelKeys)
                 .atEnds(first = true, last = false)
@@ -1698,23 +1699,29 @@ private fun PlaylistSelector(
     canSwitch: Boolean,
     focused: Boolean,
     onSwitch: (right: Boolean) -> Unit,
+    onNavigation: () -> Unit,
     onHold: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
     val tap: () -> Unit = { focusManager.moveFocus(FocusDirection.Down) }
     val colors = MaterialTheme.colorScheme
+    val leftPress = remember { GuidePress() }
     Column(
         modifier = modifier.fillMaxWidth().padding(bottom = 7.dp)
+            .onFocusChanged { if (!it.isFocused) leftPress.cancel() }
             .groupPress(tap, onHold)
             .onPreviewKeyEvent {
                 val event = it.nativeKeyEvent
+                if (!canSwitch) return@onPreviewKeyEvent false
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (canSwitch && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                            onSwitch(event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-                        }
-                        canSwitch
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        leftPress.handle(event, tap = { onSwitch(false) }, hold = onNavigation)
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onSwitch(true)
+                        true
                     }
                     else -> false
                 }
