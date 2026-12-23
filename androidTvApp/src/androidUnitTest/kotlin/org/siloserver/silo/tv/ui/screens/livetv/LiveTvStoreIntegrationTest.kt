@@ -19,6 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.EpgAssignment
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.GuideSchedules
 import org.siloserver.silo.common.livetv.GuideTitleSnapshot
@@ -130,6 +131,52 @@ class LiveTvStoreIntegrationTest {
         store.cacheSchedule(interior.key, saved)
         schedules.prefetch(interior, slots, now, gridStart = left)
         assertEquals(saved, schedules.cached(interior))
+    }
+
+    @Test fun coveredPageHasSavedReplayFlagsBeforeRowsBecomeVisible() = runBlocking {
+        val store = store("a", "1", "first")
+        store.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
+        val now = clockSeconds()
+        val left = now - 600
+        val ended = GuideProgram(left - 1200, now - 60, "Previous", "", "2026-12-17:20-35", hasArchive = true)
+        val current = GuideProgram(ended.end, now + 1800, "Current", "")
+        val page = (1L..7L).map { news.copy(id = it, archiveDays = 3) }
+        val ids = page.associate { it.id to "guide-${it.id}" }
+        val titles = GuideTitleSnapshot.Builder(now).apply {
+            for (id in ids.values) {
+                add(id, ended.start, ended.end, ended.title)
+                add(id, current.start, current.end, current.title)
+            }
+        }.encode(ids)
+        store.cacheGuideTitles(source, titles)
+        for (channel in page) {
+            store.cacheSchedule(channel.key, ScheduleEntry(listOf(ended, current), now))
+        }
+        val http = OkHttpClient.Builder().addInterceptor { error("Prefetch must stay local") }.build()
+        val schedules = GuideSchedules(XtreamProvider(login.address, login.username, login.password, http), store)
+        schedules.restoreTitles(source)
+        val slots = Semaphore(2)
+        schedules.prefetch(page.first(), slots, now, gridStart = ended.end, includeCatchUp = true)
+        assertNull(schedules.cached(page.first()))
+        for (channel in page) schedules.prefetch(channel, slots, now, gridStart = left, includeCatchUp = true)
+        // The grid seeds its first frame from cached() before starting its visible observer.
+        assertEquals(page.size, page.count { channel ->
+            schedules.cached(channel)?.programs?.firstOrNull { it.start == ended.start }
+                ?.canOpenArchive(channel.archiveDays, now) == true
+        })
+
+        // A title assignment cannot lend its recording to a channel without a saved schedule.
+        val assigned = news.copy(archiveDays = 3)
+        schedules.assign(assigned.key, EpgAssignment(1L, "guide-1", "Station 1"))
+        schedules.prefetch(assigned, slots, now, gridStart = left, includeCatchUp = true)
+        assertNull(schedules.cached(assigned))
+
+        val other = assigned.copy(id = 21L)
+        val stale = ScheduleEntry(listOf(ended.copy(hasArchive = false), current), now - 1800)
+        store.cacheSchedule(other.key, stale)
+        schedules.assign(other.key, EpgAssignment(1L, "guide-1", "Station 1"))
+        schedules.prefetch(other, slots, now, gridStart = left, includeCatchUp = true)
+        assertEquals(stale, schedules.cached(other))
     }
 
     @Test fun prefetchedRowsSurviveRestartAndStayScopedToTheLineup() = runBlocking {

@@ -427,10 +427,12 @@ internal fun LiveGuide(
             for (row in nearbyRows) {
                 val nearby = channels[row]
                 key(nearby.key) {
-                    val schedules = sources.getValue(nearby.playlist).schedules
+                    val owner = sources.getValue(nearby.playlist)
+                    val schedules = owner.schedules
                     LaunchedEffect(schedules, schedules.index, schedules.assignment(nearby), selection.window) {
                         if (Math.floorMod(row - top, channels.size) >= page) {
-                            schedules.prefetch(nearby, prefetchSlots, selection.time, selection.window)
+                            schedules.prefetch(nearby, prefetchSlots, selection.time, selection.window,
+                                includeCatchUp = options.showCatchUp && owner.days(nearby) > 0)
                         }
                     }
                 }

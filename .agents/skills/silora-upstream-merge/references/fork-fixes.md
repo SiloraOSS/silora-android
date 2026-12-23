@@ -1516,7 +1516,17 @@ schedule preview in `LiveTvLineupFiles` and the grid-only title fallback in
 results. Check `EpgPriorityTest`, `GuideIndexCompatibilityTest`,
 `GuidePositionTest` and `LiveTvStoreIntegrationTest`. Compare the row and
 left-edge states in `SiloraGuide` on page jumps. Honor manual EPG assignments.
-Skip background requests when local titles cover the browsed time. Let visible rows with titles settle for 350 ms before fetching
+Skip background requests when local titles cover the browsed time.
+For nearby rows with indicators enabled and positive playlist archive days,
+`LiveGuide` passes `includeCatchUp` to `GuideSchedules.prefetch`. When
+`EpgRow.hasEndedListing` finds an ended program overlapping the page in
+either recent titles or full listings, use `prefetchSaved` even on a
+complete row. Keep the one-minute disk miss limit. With assigned or
+external listings, only the target stream's own schedule supplies replay
+flags. Verify `LiveTvStoreIntegrationTest.coveredPageHasSavedReplayFlagsBeforeRowsBecomeVisible`
+and page through startup titles and a reopened index. Missing or stale flags
+must not start background requests on covered rows or broaden the selected
+program recheck. Let visible rows with titles settle for 350 ms before fetching
 details. Check the first visit, restart, rapid reversals and page jumps
 with `SiloraGuide` logging. Verify title-only rows in `XmlGuideIndexTest`
 and `LiveTvCacheReturnTest`, plus account isolation in `LiveTvStoreTest`.
