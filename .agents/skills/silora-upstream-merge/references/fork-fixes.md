@@ -1743,6 +1743,11 @@ Use `TvPlayerChrome.VideoScrim` for the fades over video in `NowPlayingBanner`
 and `LivePlayerTools`. Check the compact panel, controls, tools and track picker
 on a letterboxed clip in Silora Purple and Silo. The bars should stay black
 while the buttons, focus, timeline and picker surface keep their theme.
+In `NowPlayingBanner.kt`, keep the first gradient stop after transparent
+at 25 dp in `BannerColumn` by dividing its pixel height by the current
+banner height. Preserve 70% black there, 84% halfway down and 95% at the
+bottom. On a seekable program, press OK, Up, Up, then Down. Check that the
+fade moves with the header and holds at 25 dp throughout the animation.
 Keep the shared program header mounted during the animated switch from Info
 to the controls. `LiveRecoveryPlayerTest` checks the header position partway
 through the transition after one OK press. Confirm Play/Pause receives focus

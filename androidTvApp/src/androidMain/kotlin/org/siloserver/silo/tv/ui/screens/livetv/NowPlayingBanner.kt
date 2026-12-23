@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -519,10 +520,15 @@ private fun BannerColumn(content: @Composable ColumnScope.() -> Unit) {
     val scrim = TvPlayerChrome.VideoScrim
     CompositionLocalProvider(LocalDensity provides bannerDensity) {
         Column(
-            Modifier.fillMaxWidth().background(Brush.verticalGradient(
-                0f to Color.Transparent, .1f to scrim.copy(alpha = .70f),
-                .5f to scrim.copy(alpha = .84f), 1f to scrim.copy(alpha = .95f),
-            )).padding(start = 28.dp, end = 28.dp, top = 36.dp),
+            Modifier.fillMaxWidth().drawWithCache {
+                // Keep the top fade the same height as program details expand and collapse.
+                val fadeEnd = (25.dp.toPx() / size.height).coerceAtMost(.5f)
+                val gradient = Brush.verticalGradient(
+                    0f to Color.Transparent, fadeEnd to scrim.copy(alpha = .70f),
+                    .5f to scrim.copy(alpha = .84f), 1f to scrim.copy(alpha = .95f),
+                )
+                onDrawBehind { drawRect(gradient) }
+            }.padding(start = 28.dp, end = 28.dp, top = 36.dp),
             content = content,
         )
     }
