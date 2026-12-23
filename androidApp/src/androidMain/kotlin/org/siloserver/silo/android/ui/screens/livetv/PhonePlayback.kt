@@ -12,6 +12,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
@@ -20,6 +21,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.video.FixedFrameRateEstimator
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -54,6 +56,7 @@ import org.siloserver.silo.common.livetv.LiveTimeshift
 import org.siloserver.silo.common.livetv.LiveTracks
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTune
+import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PlaylistGuide
@@ -76,6 +79,52 @@ import org.siloserver.silo.common.livetv.timeshiftBytes
 import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
 import org.siloserver.silo.common.player.PlaybackBufferPolicy
 
+// No renderer is enabled for a silent video while listening. Media3 can
+// report ENDED immediately instead of READY. Empty tracks also occur normally
+// between periods and during recovery, so only act on known media groups.
+internal fun Tracks.lacksBackgroundAudio() =
+    (containsType(C.TRACK_TYPE_VIDEO) || containsType(C.TRACK_TYPE_AUDIO)) &&
+        !isTypeSelected(C.TRACK_TYPE_AUDIO)
+
+/** Carry only explicit choices within this channel. A new recording can
+ * have different track group IDs, so also give the selector a language
+ * preference. Never carry a hidden renderer or a muted tile to a new tune. */
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun TrackSelectionParameters.forPhoneTune(previous: TrackSelectionParameters?): TrackSelectionParameters =
+    buildUpon().apply {
+        setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+        previous?.overrides?.values?.forEach { choice ->
+            val index = choice.trackIndices.singleOrNull() ?: return@forEach
+            val format = choice.mediaTrackGroup.getFormat(index)
+            when (choice.type) {
+                C.TRACK_TYPE_AUDIO -> {
+                    format.language?.let { setPreferredAudioLanguage(it) }
+                    setPreferredAudioRoleFlags(format.roleFlags)
+                }
+                C.TRACK_TYPE_TEXT -> {
+                    if (C.TRACK_TYPE_TEXT in previous.disabledTrackTypes) return@forEach
+                    setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    format.language?.let { setPreferredTextLanguage(it) }
+                    setPreferredTextRoleFlags(format.roleFlags)
+                }
+                C.TRACK_TYPE_VIDEO -> Unit
+                else -> return@forEach
+            }
+            setOverrideForType(choice)
+        }
+    }.build()
+
+/** Owned by the composition. A playing service must never root the screen or its catalog. */
+internal class PhonePlaybackUi(
+    val onWatched: (LiveChannel) -> Unit,
+    val onPromoted: (LiveChannel) -> Unit,
+    val sources: () -> MultiviewSources,
+) {
+    // The Sports Guide visit can retain guide readers, channel indexes and
+    // Compose scroll state. Keep it with the picker UI, outside the service.
+    val sports = lazy(LazyThreadSafetyMode.NONE) { PhoneSportsVisit() }
+}
+
 /** One owner for a selected channel. Layout, orientation, guide and track changes never replace it. */
 @androidx.annotation.OptIn(UnstableApi::class)
 internal class PhonePlayback(
@@ -84,12 +133,64 @@ internal class PhonePlayback(
     channel: LiveChannel,
     guide: PlaylistGuide,
     val options: PhonePlaybackOptions,
-    private val onWatched: (LiveChannel) -> Unit,
-    private val onPromoted: (LiveChannel) -> Unit,
+    ui: PhonePlaybackUi,
     initialRecording: GuideProgram? = null,
     val multiview: LiveMultiview<LiveTile>,
-    val sources: () -> MultiviewSources,
 ) {
+    private var screen = WeakReference(ui)
+    var hidden by mutableStateOf(false)
+        private set
+    var finished by mutableStateOf(false)
+        private set
+    var returnFullScreen = false
+    var returnSchedule: PhoneSchedulePosition? = null
+    var fromSports = false
+
+    fun attached(ui: PhonePlaybackUi?) = ui == null || screen.get() === ui
+
+    fun sources() = checkNotNull(screen.get()).sources()
+
+    fun pickerSports() = checkNotNull(screen.get()).sports.value
+
+    fun dismissPickerSports() {
+        screen.get()?.sports?.takeIf { it.isInitialized() }?.value?.guide?.closeDetails()
+    }
+
+    fun attach(ui: PhonePlaybackUi, selected: PlaylistGuide) {
+        screen = WeakReference(ui)
+        if (selected !== guide && selected.catalog == null && guide.days(channel) > 0) {
+            // The replacement reader loads asynchronously. Do not lose the
+            // archive window during a program boundary in the meantime.
+            selected.groupLoaded(listOf(channel.copy(archiveDays = guide.days(channel))))
+        }
+        guide = selected
+    }
+
+    fun detach(ui: PhonePlaybackUi, store: LiveTvStore) {
+        if (screen.get() !== ui) return
+        screen.clear()
+        if (hidden && session != null) {
+            // A recreated Activity gets a new catalog. Retain only the tuned feed's
+            // native replay capability, never all channel rows, artwork or indexes.
+            val days = guide.days(channel)
+            guide = PlaylistGuide(guide.playlist, guide.provider, store).also {
+                it.groupLoaded(listOf(channel.copy(archiveDays = days)))
+            }
+        }
+    }
+
+    fun setAudioOnly(value: Boolean) {
+        if (hidden == value) return
+        if (value) pictures.dismiss()
+        hidden = value
+        session?.setAudioOnly(value)
+    }
+
+    fun end() {
+        finished = true
+        stop()
+    }
+
     var channel by mutableStateOf(channel)
         private set
     var guide by mutableStateOf(guide)
@@ -101,28 +202,36 @@ internal class PhonePlayback(
     val tileHttp by lazy { liveHttp.newBuilder().connectionPool(ConnectionPool()).build() }
     private var recorded = false
     private var resumePaused = false
+    private var resumeTracks: TrackSelectionParameters? = null
     // A recording selected in search must never tune the live stream on its way in.
     private var resumeReplay = initialRecording?.let { ReplayRequest(it) }
     var session by mutableStateOf<PhoneTune?>(null)
         private set
 
-    suspend fun start() {
-        if (session != null) return
-        val request = resumeReplay?.let { restore(it) }
+    // A valid continuation can reach the live edge. A recording that expired
+    // during a lifecycle fallback must not be mistaken for that transition.
+    private class Target(val replay: ReplayRequest? = null)
+
+    suspend fun start(): Boolean {
+        if (finished || session != null) return true
+        val recording = resumeReplay
+        val target = if (recording == null) Target() else restore(recording)
         currentCoroutineContext().ensureActive()
-        if (session == null) open(request, resumePaused)
+        if (target == null && options.backgroundAudio) return false
+        if (!finished && session == null) open(target?.replay, resumePaused)
+        return true
     }
 
-    private suspend fun restore(request: ReplayRequest): ReplayRequest? {
+    private suspend fun restore(request: ReplayRequest): Target? {
         val days = guide.days(channel)
         val now = clockSeconds()
         val program = request.program
         if (days <= 0) return null
         request.nextProgramOffsetMs(now * 1000)?.let { offset ->
             val next = guide.schedules.nextReplay(channel, program, days) ?: return null
-            return next.awaitContinuation(offset) { !request.paused }
+            return Target(next.awaitContinuation(offset) { !request.paused })
         }
-        if (program.canOpenArchive(days, now)) return request
+        if (program.canOpenArchive(days, now)) return Target(request)
         if (program.hasArchive || program.end > now || program.start < now - days * 86_400L) return null
         // A panel may set has_archive only when the program finishes. Verify the same
         // recording on the tuned channel if that happened while the app was stopped.
@@ -134,14 +243,16 @@ internal class PhonePlayback(
         } catch (_: ProviderFailure) {
             null
         } ?: return null
-        return fresh.continueAt(request.positionMs, clockSeconds(), request.paused)
+        return Target(fresh.continueAt(request.positionMs, clockSeconds(), request.paused))
     }
 
     fun stop() {
+        hidden = false
         pictures.dismiss()
         val active = session ?: return
         resumePaused = active.resumePaused
         resumeReplay = active.resumeRequest()
+        if (options.backgroundAudio && !finished) resumeTracks = active.engine.trackSelectionParameters
         session = null
         active.close()
     }
@@ -153,11 +264,14 @@ internal class PhonePlayback(
     }
 
     fun open(request: ReplayRequest? = null, paused: Boolean = request?.paused == true) {
+        if (finished) return
+        val choices = if (options.backgroundAudio) session?.engine?.trackSelectionParameters ?: resumeTracks else null
+        resumeTracks = null
         // Close the old request before creating a live or archive source, including on a rapid second tap.
         session?.close()
         val next = PhoneTune(this, request, paused)
         session = next
-        next.start()
+        next.start(choices)
     }
 
     // Claim the existing decoder and transport synchronously, before any
@@ -175,12 +289,13 @@ internal class PhonePlayback(
         previous.close()
         val promoted = tile.promote()
         channel = survivor
+        returnSchedule = null
         guide = target
         recorded = false
         resumeReplay = null
         val next = PhoneTune(this, null, paused, promoted)
         session = next
-        onPromoted(survivor)
+        screen.get()?.onPromoted?.invoke(survivor)
         next.start()
         return true
     }
@@ -188,7 +303,7 @@ internal class PhonePlayback(
     fun watched() {
         if (recorded) return
         recorded = true
-        onWatched(channel)
+        screen.get()?.onWatched?.invoke(channel)
     }
 }
 
@@ -220,8 +335,9 @@ internal class PhoneTune(
     private val live = replay == null
     private val capacity = if (live && options.timeshift) timeshiftBytes(budget) else 0
     private val size = LiveBufferSize.Default
-    private val loadControl = promoted?.loadControl ?: if (live) LiveLoadControl(size, budget - capacity, mobile = true)
-        else replayLoadControl(budget, size)
+    private val loadControl = promoted?.loadControl ?: if (live) {
+        LiveLoadControl(size, budget - capacity, mobile = true, retainKeyframe = options.backgroundAudio)
+    } else replayLoadControl(budget, size, retainKeyframe = options.backgroundAudio)
     private val adaptiveAudio = promoted?.adaptiveAudio ?: if (live && options.adaptive) AdaptiveLiveAudio(context) else null
     private val item = MediaItem.fromUri(channelUri)
     val trace = promoted?.trace ?: ChannelTrace.create(live, debugLogging = false, nerdStatistics = options.statistics)
@@ -250,14 +366,22 @@ internal class PhoneTune(
         private set
     var videoSize by mutableStateOf(VideoSize.UNKNOWN)
         private set
-    val resumePaused get() = !playing ||
-        engine.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+    var interrupted by mutableStateOf(false)
+        private set
+    val resumePaused get() = !playing || interrupted
     var tracks by mutableStateOf(LiveTracks(Tracks.EMPTY))
         private set
     var fps by mutableFloatStateOf(-1f)
         private set
     var rendered by mutableStateOf(false)
         private set
+    val hasAudio get() = tracks.audio.any { it.selected }
+    val missingAudio get() = status == R.string.phone_live_audio_unavailable ||
+        (status == null && engine.playbackState == Player.STATE_READY && !hasAudio)
+    // A successor archive may start and finish entirely with the screen off.
+    // Its audio advances replay recovery, but cannot qualify as a PiP picture.
+    private var heard = false
+    private val played get() = rendered || heard
     var liveDelay by mutableStateOf(LivePlaybackDelay())
         private set
     // A delayed single channel must stay on its own timeline. An already
@@ -291,6 +415,7 @@ internal class PhoneTune(
             source = { next, openedAt ->
                 window = next
                 rendered = false
+                heard = false
                 reconnectReplay = null
                 if (status != R.string.phone_live_reconnecting && status != R.string.phone_live_recovery_skip) {
                     status = R.string.phone_live_tuning
@@ -302,7 +427,17 @@ internal class PhoneTune(
     }
     val interruptedAtMs get() = if (unavailable && reconnectReplay != null) archive?.recoveryPositionMs else null
 
-    fun start() {
+    fun setAudioOnly(hidden: Boolean) {
+        if (closed) return
+        engine.setWakeMode(if (hidden) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
+        // Keep all audio and caption overrides. The load control retains the
+        // preceding video keyframe so re-enabling video need not seek audio.
+        engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, hidden).build()
+    }
+
+    fun start(choices: TrackSelectionParameters? = null) {
+        if (owner.hidden) setAudioOnly(true)
         trace?.configuration(size, options.buffer.takeIf { live })
         val transfer = inherited
         inherited = null
@@ -313,11 +448,11 @@ internal class PhoneTune(
             // The tile already registered its analytics listener.
             engine.setHandleAudioBecomingNoisy(true)
         }
-        engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        engine.trackSelectionParameters = engine.trackSelectionParameters.forPhoneTune(choices)
         val estimator = FixedFrameRateEstimator { estimate -> fps = estimate }
         engine.setVideoFrameMetadataListener { presentationUs, _, _, _ -> estimator.onNextFrame(presentationUs * 1000) }
         engine.addListener(this)
+        onPlaybackSuppressionReasonChanged(engine.playbackSuppressionReason)
         engine.setAudioAttributes(AudioAttributes.DEFAULT, true)
         if (live && !usingHls && loadControl is LiveLoadControl) {
             owner.multiview.begin(
@@ -401,6 +536,10 @@ internal class PhoneTune(
     fun toggle() {
         if (unavailable || closed) return
         if (waiting) playing = !playing else engine.playWhenReady = !engine.playWhenReady
+    }
+
+    fun pausePendingStart() {
+        if (waiting) playing = false else if (playing && !activelyPlaying) engine.pause()
     }
 
     fun seekLocal(position: Long, behindMs: Long) {
@@ -528,9 +667,14 @@ internal class PhoneTune(
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         activelyPlaying = isPlaying
+        if (isPlaying && owner.hidden && hasAudio) heard = true
         if (live) tune.playingChanged(isPlaying, SystemClock.elapsedRealtime())
         if (!isPlaying) adapt(false)
         if (isPlaying && rendered) owner.watched()
+    }
+
+    override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+        interrupted = playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -542,6 +686,8 @@ internal class PhoneTune(
 
     override fun onTracksChanged(tracks: Tracks) {
         this.tracks = LiveTracks(tracks)
+        if (owner.hidden && tracks.lacksBackgroundAudio()) status = R.string.phone_live_audio_unavailable
+        if (owner.hidden && activelyPlaying && hasAudio) heard = true
     }
 
     override fun onPositionDiscontinuity(
@@ -559,6 +705,12 @@ internal class PhoneTune(
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
+        // Do not skip a silent archive, jump to live or retry a valid silent
+        // response. The background owner reports the problem and releases it.
+        if (owner.hidden && engine.currentTracks.lacksBackgroundAudio()) {
+            status = R.string.phone_live_audio_unavailable
+            return
+        }
         when (playbackState) {
             Player.STATE_IDLE -> Unit
             Player.STATE_READY -> {
@@ -568,19 +720,20 @@ internal class PhoneTune(
                 if (!waiting && !changingProgram) status = null
             }
             Player.STATE_BUFFERING -> if (archive != null) {
-                archive.onBuffering(rendered)
+                archive.onBuffering(played)
                 if (status == R.string.phone_live_recovery_skip) return
                 if (archive.retrying) status = R.string.phone_live_reconnecting
-                else if (rendered && !changingProgram) status = R.string.phone_live_buffering
+                else if (played && !changingProgram) status = R.string.phone_live_buffering
             } else if (ready && !waiting) {
                 trace?.startStall()
                 status = R.string.phone_live_buffering
             }
             Player.STATE_ENDED -> if (archive != null) {
                 trace?.endStall()
-                val played = rendered
+                val hadOutput = played
                 rendered = false
-                archive.onEnded(played)
+                heard = false
+                archive.onEnded(hadOutput)
             } else recover(true)
         }
     }
@@ -589,8 +742,9 @@ internal class PhoneTune(
         if (tune.transport?.reportedFailure != true) trace?.playerError(error.errorCode)
         if (archive != null) {
             trace?.endStall()
-            archive.onError(rendered, error)
+            archive.onError(played, error)
             rendered = false
+            heard = false
             return
         }
         if (owner.multiview.extra != null && (error.errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED ||

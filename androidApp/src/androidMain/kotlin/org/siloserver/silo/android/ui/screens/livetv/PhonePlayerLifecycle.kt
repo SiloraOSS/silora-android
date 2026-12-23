@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Rect
 import android.os.PowerManager
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -18,14 +19,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.content.ContextCompat
+import androidx.core.util.Consumer
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LifecycleStartEffect
+import java.io.IOException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.screens.audiobook.LocalAudiobookSession
 import org.siloserver.silo.android.ui.screens.settings.PhoneUpdates
 import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
@@ -34,24 +45,81 @@ import org.siloserver.silo.common.pip.SiloPictureInPictureSurface
 import org.siloserver.silo.common.settings.PlayerSettingsStore
 import kotlin.math.roundToInt
 
-/** PiP stays STARTED. Release on stop, disposal or screen off, including a locked floating player. */
+/** On Android 8 the window can lose its PiP flag before onStop when X is
+ * pressed. Expansion resumes the activity. Only remember confirmed PiP
+ * entry for this started interval, never an attempted launch. */
+internal class PhonePipVisit(private val activity: ComponentActivity) :
+    DefaultLifecycleObserver, Consumer<PictureInPictureModeChangedInfo>, AutoCloseable {
+    var entered = activity.isInPictureInPictureMode
+        private set
+
+    init {
+        activity.addOnPictureInPictureModeChangedListener(this)
+        activity.lifecycle.addObserver(this)
+    }
+
+    override fun accept(value: PictureInPictureModeChangedInfo) {
+        if (value.isInPictureInPictureMode || activity.lifecycle.currentState == Lifecycle.State.RESUMED) {
+            entered = value.isInPictureInPictureMode
+        }
+    }
+
+    override fun onResume(owner: LifecycleOwner) {
+        entered = activity.isInPictureInPictureMode
+    }
+
+    override fun close() {
+        activity.lifecycle.removeObserver(this)
+        activity.removeOnPictureInPictureModeChangedListener(this)
+    }
+}
+
+/** PiP stays STARTED. Only a foreground session that has already played
+ * can outlive the screen. Other tunes retain the release-and-restore path. */
 @Composable
 internal fun PhonePlaybackLifecycle(
     playback: PhonePlayback,
     catalog: PhoneLiveCatalog,
     profileSelectionRequired: StateFlow<Boolean>? = null,
+    ui: PhonePlaybackUi? = null,
 ) {
     val book = LocalAudiobookSession.current
+    val activity = LocalActivity.current
+    val audio = if (playback.options.backgroundAudio) koinInject<PhoneLiveAudio>() else null
+    DisposableEffect(playback, activity) {
+        onDispose {
+            // Disposing a route while the Activity stays visible is an exit.
+            // A system-destroyed Activity can leave a listening service behind.
+            val visible = (activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED)
+            if (playback.attached(ui) && (activity?.isFinishing == true ||
+                    (visible == true && !activity.isChangingConfigurations))) {
+                audio?.release(playback)
+                playback.stop()
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     LifecycleStartEffect(playback, catalog, profileSelectionRequired) {
         val context = playback.context
         val power = context.getSystemService(PowerManager::class.java)
         val keyguard = context.getSystemService(KeyguardManager::class.java)
         var starting: Job? = null
-        fun stop() {
+        fun stop(keepAudio: Boolean = false, exit: Boolean = false) {
             starting?.cancel()
             starting = null
-            playback.stop()
+            if (!playback.attached(ui)) return
+            if (keepAudio && audio != null) {
+                // A failed or finished source is never a resume request. A
+                // screen change must not start a new retry cycle on its own.
+                val failed = playback.session?.takeIf { it.unavailable && !playback.pictures.active }
+                if (failed != null) {
+                    audio.unavailable(playback, catalog.store, failed.status ?: R.string.phone_live_unavailable)
+                    return
+                }
+                if (audio.hide(playback)) return
+            }
+            audio?.release(playback)
+            if (exit) playback.end() else playback.stop()
         }
         // A profile change can precede route disposal. Retire the entire
         // group, including an in-flight check or retry, on the old identity.
@@ -61,23 +129,65 @@ internal fun PhonePlaybackLifecycle(
         }
         fun unlocked() = power?.isInteractive != false && keyguard?.isKeyguardLocked != true
         fun startIfUnlocked() {
-            if (!identity.isActive || starting != null || !unlocked()) return
+            if (!identity.isActive || starting != null || !unlocked() || playback.finished) return
             starting = scope.launch {
                 // Navigation removes this route before clearing the flag if a picker is needed.
                 // A return that keeps the same profile can continue without another onStart.
                 profileSelectionRequired?.first { !it }
+                // A different screen may have disabled or replaced the playlist
+                // while this catalog was stopped. Verify before opening a socket.
+                if (audio != null) {
+                    val current = try {
+                        catalog.store.isCurrent(playback.guide.playlist)
+                    } catch (_: IOException) {
+                        false
+                    }
+                    if (!current) {
+                        audio.unavailable(playback, catalog.store, R.string.phone_live_playlist_unavailable)
+                        return@launch
+                    }
+                }
                 if (!unlocked()) {
                     starting = null
                     return@launch
                 }
+                if (!playback.attached(ui) || playback.finished || !catalog.store.identityCurrent ||
+                    profileSelectionRequired?.value == true) return@launch
+                audio?.beforeStart(playback)
+                if (playback.finished) return@launch
+                if (audio != null && profileSelectionRequired != null) {
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        audio.active.collectLatest { session ->
+                            if (session?.playback !== playback && !playback.finished) {
+                                audio.guardAccess(playback, catalog.store, profileSelectionRequired)
+                            }
+                        }
+                    }
+                }
                 book?.stop()
-                playback.start()
+                playback.setAudioOnly(false)
+                if (!playback.start()) {
+                    audio?.unavailable(playback, catalog.store, R.string.phone_live_recording_unavailable)
+                    return@launch
+                }
+                if (audio != null && profileSelectionRequired != null) {
+                    audio.remotePlayback().distinctUntilChanged().collectLatest { casting ->
+                        if (casting) return@collectLatest
+                        snapshotFlow {
+                            !playback.pictures.active && playback.session?.run { activelyPlaying && hasAudio } == true
+                        }.collect { ready ->
+                            if (ready && playback.attached(ui) && unlocked()) {
+                                audio.publish(playback, catalog.store, profileSelectionRequired)
+                            }
+                        }
+                    }
+                }
             }
         }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
-                    Intent.ACTION_SCREEN_OFF -> stop()
+                    Intent.ACTION_SCREEN_OFF -> stop(keepAudio = true)
                     Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> startIfUnlocked()
                 }
             }
@@ -89,6 +199,7 @@ internal fun PhonePlaybackLifecycle(
         // System UI can send USER_PRESENT from a different UID after onStart ran
         // under the keyguard. Keep this filter limited to protected system actions.
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        val pip = if (audio != null && activity is ComponentActivity) PhonePipVisit(activity) else null
         startIfUnlocked()
         // One owner follows the selected channel through PiP, replay restoration,
         // reconnects and Multiview promotion. An unavailable tune has exhausted retries.
@@ -100,7 +211,10 @@ internal fun PhonePlaybackLifecycle(
             registration.close()
             identity.cancel()
             context.unregisterReceiver(receiver)
-            stop()
+            pip?.close()
+            val closingPip = activity != null && (activity.isInPictureInPictureMode || pip?.entered == true) &&
+                unlocked() && !activity.isChangingConfigurations && !playback.hidden
+            stop(keepAudio = !closingPip && activity?.isFinishing != true, exit = closingPip && audio != null)
         }
     }
 }

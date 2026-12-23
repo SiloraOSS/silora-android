@@ -20,6 +20,7 @@ import org.siloserver.silo.common.player.ActivePlayerHolder
  *   out, once it starts (the TV schedules its Watch Next expiry check).
  * @param isCasting whether this device is playing to another screen (the
  *   phone's Cast session); that is still use of the profile.
+ * @param isListening playback owned outside the library player, such as phone Live TV.
  */
 class ProfileAwayTracker(
     private val preferences: ProfileLaunchPreferences,
@@ -27,6 +28,7 @@ class ProfileAwayTracker(
     private val onLeave: (ProfileLaunchState) -> Unit = {},
     private val onAwayIntervalStarted: (expiresAtMs: Long) -> Unit = {},
     private val isCasting: () -> Boolean = { false },
+    private val isListening: () -> Boolean = { false },
 ) {
     private val _selectionRequired = MutableStateFlow(false)
 
@@ -88,7 +90,7 @@ class ProfileAwayTracker(
     }
 
     /**
-     * Playback on another screen (the phone's Cast session) started or
+     * Playback outside the shared player (Cast or Live TV) started or
      * stopped. While Silo is hidden this moves the away clock, as a local
      * player's events do; no local player hears about it.
      */
@@ -104,7 +106,7 @@ class ProfileAwayTracker(
      * rebuffer does not count as leaving.
      */
     fun keepsProfileActive(): Boolean {
-        if (isCasting()) return true
+        if (isCasting() || isListening()) return true
         val player = activePlayerHolder.player.value ?: return false
         return player.playWhenReady &&
             player.playbackState != Player.STATE_IDLE &&

@@ -8,6 +8,7 @@ import java.io.RandomAccessFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -200,6 +201,32 @@ class LiveTvStore(
 
     // Sports filters span all playlists in one signed-in profile.
     val sportsVisitKey get() = "$sportsKey.$generation"
+
+    // A pending UI message may outlive its Activity. Keep a local scope key,
+    // never the store, its preferences or the provider login, for that message.
+    val profileVisitKey get() = "${prefix}profile.$profileId.$generation"
+
+    /** A fresh Activity must re-open the same account, profile and generation. */
+    fun sameVisit(other: LiveTvStore) = prefix == other.prefix && profileId == other.profileId &&
+        generation == other.generation && transitions === other.transitions && identityCurrent
+
+    val identityCurrent get() = transitions.generation.value == generation
+
+    /** Observe the account slot even when no catalog is on screen. Register before
+     * checking the saved login so that an edit during attachment cannot be missed. */
+    suspend fun awaitPlaylistRemoval(playlist: LivePlaylist) {
+        val changed = Channel<Unit>(Channel.CONFLATED)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == playlistsKey) changed.trySend(Unit)
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        try {
+            while (isCurrent(playlist)) changed.receive()
+        } finally {
+            preferences.unregisterOnSharedPreferenceChangeListener(listener)
+            changed.close()
+        }
+    }
 
     suspend fun awaitIdentityChange() {
         transitions.generation.first { it != generation }

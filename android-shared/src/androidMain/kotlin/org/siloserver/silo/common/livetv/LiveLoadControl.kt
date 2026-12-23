@@ -53,6 +53,9 @@ class LiveLoadControl(
     private val budgetBytes: Int,
     private val pool: DefaultAllocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
     private val mobile: Boolean = false,
+    // Retain the preceding video sync sample within the existing byte budget.
+    // Re-selecting video can otherwise seek all tracks, flushing live audio.
+    private val retainKeyframe: Boolean = false,
 ) : DefaultLoadControl(
     pool,
     size.durationMs, DEFAULT_MIN_BUFFER_FOR_LOCAL_PLAYBACK_MS,
@@ -60,7 +63,7 @@ class LiveLoadControl(
     DEFAULT_BUFFER_FOR_PLAYBACK_MS, DEFAULT_BUFFER_FOR_PLAYBACK_FOR_LOCAL_PLAYBACK_MS,
     DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS, DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_FOR_LOCAL_PLAYBACK_MS,
     minOf(budgetBytes, DEFAULT_MUXED_BUFFER_SIZE),
-    false, true, 0, false,
+    false, true, 0, retainKeyframe,
 ) {
     private var waitingForTuneTimer = true
     // The application thread owns group membership. Media3's playback
@@ -181,7 +184,8 @@ class LiveLoadControl(
                 reserveLocked(index + 1, decoders)
             }
             if (capacity(decoders) <= members.size) return null
-            val extra = LiveLoadControl(primary.size, primary.budgetBytes, mobile = primary.mobile)
+            val extra = LiveLoadControl(primary.size, primary.budgetBytes,
+                mobile = primary.mobile, retainKeyframe = primary.retainKeyframe)
             extra.waitingForTuneTimer = false
             members.add(extra)
             distribute()
@@ -245,7 +249,7 @@ internal fun replayHistoryMs(targetBytes: Int): Int =
     (targetBytes / (1024 * 1024) - 50).coerceIn(0, 120) * 1_000
 
 @UnstableApi
-fun replayLoadControl(bytes: Int, size: LiveBufferSize): DefaultLoadControl {
+fun replayLoadControl(bytes: Int, size: LiveBufferSize, retainKeyframe: Boolean = false): DefaultLoadControl {
     val history = replayHistoryMs(bytes)
     return DefaultLoadControl.Builder()
         .setBufferDurationsMsForStreaming(
@@ -254,6 +258,6 @@ fun replayLoadControl(bytes: Int, size: LiveBufferSize): DefaultLoadControl {
             DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
         )
         .setTargetBufferBytes(bytes)
-        .setBackBuffer(history, history > 0)
+        .setBackBuffer(history, history > 0 || retainKeyframe)
         .build()
 }

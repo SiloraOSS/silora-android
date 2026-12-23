@@ -34,7 +34,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -135,28 +134,51 @@ internal fun PhoneChannelScreen(
     initialRecording: GuideProgram? = null,
     group: List<LiveChannel> = emptyList(),
     multiview: LiveMultiview<LiveTile>,
+    retained: PhonePlayback? = null,
     onDelayedPlayback: (Boolean) -> Unit = {},
     fromSports: Boolean = false,
     onPromoted: (LiveChannel) -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
-    val panel = remember { PhonePanel() }
+    val audio = koinInject<PhoneLiveAudio>()
     val sources by rememberUpdatedState(remember(catalog.guides, catalog.favorites, catalog.recent, group) {
         catalog.multiviewSources(group)
     })
+    val ui = remember(catalog, multiview) { PhonePlaybackUi(onWatched, onPromoted) { sources } }
     val playback = remember(catalog, multiview) {
-        PhonePlayback(context, catalog.http, initialChannel, initialGuide, options, onWatched, onPromoted,
-            initialRecording, multiview) { sources }
+        if (retained == null) {
+            PhonePlayback(context, catalog.http, initialChannel, initialGuide, options, ui, initialRecording, multiview)
+        } else retained.takeIf { audio.returning(catalog.store) === it && it.channel.key == initialChannel.key }
+    }
+    if (playback == null || playback.finished) {
+        val activity = LocalActivity.current
+        LaunchedEffect(Unit) {
+            // A media Stop can arrive from a headset while the Activity is
+            // pinned. Never replace the picture with a tiny, private guide.
+            if (activity?.isInPictureInPictureMode == true) activity.finish() else onBack()
+        }
+        return
+    }
+    val panel = remember(playback) { PhonePanel().apply { full = playback.returnFullScreen } }
+    SideEffect {
+        playback.returnFullScreen = panel.full
+        playback.fromSports = fromSports
     }
     val channel = playback.channel
     val guide = playback.guide
-    val state = key(channel.key) { rememberPhoneScheduleState(initialRecording) }
-    WatchMultiviewMemory(context, multiview)
-    DisposableEffect(playback) {
+    val state = remember(playback, channel.key) { PhoneScheduleState(initialRecording, playback.returnSchedule) }
+    val currentSchedule by rememberUpdatedState(state)
+    WatchMultiviewMemory(context, playback.multiview)
+    DisposableEffect(playback, ui) {
+        playback.attach(ui, initialGuide)
         onPlayerVisible(true)
-        onDispose { onPlayerVisible(false) }
+        onDispose {
+            if (playback.hidden && playback.attached(ui)) playback.returnSchedule = currentSchedule.position()
+            playback.detach(ui, catalog.store)
+            onPlayerVisible(false)
+        }
     }
-    PhonePlaybackLifecycle(playback, catalog, koinInject<ProfileAwayTracker>().selectionRequired)
+    PhonePlaybackLifecycle(playback, catalog, koinInject<ProfileAwayTracker>().selectionRequired, ui)
     val pictures = playback.pictures
     BackHandler {
         when {
@@ -246,7 +268,7 @@ internal fun PhoneChannelScreen(
                         val video = if (!embedded || split) Modifier.weight(1f) else Modifier.height(height)
                         Box(video.fillMaxWidth().background(Color.Black)) {
                             PhoneVideoSurface(
-                                tune?.engine, panel.full && !inPip,
+                                tune?.engine?.takeUnless { playback.hidden }, panel.full && !inPip,
                                 onTap = {
                                     if (panel.full) {
                                         panel.restartTimer()

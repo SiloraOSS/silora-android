@@ -145,6 +145,16 @@ val androidModule = module {
     // passes on cold start.
     single<SharedPreferences> { createSecureSharedPrefs(androidContext()) }
     single { org.siloserver.silo.android.ui.screens.livetv.PhoneLivePreferences(androidContext()) }
+    single {
+        org.siloserver.silo.android.ui.screens.livetv.PhoneLiveAudio(androidContext(), get(), get()) {
+            kotlinx.coroutines.flow.combine(
+                get<SiloCastSessionManager>().castState, get<SiloCastController>().state,
+            ) { cast, remote ->
+                (cast.isConnected && cast.isPlaybackActive) || (remote.isConnected &&
+                    (remote.isPlaying || remote.playbackState?.isBuffering == true || remote.playbackState?.isLoading == true))
+            }
+        }
+    }
 
     // External sign-in (OIDC): the one native flow the phone may have in
     // flight. Its own scope, so redeeming a code outlives the activity that
@@ -638,6 +648,7 @@ val androidModule = module {
     }
     single {
         val cast = get<SiloCastSessionManager>()
+        val live = get<org.siloserver.silo.android.ui.screens.livetv.PhoneLiveAudio>()
         // Casting counts as use only while the receiver plays (a rebuffer
         // included): a session left connected after a pause or the end of a
         // title does not hold the profile.
@@ -646,7 +657,10 @@ val androidModule = module {
             get(),
             get(),
             isCasting = { cast.castState.value.castPlaying() },
+            isListening = { live.listening.value },
         ).also { tracker ->
+            live.listening.drop(1).onEach { tracker.onRemotePlaybackChanged() }
+                .launchIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate))
             // Cast playback that stops or disconnects while Silo is hidden
             // starts the away clock then, as a local player's stop does.
             cast.castState.map { it.castPlaying() }.distinctUntilChanged().drop(1)

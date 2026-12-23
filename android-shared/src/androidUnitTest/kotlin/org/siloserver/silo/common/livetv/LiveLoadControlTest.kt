@@ -40,6 +40,22 @@ class LiveLoadControlTest {
         0L, aheadMs * 1000L, 1f, true, stallMs != null, C.TIME_UNSET, stallMs ?: C.TIME_UNSET,
     )
 
+    @Test fun audioOnlyTransitionsRetainASyncSampleWithoutRaisingTheBudget() {
+        val size = LiveBufferSize.Default
+        val small = 24 * 1024 * 1024
+        val normal = LiveLoadControl(size, small, mobile = true)
+        val optIn = LiveLoadControl(size, small, mobile = true, retainKeyframe = true)
+        assertEquals(normal.byteLimit, optIn.byteLimit)
+        assertEquals(0L, optIn.getBackBufferDurationUs(PlayerId.UNSET))
+        assertFalse(normal.retainBackBufferFromKeyframe(PlayerId.UNSET))
+        assertTrue(optIn.retainBackBufferFromKeyframe(PlayerId.UNSET))
+        val group = LiveLoadControl(size, budget, mobile = true, retainKeyframe = true)
+        val tile = assertNotNull(group.reserveTile(lowMemory = false, decoderInstances = 2))
+        assertTrue(tile.loadControl.retainBackBufferFromKeyframe(PlayerId.UNSET))
+        assertFalse(replayLoadControl(small, size).retainBackBufferFromKeyframe(PlayerId.UNSET))
+        assertTrue(replayLoadControl(small, size, retainKeyframe = true).retainBackBufferFromKeyframe(PlayerId.UNSET))
+    }
+
     @Test fun selectedDelayStartsAtTuneAndCountsTimeAlreadySpentPreparing() = runTest {
         assertEquals(listOf(0, 1, 2, 3, 4, 5, 10, 15, 20), LivePlaybackBuffer.entries.filterNot { it == LivePlaybackBuffer.Smart }.map { it.seconds })
         for (option in LivePlaybackBuffer.entries) {

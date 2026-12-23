@@ -19,6 +19,12 @@ import org.siloserver.silo.common.R as CommonR
 internal fun PhonePlaybackSettings(preferences: PhoneLivePreferences) {
     val options by preferences.playback.collectAsState()
     SettingsSection(title = stringResource(CommonR.string.settings_playback)) {
+        SettingsSwitchRow(
+            label = stringResource(R.string.phone_live_background_audio),
+            description = stringResource(R.string.phone_live_background_audio_hint),
+            checked = options.backgroundAudio,
+            onCheckedChange = { preferences.setPlayback(options.copy(backgroundAudio = it)) },
+        )
         val buffers = LivePlaybackBuffer.entries.map { buffer ->
             when (buffer) {
                 LivePlaybackBuffer.None -> stringResource(R.string.phone_live_playback_none)

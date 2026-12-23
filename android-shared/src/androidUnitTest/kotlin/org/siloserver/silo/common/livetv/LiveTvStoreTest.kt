@@ -2,6 +2,7 @@ package org.siloserver.silo.common.livetv
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import java.nio.ByteBuffer
 import java.time.Instant
@@ -12,7 +13,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
@@ -22,6 +26,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.store.LiveTvLineupFiles
 import org.siloserver.silo.model.server.AccountEntry
@@ -184,6 +189,23 @@ class LiveTvStoreTest {
         first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
         first.migratePhoneGenreColors()
         assertFalse(first.playlists().single().genreColors)
+    }
+
+    @Test fun aListeningOwnerTracksCredentialsAndEnablementAcrossStoreInstances() = runBlocking {
+        val first = store("a", "1", "first")
+        val editor = store("a", "1", "first")
+        val playlist = LivePlaylist(login)
+        val renamed = playlist.copy(name = "New label")
+        first.savePlaylists(emptyList(), listOf(playlist))
+        val owner = launch(start = CoroutineStart.UNDISPATCHED) { first.awaitPlaylistRemoval(playlist) }
+        editor.savePlaylists(listOf(playlist), listOf(renamed))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(owner.isActive)
+        editor.savePlaylists(listOf(renamed), listOf(renamed.copy(enabled = false)))
+        shadowOf(Looper.getMainLooper()).idle()
+        withTimeout(5_000L) { owner.join() }
+        // Registering after the removal must also finish, without another edit.
+        withTimeout(5_000L) { first.awaitPlaylistRemoval(playlist) }
     }
 
     @Test fun onlyEnabledPlaylistsOnTheCurrentAccountExposeGenreControls() = runBlocking {

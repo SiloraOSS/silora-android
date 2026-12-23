@@ -299,10 +299,59 @@ Keep TV controls and layout in the TV module, as described in `tv-iptv`.
 
 Pass `ProfileAwayTracker.selectionRequired` from `PhoneChannelScreen` to
 `PhonePlaybackLifecycle`. Wait before restoring media and check the keyguard
-again after waiting. With PiP disabled, select Every Time, leave an active
+again after waiting. With PiP and Background audio off, select Every Time, leave an active
 recording with Home, and reopen from the launcher. Verify zero media requests
 until a profile is chosen. Preserve the previous position on an allowed
 return and cancel pending starts on screen off or disposal.
+
+For mobile background audio (3J), keep the device opt-in in
+`PhoneLivePreferences` and `PhonePlaybackSettings`. Start the private phone
+`PhoneLiveService` only from an established, visible single channel. It projects
+`PhoneLiveAudio` under its own Media3 session and notification 1003. Leave
+the library and Cast services and media-button entry point alone. Use only
+the bundled Silora mark via its local resource URI. An audio-less successor
+may go straight to ENDED. Verify that known silent video cannot advance
+the archive or trigger retries, and that empty transitional tracks remain
+eligible for recovery. No tune arguments, provider artwork, station labels
+or program titles belong in system controls. Keep the immutable launch action
+free of playback parameters. Verify a previous session cannot restart or stop
+a later one. Test `PhoneLiveAudioTest`, `LiveTvStoreTest` and
+`ProfileLaunchPreferencesTest`. Check profile changes, playlist removal, Cast
+handoff, transient and permanent focus loss, noisy route loss and the two-minute
+hidden pause deadline, including sleep. Revoke playlist access during initial
+buffering as well as playback. Disconnect Bluetooth while a delayed start
+is silent, including when catch-up returns to live. Keep the device callback
+scoped to the opt-in player. Check explicit audio and subtitle choices on
+an automatic archive boundary, without copying a disabled video renderer.
+A failed foreground source must not restart through Home or lock. Keep
+the `PhoneMultiview.kt` picker visit in `PhonePlaybackUi` so a service cannot
+own old guide readers. In `PhoneChannelScreen.kt` and `PhoneChannelSchedule.kt`,
+retain only the tab and each scrolled program's start time and offset in
+`PhonePlayback`. Check both Live and Catch-up after destroying a hidden
+Activity and tapping the media card. A changing schedule should restore
+the program by time as XMLTV and provider rows arrive, leave expired rows
+behind and honor manual scrolling or Back to Now. Discard the position when
+promoting a different channel. A lost recording or an audio-less successor
+must not hold the background slot. Disable or remove a playlist
+while listening, unlock and try the old row. Check there is no new request
+or stale guide. Verify a removed playlist cancels old tap actions. Confirm Stop dismisses a pinned Activity without
+exposing the browser in PiP. Keep `PhonePipVisit` in `PhonePlayerLifecycle.kt`
+scoped to the opted-in, started screen. Android 8 can clear the window flag
+before Stop. Verify X ends listening before and after locking in PiP. Expanding
+then pressing Home with PiP denied should still allow background listening.
+Verify the same TS request through lock, Home and PiP, including the denied
+PiP path, replay, and return after Activity destruction. In `LiveLoadControl`
+keep the preceding video keyframe inside the current allocation for opt-in
+phone playback, including a promoted tile. Test `LiveLoadControlTest` and
+check AudioFlinger for a stable track, advancing frames and no flushes or
+underruns on return. Recheck this when updating Media3. Replayed audio
+counts towards recovery even if a successor had no video surface.
+A user exit or identity
+change must cancel the tune, any retry, the notification and the update guard.
+Keep `LiveTvStore` playlist ownership checks and `ProfileAwayTracker` wired
+through `AndroidModule`. Check that hidden listening keeps a profile active
+and a pause starts its ordinary away interval. Repeat split-player release
+checks with this setting enabled. Keep TV behavior unchanged.
 
 `PhoneLiveHome`, `PhoneLiveCatalog`, `PhonePlaylistReader`, `MobilePlaylists`,
 `MobilePlaylistDetails`, `MobilePlaylistForms` and `MobileEpgSources` reuse the

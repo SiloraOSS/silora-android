@@ -100,8 +100,7 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
     private var requested: String? = null
     // Share the last filters and scroll position across Add and Replace in
     // this player only. Opening the regular picker never observes a schedule.
-    private val visit = lazy(LazyThreadSafetyMode.NONE) { PhoneSportsVisit() }
-    val sports get() = visit.value
+    val sports get() = playback.pickerSports()
 
     fun tile(channel: LiveChannel) = group.slots.find { it.channel.key == channel.key }?.tile
 
@@ -179,7 +178,7 @@ internal class PhoneMultiview(val playback: PhonePlayback) {
     }
 
     fun dismiss() {
-        if (visit.isInitialized()) sports.guide.closeDetails()
+        playback.dismissPickerSports()
         picking = false
         changing = null
         editing = null
