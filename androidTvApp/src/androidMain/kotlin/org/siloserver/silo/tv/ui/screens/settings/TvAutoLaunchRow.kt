@@ -24,7 +24,7 @@ import org.siloserver.silo.tv.startup.TvLaunchTrigger
 @Composable
 internal fun TvAutoLaunchRow(trigger: TvLaunchTrigger, automation: TvAutoLaunch = koinInject()) {
     val focus = remember { FocusRequester() }
-    var status by remember { mutableStateOf(automation.status(trigger)) }
+    var status by remember(automation.settingsRevision) { mutableStateOf(automation.status(trigger)) }
     var explain by rememberSaveable { mutableStateOf(false) }
     var awaitingResult by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -32,6 +32,7 @@ internal fun TvAutoLaunchRow(trigger: TvLaunchTrigger, automation: TvAutoLaunch 
         error = when {
             automation.setEnabled(trigger, enabled) -> null
             !automation.hasAccess() -> R.string.tv_launch_denied
+            trigger == TvLaunchTrigger.Wake -> R.string.tv_launch_wake_unavailable
             else -> R.string.tv_launch_boot_unavailable
         }
         status = automation.status(trigger)
@@ -49,6 +50,7 @@ internal fun TvAutoLaunchRow(trigger: TvLaunchTrigger, automation: TvAutoLaunch 
     }
     val label = stringResource(if (trigger == TvLaunchTrigger.Boot) R.string.tv_launch_boot else R.string.tv_launch_wake)
     val hint = error ?: when (status) {
+        LaunchStatus.ServiceUnavailable -> R.string.tv_launch_wake_unavailable
         LaunchStatus.AccessLost -> R.string.tv_launch_revoked
         LaunchStatus.Unconfirmed -> R.string.tv_launch_unconfirmed
         else -> if (trigger == TvLaunchTrigger.Boot) R.string.tv_launch_boot_hint else R.string.tv_launch_wake_hint

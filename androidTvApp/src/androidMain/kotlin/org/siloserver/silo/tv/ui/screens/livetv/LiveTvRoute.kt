@@ -29,9 +29,16 @@ internal class LiveNavigation(
     val onSettings: () -> Unit,
     val onRoot: (TvRootDestination) -> Unit,
     val profileSelectionRequired: StateFlow<Boolean>? = null,
+    val wake: LiveWakeSession? = null,
 )
 
 internal class LiveTvStartup(val profile: String, val fullscreen: Boolean)
+
+/** Owned by the shell, never the background service. Only the current
+ * browser can tell whether its retained tune already fits the destination. */
+internal class LiveWakeSession(val awaitingDestination: () -> Boolean) {
+    var matches: ((LiveTvStartup) -> Boolean)? = null
+}
 
 @Composable
 internal fun LiveTvRoute(navigation: LiveNavigation, startup: LiveTvStartup?, onExit: () -> Unit) {

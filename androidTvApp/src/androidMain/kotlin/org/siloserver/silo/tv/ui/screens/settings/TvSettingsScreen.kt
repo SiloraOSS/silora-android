@@ -1325,6 +1325,7 @@ private fun TvGeneralSettingsPane(
                 )
                 TvStartupScreenRow()
                 TvAutoLaunchRow(TvLaunchTrigger.Boot)
+                TvAutoLaunchRow(TvLaunchTrigger.Wake)
             }
         }
         if (appLanguageState.supported || metadataLanguageEnabled) {

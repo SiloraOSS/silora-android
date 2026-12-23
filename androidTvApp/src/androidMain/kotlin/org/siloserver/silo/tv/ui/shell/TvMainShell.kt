@@ -3,7 +3,10 @@ package org.siloserver.silo.tv.ui.shell
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import org.siloserver.silo.tv.startup.TvStartup
+import org.siloserver.silo.tv.startup.TvAutoLaunch
+import org.siloserver.silo.tv.startup.TvLaunchTrigger
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvStartup
+import org.siloserver.silo.tv.ui.screens.livetv.LiveWakeSession
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.common.R as CommonR
@@ -1099,24 +1102,43 @@ internal fun TvMainShell(
     // Transfer only to the new live entry. Menu visits and Settings returns
     // must never interpret the saved preference as a fresh request to play.
     var liveStartup by remember { mutableStateOf<LiveTvStartup?>(null) }
+    val automation = koinInject<TvAutoLaunch>()
+    val wake = remember(automation) { LiveWakeSession { automation.awaitingWakeDestination } }
     if (startupRequest != null && currentEntry != null && handoff != null) key(startupRequest) {
         val entry = remember { currentEntry }
         val identity = remember { generation }
+        val waking = startupRequest.trigger == TvLaunchTrigger.Wake
         val finishStartup by rememberUpdatedState<(String?) -> Unit>({ profile ->
             if (consumeStartupScreen(startupRequest) && nestedNav.currentBackStackEntry == entry &&
-                identity == generation && !isHandoffSession && !inLiveTv &&
-                !focusState.profileMenuOpen && focusState.openPanel == null
+                identity == generation && !isHandoffSession &&
+                (waking || (!inLiveTv && !focusState.profileMenuOpen && focusState.openPanel == null))
             ) {
+                if (waking) {
+                    focusState.closeProfileMenuForContent()
+                    focusState.closePanel()
+                }
                 if (profile != null && openLiveTv != null) {
-                    liveStartup = LiveTvStartup(profile, startupScreen == TvStartupScreen.Fullscreen)
-                    openLiveTv()
+                    val target = LiveTvStartup(profile, startupScreen == TvStartupScreen.Fullscreen)
+                    if (!waking) {
+                        liveStartup = target
+                        openLiveTv()
+                    } else if (!inLiveTv || wake.matches?.invoke(target) != true) {
+                        // Drop stale visits (including one underneath Settings).
+                        // A fresh entry validates history and starts at the live edge.
+                        liveStartup = target
+                        nestedNav.navigate(TvMainRoute.LiveTv.route) {
+                            popUpTo(nestedNav.graph.startDestinationId) { saveState = false }
+                        }
+                    }
+                } else if (waking) {
+                    nestedNav.popBackStack(firstTvRoute(), inclusive = false, saveState = false)
                 } else if (startupRequest.trigger != null) {
                     navigateToRoute(firstTvRoute())
                 }
             }
         })
         when {
-            inLiveTv || isHandoffSession || currentEntry != entry || identity != generation ||
+            (!waking && inLiveTv) || isHandoffSession || currentEntry != entry || identity != generation ||
                 (startupRequest.trigger == null && currentRoute != firstTvRoute()) ->
                 LaunchedEffect(Unit) { consumeStartupScreen(startupRequest) }
             startupScreen == TvStartupScreen.Home || openLiveTv == null ->
@@ -1325,6 +1347,7 @@ internal fun TvMainShell(
             account = accountSnapshot,
             profileOpen = focusState.profileMenuOpen,
             profileSelectionRequired = koinInject<ProfileAwayTracker>().selectionRequired,
+            wake = wake,
             onProfile = focusState::enterProfileMenu,
             onSettings = { nestedNav.navigate(TvMainRoute.Settings.route) { launchSingleTop = true } },
             onRoot = { destination ->
@@ -1361,6 +1384,9 @@ internal fun TvMainShell(
             // Keep the key-event path as a pre-Android-16 remote/keyboard
             // fallback. API 36 Back presses arrive through BackHandler above.
             .onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown && startupRequest?.trigger == TvLaunchTrigger.Wake) {
+                    consumeStartupScreen(startupRequest)
+                }
                 if (ev.type == KeyEventType.KeyUp &&
                     (ev.key == Key.Back || ev.key == Key.Escape)
                 ) {

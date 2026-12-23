@@ -52,6 +52,40 @@ class TvAutoLaunchRowTest {
         }
     }
 
+    @Test fun wakeServiceFailureShowsRetryWithoutOpeningAndroidSettingsAgain() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val automation = TvAutoLaunch(ui.activity)
+        val wake = TvLaunchTrigger.Wake
+        var caption: String? = null
+        ui.setContent {
+            CompositionLocalProvider(
+                LocalActivityResultRegistryOwner provides access,
+                LocalTvSettingsCaptionReporter provides { caption = it },
+            ) {
+                TvAutoLaunchRow(wake, automation)
+            }
+        }
+        fun click() = ui.onNodeWithText("Auto-launch on wake").performSemanticsAction(SemanticsActions.OnClick)
+        ui.onNodeWithText("Auto-launch on wake").performSemanticsAction(SemanticsActions.RequestFocus)
+        click()
+        ui.runOnIdle {
+            assertTrue(automation.enabled(wake))
+            automation.onWakeListenerFailed()
+        }
+        ui.runOnIdle {
+            assertTrue(caption.orEmpty().contains("Select to retry."))
+            assertFalse(automation.enabled(wake))
+        }
+        click()
+        ui.runOnIdle {
+            assertTrue(automation.enabled(wake))
+            assertFalse(automation.enabled(option))
+            assertEquals(0, access.attempts)
+        }
+        click()
+        ui.runOnIdle { assertFalse(automation.enabled(wake)) }
+    }
+
     @Test fun explainFirstThenCheckTheGrantAndRestoreFocusEvenWithAMissingHandler() {
         Settings.Global.putInt(ui.activity.contentResolver, Settings.Global.BOOT_COUNT, 10)
         ShadowSettings.setCanDrawOverlays(false)

@@ -442,6 +442,20 @@ private fun LiveBrowser(
     var pickerSource by remember(sources) { mutableStateOf<String?>(null) }
     val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
     var history by remember(sources) { mutableStateOf(emptyList<LiveChannel>()) }
+    navigation.wake?.let { wake ->
+        val matches by rememberUpdatedState<(LiveTvStartup) -> Boolean>({ destination ->
+            store.identityCurrent && store.profileVisitKey == destination.profile &&
+                fullscreen == destination.fullscreen && replay == null && !split.active &&
+                !searching && !sportsOpen && !categoriesOpen && !sports.scoresProtected &&
+                (fullscreen || !cursor.value.freeScroll) &&
+                tunedChannel != null && tunedChannel.key == history.firstOrNull()?.key
+        })
+        DisposableEffect(wake) {
+            val check: (LiveTvStartup) -> Boolean = { matches(it) }
+            wake.matches = check
+            onDispose { if (wake.matches === check) wake.matches = null }
+        }
+    }
     val historyChanges = remember(sources) { Channel<HistoryChange>(Channel.UNLIMITED) }
     val refreshes = playlistRefreshes()
     LaunchedEffect(sources) { refreshes.beginVisit(store, sources.values.map { it.playlist }) }
@@ -1079,6 +1093,7 @@ private fun LiveBrowser(
                 onDelayedPlayback = sports::protectScores,
                 hideSportsScores = fromSports && hideOutcomes,
                 profileSelectionRequired = navigation.profileSelectionRequired,
+                wake = navigation.wake,
                 recent = recent,
                 onWatched = { historyChanges.trySend(HistoryChange.Watched(channel)) },
                 onClearRecents = {

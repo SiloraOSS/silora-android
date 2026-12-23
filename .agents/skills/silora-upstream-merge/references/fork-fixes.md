@@ -1724,13 +1724,13 @@ paused, wait for Play before opening another transport. Keep startup buffer
 waits distinct from a viewer pause and do not carry it into a new tune.
 Run both paused-return cases in `LiveRecoveryPlayerTest`.
 
-`AndroidTvModule` provides one `TvAutoLaunch` per process. Only its current
-one-use ticket can request automatic entry. Keep the opt-ins local and off
-by default. Mount Boot below Startup screen in `TvSettingsScreen`.
-Keep Wake hidden until AL4. Preserve the TV manifest’s explicit boot
-permission and private, disabled-by-default `TvBootReceiver`. Arm through
-the package manager only on opt-in and disarm on opt-out or detected access
-loss. Keep the existing Watch Next receiver and clock events independent.
+`AndroidTvModule` provides one `TvAutoLaunch` per process. Use a one-use ticket
+for background entry. Deliver a genuine wake directly to the resumed
+`TvStartup` before the retained player restarts. Keep both opt-ins local,
+off by default, below Startup screen in `TvSettingsScreen`. Preserve the TV
+manifest’s boot permission and private, disabled-by-default `TvBootReceiver`.
+Either choice needs the boot receiver. Wake alone only rearms the listener.
+Keep the existing Watch Next receiver and clock events independent.
 Compare the boot counter recorded on enable or activity creation. Claim
 one unlocked boot within two minutes, ignoring duplicates and Android 15+
 force-stop redelivery. Never wait for connectivity, fetch a playlist or
@@ -1742,6 +1742,21 @@ on receipt and before routing. Never assume activity launch access implies
 permission to start a foreground service. Run `TvStartupTest` and
 `TvAutoLaunchRowTest` for stale, denied, cancelled, unavailable and revoked
 cases. Verify both manifests and retain the TV activity’s singleTask mode.
+
+Preserve the private TV-only `TvWakeService`, specialUse permission, subtype
+and low-impact notification. Check distribution requirements before any
+Play submission. Keep runtime system broadcasts and access monitoring
+independent of playback, updater, network, profile activity and wake locks.
+Require current standby followed by an interactive, unlocked device. Ignore
+service starts, screen savers without standby, stale broadcasts and duplicates.
+Cancel the brief background launch delay for a returning activity or fresh
+viewer input. In `TvMainShell`, `LiveTvRoute`, `TvLiveScreen` and
+`LiveChannelPlayer`, wait for routing and profile clearance before resuming.
+Reuse a matching tune. Drop stale live entries including those under Settings
+before navigating to Home or a different live destination. Test with
+`TvWakeTest` and `LiveRecoveryPlayerTest`. Count connections on real sleep
+and wake, including wake-only after reboot. Verify immediate opt-out, grant
+loss, force-stop and manual rearming without a spurious launch or retry loop.
 
 ## TV display and subtitle sizing (`tv-display`, `tv-subtitle-size`)
 

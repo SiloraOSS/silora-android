@@ -22,10 +22,15 @@ internal class TvStartup : ViewModel() {
             }
             intent?.action == Intent.ACTION_MAIN || intent?.action == null -> {
                 automation.cancelTicket()
+                if (pending?.trigger == TvLaunchTrigger.Wake) cancel()
                 if (cold) pending = Request(null)
             }
             else -> automation.receive(intent)?.let { pending = Request(it) }
         }
+    }
+
+    fun onWake() {
+        pending = Request(TvLaunchTrigger.Wake)
     }
 
     fun cancel() {

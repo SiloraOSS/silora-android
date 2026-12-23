@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -160,6 +161,7 @@ internal fun LiveChannelPlayer(
     split: MultiviewControls = remember(multiview) { MultiviewControls(multiview) },
     multiviewSources: MultiviewSources? = null,
     profileSelectionRequired: StateFlow<Boolean>? = null,
+    wake: LiveWakeSession? = null,
     onClearRecents: (() -> Unit)? = null,
     onDelayedPlayback: (Boolean) -> Unit = {},
     hideSportsScores: Boolean = false,
@@ -216,10 +218,20 @@ internal fun LiveChannelPlayer(
     if (preloader != null) LifecycleResumeEffect(preloader) {
         onPauseOrDispose { preloader.cancel("exit") }
     }
+    var resumeAttempt by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer,
         adaptiveTarget.takeIf { useAdaptive }, adaptiveSpeed.takeIf { useAdaptive },
         preferSurroundSound, requestHls, preloader, useStorage, rewindFolder, rewindMinutes, multiview,
-        profileSelectionRequired) {
+        profileSelectionRequired, wake, resumeAttempt) {
+        // The old navigation entry can resume before Compose sees a wake.
+        // Popping it cancels this wait. Reusing it must preserve pausedPosition.
+        if (wake != null && wake.awaitingDestination()) {
+            val waiting = scope.launch {
+                snapshotFlow { wake.awaitingDestination() }.first { !it }
+                resumeAttempt++
+            }
+            return@LifecycleResumeEffect onPauseOrDispose { waiting.cancel() }
+        }
         // onResume can precede the profile picker's first composition. Read the current
         // flag here. Only a retained route (e.g. a single unlocked profile) may retry.
         if (profileSelectionRequired?.value == true) {

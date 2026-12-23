@@ -377,6 +377,16 @@ class MainTvActivity : ComponentActivity() {
         setIntent(intent)
     }
 
+    override fun onResume() {
+        automation.onResume(startup)
+        super.onResume()
+    }
+
+    override fun onPause() {
+        automation.onPause(startup)
+        super.onPause()
+    }
+
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) automation.cancelTicket()

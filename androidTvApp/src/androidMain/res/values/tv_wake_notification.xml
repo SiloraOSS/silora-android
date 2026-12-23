@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_wake_notification_text">Watching for this device to wake up. Turn off in Settings → General → Startup.</string>
+</resources>
