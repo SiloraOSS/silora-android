@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.background
@@ -78,6 +79,8 @@ import org.siloserver.silo.tv.watchnext.WatchNextSeeder
 import org.siloserver.silo.common.ui.marquee.SignInHandoff
 import org.siloserver.silo.common.profiles.ProfileAwayTracker
 import org.siloserver.silo.tv.ui.navigation.TvAppNavigation
+import org.siloserver.silo.tv.startup.TvAutoLaunch
+import org.siloserver.silo.tv.startup.TvStartup
 import org.siloserver.silo.tv.ui.navigation.TvRoute
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerRemoteKeyBridge
 import org.siloserver.silo.tv.ui.theme.SiloTvTheme
@@ -108,6 +111,8 @@ import org.koin.core.qualifier.named
 import org.koin.java.KoinJavaComponent.get
 
 class MainTvActivity : ComponentActivity() {
+    private val startup: TvStartup by viewModels()
+    private val automation: TvAutoLaunch by inject()
     private val updates by lazy { SiloraUpdates.get(this) }
     private var updateLaunch by mutableStateOf(0)
 
@@ -158,6 +163,7 @@ class MainTvActivity : ComponentActivity() {
 
         // Capture the launching intent's Uri (if any) before Compose starts so
         // the navigation collector observes it as soon as it subscribes.
+        if (savedInstanceState == null) startup.receive(intent, cold = true, automation)
         if (savedInstanceState == null || intent?.data?.scheme != "content") handleIntent(intent)
 
         // Recents and a warm return to Silo show a snapshot of its last screen.
@@ -245,6 +251,7 @@ class MainTvActivity : ComponentActivity() {
                             ProvideLiveTvBackupPicker(incomingBackup, consume = { incomingBackup = null }) {
                                 TvAppNavigation(
                                     startDestination = resolvedRoute,
+                                    startup = startup,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -359,6 +366,8 @@ class MainTvActivity : ComponentActivity() {
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        startup.receive(intent, cold = false, automation)
+        if (incomingBackup != null || pendingDeepLink.value != null) startup.cancel()
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)) {
             updates.launch()
             updateLaunch++
@@ -369,6 +378,7 @@ class MainTvActivity : ComponentActivity() {
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) automation.cancelTicket()
         // Desktop TV emulators deliver the host keyboard's Escape key as
         // KEYCODE_ESCAPE, not always as Android's KEYCODE_BACK. Translate it
         // before normal window dispatch so a focused popup/menu gets first
@@ -438,6 +448,7 @@ class MainTvActivity : ComponentActivity() {
         super.onStop()
         // A configuration-change recreation is not leaving Silo.
         if (!isChangingConfigurations) {
+            startup.cancel()
             get<ProfileAwayTracker>(ProfileAwayTracker::class.java).onBackground()
         }
         val monitor = get<ServerReachabilityMonitor>(ServerReachabilityMonitor::class.java)

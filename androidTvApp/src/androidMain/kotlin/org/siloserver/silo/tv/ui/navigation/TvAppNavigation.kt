@@ -19,7 +19,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import org.siloserver.silo.tv.startup.TvAutoLaunch
+import org.siloserver.silo.tv.startup.TvStartup
+import org.siloserver.silo.tv.ui.screens.settings.LocalBackupDocuments
 import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -526,15 +536,14 @@ private val TvProfilePromptDeferredRoutes: Set<String> = setOf(
 private const val TvPageFadeDurationMs = 500
 
 @Composable
-fun TvAppNavigation(
+internal fun TvAppNavigation(
     startDestination: String,
+    startup: TvStartup,
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
-    // The first authenticated Main can follow sign-in or a profile prompt.
-    // Keep the launch choice consumed across navigation and Activity restoration.
-    var startupScreenPending by rememberSaveable { mutableStateOf(true) }
+    val automation: TvAutoLaunch = koinInject()
     // The playback request [navigateToTvPlayback] last put on the stack, and
     // the entry it produced. Only used to collapse an immediate repeat.
     val lastPlaybackNavigation = remember { mutableStateOf<TvPlaybackNavigation?>(null) }
@@ -677,7 +686,7 @@ fun TvAppNavigation(
         siloCastReceiver.launchRequests.collect { launch ->
             // An expired launch, or one whose identity changed, never opens.
             if (!siloCastReceiver.confirmLaunch(launch.id)) return@collect
-            startupScreenPending = false
+            startup.cancel()
             val playback = launch.request.playback
             val destination = TvRoute.Player(
                 contentId = playback.contentId,
@@ -728,7 +737,7 @@ fun TvAppNavigation(
             profileLaunchPreferences.state,
         ) { uri, entry, _ -> uri to entry }.collect { (uri, entry) ->
             if (uri == null) return@collect
-            startupScreenPending = false
+            startup.cancel()
             if (uri != attemptUri) {
                 attemptUri = uri
                 attempts = 0
@@ -881,6 +890,7 @@ fun TvAppNavigation(
     // opens with its username filled in and refreshes that account.
     LaunchedEffect(Unit) {
         tokenManager.sessionExpired.collect {
+            startup.cancel()
             val expired = serverRegistry.activeAccount.value
             val anotherSignedIn = serverRegistry.accounts.value.any {
                 !it.needsSignIn && it.localAccountId != expired?.localAccountId
@@ -956,6 +966,27 @@ fun TvAppNavigation(
     // authenticated identity instead of a one-shot at app start, where the user
     // is still on Login and the settings calls would 401.
     val currentEntry by navController.currentBackStackEntryAsState()
+    val request = startup.pending
+    val backup = LocalBackupDocuments.current?.selected
+    val profileRequired by profileAwayTracker.selectionRequired.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    // Keep the request through required authentication. Explicit navigation,
+    // Cast or a retained library player (including paused playback) wins.
+    LaunchedEffect(request, currentEntry, backup, siloCastStandby) {
+        if (request == null) return@LaunchedEffect
+        val route = currentEntry?.destination?.route ?: return@LaunchedEffect
+        if (backup != null || siloCastStandby != null || pendingDeepLink.value != null ||
+            (route != TvRoute.Main.route && route != TvRoute.ChangeAccount.ROUTE &&
+                route !in preMainAuthRoutes)
+        ) startup.cancel()
+    }
+    LaunchedEffect(request) {
+        if (request == null) return@LaunchedEffect
+        val account = serverRegistry.activeAccountId.value ?: return@LaunchedEffect
+        serverRegistry.activeAccountId.first { it != account }
+        if (startup.pending === request) startup.cancel()
+    }
     LaunchedEffect(currentEntry?.destination?.route) {
         DiagnosticsLifecycleLogger.route(currentEntry?.destination?.route)
     }
@@ -1038,6 +1069,7 @@ fun TvAppNavigation(
     // Where the TV goes once the active server changed or was signed out of:
     // one landing for Manage Servers and Sign Out, so both do the same cleanup.
     fun navigateToServerDestination(destination: TvServerSwitchDestination) {
+        startup.cancel()
         val target = when (destination) {
             TvServerSwitchDestination.Home -> TvRoute.Main.route
             TvServerSwitchDestination.ProfileSelection -> TvRoute.ProfileSelection.route
@@ -1102,7 +1134,12 @@ fun TvAppNavigation(
     NavHost(
         navController = navController,
         startDestination = startDestination,
-        modifier = modifier,
+        modifier = modifier.onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown &&
+                (currentEntry?.destination?.route == TvRoute.Main.route || event.key == Key.Back)
+            ) startup.cancel()
+            false
+        },
         // Replace Compose Nav's sluggish 700ms default cross-fade with a snappy one.
         enterTransition = { fadeIn(tween(TvPageFadeDurationMs)) },
         exitTransition = { fadeOut(tween(TvPageFadeDurationMs)) },
@@ -1305,17 +1342,21 @@ fun TvAppNavigation(
                     }
                 },
                 onAddProfile = {
+                    startup.cancel()
                     navController.navigate(TvRoute.CreateProfile.route) { launchSingleTop = true }
                 },
                 onEditProfile = { profileId ->
+                    startup.cancel()
                     navController.navigate(TvRoute.EditProfile(profileId).route) {
                         launchSingleTop = true
                     }
                 },
                 onChangeAccount = { addAccountOn ->
+                    startup.cancel()
                     navController.navigate(TvRoute.ChangeAccount(addAccountOn).route) { launchSingleTop = true }
                 },
                 onAddServer = {
+                    startup.cancel()
                     navController.navigate(TvRoute.ServerSetup.route) { launchSingleTop = true }
                 },
                 onNoAccountOpen = ::navigateToAccountRoot,
@@ -1424,12 +1465,14 @@ fun TvAppNavigation(
             val returnToManageServers =
                 mainEntry.savedStateHandle.get<Boolean>(RETURN_TO_MANAGE_SERVERS_KEY) == true
             TvMainShell(
-                startupScreenPending = startupScreenPending,
-                consumeStartupScreen = {
-                    val pending = startupScreenPending
-                    startupScreenPending = false
-                    pending && navController.currentBackStackEntry == mainEntry &&
-                        pendingDeepLink.value == null && !profileAwayTracker.selectionRequired.value
+                startupRequest = request?.takeIf {
+                    currentEntry == mainEntry && !profileRequired && backup == null &&
+                        siloCastStandby == null && lifecycleState == Lifecycle.State.RESUMED
+                },
+                consumeStartupScreen = { expected ->
+                    startup.consume(expected, automation) && navController.currentBackStackEntry == mainEntry &&
+                        pendingDeepLink.value == null && !profileAwayTracker.selectionRequired.value &&
+                        lifecycle.currentState == Lifecycle.State.RESUMED && siloCastReceiver.standbyState.value == null
                 },
                 returnToManageServers = returnToManageServers,
                 onManageServersReturnFocusConsumed = {

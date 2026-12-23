@@ -187,6 +187,10 @@ internal fun LiveChannelPlayer(
     var nextPositionMs by remember(channel.key, replay) { mutableStateOf<Long?>(null) }
     var estimatedFps by remember(channel.key, replay) { mutableFloatStateOf(-1f) }
     var liveSession by remember { mutableIntStateOf(0) }
+    // Android can pause/resume the task just to deliver a new intent. Release
+    // the old transport as usual, but a paused viewer must explicitly press Play.
+    // The bookmark belongs to this tune only, never to a fresh app launch.
+    var pausedPosition by remember(channel.key, replay, liveSession) { mutableStateOf<Long?>(null) }
     var timeshift by remember { mutableStateOf<TimeshiftBuffer?>(null) }
     var liveDelay by remember { mutableStateOf(LivePlaybackDelay()) }
     // Only viewer-initiated delays matter. The adaptive live buffer is normal viewing.
@@ -265,7 +269,10 @@ internal fun LiveChannelPlayer(
         engine.trackSelectionParameters = engine.trackSelectionParameters.buildUpon()
             .apply { if (promoted != null) setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false) }
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-        val session = replay?.let { request ->
+        val heldPosition = pausedPosition
+        var awaitingPlay = heldPosition != null && promoted == null && prepared == null
+        val session = replay?.let {
+            val request = if (heldPosition != null) it.copy(positionMs = heldPosition) else it
             ReplaySession(
                 scope, engine, tune, request, historyMs, trace, preloader, prepared?.media,
                 current = { player === engine },
@@ -428,6 +435,13 @@ internal fun LiveChannelPlayer(
             }
         }
 
+        fun openInitialStream() {
+            tune.start {
+                tunedAtMs = SystemClock.elapsedRealtime()
+                if (session == null) openLive() else session.start()
+            }
+        }
+
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
                 if (preloader != null && (events.contains(Player.EVENT_IS_LOADING_CHANGED) ||
@@ -503,6 +517,16 @@ internal fun LiveChannelPlayer(
                 }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (awaitingPlay && playWhenReady) {
+                    awaitingPlay = false
+                    status = R.string.live_tv_tuning
+                    openInitialStream()
+                    if (waitingForStart) {
+                        engine.pause()
+                        startAfterDelay()
+                        return
+                    }
+                }
                 if (replay == null) liveDelay = liveDelay.withPlaying(playWhenReady, SystemClock.elapsedRealtime())
                 playing = playWhenReady
             }
@@ -564,7 +588,7 @@ internal fun LiveChannelPlayer(
                 },
             )
         }
-        val initialTarget = replay?.positionMs ?: 0L
+        val initialTarget = heldPosition ?: replay?.positionMs ?: 0L
         if (promoted == null) trace?.begin("initial", initialTarget)
         if (promoted != null) {
             tune.attach(promoted.transport)
@@ -576,11 +600,11 @@ internal fun LiveChannelPlayer(
             tracks = LiveTracks(engine.currentTracks)
             status = null
             if (split.active) bannerState.hide()
+        } else if (awaitingPlay) {
+            status = R.string.live_tv_stats_paused
+            bannerState.panel = LiveBanner.Controls
         } else if (prepared == null) {
-            tune.start {
-                tunedAtMs = SystemClock.elapsedRealtime()
-                if (session == null) openLive() else session.start()
-            }
+            openInitialStream()
         } else {
             tune.attach(prepared.media.transport)
             window = prepared.media.window
@@ -590,8 +614,10 @@ internal fun LiveChannelPlayer(
         }
         activeReplay = session
         player = engine
-        if (waitingForStart) startAfterDelay()
-        else if (replay?.paused != true) engine.play()
+        if (!awaitingPlay) {
+            if (waitingForStart) startAfterDelay()
+            else if (replay?.paused != true) engine.play()
+        }
         if (promoted != null) split.onPromoted()
         val pacing = if (!useAdaptive) null else scope.launch {
             while (true) {
@@ -609,6 +635,11 @@ internal fun LiveChannelPlayer(
         // pauses, startup buffering and backoff between reconnect attempts.
         val registration = UpdatePlayback.track { !isUnavailable() || multiview.slots.any { it.tile != null } }
         onPauseOrDispose {
+            if (!awaitingPlay) {
+                pausedPosition = if (!waitingForStart && !engine.playWhenReady && !isUnavailable()) {
+                    if (replay == null) 0L else session?.recoveryPositionMs ?: initialTarget
+                } else null
+            }
             registration.close()
             session?.close()
             startJob?.cancel()

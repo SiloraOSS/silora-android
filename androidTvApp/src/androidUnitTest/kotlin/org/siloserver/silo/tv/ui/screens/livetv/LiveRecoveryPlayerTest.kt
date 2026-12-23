@@ -261,6 +261,69 @@ class LiveRecoveryPlayerTest {
         checkRequests(timeshift = false, responses = listOf(503, 403), adaptive = true)
     }
 
+    @Test fun pausedLiveWaitsForPlayAcrossWarmReturns() = checkPausedReturn(replay = false)
+
+    @Test fun pausedCatchUpWaitsForPlayAcrossWarmReturns() = checkPausedReturn(replay = true)
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun checkPausedReturn(replay: Boolean) {
+        val requests = AtomicInteger()
+        val release = CountDownLatch(1)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext(if (replay) "/timeshift/" else "/live/") { exchange ->
+            exchange.use {
+                requests.incrementAndGet()
+                release.await(15, TimeUnit.SECONDS)
+                it.sendResponseHeaders(403, -1)
+            }
+        }
+        val threads = java.util.concurrent.Executors.newCachedThreadPool()
+        server.executor = threads
+        server.start()
+        try {
+            val context = ui.activity
+            val store = LiveTvStore(context.getSharedPreferences("paused-return", 0), context.filesDir,
+                "server", "test", "profile", DefaultIdentityTransitionBarrier(), 0)
+            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test", liveTvHttpClient())
+            val schedules = GuideSchedules(provider, store)
+            val banner = LiveBannerState()
+            val recording = if (replay) ReplayRequest(GuideProgram(0, 3600, "Replay", "", "1970-01-01:00-00")) else null
+            val channel = LiveChannel(1, "Station")
+            ui.setContent {
+                LiveChannelPlayer(provider, channel, null, schedules, true, banner, emptyList(), {}, {}, Modifier,
+                    1, false, LiveBufferSize.Default, LivePlaybackBuffer.None, false, recording, {}, {}, onStep = {})
+            }
+            fun engine() = checkNotNull(context.window.decorView.allViews.filterIsInstance<PlayerView>().single().player)
+            fun awaitRequests(count: Int) {
+                ui.waitUntil(5_000) {
+                    ui.mainClock.advanceTimeBy(100)
+                    requests.get() >= count
+                }
+                assertEquals(count, requests.get())
+            }
+            awaitRequests(1)
+            ui.runOnIdle { engine().pause() }
+            repeat(2) {
+                ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+                ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                ui.onNodeWithText("Paused").assertExists()
+                ui.runOnIdle {
+                    assertFalse(engine().playWhenReady)
+                    assertEquals(0, engine().mediaItemCount)
+                    assertEquals(1, requests.get())
+                    assertTrue(UpdatePlayback.isActive())
+                }
+            }
+            ui.runOnIdle { engine().play() }
+            awaitRequests(2)
+            ui.runOnIdle { assertTrue(engine().playWhenReady) }
+        } finally {
+            release.countDown()
+            server.stop(0)
+            threads.shutdownNow()
+        }
+    }
+
     @Test fun updateProtectionFollowsTheTuneAcrossPreviewRetuneAndPausedReplay() {
         val release = CountDownLatch(1)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)

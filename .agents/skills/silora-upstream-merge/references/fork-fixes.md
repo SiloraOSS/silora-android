@@ -827,6 +827,7 @@ Timeshift delay or Multiview here. Exercise `LiveTvExperimentTest` and
 `LiveTvCacheReturnTest` with duplicate IDs, stale history, missing listings,
 late profile selection and a failed tune. Check Home when Live TV or all
 playlists are disabled and normal guide fallback when history is unusable.
+See `tv-startup` for request ownership.
 
 In `TvLiveScreen`, use `GuideLoading` while restoring the lineup. Delay only
 the spinner. Reserve the Channel groups button for empty results and show
@@ -1708,6 +1709,30 @@ scrolling, ends at the last populated row and disappears when Now is
 outside the visible time range. Read
 `stream_icon` from the Xtream lineup and reuse it for favorites by stream ID.
 `LiveTvStoreTest` covers account-scoped logo caching. Phone support is deferred.
+
+## TV startup routing (`tv-startup`)
+
+Keep `MainTvActivity`, `TvStartup`, `TvAppNavigation` and `TvMainShell`
+on the ordinary sign-in and profile path, including PIN and background
+expiry. Consume the request once, after entry to authenticated Main. Check
+that a manual warm launch, task restoration and a Settings return do not
+redirect. Give explicit links, pairing, Watch Next, restore, Cast, temporary
+handoffs, user navigation and existing playback priority. Cancel old work
+on account changes, sign-out and dismissal. See `tv-iptv` for the live path.
+In `LiveChannelPlayer`, release on pause as before. If a viewer had already
+paused, wait for Play before opening another transport. Keep startup buffer
+waits distinct from a viewer pause and do not carry it into a new tune.
+Run both paused-return cases in `LiveRecoveryPlayerTest`.
+
+`AndroidTvModule` provides one `TvAutoLaunch` per process. Only its current
+one-use ticket can request automatic entry. Keep the opt-ins local and off
+by default. In AL2 the TV manifest and `TvAutoLaunchRow` prepare optional
+special access only. Keep each row unmounted until its trigger works. No
+overlay is drawn. Check real access after returning from Android settings,
+on receipt and before routing. Never assume activity launch access implies
+permission to start a foreground service. Run `TvStartupTest` and
+`TvAutoLaunchRowTest` for stale, denied, cancelled, unavailable and revoked
+cases. Verify both manifests and retain the TV activity’s singleTask mode.
 
 ## TV display and subtitle sizing (`tv-display`, `tv-subtitle-size`)
 

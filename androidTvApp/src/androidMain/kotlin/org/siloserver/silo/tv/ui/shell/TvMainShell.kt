@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.shell
 
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
+import org.siloserver.silo.tv.startup.TvStartup
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvStartup
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -209,9 +210,9 @@ private const val CONTENT_HANDOFF_ATTEMPTS = 3
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun TvMainShell(
-    startupScreenPending: Boolean = false,
-    consumeStartupScreen: () -> Boolean = { false },
+internal fun TvMainShell(
+    startupRequest: TvStartup.Request?,
+    consumeStartupScreen: (TvStartup.Request) -> Boolean,
     returnToManageServers: Boolean = false,
     onManageServersReturnFocusConsumed: () -> Unit = {},
     onManageServers: () -> Unit,
@@ -285,9 +286,10 @@ fun TvMainShell(
     val tokenManager: TokenManager = koinInject()
     val generation by koinInject<IdentityTransitionBarrier>().generation.collectAsState()
     // A temporary remote-playback session cannot open the saved account's guide.
-    val isHandoffSession by key(generation, openAccount?.localAccountId) {
-        produceState(true) { value = tokenManager.hasTemporaryScope() }
+    val handoff by key(generation, openAccount?.localAccountId) {
+        produceState<Boolean?>(null) { value = tokenManager.hasTemporaryScope() }
     }
+    val isHandoffSession = handoff != false
     val watchPartyExposure: WatchPartyExposure = koinInject()
     val watchPartyEnabled by watchPartyExposure.enabled.collectAsState()
     // Fork: the admin console shows for administrator accounts.
@@ -1094,22 +1096,32 @@ fun TvMainShell(
 
     if (openLiveTv != null) openAccount?.let { PendingLiveTvRestore(it) }
 
+    // Transfer only to the new live entry. Menu visits and Settings returns
+    // must never interpret the saved preference as a fresh request to play.
     var liveStartup by remember { mutableStateOf<LiveTvStartup?>(null) }
-    if (startupScreenPending && currentEntry != null) {
-        if (startupScreen == TvStartupScreen.Home || !liveTvEnabled || currentRoute != firstTvRoute()) {
-            LaunchedEffect(Unit) { consumeStartupScreen() }
-        } else if (!isHandoffSession) {
-            // Check local playlist setup under the same identity rules as manual
-            // guide entry. Opening the route itself runs the saved group and tune.
-            val finishStartup by rememberUpdatedState<(String?) -> Unit>({ profile ->
-                if (consumeStartupScreen() && profile != null &&
-                    nestedNav.currentDestination?.route == firstTvRoute() && !focusState.profileMenuOpen
-                ) {
+    if (startupRequest != null && currentEntry != null && handoff != null) key(startupRequest) {
+        val entry = remember { currentEntry }
+        val identity = remember { generation }
+        val finishStartup by rememberUpdatedState<(String?) -> Unit>({ profile ->
+            if (consumeStartupScreen(startupRequest) && nestedNav.currentBackStackEntry == entry &&
+                identity == generation && !isHandoffSession && !inLiveTv &&
+                !focusState.profileMenuOpen && focusState.openPanel == null
+            ) {
+                if (profile != null && openLiveTv != null) {
                     liveStartup = LiveTvStartup(profile, startupScreen == TvStartupScreen.Fullscreen)
-                    openLiveTv?.invoke()
+                    openLiveTv()
+                } else if (startupRequest.trigger != null) {
+                    navigateToRoute(firstTvRoute())
                 }
-            })
-            LiveTvAccount(onExit = { finishStartup(null) }) { store ->
+            }
+        })
+        when {
+            inLiveTv || isHandoffSession || currentEntry != entry || identity != generation ||
+                (startupRequest.trigger == null && currentRoute != firstTvRoute()) ->
+                LaunchedEffect(Unit) { consumeStartupScreen(startupRequest) }
+            startupScreen == TvStartupScreen.Home || openLiveTv == null ->
+                LaunchedEffect(Unit) { finishStartup(null) }
+            else -> LiveTvAccount(onExit = { finishStartup(null) }) { store ->
                 LaunchedEffect(store) {
                     val available = try {
                         store.hasEnabledPlaylist()
