@@ -67,6 +67,7 @@ import org.siloserver.silo.common.livetv.AdaptiveLiveBuffer
 import org.siloserver.silo.common.livetv.ChannelLogo
 import org.siloserver.silo.common.livetv.ChannelTrace
 import org.siloserver.silo.common.livetv.ChannelTransport
+import org.siloserver.silo.common.livetv.DEFAULT_REWIND_HISTORY_MINUTES
 import org.siloserver.silo.common.livetv.GuideListings
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.GuideSchedules
@@ -111,6 +112,7 @@ import org.siloserver.silo.common.livetv.seekLimit
 import org.siloserver.silo.common.livetv.standardLiveRenderers
 import org.siloserver.silo.common.livetv.timeshiftBytes
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.data.preferences.DEFAULT_PRELOAD_NEXT_REPLAY
 import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 import org.siloserver.silo.tv.ui.screens.player.ProvideTvPlayerChrome
@@ -144,8 +146,8 @@ internal fun LiveChannelPlayer(
     liveHls: Boolean = false,
     storageRewind: Boolean = false,
     rewindFolder: String? = null,
-    rewindMinutes: Int = 30,
-    preloadNextReplay: Boolean = false,
+    rewindMinutes: Int = DEFAULT_REWIND_HISTORY_MINUTES,
+    preloadNextReplay: Boolean = DEFAULT_PRELOAD_NEXT_REPLAY,
     forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
     preferSurroundSound: Boolean = false,
     showAudioCodec: Boolean = false,

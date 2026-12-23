@@ -114,7 +114,7 @@ class LiveTvExperimentTest {
         assertFalse(restored.storageRewind)
         assertNull(restored.rewindFolder)
         assertTrue(restored.adaptiveBuffering)
-        assertFalse(restored.preloadNextReplay)
+        assertTrue(restored.preloadNextReplay)
     }
 
     @Test fun storageRewindDefaultsOffAndPersistsOnlySupportedHistoryLengths() {
@@ -125,19 +125,28 @@ class LiveTvExperimentTest {
         assertFalse(defaults.localTimeshift)
         assertFalse(defaults.storageRewind)
         assertNull(defaults.rewindFolder)
-        assertEquals(30, defaults.rewindMinutes)
+        assertEquals(120, defaults.rewindMinutes)
         assertEquals(listOf(30, 60, 120), RewindHistoryMinutes)
         val folder = "content://com.android.externalstorage.documents/tree/primary%3ARewind"
         val storage = defaults.copy(localTimeshift = true, storageRewind = true, rewindFolder = folder)
+        ui.setContent {
+            val guide by liveTv.guide.collectAsState()
+            Column { LiveRewindRows(guide, liveTv) {} }
+        }
+        ui.onNodeWithText("Maximum Timeshift history").assertDoesNotExist()
+        liveTv.setGuide(storage)
+        ui.onNodeWithText("120 minutes").assertExists()
         for (minutes in RewindHistoryMinutes) {
             val choice = storage.copy(rewindMinutes = minutes)
             liveTv.setGuide(choice)
             assertEquals(choice, LiveTvExperiment(prefs).guide.value)
+            ui.onNodeWithText("$minutes minutes").assertExists()
         }
         prefs.edit().putInt("live_tv_rewind_minutes", 15).apply()
-        assertEquals(30, LiveTvExperiment(prefs).guide.value.rewindMinutes)
+        assertEquals(120, LiveTvExperiment(prefs).guide.value.rewindMinutes)
         val memory = storage.copy(storageRewind = false)
         liveTv.setGuide(memory)
+        ui.onNodeWithText("Maximum Timeshift history").assertDoesNotExist()
         assertEquals(memory, LiveTvExperiment(prefs).guide.value)
         liveTv.setGuide(memory.copy(rewindFolder = null))
         assertNull(LiveTvExperiment(prefs).guide.value.rewindFolder)
@@ -250,7 +259,7 @@ class LiveTvExperimentTest {
         assertTrue(liveTv.guide.value.genreFills)
         assertEquals(25, liveTv.guide.value.genreColorStrength)
         assertEquals(20, liveTv.guide.value.genreColorDarkness)
-        liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = true))
+        liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = false))
         assertFalse(liveTv.legacyGenreColors)
         assertFalse(prefs.contains("live_tv_guide_genre_colors"))
         prefs.edit().putBoolean("live_tv_guide_genre_colors", true).apply()
@@ -269,7 +278,7 @@ class LiveTvExperimentTest {
         val guide = LiveTvExperiment(prefs).guide.value
         assertEquals(65, guide.genreColorStrength)
         assertEquals(50, guide.genreColorDarkness)
-        assertTrue(guide.showChannelNumbers)
+        assertFalse(guide.showChannelNumbers)
         for (invalid in listOf(-5, 22, 55)) {
             prefs.edit().putInt("live_tv_guide_genre_color_darkness", invalid).apply()
             assertEquals(guide.copy(genreColorDarkness = 20), LiveTvExperiment(prefs).guide.value)
@@ -289,21 +298,20 @@ class LiveTvExperimentTest {
         assertTrue(liveTv.guide.value.showCombinedGroups)
         assertFalse(liveTv.guide.value.scrollGroupNames)
         assertFalse(liveTv.guide.value.changeGroupsOnFocus)
-        assertEquals(PlaylistLayout.Stacked, liveTv.guide.value.playlistLayout)
+        assertEquals(PlaylistLayout.OneAtATime, liveTv.guide.value.playlistLayout)
+        assertTrue(liveTv.guide.value.showChannelNumbers)
         liveTv.setGuide(liveTv.guide.value.copy(
-            showCombinedGroups = false, reverseGuidePaging = true, playlistLayout = PlaylistLayout.OneAtATime,
-            scrollGroupNames = true, changeGroupsOnFocus = true,
+            showCombinedGroups = false, reverseGuidePaging = true, playlistLayout = PlaylistLayout.Stacked,
+            scrollGroupNames = true, changeGroupsOnFocus = true, showChannelNumbers = false,
         ))
-        assertFalse(liveTv.guide.value.showChannelNumbers)
-        liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = true))
         assertFalse(LiveTvExperiment(prefs).guide.value.showCombinedGroups)
-        assertEquals(PlaylistLayout.OneAtATime, LiveTvExperiment(prefs).guide.value.playlistLayout)
+        assertEquals(PlaylistLayout.Stacked, LiveTvExperiment(prefs).guide.value.playlistLayout)
         assertTrue(LiveTvExperiment(prefs).guide.value.scrollGroupNames)
         assertTrue(prefs.getBoolean("live_tv_guide_preview_groups_on_focus", false))
         assertTrue(LiveTvExperiment(prefs).guide.value.changeGroupsOnFocus)
         assertFalse(LiveTvExperiment(prefs).guide.value.scrollNames)
         assertTrue(LiveTvExperiment(prefs).guide.value.reverseGuidePaging)
-        assertTrue(LiveTvExperiment(prefs).guide.value.showChannelNumbers)
+        assertFalse(LiveTvExperiment(prefs).guide.value.showChannelNumbers)
         assertFalse(liveTv.guide.value.showAudioCodec)
         assertFalse(liveTv.guide.value.nerdStatistics)
         assertFalse(liveTv.guide.value.debugLogging)
@@ -315,9 +323,9 @@ class LiveTvExperimentTest {
         assertTrue(LiveTvExperiment(prefs).guide.value.debugLogging)
         assertFalse(liveTv.guide.value.localTimeshift)
         assertTrue(liveTv.guide.value.adaptiveBuffering)
-        assertFalse(liveTv.guide.value.preloadNextReplay)
-        liveTv.setGuide(liveTv.guide.value.copy(adaptiveBuffering = false, preloadNextReplay = true))
-        assertTrue(LiveTvExperiment(prefs).guide.value.preloadNextReplay)
+        assertTrue(liveTv.guide.value.preloadNextReplay)
+        liveTv.setGuide(liveTv.guide.value.copy(adaptiveBuffering = false, preloadNextReplay = false))
+        assertFalse(LiveTvExperiment(prefs).guide.value.preloadNextReplay)
         assertFalse(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         liveTv.setGuide(liveTv.guide.value.copy(adaptiveBuffering = true, showAudioCodec = true))
         assertTrue(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
@@ -343,12 +351,12 @@ class LiveTvExperimentTest {
         liveTv.setGuide(liveTv.guide.value.copy(loopChannels = false, localTimeshift = true, adaptiveBuffering = false))
         assertFalse(LiveTvExperiment(prefs).guide.value.adaptiveBuffering)
         assertTrue(LiveTvExperiment(prefs).guide.value.localTimeshift)
-        assertTrue(LiveTvExperiment(prefs).guide.value.preloadNextReplay)
-        liveTv.setGuide(liveTv.guide.value.copy(preloadNextReplay = false))
         assertFalse(LiveTvExperiment(prefs).guide.value.preloadNextReplay)
+        liveTv.setGuide(liveTv.guide.value.copy(preloadNextReplay = true))
+        assertTrue(LiveTvExperiment(prefs).guide.value.preloadNextReplay)
         assertFalse(LiveTvExperiment(prefs).guide.value.loopChannels)
-        liveTv.setGuide(liveTv.guide.value.copy(showAudioCodec = false, showChannelNumbers = false))
-        assertFalse(LiveTvExperiment(prefs).guide.value.showChannelNumbers)
+        liveTv.setGuide(liveTv.guide.value.copy(showAudioCodec = false, showChannelNumbers = true))
+        assertTrue(LiveTvExperiment(prefs).guide.value.showChannelNumbers)
         assertFalse(LiveTvExperiment(prefs).guide.value.showAudioCodec)
 
         val trailerButton = TvTrailerButtonPreference(prefs)

@@ -41,7 +41,7 @@ class RewindStorage internal constructor(
     private val trace: TransportTrace? = null,
     private val segmentBytes: Int = REWIND_SEGMENT_BYTES,
 ) {
-    val historyUs = (minutes.takeIf { it in RewindHistoryMinutes } ?: 30) * 60_000_000L
+    val historyUs = (minutes.takeIf { it in RewindHistoryMinutes } ?: DEFAULT_REWIND_HISTORY_MINUTES) * 60_000_000L
     private val stopped = AtomicBoolean(false)
     val active get() = !stopped.get()
     private val wake = Channel<Unit>(Channel.CONFLATED)

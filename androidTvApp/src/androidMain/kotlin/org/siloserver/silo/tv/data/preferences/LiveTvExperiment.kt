@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
 import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
+import org.siloserver.silo.common.livetv.DEFAULT_REWIND_HISTORY_MINUTES
 import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
@@ -40,14 +41,15 @@ internal enum class LiveGuideInactivityTimeout(val minutes: Int, val label: Int)
 
 internal val GenreColorStrengths = 0..100 step 5
 internal val GenreColorDarknesses = 0..50 step 5
+internal const val DEFAULT_PRELOAD_NEXT_REPLAY = true
 
 internal data class LiveGuideOptions(
     val showPreview: Boolean = true,
     val showCombinedGroups: Boolean = true,
-    val playlistLayout: PlaylistLayout = PlaylistLayout.Stacked,
+    val playlistLayout: PlaylistLayout = PlaylistLayout.OneAtATime,
     val changeGroupsOnFocus: Boolean = false,
     val showLogos: Boolean = true,
-    val showChannelNumbers: Boolean = false,
+    val showChannelNumbers: Boolean = true,
     val focusStyle: GuideFocusStyle = GuideFocusStyle.Outline,
     val genreMarkers: Boolean = true,
     val genreFills: Boolean = true,
@@ -63,13 +65,13 @@ internal data class LiveGuideOptions(
     val storageRewind: Boolean = false,
     val rewindFolder: String? = null,
     val rewindFolderNeedsSelection: Boolean = false,
-    val rewindMinutes: Int = 30,
+    val rewindMinutes: Int = DEFAULT_REWIND_HISTORY_MINUTES,
     val bufferSize: LiveBufferSize = LiveBufferSize.Default,
     val playbackBuffer: LivePlaybackBuffer = LivePlaybackBuffer.Smart,
     val adaptiveBuffering: Boolean = true,
     val adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Default,
     val adaptiveSpeed: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
-    val preloadNextReplay: Boolean = false,
+    val preloadNextReplay: Boolean = DEFAULT_PRELOAD_NEXT_REPLAY,
     val forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
     val confirmExit: Boolean = true,
     val inactivityTimeout: LiveGuideInactivityTimeout = LiveGuideInactivityTimeout.TenMinutes,

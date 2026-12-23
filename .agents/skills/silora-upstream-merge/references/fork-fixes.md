@@ -772,7 +772,7 @@ reject delayed callbacks after a tune changes. Check shared `ReplayWindowTest`,
 `GrowingReplaySourceTest`, `ReplayExtractorsTest`, `ChannelTraceTest` and
 `LiveAudioMonitorTest` alongside TV `LiveRecoveryPlayerTest` and
 `GuidePositionTest`. Repeat the controlled 9B cases with preloading off.
-Keep data preloading opt-in, bounded and cancelled before a replacement request.
+Keep data preloading bounded and cancel it before a replacement request.
 
 Keep the shared `ReplayCheckpoint` independent of logging. A deliberate seek
 resets it. Only manual Reconnect arms `ReplayReconnect` for repeated media
@@ -1042,8 +1042,10 @@ remaining skip time across the boundary. A playback error can count as
 completion only after video rendered and playback reached the end of an
 aired program. See `GuideProgramTest`.
 
-Keep **Preload next catch-up show** off by default in `LiveTvExperiment` and
-`TvSettingsScreen`. In `LiveChannelPlayer`, only schedule it after a complete
+Keep **Preload next catch-up show** on by default on TV. Use
+`DEFAULT_PRELOAD_NEXT_REPLAY` for both `LiveGuideOptions` and `LiveChannelPlayer`.
+Verify a saved Off choice survives a restart and a Playback restore.
+In `LiveChannelPlayer`, only schedule it after a complete
 archive has reached EOF and closed its main response. Ignore the TS tail probe,
 partial reads and growing snapshots. Keep the existing `GuideSchedules.nextReplay`
 and 60-second guard. In `ReplayPreload.kt`, use the same `ReplayMedia` for both
@@ -1073,7 +1075,11 @@ and paused, a non-archive channel, Live, preview continuity and an older
 archive seek. Count HTTP opens with `SiloraLive` and `SiloraReplay`. Release
 the ring on exit. Verify the original 75-second rewind after switching it off.
 Preserve Off as the default and migrate enabled TVs to Memory without writing
-video to disk. In `LiveRewindSettings.kt`, offer **Internal storage** and
+video to disk. For Storage, use `DEFAULT_REWIND_HISTORY_MINUTES` (120) in
+`LiveGuideOptions`, `LiveChannelPlayer` and `RewindStorage`. Preserve saved
+30- and 60-minute limits, including during restore. Check these defaults in
+`LiveTvExperimentTest` and `TvLiveTvBackupSettingsTest`.
+In `LiveRewindSettings.kt`, offer **Internal storage** and
 **Choose folder** under Storage and Storage location. Validate the location
 before enabling writes. Keep the TV manifest query for `OPEN_DOCUMENT_TREE`.
 When Android resolves it to the Google TV framework stub, explain how to use
@@ -1201,7 +1207,7 @@ Keep Jump to Now in the menu and the header free
 of focus targets. With preview off, browsing groups must not start a player. OK on
 a current listing opens full screen, and Back from playback releases the
 stream. In `LiveGuide`, hiding logos should reclaim the name column space.
-Keep **Show channel numbers** off by default in `LiveTvExperiment`. Use
+Keep **Show channel numbers** on by default in `LiveTvExperiment`. Use
 the one-based row in the ordered group, including the reorder draft.
 Never use provider IDs or viewport positions. Check persistence in
 `LiveTvExperimentTest` and group changes, reordering and wrapping to
@@ -1293,8 +1299,9 @@ does not save an order, and a refresh preserves edits by ID. Repeat the
 navigation and playback return checks in `LiveTvCacheReturnTest`.
 
 In `TvSettingsScreen` keep **Playlist layout** in **Interface & EPG**.
-`LiveTvExperiment` defaults to Stacked. Older backups without
-`onePlaylistAtATime` restore Stacked when Guide is selected. Verify with
+`LiveTvExperiment` defaults to One at a time. Preserve a saved Stacked
+choice. Older backups without `onePlaylistAtATime` still restore Stacked
+when Guide is selected. Verify with
 `LiveTvExperimentTest` and `TvLiveTvBackupSettingsTest`. In One at a time,
 `PlaylistSelector` and `GroupEditor` share the order in `ChannelGroups`.
 Keep the sidebar header as a single focus target above a divider. Its
@@ -1314,8 +1321,9 @@ immediately. Hold OK on a provider name for its update and group menu.
 Check Left to navigation, Right to the unchanged grid and reopening on the
 active group in `LiveTvCacheReturnTest` and on a TV remote.
 
-Keep **Loop channels and groups** on the existing `LiveGuideOptions.loopChannels`
-preference and backup field. In `CategoryList`, check Up and Down at both ends
+Keep **Loop channels and groups** enabled by default. Preserve the existing
+`LiveGuideOptions.loopChannels` preference and backup field.
+In `CategoryList`, check Up and Down at both ends
 of a list longer than the screen. Include collapsed headers in Stacked.
 In One at a time, Up on the pinned name reaches Playlists at the bottom.
 Down returns to the name, then Down or OK enters the first row. Repeat

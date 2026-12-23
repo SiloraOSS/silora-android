@@ -55,7 +55,11 @@ class TvLiveTvBackupSettingsTest {
         adapter.prepare(saved, setOf(LiveTvBackupCategory.Guide)).apply()
         assertEquals(GuideFocusStyle.Outline, LiveTvExperiment(local).guide.value.focusStyle)
         assertEquals(saved.guide, adapter.snapshot().guide)
-        assertFalse(saved.guide.onePlaylistAtATime)
+        assertTrue(saved.guide.onePlaylistAtATime)
+        assertTrue(saved.guide.showChannelNumbers)
+        assertTrue(saved.guide.loopChannels)
+        assertTrue(saved.playback.preloadNextReplay)
+        assertEquals(120, saved.playback.rewindMinutes)
         assertFalse(saved.guide.scrollGroupNames)
         assertFalse(saved.guide.previewGroupsOnFocus)
         assertTrue(saved.needsRewindFolder)
@@ -65,10 +69,11 @@ class TvLiveTvBackupSettingsTest {
             guide = saved.guide.copy(
                 solidFocus = true, plainOutline = false, genreMarkers = false, genreFills = true,
                 genreColors = true, showPreview = false, genreColorDarkness = 35, reverseGuidePaging = true,
-                onePlaylistAtATime = true, scrollGroupNames = true, previewGroupsOnFocus = true,
+                onePlaylistAtATime = false, scrollGroupNames = true, previewGroupsOnFocus = true,
+                showChannelNumbers = false, loopChannels = false,
             ),
             playback = saved.playback.copy(
-                bufferSeconds = 90, playbackDelay = 4, rewindMinutes = 120, preloadNextReplay = true,
+                bufferSeconds = 90, playbackDelay = 4, rewindMinutes = 30, preloadNextReplay = false,
                 adaptiveBuffering = true, adaptiveTargetMs = 22_500, adaptiveSlowdownPercent = 3,
             ),
         )
@@ -76,7 +81,8 @@ class TvLiveTvBackupSettingsTest {
         val guideOnly = destination.copy(
             focusStyle = GuideFocusStyle.Solid, genreMarkers = false, genreFills = true,
             showPreview = false, genreColorDarkness = 35, reverseGuidePaging = true,
-            playlistLayout = PlaylistLayout.OneAtATime, scrollGroupNames = true, changeGroupsOnFocus = true,
+            playlistLayout = PlaylistLayout.Stacked, scrollGroupNames = true, changeGroupsOnFocus = true,
+            showChannelNumbers = false, loopChannels = false,
         )
         assertEquals(guideOnly, live.guide.value)
         assertEquals(incoming.guide.copy(genreColors = false), adapter.snapshot().guide)
@@ -86,7 +92,7 @@ class TvLiveTvBackupSettingsTest {
         adapter.prepare(incoming.copy(guide = saved.guide), setOf(LiveTvBackupCategory.Playback)).apply()
         val expected = guideOnly.copy(
             bufferSize = LiveBufferSize.ExtraLarge,
-            playbackBuffer = LivePlaybackBuffer.Four, rewindMinutes = 120, preloadNextReplay = true,
+            playbackBuffer = LivePlaybackBuffer.Four, rewindMinutes = 30, preloadNextReplay = false,
             adaptiveBuffering = true, adaptiveTarget = AdaptiveBufferTarget.Standard, adaptiveSpeed = AdaptiveBufferSpeed.Speed0970,
             localTimeshift = false, storageRewind = false, rewindFolderNeedsSelection = true,
         )
@@ -147,7 +153,7 @@ class TvLiveTvBackupSettingsTest {
         val target = TvLiveTvBackupSettings(live, TvRemoteShortcutsStore(failing, active), account)
         val saved = target.snapshot()
         val incoming = saved.copy(
-            guide = saved.guide.copy(showChannelNumbers = true),
+            guide = saved.guide.copy(showChannelNumbers = false),
             shortcuts = mapOf("select" to "play_pause"),
         )
         val before = local.all.toMap()
@@ -174,9 +180,9 @@ class TvLiveTvBackupSettingsTest {
             assertFailsWith<IllegalArgumentException> { adapter.prepare(invalid, selected) }
         }
         val pending = adapter.prepare(saved, selected)
-        live.setGuide(live.guide.value.copy(showChannelNumbers = true))
+        live.setGuide(live.guide.value.copy(showChannelNumbers = false))
         assertFailsWith<IllegalStateException> { pending.apply() }
         pending.rollback()
-        assertTrue(live.guide.value.showChannelNumbers)
+        assertFalse(live.guide.value.showChannelNumbers)
     }
 }

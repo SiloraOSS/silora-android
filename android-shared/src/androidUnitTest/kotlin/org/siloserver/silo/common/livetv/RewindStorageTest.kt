@@ -101,6 +101,7 @@ class RewindStorageTest {
     }
 
     @Test fun selectedLimitAppliesToSeekPointsAndReportedHistory() = runBlocking {
+        assertEquals(120 * 60_000_000L, Files().storage(minutes = 15).historyUs)
         for (minutes in listOf(30, 60, 120)) {
             val files = Files()
             val storage = files.storage(minutes)

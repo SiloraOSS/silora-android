@@ -455,7 +455,9 @@ class LiveTvCacheReturnTest {
         val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
         ui.setContent {
-            TvLiveScreen(store, navigation, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
+            TvLiveScreen(store, navigation, LiveGuideOptions(playlistLayout = PlaylistLayout.Stacked), onExit = {}) {
+                XtreamProvider(it.address, it.username, it.password, http)
+            }
         }
         fun click(label: String) {
             awaitText(label)
@@ -693,7 +695,7 @@ class LiveTvCacheReturnTest {
                 .code(200).message("OK").body(body.toResponseBody()).build()
         }.build()
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
-        val options = mutableStateOf(LiveGuideOptions())
+        val options = mutableStateOf(LiveGuideOptions(playlistLayout = PlaylistLayout.Stacked))
         ui.setContent {
             TvLiveScreen(store, navigation, options.value, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
         }
@@ -880,8 +882,17 @@ class LiveTvCacheReturnTest {
         awaitText(context.getString(R.string.live_tv_partial_lineup))
         ui.onNode(hasContentDescription("Weather,", substring = true)).assertIsFocused()
         press(Key.DirectionLeft)
-        awaitText("Offline")
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        ui.onNodeWithText("All playlists").assertIsFocused()
+        press(Key.DirectionRight)
+        ui.onNodeWithText("Offline").assertIsFocused()
+        press(Key.DirectionRight)
+        ui.onNodeWithText("Healthy").assertIsFocused()
+        press(Key.DirectionRight)
+        ui.onNodeWithText("All playlists").assertIsFocused()
         ui.onNodeWithText("Hidden").assertDoesNotExist()
+        press(Key.DirectionDown)
         press(Key.DirectionRight)
         ui.onNode(hasContentDescription("Weather,", substring = true)).assertIsFocused()
     }
@@ -1092,7 +1103,7 @@ class LiveTvCacheReturnTest {
         ui.setContent {
             SiloTvTheme {
                 measurer = rememberTextMeasurer()
-                TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false, showChannelNumbers = true), onExit = {}) {
+                TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
                     XtreamProvider(it.address, it.username, it.password, http)
                 }
             }
@@ -1528,7 +1539,7 @@ class LiveTvCacheReturnTest {
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
         fun visit() = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
         val entry = mutableStateOf<ViewModelStoreOwner?>(visit())
-        val options = mutableStateOf(LiveGuideOptions())
+        val options = mutableStateOf(LiveGuideOptions(playlistLayout = PlaylistLayout.Stacked))
         ui.setContent {
             entry.value?.let { owner ->
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
@@ -1773,7 +1784,7 @@ class LiveTvCacheReturnTest {
         }.build()
         val reopened = store()
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
-        val guide = mutableStateOf(LiveGuideOptions())
+        val guide = mutableStateOf(LiveGuideOptions(playlistLayout = PlaylistLayout.Stacked, showChannelNumbers = false))
         ui.setContent {
             TvLiveScreen(reopened, navigation, guide.value, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
         }

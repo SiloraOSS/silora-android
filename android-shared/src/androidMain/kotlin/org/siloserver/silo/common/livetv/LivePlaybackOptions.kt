@@ -48,4 +48,5 @@ enum class LiveForwardSkip(val seconds: Int) {
     val durationMs get() = seconds * 1_000L
 }
 
+const val DEFAULT_REWIND_HISTORY_MINUTES = 120
 val RewindHistoryMinutes = listOf(30, 60, 120)
