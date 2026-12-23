@@ -52,10 +52,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
@@ -79,9 +82,11 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1090,11 +1095,44 @@ private fun GuideCell(
         if (marker != null) {
             Box(Modifier.padding(start = 4.dp).size(2.dp, 22.dp).background(marker, RoundedCornerShape(1.dp)))
         }
-        Text(title, Modifier.padding(start = if (marker != null) 11.dp else 8.dp, end = 5.dp), color = ink,
+        var overflowingTitle by remember { mutableStateOf<TextLayoutResult?>(null) }
+        Text(
+            title,
+            modifier = Modifier.padding(start = if (marker != null) 11.dp else 8.dp, end = 5.dp)
+                .fadeGuideTitle(ink) { overflowingTitle },
+            color = ink,
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 letterSpacing = (-.2).sp, textGeometricTransform = TextGeometricTransform(scaleX = .91f),
-            ), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ),
+            maxLines = 1,
+            softWrap = false,
+            overflow = if (gap) TextOverflow.Ellipsis else TextOverflow.Clip,
+            onTextLayout = { layout -> overflowingTitle = layout.takeIf { !gap && it.didOverflowWidth } },
+        )
+    }
+}
+
+// Reuse the measured paragraph and fade its ink without an offscreen layer per listing.
+private fun Modifier.fadeGuideTitle(ink: Color, overflow: () -> TextLayoutResult?) = drawWithCache {
+    val layout = overflow() ?: return@drawWithCache onDrawWithContent { drawContent() }
+    if (size.width <= 0f) return@drawWithCache onDrawWithContent {}
+
+    // The grid is left-to-right, but a right-to-left listing starts at the right edge.
+    val rtl = layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl
+    val left = if (rtl) layout.multiParagraph.width - size.width else 0f
+    val fade = minOf(14.dp.toPx(), size.width / 3f)
+    val brush = Brush.horizontalGradient(
+        colors = listOf(ink.copy(alpha = 1f), ink.copy(alpha = 0f)),
+        startX = if (rtl) left + fade else size.width - fade,
+        endX = if (rtl) left else size.width,
+    )
+    onDrawWithContent {
+        clipRect {
+            translate(left = -left) {
+                layout.multiParagraph.paint(drawContext.canvas, brush, alpha = ink.alpha)
+            }
+        }
     }
 }
 

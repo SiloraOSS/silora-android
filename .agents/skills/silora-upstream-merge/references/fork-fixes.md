@@ -1224,6 +1224,12 @@ Keep the two-line column 22 dp wider when adjusting both layouts.
 With numbers and logos on, check a row with a visible catch-up clock and a
 long name such as `CINEMAX ACTION HD EAST`. With two-line names and scrolling
 off, at least `CINEMAX ACTIO` must fit before the automatic ellipsis.
+In `LiveGuide.kt`, apply `fadeGuideTitle` only to program text in `GuideCell`.
+Check a long title beside one that fits in Outline, Outline + and Solid.
+Only the overflowing title fades, on the right for left-to-right
+text and on the left for right-to-left text. Check narrow cells and move
+focus across rows and times. Preserve the marker, shading, full title in
+accessibility text, and `GuideChannelName` ellipsis and marquee behavior.
 Fit guide logos inside 42 × 30 dp without stretching them. Check wide and
 square logos beside channel numbers and long names.
 In `TvLiveScreen`, keep 12 dp guide side margins with preview
