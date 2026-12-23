@@ -128,6 +128,8 @@
     <string name="live_tv_bad_format">This prototype needs MPEG-TS output from the provider.</string>
     <string name="live_tv_provider_error">The provider could not load the lineup. Check the address and connection, then try again.</string>
     <string name="live_tv_groups">Channel groups</string>
+    <string name="live_tv_rename_group">Rename Group</string>
+    <string name="live_tv_rename_channel">Rename Channel</string>
     <string name="live_tv_group_hide">Hide Group</string>
     <string name="live_tv_groups_manage">Manage Groups</string>
     <string name="live_tv_groups_reorder">Reorder Groups</string>

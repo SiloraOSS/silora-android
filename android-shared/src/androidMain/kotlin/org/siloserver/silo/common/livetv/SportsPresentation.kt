@@ -246,6 +246,7 @@ internal class SportsPresentation(
     private val stale: Boolean = false,
     private val results: Map<String, SportsEvent> = emptyMap(),
     scannedMatching: SportsMatching = settings.channelMatching,
+    private val names: Map<String?, LiveNameOverrides> = emptyMap(),
 ) {
     // A stricter setting takes effect immediately. Keep the previous
     // exact choices usable until the new scan qualifies additional rows.
@@ -348,12 +349,14 @@ internal class SportsPresentation(
             val name = playlists.getValue(channel.playlist)
             val reason = text(reasonStrings.getValue(feed.evidence))
             val warning = if (feed.timing == SportsTiming.Unverified) text(R.string.sports_unconfirmed) else null
-            val label = if (hidden) channel.name.sportsChannelLabel(context.getString(R.string.sports_feed, index + 1))
-                else channel.name
+            val custom = names[channel.playlist]
+            val display = custom?.channels?.get(channel.id) ?: channel.name
+            val label = if (hidden) display.sportsChannelLabel(context.getString(R.string.sports_feed, index + 1)) else display
             val times = feed.segment?.split(" · ")?.mapNotNull { segment ->
                 event.segmentStart(segment)?.let { "$segment ${clock(it)}" }
             }.orEmpty()
-            val groupName = row.groupName(channel)?.let { group ->
+            val groupLabel = channel.groupId?.let { custom?.groups?.get("group-$it") } ?: row.groupName(channel)
+            val groupName = groupLabel?.let { group ->
                 groupLabels.getOrPut(group) { group.sportsDescription(hidden) }
             }?.takeIf { it.isNotBlank() }
             val info = (listOfNotNull(warning) + times + reason).joinToString(" · ")

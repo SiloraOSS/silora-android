@@ -18,6 +18,7 @@ import org.siloserver.silo.common.livetv.LiveTvBackupCategory.ChannelOrder
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Epg
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Favorites
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Groups
+import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Names
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Playback
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Playlists
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Schedules
@@ -90,6 +91,73 @@ class LiveTvBackupStoreTest {
         assertEquals(ProviderLogin("https://legacy.example", "customer", "secret-login"), destination.playlists().single().login)
     }
 
+    @Test fun customNamesFollowIdsAcrossRefreshAndRestoreTheLatestFormattedDefault() = runBlocking {
+        val owner = store("owner")
+        owner.savePlaylists(emptyList(), listOf(first, second))
+        val names = LiveNames(owner)
+        names.load(both)
+        val group = LiveNameTarget.Group(first.key, "group-21", "News")
+        val shared = LiveNameTarget.Group(null, "favorites", "All Favorites")
+        names.save(LiveNameTarget.Channel(a), "  US My News HD  ")
+        names.save(group, "Headlines")
+        names.save(shared, "My picks")
+        owner.toggle(a)
+        owner.recordChannel(a)
+        val other = store("owner", "other")
+        assertTrue(other.customNames(both).values.all { it == LiveNameOverrides() })
+        assertEquals(LiveNameOverrides(), names.byPlaylist[second.key])
+        assertEquals("US News HD", owner.favorites(both)[a.key])
+        assertEquals("US News HD", owner.recentChannels(both).single().providerName)
+        val fresh = first.copy(channelNames = ChannelNames("UK ", " HD"))
+        owner.savePlaylists(listOf(first, second), listOf(fresh, second))
+        val updated = LiveNameTarget.Channel(fresh.channel(LiveChannel(a.id, "UK News 24 HD")))
+        val visit = LiveNames(store("owner"))
+        visit.load(both)
+        val saved = visit.byPlaylist.getValue(first.key)
+        assertEquals("US My News HD", updated.custom(saved))
+        assertEquals("News 24", updated.default)
+        assertEquals("Headlines", LiveNameTarget.Group(first.key, "group-21", "Local").custom(saved))
+        assertEquals("My picks", shared.custom(visit.byPlaylist.getValue(null)))
+        assertFailsWith<LiveTvStorageFailure> { visit.save(group, " ") }
+        assertFailsWith<LiveTvStorageFailure> { visit.save(group, "bad\nlabel") }
+        assertFailsWith<LiveTvStorageFailure> { visit.save(group, "a".repeat(257)) }
+        visit.save(updated, null)
+        assertEquals(LiveNameOverrides(groups = mapOf("group-21" to "Headlines")), owner.customNames(both)[first.key])
+        other.rename(group, "Other")
+        owner.removePlaylist(listOf(fresh, second), fresh)
+        assertFailsWith<LiveTvStorageFailure> { visit.save(group, "Removed") }
+        owner.savePlaylists(listOf(second), listOf(fresh, second))
+        for (profile in listOf(owner, other)) assertEquals(LiveNameOverrides(), profile.customNames(both)[first.key])
+    }
+
+    @Test fun namesRestoreIsSelectiveAndOlderBackupsKeepLocalNames() = runBlocking {
+        val legacy = export().decodeToString().replace("\"version\":4", "\"version\":3")
+            .replace(",\"names\":{}", "").replace(",\"combinedNames\":{}", "")
+        val source = store("source")
+        source.rename(LiveNameTarget.Channel(a), "Local")
+        source.rename(LiveNameTarget.Channel(b), "Movies")
+        source.rename(LiveNameTarget.Group(null, "all", "All Channels"), "Everything")
+        source.rename(LiveNameTarget.Group(first.key, "group-21", "News"), "Newsroom")
+        val backup = source.exportBackup()
+        val target = store("destination")
+        target.savePlaylists(emptyList(), listOf(first))
+        val before = target.previewBackup(backup)
+        target.rename(LiveNameTarget.Channel(a), "Existing")
+        assertFailsWith<LiveTvStorageFailure> { target.restoreBackup(before) }
+        val old = target.previewBackup(legacy.encodeToByteArray())
+        assertFalse(Names in old.available)
+        target.restoreBackup(target.selectBackup(old, setOf(Groups)))
+        target.restoreBackup(target.selectBackup(target.previewBackup(backup), setOf(ChannelOrder)))
+        assertEquals("Existing", target.customNames(both).getValue(first.key).channels[a.id])
+        target.restoreBackup(target.selectBackup(target.previewBackup(backup), setOf(Names)))
+        val current = target.customNames(both)
+        assertEquals(source.customNames(both)[first.key], current[first.key])
+        assertEquals("Everything", current.getValue(null).groups["all"])
+        assertEquals(LiveNameOverrides(), current[second.key])
+        assertEquals(listOf(first), target.playlists())
+        assertTrue(store("destination", "other").customNames(both).values.all { it == LiveNameOverrides() })
+    }
+
     @Test fun groupLayoutsAreIndependentOfChannelOrderAndOtherProfiles() = runBlocking {
         val source = store("source")
         source.savePlaylists(emptyList(), listOf(first, second))
@@ -126,7 +194,8 @@ class LiveTvBackupStoreTest {
         target.savePlaylists(emptyList(), listOf(first))
         val custom = ChannelGroupLayout(hidden = setOf("all", "group-3"))
         target.saveGroupLayouts(mapOf(first.key to custom))
-        val legacy = payload.decodeToString().replace("\"version\":3", "\"version\":2")
+        val legacy = payload.decodeToString().replace("\"version\":4", "\"version\":2")
+            .replace(",\"names\":{}", "").replace(",\"combinedNames\":{}", "")
             .replace(",\"groups\":{}", "").replace(",\"combinedGroups\":{}", "")
         val preview = target.previewBackup(legacy.encodeToByteArray())
         assertFalse(Groups in preview.available)
@@ -152,7 +221,7 @@ class LiveTvBackupStoreTest {
         assertEquals(0, preview.existingPlaylists)
         assertEquals(3, preview.favorites)
         assertEquals(5, preview.orders)
-        assertEquals(setOf(Playlists, Favorites, ChannelOrder, Groups, Epg, Schedules), preview.available)
+        assertEquals(setOf(Playlists, Favorites, ChannelOrder, Groups, Names, Epg, Schedules), preview.available)
         assertEquals(preview.available, preview.selected)
         assertFalse("epg.example" in preview.toString())
         assertFalse("private-A" in preview.toString())
@@ -457,7 +526,7 @@ class LiveTvBackupStoreTest {
         val password = "portable test".toCharArray()
         val payload = export()
         val file = LiveTvBackupFile.encrypt(payload, password)
-        val future = payload.decodeToString().replace("\"version\":3", "\"version\":4")
+        val future = payload.decodeToString().replace("\"version\":4", "\"version\":5")
         val target = store("destination")
         target.savePlaylists(emptyList(), listOf(first))
         target.toggle(c)
@@ -484,9 +553,13 @@ class LiveTvBackupStoreTest {
         val before = prefs.all.toMap()
         for (invalid in listOf(
             json.dropLast(2),
-            json.replace("\"version\":3", "\"version\":4"),
-            json.replace("\"version\":3", "\"version\":2"),
-            json.replace("\"version\":3", "\"version\":1"),
+            json.replace("\"version\":4", "\"version\":3"),
+            json.replace("\"combinedNames\":{}", "\"combinedNames\":{\"channels\":{\"9\":\"Wrong\"}}"),
+            json.replace("\"names\":{}", "\"names\":{\"groups\":{\"group-21\":\"  \"}}"),
+            json.replace("\"names\":{}", "\"names\":{\"channels\":{\"-1\":\"Bad ID\"}}"),
+            json.replace("\"version\":4", "\"version\":5"),
+            json.replace("\"version\":4", "\"version\":2"),
+            json.replace("\"version\":4", "\"version\":1"),
             json.replace("\"combinedGroups\":{}", "\"combinedGroups\":{\"hidden\":[\"group-1\"]}"),
             json.replace("\"groups\":{}", "\"groups\":{\"order\":[\"all\",\"all\"]}"),
             json.replace("\"groups\":{}", "\"groups\":{\"hidden\":[\"header\"]}"),

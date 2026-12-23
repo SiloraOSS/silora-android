@@ -61,6 +61,7 @@ import org.siloserver.silo.common.livetv.EpgAssignment
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
 import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.liveNamesFor
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialogDefaults
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
@@ -76,7 +77,10 @@ internal fun AssignEpgDialog(channel: LiveChannel, source: PlaylistGuide, dismis
     val assigned = schedules.assignment(channel)
     val ids = schedules.guideIds
     val catalog = source.catalog
-    val groups = remember(source.groups) { source.groups.orEmpty().associate { it.id to it.name } }
+    val names = liveNamesFor(source.key)
+    val groups = remember(source.groups, names.groups) {
+        source.groups.orEmpty().associate { it.id to (names.groups["group-${it.id}"] ?: it.name) }
+    }
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf(epgSearchName(channel.name)) }
     var saving by remember { mutableStateOf(false) }
@@ -145,14 +149,16 @@ internal fun AssignEpgDialog(channel: LiveChannel, source: PlaylistGuide, dismis
                         }
                     }
                 }
-                val current = assigned?.let { source.playlist.channelNames.display(it.name) } ?: stringResource(R.string.live_tv_epg_default)
+                val current = assigned?.let {
+                    names.channels[it.streamId] ?: source.playlist.channelNames.display(it.name)
+                } ?: stringResource(R.string.live_tv_epg_default)
                 val id = assigned?.guideId ?: if (assigned == null) ids[channel.id] else null
                 Text(stringResource(R.string.live_tv_epg_current, listOfNotNull(current, id).joinToString("  ·  ")),
                     color = muted, style = type.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 key(query) {
                     val matches by produceState<List<LiveChannel>?>(null, catalog, ids) {
                         if (catalog != null) value = withContext(Dispatchers.Default) {
-                            epgMatches(channel.id, query, catalog, ids)
+                            epgMatches(channel.id, query, catalog, ids, names.channels)
                         }
                     }
                     val results = matches
@@ -171,7 +177,7 @@ internal fun AssignEpgDialog(channel: LiveChannel, source: PlaylistGuide, dismis
                                 EpgButton(Modifier.fillMaxWidth().semantics { selected = chosen }, { save(item) }) { ink ->
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
-                                            Text(item.name, color = ink, style = type.titleMedium,
+                                            Text(names.channels[item.id] ?: item.name, color = ink, style = type.titleMedium,
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(listOfNotNull(groups[item.groupId], guideId).joinToString("  ·  "),
                                                 color = ink.copy(alpha = .76f), style = type.bodyMedium,

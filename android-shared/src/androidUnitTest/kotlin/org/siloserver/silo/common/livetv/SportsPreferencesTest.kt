@@ -225,6 +225,26 @@ class SportsPreferencesTest {
         assertEquals(listOf(first.copy(count = 2), second.copy(count = 1)), hidden.grouped().filterIsInstance<SportsGroupRow>())
     }
 
+    @Test fun customNamesOnlyAffectFeedPresentationAndRespectHiddenScores() {
+        val channel = LiveChannel(1, "ABC", playlist = "home", groupId = "7", originalName = "US ABC HD")
+        val row = SportsRowText(SportsListing(game, listOf(SportsFeed(channel,
+            SportsEvidence.GuideTitle, SportsTiming.GuideStart))), mapOf("home" to mapOf("7" to "Sports")))
+        val names = mapOf<String?, LiveNameOverrides>("home" to LiveNameOverrides(
+            mapOf(1L to "Team A 3–2 Team B"), mapOf("group-7" to "City wins 3-1")))
+        fun choice(hide: Boolean) = SportsPresentation(context, now, LocalDate.now(), mapOf("home" to "Primary"),
+            SportsFilters(), SportsPreferences(hideScores = hide), names = names).card(row).feeds.single()
+        val visible = choice(false)
+        assertEquals("Team A 3–2 Team B", visible.name)
+        assertEquals("City wins 3-1", visible.groupName)
+        assertEquals(channel, visible.channel)
+        assertEquals("US ABC HD", visible.channel.providerName)
+        assertEquals("Sports", row.groupName(channel))
+        val hidden = choice(true)
+        assertFalse("3–2" in hidden.name)
+        assertNull(hidden.groupName)
+        assertEquals("Live channel", channel.sportsDisplayName(true, "Live channel", names))
+    }
+
     @Test fun groupTextObeysScorePrivacyAndDoesNotDiscardUnverifiedTiming() {
         val channel = LiveChannel(1, "ABC", playlist = "home", groupId = "7")
         val row = SportsRowText(SportsListing(game, listOf(SportsFeed(channel,

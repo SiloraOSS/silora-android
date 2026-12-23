@@ -389,8 +389,8 @@ Display it separately from the editable field. Verify clearing a replacement,
 changing identity, confirming, submitting and leaving the app all remask it.
 Preserve the secure window, disabled state saving and masked XMLTV URL.
 `MobilePlaylistDetails` reads `PhoneLiveCatalog.cachedSubscription`.
-On returning from Channel name editor or EPG sources, verify no account
-request. Follow the same subscription cache rules as `tv-iptv`.
+On returning from **Channel Name Formatting** or EPG sources, verify no
+account request. Follow the same subscription cache rules as `tv-iptv`.
 
 Keep `PhoneChannelBrowser`, `PhoneChannelRow`, `PhoneChannelLogo` and
 `PhoneChannelSchedule` separate from TV focus handling. Preserve channel keys,
@@ -443,6 +443,11 @@ after a restart and changes between folded and open layouts. In
 `PhoneMultiviewReturnTest`, check hidden bookmarks and the visible return
 destination when All Channels is hidden. Run `ChannelGroupLayoutTest` and
 `LiveTvStoreTest` for the shared storage contract.
+Check **Rename channel** in `PhoneChannelActions` and **Rename group** in
+`PhoneGroupManagement`. Keep `ProvidePhoneChannelData` around the whole
+visit. In `PhoneRenameDialog`, test a replacement, Cancel and Restore default
+on phone, tablet and both fold layouts. Verify the name in the group editor,
+channel browser, Favorites, Recently Watched, search, player and Multiview.
 See the shared `ChannelManagement.kt` and display rules under `tv-iptv`.
 
 Preserve the phone layout in `PhoneChannelScreen`, `PhonePlayerControls`,
@@ -701,9 +706,23 @@ priority and simultaneous updates.
 On TV and phone, keep `ChannelNames` in `LivePlaylist.kt` and apply
 `LivePlaylist.channel` to each playlist’s catalog, saved rows and retained
 tunes. Persist the provider name in catalog files, Favorites and Recents.
-Search both labels. In TV `ChannelNameEditor` and phone `MobilePlaylistDetails`,
-check that `US ;` preserves the space and leaves USA Network intact. Clear
-the rules and check the guide, player, search and Multiview picker again.
+Search both labels. Open **Channel Name Formatting** in TV `ChannelNameEditor`
+or phone `MobilePlaylistDetails`. Check that `US ;` preserves the space and
+leaves USA Network intact. Clear the rules and check the guide, player,
+search and Multiview picker again.
+
+Keep `LiveNames.kt` scoped to the active profile and keyed by playlist plus
+stream ID or local group key. Use a separate scope for combined shortcuts.
+Load the display overrides once per visit and after playlist edits. Keep
+catalog rows, player keys, Favorites, Recents, EPG assignments and sports
+matching on the provider data. Only `SportsPresentation` applies display
+overrides to matched feeds, before score hiding. Check overlapping IDs,
+provider refresh, playlist removal and a change to prefix rules. Search by
+the custom and original channel names. Hold OK in `GuideChannelMenu` or
+`GroupManagement`, then test `TvRenameDialog` with a remote. Verify Save,
+Cancel and Restore default return focus to the edited row without a retune.
+Check `LiveSearchTest`, `LiveTvBackupStoreTest` and `SportsPreferencesTest`.
+
 `PlaylistUpdatePolicy` separates past days (Automatic, 1, 3, 7 or 14)
 from days ahead. Keep `GuideRange` filtering consistent in `XmlGuideIndex`,
 `GuideSchedules`, `LiveSearch`, `PlaylistRefreshes` and `LiveTvStore`. Narrow
@@ -1243,7 +1262,10 @@ Keep TV sidebar visibility and order in `ChannelGroupLayout` and
 layout. Remove each playlist's layouts across profiles when removing that
 playlist. Keep the encrypted envelope unchanged. In `LiveTvBackup` and the
 TV restore preview, payload 3 offers **Group visibility and order** separately
-from channel order. Older payloads leave layouts alone. Run
+from channel order. Older payloads leave layouts alone. Payload 4 adds
+**Custom channel and group names** as an independent profile choice.
+Payloads 1–3 and unchecked names leave existing names alone. Verify a
+names-only restore with an unmatched playlist and a stale preview. Run
 `ChannelGroupLayoutTest` and `LiveTvBackupStoreTest`.
 
 In `TvLiveScreen`, use `ChannelGroups` for sidebar rows and visible return

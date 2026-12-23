@@ -1,6 +1,7 @@
 <resources>
     <string name="phone_live_groups_manage">Manage groups</string>
     <string name="phone_live_groups_manage_short">Manage</string>
+    <string name="phone_live_rename_group">Rename group</string>
     <string name="phone_live_groups_hide">Hide group</string>
     <string name="phone_live_groups_reorder">Reorder groups</string>
     <string name="phone_live_groups_reset">Reset order</string>
@@ -18,6 +19,7 @@
     <string name="phone_live_edit_favorites">Manage Favorites</string>
     <string name="phone_live_select_all">Select all</string>
     <string name="phone_live_clear_all">Clear all</string>
+    <string name="phone_live_rename_channel">Rename channel</string>
     <string name="phone_live_reorder">Reorder channels</string>
     <string name="phone_live_move_hint">Use the arrows or tap a channel to enter a position.</string>
     <string name="phone_live_move_position">Position (1–%1$d)</string>

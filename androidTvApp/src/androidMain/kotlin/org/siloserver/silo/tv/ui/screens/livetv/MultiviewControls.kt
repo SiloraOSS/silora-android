@@ -15,6 +15,7 @@ import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LiveTile
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
+import org.siloserver.silo.common.livetv.LocalLiveNames
 import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PromotedChannel
@@ -287,10 +288,12 @@ internal class MultiviewControls(
         fun sameAccount(key: String) = items.filter {
             sources.subscription(it.playlist) == sources.subscription(key)
         }
+        val customNames = LocalLiveNames.current?.byPlaylist.orEmpty()
         fun label(channel: LiveChannel): LiveChannel {
-            val display = channel.sportsDisplayName(hidden, fallback)
+            val display = channel.sportsDisplayName(hidden, fallback, customNames)
             val suffix = if (sources.keys.size == 1) "" else " · " + sources.name(channel.playlist)
-            return channel.copy(name = if (display.endsWith(suffix)) display else display + suffix)
+            val name = if (display.endsWith(suffix)) display else display + suffix
+            return channel.copy(name = name, originalName = channel.providerName.takeIf { it != name })
         }
         when (panel) {
             Panel.Actions -> if (others.isNotEmpty()) {
@@ -390,6 +393,7 @@ internal class MultiviewControls(
                     onDismiss = ::dismiss,
                     playlists = sources.keys.map(sources::name),
                     playlistIndex = sources.keys.indexOf(source),
+                    favoritesName = customNames[source]?.groups?.get("favorites"),
                     onPlaylist = { playlist = sources.keys[it] },
                     loading = page.loading,
                     groups = page.groups,

@@ -14,6 +14,7 @@ import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.MultiviewLineup
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.inGuideOrder
+import org.siloserver.silo.common.livetv.liveNamesFor
 import org.siloserver.silo.tv.R
 
 internal data class MultiviewGroups(
@@ -64,13 +65,14 @@ internal fun multiviewGroupPage(
             else -> Browse.Current
         }
     }
-    val allName = stringResource(R.string.live_tv_all_channels)
+    val names = liveNamesFor(guide.key).groups
+    val allName = names["all"] ?: stringResource(R.string.live_tv_all_channels)
     val currentName = stringResource(R.string.live_mv_group)
-    val (choices, labels) = remember(groups, current, allName, currentName) {
+    val (choices, labels) = remember(groups, current, allName, currentName, names) {
         buildList<Pair<Browse, String>> {
             add(Browse.All to allName)
             if (current == Browse.Current) add(Browse.Current to currentName)
-            groups.forEach { add(Browse.Group(it.id) to it.name) }
+            groups.forEach { add(Browse.Group(it.id) to (names["group-${it.id}"] ?: it.name)) }
         }.unzip()
     }
     // Reopen on the audible tile's group, even when it differs from the guide.

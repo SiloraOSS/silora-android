@@ -75,7 +75,8 @@ import org.siloserver.silo.android.ui.screens.player.PlayerChrome
 import org.siloserver.silo.android.ui.screens.player.PlayerType
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LiveChannel
-import org.siloserver.silo.common.livetv.sportsDisplayName
+import org.siloserver.silo.common.livetv.displayName
+import org.siloserver.silo.common.livetv.sportsDisplayText
 
 @Composable
 internal fun rememberMultiviewFold(): IntRect? {
@@ -173,7 +174,7 @@ private fun Picture(
     val ready = primary || tile?.ready == true
     val sound = stringResource(R.string.phone_mv_sound)
     val source = pictures.sources.takeIf { it.keys.size > 1 }?.name(channel.playlist)
-    val display = channel.sportsDisplayName(hideScores, stringResource(CommonR.string.sports_channel_fallback))
+    val display = channel.displayName.sportsDisplayText(hideScores, stringResource(CommonR.string.sports_channel_fallback))
     val name = if (source == null) display else "$display, $source"
     val label = stringResource(R.string.phone_mv_listen, name)
     val shape = RoundedCornerShape(12.dp)

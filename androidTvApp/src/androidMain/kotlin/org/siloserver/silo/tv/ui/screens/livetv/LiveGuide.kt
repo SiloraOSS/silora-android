@@ -100,8 +100,10 @@ import org.siloserver.silo.common.livetv.GUIDE_LOG_TAG
 import org.siloserver.silo.common.livetv.GuideGenre
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveNameTarget
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.common.livetv.displayName
 import org.siloserver.silo.common.livetv.listings
 import org.siloserver.silo.common.livetv.overlapsGuide
 import org.siloserver.silo.tv.R
@@ -215,7 +217,8 @@ internal fun LiveGuide(
         global -> "$category · ${stringResource(R.string.live_tv_all_playlists)}"
         else -> "$category · ${source.playlist.name}"
     }
-    val channelLabel = if (global && sources.size > 1) "${channel.name} · ${source.playlist.name}" else channel.name
+    val displayName = channel.displayName
+    val channelLabel = if (global && sources.size > 1) "$displayName · ${source.playlist.name}" else displayName
     val history = source.days(channel)
     val listings = source.schedules.listings(
         channel, history, selection.time,
@@ -230,6 +233,7 @@ internal fun LiveGuide(
     // A lineup refresh can remove the highlighted channel while a dialog is open.
     var details by remember(channel.key) { mutableStateOf<GuideProgram?>(null) }
     var menuOpen by remember(channel.key) { mutableStateOf(false) }
+    var renaming by remember(channel.key) { mutableStateOf(false) }
     var assigning by remember(channel.key) { mutableStateOf(false) }
     val press = remember { GuidePress() }
     var ignoreHistoryEntryRepeats by remember { mutableStateOf(false) }
@@ -266,8 +270,8 @@ internal fun LiveGuide(
             delay((60 - now % 60) * 1000)
         }
     }
-    LaunchedEffect(details, menuOpen, assigning, categoriesOpen, helpOpen) {
-        if (details == null && !menuOpen && !assigning && !categoriesOpen && !helpOpen) grid.requestFocus()
+    LaunchedEffect(details, menuOpen, assigning, renaming, categoriesOpen, helpOpen) {
+        if (details == null && !menuOpen && !renaming && !assigning && !categoriesOpen && !helpOpen) grid.requestFocus()
     }
 
     fun activateSelection() {
@@ -402,7 +406,7 @@ internal fun LiveGuide(
             val pageScope = rememberCoroutineScope()
             val windowInfo = LocalWindowInfo.current
             val pagingEnabled = !updating && editor == null && !categoriesOpen && !helpOpen &&
-                details == null && !menuOpen && !assigning && windowInfo.isWindowFocused
+                details == null && !menuOpen && !renaming && !assigning && windowInfo.isWindowFocused
             LifecycleResumeEffect(channels, page, pagingEnabled, loop, options.reverseGuidePaging) {
                 onPauseOrDispose { pageHold.cancel() }
             }
@@ -505,7 +509,7 @@ internal fun LiveGuide(
                     }
                     true
                 }.semantics {
-                    val name = if (options.showChannelNumbers) "${index + 1} ${channel.name}" else channel.name
+                    val name = if (options.showChannelNumbers) "${index + 1} $displayName" else displayName
                     contentDescription = "$name, $label, ${date(position.time)}, ${time(position.time)}"
                     onClick {
                         if (!updating) {
@@ -599,11 +603,11 @@ internal fun LiveGuide(
                                         if (logo != null) LiveChannelLogo(logo, Modifier.fillMaxSize())
                                     }
                                     GuideChannelName(
-                                        name = item.name,
+                                        name = item.displayName,
                                         color = if (picked) colors.onSecondary else colors.onBackground,
                                         twoLines = options.twoLineNames,
                                         scroll = options.scrollNames && gridFocused && row == index &&
-                                            !categoriesOpen && !menuOpen && details == null,
+                                            !categoriesOpen && !menuOpen && !renaming && details == null,
                                         modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                                     )
                                     if (options.showCatchUp && days > 0) {
@@ -667,6 +671,10 @@ internal fun LiveGuide(
                 menuOpen = false
                 startEdit(GuideEditor.Reorder(channels, index))
             },
+            rename = {
+                menuOpen = false
+                renaming = true
+            },
             assign = {
                 menuOpen = false
                 assigning = true
@@ -685,6 +693,9 @@ internal fun LiveGuide(
                 if (listing.end > instant && listing.canOpenArchive(history, instant)) tune(index, true, listing)
             }),
         )
+    }
+    if (renaming) {
+        TvRenameDialog(LiveNameTarget.Channel(channel)) { renaming = false }
     }
     if (assigning) {
         AssignEpgDialog(channel, source, dismiss = { assigning = false })
@@ -752,7 +763,7 @@ internal fun GuideProgramDetails(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (logo != null) LiveChannelLogo(logo, Modifier.size(62.dp, 46.dp))
             Column {
-                Text(channel.name, style = TvPlayerType.Row, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(channel.displayName, style = TvPlayerType.Row, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("$airtime   ·   $duration", style = TvPlayerType.RowDetail)
             }
         }

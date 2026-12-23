@@ -28,6 +28,7 @@ import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.epgMatches
 import org.siloserver.silo.common.livetv.epgSearchName
+import org.siloserver.silo.common.livetv.liveNamesFor
 
 @Composable
 internal fun PhoneGuideAssignment(
@@ -39,12 +40,15 @@ internal fun PhoneGuideAssignment(
     val assigned = guide.schedules.assignment(channel)
     val ids = guide.schedules.guideIds
     val channels = guide.catalog
-    val groups = remember(guide.groups) { guide.groups.orEmpty().associate { it.id to it.name } }
+    val names = liveNamesFor(guide.key)
+    val groups = remember(guide.groups, names.groups) {
+        guide.groups.orEmpty().associate { it.id to (names.groups["group-${it.id}"] ?: it.name) }
+    }
     var selected by remember(assigned) { mutableStateOf(assigned) }
     var query by remember { mutableStateOf(epgSearchName(channel.name)) }
     val current = selected
     ChannelEditorDialog(
-        R.string.phone_live_assign_epg, channel.name + " · " + guide.playlist.name,
+        R.string.phone_live_assign_epg, (names.channels[channel.id] ?: channel.name) + " · " + guide.playlist.name,
         changed = current != assigned,
         onDismiss = onDismiss,
         onSave = { catalog.assignGuide(channel, current) },
@@ -63,7 +67,9 @@ internal fun PhoneGuideAssignment(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         )
-        val sourceName = current?.let { guide.playlist.channelNames.display(it.name) } ?: channel.name
+        val sourceName = current?.let {
+            names.channels[it.streamId] ?: guide.playlist.channelNames.display(it.name)
+        } ?: names.channels[channel.id] ?: channel.name
         val sourceId = if (current != null) current.guideId else ids[channel.id]
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -79,7 +85,7 @@ internal fun PhoneGuideAssignment(
             val matches by produceState<List<LiveChannel>?>(null) {
                 if (channels != null) {
                     delay(150)
-                    value = withContext(Dispatchers.Default) { epgMatches(channel.id, query, channels, ids) }
+                    value = withContext(Dispatchers.Default) { epgMatches(channel.id, query, channels, ids, names.channels) }
                 }
             }
             val results = matches
@@ -108,7 +114,7 @@ internal fun PhoneGuideAssignment(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             RadioButton(chosen, onClick = null, enabled = enabled)
                             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                                Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                Text(names.channels[item.id] ?: item.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodyLarge)
                                 val stream = id ?: stringResource(R.string.phone_live_epg_stream, item.id)
                                 Text(listOfNotNull(groups[item.groupId], stream).joinToString(" · "),

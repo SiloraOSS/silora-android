@@ -306,7 +306,7 @@ private fun PhoneLiveContent(
         }
     }
 
-    ProvidePhoneChannelLogos(catalog) {
+    ProvidePhoneChannelData(catalog) {
         val channel = browse.selection?.channel
         val guide = channel?.let { catalog.guides[it.playlist] }
         val sports = browse.sports

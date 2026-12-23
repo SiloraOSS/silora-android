@@ -19,6 +19,7 @@ data class SearchPlaylist(
     val index: EpgIndex?,
     val failed: Boolean,
     val guideIds: Map<Long, String> = source.schedules.lineupIds ?: index?.ids.orEmpty(),
+    val customNames: Map<Long, String> = emptyMap(),
 )
 
 suspend fun LiveSearchQuery.channels(playlists: List<SearchPlaylist>) = withContext(Dispatchers.Default) {
@@ -29,10 +30,12 @@ suspend fun LiveSearchQuery.channels(playlists: List<SearchPlaylist>) = withCont
         for (row in playlist.catalog.orEmpty()) {
             ensureActive()
             val channel = if (playlist.source.playlist.channelNames.active) playlist.source.playlist.channel(row) else row
-            if (!matches(channel.name) && channel.originalName?.let(::matches) != true) continue
+            val custom = playlist.customNames[row.id]
+            if (custom?.let(::matches) != true && !matches(channel.name) && channel.originalName?.let(::matches) != true) continue
             val group = when {
-                channel.name.equals(term, true) || channel.providerName.equals(term, true) -> exact
-                channel.name.startsWith(term, true) || channel.providerName.startsWith(term, true) -> prefix
+                custom.equals(term, true) || channel.name.equals(term, true) || channel.providerName.equals(term, true) -> exact
+                custom?.startsWith(term, true) == true || channel.name.startsWith(term, true) ||
+                    channel.providerName.startsWith(term, true) -> prefix
                 else -> other
             }
             group.add(SearchHit(playlist.source.playlist.channel(channel)))

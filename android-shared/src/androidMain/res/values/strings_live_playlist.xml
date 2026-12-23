@@ -1,9 +1,13 @@
 <resources>
-    <string name="playlist_channel_names">Channel name editor</string>
+    <string name="playlist_channel_names">Channel Name Formatting</string>
     <string name="playlist_hide_prefixes">Prefixes to hide</string>
     <string name="playlist_hide_suffixes">Suffixes to hide</string>
     <string name="playlist_names_hint">Separate entries with semicolons. Spaces and capitalization matter. For example, “US ;” hides “US ” in “US News” and keeps “USA Network” intact.</string>
     <string name="playlist_names_reset">Clear both fields and save to restore the original names.</string>
     <string name="playlist_past_days">Past days to keep</string>
     <string name="playlist_past_auto">Automatic</string>
+    <string name="live_custom_name">Display name</string>
+    <string name="live_default_name">Default name • %1$s</string>
+    <string name="live_restore_name">Restore default</string>
+    <string name="live_invalid_name">Enter a single line of up to 256 characters.</string>
 </resources>

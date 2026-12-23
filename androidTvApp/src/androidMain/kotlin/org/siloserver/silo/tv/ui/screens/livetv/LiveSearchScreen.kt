@@ -84,7 +84,9 @@ import org.siloserver.silo.common.livetv.SearchPrograms
 import org.siloserver.silo.common.livetv.SearchSection
 import org.siloserver.silo.common.livetv.channels
 import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.common.livetv.displayName
 import org.siloserver.silo.common.livetv.listings
+import org.siloserver.silo.common.livetv.liveNamesFor
 import org.siloserver.silo.common.livetv.programs
 import org.siloserver.silo.common.livetv.searchHistory
 import org.siloserver.silo.tv.R
@@ -179,7 +181,8 @@ internal fun LiveSearchScreen(
             }
         }
         val playlists = sources.values.filter { filter == null || it.key == filter }.map {
-            SearchPlaylist(it, it.catalog, it.schedules.index, it.catalogProblem != null || it.schedules.indexFailed)
+            SearchPlaylist(it, it.catalog, it.schedules.index, it.catalogProblem != null || it.schedules.indexFailed,
+                customNames = liveNamesFor(it.key).channels)
         }
         val term = query.trim()
         if (term.isNotEmpty()) key(term, filter) {
@@ -308,9 +311,11 @@ private fun SearchResults(
             itemsIndexed(current.hits, key = { _, hit -> "${hit.channel.playlist}:${hit.channel.id}:${hit.program?.start}" }) { index, hit ->
                 val channel = hit.channel
                 val source = sources.getValue(channel.playlist)
-                val group = source.groups?.firstOrNull { it.id == channel.groupId }?.name
+                val group = channel.groupId?.let { id ->
+                    liveNamesFor(source.key).groups["group-$id"] ?: source.groups?.firstOrNull { it.id == id }?.name
+                }
                 val program = hit.program
-                val label = if (program == null) group else airtime(program) + "   ·   " + channel.name
+                val label = if (program == null) group else airtime(program) + "   ·   " + channel.displayName
                 SearchButton(Modifier.fillMaxWidth().height(60.dp).focusProperties {
                     if (index == 0) up = activeTab
                 }, click = {
@@ -322,7 +327,7 @@ private fun SearchResults(
                         else LiveChannelLogo(logo, Modifier.size(42.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(hit.program?.title ?: channel.name, color = ink, style = MaterialTheme.typography.titleMedium,
+                        Text(hit.program?.title ?: channel.displayName, color = ink, style = MaterialTheme.typography.titleMedium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (label != null) Text(label, color = ink.copy(alpha = .82f),
                             style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

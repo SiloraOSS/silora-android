@@ -130,8 +130,8 @@ class LiveSearchTest {
     @Test fun hiddenPrefixesAndSuffixesRemainSearchableWithoutDuplicateHits() = runBlocking {
         val lineup = GuideLineup(emptyMap(), emptyMap(), listOf(LiveChannel(1, "US News HD")))
         val owner = source("alias", lineup, names = ChannelNames("US ;", " HD;"))
-        val snapshots = listOf(SearchPlaylist(owner, owner.catalog, null, false))
-        for (term in listOf("News", "US", "HD", "US News HD")) {
+        val snapshots = listOf(SearchPlaylist(owner, owner.catalog, null, false, customNames = mapOf(1L to "My News")))
+        for (term in listOf("News", "US", "HD", "US News HD", "MY NEWS")) {
             val hit = LiveSearchQuery(term).channels(snapshots).single().channel
             assertEquals("News", hit.name)
             assertEquals("US News HD", hit.providerName)

@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.Visibility
@@ -57,9 +58,11 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.CoroutineScope
 import org.siloserver.silo.common.livetv.ChannelGroupLayout
+import org.siloserver.silo.common.livetv.LiveNameTarget
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.PlaylistRefreshes
+import org.siloserver.silo.common.livetv.liveNamesFor
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
@@ -68,15 +71,19 @@ import org.siloserver.silo.tv.ui.theme.FocusedContent
 
 internal class GroupManagement {
     var menu by mutableStateOf<Category?>(null)
+    var rename by mutableStateOf<Category?>(null)
     var editor by mutableStateOf<GroupEditor?>(null)
     var reset by mutableStateOf<Category?>(null)
     var returnTo by mutableStateOf<Category?>(null)
-    val open get() = menu != null || editor != null || reset != null
+    val open get() = menu != null || rename != null || editor != null || reset != null
 }
 
 @Composable
-internal fun Category.sidebarTitle() = if (this is Category.Favorites && playlist == null)
-    stringResource(R.string.live_tv_all_favorites) else title()
+internal fun Category.sidebarTitle() = liveNamesFor(playlist).groups[localKey()] ?: defaultSidebarTitle()
+
+@Composable
+private fun Category.defaultSidebarTitle() = if (this is Category.Favorites && playlist == null)
+    stringResource(R.string.live_tv_all_favorites) else defaultTitle()
 
 @Composable
 internal fun GroupActions(
@@ -88,6 +95,10 @@ internal fun GroupActions(
     guideScope: CoroutineScope,
     save: (Map<String?, ChannelGroupLayout>, Category) -> Unit,
 ) {
+    manager.rename?.let { row ->
+        TvRenameDialog(LiveNameTarget.Group(row.playlist, row.localKey(), row.defaultSidebarTitle())) { manager.rename = null }
+        return
+    }
     val item = manager.menu ?: manager.reset ?: return
     val source = sources[item.playlist]
     val name = source?.playlist?.name ?: stringResource(R.string.live_tv_all_playlists)
@@ -136,6 +147,10 @@ internal fun GroupActions(
                 dismiss()
                 save(mapOf(item.playlist to layout.toggle(item.localKey())), item)
             }, Modifier.focusRequester(first))
+            GuideMenuAction(R.string.live_tv_rename_group, Icons.Filled.Edit, {
+                dismiss()
+                manager.rename = item
+            })
             GroupMenuActions()
         }
     }

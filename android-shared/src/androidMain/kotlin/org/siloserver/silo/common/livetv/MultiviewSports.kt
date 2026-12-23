@@ -57,5 +57,8 @@ fun MultiviewSources.hideSportsScores(active: Boolean = true, delayed: Boolean =
 fun String.sportsDisplayText(hideScores: Boolean, fallback: String = ""): String =
     if (hideScores) sportsChannelLabel(fallback) else this
 
-fun LiveChannel.sportsDisplayName(hideScores: Boolean, fallback: String): String =
-    name.sportsDisplayText(hideScores, fallback)
+fun LiveChannel.sportsDisplayName(
+    hideScores: Boolean,
+    fallback: String,
+    names: Map<String?, LiveNameOverrides> = emptyMap(),
+): String = (names[playlist]?.channels?.get(id) ?: name).sportsDisplayText(hideScores, fallback)

@@ -606,9 +606,11 @@ class SportsGuideState(private val session: Session = Session()) {
         val displayed = scannedMetadata.forDisplay(checkedAt, now)
         val results = remember(displayed.events) { displayed.events.associateBy { it.id } }
         // Map equality would miss a change to playlist order alone.
-        val presentation = remember(context, now, today, enabled, filters, settings, scoresProtected, displayed.stale, results, scannedMatching) {
+        val names = LocalLiveNames.current?.byPlaylist.orEmpty()
+        val presentation = remember(context, now, today, enabled, names, filters, settings, scoresProtected,
+            displayed.stale, results, scannedMatching) {
             SportsPresentation(context, now, today, sportsPlaylistLabels(enabled), filters, settings, scoresProtected,
-                displayed.stale, results, scannedMatching)
+                displayed.stale, results, scannedMatching, names)
         }
         val cards = remember(presentation, rows, scannedDay, day) {
             if (scannedDay == day) presentation.cards(rows) else emptyList()

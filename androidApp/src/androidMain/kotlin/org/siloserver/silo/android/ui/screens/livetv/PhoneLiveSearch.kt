@@ -64,7 +64,9 @@ import org.siloserver.silo.common.livetv.SearchHit
 import org.siloserver.silo.common.livetv.SearchPlaylist
 import org.siloserver.silo.common.livetv.SearchSection
 import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.common.livetv.displayName
 import org.siloserver.silo.common.livetv.listings
+import org.siloserver.silo.common.livetv.liveNamesFor
 
 @Composable
 internal fun PhoneLiveSearch(
@@ -127,7 +129,8 @@ internal fun PhoneLiveSearch(
         val results = search.results
         if (results.query.term.isEmpty()) return@Column
         val inputs = catalog.guides.values.filter { filter == null || it.key == filter }.map {
-            SearchPlaylist(it, it.catalog, it.schedules.index, it.catalogProblem != null || it.schedules.indexFailed)
+            SearchPlaylist(it, it.catalog, it.schedules.index, it.catalogProblem != null || it.schedules.indexFailed,
+                customNames = liveNamesFor(it.key).channels)
         }
         key(results) {
             SearchResults(
@@ -278,7 +281,7 @@ private fun ProgramResult(guide: PlaylistGuide, channel: LiveChannel, program: G
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${dayLabel(program.start)} · ${clockLabel(program.start)} – ${clockLabel(program.end)}",
                 fontSize = 14.sp, lineHeight = 21.sp, color = liveAccent)
-            Text("${channel.name} · ${guide.playlist.name}", color = colors.onSurfaceVariant,
+            Text("${channel.displayName} · ${guide.playlist.name}", color = colors.onSurfaceVariant,
                 fontSize = 12.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }

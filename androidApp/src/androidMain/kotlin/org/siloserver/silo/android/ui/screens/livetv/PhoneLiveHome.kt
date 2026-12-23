@@ -78,6 +78,7 @@ import org.siloserver.silo.android.ui.theme.SiloGroupedCell
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LivePlaylist
+import org.siloserver.silo.common.livetv.liveNamesFor
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.UiWordmark
 import org.siloserver.silo.common.ui.theme.palette
@@ -346,7 +347,13 @@ private fun GroupRow(
 }
 
 @Composable
-internal fun PhoneGroup.title(): String = entry?.group?.name ?: if (key == FavoriteChannels) favoritesLabel(playlist)
+internal fun PhonePlaylistGroup.title(): String = liveNamesFor(playlist.key).groups["group-${group.id}"] ?: group.name
+
+@Composable
+internal fun PhoneGroup.title(): String = liveNamesFor(playlist).groups[key] ?: defaultTitle()
+
+@Composable
+internal fun PhoneGroup.defaultTitle(): String = entry?.group?.name ?: if (key == FavoriteChannels) favoritesLabel(playlist)
     else stringResource(R.string.phone_live_all)
 
 internal fun PhoneGroup.icon(): ImageVector {

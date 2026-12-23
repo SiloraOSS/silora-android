@@ -30,6 +30,7 @@ import okhttp3.Dispatcher
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okio.ByteString.Companion.encodeUtf8
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LocalLiveNames
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -39,7 +40,7 @@ private const val MaxLogoBytes = 2L * 1024 * 1024
 
 /** Signed artwork can contain credentials. Keep the entire cache local to this Live TV visit. */
 @Composable
-internal fun ProvidePhoneChannelLogos(catalog: PhoneLiveCatalog, content: @Composable () -> Unit) {
+internal fun ProvidePhoneChannelData(catalog: PhoneLiveCatalog, content: @Composable () -> Unit) {
     val context = LocalContext.current.applicationContext
     val loader = remember(catalog, context) {
         // Keep artwork from blocking schedule requests. Without a disk cache Coil buffers the
@@ -68,7 +69,7 @@ internal fun ProvidePhoneChannelLogos(catalog: PhoneLiveCatalog, content: @Compo
             .build()
     }
     DisposableEffect(loader) { onDispose { loader.shutdown() } }
-    CompositionLocalProvider(LocalChannelLogos provides loader, content = content)
+    CompositionLocalProvider(LocalChannelLogos provides loader, LocalLiveNames provides catalog.customNames, content = content)
 }
 
 @Composable

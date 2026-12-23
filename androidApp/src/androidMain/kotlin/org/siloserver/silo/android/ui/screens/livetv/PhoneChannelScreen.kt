@@ -74,9 +74,10 @@ import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LiveTile
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.common.livetv.displayName
 import org.siloserver.silo.common.livetv.hideSportsScores
 import org.siloserver.silo.common.livetv.listings
-import org.siloserver.silo.common.livetv.sportsDisplayName
+import org.siloserver.silo.common.livetv.sportsDisplayText
 import org.siloserver.silo.common.profiles.ProfileAwayTracker
 
 /** A single clock for all visible rows, independent of the guide refresh interval. */
@@ -210,7 +211,7 @@ internal fun PhoneChannelScreen(
     } else true
     // Mask only the rendered strings. Replay and favorite callbacks still receive original data.
     val protect = fromSports && hideScores
-    val label = channel.sportsDisplayName(protect, stringResource(CommonR.string.sports_channel_fallback))
+    val label = channel.displayName.sportsDisplayText(protect, stringResource(CommonR.string.sports_channel_fallback))
     // The Catch-up tab follows wall time. Previous follows the playhead, which
     // can still be in the earlier program after a pause or adaptive buffering.
     val checkAt = when {

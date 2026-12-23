@@ -40,6 +40,7 @@ import org.siloserver.silo.android.R
 import org.siloserver.silo.common.livetv.GuideGenre
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.displayName
 import org.siloserver.silo.common.livetv.listings
 import org.siloserver.silo.common.livetv.progressAt
 import org.siloserver.silo.common.R as CommonR
@@ -96,7 +97,7 @@ internal fun PhoneChannelRow(
             PhoneChannelLogo(channel, guide, Modifier.size(51.dp, 40.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    channel.name, color = colors.onBackground, fontWeight = FontWeight.SemiBold,
+                    channel.displayName, color = colors.onBackground, fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(

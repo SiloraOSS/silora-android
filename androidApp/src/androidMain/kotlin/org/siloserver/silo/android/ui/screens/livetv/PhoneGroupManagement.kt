@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -24,9 +25,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.siloserver.silo.android.R
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.LiveNameTarget
 
 internal sealed interface PhoneGroupAction {
     data class Menu(val row: PhoneGroup) : PhoneGroupAction
+    data class Rename(val row: PhoneGroup) : PhoneGroupAction
     data class Manage(val playlist: String?, val start: String? = null, val reorder: Boolean = false) : PhoneGroupAction
 }
 
@@ -38,6 +41,11 @@ internal fun PhoneGroupManagement(
 ) {
     if (action is PhoneGroupAction.Manage) {
         GroupEditor(catalog, action) { onAction(null) }
+        return
+    }
+    if (action is PhoneGroupAction.Rename) {
+        val row = action.row
+        PhoneRenameDialog(LiveNameTarget.Group(row.playlist, row.key, row.defaultTitle())) { onAction(null) }
         return
     }
     val row = (action as PhoneGroupAction.Menu).row
@@ -62,6 +70,9 @@ internal fun PhoneGroupManagement(
                             catalog.saveGroupLayouts(mapOf(row.playlist to layout.copy(hidden = layout.hidden + row.key)))
                             onAction(null)
                         }
+                    }
+                    ChannelOption(Icons.Filled.Edit, R.string.phone_live_rename_group) {
+                        onAction(PhoneGroupAction.Rename(row))
                     }
                     ChannelOption(Icons.Outlined.Visibility, R.string.phone_live_groups_manage) {
                         onAction(PhoneGroupAction.Manage(row.playlist, row.key))

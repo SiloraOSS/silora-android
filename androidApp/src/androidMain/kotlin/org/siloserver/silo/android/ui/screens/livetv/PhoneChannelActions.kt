@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
@@ -31,6 +32,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.android.R
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveNameTarget
+import org.siloserver.silo.common.livetv.displayName
 import org.siloserver.silo.common.livetv.inGuideOrder
 import org.siloserver.silo.common.R as CommonR
 
@@ -61,7 +64,7 @@ internal fun rememberOrderedChannels(
     }
 }
 
-private enum class ChannelAction { Favorites, Reorder, Guide }
+private enum class ChannelAction { Favorites, Reorder, Rename, Guide }
 
 @Composable
 internal fun PhoneChannelActions(
@@ -83,6 +86,7 @@ internal fun PhoneChannelActions(
     var action by remember(channel.key) { mutableStateOf<ChannelAction?>(null) }
     val favorite = channel.key in catalog.favorites
     when (action) {
+        ChannelAction.Rename -> PhoneRenameDialog(LiveNameTarget.Channel(channel), onDismiss)
         ChannelAction.Guide -> PhoneGuideAssignment(catalog, guide, channel, onDismiss)
         ChannelAction.Favorites, ChannelAction.Reorder -> {
             // Editing never mutates a provider list. Freeze membership until Save or Cancel.
@@ -94,7 +98,7 @@ internal fun PhoneChannelActions(
         null -> AlertDialog(
             onDismissRequest = onDismiss,
             title = {
-                Text(channel.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(channel.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis)
             },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -112,6 +116,7 @@ internal fun PhoneChannelActions(
                     if (order != null && channels.size > 1) {
                         ChannelOption(Icons.Filled.SwapVert, R.string.phone_live_reorder) { action = ChannelAction.Reorder }
                     }
+                    ChannelOption(Icons.Filled.Edit, R.string.phone_live_rename_channel) { action = ChannelAction.Rename }
                     ChannelOption(Icons.Rounded.Schedule, R.string.phone_live_assign_epg) { action = ChannelAction.Guide }
                     ChannelOption(Icons.Rounded.Tune, R.string.phone_live_manage_channel) {
                         onDismiss()

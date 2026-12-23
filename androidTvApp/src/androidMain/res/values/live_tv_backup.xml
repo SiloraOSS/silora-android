@@ -3,7 +3,7 @@
     <string name="live_tv_restore">Restore</string>
     <string name="live_tv_backup_title">Back up Live TV</string>
     <string name="live_tv_restore_title">Restore Live TV</string>
-    <string name="live_tv_backup_info">Save playlists, IPTV logins, EPG sources and settings, plus this profile’s Favorites, channel order, group visibility and order, and Live TV shortcuts.</string>
+    <string name="live_tv_backup_info">Save playlists, IPTV logins, EPG sources and settings, plus this profile’s Favorites, channel order, group visibility and order, custom names and Live TV shortcuts.</string>
     <string name="live_tv_backup_protection">Use at least %1$d characters. Keep the password safe. It can’t be recovered.</string>
     <string name="live_tv_restore_info">Enter the password you chose when you created this backup. You can review the changes before restoring.</string>
     <string name="live_tv_backup_password">Backup password</string>
@@ -50,6 +50,7 @@
     <string name="live_tv_restore_favorites">Favorites</string>
     <string name="live_tv_restore_order">Channel order</string>
     <string name="live_tv_restore_groups">Group visibility and order</string>
+    <string name="live_tv_restore_names">Custom channel and group names</string>
     <string name="live_tv_restore_shortcuts">Live TV remote shortcuts</string>
     <string name="live_tv_restore_guide">Guide appearance</string>
     <string name="live_tv_restore_playback">Playback</string>

@@ -24,6 +24,7 @@ fun epgMatches(
     query: String,
     channels: List<LiveChannel>,
     ids: Map<Long, String>,
+    customNames: Map<Long, String> = emptyMap(),
 ): List<LiveChannel> {
     val term = query.trim()
     if (term.isEmpty()) return channels.filter { it.id != target }
@@ -34,12 +35,15 @@ fun epgMatches(
     for (item in channels) {
         if (item.id == target) continue
         val id = ids[item.id]
+        val custom = customNames[item.id]
         val matches = tokens.all { token ->
-            item.name.contains(token, true) || item.originalName?.contains(token, true) == true || id?.contains(token, true) == true
+            custom?.contains(token, true) == true || item.name.contains(token, true) ||
+                item.originalName?.contains(token, true) == true || id?.contains(token, true) == true
         }
         if (!matches) continue
         when {
-            item.name.equals(term, true) || item.originalName.equals(term, true) || id.equals(term, true) -> exact.add(item)
+            custom.equals(term, true) || item.name.equals(term, true) ||
+                item.originalName.equals(term, true) || id.equals(term, true) -> exact.add(item)
             epgSearchName(item.name).equals(term, true) -> variants.add(item)
             else -> other.add(item)
         }

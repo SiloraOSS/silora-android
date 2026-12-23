@@ -51,7 +51,8 @@ import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.MultiviewProblem
-import org.siloserver.silo.common.livetv.sportsDisplayName
+import org.siloserver.silo.common.livetv.displayName
+import org.siloserver.silo.common.livetv.sportsDisplayText
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
@@ -81,7 +82,7 @@ internal fun MultiviewTileLabel(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         channel.logo?.let { LiveChannelLogo(it, Modifier.size(34.dp, 22.dp)) }
-        val display = channel.sportsDisplayName(hideScores, stringResource(CommonR.string.sports_channel_fallback))
+        val display = channel.displayName.sportsDisplayText(hideScores, stringResource(CommonR.string.sports_channel_fallback))
         val name = if (source == null) display else display.removeSuffix(" · $source")
         Text(name, Modifier.weight(1f, fill = !compact), style = TvPlayerType.Row,
             color = if (selected || compact) chrome.OverlayText else chrome.Graphite,
@@ -154,6 +155,7 @@ internal fun MultiviewPicker(
     onDismiss: () -> Unit,
     playlists: List<String> = emptyList(),
     playlistIndex: Int = 0,
+    favoritesName: String? = null,
     onPlaylist: (Int) -> Unit = {},
     loading: Boolean = false,
     allChannels: Boolean = false,
@@ -280,10 +282,12 @@ internal fun MultiviewPicker(
                         else if (canEnter) first.requestFocus()
                     },
                 ) { tint ->
-                    val label = if (tab == ChannelList.Group) {
-                        groups?.options?.getOrNull(groups.selectedIndex)
+                    val label = when (tab) {
+                        ChannelList.Group -> groups?.options?.getOrNull(groups.selectedIndex)
                             ?: stringResource(if (allChannels) R.string.live_tv_all_channels else tab.label)
-                    } else stringResource(tab.label)
+                        ChannelList.Favorites -> favoritesName ?: stringResource(tab.label)
+                        ChannelList.Recents -> stringResource(tab.label)
+                    }
                     Text(label, Modifier.weight(1f, fill = false), color = tint, style = TvPlayerType.Tab,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (dropdown) Icon(Icons.Rounded.ExpandMore, stringResource(R.string.live_tv_groups),
@@ -336,7 +340,7 @@ internal fun MultiviewPicker(
                             else Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.Tv, null, Modifier.size(20.dp), tint)
                             }
-                            val display = channel.sportsDisplayName(hideScores,
+                            val display = channel.displayName.sportsDisplayText(hideScores,
                                 stringResource(CommonR.string.sports_channel_fallback))
                             Text(display, Modifier.weight(1f), color = tint, style = TvPlayerType.Row,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)

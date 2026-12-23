@@ -65,8 +65,8 @@ import org.siloserver.silo.android.ui.theme.SiloGroupedCell
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.common.livetv.displayName
 import org.siloserver.silo.common.livetv.sportsDescription
-import org.siloserver.silo.common.livetv.sportsDisplayName
 import org.siloserver.silo.common.livetv.sportsDisplayText
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
@@ -331,7 +331,7 @@ internal fun ScheduleDetails(
     onClose: () -> Unit,
 ) {
     val title = programTitle(program, hideScores)
-    val channelName = channel.sportsDisplayName(hideScores, stringResource(CommonR.string.sports_channel_fallback))
+    val channelName = channel.displayName.sportsDisplayText(hideScores, stringResource(CommonR.string.sports_channel_fallback))
     val timing = stringResource(
         R.string.phone_live_schedule_details_time,
         dayLabel(program.start), clockLabel(program.start), clockLabel(program.end), durationLabel(program),

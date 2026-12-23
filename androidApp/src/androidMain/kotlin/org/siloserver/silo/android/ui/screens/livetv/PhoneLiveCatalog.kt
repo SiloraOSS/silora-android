@@ -34,6 +34,7 @@ import org.siloserver.silo.common.livetv.EpgAssignment
 import org.siloserver.silo.common.livetv.EpgSource
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveGroup
+import org.siloserver.silo.common.livetv.LiveNames
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
@@ -108,6 +109,7 @@ internal class PhoneLiveCatalog(
         readers.values.singleOrNull()?.channels ?: readers.values.flatMap { it.channels }
     }
     private val allGroups by derivedStateOf { readers.values.flatMap { it.groups } }
+    val customNames = LiveNames(store)
     var groupLayouts by mutableStateOf(emptyMap<String?, ChannelGroupLayout>())
         private set
     // Hiding a shortcut never removes channels from the catalog, search or playback.
@@ -216,6 +218,7 @@ internal class PhoneLiveCatalog(
         val names = store.favorites(next.keys)
         val watched = store.recentChannels(next.keys)
         val layouts = store.groupLayouts(next.keys)
+        customNames.load(next.keys)
         if (enabled.isNotEmpty()) refreshes.beginVisit(store, enabled)
         playlists = items
         readers = next

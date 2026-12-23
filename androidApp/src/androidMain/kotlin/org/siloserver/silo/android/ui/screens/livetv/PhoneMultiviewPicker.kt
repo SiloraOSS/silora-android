@@ -100,8 +100,10 @@ import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveSearchQuery
+import org.siloserver.silo.common.livetv.LocalLiveNames
 import org.siloserver.silo.common.livetv.MultiviewSources
-import org.siloserver.silo.common.livetv.sportsDisplayName
+import org.siloserver.silo.common.livetv.displayName
+import org.siloserver.silo.common.livetv.liveNamesFor
 import org.siloserver.silo.common.livetv.sportsDisplayText
 
 private enum class PickerTab(val empty: Int) {
@@ -196,10 +198,12 @@ internal fun PhoneMultiviewPicker(
     val channels = rememberOrderedChannels(catalog, order, sourceRows)
     val loading = fetching || (sourceRows.isNotEmpty() && channels.isEmpty()) ||
         (tab == PickerTab.Group && showAll && guide.catalog == null && guide.catalogProblem == null)
+    val groupNames = liveNamesFor(playlist).groups
+    val allName = groupNames[AllChannels] ?: stringResource(R.string.phone_live_all)
     val groupName = when {
         tab != PickerTab.Group && chooseGroup -> stringResource(R.string.phone_mv_groups)
-        showAll -> stringResource(R.string.phone_live_all)
-        else -> (entry ?: original)?.group?.name ?: stringResource(R.string.phone_mv_picker_group)
+        showAll -> allName
+        else -> (entry ?: original)?.let { it.title() } ?: stringResource(R.string.phone_mv_picker_group)
     }
     val scroll = remember(playlist, tab, groupKey, query?.trim()) { LazyListState() }
     val fallback = stringResource(CommonR.string.sports_channel_fallback)
@@ -234,7 +238,7 @@ internal fun PhoneMultiviewPicker(
             if (filtering == null) {
                 PlaylistBar(sources, playlist, allowLimit, onPlaylist = { selected = it },
                     onLimit = { editingLimit = true }, onSearch = { query = "" })
-                ChannelTabs(tab, groupName, chooseGroup, onEvents = {
+                ChannelTabs(tab, groupName, groupNames[FavoriteChannels], chooseGroup, onEvents = {
                     visit.guide.protectScores(delayed)
                     events = true
                 }) {
@@ -276,7 +280,7 @@ internal fun PhoneMultiviewPicker(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             PhoneChannelLogo(channel, guide, Modifier.size(34.dp))
-                            Text(channel.sportsDisplayName(hideScores, fallback), Modifier.weight(1f), style = PlayerType.RowTitle,
+                            Text(channel.displayName.sportsDisplayText(hideScores, fallback), Modifier.weight(1f), style = PlayerType.RowTitle,
                                 color = if (enabled) PlayerChrome.Paper else PlayerChrome.Graphite,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (!enabled) PlayerChip(stringResource(R.string.phone_mv_picker_playing))
@@ -289,6 +293,7 @@ internal fun PhoneMultiviewPicker(
     if (choosing) {
         GroupChooser(
             groups = groups,
+            allName = allName,
             includeCurrent = offerCurrent && original == null,
             selected = if (showAll) AllChannels else (entry ?: original)?.browseKey,
             onDismiss = { choosing = false },
@@ -386,6 +391,7 @@ private fun PlaylistBar(
 
 @Composable
 private fun GroupChooser(
+    allName: String,
     groups: List<PhonePlaylistGroup>,
     includeCurrent: Boolean,
     selected: String?,
@@ -400,13 +406,13 @@ private fun GroupChooser(
         text = {
             LazyColumn(Modifier.fillMaxWidth().selectableGroup()) {
                 item {
-                    GroupOption(stringResource(R.string.phone_live_all), selected == AllChannels) { onSelect(AllChannels) }
+                    GroupOption(allName, selected == AllChannels) { onSelect(AllChannels) }
                 }
                 if (includeCurrent) item {
                     GroupOption(stringResource(R.string.phone_mv_picker_group), selected == null) { onSelect(null) }
                 }
                 items(groups, key = { it.browseKey }) { group ->
-                    GroupOption(group.group.name, selected == group.browseKey) { onSelect(group.browseKey) }
+                    GroupOption(group.title(), selected == group.browseKey) { onSelect(group.browseKey) }
                 }
             }
         },
@@ -431,6 +437,7 @@ private fun GroupOption(name: String, current: Boolean, onClick: () -> Unit) {
 private fun ChannelTabs(
     selected: PickerTab,
     groupName: String,
+    favoritesName: String?,
     choose: Boolean,
     onEvents: () -> Unit,
     onSelect: (PickerTab) -> Unit,
@@ -440,7 +447,7 @@ private fun ChannelTabs(
             val active = tab == selected
             val label = when (tab) {
                 PickerTab.Group -> groupName
-                PickerTab.Favorites -> stringResource(R.string.phone_live_favorites)
+                PickerTab.Favorites -> favoritesName ?: stringResource(R.string.phone_live_favorites)
                 PickerTab.Recents -> stringResource(R.string.phone_mv_picker_recent)
             }
             val color = if (active) PlayerChrome.Ink else PlayerChrome.Graphite
@@ -493,13 +500,15 @@ private fun ChannelFilter(playlist: String, query: String, onChange: (String) ->
 // Filter only the current tab, without starting guide or subscription requests.
 @Composable
 private fun filteredRows(channels: List<LiveChannel>, term: String, hideScores: Boolean): List<LiveChannel>? {
-    val rows by produceState<List<LiveChannel>?>(null, channels, term, hideScores) {
+    val names = LocalLiveNames.current?.byPlaylist.orEmpty()
+    val rows by produceState<List<LiveChannel>?>(null, channels, term, hideScores, names) {
         value = null
         value = withContext(Dispatchers.Default) {
             val query = LiveSearchQuery(term)
             channels.filter { channel ->
                 ensureActive()
-                query.matches(channel.name.sportsDisplayText(hideScores)) ||
+                names[channel.playlist]?.channels?.get(channel.id)?.let { query.matches(it.sportsDisplayText(hideScores)) } == true ||
+                    query.matches(channel.name.sportsDisplayText(hideScores)) ||
                     channel.originalName?.let { query.matches(it.sportsDisplayText(hideScores)) } == true
             }
         }

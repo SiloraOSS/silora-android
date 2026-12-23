@@ -28,6 +28,7 @@ import org.siloserver.silo.android.R
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.displayName
 
 @Composable
 internal fun PhoneChannelEditor(
@@ -108,7 +109,7 @@ internal fun PhoneChannelEditor(
                     }
                     if (guide != null) PhoneChannelLogo(channel, guide, Modifier.padding(start = 12.dp).size(36.dp))
                     Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                        Text(channel.name, style = MaterialTheme.typography.bodyLarge,
+                        Text(channel.displayName, style = MaterialTheme.typography.bodyLarge,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (guide != null && catalog.guides.size > 1) {
                             Text(guide.playlist.name, style = MaterialTheme.typography.bodySmall,
@@ -129,7 +130,7 @@ internal fun PhoneChannelEditor(
             }
         }
         moving?.let { index ->
-            PositionDialog(rows[index].name, rows.size, { moving = null }) { destination ->
+            PositionDialog(rows[index].displayName, rows.size, { moving = null }) { destination ->
                 moving = null
                 move(index, destination)
             }

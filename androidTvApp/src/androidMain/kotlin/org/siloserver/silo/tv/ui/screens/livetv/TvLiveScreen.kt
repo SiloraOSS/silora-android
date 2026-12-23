@@ -107,10 +107,12 @@ import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LIVE_HISTORY_LIMIT
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveMultiview
+import org.siloserver.silo.common.livetv.LiveNames
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
 import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.LocalLiveNames
 import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.PlaylistRefreshes
@@ -121,6 +123,7 @@ import org.siloserver.silo.common.livetv.ProviderProblem
 import org.siloserver.silo.common.livetv.ReplayRequest
 import org.siloserver.silo.common.livetv.SportsGuideState
 import org.siloserver.silo.common.livetv.hideSportsScores
+import org.siloserver.silo.common.livetv.liveNamesFor
 import org.siloserver.silo.common.livetv.sportsDisplayName
 import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.common.livetv.clockSeconds
@@ -174,7 +177,10 @@ private suspend fun restoreCategory(key: String, sources: Map<String, PlaylistGu
 }
 
 @Composable
-internal fun Category.title() = when (this) {
+internal fun Category.title() = liveNamesFor(playlist).groups[localKey()] ?: defaultTitle()
+
+@Composable
+internal fun Category.defaultTitle() = when (this) {
     is Category.Favorites -> stringResource(R.string.live_tv_favorites)
     is Category.All -> stringResource(R.string.live_tv_all_channels)
     is Category.Group -> group.name
@@ -193,6 +199,7 @@ internal fun TvLiveScreen(
     liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction = { LiveTvShortcutAction.Default },
     openProvider: (ProviderLogin) -> XtreamProvider = ProviderLogin::provider,
 ) {
+    val names = remember(store) { LiveNames(store) }
     var playlists by remember { mutableStateOf<List<LivePlaylist>?>(null) }
     var sources by remember { mutableStateOf(emptyMap<String, PlaylistGuide>()) }
     var layouts by remember { mutableStateOf(emptyMap<String?, ChannelGroupLayout>()) }
@@ -203,7 +210,9 @@ internal fun TvLiveScreen(
         error = null
         try {
             val saved = store.playlists()
-            layouts = store.groupLayouts(saved.filter { it.enabled }.mapTo(mutableSetOf()) { it.key })
+            val enabled = saved.filter { it.enabled }.mapTo(mutableSetOf()) { it.key }
+            layouts = store.groupLayouts(enabled)
+            names.load(enabled)
             playlists = saved
             sources = buildMap {
                 for (item in saved.filter { it.enabled }) {
@@ -231,7 +240,9 @@ internal fun TvLiveScreen(
     }
     val saved = playlists
     if (sources.isNotEmpty()) {
-        LiveBrowser(store, sources, layouts, guide, navigation, onExit, liveShortcutFor, onEdit = { managing = true })
+        CompositionLocalProvider(LocalLiveNames provides names) {
+            LiveBrowser(store, sources, layouts, guide, navigation, onExit, liveShortcutFor, onEdit = { managing = true })
+        }
         return
     }
     val loadError = error
@@ -1055,11 +1066,12 @@ private fun LiveBrowser(
                 delayed = sports.scoresProtected || replay != null,
             )
             val fallback = stringResource(CommonR.string.sports_channel_fallback)
+            val customNames = LocalLiveNames.current?.byPlaylist.orEmpty()
             fun playerLabel(item: LiveChannel): LiveChannel {
                 val source = sources.getValue(item.playlist)
-                val display = item.sportsDisplayName(hideOutcomes, fallback)
+                val display = item.sportsDisplayName(hideOutcomes, fallback, customNames)
                 val name = if (sources.size > 1) "$display · ${multiviewSources.name(item.playlist)}" else display
-                return item.copy(name = name, logo = source.logo(item))
+                return item.copy(name = name, logo = source.logo(item), originalName = item.providerName.takeIf { it != name })
             }
             val recent = history.filterNot { it.key == channel.key }.map(::playerLabel)
             val activeReplay = replay

@@ -59,8 +59,9 @@ internal fun PhoneChannelBrowser(
     val entry = catalog.groups(selected).firstOrNull { it.browseKey == group }
     val title = when {
         group == RecentChannels -> stringResource(R.string.phone_live_recent)
-        group == FavoriteChannels -> favoritesLabel(selected)
-        else -> entry?.group?.name ?: stringResource(R.string.phone_live_all)
+        group == FavoriteChannels -> PhoneGroup(selected, FavoriteChannels).title()
+        entry != null -> entry.title()
+        else -> PhoneGroup(selected, AllChannels).title()
     }
     val sourceChannels = when (group) {
         null, AllChannels -> catalog.channels(selected)
