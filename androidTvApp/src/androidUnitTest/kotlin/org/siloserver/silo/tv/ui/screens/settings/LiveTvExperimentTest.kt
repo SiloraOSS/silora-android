@@ -36,6 +36,7 @@ import org.siloserver.silo.common.livetv.RewindHistoryMinutes
 import org.siloserver.silo.common.watchparty.WatchPartyExperiment
 import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.data.preferences.GuideFocusStyle
 import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
@@ -244,13 +245,21 @@ class LiveTvExperimentTest {
         val prefs = ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("live_tv_genre_colors_test", Context.MODE_PRIVATE)
         val liveTv = LiveTvExperiment(prefs)
-        assertEquals(50, liveTv.guide.value.genreColorStrength)
+        assertEquals(GuideFocusStyle.Outline, liveTv.guide.value.focusStyle)
+        assertTrue(liveTv.guide.value.genreMarkers)
+        assertTrue(liveTv.guide.value.genreFills)
+        assertEquals(25, liveTv.guide.value.genreColorStrength)
         assertEquals(20, liveTv.guide.value.genreColorDarkness)
         liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = true))
         assertFalse(liveTv.legacyGenreColors)
         assertFalse(prefs.contains("live_tv_guide_genre_colors"))
         prefs.edit().putBoolean("live_tv_guide_genre_colors", true).apply()
-        val colors = liveTv.guide.value.copy(genreColorStrength = 65)
+        val colors = liveTv.guide.value.copy(genreColorStrength = 65, focusStyle = GuideFocusStyle.Solid)
+        for (markers in listOf(false, true)) for (fills in listOf(false, true)) {
+            val choice = colors.copy(genreMarkers = markers, genreFills = fills)
+            liveTv.setGuide(choice)
+            assertEquals(choice, LiveTvExperiment(prefs).guide.value)
+        }
         for (darkness in 0..50 step 5) {
             val choice = colors.copy(genreColorDarkness = darkness)
             liveTv.setGuide(choice)

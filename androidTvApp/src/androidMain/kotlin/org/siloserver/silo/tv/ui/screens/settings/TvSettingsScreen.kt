@@ -7,6 +7,7 @@ import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.tv.data.preferences.GenreColorDarknesses
 import org.siloserver.silo.tv.data.preferences.GenreColorStrengths
+import org.siloserver.silo.tv.data.preferences.GuideFocusStyle
 import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
@@ -3191,7 +3192,7 @@ private enum class LiveTvSection(@StringRes val title: Int, @StringRes val summa
 
 private enum class LiveTvPicker {
     StartupBuffer, MaximumBuffer, AdaptiveTarget, AdaptiveSpeed,
-    ForwardSkip, GuideInactivity, PlaylistLayout, GenreStrength, GenreDarkness,
+    ForwardSkip, GuideInactivity, PlaylistLayout, ProgramFocus, GenreStrength, GenreDarkness,
 }
 
 @Composable
@@ -3237,7 +3238,7 @@ internal fun GenreColorDialog(
             true
         },
     ) {
-        GuideGenrePreview(strength, darkness)
+        GuideGenrePreview(guide.copy(genreColorStrength = strength, genreColorDarkness = darkness))
         GenreColorSlider(R.string.live_tv_genre_strength_label, strength, GenreColorStrengths.last, !adjustingDarkness)
         if (dark) {
             GenreColorSlider(R.string.live_tv_genre_darkness_label, darkness, GenreColorDarknesses.last, adjustingDarkness)
@@ -3382,6 +3383,16 @@ private fun LiveTvSettingsPane(
             selectedId = guide.forwardSkip.name,
             onSelect = {
                 liveTv.setGuide(guide.copy(forwardSkip = LiveForwardSkip.valueOf(it)))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
+        LiveTvPicker.ProgramFocus -> TvSettingsPickerSheet(
+            title = stringResource(R.string.live_tv_program_focus),
+            options = GuideFocusStyle.entries.map { PickerOption(it.name, stringResource(it.label)) },
+            selectedId = guide.focusStyle.name,
+            onSelect = {
+                liveTv.setGuide(guide.copy(focusStyle = GuideFocusStyle.valueOf(it)))
                 picker = null
             },
             onDismiss = { picker = null },
@@ -3644,7 +3655,23 @@ private fun LiveTvInterfaceRows(
         checked = guide.showCatchUp,
         onCheckedChange = { liveTv.setGuide(guide.copy(showCatchUp = it)) },
     )
-    LiveTvAccount(onExit = {}) { store ->
+    SettingsValueRow(
+        label = stringResource(R.string.live_tv_program_focus),
+        value = stringResource(guide.focusStyle.label),
+        onClick = { onPick(LiveTvPicker.ProgramFocus) },
+    )
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_genre_markers),
+        checked = guide.genreMarkers,
+        onCheckedChange = { liveTv.setGuide(guide.copy(genreMarkers = it)) },
+    )
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_genre_fills),
+        checked = guide.genreFills,
+        onCheckedChange = { liveTv.setGuide(guide.copy(genreFills = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_genre_display_footer))
+    if (guide.genreFills) LiveTvAccount(onExit = {}) { store ->
         val hasColors by produceState(false, store) {
             value = try {
                 store.hasGenreColors()

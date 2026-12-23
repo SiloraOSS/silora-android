@@ -31,6 +31,10 @@ internal class TvLiveTvBackupSettings(
                 showChannelNumbers = showChannelNumbers,
                 // The store supplies the BR2 fallback from the account's playlists on export.
                 genreColors = false,
+                solidFocus = focusStyle == GuideFocusStyle.Solid,
+                plainOutline = focusStyle == GuideFocusStyle.Outline,
+                genreMarkers = genreMarkers,
+                genreFills = genreFills,
                 genreColorStrength = genreColorStrength,
                 genreColorDarkness = genreColorDarkness,
                 showCatchUp = showCatchUp,
@@ -96,6 +100,13 @@ internal fun LiveGuideOptions.withGuide(settings: Guide) = copy(
     changeGroupsOnFocus = settings.previewGroupsOnFocus,
     showLogos = settings.showLogos,
     showChannelNumbers = settings.showChannelNumbers,
+    focusStyle = when {
+        settings.solidFocus -> GuideFocusStyle.Solid
+        settings.plainOutline -> GuideFocusStyle.Outline
+        else -> GuideFocusStyle.OutlinePlus
+    },
+    genreMarkers = settings.genreMarkers,
+    genreFills = settings.genreFills,
     genreColorStrength = settings.genreColorStrength,
     genreColorDarkness = settings.genreColorDarkness,
     showCatchUp = settings.showCatchUp,

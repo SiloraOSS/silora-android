@@ -45,6 +45,16 @@ class TvLiveTvBackupSettingsTest {
         live.setEnabled(true)
         live.setStartupScreen(TvStartupScreen.Guide)
         val saved = adapter.snapshot()
+        assertFalse(saved.guide.solidFocus)
+        assertTrue(saved.guide.plainOutline)
+        // Backups made with Outline + omit both focus flags.
+        val plus = saved.copy(guide = saved.guide.copy(plainOutline = false))
+        adapter.prepare(plus, setOf(LiveTvBackupCategory.Guide)).apply()
+        assertEquals(GuideFocusStyle.OutlinePlus, LiveTvExperiment(local).guide.value.focusStyle)
+        assertEquals(plus.guide, adapter.snapshot().guide)
+        adapter.prepare(saved, setOf(LiveTvBackupCategory.Guide)).apply()
+        assertEquals(GuideFocusStyle.Outline, LiveTvExperiment(local).guide.value.focusStyle)
+        assertEquals(saved.guide, adapter.snapshot().guide)
         assertFalse(saved.guide.onePlaylistAtATime)
         assertFalse(saved.guide.scrollGroupNames)
         assertFalse(saved.guide.previewGroupsOnFocus)
@@ -53,6 +63,7 @@ class TvLiveTvBackupSettingsTest {
         assertFalse("debugLogging" in saved.toString())
         val incoming = saved.copy(
             guide = saved.guide.copy(
+                solidFocus = true, plainOutline = false, genreMarkers = false, genreFills = true,
                 genreColors = true, showPreview = false, genreColorDarkness = 35, reverseGuidePaging = true,
                 onePlaylistAtATime = true, scrollGroupNames = true, previewGroupsOnFocus = true,
             ),
@@ -63,6 +74,7 @@ class TvLiveTvBackupSettingsTest {
         )
         adapter.prepare(incoming, setOf(LiveTvBackupCategory.Guide)).apply()
         val guideOnly = destination.copy(
+            focusStyle = GuideFocusStyle.Solid, genreMarkers = false, genreFills = true,
             showPreview = false, genreColorDarkness = 35, reverseGuidePaging = true,
             playlistLayout = PlaylistLayout.OneAtATime, scrollGroupNames = true, changeGroupsOnFocus = true,
         )
@@ -152,6 +164,7 @@ class TvLiveTvBackupSettingsTest {
         val saved = adapter.snapshot()
         val selected = setOf(LiveTvBackupCategory.Guide)
         for (invalid in listOf(
+            saved.copy(guide = saved.guide.copy(solidFocus = true, plainOutline = true)),
             saved.copy(guide = saved.guide.copy(genreColorStrength = 103)),
             saved.copy(playback = saved.playback.copy(rewindMinutes = 999)),
             saved.copy(playback = saved.playback.copy(adaptiveTargetMs = 23_000)),

@@ -95,8 +95,15 @@
     <string name="live_tv_show_logos">Show channel logos</string>
     <string name="live_tv_show_channel_numbers">Show channel numbers</string>
     <string name="live_tv_channel_numbers_footer">Number channels from 1 in each group. Numbers follow your channel order.</string>
+    <string name="live_tv_program_focus">Program focus</string>
+    <string name="live_tv_focus_outline_plus">Outline +</string>
+    <string name="live_tv_focus_outline">Outline</string>
+    <string name="live_tv_focus_solid">Solid</string>
+    <string name="live_tv_genre_markers">Genre markers</string>
+    <string name="live_tv_genre_fills">Genre fills</string>
+    <string name="live_tv_genre_display_footer">Show a bar, a tinted background, or both for known genres. Turn on Genre colors under EPG sources for each playlist.</string>
     <string name="live_tv_genre_colors">Genre colors</string>
-    <string name="live_tv_genre_colors_footer">Tint programs in this playlist when the guide provides a recognized genre.</string>
+    <string name="live_tv_genre_colors_footer">Use the guide’s genre markers and fills for this playlist.</string>
     <string name="live_tv_genre_color_strength">Genre color strength</string>
     <string name="live_tv_genre_color_darkness">Genre color darkness</string>
     <string name="live_tv_genre_strength_label">Strength</string>

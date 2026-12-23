@@ -18,6 +18,14 @@ internal enum class TvStartupScreen(val label: Int) {
     Fullscreen(R.string.live_tv_startup_fullscreen),
 }
 
+internal enum class GuideFocusStyle(val label: Int) {
+    OutlinePlus(R.string.live_tv_focus_outline_plus),
+    Outline(R.string.live_tv_focus_outline),
+    Solid(R.string.live_tv_focus_solid);
+
+    val usesOutline get() = this != Solid
+}
+
 internal enum class PlaylistLayout(val label: Int) {
     Stacked(R.string.live_tv_playlist_layout_stacked),
     OneAtATime(R.string.live_tv_playlist_layout_one),
@@ -40,7 +48,10 @@ internal data class LiveGuideOptions(
     val changeGroupsOnFocus: Boolean = false,
     val showLogos: Boolean = true,
     val showChannelNumbers: Boolean = false,
-    val genreColorStrength: Int = 50,
+    val focusStyle: GuideFocusStyle = GuideFocusStyle.Outline,
+    val genreMarkers: Boolean = true,
+    val genreFills: Boolean = true,
+    val genreColorStrength: Int = 25,
     val genreColorDarkness: Int = 20,
     val showCatchUp: Boolean = true,
     val twoLineNames: Boolean = false,
@@ -107,6 +118,10 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             confirmExit = prefs.getBoolean(CONFIRM_EXIT, defaults.confirmExit),
             showLogos = prefs.getBoolean(LOGOS, defaults.showLogos),
             showChannelNumbers = prefs.getBoolean(CHANNEL_NUMBERS, defaults.showChannelNumbers),
+            focusStyle = GuideFocusStyle.entries.firstOrNull { it.name == prefs.getString(GUIDE_FOCUS_STYLE, null) }
+                ?: defaults.focusStyle,
+            genreMarkers = prefs.getBoolean(GENRE_MARKERS, defaults.genreMarkers),
+            genreFills = prefs.getBoolean(GENRE_FILLS, defaults.genreFills),
             genreColorStrength = prefs.getInt(GENRE_COLOR_STRENGTH, defaults.genreColorStrength)
                 .takeIf { it in GenreColorStrengths } ?: defaults.genreColorStrength,
             genreColorDarkness = prefs.getInt(GENRE_COLOR_DARKNESS, defaults.genreColorDarkness)
@@ -152,6 +167,9 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         CONFIRM_EXIT to confirmExit,
         LOGOS to showLogos,
         CHANNEL_NUMBERS to showChannelNumbers,
+        GUIDE_FOCUS_STYLE to focusStyle.name,
+        GENRE_MARKERS to genreMarkers,
+        GENRE_FILLS to genreFills,
         GENRE_COLOR_STRENGTH to genreColorStrength,
         GENRE_COLOR_DARKNESS to genreColorDarkness,
         SHOW_AUDIO_CODEC to showAudioCodec,
@@ -219,6 +237,9 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val LOGOS = "live_tv_guide_logos"
         const val CHANNEL_NUMBERS = "live_tv_guide_channel_numbers"
         const val GENRE_COLORS = "live_tv_guide_genre_colors"
+        const val GUIDE_FOCUS_STYLE = "live_tv_guide_focus_style"
+        const val GENRE_MARKERS = "live_tv_guide_genre_markers"
+        const val GENRE_FILLS = "live_tv_guide_genre_fills"
         const val GENRE_COLOR_STRENGTH = "live_tv_guide_genre_color_strength"
         const val GENRE_COLOR_DARKNESS = "live_tv_guide_genre_color_darkness"
         const val PREFER_SURROUND_SOUND = "live_tv_prefer_surround_sound"

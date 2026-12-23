@@ -52,8 +52,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
@@ -61,6 +64,7 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -78,6 +82,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -110,6 +115,7 @@ import org.siloserver.silo.common.livetv.displayName
 import org.siloserver.silo.common.livetv.listings
 import org.siloserver.silo.common.livetv.overlapsGuide
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.data.preferences.GuideFocusStyle
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
@@ -232,8 +238,6 @@ internal fun LiveGuide(
     val schedule = listings.api
     val selectedPrograms = listings.programs
     val program = selectedPrograms.firstOrNull { selection.time >= it.start && selection.time < it.end }
-    // Combined groups can mix tinted and neutral rows, even for the same stream ID.
-    fun PlaylistGuide.genreStrength() = if (playlist.genreColors) options.genreColorStrength else 0
     // A lineup refresh can remove the highlighted channel while a dialog is open.
     var details by remember(channel.key) { mutableStateOf<GuideProgram?>(null) }
     var menuOpen by remember(channel.key) { mutableStateOf(false) }
@@ -557,9 +561,31 @@ internal fun LiveGuide(
                     val end = (ceil(first).toInt() + visible).coerceAtMost(channels.size)
                     val colors = MaterialTheme.colorScheme
                     val shape = RoundedCornerShape(6.dp)
+                    val showFocus = editor == null && (gridFocused || categoriesOpen)
+                    // Held keys can move the selection several channels ahead of the scrolling rows.
+                    // Both outlines use the same animated slot for emphasis while input follows index.
+                    val outlineSlot = if (showFocus && options.focusStyle.usesOutline) {
+                        key(rowJump, channels.size, visible) {
+                            animateFloatAsState((index - top).toFloat(), tween(GUIDE_ROW_MS), label = "focus channel").value
+                        }
+                    } else null
+                    val emphasizedRow = if (outlineSlot != null) (first + outlineSlot).roundToInt() else index
+                    val outlineBounds = outlineSlot?.let {
+                        Modifier.offset(y = height * it).height(height - GuideRowGap)
+                    }
                     val trackWidth = maxWidth - rail
                     val nowX = trackWidth * ((now - window).toFloat() / GUIDE_SPAN).coerceIn(0f, 1f)
-                    if (editor != null) {
+                    if (outlineBounds != null && options.focusStyle == GuideFocusStyle.OutlinePlus) {
+                        val accent = colors.primary
+                        val gradient = remember(accent) {
+                            Brush.horizontalGradient(
+                                0f to accent.copy(alpha = .19f),
+                                .8f to accent.copy(alpha = .11f),
+                                1f to Color.Transparent,
+                            )
+                        }
+                        Box(outlineBounds.width(rail).background(gradient, shape))
+                    } else if (editor != null) {
                         val focusRow = key(rowJump, visible) {
                             animateFloatAsState((index - top).toFloat(), tween(GUIDE_ROW_MS), label = "editor focus").value
                         }
@@ -599,8 +625,14 @@ internal fun LiveGuide(
                             Row(Modifier.offset(y = height * (itemRow - first)).fillMaxWidth().height(height),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 val picked = moving && row == index
+                                val selected = showFocus && row == emphasizedRow
+                                val channelInk = when {
+                                    picked -> colors.onSecondary
+                                    selected -> colors.primary
+                                    else -> colors.onBackground
+                                }
                                 val railStyle = if (picked) Modifier.background(colors.secondary, shape) else Modifier
-                                Row(Modifier.width(rail).fillMaxHeight().then(railStyle), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.width(rail).fillMaxHeight().padding(bottom = GuideRowGap).then(railStyle), verticalAlignment = Alignment.CenterVertically) {
                                     if (editor is GuideEditor.Favorites) {
                                         val checked = editor.checked(item.key)
                                         Icon(
@@ -620,7 +652,7 @@ internal fun LiveGuide(
                                             number,
                                             modifier = Modifier.padding(end = if (options.showLogos) 6.dp else 0.dp).width(numberWidth),
                                             style = numberStyle,
-                                            color = { if (picked) colors.onSecondary else colors.onBackground.copy(alpha = .82f) },
+                                            color = { if (picked || selected) channelInk else channelInk.copy(alpha = .82f) },
                                             autoSize = if (number.length > GUIDE_NUMBER_DIGITS) {
                                                 TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = numberStyle.fontSize)
                                             } else null,
@@ -633,7 +665,7 @@ internal fun LiveGuide(
                                     }
                                     GuideChannelName(
                                         name = item.displayName,
-                                        color = if (picked) colors.onSecondary else colors.onBackground,
+                                        color = channelInk,
                                         twoLines = options.twoLineNames,
                                         scroll = options.scrollNames && gridFocused && row == index &&
                                             !categoriesOpen && !menuOpen && !renaming && details == null,
@@ -643,13 +675,13 @@ internal fun LiveGuide(
                                         Icon(
                                             Icons.Filled.Schedule,
                                             contentDescription = stringResource(R.string.live_tv_channel_catch_up),
-                                            tint = (if (picked) colors.onSecondary else colors.onBackground).copy(alpha = .82f),
+                                            tint = if (selected) channelInk else channelInk.copy(alpha = .82f),
                                             modifier = Modifier.padding(end = 7.dp).size(16.dp),
                                         )
                                     }
                                 }
-                                GuideTrack(rowListings.programs, window, now, nowX, days, options.showCatchUp,
-                                    owner.genreStrength(), options.genreColorDarkness,
+                                GuideTrack(rowListings.programs, window, now, nowX, days, options,
+                                    owner.playlist.genreColors, selection.time.takeIf { selected }, categoriesOpen,
                                     when {
                                         data == null -> loading
                                         data.failed -> unavailable
@@ -658,15 +690,14 @@ internal fun LiveGuide(
                             }
                         }
                     }
-                    if (editor == null && (gridFocused || categoriesOpen)) {
+                    if (outlineBounds != null) {
                         key(rowJump, channels.size, visible) {
-                            GuideFocus(selectedPrograms, position, index - top, trackWidth, rail, height, categoriesOpen)
+                            GuideFocus(selectedPrograms, position, trackWidth, rail, categoriesOpen, outlineBounds)
                         }
                     }
                     // Keep the marker continuous through row gaps, even while the rows scroll.
                     if (now in window until window + GUIDE_SPAN) {
-                        Box(Modifier.offset(x = rail + nowX).size(2.dp, height * page - GuideRowGap)
-                            .background(colors.primary.copy(alpha = .5f)))
+                        GuideNowLine(rail + nowX, height * page - GuideRowGap)
                     }
                 }
             }
@@ -840,14 +871,24 @@ private fun GuideProgress(program: GuideProgram, now: Long) {
 
 @Composable
 private fun GuideRuler(rail: Dp, window: Long, now: Long, date: (Long) -> String, time: (Long) -> String, height: Dp) {
-    Row(Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
+    val colors = MaterialTheme.colorScheme
+    val label = MaterialTheme.typography.labelSmall
+    Row(Modifier.fillMaxWidth().height(height).drawBehind {
+        val divider = size.height - 5.dp.toPx()
+        drawLine(colors.onBackground.copy(alpha = .18f), Offset(0f, divider), Offset(size.width, divider), .65.dp.toPx())
+        if (now in window until window + GUIDE_SPAN) {
+            val x = rail.toPx() + (size.width - rail.toPx()) * ((now - window).toFloat() / GUIDE_SPAN)
+            drawLine(colors.primary.copy(alpha = .75f), Offset(x, divider), Offset(x, size.height), 1.dp.toPx())
+            drawCircle(colors.primary, 3.dp.toPx(), Offset(x, divider))
+        }
+    }.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.width(rail).padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // Reserve the clock's full width even for a long localized date.
             BasicText(
                 date(window), Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onBackground),
-                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 16.sp),
+                style = label.copy(color = colors.onBackground),
+                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = label.fontSize),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(time(now), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
@@ -858,9 +899,9 @@ private fun GuideRuler(rail: Dp, window: Long, now: Long, date: (Long) -> String
             val first = guideTick(window)
             repeat(5) {
                 val tick = first + it * GUIDE_TICK
-                val label = if (date(tick) != date(tick - GUIDE_TICK)) "${date(tick)} · ${time(tick)}" else time(tick)
-                Text(label, Modifier.offset(x = slot * ((tick - window).toFloat() / GUIDE_TICK)).width(slot),
-                    style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                val tickLabel = if (date(tick) != date(tick - GUIDE_TICK)) "${date(tick)} · ${time(tick)}" else time(tick)
+                Text(tickLabel, Modifier.offset(x = slot * ((tick - window).toFloat() / GUIDE_TICK)).width(slot),
+                    style = label, maxLines = 1)
             }
         }
     }
@@ -869,8 +910,8 @@ private fun GuideRuler(rail: Dp, window: Long, now: Long, date: (Long) -> String
 /** One moving outline spans program cells of unequal widths and can reverse mid-flight. */
 @Composable
 private fun GuideFocus(
-    programs: List<GuideProgram>, position: GuidePosition, row: Int, width: Dp, rail: Dp, height: Dp,
-    categoriesOpen: Boolean,
+    programs: List<GuideProgram>, position: GuidePosition, width: Dp, rail: Dp, categoriesOpen: Boolean,
+    modifier: Modifier,
 ) {
     val selected = programs.firstOrNull { position.time in it.start until it.end }
     val start = selected?.start ?: programs.lastOrNull { it.end <= position.time }?.end ?: position.window
@@ -878,18 +919,21 @@ private fun GuideFocus(
     fun fraction(t: Long) = ((t - position.window).toFloat() / GUIDE_SPAN).coerceIn(0f, 1f)
     val left by animateFloatAsState(fraction(start), tween(GUIDE_TIME_MS), label = "focus start")
     val right by animateFloatAsState(fraction(end), tween(GUIDE_TIME_MS), label = "focus end")
-    val y by animateFloatAsState(row.toFloat(), tween(GUIDE_ROW_MS), label = "focus channel")
-    Box(Modifier.offset(x = rail + width * left, y = height * y)
-        .size((width * (right - left) - 2.dp).coerceAtLeast(2.dp), height - GuideRowGap)
+    Box(modifier.offset(x = rail + width * left)
+        .width((width * (right - left) - 2.dp).coerceAtLeast(2.dp))
         .alpha(if (categoriesOpen) .52f else 1f)
         .guideFocusStyle(MaterialTheme.colorScheme))
 }
 
 private fun Modifier.guideFocusStyle(colors: ColorScheme): Modifier {
     val shape = RoundedCornerShape(5.dp)
-    val color = colors.onBackground
-    // The focus layer stays constant as the outline crosses genres and playlists.
-    return background(color.copy(alpha = .10f), shape).border(2.dp, color, shape)
+    return background(colors.primary.copy(alpha = .15f), shape).border(2.dp, colors.primary, shape)
+}
+
+@Composable
+private fun GuideNowLine(x: Dp, height: Dp) {
+    Box(Modifier.offset(x = x - .5.dp).size(1.dp, height)
+        .background(MaterialTheme.colorScheme.primary.copy(alpha = .75f)))
 }
 
 internal fun Modifier.guideNameMarquee(enabled: Boolean = true): Modifier =
@@ -932,9 +976,10 @@ private fun GuideTrack(
     now: Long,
     nowX: Dp,
     days: Int,
-    showCatchUp: Boolean,
-    genreStrength: Int,
-    genreDarkness: Int,
+    options: LiveGuideOptions,
+    genreColors: Boolean,
+    selectedTime: Long?,
+    categoriesOpen: Boolean,
     fallback: String,
     untitled: String,
 ) {
@@ -942,23 +987,30 @@ private fun GuideTrack(
         val width = maxWidth
         fun x(instant: Long): Dp = width * ((instant - window).toFloat() / GUIDE_SPAN)
         val end = window + GUIDE_SPAN
+        // Match focus to the actual interval, including gaps and rows still waiting for listings.
+        @Composable
+        fun cell(start: Long, stop: Long, program: GuideProgram? = null) {
+            val selected = selectedTime != null && selectedTime >= start && selectedTime < stop
+            val title = program?.title?.ifBlank { untitled } ?: fallback
+            val replayable = options.showCatchUp && program != null && program.end <= now && program.canOpenArchive(days, now)
+            GuideCell(x(start), x(stop), nowX, if (replayable) "↶  $title" else title, options,
+                genre = if (genreColors) program?.genre else null, gap = program == null,
+                selected = selected, categoriesOpen = categoriesOpen)
+        }
         var cursor = window
         for (p in programs) {
             if (p.end <= cursor) continue
             if (p.start >= end) break
-            if (cursor < p.start) GuideCell(x(cursor), x(p.start), nowX, fallback, true)
+            if (cursor < p.start) cell(cursor, p.start)
             val start = maxOf(cursor, p.start)
             cursor = minOf(end, p.end)
-            val title = p.title.ifBlank { untitled }
-            val replayable = showCatchUp && p.end <= now && p.canOpenArchive(days, now)
-            GuideCell(x(start), x(cursor), nowX, if (replayable) "↶  $title" else title, false,
-                p.genre, genreStrength, genreDarkness)
+            cell(start, cursor, p)
         }
-        if (cursor < end) GuideCell(x(cursor), width, nowX, fallback, true)
+        if (cursor < end) cell(cursor, end)
     }
 }
 
-// Keep the hue under both the elapsed overlay and the moving focus outline.
+// Markers and fills share the same genre hue. Only fills follow the strength and darkness sliders.
 private fun GuideGenre.cellColor(): Color = when (this) {
     GuideGenre.Sports -> Color(0xFF045331)
     GuideGenre.News -> Color(0xFF064A89)
@@ -999,31 +1051,56 @@ internal fun ColorScheme.guideProgramColor(
 
 @Composable
 private fun GuideCell(
-    left: Dp, right: Dp, nowX: Dp, title: String, gap: Boolean,
-    genre: GuideGenre? = null, genreStrength: Int = 0, genreDarkness: Int = 0,
+    left: Dp, right: Dp, nowX: Dp, title: String, options: LiveGuideOptions,
+    genre: GuideGenre?, gap: Boolean = false, selected: Boolean = false, categoriesOpen: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val light = colors.background.luminance() > .5f
-    val surface = if (gap) colors.onBackground.copy(alpha = .055f)
-        else colors.guideProgramColor(genre, genreStrength, genreDarkness, light)
-    val elapsed = Color.White.copy(alpha = when {
-        light -> .62f
-        genre != null && genreStrength > 0 -> .075f
-        else -> .16f
-    })
-    Box(Modifier.offset(x = left).width((right - left - 2.dp).coerceAtLeast(0.dp)).fillMaxHeight()
+    val strength = if (options.genreFills) options.genreColorStrength else 0
+    // Paint Solid under the title and marker. Both moving outlines sit above the grid.
+    val solid = selected && options.focusStyle == GuideFocusStyle.Solid
+    val surface = when {
+        solid -> colors.primary
+        gap -> colors.onBackground.copy(alpha = .055f)
+        else -> colors.guideProgramColor(genre, strength, options.genreColorDarkness, light)
+    }
+    val ink = when {
+        solid -> colors.onPrimary
+        selected -> colors.onBackground
+        else -> colors.onBackground.copy(alpha = .81f)
+    }
+    val elapsed = when {
+        solid -> colors.onPrimary.copy(alpha = .09f)
+        light -> Color.White.copy(alpha = .62f)
+        genre != null && strength > 0 -> Color.White.copy(alpha = .075f)
+        else -> Color.White.copy(alpha = .16f)
+    }
+    val marker = if (genre != null && options.genreMarkers) {
+        // Follow the theme's contrasting text on Solid, including mid-tone accents like Silora Blue.
+        val darkMarker = if (solid) colors.onPrimary.luminance() < .5f else light
+        if (darkMarker) lerp(genre.cellColor(), Color.Black, .15f) else lerp(genre.cellColor(), Color.White, .48f)
+    } else null
+    val cellWidth = (right - left - 2.dp).coerceAtLeast(0.dp)
+    Box(Modifier.offset(x = left).width(cellWidth).fillMaxHeight()
+        .then(if (solid && categoriesOpen) Modifier.alpha(.52f) else Modifier)
         .clip(RoundedCornerShape(5.dp)).background(surface).drawBehind {
             val shaded = (nowX - left).toPx().coerceIn(0f, size.width)
             if (shaded > 0) drawRect(elapsed, size = Size(shaded, size.height))
-        }.padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
-        Text(title, color = colors.onBackground, style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }, contentAlignment = Alignment.CenterStart) {
+        if (marker != null) {
+            Box(Modifier.padding(start = 4.dp).size(2.dp, 22.dp).background(marker, RoundedCornerShape(1.dp)))
+        }
+        Text(title, Modifier.padding(start = if (marker != null) 11.dp else 8.dp, end = 5.dp), color = ink,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                letterSpacing = (-.2).sp, textGeometricTransform = TextGeometricTransform(scaleX = .91f),
+            ), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** Render the same text, shading and selection as the guide without opening a playlist. */
 @Composable
-internal fun GuideGenrePreview(strength: Int, darkness: Int) {
+internal fun GuideGenrePreview(options: LiveGuideOptions) {
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(colors.background).padding(6.dp)) {
         val end = maxWidth + 2.dp
@@ -1032,21 +1109,22 @@ internal fun GuideGenrePreview(strength: Int, darkness: Int) {
         val rowHeight = 40.dp
         Column(verticalArrangement = Arrangement.spacedBy(GuideRowGap)) {
             Box(Modifier.fillMaxWidth().height(rowHeight)) {
-                GuideCell(0.dp, split, nowX, stringResource(R.string.live_tv_genre_news), false,
-                    GuideGenre.News, strength, darkness)
-                GuideCell(split, end, nowX, stringResource(R.string.live_tv_genre_movies), false,
-                    GuideGenre.Movies, strength, darkness)
-                Box(Modifier.size(split - 2.dp, rowHeight).guideFocusStyle(colors))
+                GuideCell(0.dp, split, nowX, stringResource(R.string.live_tv_genre_news), options,
+                    GuideGenre.News, selected = true)
+                GuideCell(split, end, nowX, stringResource(R.string.live_tv_genre_movies), options,
+                    GuideGenre.Movies)
+                if (options.focusStyle.usesOutline) {
+                    Box(Modifier.size(split - 2.dp, rowHeight).guideFocusStyle(colors))
+                }
             }
             Box(Modifier.fillMaxWidth().height(rowHeight)) {
-                GuideCell(0.dp, split, nowX, stringResource(R.string.live_tv_genre_sports), false,
-                    GuideGenre.Sports, strength, darkness)
-                GuideCell(split, end, nowX, stringResource(R.string.live_tv_genre_kids), false,
-                    GuideGenre.Children, strength, darkness)
+                GuideCell(0.dp, split, nowX, stringResource(R.string.live_tv_genre_sports), options,
+                    GuideGenre.Sports)
+                GuideCell(split, end, nowX, stringResource(R.string.live_tv_genre_kids), options,
+                    GuideGenre.Children)
             }
         }
-        Box(Modifier.offset(x = nowX).size(2.dp, rowHeight * 2 + GuideRowGap)
-            .background(colors.primary.copy(alpha = .5f)))
+        GuideNowLine(nowX, rowHeight * 2 + GuideRowGap)
     }
 }
 

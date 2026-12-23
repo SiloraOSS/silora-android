@@ -1506,10 +1506,19 @@ In All Channels and All Favorites, check alternating rows with identical stream
 IDs and opposite settings, including focus. Verify dialog persistence in
 `LiveTvCacheReturnTest`, account isolation in `LiveTvStoreTest` and selective
 EPG restore of mixed choices and older BR2 files in `LiveTvBackupStoreTest`.
-On TV, under **Interface & EPG**, show the shared
-sliders when `LiveTvStore.hasGenreColors()` finds an enabled playlist using
-colors. Show **Genre color strength** (0–100%, default 50%) and, on dark
-themes, **Genre color darkness** (0–50%, default 20%).
+Under **Interface & EPG**, keep **Program focus**, **Genre markers** and
+**Genre fills** independent. In `LiveGuideOptions`, default to Outline and
+both switches on. Verify a missing or unknown style falls back to Outline
+and saved Outline + and Solid choices survive a restart.
+Check all four combinations in `LiveTvExperimentTest` and Guide category
+restore in `TvLiveTvBackupSettingsTest`. In `LiveTvBackupSettings.Guide`,
+set `plainOutline` for Outline and `solidFocus` for Solid. Reject both flags
+set together. Keep the original backup meaning of two absent flags so
+Outline + restores correctly even after the TV default changes.
+Show sliders when fills are on and
+`LiveTvStore.hasGenreColors()` finds an enabled playlist using colors.
+**Genre color strength** ranges from 0–100% and defaults to 25% without a
+saved value. Keep **Genre color darkness** on dark themes (0–50%, default 20%).
 In `TvSettingsScreen.GenreColorDialog`, check both entry rows, Up/Down to
 switch sliders, 5% Left/Right steps, OK to save both and Back to cancel.
 Check upgrades and persistence after disabling colors in `LiveTvExperimentTest`.
@@ -1520,12 +1529,23 @@ with base `#B43C28`. Compare focused and unfocused cells beside untagged listing
 Check the previous palette at 0% darkness, neutral at 0% strength, and
 unchanged light themes regardless of the saved darkness.
 In `LiveGuide`, check both sides of Now with focus on a tinted program.
-Keep the 10% `guideFocusStyle` fill shared by `GuideFocus` and
-`GuideGenrePreview`. Check a mixed-playlist group, alternating tagged and
-untagged programs, 0% strength and disabled colors. Only elapsed shading
-varies here. Preserve 7.5% for dark genre tints, 16% for other dark cells
-and 62% on light themes. Keep the outline, continuous Now line, sidebar
-dimming and phone shading independent.
+In `LiveGuide` and `GuideGenrePreview`, use `GuideFocusStyle.usesOutline`
+for the moving 2 dp border and 15% wash. For both outline styles keep the
+channel name, number and clock in the theme accent. Only Outline + draws
+the channel gradient behind the rows using the same `outlineBounds` as
+`GuideFocus`. Compare Outline on the identical channel and check that its
+background matches the unfocused rows while the program stays outlined.
+Use `emphasizedRow` only for styling. Keep input, accessibility and the
+header on the actual selection. Record held Down and Up on SHIELD and
+compare the gradient and border centers frame by frame during scrolling,
+reversals and first/last page transitions. Check immediate OK and paging
+in `LiveTvCacheReturnTest` and `GuidePositionTest`. Solid paints directly
+below the selected title and marker in `GuideCell`, including gap selection.
+Verify contrasting onPrimary text and marker in Silora Blue and Midnight Cinema.
+Check markers at zero strength, untagged programs and mixed playlist opt-outs.
+Preserve elapsed shading of 7.5% for dark tints, 16% for neutral dark cells,
+62% for light themes and 9% of onPrimary for Solid. Align `GuideNowLine` with
+the dot on `GuideRuler`. Check sidebar dimming and both channel editors.
 `GuideGenre` IDs are persisted. Read previous title snapshots
 without genre bytes and per-stream JSON without genre IDs. In `XmlGuideIndex`
 match repeated program categories and keep past tags separate from listings.

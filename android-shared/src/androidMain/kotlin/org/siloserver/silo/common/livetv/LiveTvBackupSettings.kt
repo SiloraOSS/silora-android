@@ -29,6 +29,10 @@ data class LiveTvBackupSettings(
         val onePlaylistAtATime: Boolean = false,
         val scrollGroupNames: Boolean = false,
         val previewGroupsOnFocus: Boolean = false,
+        val solidFocus: Boolean = false,
+        val genreMarkers: Boolean = true,
+        val genreFills: Boolean = true,
+        val plainOutline: Boolean = false,
     )
 
     @Serializable
@@ -53,6 +57,7 @@ data class LiveTvBackupSettings(
     val needsRewindFolder get() = playback.timeshift == Timeshift.Storage
 
     fun validate() {
+        require(!(guide.solidFocus && guide.plainOutline))
         require(guide.genreColorStrength in 0..100 step 5 && guide.genreColorDarkness in 0..50 step 5)
         require(guide.inactivityMinutes == 0 || guide.inactivityMinutes == 10)
         require(LiveBufferSize.entries.any { it.seconds == playback.bufferSeconds })
