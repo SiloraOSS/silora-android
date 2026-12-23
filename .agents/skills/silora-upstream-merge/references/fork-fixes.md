@@ -1,6 +1,6 @@
 # Silora fork preservation checklist
 
-Updated December 21, 2026. This is the source/test map for active IDs in
+Updated December 23, 2026. This is the source/test map for active IDs in
 [FORK_DIFFERENCES.md](../../../../FORK_DIFFERENCES.md), not a separate approval
 list. Required behavior and status belong in that manifest. Recheck these
 pointers against current code when integrating upstream; do not use an old
@@ -1870,6 +1870,24 @@ the date focused. Verify Left and Right reach the adjacent dates and Up
 reaches the active filter. Select a populated day, open its first poster,
 and verify Back restores that poster. Check both paths on Android TV when
 upstream changes the week strip or the shelf focus handoff.
+
+## TV episode row focus (`tv-episode-rail-focus`)
+
+In `TvDetailEpisodeRail.kt`, keep the visible card and scroll offset when
+`TvEpisodeWindow.kt` prepends a season. A daily show can add more cards than
+Compose can find by key near the old index. In `keepEpisodePosition`, match
+the offset to its visible item and account for the leading loading card.
+Update the scroll position before the lazy row reads the new entries so a
+focused card stays attached. Explicit season selections must still work.
+
+Run `TvEpisodeWindowTest` and verify on Android TV with a series that has
+over 200 episodes per season. Open a late episode from Continue Watching,
+select an older season, go Back to Home, reopen the episode and press Down
+twice. Check that the highlighted episode matches the resume target and
+keeps focus after neighboring seasons load. On a fresh visit, move Left
+from the first episode into the previous season, wait for the next season
+to load, then check Right and an Up/Down round trip. Retire this
+workaround when upstream handles large inserts and passes those checks.
 
 ## TV Settings focus (`tv-playback-settings-focus`)
 

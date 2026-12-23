@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -205,6 +206,7 @@ internal fun TvDetailEpisodeRail(
 
     val layoutDirection = LocalLayoutDirection.current
     val listState = rememberLazyListState()
+    val incoming = EpisodeRailItems(entries, hasPreviousEpisodes, hasNextEpisodes)
     // A folded episode (EpisodeRange) has no card of its own; its row stands in.
     val currentRowId = remember(currentContentId, episodes) { EpisodeRange.rowIdFor(episodes, currentContentId) }
     val currentIndex = remember(currentRowId, entries) {
@@ -216,11 +218,10 @@ internal fun TvDetailEpisodeRail(
     // memory on legacy routes. Series keeps it across prepends and appends.
     val episodeSetKey = if (usesSeriesGeometry) "continuous-series" else entries.first().key
     var rememberedFocusedContentId by remember(episodeSetKey) { mutableStateOf<String?>(null) }
-    val entryIndex = remember(rememberedFocusedContentId, currentRowId, entries) {
-        val targetId = rememberedFocusedContentId
+    val entryKey = remember(rememberedFocusedContentId, currentRowId, entries) {
+        rememberedFocusedContentId
             ?.takeIf { remembered -> entries.any { it.key == remembered } }
-            ?: currentRowId
-        entries.indexOfFirst { it.key == targetId }.takeIf { it >= 0 }
+            ?: currentRowId?.takeIf { currentIndex != null }
     }
     // Default focus target: the remembered episode, falling back to current.
     // Mirrors tvOS's focusedEpisodeContentId plus its suggestedEpisode entry.
@@ -245,7 +246,7 @@ internal fun TvDetailEpisodeRail(
         val index = entries.indexOfFirst { it.key == targetKey }.takeIf { it >= 0 } ?: return@LaunchedEffect
         val target = entries[index]
         rememberedFocusedContentId = target.key
-        listState.scrollToItem(index + if (hasPreviousEpisodes) 1 else 0)
+        listState.scrollToItem(index + incoming.startIndex)
         if (takesFocus) {
             requestFocusUntilObserved(
                 maxAttempts = 8,
@@ -273,7 +274,7 @@ internal fun TvDetailEpisodeRail(
         if (initialCenterDone || rememberedFocusedContentId != null) return@LaunchedEffect
         val target = currentIndex ?: return@LaunchedEffect
         initialCenterDone = true
-        val itemIndex = target + if (hasPreviousEpisodes) 1 else 0
+        val itemIndex = target + incoming.startIndex
         listState.scrollToItem(itemIndex)
         val info = listState.layoutInfo
         val item = info.visibleItemsInfo.firstOrNull { it.index == itemIndex }
@@ -284,28 +285,17 @@ internal fun TvDetailEpisodeRail(
         listState.scrollBy(itemCenter - viewportCenter)
     }
 
-    // When the previous season loads it replaces the "Loading episodes…"
-    // placeholder. LazyRow keeps its place by the first visible item's key, so
-    // if that was the placeholder it would fall back to index 0 and snap the
-    // rail to the series' first episode. Put the episode that replaces the
-    // placeholder in the placeholder's exact slot instead, so nothing moves.
-    // Tracked by the rail's first row, which can be a gap card before the
-    // season's first real episode.
-    val lastFirstRowKey = remember { arrayOfNulls<String>(1) }
+    // LazyRow only looks up nearby keys. Publishing a long season before
+    // updating the scroll position can dispose the focused card even if the
+    // next measure puts it back. Move the lookup range first, then publish
+    // the new items to the lazy content in the same update.
+    val displayed = remember { mutableStateOf(incoming) }
     SideEffect {
-        val newFirstId = entries.first().key
-        val oldFirstId = lastFirstRowKey[0]
-        lastFirstRowKey[0] = newFirstId
-        if (oldFirstId == null || oldFirstId == newFirstId) return@SideEffect
-        if (listState.layoutInfo.visibleItemsInfo.firstOrNull()?.key != PreviousSeasonPlaceholderKey) {
-            return@SideEffect
+        val oldFirstKey = displayed.value.entries.first().key
+        if (usesSeriesGeometry && oldFirstKey != entries.first().key) {
+            listState.keepEpisodePosition(oldFirstKey, incoming, observedFocusedContentId)
         }
-        val oldFirstIndex = entries.indexOfFirst { it.key == oldFirstId }
-        if (oldFirstIndex <= 0) return@SideEffect
-        listState.requestScrollToItem(
-            index = oldFirstIndex - 1 + if (hasPreviousEpisodes) 1 else 0,
-            scrollOffset = listState.firstVisibleItemScrollOffset,
-        )
+        displayed.value = incoming
     }
 
     // Series only, on first appearance: keep the skeleton up until the
@@ -335,7 +325,7 @@ internal fun TvDetailEpisodeRail(
         val key = pendingGapFocusKey ?: return@LaunchedEffect
         val index = entries.indexOfFirst { it.key == key }
         if (index < 0) return@LaunchedEffect
-        listState.scrollToItem(index + if (hasPreviousEpisodes) 1 else 0)
+        listState.scrollToItem(index + incoming.startIndex)
         requestFocusUntilObserved(
             maxAttempts = 8,
             awaitAttempt = { withFrameNanos { } },
@@ -370,7 +360,7 @@ internal fun TvDetailEpisodeRail(
             }
             .focusGroup()
             .then(
-                if (entryIndex != null) {
+                if (entryKey != null) {
                     Modifier.focusProperties { enter = { defaultFocusRequester } }
                 } else {
                     Modifier
@@ -385,17 +375,18 @@ internal fun TvDetailEpisodeRail(
         ),
         horizontalArrangement = Arrangement.spacedBy(if (usesSeriesGeometry) 20.dp else 18.dp),
     ) {
-        if (hasPreviousEpisodes) {
+        val row = displayed.value
+        if (row.hasPrevious) {
             item(key = PreviousSeasonPlaceholderKey, contentType = "episode-loading") {
                 TvEpisodeBoundaryPlaceholder(carouselLoadError)
             }
         }
         itemsIndexed(
-            entries,
+            row.entries,
             key = { _, entry -> entry.key },
             contentType = { _, entry -> if (entry is EpisodeRailEntry.Episode) "episode-card" else "gap-card" },
         ) { index, entry ->
-            val isEntryTarget = index == entryIndex
+            val isEntryTarget = entry.key == entryKey
             // Horizontal moves at the rail's ends load the neighbouring season, as from an episode.
             val edgeKeys = Modifier.onPreviewKeyEvent { event ->
                 val direction = episodeCarouselDirection(event.key, layoutDirection)
@@ -403,9 +394,9 @@ internal fun TvDetailEpisodeRail(
                     false
                 } else if (usesSeriesGeometry && (
                     (direction == -1 && index == 0) ||
-                        (direction == 1 && index == entries.lastIndex)
+                        (direction == 1 && index == row.entries.lastIndex)
                 )) {
-                    if ((direction < 0 && hasPreviousEpisodes) || (direction > 0 && hasNextEpisodes)) {
+                    if ((direction < 0 && row.hasPrevious) || (direction > 0 && row.hasNext)) {
                         val edgeEpisode = if (direction < 0) episodes.firstOrNull() else episodes.lastOrNull()
                         edgeEpisode?.let { onCarouselEdgeRequested(it.contentId, direction) }
                     }
@@ -420,7 +411,7 @@ internal fun TvDetailEpisodeRail(
                     rail = gapRail,
                     onClick = { onSeasonGapSelected(entry) },
                     modifier = Modifier
-                        .tvRailPinOnFocus(listState, index + if (hasPreviousEpisodes) 1 else 0, TvDetailHorizontalInset)
+                        .tvRailPinOnFocus(listState, index + row.startIndex, TvDetailHorizontalInset)
                         .then(edgeKeys)
                         .onFocusChanged { focusState ->
                             if (focusState.isFocused) {
@@ -448,7 +439,7 @@ internal fun TvDetailEpisodeRail(
                     rail = gapRail,
                     onFoldedFromEnd = { run -> pendingGapFocusKey = run.key },
                     modifier = Modifier
-                        .tvRailPinOnFocus(listState, index + if (hasPreviousEpisodes) 1 else 0, TvDetailHorizontalInset)
+                        .tvRailPinOnFocus(listState, index + row.startIndex, TvDetailHorizontalInset)
                         .then(edgeKeys)
                         .onFocusChanged { focusState ->
                             if (focusState.isFocused) {
@@ -479,7 +470,7 @@ internal fun TvDetailEpisodeRail(
                 modifier = Modifier
                     .tvRailPinOnFocus(
                         listState,
-                        index + if (hasPreviousEpisodes) 1 else 0,
+                        index + row.startIndex,
                         TvDetailHorizontalInset,
                     )
                     .then(edgeKeys)
@@ -502,7 +493,7 @@ internal fun TvDetailEpisodeRail(
                     ),
             )
         }
-        if (hasNextEpisodes) {
+        if (row.hasNext) {
             item(key = "next-season-loading", contentType = "episode-loading") {
                 TvEpisodeBoundaryPlaceholder(carouselLoadError)
             }
@@ -516,6 +507,37 @@ internal fun TvDetailEpisodeRail(
 private const val InitialRevealTimeoutMillis = 1_000L
 
 private const val PreviousSeasonPlaceholderKey = "previous-season-loading"
+
+private data class EpisodeRailItems(
+    val entries: List<EpisodeRailEntry>,
+    val hasPrevious: Boolean,
+    val hasNext: Boolean,
+) {
+    val startIndex: Int get() = if (hasPrevious) 1 else 0
+}
+
+private fun LazyListState.keepEpisodePosition(
+    oldFirstKey: String,
+    incoming: EpisodeRailItems,
+    focusedKey: String?,
+) {
+    // The leading padding may contain a card before the scroll offset's owner.
+    val firstIndex = firstVisibleItemIndex
+    val visible = layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstIndex } ?: return
+    // A scroll request stops a running focus glide. Finish its leading-edge pin.
+    val pin = focusedKey?.takeIf { isScrollInProgress }
+    val key = pin ?: visible.key
+    val anchorIndex = if (key == PreviousSeasonPlaceholderKey) {
+        // Replace the loading slot with the preceding season's last card.
+        incoming.entries.indexOfFirst { it.key == oldFirstKey } - 1
+    } else {
+        incoming.entries.indexOfFirst { it.key == key }
+    }
+    if (anchorIndex < 0) return
+    val newIndex = anchorIndex + incoming.startIndex
+    if (newIndex == firstIndex) return
+    requestScrollToItem(newIndex, if (pin != null) 0 else firstVisibleItemScrollOffset)
+}
 
 @Composable
 private fun TvEpisodeBoundaryPlaceholder(failed: Boolean) {
