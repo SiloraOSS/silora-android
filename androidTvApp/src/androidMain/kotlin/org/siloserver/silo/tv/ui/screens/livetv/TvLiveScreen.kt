@@ -98,6 +98,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelGroupLayout
 import org.siloserver.silo.common.livetv.ChannelKey
@@ -146,6 +147,7 @@ private val GuideEdge = 12.dp
 private val LiveSideMargin = 48.dp
 private val CategorySidebarWidth = 262.dp
 internal const val ALL_CHANNELS_LIMIT = 10_000
+private const val StartupLineupWaitMs = 5_000L
 
 internal enum class GuidePanel { Grid, Categories, Navigation }
 
@@ -169,6 +171,41 @@ private suspend fun restoreCategory(key: String, sources: Map<String, PlaylistGu
     }
 }
 
+// History is a profile-scoped bookmark, not proof the stream still exists.
+// LoadGuide publishes the owning catalog from disk or the normal refresh.
+// Never start a second refresh, wait for EPG, or substitute a similar row.
+private suspend fun startupChannel(last: LiveChannel, source: PlaylistGuide): LiveChannel? {
+    val rows = withTimeoutOrNull(StartupLineupWaitMs) {
+        snapshotFlow { source.catalog }.first { it != null }
+    } ?: return null
+    return rows.firstOrNull { it.id == last.id }?.let(source.playlist::channel)
+}
+
+private suspend fun startupGroup(
+    restored: Category?,
+    channel: LiveChannel,
+    favorites: Map<ChannelKey, String>,
+    source: PlaylistGuide,
+    store: LiveTvStore,
+): Category {
+    val favorite = channel.key in favorites
+    // A saved group may be the last one browsed, even on a different playlist.
+    if (restored?.playlist == null || restored.playlist == channel.playlist) {
+        when (restored) {
+            is Category.All -> return restored
+            is Category.Favorites -> if (favorite) return restored
+            is Category.Group -> {
+                if (channel.groupId == restored.group.id) return restored
+                // Some providers only supply membership in their per-group list.
+                if (channel.groupId == null && store.cachedChannels(source.login, restored.group)
+                        ?.any { it.id == channel.id } == true) return restored
+            }
+            else -> Unit
+        }
+    }
+    return if (favorite) Category.Favorites(channel.playlist) else Category.All(channel.playlist)
+}
+
 @Composable
 internal fun Category.title() = when (this) {
     is Category.Favorites -> stringResource(R.string.live_tv_favorites)
@@ -187,6 +224,7 @@ internal fun TvLiveScreen(
     guide: LiveGuideOptions = LiveGuideOptions(),
     onExit: () -> Unit,
     liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction = { LiveTvShortcutAction.Default },
+    startFullscreen: Boolean = false,
     openProvider: (ProviderLogin) -> XtreamProvider = ProviderLogin::provider,
 ) {
     var playlists by remember { mutableStateOf<List<LivePlaylist>?>(null) }
@@ -199,6 +237,10 @@ internal fun TvLiveScreen(
         error = null
         try {
             val saved = store.playlists()
+            if (startFullscreen && attempt == 0 && saved.none { it.enabled }) {
+                onExit()
+                return@LaunchedEffect
+            }
             layouts = store.groupLayouts(saved.filter { it.enabled }.mapTo(mutableSetOf()) { it.key })
             playlists = saved
             sources = buildMap {
@@ -227,7 +269,8 @@ internal fun TvLiveScreen(
     }
     val saved = playlists
     if (sources.isNotEmpty()) {
-        LiveBrowser(store, sources, layouts, guide, navigation, onExit, liveShortcutFor, onEdit = { managing = true })
+        LiveBrowser(store, sources, layouts, guide, navigation, onExit, liveShortcutFor,
+            startFullscreen = startFullscreen && attempt == 0, onEdit = { managing = true })
         return
     }
     val loadError = error
@@ -309,6 +352,7 @@ private fun LiveBrowser(
     navigation: LiveNavigation,
     onExit: () -> Unit,
     liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction,
+    startFullscreen: Boolean,
     onEdit: () -> Unit,
 ) {
     val visitKey = remember(sources) {
@@ -425,13 +469,36 @@ private fun LiveBrowser(
             } catch (_: LiveTvStorageFailure) {
                 emptyMap()
             }
-            val last = history.firstOrNull()
+            val recent = history.firstOrNull()
+            val last = if (startFullscreen && recent != null) {
+                startupChannel(recent, sources.getValue(recent.playlist))
+            } else recent
             val restored = try {
-                store.guideCategory()?.let { restoreCategory(it, sources) }
+                store.guideCategory()?.let { key ->
+                    when {
+                        !startFullscreen -> restoreCategory(key, sources)
+                        last != null && key.substringBefore(':') !in setOf("global", last.playlist) -> null
+                        else -> withTimeoutOrNull(StartupLineupWaitMs) { restoreCategory(key, sources) }
+                    }
+                }
             } catch (_: LiveTvStorageFailure) {
                 null
             }
-            val requested = restored ?: when {
+            val requested = if (startFullscreen && last != null) {
+                val owner = sources.getValue(last.playlist)
+                try {
+                    val group = startupGroup(restored, last, saved, owner, store)
+                    if (!store.isCurrent(owner.playlist) || !store.identityCurrent ||
+                        navigation.profileSelectionRequired?.value == true) {
+                        onExit()
+                        return@LaunchedEffect
+                    }
+                    group
+                } catch (_: LiveTvStorageFailure) {
+                    onExit()
+                    return@LaunchedEffect
+                }
+            } else restored ?: when {
                 last == null && saved.isEmpty() -> Category.All()
                 last == null || last.key in saved -> Category.Favorites()
                 else -> Category.All(last.playlist)
@@ -444,8 +511,16 @@ private fun LiveBrowser(
                 if (destination is Category.All && (destination.playlist == null || destination.playlist == last.playlist)) {
                     recalledChannel = last
                 }
-                // The viewer may have browsed a different group without changing channels.
-                if (guide.showPreview) tuned = LiveTune(listOf(last), 0, null)
+                if (startFullscreen) {
+                    // Publish the initial live tune and full-screen state together, before
+                    // composing the grid. The ordered lineup joins this same player below.
+                    if (destination != restored && destination != Category.Empty) categorySaves.trySend(destination.key())
+                    tuned = LiveTune(listOf(last), 0, destination)
+                    openFullscreen()
+                } else if (guide.showPreview) {
+                    // The viewer may have browsed a different group without changing channels.
+                    tuned = LiveTune(listOf(last), 0, null)
+                }
             }
         }
         for (change in historyChanges) {

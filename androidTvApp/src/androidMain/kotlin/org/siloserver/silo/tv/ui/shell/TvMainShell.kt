@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.shell
 
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
+import org.siloserver.silo.tv.ui.screens.livetv.LiveTvStartup
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.common.R as CommonR
@@ -1093,27 +1094,29 @@ fun TvMainShell(
 
     if (openLiveTv != null) openAccount?.let { PendingLiveTvRestore(it) }
 
+    var liveStartup by remember { mutableStateOf<LiveTvStartup?>(null) }
     if (startupScreenPending && currentEntry != null) {
-        if (startupScreen != TvStartupScreen.Guide || !liveTvEnabled || currentRoute != firstTvRoute()) {
+        if (startupScreen == TvStartupScreen.Home || !liveTvEnabled || currentRoute != firstTvRoute()) {
             LaunchedEffect(Unit) { consumeStartupScreen() }
         } else if (!isHandoffSession) {
             // Check local playlist setup under the same identity rules as manual
             // guide entry. Opening the route itself runs the saved group and tune.
-            val finishStartup by rememberUpdatedState<(Boolean) -> Unit>({ hasPlaylist ->
-                if (consumeStartupScreen() && hasPlaylist &&
+            val finishStartup by rememberUpdatedState<(String?) -> Unit>({ profile ->
+                if (consumeStartupScreen() && profile != null &&
                     nestedNav.currentDestination?.route == firstTvRoute() && !focusState.profileMenuOpen
                 ) {
+                    liveStartup = LiveTvStartup(profile, startupScreen == TvStartupScreen.Fullscreen)
                     openLiveTv?.invoke()
                 }
             })
-            LiveTvAccount(onExit = { finishStartup(false) }) { store ->
+            LiveTvAccount(onExit = { finishStartup(null) }) { store ->
                 LaunchedEffect(store) {
                     val available = try {
                         store.hasEnabledPlaylist()
                     } catch (_: LiveTvStorageFailure) {
                         false
                     }
-                    finishStartup(available)
+                    finishStartup(store.profileVisitKey.takeIf { available && store.identityCurrent })
                 }
             }
         }
@@ -1677,7 +1680,9 @@ fun TvMainShell(
                     )
                 }
                 shellComposable(TvMainRoute.LiveTv.route) { entry ->
-                    LiveTvRoute(liveNavigation, onExit = {
+                    val initial = remember(entry) { liveStartup }
+                    LaunchedEffect(entry) { liveStartup = null }
+                    LiveTvRoute(liveNavigation, initial, onExit = {
                         if (nestedNav.currentBackStackEntry == entry) nestedNav.popBackStack()
                     })
                 }

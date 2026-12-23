@@ -2,20 +2,30 @@ package org.siloserver.silo.tv.ui.screens.settings
 
 import android.app.Application
 import android.content.Context
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
 import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.INTERNAL_REWIND_FOLDER
@@ -47,8 +57,47 @@ class LiveTvExperimentTest {
         liveTv.setStartupScreen(TvStartupScreen.Guide)
         liveTv.setEnabled(false)
         assertEquals(TvStartupScreen.Guide, LiveTvExperiment(prefs).startupScreen.value)
+        liveTv.setStartupScreen(TvStartupScreen.Fullscreen)
+        assertFalse(LiveTvExperiment(prefs).enabled.value)
+        assertEquals(TvStartupScreen.Fullscreen, LiveTvExperiment(prefs).startupScreen.value)
         liveTv.setStartupScreen(TvStartupScreen.Home)
         assertEquals(TvStartupScreen.Home, LiveTvExperiment(prefs).startupScreen.value)
+        prefs.edit().putString("live_tv_startup_screen", "unknown").apply()
+        assertEquals(TvStartupScreen.Home, LiveTvExperiment(prefs).startupScreen.value)
+    }
+
+    @Test
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Config(qualifiers = "w960dp-h540dp-land-television-mdpi")
+    fun startupPickerOpensAtExistingChoiceAndBackKeepsTheSelection() {
+        val prefs = ui.activity.getSharedPreferences("tv_startup", 0)
+        prefs.edit().putString("live_tv_startup_screen", "Guide").apply()
+        val liveTv = LiveTvExperiment(prefs)
+        ui.setContent { Column { TvStartupScreenRow(liveTv) } }
+        fun open() {
+            ui.onNodeWithText("Startup screen").performSemanticsAction(SemanticsActions.RequestFocus)
+                .performSemanticsAction(SemanticsActions.OnClick)
+        }
+        fun press(label: String, key: Key) {
+            ui.onNode(hasText(label) and isFocused() and hasAnyAncestor(isDialog())).performKeyInput { pressKey(key) }
+            ui.waitForIdle()
+        }
+        open()
+        press("Live TV guide", Key.DirectionDown)
+        press("Live TV full screen", Key.DirectionCenter)
+        assertEquals(TvStartupScreen.Fullscreen, LiveTvExperiment(prefs).startupScreen.value)
+        open()
+        press("Live TV full screen", Key.DirectionUp)
+        ui.onNodeWithText("Live TV guide").assertIsFocused()
+        // Back belongs to the dialog window, not the Compose view inside it.
+        ui.runOnIdle {
+            val dialog = ShadowDialog.getShownDialogs().last { it.isShowing }
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        }
+        ui.onNodeWithText("Live TV guide").assertDoesNotExist()
+        ui.onNodeWithText("Startup screen").assertIsFocused()
+        assertEquals(TvStartupScreen.Fullscreen, LiveTvExperiment(prefs).startupScreen.value)
     }
 
     @Test fun confirmExitDefaultsOnAndPreservesExistingRewindPreference() {

@@ -816,13 +816,17 @@ Check OK on each section and Back from a picker, the last row and the section
 menu. Back from a section must refocus its menu row. Left then Right through
 the rail must restore the same control. Preserve all saved preferences.
 
-Keep **Startup screen** under Live TV → General in `TvSettingsScreen` and save
-the device preference in `LiveTvExperiment`. In `TvAppNavigation` and
-`TvMainShell`, apply it once after the first authenticated Main entry.
-Reuse the regular guide route and check enabled playlists through
-`LiveTvAccount` and `LiveTvStore`. Verify the default, a cold launch through
-profile selection, exiting to Home, warm resume, explicit links and Home
-fallback when Live TV or all playlists are disabled.
+Keep the same `TvStartupScreenRow` under General → Startup and Live TV →
+General. Preserve the stored Home and Guide values in `LiveTvExperiment`.
+For Fullscreen, `LiveTvRoute` and `TvLiveScreen` restore the authorized
+profile’s most recent eligible channel at the live edge, using the owning
+playlist’s current catalog. Preserve the visible lineup, playlist-specific
+Favorites/All Channels and channel stepping. Back at Now reuses the player
+for preview on and closes it for preview off. Never restore archive,
+Timeshift delay or Multiview here. Exercise `LiveTvExperimentTest` and
+`LiveTvCacheReturnTest` with duplicate IDs, stale history, missing listings,
+late profile selection and a failed tune. Check Home when Live TV or all
+playlists are disabled and normal guide fallback when history is unusable.
 
 In `TvLiveScreen`, use `GuideLoading` while restoring the lineup. Delay only
 the spinner. Reserve the Channel groups button for empty results and show

@@ -31,8 +31,10 @@ internal class LiveNavigation(
     val profileSelectionRequired: StateFlow<Boolean>? = null,
 )
 
+internal class LiveTvStartup(val profile: String, val fullscreen: Boolean)
+
 @Composable
-internal fun LiveTvRoute(navigation: LiveNavigation, onExit: () -> Unit) {
+internal fun LiveTvRoute(navigation: LiveNavigation, startup: LiveTvStartup?, onExit: () -> Unit) {
     val liveTv: LiveTvExperiment = koinInject()
     val enabled by liveTv.enabled.collectAsState()
     if (!enabled) {
@@ -41,9 +43,14 @@ internal fun LiveTvRoute(navigation: LiveNavigation, onExit: () -> Unit) {
     }
     val shortcuts: TvRemoteShortcutsStore = koinInject()
     LiveTvAccount(onExit) { store ->
+        if (startup != null && startup.profile != store.profileVisitKey) {
+            LaunchedEffect(Unit) { onExit() }
+            return@LiveTvAccount
+        }
         val guide by liveTv.guide.collectAsState()
         val mappings by shortcuts.liveMappings.collectAsState(initial = remember(shortcuts) { shortcuts.currentLiveMappings })
-        TvLiveScreen(store, navigation, guide, onExit, liveShortcutFor = mappings::getValue)
+        TvLiveScreen(store, navigation, guide, onExit, liveShortcutFor = mappings::getValue,
+            startFullscreen = startup?.fullscreen == true)
     }
 }
 
