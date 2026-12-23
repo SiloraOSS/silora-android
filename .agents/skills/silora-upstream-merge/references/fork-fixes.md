@@ -1493,7 +1493,8 @@ on the TV. Test reset, cold restart, duplicate stream IDs and playlist
 removal with `LiveTvCacheReturnTest`, `GuidePositionTest`, `ProgramListingsTest`,
 `XmlGuideIndexTest` and `LiveTvStoreTest`.
 Keep **Genre colors** in the TV playlist’s `EpgSourceManager`. Store the
-choice on `LivePlaylist` and default new subscriptions to off. `LiveTvAccount`
+choice on `LivePlaylist`. Only the TV form passes `defaultGenreColors = true`
+to `LivePlaylist.fromForm`. Retain saved opt-outs on edit. `LiveTvAccount`
 passes `LiveTvExperiment.legacyGenreColors` to `LiveTvStore.open` for existing
 playlists without the field. Leave that legacy key read-only for other accounts.
 In All Channels and All Favorites, check alternating rows with identical stream

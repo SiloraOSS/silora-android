@@ -62,7 +62,12 @@ data class LivePlaylist(
     override fun toString() = "LivePlaylist(redacted)"
 
     companion object {
-        fun fromForm(login: ProviderLogin, name: String, previous: LivePlaylist?): LivePlaylist {
+        fun fromForm(
+            login: ProviderLogin,
+            name: String,
+            previous: LivePlaylist?,
+            defaultGenreColors: Boolean = false,
+        ): LivePlaylist {
             val updated = LivePlaylist(login, enabled = previous?.enabled ?: true)
             val sameLineup = previous?.takeIf { it.key == updated.key }
             return updated.copy(
@@ -70,7 +75,7 @@ data class LivePlaylist(
                 verifiedConnections = sameLineup?.verifiedConnections,
                 transport = sameLineup?.transport ?: updated.transport,
                 channelNames = sameLineup?.channelNames ?: updated.channelNames,
-                genreColors = sameLineup?.genreColors ?: updated.genreColors,
+                genreColors = sameLineup?.genreColors ?: defaultGenreColors,
             )
         }
     }
