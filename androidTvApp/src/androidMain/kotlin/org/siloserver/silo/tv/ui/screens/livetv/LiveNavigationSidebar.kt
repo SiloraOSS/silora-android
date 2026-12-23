@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.ColorScheme
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import org.siloserver.silo.common.R as CommonR
@@ -168,12 +169,8 @@ private fun Shortcut(
 ) {
     var focused by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    val background = when {
-        focused -> colors.secondary
-        active -> colors.onSurfaceVariant.copy(alpha = .14f)
-        else -> Color.Transparent
-    }
-    val foreground = if (focused) colors.onSecondary else colors.onSurfaceVariant
+    val background = colors.liveSidebarRowBackground(active, focused)
+    val foreground = colors.liveSidebarRowForeground(focused)
     Row(
         modifier.fillMaxWidth().height(42.dp)
             .clip(RoundedCornerShape(21.dp))
@@ -210,3 +207,12 @@ private fun Shortcut(
         }
     }
 }
+
+internal fun ColorScheme.liveSidebarRowBackground(selected: Boolean, focused: Boolean): Color = when {
+    focused -> primary
+    selected -> primary.copy(alpha = 0.16f)
+    else -> Color.Transparent
+}
+
+internal fun ColorScheme.liveSidebarRowForeground(focused: Boolean): Color =
+    if (focused) onPrimary else onSurfaceVariant

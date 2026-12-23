@@ -1341,15 +1341,20 @@ Keep **Interface & EPG → Change channel groups on focus** off by default
 and independent of **Show channel preview**. In both layouts, `CategoryList`
 waits 250 ms while a different group has focus. Skip headers and utility
 rows. Cancel on focus loss, navigation or a modal. Use the same `selectGroup`
-path as OK to save the selection and reset the grid to row one. Keep focus
-in the sidebar and leave the playing stream alone. In both layouts, hide
-the check mark while browsing group rows with `changeGroupsOnFocus` on,
-including during the delay. Verify that the selected group regains its
-check on a playlist header, a utility row, in navigation or in a menu.
-With the setting off, always show the check on the selected group.
-Keep the selected state accessible in either mode.
-In `LiveTvCacheReturnTest`, check quick scrolling, Right into the selected
-group, OK before and after the delay and held Back returning to the tune.
+path as the first OK to save the selection and reset the grid to row one. Keep focus
+in the sidebar and leave the playing stream alone. Both playlist layouts
+use the same focus and selection colors as `LiveNavigationSidebar`.
+The focused row has a solid fill in the active UI style's accent and uses
+the corresponding text and icon color. The active destination and group
+show a softer accent tint while unfocused. Verify Favorites, All Channels
+and a named group with automatic selection enabled and disabled. When
+focus moves, the tint stays on the current group until a different group
+is selected. Keep the selected state accessible. The first OK keeps focus on
+the row, including when automatic selection has already selected it.
+The next OK on that row or Right closes the sidebar and focuses the grid.
+Moving focus away or opening a group menu starts a new pair of OK presses.
+In `LiveTvCacheReturnTest`, check quick scrolling, Right and two OK presses
+into the selected group, and held Back returning to the tune.
 Preserve the existing `live_tv_guide_preview_groups_on_focus` preference
 and the `previewGroupsOnFocus` backup field for `changeGroupsOnFocus`.
 Check `LiveTvExperimentTest`, `TvLiveTvBackupSettingsTest` and

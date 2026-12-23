@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsFocused
@@ -717,7 +718,7 @@ class LiveTvCacheReturnTest {
         click("West")
         awaitText("Western stations")
         ui.onNode(hasText("Favorites") and hasContentDescription("Favorites · West")).assertIsDisplayed()
-        click("All Favorites")
+        openGroup(hasText("All Favorites"))
         awaitText("Favorites · All playlists")
         awaitText("Eastern news")
         awaitText("Western news")
@@ -835,7 +836,9 @@ class LiveTvCacheReturnTest {
         press(Key.DirectionDown)
         press(Key.DirectionDown)
         ui.onNodeWithText("Western stations").assertIsFocused()
-        press(Key.DirectionCenter) // OK still enters immediately.
+        press(Key.DirectionCenter)
+        ui.onNodeWithText("Western stations").assertIsFocused().assertIsSelected()
+        press(Key.DirectionCenter)
         awaitText("Western stations · West")
         ui.onNode(clock).assertDoesNotExist()
         ui.onNode(hasText("News · West", substring = true)).assertIsDisplayed()
@@ -843,6 +846,8 @@ class LiveTvCacheReturnTest {
         press(Key.DirectionUp)
         press(Key.DirectionUp)
         press(Key.DirectionCenter)
+        ui.onNode(hasContentDescription("Favorites · West")).assertIsFocused().assertIsSelected()
+        press(Key.DirectionRight)
         awaitText("Favorites · West")
         ui.onNodeWithText("Eastern news").assertDoesNotExist()
         ui.onNodeWithText("News").assertIsDisplayed()
@@ -1130,7 +1135,7 @@ class LiveTvCacheReturnTest {
 
         // A one-channel group must keep the same column positions as All Channels.
         press(Key.DirectionLeft)
-        ui.onNodeWithText("All Favorites").performSemanticsAction(SemanticsActions.OnClick)
+        openGroup(hasText("All Favorites"))
         awaitText("Station 1")
         ui.onNodeWithText("2").assertDoesNotExist()
         assertEquals(numberCenter, ui.onNodeWithText("1").fetchSemanticsNode().boundsInRoot.center.x)
@@ -1176,7 +1181,7 @@ class LiveTvCacheReturnTest {
         ui.runOnIdle { options.value = options.value.copy(loopChannels = false) }
         ui.onNodeWithText("First").assertIsDisplayed()
         assertEquals(restoredTop, ui.onNodeWithText("West news").fetchSemanticsNode().boundsInRoot.top)
-        // By default the highlight alone never changes the checked group or the guide cursor.
+        // By default moving focus leaves the selected group and guide cursor where they are.
         press(Key.Back)
         awaitText("Local stations")
         press(Key.DirectionDown)
@@ -1215,6 +1220,10 @@ class LiveTvCacheReturnTest {
             ui.onNode(hasText(name) and isFocused()).assertIsSelected()
             val key = if (direction == Key.DirectionDown) "group-7" else "all"
             ui.waitUntil(5_000) { runBlocking { store.guideCategory() == "${west.key}:$key" } }
+            if (enter == Key.DirectionCenter) {
+                press(Key.DirectionCenter)
+                ui.onNode(hasText(name) and isFocused()).assertIsSelected()
+            }
             press(enter)
             awaitText("$name · West")
             ui.onNode(hasContentDescription("$first,", substring = true)).assertIsFocused()
@@ -1234,6 +1243,13 @@ class LiveTvCacheReturnTest {
         bulletin.assertIsFocused()
         ui.onNodeWithText("Station 1").assertDoesNotExist()
         press(Key.DirectionLeft)
+        press(Key.DirectionCenter)
+        ui.onNode(hasText("Local stations") and isFocused()).assertIsSelected()
+        // Returning from the side nav starts a new pair of OK presses.
+        press(Key.DirectionLeft)
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        ui.onNode(hasText("Local stations") and isFocused()).assertIsSelected()
         press(Key.DirectionCenter)
         bulletin.assertIsFocused()
         assertEquals(listOf(last), runBlocking { store.recentChannels(setOf(east.key, west.key)) })
@@ -1485,7 +1501,7 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasContentDescription("East news,", substring = true)).assertIsFocused()
         press(Key.DirectionLeft)
         awaitText("Sports")
-        ui.onNodeWithText("Sports").performSemanticsAction(SemanticsActions.OnClick)
+        openGroup(hasText("Sports"))
         awaitText("Sports · East")
         ui.onNode(hasContentDescription("Match,", substring = true)).assertIsFocused()
         ui.onNode(hasText("East news · East", substring = true)).assertIsDisplayed()
@@ -1590,7 +1606,7 @@ class LiveTvCacheReturnTest {
         press(Key.DirectionLeft)
         ui.onNodeWithText("All Favorites").assertIsFocused()
         ui.onNode(hasContentDescription("All Channels · All playlists")).assertIsDisplayed()
-        ui.onNode(hasContentDescription("Favorites · East")).performSemanticsAction(SemanticsActions.OnClick)
+        openGroup(hasContentDescription("Favorites · East"))
         awaitText("Favorites · East")
         ui.onNode(hasContentDescription("Headlines,", substring = true)).assertIsFocused()
         press(Key.DirectionLeft)
@@ -1602,7 +1618,7 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasContentDescription("News,", substring = true)).assertIsFocused()
         press(Key.DirectionLeft)
         awaitText("Sports")
-        ui.onNodeWithText("Sports").performSemanticsAction(SemanticsActions.OnClick)
+        openGroup(hasText("Sports"))
         awaitText("Sports · East")
         reopen()
         awaitText("Sports · East")
@@ -1812,7 +1828,7 @@ class LiveTvCacheReturnTest {
             press(Key.Back)
             ui.onNode(hasContentDescription("1 Favorite channel,", substring = true)).assertIsFocused()
             press(Key.DirectionLeft)
-            ui.onNodeWithText("Sports").performSemanticsAction(SemanticsActions.OnClick)
+            openGroup(hasText("Sports"))
             awaitText("Match channel")
             ui.onNode(hasContentDescription("1 Match channel,", substring = true)).assertIsFocused()
             ui.onNodeWithText("2").assertDoesNotExist()
@@ -1841,6 +1857,8 @@ class LiveTvCacheReturnTest {
             press(Key.DirectionUp)
             press(Key.DirectionCenter)
             awaitText("News channel")
+            ui.onNode(hasText("All Channels") and isFocused()).assertIsSelected()
+            press(Key.DirectionRight)
             val news = ui.onNode(hasContentDescription("News channel,", substring = true))
             press(Key.DirectionUp)
             news.assertIsFocused()
@@ -1875,12 +1893,14 @@ class LiveTvCacheReturnTest {
             press(Key.DirectionLeft)
             press(Key.DirectionUp)
             press(Key.DirectionCenter)
+            press(Key.DirectionRight)
             awaitText("Favorite channel")
             ui.onNodeWithText("News channel").assertDoesNotExist()
             press(Key.DirectionLeft)
             press(Key.DirectionDown)
             press(Key.DirectionDown)
             press(Key.DirectionCenter)
+            press(Key.DirectionRight)
             awaitText("Match channel")
             ui.onNodeWithText("News channel").assertDoesNotExist()
 
@@ -1919,7 +1939,7 @@ class LiveTvCacheReturnTest {
             ui.onNode(hasContentDescription("Favorite channel,", substring = true)).assertIsFocused()
             // Explicitly return to Sports for the channel-menu checks.
             press(Key.DirectionLeft)
-            ui.onNodeWithText("Sports").performSemanticsAction(SemanticsActions.OnClick)
+            openGroup(hasText("Sports"))
             awaitText("Sports")
             awaitText("Match channel")
             ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
@@ -1978,6 +1998,12 @@ class LiveTvCacheReturnTest {
         } finally {
             release.countDown()
         }
+    }
+
+    private fun openGroup(label: SemanticsMatcher) {
+        val row = ui.onNode(label and hasClickAction())
+        row.performSemanticsAction(SemanticsActions.OnClick)
+        row.performSemanticsAction(SemanticsActions.OnClick)
     }
 
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)

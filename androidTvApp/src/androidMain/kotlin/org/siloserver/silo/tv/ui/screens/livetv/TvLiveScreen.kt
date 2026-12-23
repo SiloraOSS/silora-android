@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Warning
@@ -94,6 +93,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonColors
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
@@ -497,7 +498,7 @@ private fun LiveBrowser(
         if (item != Category.Empty) categorySaves.trySend(item.key())
         category = item
     }
-    fun select(item: Category) {
+    fun select(item: Category, enterGuide: Boolean = true) {
         when (item) {
             Category.Playlists -> onEdit()
             is Category.Header -> item.playlist?.let {
@@ -506,7 +507,7 @@ private fun LiveBrowser(
             is Category.Retry -> sources.getValue(item.playlist).catalogAttempt++
             else -> {
                 selectGroup(item)
-                panel = GuidePanel.Grid
+                if (enterGuide) panel = GuidePanel.Grid
             }
         }
     }
@@ -1272,7 +1273,7 @@ private fun LiveBrowser(
                     panel = GuidePanel.Grid
                     sportsOpen = true
                 },
-                onSelect = ::select,
+                onSelect = { select(it, enterGuide = false) },
                 manager = manager,
                 sources = sources,
                 saving = updating,
@@ -1535,9 +1536,6 @@ private fun CategoryList(
     var highlighted by remember(open) { mutableStateOf(start.key()) }
     // A missing group falls back to the pinned selector or the matching stacked header.
     val index = categories.indexOfFirst { it.key() == highlighted }
-    // The highlight replaces the check only while it can select a group. Navigation
-    // and menus keep the last highlight for focus restoration.
-    val browsingGroups = onGroupFocus != null && categories.getOrNull(index)?.let(groups::shown) == true
     val initial = if (index >= 0 || header != null) index else categories.indexOfFirst {
         it is Category.Header && (start.playlist == null || it.playlist == start.playlist)
     }.coerceAtLeast(0)
@@ -1549,6 +1547,8 @@ private fun CategoryList(
     val focus = remember { FocusRequester() }
     val selectorFocus = remember { FocusRequester() }
     var needsFocus by remember(open, navigationOpen) { mutableStateOf(open && !navigationOpen) }
+    // A group selected automatically still needs its first OK before a second OK enters the guide.
+    var confirmedGroup by remember(open, navigationOpen) { mutableStateOf<String?>(null) }
     fun Modifier.atEnds(first: Boolean, last: Boolean): Modifier = onPreviewKeyEvent {
         val event = it.nativeKeyEvent
         val up = first && event.keyCode == KeyEvent.KEYCODE_DPAD_UP
@@ -1615,6 +1615,8 @@ private fun CategoryList(
     // Restore the exact group after a trip to navigation. From the pinned name,
     // keep restoration off until Up or Down has actually focused the new row.
     val restoreGroup = if (selectorFocused) Modifier else Modifier.focusRestorer()
+    val selectedColors = sidebarButtonColors(selected = true)
+    val unselectedColors = sidebarButtonColors(selected = false)
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxWidth().then(panelKeys).then(restoreGroup),
@@ -1629,12 +1631,22 @@ private fun CategoryList(
                 val scope = (parent as? Category.Header)?.name ?: stringResource(R.string.live_tv_all_playlists)
                 Modifier.semantics { contentDescription = "$label · $scope" }
             } else Modifier
-            val activeRow = item.key() == activeKey
+            val itemKey = item.key()
+            val activeRow = itemKey == activeKey
             val boundary = Modifier.semantics { selected = activeRow }
                 .atEnds(first = header == null && i == 0, last = i == categories.lastIndex)
             val isGroup = item is Category.Group || item is Category.All || item is Category.Favorites
-            val actions: (() -> Unit)? = if (isGroup || item is Category.Header) ({ onHold(item) }) else null
-            val rowKeys = if (actions != null) Modifier.groupPress({ onSelect(item) }, actions) else Modifier
+            val selectRow: () -> Unit = {
+                val enterGuide = isGroup && confirmedGroup == itemKey
+                onSelect(item)
+                confirmedGroup = itemKey.takeIf { isGroup && !enterGuide }
+                if (enterGuide) onPanel(GuidePanel.Grid)
+            }
+            val actions: (() -> Unit)? = if (isGroup || item is Category.Header) ({
+                confirmedGroup = null
+                onHold(item)
+            }) else null
+            val rowKeys = if (actions != null) Modifier.groupPress(selectRow, actions) else Modifier
             val indent = header == null && item.playlist != null && item !is Category.Header
             // The remembered highlight survives navigation. Only actual row focus starts the delay.
             var focused by remember { mutableStateOf(false) }
@@ -1645,14 +1657,17 @@ private fun CategoryList(
                 }
             }
             Button(
-                onClick = { onSelect(item) },
+                onClick = selectRow,
                 onLongClick = actions,
+                colors = if (activeRow) selectedColors else unselectedColors,
+                scale = ButtonDefaults.scale(focusedScale = 1f),
                 modifier = Modifier.fillMaxWidth().padding(start = if (indent) 14.dp else 0.dp)
                     .then(description).then(boundary).then(rowKeys)
                     .then(if (initial == i) Modifier.focusRequester(focus) else Modifier)
                     .onFocusChanged {
                         focused = it.isFocused
-                        if (it.isFocused) highlighted = item.key()
+                        if (focused) highlighted = itemKey
+                        else if (confirmedGroup == itemKey) confirmedGroup = null
                     },
             ) {
                 if (item is Category.Header) {
@@ -1676,9 +1691,6 @@ private fun CategoryList(
                 }
                 Text(label, modifier = Modifier.weight(1f).guideNameMarquee(scrollGroupNames && isGroup && focused),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (activeRow && !browsingGroups) {
-                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.width(18.dp))
-                }
             }
             if (i == initial && needsFocus) LaunchedEffect(open, navigationOpen) {
                 focus.requestFocus()
@@ -1686,6 +1698,17 @@ private fun CategoryList(
             }
         }
     }
+}
+
+@Composable
+private fun sidebarButtonColors(selected: Boolean): ButtonColors {
+    val colors = MaterialTheme.colorScheme
+    return ButtonDefaults.colors(
+        containerColor = colors.liveSidebarRowBackground(selected, focused = false),
+        contentColor = colors.liveSidebarRowForeground(focused = false),
+        focusedContainerColor = colors.liveSidebarRowBackground(selected, focused = true),
+        focusedContentColor = colors.liveSidebarRowForeground(focused = true),
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
