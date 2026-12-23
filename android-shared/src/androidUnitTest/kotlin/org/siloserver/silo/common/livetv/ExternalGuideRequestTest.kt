@@ -51,7 +51,9 @@ class ExternalGuideRequestTest {
         val compressed = ByteArrayOutputStream().apply { GZIPOutputStream(this).use { it.write(xml) } }.toByteArray()
         for (bytes in listOf(xml, compressed)) {
             index().use { guide ->
-                val saved = provider(bytes).loadExternalGuide(feed, guide, now)
+                var listings = 0
+                val saved = provider(bytes).loadExternalGuide(feed, guide, now) { listings++ }
+                assertEquals(1, listings)
                 val program = guide.programs(7L).single()
                 assertEquals("Local News", program.title)
                 assertFalse(program.canReplay(7, now + 600))

@@ -178,7 +178,7 @@ class PlaylistRefreshesTest {
         assertRequests(1, 1)
         assertEquals(PlaylistUpdateReport(PlaylistUpdateStatus.Updated, channels = 1),
             updates.report(owner, playlist, PlaylistUpdate.Channels))
-        assertEquals(PlaylistUpdateReport(PlaylistUpdateStatus.Updated, sources = 1, checked = 1),
+        assertEquals(PlaylistUpdateReport(PlaylistUpdateStatus.Updated, sources = 1, checked = 1, listings = 1),
             updates.report(owner, playlist, PlaylistUpdate.Guide))
     }
 
@@ -270,6 +270,7 @@ class PlaylistRefreshesTest {
         val scheduled = async { updates.visit() }
         val manual = try {
             withTimeout(10_000) { entered.await() }
+            assertEquals(0, updates.report(owner, playlist, PlaylistUpdate.Guide).listings)
             // Run through the first suspension so the manual caller has joined the pending request.
             async(start = CoroutineStart.UNDISPATCHED) {
                 updates.refresh(owner, playlist, context.cacheDir, PlaylistUpdate.Guide, provider)
@@ -279,6 +280,7 @@ class PlaylistRefreshesTest {
         }
         scheduled.await()
         manual.await()
+        assertEquals(1, updates.report(owner, playlist, PlaylistUpdate.Guide).listings)
         assertRequests(1, 2)
     }
 

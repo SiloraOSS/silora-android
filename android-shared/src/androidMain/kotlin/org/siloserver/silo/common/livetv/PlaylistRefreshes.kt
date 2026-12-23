@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -29,6 +31,7 @@ data class PlaylistUpdateReport(
     val channels: Int = 0,
     val sources: Int = 0,
     val checked: Int = 0,
+    val listings: Int = 0,
 )
 
 // Settings and Live TV have separate navigation entries. Share the work, never a
@@ -286,15 +289,29 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
         // need not block publication of its siblings. Never discard old files
         // on failure, and keep cancellation distinct from an invalid feed.
         val failures = coroutineScope {
-            sources.map { source ->
+            // Both parser threads contribute to this refresh. Sample the total so
+            // a large feed never triggers a Compose update for every programme.
+            val listings = AtomicInteger()
+            val onListing: () -> Unit = { listings.incrementAndGet() }
+            val progress = launch {
+                while (true) {
+                    delay(250)
+                    synchronized(this@PlaylistRefreshes) {
+                        ensureActive()
+                        val total = listings.get()
+                        if (total != state.report.listings) state.report = state.report.copy(listings = total)
+                    }
+                }
+            }
+            val downloads = sources.map { source ->
                 async {
                     try {
                         xmlSlots.withPermit {
                             lineup.newIndex(directory, retainPast = !source.isProvider,
                                 guideDays = policy.guideDays, pastDays = policy.pastDays).use { index ->
                                 val now = clockSeconds()
-                                val titles = if (source.isProvider) provider.loadXmlGuide(index, now)
-                                    else provider.loadExternalGuide(source, index, now)
+                                val titles = if (source.isProvider) provider.loadXmlGuide(index, now, onListing)
+                                    else provider.loadExternalGuide(source, index, now, onListing)
                                 if (!store.saveGuide(playlist, index, titles, source)) throw LiveTvStorageFailure()
                                 if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) {
                                     Log.d(GUIDE_LOG_TAG, "saved titles bytes=${titles.size} fullGuide=true")
@@ -305,7 +322,7 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
                             ensureActive()
                             state.retries.remove(source.id)
                             state.failedSources = state.retries.keys.toSet()
-                            state.report = state.report.copy(checked = state.report.checked + 1)
+                            state.report = state.report.copy(checked = state.report.checked + 1, listings = listings.get())
                             if (sources.size > 1) state.revision++
                         }
                         null
@@ -314,12 +331,17 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
                             ensureActive()
                             state.retries.getOrPut(source.id) { Retry() }.failed(now())
                             state.failedSources = state.retries.keys.toSet()
-                            state.report = state.report.copy(checked = state.report.checked + 1)
+                            state.report = state.report.copy(checked = state.report.checked + 1, listings = listings.get())
                         }
                         source.id
                     }
                 }
-            }.mapNotNull { it.await() }
+            }
+            try {
+                downloads.mapNotNull { it.await() }
+            } finally {
+                progress.cancel()
+            }
         }
         if (failures.isNotEmpty()) throw FeedFailure()
     }

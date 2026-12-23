@@ -190,8 +190,13 @@
         <item quantity="one">Playlist updated · %1$d channel</item>
         <item quantity="other">Playlist updated · %1$d channels</item>
     </plurals>
-    <string name="live_tv_epg_updating">Updating EPG…</string>
-    <string name="live_tv_epg_progress">Updating EPG… %1$d of %2$s checked</string>
+    <string name="live_tv_epg_updating">Updating EPG… %1$s</string>
+    <string name="live_tv_epg_cancel_hint">Back to cancel</string>
+    <string name="live_tv_epg_progress">Updating EPG… %1$s\n%2$d of %3$s checked</string>
+    <plurals name="live_tv_epg_listings">
+        <item quantity="one">%1$,d listing</item>
+        <item quantity="other">%1$,d listings</item>
+    </plurals>
     <string name="live_tv_epg_update_failed">EPG update failed</string>
     <string name="live_tv_epg_partial_status">EPG · %1$d of %2$s failed</string>
     <string name="live_tv_epg_updated">EPG updated · %1$s</string>

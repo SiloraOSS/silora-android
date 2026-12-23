@@ -147,7 +147,9 @@ internal fun PlaylistDetails(
                     SettingsGroup(stringResource(R.string.live_tv_subscription)) {
                         if (playlist.enabled) {
                             SubscriptionInfo(subscription)
-                            PlaylistUpdateSummary(channels, guide, sources, failedSources)
+                            // The subscription section can extend below the screen. Keep the
+                            // running EPG count beside its action and the last result here.
+                            PlaylistUpdateSummary(channels, guide, sources, failedSources, showGuideProgress = false)
                         } else {
                             Text(stringResource(R.string.live_tv_subscription_disabled), Modifier.padding(12.dp),
                                 color = colors.onSurfaceVariant)
@@ -156,9 +158,9 @@ internal fun PlaylistDetails(
                 }
                 Column(Modifier.weight(1f)) {
                     if (playlist.enabled) {
-                        UpdateGroup(PlaylistUpdate.Channels, policy, updates?.channelsMillis, channels.status,
+                        UpdateGroup(PlaylistUpdate.Channels, policy, updates?.channelsMillis, channels,
                             PlaylistUpdate.Channels in manual, onRefresh, onPolicy)
-                        UpdateGroup(PlaylistUpdate.Guide, policy, updates?.guideMillis, guide.status,
+                        UpdateGroup(PlaylistUpdate.Guide, policy, updates?.guideMillis, guide,
                             PlaylistUpdate.Guide in manual, onRefresh, onPolicy,
                             sources, failedSources, onSources)
                     } else SettingsGroup(stringResource(R.string.live_tv_last_updated)) {
@@ -183,7 +185,7 @@ private fun UpdateGroup(
     kind: PlaylistUpdate,
     policy: PlaylistUpdatePolicy?,
     lastUpdate: Long?,
-    status: PlaylistUpdateStatus,
+    report: PlaylistUpdateReport,
     manual: Boolean,
     onRefresh: (PlaylistUpdate) -> Unit,
     onPolicy: (PlaylistUpdatePolicy) -> Unit,
@@ -196,10 +198,13 @@ private fun UpdateGroup(
     val update = if (channels) R.string.live_tv_update_playlist else R.string.live_tv_update_epg
     val noSources = sources?.none { it.enabled } == true
     val partial = failedSources.isNotEmpty() && sources?.any { it.enabled && it.id !in failedSources } == true
-    val progress = if (noSources) stringResource(R.string.live_tv_epg_none) else when (status) {
+    val progress = if (noSources) stringResource(R.string.live_tv_epg_none) else when (report.status) {
         PlaylistUpdateStatus.Idle -> ""
-        PlaylistUpdateStatus.Updating -> stringResource(
-            if (manual) R.string.live_tv_updating_manual else R.string.live_tv_updating)
+        PlaylistUpdateStatus.Updating -> when {
+            channels -> stringResource(if (manual) R.string.live_tv_updating_manual else R.string.live_tv_updating)
+            manual -> stringResource(R.string.live_tv_epg_cancel_hint)
+            else -> ""
+        }
         PlaylistUpdateStatus.Updated -> stringResource(R.string.live_tv_updated)
         PlaylistUpdateStatus.Failed -> stringResource(
             if (partial) R.string.live_tv_epg_partial else R.string.live_tv_update_failed)
@@ -207,6 +212,7 @@ private fun UpdateGroup(
     var choosing by remember { mutableStateOf(false) }
     SettingsGroup(stringResource(title)) {
         SettingsValueRow(stringResource(update), progress, onClick = { onRefresh(kind) }, enabled = !noSources)
+        if (!channels && !noSources && report.status == PlaylistUpdateStatus.Updating) EpgProgressLine(report)
         if (policy != null) {
             val hours = policy.hours(kind)
             SettingsValueRow(stringResource(R.string.live_tv_update_interval), intervalLabel(hours),
@@ -298,6 +304,7 @@ internal fun PlaylistUpdateSummary(
     guide: PlaylistUpdateReport,
     sources: List<EpgSource>?,
     failedSources: Set<String>,
+    showGuideProgress: Boolean = true,
 ) {
     if (channels.status != PlaylistUpdateStatus.Idle) {
         UpdateLine(channels.status, when (channels.status) {
@@ -308,17 +315,25 @@ internal fun PlaylistUpdateSummary(
         })
     }
     val enabled = sources?.count { it.enabled } ?: 0
-    if (enabled > 0 && guide.status != PlaylistUpdateStatus.Idle) {
-        UpdateLine(guide.status, when (guide.status) {
-            PlaylistUpdateStatus.Updating -> if (guide.sources > 1)
-                stringResource(R.string.live_tv_epg_progress, guide.checked, sourceCount(guide.sources))
-                else stringResource(R.string.live_tv_epg_updating)
-            PlaylistUpdateStatus.Updated -> stringResource(R.string.live_tv_epg_updated, sourceCount(guide.sources))
-            else -> if (failedSources.size in 1 until enabled)
-                stringResource(R.string.live_tv_epg_partial_status, failedSources.size, sourceCount(enabled))
-                else stringResource(R.string.live_tv_epg_update_failed)
-        })
+    if (enabled == 0) return
+    when (guide.status) {
+        PlaylistUpdateStatus.Idle -> Unit
+        PlaylistUpdateStatus.Updating -> if (showGuideProgress) EpgProgressLine(guide)
+        PlaylistUpdateStatus.Updated -> UpdateLine(guide.status,
+            stringResource(R.string.live_tv_epg_updated, sourceCount(guide.sources)))
+        PlaylistUpdateStatus.Failed -> UpdateLine(guide.status, if (failedSources.size in 1 until enabled)
+            stringResource(R.string.live_tv_epg_partial_status, failedSources.size, sourceCount(enabled))
+            else stringResource(R.string.live_tv_epg_update_failed))
     }
+}
+
+@Composable
+private fun EpgProgressLine(guide: PlaylistUpdateReport) {
+    val listings = pluralStringResource(R.plurals.live_tv_epg_listings, guide.listings, guide.listings)
+    val text = if (guide.sources > 1) {
+        stringResource(R.string.live_tv_epg_progress, listings, guide.checked, sourceCount(guide.sources))
+    } else stringResource(R.string.live_tv_epg_updating, listings)
+    UpdateLine(guide.status, text)
 }
 
 @Composable

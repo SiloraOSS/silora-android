@@ -1371,6 +1371,19 @@ of update controls in `PlaylistDetails`. `PlaylistUpdatePolicy` is per account
 and playlist. Both intervals offer 16 hours and default to 24 hours. Startup
 switches default off. Verify progress, channel totals, source failures and
 session results under Connection limit, with last success times across restarts.
+Keep `EpgProgressLine` in `PlaylistDetails.kt` directly below the EPG action
+in `UpdateGroup` and in the guide menu's `PlaylistUpdateSummary`. In Settings,
+check that a previous channel result and the Move buttons cannot push the
+count below the screen. Keep Back to cancel on the manual action and leave
+completed results below Connection limit. `XmlGuideIndex.build` counts complete
+XMLTV programmes before channel and date filtering. `XtreamProvider` passes
+the callback for both provider and external feeds, including gzip.
+`PlaylistRefreshes.loadGuide` samples one shared count per refresh every
+250 ms and includes the latest total when each source finishes. Run
+`EpgSourceRefreshTest`, `PlaylistRefreshesTest` and `ExternalGuideRequestTest`.
+Pause a feed mid-download in both TV entry points. Check the count advances
+before completion, survives reopening the guide menu, resets on retry and
+leaves multi-source progress, cancellation and failure messages intact.
 Keep Guide days ahead at All available for existing and new playlists. Check
 1, 3, 7 and 14 days in shared `XmlGuideIndexTest`, `LiveTvStoreTest` and `LiveSearchTest`.
 Apply the future start cutoff to each XMLTV import, individual schedules,

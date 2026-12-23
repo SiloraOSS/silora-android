@@ -150,12 +150,12 @@ class XmlGuideIndex private constructor(
 
     // HTTP can already have decoded Content-Encoding. Detect bare gzip files
     // by their bytes and apply the same size limit after decompression.
-    fun build(source: BufferedSource, now: Long): ByteArray {
+    fun build(source: BufferedSource, now: Long, onListing: (() -> Unit)? = null): ByteArray {
         val stream = if (source.rangeEquals(0, gzipSignature)) GZIPInputStream(source.inputStream()) else source.inputStream()
-        return stream.use { build(it, now) }
+        return stream.use { build(it, now, onListing) }
     }
 
-    fun build(input: InputStream, now: Long): ByteArray {
+    fun build(input: InputStream, now: Long, onListing: (() -> Unit)? = null): ByteArray {
         val snapshot = GuideTitleSnapshot.Builder(now)
         val channels = ids.values.toHashSet()
         data.names.addAll(channels)
@@ -248,6 +248,8 @@ class XmlGuideIndex private constructor(
                     }
                 }
             } else if (parser.eventType == XmlPullParser.END_TAG && parser.name == "programme") {
+                // Count complete entries as they arrive, including channels and dates outside this guide.
+                onListing?.invoke()
                 val channel = id ?: continue
                 if (inRange && title.isNotBlank()) {
                     val text = title.take(20_000)

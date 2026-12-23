@@ -19,7 +19,10 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Pipe
+import okio.buffer
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -85,6 +88,35 @@ class EpgSourceRefreshTest {
     private fun assertRequests(primary: Int, external: Int) {
         assertEquals(primary, requests.count { it == builtIn.id })
         assertEquals(external, requests.count { it == local.id })
+    }
+
+    @Test fun listingsAdvanceWhileBothSourcesAreStillStreaming() = runBlocking {
+        setup()
+        val feeds = listOf(Pipe(65536), Pipe(65536))
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val feed = if (request.url.encodedPath == "/xmltv.php") feeds.first() else feeds.last()
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(feed.source.buffer().asResponseBody(null, -1)).build()
+        }.build()
+        val streaming = XtreamProvider(login.address, login.username, login.password, client)
+        val request = async { session.refresh(store, playlist, context.cacheDir, PlaylistUpdate.Guide, streaming) }
+        fun report() = session.report(store, playlist, PlaylistUpdate.Guide)
+        val listing = """<programme channel="news" start="20990101000000" stop="20990101010000"><title>News</title></programme>"""
+        val outputs = feeds.map { it.sink.buffer() }
+        try {
+            // Pad past the XML reader's buffer, leaving both documents open.
+            outputs.forEach { it.writeUtf8("<tv>$listing").writeUtf8(" ".repeat(16384)).flush() }
+            withTimeout(10_000) { while (report().listings < 2) delay(25) }
+            assertEquals(PlaylistUpdateReport(PlaylistUpdateStatus.Updating, sources = 2, listings = 2), report())
+            // Fetched listings include unmapped channels, even though the index drops them.
+            outputs.first().writeUtf8(listing.replace("news", "other"))
+            outputs.forEach { it.writeUtf8("</tv>") }
+        } finally {
+            outputs.forEach { it.close() }
+        }
+        request.await()
+        assertEquals(PlaylistUpdateReport(PlaylistUpdateStatus.Updated, sources = 2, checked = 2, listings = 3), report())
     }
 
     @Test fun aMissingFeedBacksOffWithoutDelayingTheOtherFeedsScheduledUpdate() = runBlocking {
@@ -200,13 +232,14 @@ class EpgSourceRefreshTest {
                 while (session.report(store, playlist, PlaylistUpdate.Guide).checked == 0) delay(25)
             }
             assertEquals("Provider 1", title(builtIn))
-            assertEquals(PlaylistUpdateReport(PlaylistUpdateStatus.Updating, sources = 2, checked = 1),
+            assertEquals(PlaylistUpdateReport(PlaylistUpdateStatus.Updating, sources = 2, checked = 1, listings = 1),
                 session.report(store, playlist, PlaylistUpdate.Guide))
             configure(listOf(local.copy(enabled = false), builtIn))
         } finally {
             release.countDown()
         }
         request.join()
+        assertEquals(PlaylistUpdateReport(), session.report(store, playlist, PlaylistUpdate.Guide))
         configure(both)
         assertNull(title(local))
         assertEquals("Provider 1", title(builtIn))

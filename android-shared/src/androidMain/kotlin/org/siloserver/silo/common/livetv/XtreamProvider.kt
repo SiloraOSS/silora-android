@@ -262,18 +262,20 @@ class XtreamProvider(
         }
     }
 
-    suspend fun loadXmlGuide(index: XmlGuideIndex, now: Long): ByteArray =
-        readResponse(apiUrl("xmltv.php").build()) { index.build(it, now) }
+    suspend fun loadXmlGuide(index: XmlGuideIndex, now: Long, onListing: (() -> Unit)? = null): ByteArray =
+        readResponse(apiUrl("xmltv.php").build()) { index.build(it, now, onListing) }
 
     // Reuse connection and timeout settings, never provider authentication or cached responses.
     private val externalHttp by lazy {
         http.newBuilder().authenticator(Authenticator.NONE).cookieJar(CookieJar.NO_COOKIES).cache(null).build()
     }
 
-    suspend fun loadExternalGuide(source: EpgSource, index: XmlGuideIndex, now: Long): ByteArray {
+    suspend fun loadExternalGuide(
+        source: EpgSource, index: XmlGuideIndex, now: Long, onListing: (() -> Unit)? = null,
+    ): ByteArray {
         val url = source.externalUrl()?.takeIf { source.enabled } ?: throw ProviderFailure(ProviderProblem.ADDRESS)
         return try {
-            readResponse(url, fresh = true, client = externalHttp) { index.build(it, now) }
+            readResponse(url, fresh = true, client = externalHttp) { index.build(it, now, onListing) }
         } catch (_: ProviderFailure) {
             // A rejected feed key says nothing about the playlist's Xtream login.
             throw ProviderFailure(ProviderProblem.PROVIDER)
