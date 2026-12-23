@@ -152,7 +152,7 @@ private val StandardGuideTop = 19.dp
 private val GuideEdge = 12.dp
 private val LiveSideMargin = 48.dp
 private val CategorySidebarWidth = 262.dp
-private const val GROUP_PREVIEW_DELAY_MS = 250L
+private const val GROUP_FOCUS_DELAY_MS = 250L
 internal const val ALL_CHANNELS_LIMIT = 10_000
 private const val StartupLineupWaitMs = 5_000L
 
@@ -450,6 +450,7 @@ private fun LiveBrowser(
     val visit = viewModel(key = visitKey) { LiveGuideVisit(sources.keys.first()) }
     var category by visit.category
     val cursor = visit.cursor
+    val previousCursor = remember { mutableStateOf(cursor.value) }
     var tuned by visit.tuned
     var recalledChannel by visit.recalledChannel
     var expanded by visit.expanded
@@ -461,8 +462,6 @@ private fun LiveBrowser(
     val sportsList = rememberLazyListState()
     val categoriesOpen = panel != GuidePanel.Grid
     val manager = remember(sources) { GroupManagement() }
-    // Only an explicit selection changes the visit, the saved group or the playing lineup.
-    var previewGroup by remember(panel, guide.previewGroupsOnFocus, manager.open) { mutableStateOf<Category?>(null) }
     var layouts by remember(sources) { mutableStateOf(initialLayouts) }
     val groups by remember(sources, guide.showCombinedGroups) {
         derivedStateOf { ChannelGroups(sources, layouts, guide.showCombinedGroups) }
@@ -485,6 +484,17 @@ private fun LiveBrowser(
             }
         }
     }
+    // Selecting a group updates the guide independently of moving focus into it.
+    fun selectGroup(item: Category) {
+        if (item != category) {
+            recalledChannel = null
+            previousCursor.value = cursor.value
+            // Browse from the first row. Only reopenGuide follows the tune back from full screen.
+            cursor.value = GuidePosition(clockSeconds())
+        }
+        if (item != Category.Empty) categorySaves.trySend(item.key())
+        category = item
+    }
     fun select(item: Category) {
         when (item) {
             Category.Playlists -> onEdit()
@@ -493,13 +503,7 @@ private fun LiveBrowser(
             }
             is Category.Retry -> sources.getValue(item.playlist).catalogAttempt++
             else -> {
-                if (item != category) {
-                    recalledChannel = null
-                    // Browse from the first row. Only reopenGuide follows the tune back from full screen.
-                    cursor.value = GuidePosition(clockSeconds())
-                }
-                if (item != Category.Empty) categorySaves.trySend(item.key())
-                category = item
+                selectGroup(item)
                 panel = GuidePanel.Grid
             }
         }
@@ -550,10 +554,9 @@ private fun LiveBrowser(
     val historyChanges = remember(sources) { Channel<HistoryChange>(Channel.UNLIMITED) }
     val refreshes = playlistRefreshes()
     LaunchedEffect(sources) { refreshes.beginVisit(store, sources.values.map { it.playlist }) }
-    val visibleCategory by rememberUpdatedState(previewGroup ?: category)
     for (source in sources.values) key(source.key) {
         source.LoadGuide(store, refreshes) {
-            val current = visibleCategory
+            val current = category
             searching || sportsOpen || split.browsingEvents || pickerSource == source.key ||
                 current?.playlist == source.key || tuned?.channel?.playlist == source.key ||
                 current == Category.All() ||
@@ -663,37 +666,27 @@ private fun LiveBrowser(
     var confirmFavorites by remember(selected) { mutableStateOf(false) }
     var attempt by remember(selected) { mutableIntStateOf(0) }
     var updating by remember { mutableStateOf(false) }
-    val preview = previewGroup?.takeIf { it.key() != selected.key() && groups.shown(it) }
-    // Keep the active lineup while browsing. An OK promotes the already loaded group,
-    // and leaving the sidebar cancels any outstanding work for an unselected group.
-    val rows = listOfNotNull(selected, preview).associateWith { item ->
-        key(item) {
-            rememberGuideLineup(item, sources, store, refreshes, favorites,
-                recalledChannel.takeIf { item == selected }, if (item == selected) attempt else 0) {
-                if (helpDismissed == null) helpDismissed = store.guideHelpDismissed()
-                if (favorites == null) favorites = store.favorites(sources.keys)
-            }
+    val activeRows = key(selected) {
+        rememberGuideLineup(selected, sources, store, refreshes, favorites, recalledChannel, attempt) {
+            if (helpDismissed == null) helpDismissed = store.guideHelpDismissed()
+            if (favorites == null) favorites = store.favorites(sources.keys)
         }
     }
-    val activeRows = rows.getValue(selected)
     val lineup = editor?.channels ?: activeRows.channels
-    val displayedRows = if (preview == null) activeRows else {
-        val next = rows.getValue(preview)
-        // Keep the last grid through a quick cache read. A slower provider still gets
-        // the normal loading screen. Right and OK bypass this wait entirely.
-        val visible by produceState(activeRows, next) {
-            if (next.channels == null && next.error == null) delay(GROUP_PREVIEW_DELAY_MS)
-            value = next
+    // Keep the last grid visible through a quick channel-order read. Closing the
+    // sidebar always exposes the selected group, even if it is still loading.
+    val displayedRows = if (categoriesOpen && guide.changeGroupsOnFocus) {
+        val visible by produceState(activeRows, activeRows) {
+            if (activeRows.channels == null && activeRows.error == null) delay(GROUP_FOCUS_DELAY_MS)
+            value = activeRows
         }
         visible
-    }
+    } else activeRows
     val displayed = displayedRows.category
     val owner = sources[displayed.playlist]
     val included = if (owner == null) sources.values else listOf(owner)
     val gridChannels = editor?.channels ?: displayedRows.channels
-    val gridCursor = if (displayed == selected) cursor else remember(displayed) {
-        mutableStateOf(GuidePosition(clockSeconds()))
-    }
+    val gridCursor = if (displayed == selected) cursor else previousCursor
     val error = displayedRows.error
     // History doesn't store group membership. Check the owning playlist's current
     // catalog before switching groups for a recent channel or a Sports Guide feed.
@@ -826,9 +819,8 @@ private fun LiveBrowser(
             layouts = layouts + changes
             val next = visibleGroup(selected, tuned?.channel?.key ?: cursor.value.channelKey)
             if (next.key() != selected.key()) {
-                select(next)
+                selectGroup(next)
                 next.playlist?.let { expanded = expanded + it }
-                panel = GuidePanel.Categories
             }
             if (manager.editor != null) highlighted.playlist?.let { expanded = expanded + it }
             manager.returnTo = groups.focusAfterEdit(highlighted)
@@ -943,7 +935,7 @@ private fun LiveBrowser(
     }
     // Keep Back on the common parent so a hold that expands the preview also
     // consumes the release, even after focus has moved to the full-screen player.
-    val backPress = remember(selected) { GuidePress() }
+    val backPress = remember { GuidePress() }
     // The sidebar and grid share one displacement, including when a slide reverses.
     // Only the header narrows to leave the preview fixed in the top right.
     val sidebarWidth = when (panel) {
@@ -1266,7 +1258,7 @@ private fun LiveBrowser(
                 groups = groups,
                 expanded = expanded,
                 guide = guide,
-                onPreview = { previewGroup = it },
+                onGroupFocus = if (guide.changeGroupsOnFocus && !exitPrompt && !saveFailed) ::selectGroup else null,
                 active = selected,
                 onPanel = { panel = it },
                 onSearch = {
@@ -1461,7 +1453,7 @@ private fun CategorySidebar(
     groups: ChannelGroups,
     expanded: Set<String>,
     guide: LiveGuideOptions,
-    onPreview: (Category?) -> Unit,
+    onGroupFocus: ((Category) -> Unit)?,
     active: Category,
     onPanel: (GuidePanel) -> Unit,
     onSearch: () -> Unit,
@@ -1501,8 +1493,7 @@ private fun CategorySidebar(
                 groups, expanded, guide.playlistLayout, active, onSelect, onHold = { manager.menu = it },
                 returnTo = manager.returnTo,
                 loop = guide.loopChannels,
-                previewGroupsOnFocus = guide.previewGroupsOnFocus && interactive && !manager.open,
-                onPreview = onPreview,
+                onGroupFocus = if (interactive && !manager.open) onGroupFocus else null,
                 scrollGroupNames = guide.scrollGroupNames && interactive && !manager.open,
                 panel = panel,
                 onPanel = onPanel,
@@ -1521,8 +1512,7 @@ private fun CategoryList(
     onHold: (Category) -> Unit,
     returnTo: Category?,
     loop: Boolean,
-    previewGroupsOnFocus: Boolean,
-    onPreview: (Category?) -> Unit,
+    onGroupFocus: ((Category) -> Unit)?,
     scrollGroupNames: Boolean,
     panel: GuidePanel,
     onPanel: (GuidePanel) -> Unit,
@@ -1531,24 +1521,17 @@ private fun CategoryList(
     val navigationOpen = panel == GuidePanel.Navigation
     val activeKey = active.key()
     val start = returnTo ?: active
-    // The displayed playlist belongs to this sidebar visit. Browsing never selects a group.
-    var playlist by remember(open, activeKey, groups.sections.keys) {
+    // Moving the check mark must not reset the playlist or the sidebar highlight.
+    var playlist by remember(open, groups.sections.keys) {
         mutableStateOf(if (start.playlist in groups.sections) start.playlist else groups.sections.keys.first())
     }
     val header = if (layout == PlaylistLayout.OneAtATime) groups.header(playlist) else null
     val categories by remember(groups, expanded, header) {
         derivedStateOf { if (header != null) groups.playlistRows(header.playlist) else groups.sidebar(expanded) }
     }
-    var highlighted by remember(open, activeKey) { mutableStateOf(start.key()) }
+    var highlighted by remember(open) { mutableStateOf(start.key()) }
     // A missing group falls back to the pinned selector or the matching stacked header.
     val index = categories.indexOfFirst { it.key() == highlighted }
-    // Wait for scrolling to settle. Headers, retry and playlist management have no listings.
-    val candidate = categories.getOrNull(index)?.takeIf { highlighted != activeKey && groups.shown(it) }
-    LaunchedEffect(previewGroupsOnFocus, candidate) {
-        if (!previewGroupsOnFocus) return@LaunchedEffect
-        if (candidate != null) delay(GROUP_PREVIEW_DELAY_MS)
-        onPreview(candidate)
-    }
     val initial = if (index >= 0 || header != null) index else categories.indexOfFirst {
         it is Category.Header && (start.playlist == null || it.playlist == start.playlist)
     }.coerceAtLeast(0)
@@ -1640,14 +1623,21 @@ private fun CategoryList(
                 val scope = (parent as? Category.Header)?.name ?: stringResource(R.string.live_tv_all_playlists)
                 Modifier.semantics { contentDescription = "$label · $scope" }
             } else Modifier
-            val boundary = Modifier.semantics { selected = item.key() == activeKey }
+            val activeRow = item.key() == activeKey
+            val boundary = Modifier.semantics { selected = activeRow }
                 .atEnds(first = header == null && i == 0, last = i == categories.lastIndex)
             val isGroup = item is Category.Group || item is Category.All || item is Category.Favorites
             val actions: (() -> Unit)? = if (isGroup || item is Category.Header) ({ onHold(item) }) else null
             val rowKeys = if (actions != null) Modifier.groupPress({ onSelect(item) }, actions) else Modifier
             val indent = header == null && item.playlist != null && item !is Category.Header
-            // The remembered highlight survives a trip to navigation. Only actual focus scrolls a name.
+            // The remembered highlight survives navigation. Only actual row focus starts the delay.
             var focused by remember { mutableStateOf(false) }
+            if (focused && isGroup && !activeRow && onGroupFocus != null) {
+                LaunchedEffect(item) {
+                    delay(GROUP_FOCUS_DELAY_MS)
+                    if (focused) onGroupFocus(item)
+                }
+            }
             Button(
                 onClick = { onSelect(item) },
                 onLongClick = actions,
@@ -1680,7 +1670,7 @@ private fun CategoryList(
                 }
                 Text(label, modifier = Modifier.weight(1f).guideNameMarquee(scrollGroupNames && isGroup && focused),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (item.key() == activeKey) {
+                if (activeRow) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.width(18.dp))
                 }
             }

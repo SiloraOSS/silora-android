@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -809,19 +810,23 @@ class LiveTvCacheReturnTest {
         press(Key.DirectionUp)
         press(Key.DirectionLeft)
         ui.onNodeWithText("West").assertIsFocused()
-        ui.runOnIdle { options.value = options.value.copy(previewGroupsOnFocus = true) }
+        ui.runOnIdle { options.value = options.value.copy(changeGroupsOnFocus = true) }
         ui.mainClock.advanceTimeBy(500)
-        awaitText("Eastern news") // A playlist header does not preview a group.
+        awaitText("Eastern news") // A playlist header never selects a group.
         press(Key.DirectionDown)
         ui.mainClock.advanceTimeBy(500)
-        ui.onNode(hasContentDescription("Favorites · West")).assertIsFocused()
+        ui.onNode(hasContentDescription("Favorites · West")).assertIsFocused().assertIsSelected()
         awaitText("Western news")
         ui.onNodeWithText("Eastern news").assertDoesNotExist()
         ui.onNode(hasText("News · West", substring = true)).assertIsDisplayed()
+        press(Key.DirectionRight)
+        ui.onNode(hasContentDescription("News, Western news", substring = true)).assertIsFocused()
+        press(Key.DirectionLeft)
+        ui.onNode(hasContentDescription("Favorites · West")).assertIsFocused().assertIsSelected()
         press(Key.DirectionDown)
         press(Key.DirectionDown)
         ui.onNodeWithText("Western stations").assertIsFocused()
-        press(Key.DirectionCenter) // Enter immediately without waiting for a preview.
+        press(Key.DirectionCenter) // OK still enters immediately.
         awaitText("Western stations · West")
         ui.onNode(clock).assertDoesNotExist()
         ui.onNode(hasText("News · West", substring = true)).assertIsDisplayed()
@@ -1127,46 +1132,54 @@ class LiveTvCacheReturnTest {
         ui.runOnIdle { options.value = options.value.copy(loopChannels = false) }
         ui.onNodeWithText("First").assertIsDisplayed()
         assertEquals(restoredTop, ui.onNodeWithText("West news").fetchSemanticsNode().boundsInRoot.top)
-        // A highlight is a temporary view. Right cancels it, including a pending preview.
+        // By default the highlight alone never changes the checked group or the guide cursor.
         press(Key.Back)
+        awaitText("Local stations")
         press(Key.DirectionDown)
         ui.mainClock.advanceTimeBy(500)
         ui.onNodeWithText("Local stations").assertIsFocused()
+        ui.onNode(hasContentDescription("All Channels · West")).assertIsSelected()
         ui.onNodeWithText("First").assertIsDisplayed()
         ui.onNodeWithText("Station 1").assertDoesNotExist()
-        ui.runOnIdle { options.value = options.value.copy(previewGroupsOnFocus = true) }
-        ui.mainClock.advanceTimeBy(500)
-        awaitText("Station 1")
-        ui.onNodeWithText("Local stations").assertIsFocused()
-        ui.onNode(hasText("West news · West", substring = true)).assertIsDisplayed()
-        assertEquals(null, runBlocking { store.guideCategory() })
         press(Key.DirectionRight)
-        awaitText("First")
         ui.onNode(hasContentDescription("West news,", substring = true)).assertIsFocused()
+        // A quick pass through a group must not change the selection after leaving the sidebar.
+        ui.runOnIdle { options.value = options.value.copy(changeGroupsOnFocus = true) }
         press(Key.DirectionLeft)
-        press(Key.DirectionDown)
-        press(Key.DirectionRight)
-        ui.mainClock.advanceTimeBy(500)
+        ui.mainClock.autoAdvance = false
+        try {
+            press(Key.DirectionDown)
+            ui.mainClock.advanceTimeBy(144)
+            ui.onNode(hasText("Local stations") and isNotSelected()).assertIsFocused()
+            press(Key.DirectionRight)
+            ui.mainClock.advanceTimeBy(500)
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
+        assertEquals(null, runBlocking { store.guideCategory() })
         ui.onNodeWithText("Station 1").assertDoesNotExist()
         ui.onNode(hasContentDescription("West news,", substring = true)).assertIsFocused()
         press(Key.DirectionUp)
         ui.onNode(hasContentDescription("First,", substring = true)).assertIsFocused()
         ui.onNodeWithText("Channel groups").assertDoesNotExist()
 
-        fun switchGroup(direction: Key, name: String, first: String) {
+        fun switchGroup(direction: Key, name: String, first: String, enter: Key) {
             press(Key.DirectionLeft)
             press(direction)
             ui.mainClock.advanceTimeBy(500)
             awaitText(first)
-            press(Key.DirectionCenter)
+            ui.onNode(hasText(name) and isFocused()).assertIsSelected()
+            val key = if (direction == Key.DirectionDown) "group-7" else "all"
+            ui.waitUntil(5_000) { runBlocking { store.guideCategory() == "${west.key}:$key" } }
+            press(enter)
             awaitText("$name · West")
             ui.onNode(hasContentDescription("$first,", substring = true)).assertIsFocused()
             ui.onNode(hasText("West news · West", substring = true)).assertIsDisplayed()
         }
         // West news is row 12 of 20. Even switching back starts at the top without retuning.
-        switchGroup(Key.DirectionDown, "Local stations", "Station 1")
-        switchGroup(Key.DirectionUp, "All Channels", "First")
-        switchGroup(Key.DirectionDown, "Local stations", "Station 1")
+        switchGroup(Key.DirectionDown, "Local stations", "Station 1", Key.DirectionRight)
+        switchGroup(Key.DirectionUp, "All Channels", "First", Key.DirectionRight)
+        switchGroup(Key.DirectionDown, "Local stations", "Station 1", Key.DirectionCenter)
 
         hold(Key.Back)
         awaitText(context.getString(R.string.live_tv_unavailable))
@@ -1416,7 +1429,7 @@ class LiveTvCacheReturnTest {
         ui.setContent {
             entry.value?.let { owner ->
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                    val options = LiveGuideOptions(showCombinedGroups = false, previewGroupsOnFocus = fromAllChannels)
+                    val options = LiveGuideOptions(showCombinedGroups = false, changeGroupsOnFocus = fromAllChannels)
                     TvLiveScreen(store, navigation, options, onExit = {}) {
                         XtreamProvider(it.address, it.username, it.password, http)
                     }
@@ -1438,9 +1451,13 @@ class LiveTvCacheReturnTest {
             press(Key.Back)
             press(Key.DirectionUp)
             ui.mainClock.advanceTimeBy(500)
-            ui.onNodeWithText("All Channels").assertIsFocused()
+            ui.onNode(hasText("All Channels") and isFocused()).assertIsSelected()
             awaitText("Headlines")
-            assertEquals("${east.key}:group-10", runBlocking { store.guideCategory() })
+            ui.waitUntil(5_000) { runBlocking { store.guideCategory() == origin } }
+            press(Key.DirectionDown)
+            ui.mainClock.advanceTimeBy(500)
+            ui.onNode(hasText("Sports") and isFocused()).assertIsSelected()
+            ui.waitUntil(5_000) { runBlocking { store.guideCategory() == "${east.key}:group-10" } }
         }
         hold(Key.Back)
         ui.onNodeWithText("Sports · East").assertDoesNotExist()

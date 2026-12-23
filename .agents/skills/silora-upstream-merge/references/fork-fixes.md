@@ -1312,18 +1312,20 @@ In One at a time, Up on the pinned name reaches Playlists at the bottom.
 Down returns to the name, then Down or OK enters the first row. Repeat
 after switching playlists and back. With looping off, verify that focus
 stops at both ends in each layout. Check that wrapping
-does not select a group or retune, including with group previews on.
+never retunes playback. Only a group row can become selected after the focus delay.
 
-Keep **Interface & EPG → Preview channel groups on focus** off by default
+Keep **Interface & EPG → Change channel groups on focus** off by default
 and independent of **Show channel preview**. In both layouts, `CategoryList`
-waits 250 ms on a visible group. Skip playlist headers and utility rows.
-In `TvLiveScreen`, keep the selected lineup and cursor while
-`rememberGuideLineup` loads the highlighted group. Only OK selects it.
-Verify quick scrolling, OK before and after the delay, Right to the original
-cell, and holding Back to expand the existing tune during a preview in
-`LiveTvCacheReturnTest`. Check `previewGroupsOnFocus` persistence and Guide
-backup defaults in `LiveTvExperimentTest`, `TvLiveTvBackupSettingsTest`
-and `LiveTvBackupStoreTest`.
+waits 250 ms while a different group has focus. Skip headers and utility
+rows. Cancel on focus loss, navigation or a modal. Use the same `selectGroup`
+path as OK to save the selection, move the check mark and reset the grid
+to row one. Keep focus in the sidebar and leave the playing stream alone.
+In `LiveTvCacheReturnTest`, check quick scrolling, Right into the checked
+group, OK before and after the delay and held Back returning to the tune.
+Preserve the existing `live_tv_guide_preview_groups_on_focus` preference
+and the `previewGroupsOnFocus` backup field for `changeGroupsOnFocus`.
+Check `LiveTvExperimentTest`, `TvLiveTvBackupSettingsTest` and
+`LiveTvBackupStoreTest` for persistence, restore and defaults.
 
 Keep **Scroll long channel group names** off by default and independent of
 channel name scrolling. In `TvLiveScreen` and `GroupEditorList`, use

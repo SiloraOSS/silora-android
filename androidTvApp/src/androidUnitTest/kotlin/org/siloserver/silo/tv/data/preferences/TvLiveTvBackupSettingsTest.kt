@@ -64,7 +64,7 @@ class TvLiveTvBackupSettingsTest {
         adapter.prepare(incoming, setOf(LiveTvBackupCategory.Guide)).apply()
         val guideOnly = destination.copy(
             showPreview = false, genreColorDarkness = 35, reverseGuidePaging = true,
-            playlistLayout = PlaylistLayout.OneAtATime, scrollGroupNames = true, previewGroupsOnFocus = true,
+            playlistLayout = PlaylistLayout.OneAtATime, scrollGroupNames = true, changeGroupsOnFocus = true,
         )
         assertEquals(guideOnly, live.guide.value)
         assertEquals(incoming.guide.copy(genreColors = false), adapter.snapshot().guide)

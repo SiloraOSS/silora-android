@@ -279,18 +279,19 @@ class LiveTvExperimentTest {
         assertFalse(liveTv.guide.value.reverseGuidePaging)
         assertTrue(liveTv.guide.value.showCombinedGroups)
         assertFalse(liveTv.guide.value.scrollGroupNames)
-        assertFalse(liveTv.guide.value.previewGroupsOnFocus)
+        assertFalse(liveTv.guide.value.changeGroupsOnFocus)
         assertEquals(PlaylistLayout.Stacked, liveTv.guide.value.playlistLayout)
         liveTv.setGuide(liveTv.guide.value.copy(
             showCombinedGroups = false, reverseGuidePaging = true, playlistLayout = PlaylistLayout.OneAtATime,
-            scrollGroupNames = true, previewGroupsOnFocus = true,
+            scrollGroupNames = true, changeGroupsOnFocus = true,
         ))
         assertFalse(liveTv.guide.value.showChannelNumbers)
         liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = true))
         assertFalse(LiveTvExperiment(prefs).guide.value.showCombinedGroups)
         assertEquals(PlaylistLayout.OneAtATime, LiveTvExperiment(prefs).guide.value.playlistLayout)
         assertTrue(LiveTvExperiment(prefs).guide.value.scrollGroupNames)
-        assertTrue(LiveTvExperiment(prefs).guide.value.previewGroupsOnFocus)
+        assertTrue(prefs.getBoolean("live_tv_guide_preview_groups_on_focus", false))
+        assertTrue(LiveTvExperiment(prefs).guide.value.changeGroupsOnFocus)
         assertFalse(LiveTvExperiment(prefs).guide.value.scrollNames)
         assertTrue(LiveTvExperiment(prefs).guide.value.reverseGuidePaging)
         assertTrue(LiveTvExperiment(prefs).guide.value.showChannelNumbers)
