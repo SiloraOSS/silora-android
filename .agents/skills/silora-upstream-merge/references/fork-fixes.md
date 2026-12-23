@@ -1384,6 +1384,13 @@ the callback for both provider and external feeds, including gzip.
 Pause a feed mid-download in both TV entry points. Check the count advances
 before completion, survives reopening the guide menu, resets on retry and
 leaves multi-source progress, cancellation and failure messages intact.
+On success, keep the final `guide.listings` and `guide.sources` in
+`PlaylistUpdateSummary` on both TV screens. Check that feeds with 12,345
+and 7,655 entries show **EPG Updated - 20,000 listings - 2 sources**.
+Also check **1 listing** and **1 source** for a single-entry feed.
+Keep the 376 dp width specific to `PlaylistUpdateMenu` in `PlaylistRefresh.kt`
+so the sample total fits one line. Other `GuideActionMenu` callers keep the
+320 dp default in `GuideChannelMenu.kt`.
 Keep Guide days ahead at All available for existing and new playlists. Check
 1, 3, 7 and 14 days in shared `XmlGuideIndexTest`, `LiveTvStoreTest` and `LiveSearchTest`.
 Apply the future start cutoff to each XMLTV import, individual schedules,

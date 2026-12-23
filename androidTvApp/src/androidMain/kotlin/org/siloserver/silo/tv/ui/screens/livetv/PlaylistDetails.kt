@@ -320,7 +320,7 @@ internal fun PlaylistUpdateSummary(
         PlaylistUpdateStatus.Idle -> Unit
         PlaylistUpdateStatus.Updating -> if (showGuideProgress) EpgProgressLine(guide)
         PlaylistUpdateStatus.Updated -> UpdateLine(guide.status,
-            stringResource(R.string.live_tv_epg_updated, sourceCount(guide.sources)))
+            stringResource(R.string.live_tv_epg_updated, listingCount(guide.listings), sourceCount(guide.sources)))
         PlaylistUpdateStatus.Failed -> UpdateLine(guide.status, if (failedSources.size in 1 until enabled)
             stringResource(R.string.live_tv_epg_partial_status, failedSources.size, sourceCount(enabled))
             else stringResource(R.string.live_tv_epg_update_failed))
@@ -329,12 +329,15 @@ internal fun PlaylistUpdateSummary(
 
 @Composable
 private fun EpgProgressLine(guide: PlaylistUpdateReport) {
-    val listings = pluralStringResource(R.plurals.live_tv_epg_listings, guide.listings, guide.listings)
+    val listings = listingCount(guide.listings)
     val text = if (guide.sources > 1) {
         stringResource(R.string.live_tv_epg_progress, listings, guide.checked, sourceCount(guide.sources))
     } else stringResource(R.string.live_tv_epg_updating, listings)
     UpdateLine(guide.status, text)
 }
+
+@Composable
+private fun listingCount(count: Int) = pluralStringResource(R.plurals.live_tv_epg_listings, count, count)
 
 @Composable
 private fun sourceCount(count: Int) = pluralStringResource(R.plurals.live_tv_epg_source_count, count, count)

@@ -44,6 +44,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -91,6 +92,7 @@ internal fun GuideActionMenu(
     title: String,
     subtitle: String?,
     dismiss: () -> Unit,
+    width: Dp = 320.dp,
     actions: @Composable (FocusRequester) -> Unit,
 ) {
     val first = remember { FocusRequester() }
@@ -99,7 +101,7 @@ internal fun GuideActionMenu(
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim), contentAlignment = Alignment.Center) {
             Column(
-                Modifier.width(320.dp).background(colors.surfaceVariant, TvDialogDefaults.Shape)
+                Modifier.width(width).background(colors.surfaceVariant, TvDialogDefaults.Shape)
                     .dismissGuideDialogOnBack(dismiss)
                     .onPreviewKeyEvent { event ->
                         // The dialog can gain focus mid-hold. Only pass a complete new

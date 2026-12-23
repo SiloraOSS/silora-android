@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.IOException
@@ -69,7 +70,8 @@ internal fun PlaylistUpdateMenu(
         hasEpg == false -> stringResource(R.string.live_tv_epg_none)
         else -> null
     }
-    GuideActionMenu(playlist.name, message, dismiss) { first ->
+    // Leave room for the completed EPG listing and source counts on one line.
+    GuideActionMenu(playlist.name, message, dismiss, width = 376.dp) { first ->
         GuideMenuAction(R.string.live_tv_update_playlist, Icons.Filled.Refresh,
             { update(PlaylistUpdate.Channels) }, Modifier.focusRequester(first))
         GuideMenuAction(R.string.live_tv_update_epg, Icons.Filled.Schedule,

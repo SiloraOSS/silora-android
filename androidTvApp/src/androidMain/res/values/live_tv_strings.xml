@@ -199,7 +199,7 @@
     </plurals>
     <string name="live_tv_epg_update_failed">EPG update failed</string>
     <string name="live_tv_epg_partial_status">EPG · %1$d of %2$s failed</string>
-    <string name="live_tv_epg_updated">EPG updated · %1$s</string>
+    <string name="live_tv_epg_updated">EPG Updated - %1$s - %2$s</string>
     <plurals name="live_tv_epg_source_count">
         <item quantity="one">%1$d source</item>
         <item quantity="other">%1$d sources</item>
