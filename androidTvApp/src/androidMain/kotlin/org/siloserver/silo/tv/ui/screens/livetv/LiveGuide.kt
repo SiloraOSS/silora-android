@@ -690,7 +690,7 @@ internal fun LiveGuide(
                                         )
                                     }
                                 }
-                                GuideTrack(rowListings.programs, window, now, nowX, days, options,
+                                GuideTrack(rowListings.programs, window, nowX, options,
                                     owner.playlist.genreColors, selection.time.takeIf { selected }, categoriesOpen,
                                     when {
                                         data == null -> loading
@@ -983,9 +983,7 @@ private fun GuideChannelName(name: String, color: Color, twoLines: Boolean, scro
 private fun GuideTrack(
     programs: List<GuideProgram>,
     window: Long,
-    now: Long,
     nowX: Dp,
-    days: Int,
     options: LiveGuideOptions,
     genreColors: Boolean,
     selectedTime: Long?,
@@ -1002,8 +1000,7 @@ private fun GuideTrack(
         fun cell(start: Long, stop: Long, program: GuideProgram? = null) {
             val selected = selectedTime != null && selectedTime >= start && selectedTime < stop
             val title = program?.title?.ifBlank { untitled } ?: fallback
-            val replayable = options.showCatchUp && program != null && program.end <= now && program.canOpenArchive(days, now)
-            GuideCell(x(start), x(stop), nowX, if (replayable) "↶  $title" else title, options,
+            GuideCell(x(start), x(stop), nowX, title, options,
                 genre = if (genreColors) program?.genre else null, gap = program == null,
                 selected = selected, categoriesOpen = categoriesOpen)
         }

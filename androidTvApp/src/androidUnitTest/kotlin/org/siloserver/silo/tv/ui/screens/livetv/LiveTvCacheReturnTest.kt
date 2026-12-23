@@ -959,6 +959,11 @@ class LiveTvCacheReturnTest {
             ui.onNodeWithText(context.getString(R.string.live_tv_no_replay)).assertDoesNotExist()
             awaitText(context.getString(R.string.live_tv_replay_channel, "Earlier 1"))
             assertEquals(1, requests.get())
+            ui.onNodeWithText(context.getString(R.string.live_tv_guide_close))
+                .performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNodeWithText(context.getString(R.string.live_tv_play_catch_up)).assertDoesNotExist()
+            ui.onNodeWithText("Earlier 1").assertIsDisplayed()
+            ui.onAllNodes(hasContentDescription("Channel supports catch-up"))[0].assertIsDisplayed()
         } finally {
             release.countDown()
         }

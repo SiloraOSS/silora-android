@@ -1521,7 +1521,8 @@ For nearby rows with indicators enabled and positive playlist archive days,
 `LiveGuide` passes `includeCatchUp` to `GuideSchedules.prefetch`. When
 `EpgRow.hasEndedListing` finds an ended program overlapping the page in
 either recent titles or full listings, use `prefetchSaved` even on a
-complete row. Keep the one-minute disk miss limit. With assigned or
+complete row. This prepares archive metadata for program selection. Keep
+the one-minute disk miss limit. With assigned or
 external listings, only the target stream's own schedule supplies replay
 flags. Verify `LiveTvStoreIntegrationTest.coveredPageHasSavedReplayFlagsBeforeRowsBecomeVisible`
 and page through startup titles and a reopened index. Missing or stale flags
@@ -1728,11 +1729,14 @@ per profile, lineup and category. Apply them after reading the shared cache
 or refreshing the provider. Check new and missing IDs and profile isolation
 with `LiveTvStoreTest`. Reopen Favorites, All Channels and a provider group
 on the SHIELD after saving.
-In `LiveGuide`, use channel archive days for the clock and
-`GuideProgram.canReplay` for each past cell’s replay arrow. Verify a
-channel with a clock can still have unavailable programs. In
-`GuideProgramDetails`, check past, current and future entries with a
-different channel playing. Check the logo, timing, description, available
+In `LiveGuide`, show the clock beside the channel name when catch-up
+indicators are enabled and the channel has archive days. `GuideTrack`
+shows plain program titles. Keep per-program archive checks in the
+selection, details and playback controls. Check
+`LiveTvCacheReturnTest.justEndedShowRechecksOnlyTheSelectedChannelAndUpdatesOpenDetails`
+for a channel clock, a plain past title and a catch-up action that becomes
+available after confirmation. In `GuideProgramDetails`, check past, current
+and future entries with a different channel playing. Check the logo, timing, description, available
 actions, Back to the highlighted cell and no retune on open. No listing
 should still allow channel actions. Keep the library player shortcut
 handler out of Live TV. Check `LiveTvCacheReturnTest` and
