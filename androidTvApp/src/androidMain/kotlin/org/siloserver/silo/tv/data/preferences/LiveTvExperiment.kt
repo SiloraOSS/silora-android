@@ -17,6 +17,11 @@ internal enum class TvStartupScreen(val label: Int) {
     Guide(R.string.live_tv_startup_guide),
 }
 
+internal enum class PlaylistLayout(val label: Int) {
+    Stacked(R.string.live_tv_playlist_layout_stacked),
+    OneAtATime(R.string.live_tv_playlist_layout_one),
+}
+
 internal enum class LiveGuideInactivityTimeout(val minutes: Int, val label: Int) {
     TenMinutes(10, R.string.live_tv_guide_inactivity_ten_minutes),
     Off(0, R.string.live_tv_guide_inactivity_off);
@@ -30,6 +35,7 @@ internal val GenreColorDarknesses = 0..50 step 5
 internal data class LiveGuideOptions(
     val showPreview: Boolean = true,
     val showCombinedGroups: Boolean = true,
+    val playlistLayout: PlaylistLayout = PlaylistLayout.Stacked,
     val showLogos: Boolean = true,
     val showChannelNumbers: Boolean = false,
     val genreColorStrength: Int = 50,
@@ -92,6 +98,8 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         return LiveGuideOptions(
             showPreview = prefs.getBoolean(PREVIEW, defaults.showPreview),
             showCombinedGroups = prefs.getBoolean(COMBINED_GROUPS, defaults.showCombinedGroups),
+            playlistLayout = PlaylistLayout.entries.firstOrNull { it.name == prefs.getString(PLAYLIST_LAYOUT, null) }
+                ?: defaults.playlistLayout,
             confirmExit = prefs.getBoolean(CONFIRM_EXIT, defaults.confirmExit),
             showLogos = prefs.getBoolean(LOGOS, defaults.showLogos),
             showChannelNumbers = prefs.getBoolean(CHANNEL_NUMBERS, defaults.showChannelNumbers),
@@ -134,6 +142,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
     private fun LiveGuideOptions.guideValues() = mapOf(
         PREVIEW to showPreview,
         COMBINED_GROUPS to showCombinedGroups,
+        PLAYLIST_LAYOUT to playlistLayout.name,
         CONFIRM_EXIT to confirmExit,
         LOGOS to showLogos,
         CHANNEL_NUMBERS to showChannelNumbers,
@@ -196,6 +205,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val STARTUP_SCREEN = "live_tv_startup_screen"
         const val PREVIEW = "live_tv_guide_preview"
         const val COMBINED_GROUPS = "live_tv_guide_combined_groups"
+        const val PLAYLIST_LAYOUT = "live_tv_guide_playlist_layout"
         const val CONFIRM_EXIT = "live_tv_confirm_exit"
         const val LOGOS = "live_tv_guide_logos"
         const val CHANNEL_NUMBERS = "live_tv_guide_channel_numbers"

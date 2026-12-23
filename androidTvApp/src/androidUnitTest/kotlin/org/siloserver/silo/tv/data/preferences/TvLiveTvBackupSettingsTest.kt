@@ -45,12 +45,14 @@ class TvLiveTvBackupSettingsTest {
         live.setEnabled(true)
         live.setStartupScreen(TvStartupScreen.Guide)
         val saved = adapter.snapshot()
+        assertFalse(saved.guide.onePlaylistAtATime)
         assertTrue(saved.needsRewindFolder)
         assertFalse("content://" in saved.toString())
         assertFalse("debugLogging" in saved.toString())
         val incoming = saved.copy(
             guide = saved.guide.copy(
                 genreColors = true, showPreview = false, genreColorDarkness = 35, reverseGuidePaging = true,
+                onePlaylistAtATime = true,
             ),
             playback = saved.playback.copy(
                 bufferSeconds = 90, playbackDelay = 4, rewindMinutes = 120, preloadNextReplay = true,
@@ -60,6 +62,7 @@ class TvLiveTvBackupSettingsTest {
         adapter.prepare(incoming, setOf(LiveTvBackupCategory.Guide)).apply()
         val guideOnly = destination.copy(
             showPreview = false, genreColorDarkness = 35, reverseGuidePaging = true,
+            playlistLayout = PlaylistLayout.OneAtATime,
         )
         assertEquals(guideOnly, live.guide.value)
         assertEquals(incoming.guide.copy(genreColors = false), adapter.snapshot().guide)

@@ -6,16 +6,21 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -64,7 +70,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -116,6 +124,7 @@ import org.siloserver.silo.common.livetv.inGuideOrder
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
+import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
@@ -164,7 +173,7 @@ internal fun Category.title() = when (this) {
     is Category.Favorites -> stringResource(R.string.live_tv_favorites)
     is Category.All -> stringResource(R.string.live_tv_all_channels)
     is Category.Group -> group.name
-    is Category.Header -> name
+    is Category.Header -> name ?: stringResource(R.string.live_tv_all_playlists)
     is Category.Retry -> stringResource(R.string.live_tv_retry)
     Category.Playlists -> stringResource(R.string.live_tv_playlists)
     Category.Empty -> stringResource(R.string.live_tv_groups)
@@ -343,8 +352,8 @@ private fun LiveBrowser(
     fun select(item: Category) {
         when (item) {
             Category.Playlists -> onEdit()
-            is Category.Header -> {
-                expanded = if (item.expanded) expanded - item.playlist else expanded + item.playlist
+            is Category.Header -> item.playlist?.let {
+                expanded = if (item.expanded) expanded - it else expanded + it
             }
             is Category.Retry -> sources.getValue(item.playlist).catalogAttempt++
             else -> {
@@ -768,7 +777,6 @@ private fun LiveBrowser(
             }
         }
     }
-    val categories = groups.sidebar(expanded)
     // Keep Back on the common parent so a hold that expands the preview also
     // consumes the release, even after focus has moved to the full-screen player.
     val backPress = remember(selected) { GuidePress() }
@@ -1089,7 +1097,9 @@ private fun LiveBrowser(
                 slide = slide,
                 panel = panel,
                 navigation = navigation,
-                categories = categories,
+                groups = groups,
+                expanded = expanded,
+                layout = guide.playlistLayout,
                 active = selected,
                 onPanel = { panel = it },
                 onSearch = {
@@ -1281,7 +1291,9 @@ private fun CategorySidebar(
     slide: State<Dp>,
     panel: GuidePanel,
     navigation: LiveNavigation,
-    categories: List<Category>,
+    groups: ChannelGroups,
+    expanded: Set<String>,
+    layout: PlaylistLayout,
     active: Category,
     onPanel: (GuidePanel) -> Unit,
     onSearch: () -> Unit,
@@ -1308,40 +1320,19 @@ private fun CategorySidebar(
             .offset { IntOffset(slide.value.roundToPx() - CategorySidebarWidth.roundToPx(), 0) }
             .background(MaterialTheme.colorScheme.surface)
             .padding(start = 28.dp, end = 18.dp, top = 28.dp, bottom = 22.dp)
-            .onPreviewKeyEvent {
-                if (saving) return@onPreviewKeyEvent true
-                if (manager.editor != null) return@onPreviewKeyEvent false
-                val event = it.nativeKeyEvent
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                            onPanel(GuidePanel.Navigation)
-                        }
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onPanel(GuidePanel.Grid)
-                        true
-                    }
-                    else -> false
-                }
-            },
+            .onPreviewKeyEvent { saving },
     ) {
         val draft = manager.editor
         if (draft != null) {
             GroupEditorList(draft, sources, saving)
-        } else key(manager.returnTo) {
+        } else key(manager.returnTo, layout) {
             Text(stringResource(R.string.live_tv_groups), style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
-            if (active == Category.Empty) {
-                Text(stringResource(R.string.live_tv_groups_empty), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp))
-            }
             CategoryList(
-                categories, active, onSelect, onHold = { manager.menu = it },
+                groups, expanded, layout, active, onSelect, onHold = { manager.menu = it },
                 returnTo = manager.returnTo,
-                open = panel != GuidePanel.Grid,
-                navigationOpen = panel == GuidePanel.Navigation,
+                panel = panel,
+                onPanel = onPanel,
             )
         }
     }
@@ -1349,31 +1340,76 @@ private fun CategorySidebar(
 
 @Composable
 private fun CategoryList(
-    categories: List<Category>,
+    groups: ChannelGroups,
+    expanded: Set<String>,
+    layout: PlaylistLayout,
     active: Category,
     onSelect: (Category) -> Unit,
     onHold: (Category) -> Unit,
     returnTo: Category?,
-    open: Boolean,
-    navigationOpen: Boolean,
+    panel: GuidePanel,
+    onPanel: (GuidePanel) -> Unit,
 ) {
+    val open = panel != GuidePanel.Grid
+    val navigationOpen = panel == GuidePanel.Navigation
     val activeKey = active.key()
-    // Browsing groups should not change which one the guide displays.
-    var highlighted by remember(open, activeKey) { mutableStateOf(returnTo?.key() ?: activeKey) }
-    val initial = categories.indexOfFirst { it.key() == highlighted }.takeIf { it >= 0 }
-        ?: categories.indexOfFirst {
-            it is Category.Header && (active == Category.Empty || it.playlist == active.playlist)
-        }.coerceAtLeast(0)
+    val start = returnTo ?: active
+    // The displayed playlist belongs to this sidebar visit. Browsing never selects a group.
+    var playlist by remember(open, activeKey, groups.sections.keys) {
+        mutableStateOf(if (start.playlist in groups.sections) start.playlist else groups.sections.keys.first())
+    }
+    val header = if (layout == PlaylistLayout.OneAtATime) groups.header(playlist) else null
+    val categories by remember(groups, expanded, header) {
+        derivedStateOf { if (header != null) groups.playlistRows(header.playlist) else groups.sidebar(expanded) }
+    }
+    var highlighted by remember(open, activeKey) { mutableStateOf(start.key()) }
+    // A missing group falls back to the pinned selector or the matching stacked header.
+    val index = categories.indexOfFirst { it.key() == highlighted }
+    val initial = if (index >= 0 || header != null) index else categories.indexOfFirst {
+        it is Category.Header && (start.playlist == null || it.playlist == start.playlist)
+    }.coerceAtLeast(0)
     // With the combined rows hidden, leave room above All Channels for
     // Playlists, the playlist name and Favorites.
     val rowsAbove = if (categories.firstOrNull() == Category.Playlists) 3 else 2
     val firstVisible = (initial - rowsAbove).coerceAtLeast(0)
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = firstVisible)
+    val state = key(header?.playlist) { rememberLazyListState(initialFirstVisibleItemIndex = firstVisible) }
     val focus = remember { FocusRequester() }
     var needsFocus by remember(open, navigationOpen) { mutableStateOf(open && !navigationOpen) }
+    val panelKeys = Modifier.onPreviewKeyEvent {
+        val event = it.nativeKeyEvent
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onPanel(GuidePanel.Navigation)
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onPanel(GuidePanel.Grid)
+                true
+            }
+            else -> false
+        }
+    }
+    if (header != null) {
+        PlaylistSelector(
+            header, groups.canSwitch,
+            onSwitch = { right -> playlist = groups.adjacentPlaylist(playlist, right) },
+            onHold = { onHold(header) },
+            modifier = Modifier.then(if (groups.canSwitch) Modifier else panelKeys)
+                .then(if (initial < 0) Modifier.focusRequester(focus) else Modifier)
+                .onFocusChanged { if (it.isFocused) highlighted = header.key() },
+        )
+    }
+    val empty = if (header != null) categories.firstOrNull() == Category.Playlists else active == Category.Empty
+    if (empty) {
+        Text(stringResource(R.string.live_tv_groups_empty), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp))
+    }
     // The exit animation may still own a scrolled list when the user immediately reopens it.
     LaunchedEffect(open, navigationOpen, initial) {
-        if (needsFocus && state.layoutInfo.visibleItemsInfo.none { it.index == initial }) {
+        if (needsFocus && initial < 0) {
+            focus.requestFocus()
+            needsFocus = false
+        } else if (needsFocus && state.layoutInfo.visibleItemsInfo.none { it.index == initial }) {
             state.scrollToItem(firstVisible)
         }
     }
@@ -1382,45 +1418,33 @@ private fun CategoryList(
         // When the navigation shortcuts lose focus, return directly to the
         // highlighted group. Focusing the first visible row even briefly starts
         // a competing TV scroll before the explicit request below can run.
-        modifier = Modifier.fillMaxWidth().focusRestorer(),
+        modifier = Modifier.fillMaxWidth().then(panelKeys).focusRestorer(),
+        contentPadding = PaddingValues(vertical = if (header == null) 0.dp else 3.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         itemsIndexed(categories, key = { _, item -> item.key() }) { i, item ->
             val allFavorites = item is Category.Favorites && item.playlist == null
             val label = item.sidebarTitle()
             val description = if (!allFavorites && (item is Category.Favorites || item is Category.All)) {
-                val parent = categories.firstOrNull { it is Category.Header && it.playlist == item.playlist }
+                val parent = header ?: categories.firstOrNull { it is Category.Header && it.playlist == item.playlist }
                 val scope = (parent as? Category.Header)?.name ?: stringResource(R.string.live_tv_all_playlists)
                 Modifier.semantics { contentDescription = "$label · $scope" }
             } else Modifier
             val boundary = Modifier.semantics { selected = item.key() == activeKey }.onPreviewKeyEvent {
                 val code = it.nativeKeyEvent.keyCode
-                (i == 0 && code == KeyEvent.KEYCODE_DPAD_UP) ||
+                (header == null && i == 0 && code == KeyEvent.KEYCODE_DPAD_UP) ||
                     (i == categories.lastIndex && code == KeyEvent.KEYCODE_DPAD_DOWN)
             }
             val actions: (() -> Unit)? = when (item) {
                 is Category.Header, is Category.Group, is Category.All, is Category.Favorites -> { -> onHold(item) }
                 else -> null
             }
-            // Use the guide's hold timing even on remotes that only send a down and an up.
-            val rowKeys = if (actions != null) {
-                val press = remember { GuidePress() }
-                Modifier.onFocusChanged { if (!it.isFocused) press.cancel() }.onPreviewKeyEvent {
-                    val key = it.nativeKeyEvent
-                    when (key.keyCode) {
-                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
-                        KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
-                            press.handle(key, { onSelect(item) }, actions)
-                            true
-                        }
-                        else -> false
-                    }
-                }
-            } else Modifier
+            val rowKeys = if (actions != null) Modifier.groupPress({ onSelect(item) }, actions) else Modifier
+            val indent = header == null && item.playlist != null && item !is Category.Header
             Button(
                 onClick = { onSelect(item) },
                 onLongClick = actions,
-                modifier = Modifier.fillMaxWidth().padding(start = if (item.playlist != null && item !is Category.Header) 14.dp else 0.dp)
+                modifier = Modifier.fillMaxWidth().padding(start = if (indent) 14.dp else 0.dp)
                     .then(description).then(boundary).then(rowKeys)
                     .then(if (initial == i) Modifier.focusRequester(focus) else Modifier)
                     .onFocusChanged { if (it.isFocused) highlighted = item.key() },
@@ -1453,6 +1477,73 @@ private fun CategoryList(
                 focus.requestFocus()
                 needsFocus = false
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PlaylistSelector(
+    header: Category.Header,
+    canSwitch: Boolean,
+    onSwitch: (right: Boolean) -> Unit,
+    onHold: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focusManager = LocalFocusManager.current
+    val tap: () -> Unit = { focusManager.moveFocus(FocusDirection.Down) }
+    val colors = MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    Column(
+        modifier = modifier.fillMaxWidth().padding(bottom = 7.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .groupPress(tap, onHold)
+            .onPreviewKeyEvent {
+                val event = it.nativeKeyEvent
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP -> true
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (canSwitch && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            onSwitch(event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+                        }
+                        canSwitch
+                    }
+                    else -> false
+                }
+            }
+            .combinedClickable(
+                interactionSource = null, indication = null, role = Role.Button,
+                onClick = tap, onLongClick = onHold,
+            ),
+    ) {
+        val color = if (focused) colors.onSurface else colors.onSurfaceVariant
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (header.failed) Icon(Icons.Filled.Warning, null, Modifier.width(16.dp), tint = color)
+            PlaylistName(header.title(), canSwitch, color, focused = focused)
+        }
+        // With only one playlist there are no arrows to highlight. Use the divider for focus.
+        val divider = when {
+            focused && !canSwitch -> colors.primary
+            focused -> colors.onSurface.copy(alpha = 0.32f)
+            else -> colors.onSurface.copy(alpha = 0.14f)
+        }
+        Box(Modifier.fillMaxWidth().height(if (canSwitch) 1.dp else 2.dp).background(divider))
+    }
+}
+
+// Use the guide's hold timing even on remotes that only send a down and an up.
+@Composable
+private fun Modifier.groupPress(tap: () -> Unit, hold: () -> Unit): Modifier {
+    val press = remember { GuidePress() }
+    return onFocusChanged { if (!it.isFocused) press.cancel() }.onPreviewKeyEvent {
+        val event = it.nativeKeyEvent
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> {
+                press.handle(event, tap, hold)
+                true
+            }
+            else -> false
         }
     }
 }

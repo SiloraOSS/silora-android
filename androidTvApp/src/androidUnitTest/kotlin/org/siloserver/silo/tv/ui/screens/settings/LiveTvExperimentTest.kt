@@ -26,6 +26,7 @@ import org.siloserver.silo.common.livetv.RewindHistoryMinutes
 import org.siloserver.silo.common.watchparty.WatchPartyExperiment
 import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
 import kotlin.test.assertEquals
@@ -228,10 +229,14 @@ class LiveTvExperimentTest {
         assertTrue(liveTv.guide.value.loopChannels)
         assertFalse(liveTv.guide.value.reverseGuidePaging)
         assertTrue(liveTv.guide.value.showCombinedGroups)
-        liveTv.setGuide(liveTv.guide.value.copy(showCombinedGroups = false, reverseGuidePaging = true))
+        assertEquals(PlaylistLayout.Stacked, liveTv.guide.value.playlistLayout)
+        liveTv.setGuide(liveTv.guide.value.copy(
+            showCombinedGroups = false, reverseGuidePaging = true, playlistLayout = PlaylistLayout.OneAtATime,
+        ))
         assertFalse(liveTv.guide.value.showChannelNumbers)
         liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = true))
         assertFalse(LiveTvExperiment(prefs).guide.value.showCombinedGroups)
+        assertEquals(PlaylistLayout.OneAtATime, LiveTvExperiment(prefs).guide.value.playlistLayout)
         assertTrue(LiveTvExperiment(prefs).guide.value.reverseGuidePaging)
         assertTrue(LiveTvExperiment(prefs).guide.value.showChannelNumbers)
         assertFalse(liveTv.guide.value.showAudioCodec)

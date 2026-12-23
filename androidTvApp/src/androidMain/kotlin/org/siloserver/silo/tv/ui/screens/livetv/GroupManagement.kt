@@ -16,7 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -35,13 +39,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -53,6 +62,8 @@ import org.siloserver.silo.common.livetv.PlaylistRefreshes
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
+import org.siloserver.silo.tv.ui.theme.FocusedContainer
+import org.siloserver.silo.tv.ui.theme.FocusedContent
 
 internal class GroupManagement {
     var menu by mutableStateOf<Category?>(null)
@@ -102,8 +113,9 @@ internal fun GroupActions(
         dismiss()
         manager.editor = GroupEditor(groups, item, mode)
     }
-    val actions: @Composable () -> Unit = {
-        GuideMenuAction(R.string.live_tv_groups_manage, Icons.Outlined.Visibility, { edit(GroupMode.Manage) })
+    @Composable
+    fun GroupMenuActions(first: Modifier = Modifier) {
+        GuideMenuAction(R.string.live_tv_groups_manage, Icons.Outlined.Visibility, { edit(GroupMode.Manage) }, first)
         GuideMenuAction(R.string.live_tv_groups_reorder, Icons.Filled.SwapVert, { edit(GroupMode.Reorder) })
         if (layout.order.isNotEmpty()) {
             GuideMenuAction(R.string.live_tv_groups_reset, Icons.Filled.Restore, {
@@ -112,16 +124,57 @@ internal fun GroupActions(
             })
         }
     }
-    if (item is Category.Header) {
-        PlaylistUpdateMenu(store, requireNotNull(source), refreshes, guideScope, actions, dismiss)
+    if (item is Category.Header && source != null) {
+        PlaylistUpdateMenu(store, source, refreshes, guideScope, { GroupMenuActions() }, dismiss)
+    } else if (item is Category.Header) {
+        // The combined list has its own group layout and no single provider to refresh.
+        GuideActionMenu(name, null, dismiss) { first -> GroupMenuActions(Modifier.focusRequester(first)) }
     } else {
         GuideActionMenu(item.sidebarTitle(), name, dismiss) { first ->
             GuideMenuAction(R.string.live_tv_group_hide, Icons.Outlined.VisibilityOff, {
                 dismiss()
                 save(mapOf(item.playlist to layout.toggle(item.localKey())), item)
             }, Modifier.focusRequester(first))
-            actions()
+            GroupMenuActions()
         }
+    }
+}
+
+// Compose 1.8.0's StepBased can shrink even a fitting single line with ellipsis enabled.
+private data object PlaylistNameSize : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        for (size in 18 downTo 15) {
+            val line = performLayout(constraints, text, size.sp)
+            if (!line.hasVisualOverflow && !line.isLineEllipsized(0)) return size.sp
+        }
+        return 14.sp
+    }
+}
+
+@Composable
+internal fun PlaylistName(
+    name: String,
+    canSwitch: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier,
+    focused: Boolean = false,
+) {
+    // Reserve the circles' space even when unfocused so the name never shifts or resizes on focus.
+    val arrow = Modifier.size(23.dp)
+        .then(if (focused) Modifier.background(FocusedContainer, CircleShape) else Modifier)
+        .padding(1.5.dp)
+    val tint = if (focused) FocusedContent else color
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        if (canSwitch) Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, arrow, tint = tint)
+        // If even the smallest size overflows, keep distinguishing suffixes like "Plus" visible.
+        BasicText(
+            name, Modifier.weight(1f),
+            style = MaterialTheme.typography.titleSmall.copy(color = color, textAlign = TextAlign.Center),
+            autoSize = PlaylistNameSize,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis,
+        )
+        if (canSwitch) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, arrow, tint = tint)
     }
 }
 
@@ -142,14 +195,10 @@ internal fun ColumnScope.GroupEditorList(
         Text(stringResource(R.string.live_tv_groups_position, draft.index + 1, draft.rows.size),
             style = type.labelMedium, color = colors.onSurfaceVariant)
     }
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (draft.canSwitch) Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, Modifier.size(19.dp), tint = colors.primary)
-        Text(sources[draft.playlist]?.playlist?.name ?: stringResource(R.string.live_tv_all_playlists),
-            style = type.titleMedium, color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-        if (draft.canSwitch) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(19.dp), tint = colors.primary)
-    }
+    PlaylistName(
+        sources[draft.playlist]?.playlist?.name ?: stringResource(R.string.live_tv_all_playlists),
+        draft.canSwitch, colors.primary, Modifier.padding(vertical = 10.dp),
+    )
     // One focus target keeps key repeats on the moving row even across a long jump.
     LazyColumn(
         state = list,

@@ -74,6 +74,7 @@ import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
+import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.ui.shell.TvAccountState
 import kotlin.test.assertTrue
 import kotlin.test.assertEquals
@@ -684,8 +685,9 @@ class LiveTvCacheReturnTest {
                 .code(200).message("OK").body(body.toResponseBody()).build()
         }.build()
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        val options = mutableStateOf(LiveGuideOptions())
         ui.setContent {
-            TvLiveScreen(store, navigation, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
+            TvLiveScreen(store, navigation, options.value, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
         }
         fun click(label: String) {
             awaitText(label)
@@ -761,7 +763,26 @@ class LiveTvCacheReturnTest {
         press(Key.DirectionCenter)
         awaitText("Favorites · All playlists")
         ui.onNode(hasText("News · East", substring = true)).assertDoesNotExist()
+        // Switching playlists is local to the sidebar until a group is selected.
+        ui.runOnIdle { options.value = options.value.copy(playlistLayout = PlaylistLayout.OneAtATime) }
         press(Key.DirectionLeft)
+        ui.onNodeWithText("All Favorites").assertIsFocused()
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        ui.onNodeWithText("East").assertIsFocused()
+        ui.onNodeWithText("Western stations").assertDoesNotExist()
+        press(Key.DirectionRight)
+        ui.onNodeWithText("West").assertIsFocused()
+        ui.onNodeWithText("Eastern stations").assertDoesNotExist()
+        press(Key.DirectionDown)
+        ui.onNode(hasContentDescription("Favorites · West")).assertIsFocused()
+        press(Key.DirectionRight)
+        ui.onNode(hasContentDescription("News, Western news", substring = true)).assertIsFocused()
+        press(Key.DirectionLeft)
+        ui.onNodeWithText("All Favorites").assertIsFocused()
+        press(Key.DirectionUp)
+        press(Key.DirectionLeft)
+        ui.onNodeWithText("West").assertIsFocused()
         click("Western stations")
         awaitText("Western stations · West")
         ui.onNode(clock).assertDoesNotExist()

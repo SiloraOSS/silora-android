@@ -10,6 +10,7 @@ import org.siloserver.silo.tv.data.preferences.GenreColorStrengths
 import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import org.siloserver.silo.tv.ui.screens.livetv.GuideGenrePreview
@@ -3158,7 +3159,7 @@ private enum class LiveTvSection(@StringRes val title: Int, @StringRes val summa
 
 private enum class LiveTvPicker {
     StartupScreen, StartupBuffer, MaximumBuffer, AdaptiveTarget, AdaptiveSpeed,
-    ForwardSkip, GuideInactivity, GenreStrength, GenreDarkness,
+    ForwardSkip, GuideInactivity, PlaylistLayout, GenreStrength, GenreDarkness,
 }
 
 @Composable
@@ -3364,6 +3365,16 @@ private fun LiveTvSettingsPane(
             },
             onDismiss = { picker = null },
         )
+        LiveTvPicker.PlaylistLayout -> TvSettingsPickerSheet(
+            title = stringResource(R.string.live_tv_playlist_layout),
+            options = PlaylistLayout.entries.map { PickerOption(it.name, stringResource(it.label)) },
+            selectedId = guide.playlistLayout.name,
+            onSelect = {
+                liveTv.setGuide(guide.copy(playlistLayout = PlaylistLayout.valueOf(it)))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
         LiveTvPicker.GuideInactivity -> TvSettingsPickerSheet(
             title = stringResource(R.string.live_tv_guide_inactivity),
             options = LiveGuideInactivityTimeout.entries.map { PickerOption(it.name, stringResource(it.label)) },
@@ -3546,12 +3557,24 @@ private fun LiveTvInterfaceRows(
         onClick = { onPick(LiveTvPicker.GuideInactivity) },
     )
     SettingsFooterText(stringResource(R.string.live_tv_guide_inactivity_footer))
+    SettingsValueRow(
+        label = stringResource(R.string.live_tv_playlist_layout),
+        value = stringResource(guide.playlistLayout.label),
+        onClick = { onPick(LiveTvPicker.PlaylistLayout) },
+    )
+    SettingsFooterText(stringResource(
+        if (guide.playlistLayout == PlaylistLayout.OneAtATime) R.string.live_tv_playlist_layout_one_footer
+        else R.string.live_tv_playlist_layout_stacked_footer,
+    ))
     SettingsToggleRow(
         label = stringResource(R.string.live_tv_show_combined_groups),
         checked = guide.showCombinedGroups,
         onCheckedChange = { liveTv.setGuide(guide.copy(showCombinedGroups = it)) },
     )
-    SettingsFooterText(stringResource(R.string.live_tv_combined_groups_footer))
+    SettingsFooterText(stringResource(
+        if (guide.playlistLayout == PlaylistLayout.OneAtATime) R.string.live_tv_combined_playlist_footer
+        else R.string.live_tv_combined_groups_footer,
+    ))
     SettingsToggleRow(
         label = stringResource(R.string.live_tv_loop_channels),
         checked = guide.loopChannels,

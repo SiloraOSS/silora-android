@@ -1168,6 +1168,23 @@ changing visibility. Verify the preview stays connected, a visibility edit
 does not save an order, and a refresh preserves edits by ID. Repeat the
 navigation and playback return checks in `LiveTvCacheReturnTest`.
 
+In `TvSettingsScreen` keep **Playlist layout** in **Interface & EPG**.
+`LiveTvExperiment` defaults to Stacked. Older backups without
+`onePlaylistAtATime` restore Stacked when Guide is selected. Verify with
+`LiveTvExperimentTest` and `TvLiveTvBackupSettingsTest`. In One at a time,
+`PlaylistSelector` and `GroupEditor` share the order in `ChannelGroups`.
+Keep the sidebar header as a single focus target above a divider. Its
+arrows gain circles on focus without moving the name. With only one choice,
+hide the arrows and highlight the divider on focus.
+Check `PlaylistName` with similar names in both views. Verify that “SigmaStreams”
+and “SigmaStreams Plus” fit at default text size, and that longer names
+keep their suffix when the middle is truncated.
+Test wraparound with and without combined groups, one playlist, hidden
+groups and provider failures. Only the focused name cycles playlists in
+the sidebar. Hold OK on a provider name for its update and group menu.
+Check Left to navigation, Right to the unchanged grid and reopening on the
+active group in `LiveTvCacheReturnTest` and on a TV remote.
+
 Exercise `PlaylistManager` from Settings and the guide’s category sidebar.
 In `ProviderForm`, check D-pad Right and Left between the password and eye,
 and OK to show or hide. On Edit, only show a saved password on request

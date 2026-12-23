@@ -15,7 +15,7 @@ internal sealed interface Category {
     data class Favorites(override val playlist: String? = null) : Category
     data class All(override val playlist: String? = null) : Category
     data class Group(override val playlist: String, val group: LiveGroup) : Category
-    data class Header(override val playlist: String, val name: String, val expanded: Boolean, val failed: Boolean) : Category
+    data class Header(override val playlist: String?, val name: String?, val expanded: Boolean, val failed: Boolean) : Category
     data class Retry(override val playlist: String) : Category
     data object Empty : Category { override val playlist: String? = null }
     data object Playlists : Category { override val playlist: String? = null }
@@ -58,17 +58,36 @@ internal class ChannelGroups(
         rows.filterNot { it.localKey() in layout(key).hidden }
     }
     private val byKey = visible.values.flatten().associateBy(Category::key)
+    private val playlists = sections.keys.toList()
+    val canSwitch get() = playlists.size > 1
+
+    fun adjacentPlaylist(playlist: String?, right: Boolean): String? {
+        val next = playlists.indexOf(playlist) + if (right) 1 else -1
+        return playlists[Math.floorMod(next, playlists.size)]
+    }
+
+    fun header(playlist: String?, expanded: Boolean = true): Category.Header {
+        val source = sources[playlist]
+        return Category.Header(playlist, source?.playlist?.name, expanded, source?.groupsProblem != null)
+    }
+
+    private fun MutableList<Category>.addGroups(key: String?) {
+        if (key != null && sources[key]?.groupsProblem != null) add(Category.Retry(key))
+        addAll(visible[key].orEmpty())
+    }
+
+    fun playlistRows(playlist: String?) = buildList {
+        addGroups(playlist)
+        add(Category.Playlists)
+    }
 
     fun sidebar(expanded: Set<String>) = buildList {
-        addAll(visible[null].orEmpty())
+        addGroups(null)
         add(Category.Playlists)
-        for ((key, source) in sources) {
+        for (key in sources.keys) {
             val open = key in expanded
-            add(Category.Header(key, source.playlist.name, open, source.groupsProblem != null))
-            if (open) {
-                if (source.groupsProblem != null) add(Category.Retry(key))
-                addAll(visible[key].orEmpty())
-            }
+            add(header(key, open))
+            if (open) addGroups(key)
         }
     }
 
@@ -81,9 +100,7 @@ internal class ChannelGroups(
         val position = rows.indexOfFirst { it.key() == item.key() }
         return rows.drop(position + 1).firstOrNull(::shown)
             ?: visible[item.playlist]?.lastOrNull()
-            ?: sources.getValue(item.playlist ?: sources.keys.first()).let {
-                Category.Header(it.key, it.playlist.name, true, it.groupsProblem != null)
-            }
+            ?: header(item.playlist)
     }
 
     // Never reselect a hidden group on startup, after a tune or when leaving full screen.
@@ -122,14 +139,13 @@ internal enum class GroupMode { Manage, Reorder }
 
 // Freeze the sections for this edit. Provider refreshes cannot move a row under the remote.
 internal class GroupEditor(private val original: ChannelGroups, val start: Category, val mode: GroupMode) {
-    private val playlists = original.sections.keys.toList()
     private val ordered = original.sections.mapValues { it.value.toMutableStateList() }
     private var visibility by mutableStateOf(emptyMap<String?, ChannelGroupLayout>())
     var playlist by mutableStateOf(start.playlist)
         private set
     val rows get() = ordered.getValue(playlist)
     val current get() = rows[index]
-    val canSwitch get() = !moving && playlists.size > 1
+    val canSwitch get() = !moving && original.canSwitch
     var index by mutableIntStateOf(rows.indexOfFirst { it.key() == start.key() }.coerceAtLeast(0))
         private set
     var moving by mutableStateOf(false)
@@ -156,8 +172,7 @@ internal class GroupEditor(private val original: ChannelGroups, val start: Categ
         if (moving) {
             moveTo(if (right) rows.lastIndex else 0)
         } else if (canSwitch) {
-            val next = playlists.indexOf(playlist) + if (right) 1 else -1
-            playlist = playlists[Math.floorMod(next, playlists.size)]
+            playlist = original.adjacentPlaylist(playlist, right)
             index = 0
         }
     }
