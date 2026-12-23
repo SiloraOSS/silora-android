@@ -29,10 +29,19 @@ internal class LiveNavigation(
     val onSettings: () -> Unit,
     val onRoot: (TvRootDestination) -> Unit,
     val profileSelectionRequired: StateFlow<Boolean>? = null,
+    val wake: LiveWakeSession? = null,
 )
 
+internal class LiveTvStartup(val profile: String, val fullscreen: Boolean)
+
+/** Owned by the shell, never the background service. Only the current
+ * browser can tell whether its retained tune already fits the destination. */
+internal class LiveWakeSession(val awaitingDestination: () -> Boolean) {
+    var matches: ((LiveTvStartup) -> Boolean)? = null
+}
+
 @Composable
-internal fun LiveTvRoute(navigation: LiveNavigation, onExit: () -> Unit) {
+internal fun LiveTvRoute(navigation: LiveNavigation, startup: LiveTvStartup?, onExit: () -> Unit) {
     val liveTv: LiveTvExperiment = koinInject()
     val enabled by liveTv.enabled.collectAsState()
     if (!enabled) {
@@ -41,9 +50,14 @@ internal fun LiveTvRoute(navigation: LiveNavigation, onExit: () -> Unit) {
     }
     val shortcuts: TvRemoteShortcutsStore = koinInject()
     LiveTvAccount(onExit) { store ->
+        if (startup != null && startup.profile != store.profileVisitKey) {
+            LaunchedEffect(Unit) { onExit() }
+            return@LiveTvAccount
+        }
         val guide by liveTv.guide.collectAsState()
         val mappings by shortcuts.liveMappings.collectAsState(initial = remember(shortcuts) { shortcuts.currentLiveMappings })
-        TvLiveScreen(store, navigation, guide, onExit, liveShortcutFor = mappings::getValue)
+        TvLiveScreen(store, navigation, guide, onExit, liveShortcutFor = mappings::getValue,
+            startFullscreen = startup?.fullscreen == true)
     }
 }
 

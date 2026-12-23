@@ -13,6 +13,7 @@ import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
+import org.siloserver.silo.tv.startup.TvLaunchTrigger
 import org.siloserver.silo.tv.ui.screens.livetv.GuideGenrePreview
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
 import org.siloserver.silo.tv.ui.screens.livetv.PlaylistManager
@@ -1322,6 +1323,9 @@ private fun TvGeneralSettingsPane(
                     ),
                     focusRequester = firstFocusRequester,
                 )
+                TvStartupScreenRow()
+                TvAutoLaunchRow(TvLaunchTrigger.Boot)
+                TvAutoLaunchRow(TvLaunchTrigger.Wake)
             }
         }
         if (appLanguageState.supported || metadataLanguageEnabled) {
@@ -3151,6 +3155,34 @@ internal fun TvSettingsConfirmDialog(
     )
 }
 
+@Composable
+internal fun TvStartupScreenRow(liveTv: LiveTvExperiment = koinInject()) {
+    val screen by liveTv.startupScreen.collectAsState()
+    val enabled by liveTv.enabled.collectAsState()
+    var choosing by remember { mutableStateOf(false) }
+    SettingsValueRow(
+        label = stringResource(R.string.live_tv_startup_screen),
+        value = stringResource(screen.label),
+        caption = stringResource(if (enabled) R.string.live_tv_startup_hint else R.string.live_tv_startup_disabled),
+        onClick = { choosing = true },
+    )
+    if (choosing) {
+        TvSettingsPickerSheet(
+            title = stringResource(R.string.live_tv_startup_screen),
+            options = TvStartupScreen.entries.map {
+                PickerOption(it.name, stringResource(it.label),
+                    if (it == TvStartupScreen.Fullscreen) stringResource(R.string.live_tv_startup_fullscreen_detail) else null)
+            },
+            selectedId = screen.name,
+            onSelect = {
+                liveTv.setStartupScreen(TvStartupScreen.valueOf(it))
+                choosing = false
+            },
+            onDismiss = { choosing = false },
+        )
+    }
+}
+
 private enum class LiveTvSection(@StringRes val title: Int, @StringRes val summary: Int) {
     General(CommonR.string.settings_general, R.string.live_tv_general_summary),
     Playback(R.string.live_tv_playback, R.string.live_tv_playback_summary),
@@ -3158,7 +3190,7 @@ private enum class LiveTvSection(@StringRes val title: Int, @StringRes val summa
 }
 
 private enum class LiveTvPicker {
-    StartupScreen, StartupBuffer, MaximumBuffer, AdaptiveTarget, AdaptiveSpeed,
+    StartupBuffer, MaximumBuffer, AdaptiveTarget, AdaptiveSpeed,
     ForwardSkip, GuideInactivity, PlaylistLayout, GenreStrength, GenreDarkness,
 }
 
@@ -3249,7 +3281,6 @@ private fun LiveTvSettingsPane(
 ) {
     val liveTv = koinInject<LiveTvExperiment>()
     val guide by liveTv.guide.collectAsState()
-    val startupScreen by liveTv.startupScreen.collectAsState()
     var managing by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<LiveTvPicker?>(null) }
     var section by rememberSaveable { mutableStateOf<LiveTvSection?>(null) }
@@ -3293,16 +3324,6 @@ private fun LiveTvSettingsPane(
             startOnDarkness = picker == LiveTvPicker.GenreDarkness,
             onSave = { strength, darkness ->
                 liveTv.setGuide(guide.copy(genreColorStrength = strength, genreColorDarkness = darkness))
-                picker = null
-            },
-            onDismiss = { picker = null },
-        )
-        LiveTvPicker.StartupScreen -> TvSettingsPickerSheet(
-            title = stringResource(R.string.live_tv_startup_screen),
-            options = TvStartupScreen.entries.map { PickerOption(it.name, stringResource(it.label)) },
-            selectedId = startupScreen.name,
-            onSelect = {
-                liveTv.setStartupScreen(TvStartupScreen.valueOf(it))
                 picker = null
             },
             onDismiss = { picker = null },
@@ -3420,7 +3441,7 @@ private fun LiveTvSettingsPane(
             SettingsGroup(title = stringResource(current.title)) {
                 when (current) {
                     LiveTvSection.General -> LiveTvGeneralRows(
-                        guide, liveTv, firstFocusRequester, startupScreen, { managing = true }, { picker = it },
+                        guide, liveTv, firstFocusRequester, { managing = true },
                     )
                     LiveTvSection.Playback -> LiveTvPlaybackRows(
                         guide, liveTv, firstFocusRequester, { picker = it },
@@ -3439,20 +3460,14 @@ private fun LiveTvGeneralRows(
     guide: LiveGuideOptions,
     liveTv: LiveTvExperiment,
     firstFocusRequester: FocusRequester,
-    startupScreen: TvStartupScreen,
     onManage: () -> Unit,
-    onPick: (LiveTvPicker) -> Unit,
 ) {
     SettingsActionRow(
         label = stringResource(R.string.live_tv_playlists),
         onClick = onManage,
         focusRequester = firstFocusRequester,
     )
-    SettingsValueRow(
-        label = stringResource(R.string.live_tv_startup_screen),
-        value = stringResource(startupScreen.label),
-        onClick = { onPick(LiveTvPicker.StartupScreen) },
-    )
+    TvStartupScreenRow(liveTv)
     SettingsToggleRow(
         label = stringResource(R.string.live_tv_confirm_exit),
         checked = guide.confirmExit,

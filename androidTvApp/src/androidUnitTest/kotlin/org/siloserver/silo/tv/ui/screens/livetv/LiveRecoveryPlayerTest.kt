@@ -261,6 +261,79 @@ class LiveRecoveryPlayerTest {
         checkRequests(timeshift = false, responses = listOf(503, 403), adaptive = true)
     }
 
+    @Test fun pausedLiveWaitsForPlayAcrossWarmReturns() = checkPausedReturn(replay = false)
+
+    @Test fun pausedCatchUpWaitsForPlayAcrossWarmReturns() = checkPausedReturn(replay = true)
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun checkPausedReturn(replay: Boolean) {
+        val requests = AtomicInteger()
+        val release = CountDownLatch(1)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext(if (replay) "/timeshift/" else "/live/") { exchange ->
+            exchange.use {
+                requests.incrementAndGet()
+                release.await(15, TimeUnit.SECONDS)
+                it.sendResponseHeaders(403, -1)
+            }
+        }
+        val threads = java.util.concurrent.Executors.newCachedThreadPool()
+        server.executor = threads
+        server.start()
+        try {
+            val context = ui.activity
+            val store = LiveTvStore(context.getSharedPreferences("paused-return", 0), context.filesDir,
+                "server", "test", "profile", DefaultIdentityTransitionBarrier(), 0)
+            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test", liveTvHttpClient())
+            val schedules = GuideSchedules(provider, store)
+            val banner = LiveBannerState()
+            val recording = if (replay) ReplayRequest(GuideProgram(0, 3600, "Replay", "", "1970-01-01:00-00")) else null
+            val channel = LiveChannel(1, "Station")
+            var waking by mutableStateOf(false)
+            val wake = LiveWakeSession { waking }
+            ui.setContent {
+                LiveChannelPlayer(provider, channel, null, schedules, true, banner, emptyList(), {}, {}, Modifier,
+                    1, false, LiveBufferSize.Default, LivePlaybackBuffer.None, false, recording, {}, {}, wake = wake, onStep = {})
+            }
+            fun engine() = checkNotNull(context.window.decorView.allViews.filterIsInstance<PlayerView>().single().player)
+            fun awaitRequests(count: Int) {
+                ui.waitUntil(5_000) {
+                    ui.mainClock.advanceTimeBy(100)
+                    requests.get() >= count
+                }
+                assertEquals(count, requests.get())
+            }
+            awaitRequests(1)
+            ui.runOnIdle { engine().pause() }
+            repeat(2) {
+                ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+                // One normal resume and one standby return where a manual
+                // action cancels automatic routing back to the live edge.
+                waking = it == 1
+                ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                if (waking) ui.runOnIdle {
+                    assertFalse(UpdatePlayback.isActive())
+                    assertEquals(1, requests.get())
+                    waking = false
+                }
+                ui.onNodeWithText("Paused").assertExists()
+                ui.runOnIdle {
+                    assertFalse(engine().playWhenReady)
+                    assertEquals(0, engine().mediaItemCount)
+                    assertEquals(1, requests.get())
+                    assertTrue(UpdatePlayback.isActive())
+                }
+            }
+            ui.runOnIdle { engine().play() }
+            awaitRequests(2)
+            ui.runOnIdle { assertTrue(engine().playWhenReady) }
+        } finally {
+            release.countDown()
+            server.stop(0)
+            threads.shutdownNow()
+        }
+    }
+
     @Test fun updateProtectionFollowsTheTuneAcrossPreviewRetuneAndPausedReplay() {
         val release = CountDownLatch(1)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -279,6 +352,8 @@ class LiveRecoveryPlayerTest {
             val schedules = GuideSchedules(provider, store)
             val banner = LiveBannerState()
             val pickingProfile = MutableStateFlow(true)
+            var waking by mutableStateOf(true)
+            val wake = LiveWakeSession { waking }
             var visible by mutableStateOf(true)
             var fullscreen by mutableStateOf(false)
             var channel by mutableStateOf(LiveChannel(1, "First"))
@@ -287,8 +362,12 @@ class LiveRecoveryPlayerTest {
                 if (visible) LiveChannelPlayer(
                     provider, channel, null, schedules, fullscreen, banner, emptyList(),
                     {}, {}, Modifier, 1, true, LiveBufferSize.Default, LivePlaybackBuffer.Three,
-                    false, replay, {}, {}, profileSelectionRequired = pickingProfile, onStep = {},
+                    false, replay, {}, {}, profileSelectionRequired = pickingProfile, wake = wake, onStep = {},
                 )
+            }
+            ui.runOnIdle {
+                assertFalse(UpdatePlayback.isActive())
+                waking = false
             }
             ui.runOnIdle {
                 assertFalse(UpdatePlayback.isActive())
@@ -308,7 +387,15 @@ class LiveRecoveryPlayerTest {
             }
             ui.runOnIdle {
                 assertTrue(UpdatePlayback.isActive())
+            }
+            // Waking to Home removes this route before its replay can reopen.
+            ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+            waking = true
+            ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            ui.runOnIdle {
+                assertFalse(UpdatePlayback.isActive())
                 visible = false
+                waking = false
             }
             ui.runOnIdle { assertFalse(UpdatePlayback.isActive()) }
         } finally {

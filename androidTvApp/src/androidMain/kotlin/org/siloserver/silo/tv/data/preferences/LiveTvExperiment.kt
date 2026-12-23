@@ -15,6 +15,7 @@ import org.siloserver.silo.tv.R
 internal enum class TvStartupScreen(val label: Int) {
     Home(R.string.live_tv_startup_home),
     Guide(R.string.live_tv_startup_guide),
+    Fullscreen(R.string.live_tv_startup_fullscreen),
 }
 
 internal enum class PlaylistLayout(val label: Int) {

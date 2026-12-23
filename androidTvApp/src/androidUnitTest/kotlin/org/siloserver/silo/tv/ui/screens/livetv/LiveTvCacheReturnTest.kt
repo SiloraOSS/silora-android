@@ -1195,6 +1195,161 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasContentDescription("East news,", substring = true)).assertIsFocused()
     }
 
+    @Test fun fullScreenStartupUsesTheRightPlaylistAndKeepsPreviewOnBack() {
+        checkFullScreenStartup(preview = true, savedGroup = "favorites")
+    }
+
+    @Test fun fullScreenStartupKeepsPlaylistAllEvenForAFavoriteWithPreviewOff() {
+        checkFullScreenStartup(preview = false, savedGroup = "all")
+    }
+
+    @Test fun fullScreenStartupDiscardsAnUnrelatedBrowsedGroupAndSurfsFavorites() {
+        checkFullScreenStartup(preview = false, savedGroup = "other")
+    }
+
+    private fun checkFullScreenStartup(preview: Boolean, savedGroup: String) {
+        val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            exchange.use {
+                requests.add(it.requestURI.path)
+                it.sendResponseHeaders(403, -1)
+            }
+        }
+        server.start()
+        try {
+            val context = ui.activity
+            val store = LiveTvStore(context.getSharedPreferences("startup-tv", 0), context.filesDir,
+                "server", "startup", "profile", DefaultIdentityTransitionBarrier(), 0)
+            val address = "http://127.0.0.1:${server.address.port}"
+            val west = LivePlaylist(ProviderLogin(address, "west", "example"), "West")
+            val east = LivePlaylist(ProviderLogin(address, "east", "example"), "East")
+            val first = LiveChannel(1, "First station")
+            val news = LiveChannel(7, "News", archiveDays = 5)
+            val sports = LiveChannel(9, "Sports")
+            val heading = if (savedGroup == "all") "All Channels · East" else "Favorites · East"
+            runBlocking {
+                store.savePlaylists(emptyList(), listOf(west, east))
+                store.dismissGuideHelp()
+                store.saveCatalog(west, PlaylistCatalog(emptyList(),
+                    GuideLineup(emptyMap(), emptyMap(), listOf(news.copy(name = "Wrong station")))))
+                store.saveCatalog(east, PlaylistCatalog(emptyList(),
+                    GuideLineup(emptyMap(), emptyMap(), listOf(first, news, sports))))
+                store.toggle(east.channel(news))
+                store.toggle(east.channel(sports))
+                store.recordChannel(east.channel(news.copy(name = "Old name")))
+                store.saveGuideCategory(if (savedGroup == "other") "${west.key}:all" else "${east.key}:$savedGroup")
+            }
+            val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+            val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+            ui.setContent {
+                TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = preview, showCombinedGroups = false),
+                    onExit = {}, startFullscreen = true) {
+                    XtreamProvider(it.address, it.username, it.password, http)
+                }
+            }
+            // No EPG and a rejected stream. There must be exactly one live request,
+            // no first-row preview, archive restore or launch loop after the error.
+            val unavailable = context.getString(R.string.live_tv_unavailable)
+            awaitText(unavailable)
+            ui.onNodeWithText(heading).assertDoesNotExist()
+            assertEquals(listOf("/live/east/example/7.ts"), requests.toList())
+            if (savedGroup == "other") {
+                press(Key.ChannelUp)
+                awaitText(unavailable)
+                assertEquals("/live/east/example/9.ts", requests.last())
+            }
+            press(Key.Back)
+            press(Key.Back)
+            awaitText(heading)
+            val focused = if (savedGroup == "other") "Sports" else "News"
+            ui.onNode(hasContentDescription("$focused,", substring = true)).assertIsFocused()
+            val caption = ui.onNode(hasText("$focused · East", substring = true))
+            if (preview) caption.assertIsDisplayed() else caption.assertDoesNotExist()
+            assertEquals(if (savedGroup == "other") 2 else 1, requests.size)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun fullScreenStartupWithRemovedChannelOpensTheGuideInsteadOfGuessing() {
+        checkStartupWithoutHistory(removed = true)
+    }
+
+    @Test fun fullScreenStartupWaitsForItsCatalogAndNeverPlaysBehindAProfilePrompt() {
+        val store = LiveTvStore(ui.activity.getSharedPreferences("pending-startup", 0), ui.activity.filesDir,
+            "server", "startup", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val playlist = LivePlaylist(ProviderLogin("https://east.invalid", "viewer", "example"), "East")
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(playlist))
+            store.recordChannel(playlist.channel(LiveChannel(7, "News")))
+        }
+        val opened = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val url = chain.request().url
+            val body = when (url.queryParameter("action")) {
+                "get_live_categories" -> "[]"
+                "get_live_streams" -> {
+                    opened.countDown()
+                    if (!release.await(10, TimeUnit.SECONDS)) throw IOException("Request timed out")
+                    """[{"stream_id":1,"name":"First station"},{"stream_id":7,"name":"News"}]"""
+                }
+                else -> if (url.encodedPath == "/xmltv.php") "<tv/>" else """{"user_info":{"auth":1}}"""
+            }
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val selecting = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {}, selecting)
+        val exited = mutableStateOf(false)
+        try {
+            ui.setContent {
+                if (!exited.value) TvLiveScreen(store, navigation, onExit = { exited.value = true }, startFullscreen = true) {
+                    XtreamProvider(it.address, it.username, it.password, http)
+                }
+            }
+            ui.waitUntil(5_000) { opened.count == 0L }
+            ui.onNodeWithText("All Channels").assertDoesNotExist()
+            ui.onNode(hasText("News", substring = true)).assertDoesNotExist()
+            selecting.value = true
+            release.countDown()
+            ui.waitUntil(5_000) { exited.value }
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test fun fullScreenStartupWithNoHistoryOpensTheGuideInsteadOfGuessing() {
+        checkStartupWithoutHistory(removed = false)
+    }
+
+    private fun checkStartupWithoutHistory(removed: Boolean) {
+        val store = LiveTvStore(ui.activity.getSharedPreferences("empty-startup", 0), ui.activity.filesDir,
+            "server", "startup", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val source = LivePlaylist(ProviderLogin("https://east.invalid", "east", "example"), "East")
+        val disabled = LivePlaylist(ProviderLogin("https://west.invalid", "west", "example"), "West", enabled = false)
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(source, disabled))
+            store.dismissGuideHelp()
+            store.saveCatalog(source, PlaylistCatalog(emptyList(),
+                GuideLineup(emptyMap(), emptyMap(), listOf(LiveChannel(1, "First station")))))
+            if (removed) store.recordChannel(source.channel(LiveChannel(7, "Removed")))
+            else store.recordChannel(disabled.channel(LiveChannel(1, "Disabled station")))
+            store.saveGuideCategory("${source.key}:all")
+        }
+        val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
+        val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        ui.setContent {
+            TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}, startFullscreen = true) {
+                XtreamProvider(it.address, it.username, it.password, http)
+            }
+        }
+        awaitText("First station")
+        ui.onNode(hasContentDescription("First station,", substring = true)).assertIsFocused()
+        ui.onNodeWithText("Removed").assertDoesNotExist()
+    }
+
     @Test fun holdingBackBeforeRestartRestoresPlaylistFavorites() {
         checkPlaylistGroupAfterFullscreenRestart(fromAllChannels = false)
     }

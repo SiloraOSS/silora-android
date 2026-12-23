@@ -147,6 +147,10 @@
     <string name="live_tv_startup_screen">Startup screen</string>
     <string name="live_tv_startup_home">Silora Home</string>
     <string name="live_tv_startup_guide">Live TV guide</string>
+    <string name="live_tv_startup_fullscreen">Live TV full screen</string>
+    <string name="live_tv_startup_hint">Choose where Silora opens after profile selection. Live TV requires an enabled playlist.</string>
+    <string name="live_tv_startup_disabled">To start in Live TV, turn on Live TV under General → Experimental. Until then, Silora opens Home.</string>
+    <string name="live_tv_startup_fullscreen_detail">Play the last channel live. If it’s unavailable in your playlist, open the guide.</string>
     <string name="live_tv_playlists_hint">All profiles share these playlists. Enabled playlists appear in the guide in this order.</string>
     <string name="live_tv_no_enabled">Enable a playlist to open the guide.</string>
     <string name="live_tv_add_playlist">Add playlist</string>

@@ -3,6 +3,7 @@
 package org.siloserver.silo.tv.di
 
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.startup.TvAutoLaunch
 import org.siloserver.silo.tv.ui.util.visibleOnTv
 import org.siloserver.silo.network.getOrNull
 import org.siloserver.silo.network.ApiResult
@@ -406,6 +407,7 @@ val androidTvModule = module {
     // choice, the tracker MainTvActivity drives from onStop/onStart, and the
     // reset every path uses to drop the active profile.
     single { ProfileLaunchPreferences(androidContext(), ProfileLaunchPreferences.TV_PREFS_NAME) }
+    single { TvAutoLaunch(androidContext()) }
     single {
         val watchNextSeeder = get<WatchNextSeeder>()
         ProfileAwayTracker(

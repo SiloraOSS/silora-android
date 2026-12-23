@@ -872,13 +872,18 @@ Check OK on each section and Back from a picker, the last row and the section
 menu. Back from a section must refocus its menu row. Left then Right through
 the rail must restore the same control. Preserve all saved preferences.
 
-Keep **Startup screen** under Live TV → General in `TvSettingsScreen` and save
-the device preference in `LiveTvExperiment`. In `TvAppNavigation` and
-`TvMainShell`, apply it once after the first authenticated Main entry.
-Reuse the regular guide route and check enabled playlists through
-`LiveTvAccount` and `LiveTvStore`. Verify the default, a cold launch through
-profile selection, exiting to Home, warm resume, explicit links and Home
-fallback when Live TV or all playlists are disabled.
+Keep the same `TvStartupScreenRow` under General → Startup and Live TV →
+General. Preserve the stored Home and Guide values in `LiveTvExperiment`.
+For Fullscreen, `LiveTvRoute` and `TvLiveScreen` restore the authorized
+profile’s most recent eligible channel at the live edge, using the owning
+playlist’s current catalog. Preserve the visible lineup, playlist-specific
+Favorites/All Channels and channel stepping. Back at Now reuses the player
+for preview on and closes it for preview off. Never restore archive,
+Timeshift delay or Multiview here. Exercise `LiveTvExperimentTest` and
+`LiveTvCacheReturnTest` with duplicate IDs, stale history, missing listings,
+late profile selection and a failed tune. Check Home when Live TV or all
+playlists are disabled and normal guide fallback when history is unusable.
+See `tv-startup` for request ownership.
 
 In `TvLiveScreen`, use `GuideLoading` while restoring the lineup. Delay only
 the spinner. Reserve the Channel groups button for empty results and show
@@ -1776,6 +1781,65 @@ scrolling, ends at the last populated row and disappears when Now is
 outside the visible time range. Read
 `stream_icon` from the Xtream lineup and reuse it for favorites by stream ID.
 `LiveTvStoreTest` covers account-scoped logo caching. Phone support is deferred.
+
+## TV startup routing (`tv-startup`)
+
+Keep `MainTvActivity`, `TvStartup`, `TvAppNavigation` and `TvMainShell`
+on the ordinary sign-in and profile path, including PIN and background
+expiry. Consume the request once, after entry to authenticated Main. Check
+that a manual warm launch, task restoration and a Settings return do not
+redirect. Give explicit links, pairing, Watch Next, restore, Cast, temporary
+handoffs, user navigation and existing playback priority. Cancel old work
+on account changes, sign-out and dismissal. See `tv-iptv` for the live path.
+In `LiveChannelPlayer`, release on pause as before. If a viewer had already
+paused, wait for Play before opening another transport. Keep startup buffer
+waits distinct from a viewer pause and do not carry it into a new tune.
+Run both paused-return cases in `LiveRecoveryPlayerTest`.
+
+`AndroidTvModule` provides one `TvAutoLaunch` per process. Use a one-use ticket
+for background entry. Deliver a genuine wake directly to the resumed
+`TvStartup` before the retained player restarts. Keep both opt-ins local,
+off by default, below Startup screen in `TvSettingsScreen`. Preserve the TV
+manifest’s boot permission and private, disabled-by-default `TvBootReceiver`.
+Either choice needs the boot receiver. Wake alone only rearms the listener.
+Keep the existing Watch Next receiver and clock events independent.
+Compare the boot counter recorded on enable or activity creation. Claim
+one unlocked boot within two minutes, ignoring duplicates and Android 15+
+force-stop redelivery. Never wait for connectivity, fetch a playlist or
+start a playback service in the receiver. Check real cold boots with the
+switch on and off, including off with Android access still granted.
+`TvAutoLaunchRow` explains optional access. Draw no overlay.
+Check real access after returning from Android settings,
+on receipt and before routing. Never assume activity launch access implies
+permission to start a foreground service. Run `TvStartupTest` and
+`TvAutoLaunchRowTest` for stale, denied, cancelled, unavailable and revoked
+cases. Verify both manifests and retain the TV activity’s singleTask mode.
+
+Preserve the private TV-only `TvWakeService`, specialUse permission, subtype
+and low-impact notification. Check distribution requirements before any
+Play submission. Keep runtime system broadcasts and access monitoring
+independent of playback, updater, network, profile activity and wake locks.
+Require current standby followed by an interactive, unlocked device. Ignore
+service starts, screen savers without standby, stale broadcasts and duplicates.
+Cancel the brief background launch delay for a returning activity or fresh
+viewer input. In `TvMainShell`, `LiveTvRoute`, `TvLiveScreen` and
+`LiveChannelPlayer`, wait for routing and profile clearance before resuming.
+Reuse a matching tune. Drop stale live entries including those under Settings
+before navigating to Home or a different live destination. Test with
+`TvWakeTest` and `LiveRecoveryPlayerTest`. Count connections on real sleep
+and wake, including wake-only after reboot. Verify immediate opt-out, grant
+loss, force-stop and manual rearming without a spurious launch or retry loop.
+
+Retain the twelve combinations of destination and opt-ins in
+`TvWakeTest.eachStartupScreenSurvivesEveryBootAndWakeCombination` and the
+second sleep during the resume delay in
+`anotherSleepDuringResumeGraceSuppressesTheFirstWake`. Check Android access
+on both sides of each physical reboot. Verify the selected destination after
+profile clearance. Record the wake reason separately for ADB and HDMI-CEC.
+A panel power change alone cannot establish that the player entered standby.
+In `TvStartupTest`, a link during profile selection must supersede either
+automatic request. Keep the single protected profile retry case in
+`TvProfileSelectionGridScopeTest` so a failed load cannot bypass the PIN.
 
 ## TV display and subtitle sizing (`tv-display`, `tv-subtitle-size`)
 

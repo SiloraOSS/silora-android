@@ -26,6 +26,7 @@ import org.siloserver.silo.repository.ProfileRepository
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -33,6 +34,36 @@ class TvProfileSelectionGridScopeTest {
     @AfterTest
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun singleProfileShortcutCannotBypassAPinAfterStartupRetry() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val barrier = DefaultIdentityTransitionBarrier()
+        val tokens = TvScopeTokenManager(barrier)
+        val lockedProfile = Profile(id = "viewer", name = "Viewer", hasPin = true)
+        val repository = TvQueueProfileRepository(
+            tokens, barrier,
+            ArrayDeque(
+                listOf(
+                    ApiResult.Error(503, "unavailable", "Try again"),
+                    ApiResult.Success(listOf(lockedProfile)),
+                ),
+            ),
+        )
+        val picker = TvProfileSelectionViewModel(repository, consumeSkipsSingleProfile = { true })
+        advanceUntilIdle()
+        assertNotNull(picker.uiState.value.error)
+        assertNull(picker.uiState.value.selectedProfileId)
+        picker.loadProfiles()
+        advanceUntilIdle()
+        assertEquals(listOf(lockedProfile), picker.uiState.value.profiles)
+        assertNull(picker.uiState.value.selectedProfileId)
+        picker.onProfileSelected(lockedProfile)
+        advanceUntilIdle()
+        assertEquals(lockedProfile, picker.uiState.value.pinProfile)
+        assertNull(picker.uiState.value.selectedProfileId)
+        assertEquals(emptyList(), tokens.committedProfiles)
     }
 
     @Test

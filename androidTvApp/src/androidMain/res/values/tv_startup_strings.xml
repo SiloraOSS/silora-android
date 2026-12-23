@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_launch_boot">Auto-launch on boot</string>
+    <string name="tv_launch_wake">Auto-launch on wake</string>
+    <string name="tv_launch_boot_hint">Open Silora when this TV device finishes starting up.</string>
+    <string name="tv_launch_boot_unavailable">This TV couldn’t enable startup at boot. You can still open Silora normally.</string>
+    <string name="tv_launch_wake_hint">A background service opens Silora on wake, even from the launcher or another app.</string>
+    <string name="tv_launch_wake_unavailable">This TV couldn’t start the wake service. Auto-launch on wake is off. Select to retry.</string>
+    <string name="tv_launch_explain">Android needs “Display over other apps” to let Silora open automatically. Silora won’t draw over your apps. In Settings, select Silora, allow access and press Back.</string>
+    <string name="tv_launch_settings">Open Android settings</string>
+    <string name="tv_launch_denied">Access wasn’t granted. Auto-launch is off. Select again to retry.</string>
+    <string name="tv_launch_revoked">Android access was removed. Select again to allow auto-launch.</string>
+    <string name="tv_launch_unsupported">This TV couldn’t open the access screen. Check “Display over other apps” in Android settings, then try again.</string>
+    <string name="tv_launch_unconfirmed">Silora couldn’t confirm the last automatic launch. This TV may block it. Turn this option off and on to try again.</string>
+</resources>
