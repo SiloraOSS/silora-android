@@ -295,8 +295,8 @@
     <string name="live_tv_partial_lineup">Some playlists could not refresh. Showing available channels.</string>
     <string name="live_tv_cached">Showing the saved lineup. The provider could not refresh it.</string>
     <string name="live_tv_jump_now">Jump to Now</string>
-    <string name="live_tv_loop_channels">Loop channels in the guide</string>
-    <string name="live_tv_loop_channels_footer">Press Up on the first channel to go to the last, or Down on the last to go to the first.</string>
+    <string name="live_tv_loop_channels">Loop channels and groups</string>
+    <string name="live_tv_loop_channels_footer">In the guide and the Channel groups sidebar, press Up at the top to jump to the bottom or Down at the bottom to jump to the top.</string>
     <string name="live_tv_reverse_guide_paging">Reverse guide paging</string>
     <string name="live_tv_guide_paging_footer">Rewind pages up and Fast Forward pages down. Hold either button to keep paging.</string>
     <string name="live_tv_guide_paging_reversed_footer">Rewind pages down and Fast Forward pages up. Hold either button to keep paging.</string>

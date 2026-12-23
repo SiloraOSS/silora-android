@@ -1265,10 +1265,8 @@ private fun LiveBrowser(
                 navigation = navigation,
                 groups = groups,
                 expanded = expanded,
-                layout = guide.playlistLayout,
-                previewGroupsOnFocus = guide.previewGroupsOnFocus,
+                guide = guide,
                 onPreview = { previewGroup = it },
-                scrollGroupNames = guide.scrollGroupNames,
                 active = selected,
                 onPanel = { panel = it },
                 onSearch = {
@@ -1462,10 +1460,8 @@ private fun CategorySidebar(
     navigation: LiveNavigation,
     groups: ChannelGroups,
     expanded: Set<String>,
-    layout: PlaylistLayout,
-    previewGroupsOnFocus: Boolean,
+    guide: LiveGuideOptions,
     onPreview: (Category?) -> Unit,
-    scrollGroupNames: Boolean,
     active: Category,
     onPanel: (GuidePanel) -> Unit,
     onSearch: () -> Unit,
@@ -1497,16 +1493,17 @@ private fun CategorySidebar(
         val draft = manager.editor
         val interactive = panel == GuidePanel.Categories && !saving && LocalWindowInfo.current.isWindowFocused
         if (draft != null) {
-            GroupEditorList(draft, sources, saving, scrollGroupNames = scrollGroupNames && interactive)
-        } else key(manager.returnTo, layout) {
+            GroupEditorList(draft, sources, saving, scrollGroupNames = guide.scrollGroupNames && interactive)
+        } else key(manager.returnTo, guide.playlistLayout) {
             Text(stringResource(R.string.live_tv_groups), style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
             CategoryList(
-                groups, expanded, layout, active, onSelect, onHold = { manager.menu = it },
+                groups, expanded, guide.playlistLayout, active, onSelect, onHold = { manager.menu = it },
                 returnTo = manager.returnTo,
-                previewGroupsOnFocus = previewGroupsOnFocus && interactive && !manager.open,
+                loop = guide.loopChannels,
+                previewGroupsOnFocus = guide.previewGroupsOnFocus && interactive && !manager.open,
                 onPreview = onPreview,
-                scrollGroupNames = scrollGroupNames && interactive && !manager.open,
+                scrollGroupNames = guide.scrollGroupNames && interactive && !manager.open,
                 panel = panel,
                 onPanel = onPanel,
             )
@@ -1523,6 +1520,7 @@ private fun CategoryList(
     onSelect: (Category) -> Unit,
     onHold: (Category) -> Unit,
     returnTo: Category?,
+    loop: Boolean,
     previewGroupsOnFocus: Boolean,
     onPreview: (Category?) -> Unit,
     scrollGroupNames: Boolean,
@@ -1560,7 +1558,26 @@ private fun CategoryList(
     val firstVisible = (initial - rowsAbove).coerceAtLeast(0)
     val state = key(header?.playlist) { rememberLazyListState(initialFirstVisibleItemIndex = firstVisible) }
     val focus = remember { FocusRequester() }
+    val selectorFocus = remember { FocusRequester() }
     var needsFocus by remember(open, navigationOpen) { mutableStateOf(open && !navigationOpen) }
+    fun Modifier.atEnds(first: Boolean, last: Boolean): Modifier = onPreviewKeyEvent {
+        val event = it.nativeKeyEvent
+        val up = first && event.keyCode == KeyEvent.KEYCODE_DPAD_UP
+        val down = last && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+        if (!up && !down) return@onPreviewKeyEvent false
+        if (!loop || event.action != KeyEvent.ACTION_DOWN || needsFocus) return@onPreviewKeyEvent true
+        val target = if (up) categories.lastIndex else 0
+        state.requestScrollToItem(target)
+        if (down && header != null) {
+            // The pinned name is always present. Move focus before the next repeat.
+            selectorFocus.requestFocus()
+        } else {
+            // An offscreen row takes focus as soon as the list composes it.
+            highlighted = categories[target].key()
+            needsFocus = true
+        }
+        true
+    }
     val panelKeys = Modifier.onPreviewKeyEvent {
         val event = it.nativeKeyEvent
         when (event.keyCode) {
@@ -1575,14 +1592,20 @@ private fun CategoryList(
             else -> false
         }
     }
+    var selectorFocused by remember { mutableStateOf(false) }
     if (header != null) {
         PlaylistSelector(
             header, groups.canSwitch,
+            focused = selectorFocused,
             onSwitch = { right -> playlist = groups.adjacentPlaylist(playlist, right) },
             onHold = { onHold(header) },
             modifier = Modifier.then(if (groups.canSwitch) Modifier else panelKeys)
-                .then(if (initial < 0) Modifier.focusRequester(focus) else Modifier)
-                .onFocusChanged { if (it.isFocused) highlighted = header.key() },
+                .atEnds(first = true, last = false)
+                .focusRequester(selectorFocus)
+                .onFocusChanged {
+                    selectorFocused = it.isFocused
+                    if (it.isFocused) highlighted = header.key()
+                },
         )
     }
     val empty = if (header != null) categories.firstOrNull() == Category.Playlists else active == Category.Empty
@@ -1591,20 +1614,20 @@ private fun CategoryList(
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp))
     }
     // The exit animation may still own a scrolled list when the user immediately reopens it.
-    LaunchedEffect(open, navigationOpen, initial) {
+    LaunchedEffect(open, navigationOpen, initial, needsFocus) {
         if (needsFocus && initial < 0) {
-            focus.requestFocus()
+            selectorFocus.requestFocus()
             needsFocus = false
         } else if (needsFocus && state.layoutInfo.visibleItemsInfo.none { it.index == initial }) {
             state.scrollToItem(firstVisible)
         }
     }
+    // Restore the exact group after a trip to navigation. From the pinned name,
+    // keep restoration off until Up or Down has actually focused the new row.
+    val restoreGroup = if (selectorFocused) Modifier else Modifier.focusRestorer()
     LazyColumn(
         state = state,
-        // When the navigation shortcuts lose focus, return directly to the
-        // highlighted group. Focusing the first visible row even briefly starts
-        // a competing TV scroll before the explicit request below can run.
-        modifier = Modifier.fillMaxWidth().then(panelKeys).focusRestorer(),
+        modifier = Modifier.fillMaxWidth().then(panelKeys).then(restoreGroup),
         contentPadding = PaddingValues(vertical = if (header == null) 0.dp else 3.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -1616,11 +1639,8 @@ private fun CategoryList(
                 val scope = (parent as? Category.Header)?.name ?: stringResource(R.string.live_tv_all_playlists)
                 Modifier.semantics { contentDescription = "$label · $scope" }
             } else Modifier
-            val boundary = Modifier.semantics { selected = item.key() == activeKey }.onPreviewKeyEvent {
-                val code = it.nativeKeyEvent.keyCode
-                (header == null && i == 0 && code == KeyEvent.KEYCODE_DPAD_UP) ||
-                    (i == categories.lastIndex && code == KeyEvent.KEYCODE_DPAD_DOWN)
-            }
+            val boundary = Modifier.semantics { selected = item.key() == activeKey }
+                .atEnds(first = header == null && i == 0, last = i == categories.lastIndex)
             val isGroup = item is Category.Group || item is Category.All || item is Category.Favorites
             val actions: (() -> Unit)? = if (isGroup || item is Category.Header) ({ onHold(item) }) else null
             val rowKeys = if (actions != null) Modifier.groupPress({ onSelect(item) }, actions) else Modifier
@@ -1676,6 +1696,7 @@ private fun CategoryList(
 private fun PlaylistSelector(
     header: Category.Header,
     canSwitch: Boolean,
+    focused: Boolean,
     onSwitch: (right: Boolean) -> Unit,
     onHold: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1683,15 +1704,12 @@ private fun PlaylistSelector(
     val focusManager = LocalFocusManager.current
     val tap: () -> Unit = { focusManager.moveFocus(FocusDirection.Down) }
     val colors = MaterialTheme.colorScheme
-    var focused by remember { mutableStateOf(false) }
     Column(
         modifier = modifier.fillMaxWidth().padding(bottom = 7.dp)
-            .onFocusChanged { focused = it.isFocused }
             .groupPress(tap, onHold)
             .onPreviewKeyEvent {
                 val event = it.nativeKeyEvent
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP -> true
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                         if (canSwitch && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                             onSwitch(event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)

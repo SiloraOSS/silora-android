@@ -1300,6 +1300,15 @@ the sidebar. Hold OK on a provider name for its update and group menu.
 Check Left to navigation, Right to the unchanged grid and reopening on the
 active group in `LiveTvCacheReturnTest` and on a TV remote.
 
+Keep **Loop channels and groups** on the existing `LiveGuideOptions.loopChannels`
+preference and backup field. In `CategoryList`, check Up and Down at both ends
+of a list longer than the screen. Include collapsed headers in Stacked.
+In One at a time, Up on the pinned name reaches Playlists at the bottom.
+Down returns to the name, then Down or OK enters the first row. Repeat
+after switching playlists and back. With looping off, verify that focus
+stops at both ends in each layout. Check that wrapping
+does not select a group or retune, including with group previews on.
+
 Keep **Interface & EPG → Preview channel groups on focus** off by default
 and independent of **Show channel preview**. In both layouts, `CategoryList`
 waits 250 ms on a visible group. Skip playlist headers and utility rows.
