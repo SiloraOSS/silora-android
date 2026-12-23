@@ -427,6 +427,22 @@ retain the list position and leave the home playlist selection alone.
 `PhoneLiveCatalog` for writes. Verify single and batch Favorites, ordering
 by arrows and position, discard, and assigning and restoring a guide.
 Keep profile order separate from account-wide playlist and guide edits.
+
+Keep `PhoneLiveHome` and `PhoneGroupManagement` on the same per-profile
+`ChannelGroupLayout` keys as TV. Load layouts in `PhoneLiveCatalog` and
+save only changed playlists with one `LiveTvStore.saveGroupLayouts` call.
+In `PhoneChannelGroups`, apply each provider's order and visibility to
+both its own list and All Playlists. Keep the combined shortcuts independent,
+and leave Recently Watched, Sports Guide and the full catalog available.
+Check duplicate IDs, a partial refresh, and a newly added group.
+Long-press a group to hide it or start an edit. Hide all and recover through
+Manage or the playlist picker. Switch playlists before Save, then repeat
+with Discard. In `PhoneGroupReorder`, check both scroll edges, numbered
+moves and Reset order while some groups are hidden. Verify persisted order
+after a restart and changes between folded and open layouts. In
+`PhoneMultiviewReturnTest`, check hidden bookmarks and the visible return
+destination when All Channels is hidden. Run `ChannelGroupLayoutTest` and
+`LiveTvStoreTest` for the shared storage contract.
 See the shared `ChannelManagement.kt` and display rules under `tv-iptv`.
 
 Preserve the phone layout in `PhoneChannelScreen`, `PhonePlayerControls`,

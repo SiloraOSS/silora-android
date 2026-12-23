@@ -3,6 +3,7 @@ package org.siloserver.silo.android.ui.screens.livetv
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +86,7 @@ internal const val AllChannels = "all"
 internal const val RecentChannels = "recent"
 internal const val FavoriteChannels = "favorites"
 internal val PhonePlaylistGroup.browseKey get() = "${playlist.key}:${group.id}"
+internal val LiveHomeWidth = 800.dp
 
 internal val liveAccent @Composable get() = LocalUiStyle.current.palette?.link ?: MaterialTheme.colorScheme.primary
 internal val liveRule @Composable get() = LocalUiStyle.current.palette?.border?.copy(alpha = .56f)
@@ -137,7 +139,18 @@ internal fun PhoneLiveHome(
     val failed = sources.any { it.catalogProblem != null } ||
         enabled.any { (selected == null || it.key == selected) && it.key !in catalog.guides }
     val channels = catalog.channels(selected)
-    Column(Modifier.widthIn(max = 800.dp).fillMaxSize()) {
+    val groups = catalog.channelGroups
+    var groupAction by remember(groups.sections.keys) { mutableStateOf<PhoneGroupAction?>(null) }
+    fun manageGroups() {
+        // The combined layout only owns its two shortcuts. Start with the first
+        // provider when managing a list of channels from multiple playlists.
+        val owner = selected?.takeIf { it in catalog.readers } ?: catalog.readers.keys.firstOrNull()
+        groupAction = PhoneGroupAction.Manage(owner)
+    }
+    groupAction?.let { action ->
+        PhoneGroupManagement(catalog, action, onAction = { groupAction = it })
+    }
+    Column(Modifier.widthIn(max = LiveHomeWidth).fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 5.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -158,7 +171,8 @@ internal fun PhoneLiveHome(
         ) {
             Text(stringResource(R.string.phone_live_title), Modifier.weight(1f), fontSize = 30.sp,
                 lineHeight = 35.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp)
-            if (enabled.isNotEmpty()) PlaylistPicker(enabled, selected, browse::select, onManage)
+            if (enabled.isNotEmpty()) PlaylistPicker(enabled, selected, browse::select, onManage,
+                onGroups = if (catalog.readers.isEmpty()) null else ::manageGroups)
         }
         if (enabled.isEmpty()) {
             val first = catalog.playlists.isEmpty()
@@ -182,7 +196,11 @@ internal fun PhoneLiveHome(
         }
         key(selected) {
             val mark = browse.position
-            val groups = catalog.groups(selected)
+            val rows = groups.rows(selected)
+            // Keep leading shortcuts in the original card. A shortcut moved below
+            // a provider group follows that group in the ordered list instead.
+            val shortcuts = remember(rows) { rows.takeWhile { it.entry == null } }
+            val remaining = remember(rows) { rows.drop(shortcuts.size) }
             val list = rememberLiveList(
                 mark.homeIndex, mark.homeOffset,
                 partial = sources.any { it.catalog == null },
@@ -192,40 +210,49 @@ internal fun PhoneLiveHome(
             val recent = catalog.recentChannels(selected)
             val favorites = catalog.favoriteChannels(selected)
             val multiple = selected == null && enabled.size > 1
+            @Composable
+            fun ChannelGroupRow(row: PhoneGroup, first: Boolean) {
+                val entry = row.entry
+                GroupRow(
+                    row.title(), entry?.channels?.size ?: if (row.key == AllChannels) channels.size else favorites.size,
+                    row.icon(), current = mark.group == row.browseKey, first = first,
+                    detail = entry?.playlist?.name?.takeIf { multiple },
+                    onHold = { groupAction = PhoneGroupAction.Menu(row) },
+                ) { browse.open(row.browseKey) }
+            }
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = list) {
                 item("shortcuts") {
                     Column(Modifier.clip(RoundedCornerShape(16.dp)).background(SiloGroupedCell)) {
-                        GroupRow(stringResource(R.string.phone_live_all), channels.size, Icons.Rounded.LiveTv,
-                            current = mark.group == AllChannels, first = true) {
-                            browse.open(AllChannels)
-                        }
+                        shortcuts.firstOrNull()?.let { ChannelGroupRow(it, first = true) }
                         GroupRow(stringResource(R.string.phone_live_recent), recent.size, Icons.Rounded.History,
-                            current = mark.group == RecentChannels) {
+                            current = mark.group == RecentChannels, first = shortcuts.isEmpty()) {
                             browse.open(RecentChannels)
                         }
-                        GroupRow(favoritesLabel(selected), favorites.size, Icons.Rounded.Favorite,
-                            current = mark.group == FavoriteChannels) {
-                            browse.open(FavoriteChannels)
-                        }
+                        shortcuts.getOrNull(1)?.let { ChannelGroupRow(it, first = false) }
                         GroupRow(stringResource(CommonR.string.sports_guide), null, Icons.Rounded.EmojiEvents,
                             current = false, onClick = browse::openSports)
                     }
                 }
-                if (groups.isNotEmpty()) {
+                if (catalog.readers.isNotEmpty()) {
                     item("section") {
-                        Text(stringResource(R.string.phone_live_group_title),
-                            Modifier.padding(start = 3.dp, top = 22.dp, bottom = 12.dp),
-                            fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = (-.3).sp)
+                        Row(Modifier.fillMaxWidth().padding(start = 3.dp, top = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.phone_live_group_title), Modifier.weight(1f),
+                                fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = (-.3).sp)
+                            TextButton(onClick = ::manageGroups) {
+                                Text(stringResource(R.string.phone_live_groups_manage_short), color = liveAccent)
+                            }
+                        }
+                        if (remaining.isEmpty() && groups.hasHiddenGroups(selected)) {
+                            Text(stringResource(R.string.phone_live_groups_hidden), Modifier.padding(4.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
-                    itemsIndexed(groups, key = { _, entry -> entry.browseKey }) { index, entry ->
+                    itemsIndexed(remaining, key = { _, row -> row.browseKey }) { index, row ->
                         val top = if (index == 0) 16.dp else 0.dp
-                        val bottom = if (index == groups.lastIndex) 16.dp else 0.dp
+                        val bottom = if (index == remaining.lastIndex) 16.dp else 0.dp
                         Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(SiloGroupedCell)) {
-                            GroupRow(
-                                entry.group.name, entry.channels.size, groupIcon(entry.group.name),
-                                current = mark.group == entry.browseKey,
-                                first = index == 0, detail = if (multiple) entry.playlist.name else null,
-                            ) { browse.open(entry.browseKey) }
+                            ChannelGroupRow(row, first = index == 0)
                         }
                     }
                 }
@@ -245,6 +272,7 @@ internal fun PlaylistPicker(
     selection: String?,
     select: (String?) -> Unit,
     onManage: (() -> Unit)? = null,
+    onGroups: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.widthIn(max = 178.dp)) {
@@ -271,6 +299,10 @@ internal fun PlaylistPicker(
             }
             if (onManage != null) {
                 HorizontalDivider(color = liveRule)
+                if (onGroups != null) DropdownMenuItem(
+                    text = { Text(stringResource(R.string.phone_live_groups_manage)) },
+                    onClick = { open = false; onGroups() },
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.phone_live_manage)) },
                     onClick = { open = false; onManage() },
@@ -288,11 +320,15 @@ private fun GroupRow(
     current: Boolean,
     first: Boolean = false,
     detail: String? = null,
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     if (!first) HorizontalDivider(Modifier.padding(start = 51.dp), color = liveRule)
     Row(
-        Modifier.fillMaxWidth().semantics { selected = current }.clickable(onClick = onClick).heightIn(min = 56.dp)
+        Modifier.fillMaxWidth().semantics { selected = current }
+            .combinedClickable(onClick = onClick, onLongClick = onHold,
+                onLongClickLabel = if (onHold != null) stringResource(R.string.phone_live_groups_manage) else null)
+            .heightIn(min = 56.dp)
             .padding(start = 16.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -309,7 +345,12 @@ private fun GroupRow(
     }
 }
 
-private fun groupIcon(name: String): ImageVector {
+@Composable
+internal fun PhoneGroup.title(): String = entry?.group?.name ?: if (key == FavoriteChannels) favoritesLabel(playlist)
+    else stringResource(R.string.phone_live_all)
+
+internal fun PhoneGroup.icon(): ImageVector {
+    val name = entry?.group?.name ?: return if (key == FavoriteChannels) Icons.Rounded.Favorite else Icons.Rounded.LiveTv
     val label = name.lowercase()
     return when {
         "sport" in label -> Icons.Rounded.SportsBasketball

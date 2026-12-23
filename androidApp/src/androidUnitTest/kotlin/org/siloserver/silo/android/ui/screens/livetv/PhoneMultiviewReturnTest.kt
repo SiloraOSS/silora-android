@@ -2,11 +2,16 @@ package org.siloserver.silo.android.ui.screens.livetv
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.siloserver.silo.common.livetv.ChannelGroupLayout
 import org.siloserver.silo.common.livetv.GuideBrowsePosition
 import org.siloserver.silo.common.livetv.GuideBrowseState
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveGroup
+import org.siloserver.silo.common.livetv.LivePlaylist
+import org.siloserver.silo.common.livetv.ProviderLogin
 
 class PhoneMultiviewReturnTest {
     private val first = LiveChannel(1, "A", playlist = "a")
@@ -62,6 +67,43 @@ class PhoneMultiviewReturnTest {
         assertEquals(0, browse.position.channelOffset)
         assertEquals(before, browse.state.positions["a"])
         assertEquals(sameId.key, browse.returnTo)
+    }
+
+    @Test
+    fun promotionSkipsHiddenAllChannelsAndNeverOpensAHiddenProviderGroup() {
+        val playlist = LivePlaylist(ProviderLogin("https://example.invalid", "viewer", "test"), "West")
+        val west = first.copy(playlist = playlist.key, groupId = "7")
+        val row = PhonePlaylistGroup(playlist, LiveGroup("7", "News"), listOf(west))
+        fun promote(vararg hidden: String): PhoneBrowse {
+            val groups = PhoneChannelGroups(mapOf(playlist.key to listOf(row)),
+                mapOf(playlist.key to ChannelGroupLayout(hidden.toSet())))
+            val browse = PhoneBrowse(GuideBrowseState())
+            browse.watch(first)
+            browse.promote(west, fallbackGroup = groups.returnGroup(west))
+            assertEquals(west, browse.selection?.channel)
+            browse.back()
+            return browse
+        }
+        val visible = promote(AllChannels)
+        assertEquals(row.browseKey, visible.position.group)
+        assertEquals(west.key, visible.returnTo)
+        val hidden = promote(AllChannels, "group-7")
+        assertFalse(hidden.browsing)
+        assertNull(hidden.returnTo)
+    }
+
+    @Test
+    fun hidingAGroupClearsOnlyItsBookmarksInThePlaylistAndCombinedView() {
+        val position = GuideBrowsePosition("a:7", homeIndex = 4, channelIndex = 9, channelOffset = 20)
+        val other = position.copy(group = "b:7")
+        val before = GuideBrowseState(positions = mapOf("" to position, "a" to position, "b" to other))
+        val after = before.withoutHiddenGroups(mapOf("a" to ChannelGroupLayout(setOf("group-7"))))
+        assertEquals(GuideBrowsePosition(homeIndex = 4), after.position)
+        assertEquals(after.position, after.positions["a"])
+        assertEquals(other, after.positions["b"])
+        val combined = before.at(position.copy(group = AllChannels))
+        assertEquals(combined, combined.withoutHiddenGroups(mapOf("a" to ChannelGroupLayout(setOf(AllChannels)))))
+        assertNull(combined.withoutHiddenGroups(mapOf(null to ChannelGroupLayout(setOf(AllChannels)))).position.group)
     }
 
     @Test

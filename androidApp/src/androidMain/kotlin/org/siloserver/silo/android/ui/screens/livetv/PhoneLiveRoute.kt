@@ -146,6 +146,11 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
             browsing = false
             selection = null
         }
+        state = state.withoutHiddenGroups(catalog.groupLayouts)
+        if (browsing && position.group == null) {
+            browsing = false
+            returned()
+        }
     }
 
     fun open(group: String) {
@@ -184,16 +189,21 @@ internal class PhoneBrowse(initial: GuideBrowseState) {
         private set
 
     // The old group can be a combined list or a search result. Preserve
-    // it if possible, otherwise return to the survivor’s All Channels.
-    fun promote(channel: LiveChannel, fromSports: Boolean = false) {
+    // it if possible, otherwise return to a visible group in the survivor's playlist.
+    fun promote(channel: LiveChannel, fromSports: Boolean = false, fallbackGroup: String? = AllChannels) {
         val rows = selection?.group.orEmpty()
         val index = rows.indexOfFirst { it.key == channel.key }
         searchState = null
         closeSports()
         if (!browsing || index < 0 || (playlist != null && playlist != channel.playlist)) {
             select(channel.playlist)
-            open(AllChannels)
             watch(channel, fromSports = fromSports)
+            if (fallbackGroup == null) {
+                browsing = false
+                returned()
+                return
+            }
+            open(fallbackGroup)
         } else {
             watch(channel, group = rows, fromSports = fromSports)
         }
@@ -279,7 +289,7 @@ private fun PhoneLiveContent(
             }
         }
     }
-    LaunchedEffect(catalog.playlists, catalog.loading) {
+    LaunchedEffect(catalog.playlists, catalog.loading, catalog.groupLayouts) {
         if (!catalog.loading && !catalog.storageError) browse.reconcile(catalog)
     }
     LaunchedEffect(browse) {
@@ -328,7 +338,10 @@ private fun PhoneLiveContent(
                         onBack = browse::back, initialRecording = browse.selection?.recording,
                         group = browse.selection?.group.orEmpty(), multiview = multiview,
                         fromSports = browse.selection?.fromSports == true,
-                        onPromoted = { browse.promote(it, fromSports = multiview.promotingSport == it.key) })
+                        onPromoted = {
+                            browse.promote(it, fromSports = multiview.promotingSport == it.key,
+                                fallbackGroup = catalog.channelGroups.returnGroup(it))
+                        })
                 }
                 sports != null -> PhoneSportsGuide(sports, catalog.guides, onBack = browse::back) {
                     browse.watch(it, fromSports = true)

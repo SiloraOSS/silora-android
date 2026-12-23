@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -129,7 +130,7 @@ internal fun PhoneChannelActions(
 }
 
 @Composable
-private fun ChannelOption(icon: ImageVector, @StringRes label: Int, action: () -> Unit) {
+internal fun ChannelOption(icon: ImageVector, @StringRes label: Int, action: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = action).heightIn(min = 50.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = liveAccent)
@@ -144,6 +145,7 @@ internal fun ChannelEditorDialog(
     changed: Boolean,
     onDismiss: () -> Unit,
     onSave: suspend () -> Unit,
+    maxWidth: Dp = 720.dp,
     content: @Composable ColumnScope.(enabled: Boolean) -> Unit,
 ) {
     val changes = rememberPlaylistChanges()
@@ -161,7 +163,7 @@ internal fun ChannelEditorDialog(
         }
     }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().background(MaterialTheme.colorScheme.surface)
+        Column(Modifier.widthIn(max = maxWidth).fillMaxSize().background(MaterialTheme.colorScheme.surface)
             .windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {

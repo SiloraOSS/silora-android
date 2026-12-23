@@ -1,4 +1,20 @@
 <resources>
+    <string name="phone_live_groups_manage">Manage groups</string>
+    <string name="phone_live_groups_manage_short">Manage</string>
+    <string name="phone_live_groups_hide">Hide group</string>
+    <string name="phone_live_groups_reorder">Reorder groups</string>
+    <string name="phone_live_groups_reset">Reset order</string>
+    <string name="phone_live_groups_show_all">Show all</string>
+    <string name="phone_live_groups_hide_all">Hide all</string>
+    <string name="phone_live_groups_hidden">Use Manage to show hidden groups.</string>
+    <string name="phone_live_groups_visibility">Visibility</string>
+    <string name="phone_live_groups_order">Reorder</string>
+    <string name="phone_live_groups_count">%1$d of %2$d visible</string>
+    <string name="phone_live_groups_combined">These shortcuts appear in All Playlists. Choose a playlist to edit its groups.</string>
+    <string name="phone_live_groups_drag">Drag the handle or tap a group to enter a position.</string>
+    <string name="phone_live_groups_shown">Visible</string>
+    <string name="phone_live_groups_not_shown">Hidden</string>
+    <string name="phone_live_groups_move">Move %1$s</string>
     <string name="phone_live_edit_favorites">Manage Favorites</string>
     <string name="phone_live_select_all">Select all</string>
     <string name="phone_live_clear_all">Clear all</string>

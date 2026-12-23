@@ -27,6 +27,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.siloserver.silo.android.BuildConfig
+import org.siloserver.silo.common.livetv.ChannelGroupLayout
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.ChannelNames
 import org.siloserver.silo.common.livetv.EpgAssignment
@@ -107,6 +108,12 @@ internal class PhoneLiveCatalog(
         readers.values.singleOrNull()?.channels ?: readers.values.flatMap { it.channels }
     }
     private val allGroups by derivedStateOf { readers.values.flatMap { it.groups } }
+    var groupLayouts by mutableStateOf(emptyMap<String?, ChannelGroupLayout>())
+        private set
+    // Hiding a shortcut never removes channels from the catalog, search or playback.
+    val channelGroups by derivedStateOf {
+        PhoneChannelGroups(readers.mapValues { it.value.groups }, groupLayouts)
+    }
 
     fun channels(playlist: String? = null) =
         if (playlist == null) allChannels else readers[playlist]?.channels.orEmpty()
@@ -208,11 +215,13 @@ internal class PhoneLiveCatalog(
         }
         val names = store.favorites(next.keys)
         val watched = store.recentChannels(next.keys)
+        val layouts = store.groupLayouts(next.keys)
         if (enabled.isNotEmpty()) refreshes.beginVisit(store, enabled)
         playlists = items
         readers = next
         savedFavorites = names
         history = watched
+        groupLayouts = layouts
     } catch (failure: LiveTvStorageFailure) {
         // A removal or disable may already be committed. Never leave that playlist active
         // just because a profile record failed to load. Offer a clean retry.
@@ -220,6 +229,7 @@ internal class PhoneLiveCatalog(
         readers = emptyMap()
         savedFavorites = emptyMap()
         history = emptyList()
+        groupLayouts = emptyMap()
         storageError = true
         throw failure
     }
@@ -312,6 +322,12 @@ internal class PhoneLiveCatalog(
         if (channels.any { it.playlist !in readers }) throw LiveTvStorageFailure()
         store.saveChannelOrder(order.playlist, order.category, channels)
         orderRevision++
+    }
+
+    suspend fun saveGroupLayouts(changes: Map<String?, ChannelGroupLayout>) = commit {
+        if (changes.keys.any { it != null && it !in readers }) throw LiveTvStorageFailure()
+        store.saveGroupLayouts(changes)
+        groupLayouts = groupLayouts + changes
     }
 
     suspend fun recordChannel(channel: LiveChannel) = commit {

@@ -138,7 +138,7 @@ internal fun PhoneChannelEditor(
 }
 
 @Composable
-private fun PositionDialog(name: String, size: Int, close: () -> Unit, submit: (Int) -> Unit) {
+internal fun PositionDialog(name: String, size: Int, close: () -> Unit, submit: (Int) -> Unit) {
     var text by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val position = text.toIntOrNull()?.takeIf { it in 1..size }
