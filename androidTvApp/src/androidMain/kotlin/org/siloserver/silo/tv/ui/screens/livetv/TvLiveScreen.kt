@@ -1521,7 +1521,7 @@ private fun CategoryList(
     val navigationOpen = panel == GuidePanel.Navigation
     val activeKey = active.key()
     val start = returnTo ?: active
-    // Moving the check mark must not reset the playlist or the sidebar highlight.
+    // Selecting a group on focus must not reset the playlist or the sidebar highlight.
     var playlist by remember(open, groups.sections.keys) {
         mutableStateOf(if (start.playlist in groups.sections) start.playlist else groups.sections.keys.first())
     }
@@ -1532,6 +1532,9 @@ private fun CategoryList(
     var highlighted by remember(open) { mutableStateOf(start.key()) }
     // A missing group falls back to the pinned selector or the matching stacked header.
     val index = categories.indexOfFirst { it.key() == highlighted }
+    // The highlight replaces the check only while it can select a group. Navigation
+    // and menus keep the last highlight for focus restoration.
+    val browsingGroups = onGroupFocus != null && categories.getOrNull(index)?.let(groups::shown) == true
     val initial = if (index >= 0 || header != null) index else categories.indexOfFirst {
         it is Category.Header && (start.playlist == null || it.playlist == start.playlist)
     }.coerceAtLeast(0)
@@ -1670,7 +1673,7 @@ private fun CategoryList(
                 }
                 Text(label, modifier = Modifier.weight(1f).guideNameMarquee(scrollGroupNames && isGroup && focused),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (activeRow) {
+                if (activeRow && !browsingGroups) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.width(18.dp))
                 }
             }

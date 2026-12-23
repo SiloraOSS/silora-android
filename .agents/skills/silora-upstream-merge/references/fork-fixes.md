@@ -1318,9 +1318,14 @@ Keep **Interface & EPG → Change channel groups on focus** off by default
 and independent of **Show channel preview**. In both layouts, `CategoryList`
 waits 250 ms while a different group has focus. Skip headers and utility
 rows. Cancel on focus loss, navigation or a modal. Use the same `selectGroup`
-path as OK to save the selection, move the check mark and reset the grid
-to row one. Keep focus in the sidebar and leave the playing stream alone.
-In `LiveTvCacheReturnTest`, check quick scrolling, Right into the checked
+path as OK to save the selection and reset the grid to row one. Keep focus
+in the sidebar and leave the playing stream alone. In both layouts, hide
+the check mark while browsing group rows with `changeGroupsOnFocus` on,
+including during the delay. Verify that the selected group regains its
+check on a playlist header, a utility row, in navigation or in a menu.
+With the setting off, always show the check on the selected group.
+Keep the selected state accessible in either mode.
+In `LiveTvCacheReturnTest`, check quick scrolling, Right into the selected
 group, OK before and after the delay and held Back returning to the tune.
 Preserve the existing `live_tv_guide_preview_groups_on_focus` preference
 and the `previewGroupsOnFocus` backup field for `changeGroupsOnFocus`.
