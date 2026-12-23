@@ -345,6 +345,10 @@ internal fun LiveGuide(
     val stacked = categoriesOpen && options.showPreview
     val ink = MaterialTheme.colorScheme.onBackground
     val metadataStyle = MaterialTheme.typography.labelSmall.copy(letterSpacing = (-.2).sp)
+    // The label changes as the sidebar opens. Keep its line metrics and the gap
+    // below it stable so the program title can wrap without moving its first line.
+    val headerLabelStyle = MaterialTheme.typography.titleSmall.copy(
+        fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = .35.sp)
     val groupHeading = buildAnnotatedString {
         when (editor) {
             is GuideEditor.Favorites -> append("${stringResource(R.string.live_tv_manage_favorites)} · ")
@@ -362,13 +366,12 @@ internal fun LiveGuide(
     val scheduleLabel = if (day == date(now)) range else "$day  ·  $range"
     Column(header.fillMaxWidth().height(headerHeight - hintHeight).padding(top = if (options.standardPreview) 13.dp else 0.dp)) {
         if (stacked) {
-            Text(channelLabel, style = metadataStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(channelLabel, style = headerLabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         } else {
-            Text(groupHeading, color = ink.copy(alpha = .8f),
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = .35.sp),
+            Text(groupHeading, color = ink.copy(alpha = .8f), style = headerLabelStyle,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(heading, Modifier.padding(top = if (options.showPreview && !stacked) 9.dp else 3.dp),
+        Text(heading, Modifier.padding(top = if (options.showPreview) 9.dp else 3.dp),
             style = MaterialTheme.typography.titleLarge.copy(fontSize = 30.sp, lineHeight = 35.sp, letterSpacing = (-.8).sp),
             maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth().padding(top = if (options.showPreview) 5.dp else 2.dp),

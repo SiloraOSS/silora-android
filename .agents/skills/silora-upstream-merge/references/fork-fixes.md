@@ -1621,6 +1621,12 @@ real-lineup checks in `Silora-IPTV-Milestone-3.md`. Keep the tuned channel
 separate from the cursor. In `LiveGuide`, Left at the live edge opens
 `CategorySidebar`. In `TvLiveScreen`, keep the sidebar and guide on the
 same animated offset. Only the header narrows around the fixed preview.
+In `LiveGuide.kt`, keep the channel and group labels on the same
+`headerLabelStyle`. The title gap depends only on preview visibility
+(9 dp with preview, 3 dp without). Press Left and Right at Now with
+a short title and one that wraps in Channel groups. Check the first
+line’s baseline before, during and after the slide in both channel
+name layouts. A second line should grow downwards.
 Check that channel names, the time ruler and the grid slide together,
 the current cell stays visible and the player keeps running. Check Right
 restores the same cell and OK selects Favorites, All Channels,
