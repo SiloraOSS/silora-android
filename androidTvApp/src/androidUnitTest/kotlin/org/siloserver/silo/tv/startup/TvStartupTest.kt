@@ -1,10 +1,13 @@
 package org.siloserver.silo.tv.startup
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,6 +32,68 @@ class TvStartupTest {
     private val boot = TvLaunchTrigger.Boot
     private val wake = TvLaunchTrigger.Wake
     private val manual = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+
+    @Before fun booted() {
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 10)
+    }
+
+    @Test fun bootOptInArmsOnlyFutureBootsAndDuplicateDeliveryCannotRetune() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val component = ComponentName(app, TvBootReceiver::class.java)
+        fun componentState() = app.packageManager.getComponentEnabledSetting(component)
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, componentState())
+        automation.onBootCompleted()
+        assertTrue(automation.setEnabled(boot, true))
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, componentState())
+        automation.onBootCompleted()
+        assertNull(shadowOf(app).nextStartedActivity)
+
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 11)
+        automation.onBootCompleted()
+        val intent = assertNotNull(shadowOf(app).nextStartedActivity)
+        startup.receive(intent, true, automation)
+        assertTrue(startup.consume(assertNotNull(startup.pending), automation))
+        automation.onBootCompleted()
+        TvAutoLaunch(app) { 30_000L }.onBootCompleted()
+        assertNull(shadowOf(app).nextStartedActivity)
+        assertTrue(automation.setEnabled(boot, false))
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, componentState())
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 12)
+        automation.onBootCompleted()
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test fun manualEntryLateDeliveryAndLostAccessNeverStealFocus() {
+        ShadowSettings.setCanDrawOverlays(true)
+        assertTrue(automation.setEnabled(boot, true))
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 11)
+        automation.onActivityCreated()
+        automation.onBootCompleted()
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 12)
+        time = 121_000L
+        automation.onBootCompleted()
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 13)
+        time = 35_000L
+        ShadowSettings.setCanDrawOverlays(false)
+        automation.onBootCompleted()
+        assertEquals(LaunchStatus.AccessLost, automation.status(boot))
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+            app.packageManager.getComponentEnabledSetting(ComponentName(app, TvBootReceiver::class.java)))
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test fun bootReceiverIgnoresOtherSignalsAndMissingBootCountFailsClosed() {
+        val receiver = TvBootReceiver()
+        for (action in listOf(Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_SCREEN_ON, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_USER_PRESENT)) {
+            receiver.onReceive(app, Intent(action))
+        }
+        ShadowSettings.setCanDrawOverlays(true)
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        assertFalse(automation.setEnabled(boot, true))
+        assertFalse(automation.enabled(boot))
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
 
     private fun issue(trigger: TvLaunchTrigger): Intent {
         automation.request(trigger)

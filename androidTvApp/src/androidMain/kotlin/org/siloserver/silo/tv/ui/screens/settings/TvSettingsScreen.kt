@@ -13,6 +13,7 @@ import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
+import org.siloserver.silo.tv.startup.TvLaunchTrigger
 import org.siloserver.silo.tv.ui.screens.livetv.GuideGenrePreview
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
 import org.siloserver.silo.tv.ui.screens.livetv.PlaylistManager
@@ -1323,6 +1324,7 @@ private fun TvGeneralSettingsPane(
                     focusRequester = firstFocusRequester,
                 )
                 TvStartupScreenRow()
+                TvAutoLaunchRow(TvLaunchTrigger.Boot)
             }
         }
         if (appLanguageState.supported || metadataLanguageEnabled) {

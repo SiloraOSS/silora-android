@@ -41,6 +41,7 @@ internal class TvAutoLaunch(
         // granting access for one must not silently reactivate the other.
         if (prefs.getBoolean(trigger.name, false) && !hasAccess()) {
             cancelTicket()
+            context.setBootReceiverEnabled(false)
             prefs.edit {
                 for (option in TvLaunchTrigger.entries) if (prefs.getBoolean(option.name, false)) {
                     remove(option.name)
@@ -64,13 +65,41 @@ internal class TvAutoLaunch(
 
     fun setEnabled(trigger: TvLaunchTrigger, enabled: Boolean): Boolean {
         if (enabled && !hasAccess()) return false
+        // Arming mid-boot must never turn today's boot into a launch.
+        val currentBoot = if (trigger == TvLaunchTrigger.Boot && enabled) {
+            context.bootCount() ?: return false
+        } else null
+        if (trigger == TvLaunchTrigger.Boot) {
+            val updated = context.setBootReceiverEnabled(enabled)
+            if (enabled && !updated) return false
+        }
         if (outstanding?.trigger == trigger) outstanding = null
         prefs.edit {
+            if (currentBoot != null) putInt(HANDLED_BOOT, currentBoot)
             putBoolean(trigger.name, enabled)
             remove("revoked_${trigger.name}")
             remove("unconfirmed_${trigger.name}")
         }
         return true
+    }
+
+    /** A manual launch or link that wins the race with boot delivery owns this startup. */
+    fun onActivityCreated() {
+        if (!enabled(TvLaunchTrigger.Boot)) return
+        val boot = context.bootCount() ?: return
+        if (prefs.getInt(HANDLED_BOOT, -1) != boot) prefs.edit { putInt(HANDLED_BOOT, boot) }
+    }
+
+    fun onBootCompleted() {
+        if (!enabled(TvLaunchTrigger.Boot)) return
+        val boot = context.bootCount() ?: return
+        val last = prefs.getInt(HANDLED_BOOT, -1)
+        if (last == boot) return
+        // Consume even a suppressed attempt. Never defer to a network callback
+        // that could pull the viewer out of another app much later.
+        prefs.edit { putInt(HANDLED_BOOT, boot) }
+        if (last < 0 || boot < last || now() > MAX_BOOT_AGE_MS || context.startedAfterForceStop()) return
+        request(TvLaunchTrigger.Boot)
     }
 
     /** A successful startActivity call isn't proof Android let the activity open.
@@ -109,3 +138,5 @@ internal class TvAutoLaunch(
 }
 
 private const val TICKET_LIFETIME_MS = 15_000L
+private const val MAX_BOOT_AGE_MS = 120_000L
+private const val HANDLED_BOOT = "handled_boot"

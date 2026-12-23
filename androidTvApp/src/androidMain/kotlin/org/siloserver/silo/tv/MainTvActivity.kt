@@ -163,6 +163,7 @@ class MainTvActivity : ComponentActivity() {
 
         // Capture the launching intent's Uri (if any) before Compose starts so
         // the navigation collector observes it as soon as it subscribes.
+        automation.onActivityCreated()
         if (savedInstanceState == null) startup.receive(intent, cold = true, automation)
         if (savedInstanceState == null || intent?.data?.scheme != "content") handleIntent(intent)
 

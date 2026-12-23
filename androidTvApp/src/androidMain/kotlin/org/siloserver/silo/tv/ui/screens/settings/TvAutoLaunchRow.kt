@@ -29,7 +29,11 @@ internal fun TvAutoLaunchRow(trigger: TvLaunchTrigger, automation: TvAutoLaunch 
     var awaitingResult by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<Int?>(null) }
     fun update(enabled: Boolean) {
-        error = if (automation.setEnabled(trigger, enabled)) null else R.string.tv_launch_denied
+        error = when {
+            automation.setEnabled(trigger, enabled) -> null
+            !automation.hasAccess() -> R.string.tv_launch_denied
+            else -> R.string.tv_launch_boot_unavailable
+        }
         status = automation.status(trigger)
     }
     val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {

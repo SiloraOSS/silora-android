@@ -53,6 +53,7 @@ class TvAutoLaunchRowTest {
     }
 
     @Test fun explainFirstThenCheckTheGrantAndRestoreFocusEvenWithAMissingHandler() {
+        Settings.Global.putInt(ui.activity.contentResolver, Settings.Global.BOOT_COUNT, 10)
         ShadowSettings.setCanDrawOverlays(false)
         val automation = TvAutoLaunch(ui.activity)
         ui.setContent {

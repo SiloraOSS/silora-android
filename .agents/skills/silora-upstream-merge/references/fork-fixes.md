@@ -1726,9 +1726,18 @@ Run both paused-return cases in `LiveRecoveryPlayerTest`.
 
 `AndroidTvModule` provides one `TvAutoLaunch` per process. Only its current
 one-use ticket can request automatic entry. Keep the opt-ins local and off
-by default. In AL2 the TV manifest and `TvAutoLaunchRow` prepare optional
-special access only. Keep each row unmounted until its trigger works. No
-overlay is drawn. Check real access after returning from Android settings,
+by default. Mount Boot below Startup screen in `TvSettingsScreen`.
+Keep Wake hidden until AL4. Preserve the TV manifest’s explicit boot
+permission and private, disabled-by-default `TvBootReceiver`. Arm through
+the package manager only on opt-in and disarm on opt-out or detected access
+loss. Keep the existing Watch Next receiver and clock events independent.
+Compare the boot counter recorded on enable or activity creation. Claim
+one unlocked boot within two minutes, ignoring duplicates and Android 15+
+force-stop redelivery. Never wait for connectivity, fetch a playlist or
+start a playback service in the receiver. Check real cold boots with the
+switch on and off, including off with Android access still granted.
+`TvAutoLaunchRow` explains optional access. Draw no overlay.
+Check real access after returning from Android settings,
 on receipt and before routing. Never assume activity launch access implies
 permission to start a foreground service. Run `TvStartupTest` and
 `TvAutoLaunchRowTest` for stale, denied, cancelled, unavailable and revoked

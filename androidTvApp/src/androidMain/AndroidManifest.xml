@@ -34,6 +34,7 @@
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Optional special access for user-requested TV startup. Silora draws no overlay. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -115,6 +116,17 @@
                 <action android:name="org.siloserver.silo.debug.PLAYBACK_COMMAND" />
                 <action android:name="org.siloserver.silo.debug.CAST_STATUS" />
                 <action android:name="org.siloserver.silo.debug.CAST_TARGET" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Enabled per device only after the viewer opts in. Normal boot
+             delivery waits for unlock and access to the user's settings. -->
+        <receiver
+            android:name=".startup.TvBootReceiver"
+            android:enabled="false"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
 
