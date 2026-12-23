@@ -115,7 +115,7 @@ import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 private const val GUIDE_ROW_MS = 158
 private const val GUIDE_TIME_MS = 179
 private const val GUIDE_PAGE_REPEAT_MS = 400L
-private const val GUIDE_NUMBER_DIGITS = 4
+private const val GUIDE_NUMBER_DIGITS = 3
 private val GuideRowGap = 3.dp
 
 /** The grid starts paging. Its parent also sees releases and keys intercepted before the grid, such as Back. */
@@ -356,8 +356,8 @@ internal fun LiveGuide(
             style = MaterialTheme.typography.bodyMedium, overflow = TextOverflow.Ellipsis)
     }
     val rail = (if (options.twoLineNames) 252.dp else 230.dp) + (if (editor != null) 33.dp else 0.dp)
-    val numberStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", textAlign = TextAlign.End)
-    // Keep the number edge, logo and name fixed across groups. Fit longer numbers inside the same space.
+    val numberStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", textAlign = TextAlign.Center)
+    // Center numbers in the same space across groups. Fit longer numbers without moving logos or names.
     val numberWidth = if (options.showChannelNumbers) {
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current

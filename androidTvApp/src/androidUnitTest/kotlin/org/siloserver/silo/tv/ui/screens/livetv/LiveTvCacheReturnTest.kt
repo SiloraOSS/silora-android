@@ -32,6 +32,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -78,6 +81,7 @@ import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.ui.shell.TvAccountState
+import org.siloserver.silo.tv.ui.theme.SiloTvTheme
 import kotlin.test.assertTrue
 import kotlin.test.assertEquals
 
@@ -1082,22 +1086,32 @@ class LiveTvCacheReturnTest {
         }
         val http = OkHttpClient.Builder().addInterceptor { throw IOException("Offline") }.build()
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        lateinit var measurer: TextMeasurer
         ui.setContent {
-            TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false, showChannelNumbers = true), onExit = {}) {
-                XtreamProvider(it.address, it.username, it.password, http)
+            SiloTvTheme {
+                measurer = rememberTextMeasurer()
+                TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false, showChannelNumbers = true), onExit = {}) {
+                    XtreamProvider(it.address, it.username, it.password, http)
+                }
             }
         }
+        fun numberLayout(text: String): TextLayoutResult {
+            val layouts = mutableListOf<TextLayoutResult>()
+            ui.onNodeWithText(text).assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            return layouts.single()
+        }
         awaitText("Station 1")
-        ui.onNodeWithText("1").assertIsDisplayed()
-        val numberEnd = ui.onNodeWithText("1").fetchSemanticsNode().boundsInRoot.right
+        val first = numberLayout("1")
+        assertEquals(TextAlign.Center, first.layoutInput.style.textAlign)
+        assertEquals(measurer.measure("888", first.layoutInput.style).size.width, first.size.width)
+        val numberCenter = ui.onNodeWithText("1").fetchSemanticsNode().boundsInRoot.center.x
         val nameStart = ui.onNodeWithText("Station 1").fetchSemanticsNode().boundsInRoot.left
         press(Key.DirectionUp)
         awaitText("Station 10000")
-        ui.onNodeWithText("10000").assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getLayout ->
-            val layouts = mutableListOf<TextLayoutResult>()
-            getLayout(layouts)
-            assertTrue(!layouts.single().hasVisualOverflow)
-        }
+        val last = numberLayout("10000")
+        assertEquals(first.size.width, last.size.width)
+        assertEquals(1, last.lineCount)
+        assertTrue(!last.hasVisualOverflow)
         ui.onNode(hasContentDescription("10000 Station 10000,", substring = true)).assertIsFocused()
         assertEquals(10_001, runBlocking { store.cachedChannels(login)?.size })
 
@@ -1106,7 +1120,7 @@ class LiveTvCacheReturnTest {
         ui.onNodeWithText("All Favorites").performSemanticsAction(SemanticsActions.OnClick)
         awaitText("Station 1")
         ui.onNodeWithText("2").assertDoesNotExist()
-        assertEquals(numberEnd, ui.onNodeWithText("1").fetchSemanticsNode().boundsInRoot.right)
+        assertEquals(numberCenter, ui.onNodeWithText("1").fetchSemanticsNode().boundsInRoot.center.x)
         assertEquals(nameStart, ui.onNodeWithText("Station 1").fetchSemanticsNode().boundsInRoot.left)
     }
 
