@@ -128,6 +128,21 @@ class TvStartupTest {
         assertFalse(startup.consume(pending, automation))
     }
 
+    @Test fun linksSupersedeBothTypesOfAutomaticEntryWhileWaitingForProfileSelection() {
+        ShadowSettings.setCanDrawOverlays(true)
+        for (trigger in TvLaunchTrigger.entries) {
+            assertTrue(automation.setEnabled(trigger, true))
+            val intent = issue(trigger)
+            startup.receive(intent, true, automation)
+            val pending = assertNotNull(startup.pending)
+            assertEquals(trigger, pending.trigger)
+            startup.receive(Intent(Intent.ACTION_VIEW, Uri.parse("silo://item/movie")), false, automation)
+            assertFalse(startup.consume(pending, automation))
+            startup.receive(intent, false, automation)
+            assertNull(startup.pending)
+        }
+    }
+
     @Test fun optInsAreIndependentAndAccessByItselfNeverLaunches() {
         ShadowSettings.setCanDrawOverlays(true)
         for (trigger in TvLaunchTrigger.entries) {

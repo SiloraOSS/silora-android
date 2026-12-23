@@ -19,6 +19,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSettings
+import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -61,6 +63,62 @@ class TvWakeTest {
 
     private fun finishGracePeriod() {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+    }
+
+    @Test fun eachStartupScreenSurvivesEveryBootAndWakeCombination() {
+        val prefs = app.getSharedPreferences("startup_screens", 0)
+        val live = LiveTvExperiment(prefs)
+        live.setEnabled(true)
+        var bootCount = 10
+        for (screen in TvStartupScreen.entries) {
+            live.setStartupScreen(screen)
+            for (bootOn in listOf(false, true)) for (wakeOn in listOf(false, true)) {
+                val case = "$screen boot=$bootOn wake=$wakeOn"
+                assertTrue(automation.setEnabled(boot, bootOn), case)
+                assertTrue(automation.setEnabled(wake, wakeOn), case)
+                // Drain a service start caused by the switch itself before simulating a reboot.
+                android.nextStartedService
+                Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, ++bootCount)
+                automation = TvAutoLaunch(app) { 10_000L }
+                repeat(2) { automation.onBootCompleted() }
+                assertEquals(if (wakeOn) service else null, android.nextStartedService?.component, case)
+                assertNull(android.nextStartedService, case)
+                if (wakeOn) automation.onWakeListenerReady()
+
+                fun checkEntry(trigger: TvLaunchTrigger, expected: Boolean) {
+                    val intent = android.nextStartedActivity
+                    assertEquals(expected, intent != null, case)
+                    if (intent != null) {
+                        startup.receive(intent, cold = trigger == boot, automation)
+                        val request = assertNotNull(startup.pending, case)
+                        assertEquals(trigger, request.trigger, case)
+                        assertTrue(startup.consume(request, automation), case)
+                        assertFalse(startup.consume(request, automation), case)
+                    }
+                    assertNull(android.nextStartedActivity, case)
+                    assertEquals(screen, LiveTvExperiment(prefs).startupScreen.value, case)
+                }
+
+                checkEntry(boot, bootOn)
+                signal(false)
+                repeat(2) { signal(true) }
+                finishGracePeriod()
+                checkEntry(wake, wakeOn)
+            }
+        }
+    }
+
+    @Test fun anotherSleepDuringResumeGraceSuppressesTheFirstWake() {
+        signal(false)
+        signal(true)
+        signal(false)
+        finishGracePeriod()
+        assertNull(android.nextStartedActivity)
+        signal(true)
+        finishGracePeriod()
+        startup.receive(assertNotNull(android.nextStartedActivity), false, automation)
+        assertEquals(wake, startup.pending?.trigger)
+        assertNull(android.nextStartedActivity)
     }
 
     @Test fun wakeAloneRearmsAtBootWithoutOpeningEvenAfterBootIsToggled() {

@@ -1758,6 +1758,17 @@ before navigating to Home or a different live destination. Test with
 and wake, including wake-only after reboot. Verify immediate opt-out, grant
 loss, force-stop and manual rearming without a spurious launch or retry loop.
 
+Retain the twelve combinations of destination and opt-ins in
+`TvWakeTest.eachStartupScreenSurvivesEveryBootAndWakeCombination` and the
+second sleep during the resume delay in
+`anotherSleepDuringResumeGraceSuppressesTheFirstWake`. Check Android access
+on both sides of each physical reboot. Verify the selected destination after
+profile clearance. Record the wake reason separately for ADB and HDMI-CEC.
+A panel power change alone cannot establish that the player entered standby.
+In `TvStartupTest`, a link during profile selection must supersede either
+automatic request. Keep the single protected profile retry case in
+`TvProfileSelectionGridScopeTest` so a failed load cannot bypass the PIN.
+
 ## TV display and subtitle sizing (`tv-display`, `tv-subtitle-size`)
 
 - In Playback → Advanced, keep independent resolution and frame-rate settings and
