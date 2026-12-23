@@ -1748,8 +1748,10 @@ to the controls. `LiveRecoveryPlayerTest` checks the header position partway
 through the transition after one OK press. Confirm Play/Pause receives focus
 without toggling playback on the TV.
 Keep 28 dp side margins in `NowPlayingBanner`. In the shared header, fit
-`LiveChannelLogo` into 88 × 65 dp with a 16 dp gap to the text. Omit both
-the box and gap when the channel has no logo. Align badges on the right
+`LiveChannelLogo` into 97 × 72 dp with a 16 dp gap to the text. Verify the
+channel name, title and Up Next start 141 dp from the left in both Info
+and Controls. With no logo, omit the box and gap so text starts at the
+28 dp margin. Align badges on the right
 beside Up Next in both panels. Check long listings with and without logos,
 catch-up without Up Next and each missing badge. Hide the row only when it
 has neither a listing nor any badges. Preserve Play/Pause focus and Recents.

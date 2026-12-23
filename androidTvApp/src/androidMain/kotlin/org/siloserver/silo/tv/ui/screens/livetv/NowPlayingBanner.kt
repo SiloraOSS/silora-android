@@ -316,7 +316,7 @@ internal fun NowPlayingBanner(
     val panelTransitionMs = 220
     BannerColumn {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (logo != null) LiveChannelLogo(logo, Modifier.size(88.dp, 65.dp))
+            if (logo != null) LiveChannelLogo(logo, Modifier.size(97.dp, 72.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(if (replay != null) stringResource(R.string.live_tv_replay_channel, channel.name) else channel.name,
