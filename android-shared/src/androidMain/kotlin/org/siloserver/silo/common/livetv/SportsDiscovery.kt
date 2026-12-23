@@ -1,6 +1,7 @@
 package org.siloserver.silo.common.livetv
 
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.IdentityHashMap
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +49,7 @@ internal suspend fun firstSportsMatches(
         })
     }
     if (certain.none { it.feeds.isNotEmpty() }) return@withContext null
-    SportsSchedule(certain, complete = false)
+    SportsSchedule(certain, complete = false, nextChange = first.nextChange, playlistOffsets = first.playlistOffsets)
 }
 
 /** Keep provider slots and cached XMLTV local. Scan once, then match only the
@@ -64,6 +65,7 @@ internal suspend fun discoverSportsEvents(
     evidence: List<SportsEvent>? = null,
     confirmedLive: Set<String> = emptySet(),
     matching: SportsMatching = SportsMatching.Strict,
+    checkedOffsets: Map<String, ZoneOffset> = emptyMap(),
 ): SportsSchedule = withContext(Dispatchers.Default) {
     require(until > from)
     val discovery = SportsDiscovery(events, from, until, now, confirmedLive, matching)
@@ -77,8 +79,9 @@ internal suspend fun discoverSportsEvents(
         discovery.visit(channel, programs, providerZones[channel.playlist])
     }
     val slate = evidence ?: discovery.reconcile()
-    val listings = discovery.listings(slate)
-    SportsSchedule(listings, complete, slate, discovery.nextChange)
+    val offsets = if (complete) checkedOffsets.ifEmpty { discovery.playlistOffsets() } else emptyMap()
+    val listings = discovery.listings(slate, offsets)
+    SportsSchedule(listings, complete, slate, discovery.nextChange, offsets)
 }
 
 private data class SportsRow(
@@ -105,6 +108,16 @@ internal class SportsDiscovery(
         it.inWindow() || it.start > 0 && (!distinctFixture(it.start, from) || !distinctFixture(it.start, until))
     }
     val existing = SportsMatcher(slate.mapNotNull { it.asGame() })
+    private val clockSamples = mutableMapOf<String, SportsClockSamples>()
+    private val scheduled = slate.filter {
+        !it.local && it.start in from until until &&
+            it.status != SportsStatus.CANCELED && it.status != SportsStatus.POSTPONED
+    }.mapTo(hashSetOf()) { it.id }
+
+    fun playlistOffsets() = clockSamples.mapNotNull { (playlist, samples) ->
+        samples.confirmed()?.let { playlist to it }
+    }.toMap()
+
     // Limit approximate evidence to independently scheduled games. A typo
     // discovered in one playlist must never become an alias in another.
     private val fuzzy = if (matching == SportsMatching.Strict || !existing.hasNames) null
@@ -205,6 +218,13 @@ internal class SportsDiscovery(
                 possibleEvent(program.description)) discover(program.description, program.start, program.end, hint)
         }
         if (slot == null && relevant.isEmpty()) return
+        if (slot != null && zone == null && relevant.isNotEmpty() && scheduled.isNotEmpty()) {
+            existing.clockSample(channel, programs)?.let { (game, start) ->
+                if (game in scheduled) observedFeedOffset(raw, start)?.let { offset ->
+                    clockSamples.getOrPut(channel.playlist) { SportsClockSamples() }.record(game, offset)
+                }
+            }
+        }
         // On a named feed even a non-sports program can block the channel
         // while it airs. Ignore unrelated programming on ordinary stations.
         for (program in if (slot != null) programs else relevant) {
@@ -260,7 +280,10 @@ internal class SportsDiscovery(
 
     suspend fun listings(): List<SportsListing> = listings(reconcile())
 
-    suspend fun listings(reconciled: List<SportsEvent>): List<SportsListing> {
+    suspend fun listings(
+        reconciled: List<SportsEvent>,
+        offsets: Map<String, ZoneOffset> = playlistOffsets(),
+    ): List<SportsListing> {
         val events = reconciled.filter { it.inWindow() }
         val active = events.filter { it.available() }
         for (event in active) {
@@ -300,7 +323,16 @@ internal class SportsDiscovery(
                     programs.any { now in it.start until it.end }) continue
                 if (hit.evidence == SportsEvidence.EventChannel &&
                     (hit.game.start == 0L || !today) && feedStart == null) continue
-                add(hit.game.id, SportsFeed(channel, hit.evidence, hit.timing))
+                // An inferred clock can confirm an existing exact match only.
+                // Keep other feeds unverified in the full list. For instance,
+                // hockey coverage can start half an hour before puck drop.
+                val offset = offsets[channel.playlist]
+                val timing = if (offset != null && zone == null && hit.evidence == SportsEvidence.EventChannel &&
+                    hit.timing == SportsTiming.Unverified && hit.game.id in scheduled &&
+                    matchesPlaylistClock(raw, hit.game.start, offset)) {
+                    SportsTiming.ProviderClock
+                } else hit.timing
+                add(hit.game.id, SportsFeed(channel, hit.evidence, timing))
             }
             for (program in relevant) {
                 if (program.end <= now && confirmedLive.isEmpty()) continue

@@ -1,5 +1,6 @@
 package org.siloserver.silo.common.livetv
 
+import java.time.ZoneOffset
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -80,4 +81,5 @@ internal data class SportsSchedule(
     val evidence: List<SportsEvent> = emptyList(),
     // First known time when the same inputs could produce different feeds.
     val nextChange: Long = Long.MAX_VALUE,
+    val playlistOffsets: Map<String, ZoneOffset> = emptyMap(),
 )

@@ -441,6 +441,22 @@ internal class SportsMatcher(
     private class Label(val game: SportsGame, val evidence: SportsEvidence, val timing: SportsTiming)
     private val labels = hashMapOf<Pair<String, ZoneId?>, Label?>()
 
+    // Require an independently matched title and channel name for the same
+    // scheduled game. No fuzzy evidence, unlabeled team feeds or local guesses.
+    internal fun clockSample(channel: LiveChannel, programs: List<GuideProgram>): Pair<String, Long>? {
+        val name = channel.providerName
+        if (!explicitPair.containsMatchIn(name) || !feedClock.containsMatchIn(name)) return null
+        val feed = channelMatch(name, null) ?: return null
+        if (feed.evidence != SportsEvidence.EventChannel || feed.timing != SportsTiming.Unverified) return null
+        val start = feed.game.start
+        val slot = programs.singleOrNull {
+            start in it.start until it.end || it.start in start..(start + SPORTS_START_SLOP)
+        } ?: return null
+        val hit = listing(channel, slot) ?: return null
+        if (hit.game != feed.game || hit.evidence != SportsEvidence.GuideTitle) return null
+        return hit.game.id to slot.start
+    }
+
     private fun channelMatch(raw: String, zone: ZoneId?): Label? {
         if (!plausibleTitle(raw)) return null
         if (sportsExcluded.containsMatchIn(raw) || sportsPlaceholder(raw)) return null

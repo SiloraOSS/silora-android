@@ -84,8 +84,13 @@ class SportsScanTest {
         fun evidence(at: Long, rows: SportsSchedule = schedule, event: SportsEvent = game, elapsed: Long = at - 100) =
             read.tuneEvidence(emptyList(), listOf(event), 0, 86_400, at, rows, elapsed)
         assertFalse(read.current(emptyList(), events, 0, 86_400, 340, schedule, elapsedNow = 240))
-        assertEquals(events, evidence(340, event = game.copy(homeScore = 17)))
+        assertEquals(schedule, evidence(340, event = game.copy(homeScore = 17)))
         assertNull(evidence(340, schedule.copy(complete = false)))
+        val early = schedule.copy(complete = false, evidence = emptyList(),
+            playlistOffsets = mapOf("test" to java.time.ZoneOffset.ofHours(-5)))
+        assertEquals(early, evidence(340, early))
+        assertNull(evidence(600, early))
+        assertFalse(read.current(emptyList(), events, 0, 86_400, 110, early, elapsedNow = 10))
         assertNull(evidence(340, event = game.copy(status = SportsStatus.FINAL)))
         assertNull(evidence(340, elapsed = 100))
         assertNull(evidence(600))

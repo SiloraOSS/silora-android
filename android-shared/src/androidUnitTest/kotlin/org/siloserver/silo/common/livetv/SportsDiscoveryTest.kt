@@ -41,6 +41,31 @@ internal fun SportsDiscovery.add(
 internal fun SportsListing.ids() = feeds.map { it.channel.id }
 
 class SportsDiscoveryTest {
+    @Test fun onlyIndependentConsistentGuideClocksCountForEachPlaylist() {
+        val first = game("NCAAF", "Oregon", "Ohio State")
+        val second = game("NCAAF", "Georgia", "Alabama")
+        val third = game("NCAAF", "Michigan", "Texas")
+        val goal = game("NCAAF", "Washington", "Arizona State")
+        fun result(another: String?, conflicting: Boolean = false): SportsTiming {
+            val games = sportsDay(first, second, third, goal) {
+                add(1, "NCAAF 01: 13:00 ${goal.title}", zone = null)
+                // Repeated feeds cannot establish a clock, even across groups.
+                for (n in 2L..5L) add(n, "NCAAF $n: 13:00 ${first.title}", guide(first.title), zone = null)
+                add(6, "NCAAF 06: 13:00 ${second.title}", guide(second.title), zone = null)
+                add(7, "NCAAF 07: 13:00 ${third.title}", guide(third.title), playlist = "other", zone = null)
+                add(8, "NCAAF 08: 13:00 ${third.title}", guide("Local News"), zone = null)
+                add(9, "NCAAF 09: 18:00 UTC ${third.title}", guide(third.title), zone = null)
+                if (another != null) add(10, "NCAAF 10: $another ${third.title}", guide(third.title), zone = null)
+                if (conflicting) add(11, "NCAAF 11: 10:00 ${first.title}", guide(first.title), zone = null)
+            }
+            return games.single { it.event.id == goal.id }.feeds.single().timing
+        }
+        assertEquals(SportsTiming.Unverified, result(null))
+        assertEquals(SportsTiming.Unverified, result("10:00"))
+        assertEquals(SportsTiming.Unverified, result("13:00", conflicting = true))
+        assertEquals(SportsTiming.ProviderClock, result("13:00"))
+    }
+
     @Test fun freshLiveStatusExtendsOnlyTheIdentifiedMatchup() = runBlocking {
         val game = game("NFL", "Tennessee Titans", "Indianapolis Colts").copy(status = SportsStatus.LIVE)
         val other = game("NFL", "New York Giants", "Cleveland Browns")

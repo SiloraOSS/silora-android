@@ -19,6 +19,26 @@ internal val nets = SportsGame("nets", "NBA", kickoff + 7200,
     SportsTeam("Brooklyn Nets", setOf("Nets", "BKN")), SportsTeam("Washington Wizards", setOf("Wizards", "WAS")))
 
 class SportsMatcherTest {
+    @Test fun samplesUseBroadcastStartAndNeedOnePossibleCivilOffset() {
+        fun time(value: String) = Instant.parse(value).epochSecond
+        val start = time("2026-12-23T01:30:00Z")
+        assertEquals(ZoneOffset.ofHours(-5), observedFeedOffset("20:30 Wildcats vs Huskies 12-22", start))
+        assertEquals(ZoneOffset.ofHoursMinutes(5, 45), observedFeedOffset("7:15 AM Lions vs Bears", start))
+        assertNull(observedFeedOffset("20:30 ET Wildcats vs Huskies", start))
+        assertNull(observedFeedOffset("20:30 Wildcats vs Huskies 12-20", start))
+        assertNull(observedFeedOffset("Dec 20 20:30 Wildcats vs Huskies", start))
+        assertNull(observedFeedOffset("20:30 Wildcats vs Huskies 21:00", start))
+        assertNull(observedFeedOffset("20:29 Wildcats vs Huskies", start))
+        // UTC+13 and UTC-11 put the clock on different dates.
+        assertNull(observedFeedOffset("14:30 Wildcats vs Huskies", start))
+        assertEquals(ZoneOffset.ofHours(13), observedFeedOffset("14:30 Wildcats vs Huskies 12-23", start))
+        val offset = ZoneOffset.ofHours(-5)
+        assertTrue(matchesPlaylistClock("Dec 22 20:15 Wildcats vs Huskies", start, offset))
+        assertFalse(matchesPlaylistClock("Dec 23 20:15 Wildcats vs Huskies", start, offset))
+        assertFalse(matchesPlaylistClock("20:30 Wildcats vs Huskies 21:00", start, offset))
+        assertFalse(matchesPlaylistClock("20:30 PT Wildcats vs Huskies", start, offset))
+    }
+
     private val slate = listOf(colts, browns, nets)
     private val matcher = SportsMatcher(slate)
 

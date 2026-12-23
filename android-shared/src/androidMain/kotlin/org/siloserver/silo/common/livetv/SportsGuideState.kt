@@ -21,6 +21,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -105,8 +106,10 @@ internal class SportsRead(
     fun tuneEvidence(
         latest: List<SportsInput>, slate: List<SportsEvent>, start: Long, end: Long, now: Long,
         schedule: SportsSchedule, elapsedNow: Long = SystemClock.elapsedRealtime() / 1000,
-    ): List<SportsEvent>? = schedule.evidence.takeIf {
-        schedule.complete && now < schedule.nextChange &&
+    ): SportsSchedule? = schedule.takeIf {
+        // An early batch can establish the label clock, never the full set
+        // of competing fixtures. Both expire when their source rows change.
+        (it.complete || it.playlistOffsets.isNotEmpty()) && now < it.nextChange &&
             current(latest, slate, start, end, now, elapsedNow = elapsedNow)
     }
 
@@ -181,6 +184,7 @@ internal suspend fun SportsEvent.recheckFeed(
     requireIndependentRow: Boolean = false,
     confirmedLive: Set<String> = emptySet(),
     matching: SportsMatching = SportsMatching.Strict,
+    checkedOffsets: Map<String, ZoneOffset> = emptyMap(),
 ): SportsFeed? {
     if (requireIndependentRow && isFight) return null
     val source = playlists.singleOrNull { it.source.key == key.playlist } ?: return null
@@ -191,7 +195,7 @@ internal suspend fun SportsEvent.recheckFeed(
     val targeted = requireIndependentRow || evidence != null || !local && !(isFight && segment != null)
     val candidates = if (targeted) listOf(source.copy(catalog = listOf(current))) else playlists
     val check = discoverSportsEvents(events, candidates, from, until, now, selectedOnly = targeted, evidence = evidence,
-        confirmedLive = confirmedLive, matching = matching)
+        confirmedLive = confirmedLive, matching = matching, checkedOffsets = checkedOffsets)
     if ((requireIndependentRow || evidence != null) && !check.complete) return null
     val hit = check.replacementFor(this) ?: return null
     if (!sameBroadcastAs(hit.event)) return null
@@ -501,7 +505,7 @@ class SportsGuideState(private val session: Session = Session()) {
                 // A provider can move a group into Locals without changing
                 // the matched streams or the event metadata.
                 if (next.listings != schedule.listings || lastRead?.sameGroups(inputs) != true) rows = text
-                lastRead = reading.takeIf { next.complete }
+                lastRead = reading.takeIf { next.complete || next.playlistOffsets.isNotEmpty() }
                 publish(next)
                 scannedMetadata = metadata
                 checkedAt = metadataCheckedAt
@@ -513,7 +517,7 @@ class SportsGuideState(private val session: Session = Session()) {
             observeSportsScans(
                 // A partial read retries on a new poll or reopen. A complete
                 // one has its own deadline, independent of metadata polls.
-                polls = snapshotFlow { if (lastRead == null) metadataCheckedAt else now },
+                polls = snapshotFlow { if (lastRead == null || !schedule.complete) metadataCheckedAt else now },
                 current = ::current,
                 reusable = ::reusable,
                 scan = { at ->
@@ -553,8 +557,9 @@ class SportsGuideState(private val session: Session = Session()) {
                 val slate = metadata.events
                 val live = metadata.confirmedLiveGames(metadataCheckedAt, at)
                 check = SportsRead(inputs, slate, from, until, at, confirmedLive = live, matching = matching)
-                val evidence = lastRead?.takeIf { it.matching == matching && it.confirmedLive == live }
+                val prior = lastRead?.takeIf { it.matching == matching && it.confirmedLive == live }
                     ?.tuneEvidence(inputs, slate, from, until, at, schedule)
+                val evidence = prior?.takeIf { it.complete }?.evidence
                 val tryRow = !triedRow && needsContext && evidence == null
                 fresh = try {
                     if (source == null || !source.playlist.enabled ||
@@ -562,6 +567,7 @@ class SportsGuideState(private val session: Session = Session()) {
                     else request.event.recheckFeed(
                         channel.key, request.feed.segment, slate, inputs.map { it.search }, from, until, at, evidence,
                         requireIndependentRow = tryRow, confirmedLive = live, matching = matching,
+                        checkedOffsets = prior?.playlistOffsets.orEmpty(),
                     )
                 } catch (_: IOException) { null }
                 currentCoroutineContext().ensureActive()

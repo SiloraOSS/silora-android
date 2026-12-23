@@ -101,6 +101,27 @@ and playback behavior. Verify the following after upstream changes.
   recovery for date GETs. Check that the two-minute poll refreshes after the
   service closes idle sockets. Browsing must not tune a stream or poll
   subscription usage.
+- **Clocks in channel names.** In `SportsDiscovery`, `SportsMatcher` and
+  `SportsFeedTime`, compare strict team labels with the start of their own
+  matching EPG titles. Require three distinct scheduled games in one playlist
+  and scan to agree on an offset. Discard mixed offsets. Keep explicit zones,
+  guide conflicts, competing fixtures and date checks authoritative. Apply the
+  offset only to an otherwise unambiguous scheduled team feed. In
+  `SportsGuideState`, recheck the selected row and reuse only current clock
+  evidence from `SportsSchedule`. Never infer the full slate from early results.
+  Run `SportsMatcherTest`, `SportsDiscoveryTest`, `SportsCatalogTest` and
+  `SportsScanTest`. Verify a ranked matchup with no EPG on its own channel
+  appears in the first and final lists without a time warning. A learned
+  offset must never remove an otherwise eligible channel from the full
+  list. Check coverage starting 30 minutes before puck drop and make
+  sure a second scheduled matchup still blocks ambiguous choices.
+- **Live game omissions.** Keep the shared service's bulk score request and
+  two-minute refresh. In `../silora-sports-service`, verify `guide.go` and
+  `upstream.go` against `missing_scores_test.go`. A fresh bulk response can
+  omit a game. Check up to six eligible individual records per date using
+  only the schedule IDs. Require the original league, teams in order, start
+  and ID. Ignore stale details and never infer a live game from kickoff alone.
+  Keep these lookups off the Android clients.
 - **Wrestling.** Keep AEW shows separate from team games and UFC or
   boxing cards. Check `SportsWrestling`, `SportsDiscovery`, `SportsReconcile`
   and `SportsGuideState` for matching and revalidation by title, episode

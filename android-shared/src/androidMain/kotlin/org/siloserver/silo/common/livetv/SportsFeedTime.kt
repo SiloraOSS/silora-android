@@ -57,6 +57,54 @@ private fun MatchResult.time(): LocalTime? {
 
 private val writtenDate = Regex("""(?i)\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})\s*$""")
 
+private fun MatchResult?.matchesMonthDay(day: LocalDate): Boolean {
+    if (this == null) return true
+    val (month, number) = destructured
+    return day.month.name.startsWith(month, ignoreCase = true) && day.dayOfMonth == number.toInt()
+}
+
+// The IPTV account zone may differ from clocks in channel names. Without
+// a date, a wall time may admit two different offsets a day apart.
+private fun unzonedClockDeltas(label: String, start: Long): List<Long> {
+    val clock = feedClock.find(label) ?: return emptyList()
+    if (feedZone(label, clock, null) != null || clock.next() != null) return emptyList()
+    val time = clock.time() ?: return emptyList()
+    val date = feedDate.find(label)
+    val written = writtenDate.find(label.take(clock.range.first))
+    val utcDay = Instant.ofEpochSecond(start).atOffset(ZoneOffset.UTC).toLocalDate()
+    return (-1L..1L).mapNotNull { shift ->
+        val day = utcDay.plusDays(shift)
+        if (!date.dateMatches(day) || !written.matchesMonthDay(day)) null
+        else day.atTime(time).toEpochSecond(ZoneOffset.UTC) - start
+    }
+}
+
+// Learn from the actual guide start. Only when checking a different feed
+// against kickoff do we allow the usual margin for early coverage.
+internal fun observedFeedOffset(label: String, guideStart: Long): ZoneOffset? =
+    unzonedClockDeltas(label, guideStart).singleOrNull {
+        it in -12 * 3600L..14 * 3600L && it % 900L == 0L
+    }?.let { ZoneOffset.ofTotalSeconds(it.toInt()) }
+
+internal fun matchesPlaylistClock(label: String, start: Long, offset: ZoneOffset): Boolean =
+    unzonedClockDeltas(label, start).any { abs(it - offset.totalSeconds) <= SPORTS_START_SLOP }
+
+/** One playlist and one guide scan only. Simulcasts count as one game.
+ * Mixed offsets (including a daylight saving change) leave timing unverified. */
+internal class SportsClockSamples {
+    private val games = mutableSetOf<String>()
+    private var offset: ZoneOffset? = null
+    private var mixed = false
+
+    fun record(game: String, observed: ZoneOffset) {
+        if (offset != null && offset != observed) mixed = true
+        offset = observed
+        if (games.size < 3) games.add(game)
+    }
+
+    fun confirmed(): ZoneOffset? = offset?.takeIf { !mixed && games.size >= 3 }
+}
+
 /** Early coverage needs the exact announced kickoff in an unambiguous zone.
  * Check both "12.20 4:25 PM ET" and "Dec 20 4:25 PM (EST)" against that instant. */
 internal fun confirmsSportsStart(label: String, start: Long, zone: ZoneId?): Boolean {
@@ -65,9 +113,7 @@ internal fun confirmsSportsStart(label: String, start: Long, zone: ZoneId?): Boo
     val local = Instant.ofEpochSecond(start).atZone(source).toLocalDateTime()
     if (clock.time() != local.toLocalTime() || source.rules.getValidOffsets(local).size != 1) return false
     if (!feedDate.find(label).dateMatches(local.toLocalDate())) return false
-    val date = writtenDate.find(label.take(clock.range.first)) ?: return true
-    val (month, day) = date.destructured
-    return local.month.name.startsWith(month, ignoreCase = true) && local.dayOfMonth == day.toInt()
+    return writtenDate.find(label.take(clock.range.first)).matchesMonthDay(local.toLocalDate())
 }
 
 /** Compare wall times in the feed's known zone. Never substitute the phone's

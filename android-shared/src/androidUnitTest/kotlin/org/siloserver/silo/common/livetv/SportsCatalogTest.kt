@@ -455,6 +455,66 @@ class SportsCatalogTest {
         }
     }
 
+    @Test fun verifiedPlaylistClocksPromoteOnlyTheRightUnzonedEventInBothPasses() = runBlocking {
+        val start = Instant.parse("2026-12-23T01:40:00Z").epochSecond
+        val from = start - 17 * 3600
+        val until = from + 86400
+        val at = start + 3600
+        fun game(a: String, b: String, hour: Long) = SportsEvent(a, "NCAAF", hour, "$a vs $b",
+            SportsParticipant(a), SportsParticipant(b))
+        val target = game("Washington", "Arizona State", start)
+        val anchors = listOf(game("Oregon", "Ohio State", start - 600),
+            game("Texas", "Michigan", start - 4200), game("Alabama", "Georgia", start - 7800))
+        val slate = listOf(target) + anchors
+        val label = "NCAAF 003: 20:30 Arizona State vs #22 Washington 12-22"
+        val channels = listOf(LiveChannel(1, label), LiveChannel(2, label.replace("20:30", "20:10")),
+            LiveChannel(3, label.replace("20:30", "01:30 UTC").replace("12-22", "12-23")),
+            LiveChannel(4, label), LiveChannel(5, label.replace("12-22", "12-19")),
+            LiveChannel(6, label.replace("20:30", "20:30 CT"))) +
+            anchors.mapIndexed { i, game -> LiveChannel(10L + i, "NCAAF 01$i: ${20 - i}:30 ${game.title} 12-22") }
+        val ids = channels.associate { it.id to it.id.toString() }
+        val owner = source("east", GuideLineup(ids, emptyMap(), channels))
+        val second = source("other", GuideLineup(emptyMap(), emptyMap(), listOf(LiveChannel(1, label))))
+        val fmt = DateTimeFormatter.ofPattern("yyyyMMddHHmmss", Locale.ROOT).withZone(ZoneOffset.UTC)
+        fun stamp(start: Long) = fmt.format(Instant.ofEpochSecond(start)) + " +0000"
+        fun row(id: Long, start: Long, title: String) =
+            """<programme channel="$id" start="${stamp(start)}" stop="${stamp(start + 14400)}"><title>$title</title></programme>"""
+        val listings = anchors.mapIndexed { i, g -> row(10L + i, g.start, g.title) }.joinToString("") +
+            row(4, start - 600, "Local News")
+        xml(listings, ids).use { reader ->
+            val playlists = listOf(owner.snapshot(provider.id to reader), second.snapshot())
+            fun SportsSchedule.options() = this.listings.single { it.event.id == target.id }.feeds
+            val early = firstSportsMatches(slate, playlists, from, until, at)!!
+            val full = discoverSportsEvents(slate, playlists, from, until, at)
+            assertEquals(listOf(1L, 3L), early.options().map { it.channel.id })
+            assertTrue(early.options().all { it.timing == SportsTiming.ProviderClock && !it.fuzzy })
+            val own = full.options().filter { it.channel.playlist == owner.key }
+            assertEquals(early.options(), own.filter { it.timing == SportsTiming.ProviderClock })
+            // A 30-minute pregame stays in the full list with its time warning.
+            assertEquals(listOf(2L), own.filter { it.timing == SportsTiming.Unverified }.map { it.channel.id })
+            assertEquals(SportsTiming.Unverified, full.options().single { it.channel.playlist == second.key }.timing)
+            for (scan in listOf(early, full)) {
+                val feed = scan.options().first()
+                assertEquals(mapOf(owner.key to ZoneOffset.ofHours(-5)), scan.playlistOffsets)
+                suspend fun recheck(id: Long) = target.recheckFeed(ChannelKey(owner.key, id), null, slate,
+                    playlists, from, until, at, scan.evidence.takeIf { scan.complete }, checkedOffsets = scan.playlistOffsets)
+                assertEquals(feed, recheck(1))
+                assertEquals(SportsTiming.Unverified, recheck(2)?.timing)
+                assertNull(recheck(4))
+                assertNull(recheck(6))
+            }
+
+            // Even a consistent offset cannot choose between two scheduled games.
+            val twice = slate + target.copy(id = "rematch", start = start + 3 * 3600)
+            val firstLeg = firstSportsMatches(twice, playlists, from, until, at)!!
+            val both = discoverSportsEvents(twice, playlists, from, until, at)
+            for (scan in listOf(firstLeg, both)) {
+                assertEquals(listOf(3L), scan.options().map { it.channel.id })
+                assertFalse(scan.listings.single { it.event.id == "rematch" }.feeds.any { it.channel.id == 1L })
+            }
+        }
+    }
+
     @Test fun theFirstBatchHonorsConflictsAndDefersAmbiguousNamesToTheFullScan() = runBlocking {
         val event = SportsEvent("known", "NFL", now, "Tennessee Titans vs Indianapolis Colts",
             SportsParticipant("Tennessee Titans"), SportsParticipant("Indianapolis Colts"))
