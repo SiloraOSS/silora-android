@@ -43,6 +43,7 @@ internal data class LiveGuideOptions(
     val showCatchUp: Boolean = true,
     val twoLineNames: Boolean = false,
     val scrollNames: Boolean = false,
+    val scrollGroupNames: Boolean = false,
     val loopChannels: Boolean = true,
     val reverseGuidePaging: Boolean = false,
     val localTimeshift: Boolean = false,
@@ -114,6 +115,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             showCatchUp = prefs.getBoolean(CATCH_UP, defaults.showCatchUp),
             twoLineNames = prefs.getBoolean(TWO_LINES, defaults.twoLineNames),
             scrollNames = prefs.getBoolean(SCROLL, defaults.scrollNames),
+            scrollGroupNames = prefs.getBoolean(SCROLL_GROUP_NAMES, defaults.scrollGroupNames),
             loopChannels = prefs.getBoolean(LOOP, defaults.loopChannels),
             reverseGuidePaging = prefs.getBoolean(REVERSE_GUIDE_PAGING, defaults.reverseGuidePaging),
             adaptiveBuffering = prefs.getBoolean(ADAPTIVE_BUFFERING, defaults.adaptiveBuffering),
@@ -152,6 +154,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         CATCH_UP to showCatchUp,
         TWO_LINES to twoLineNames,
         SCROLL to scrollNames,
+        SCROLL_GROUP_NAMES to scrollGroupNames,
         LOOP to loopChannels,
         REVERSE_GUIDE_PAGING to reverseGuidePaging,
         INACTIVITY_MINUTES to inactivityTimeout.minutes,
@@ -219,6 +222,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val CATCH_UP = "live_tv_guide_catch_up"
         const val TWO_LINES = "live_tv_guide_two_lines"
         const val SCROLL = "live_tv_guide_scroll"
+        const val SCROLL_GROUP_NAMES = "live_tv_guide_scroll_group_names"
         const val LOOP = "live_tv_guide_loop"
         const val REVERSE_GUIDE_PAGING = "live_tv_guide_reverse_paging"
         const val ADAPTIVE_BUFFERING = "live_tv_adaptive_buffering"

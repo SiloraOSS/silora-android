@@ -839,6 +839,9 @@ private fun Modifier.guideFocusStyle(colors: ColorScheme): Modifier {
     return background(color.copy(alpha = .10f), shape).border(2.dp, color, shape)
 }
 
+internal fun Modifier.guideNameMarquee(enabled: Boolean = true): Modifier =
+    if (enabled) basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 28.dp) else this
+
 @Composable
 private fun GuideChannelName(name: String, color: Color, twoLines: Boolean, scroll: Boolean, modifier: Modifier) {
     val style = MaterialTheme.typography.labelLarge.copy(color = color)
@@ -849,9 +852,8 @@ private fun GuideChannelName(name: String, color: Color, twoLines: Boolean, scro
 
     // basicMarquee measures its child with unlimited width. Wrap first so the
     // first line stays put and short names keep their normal layout.
-    val marquee = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 28.dp)
     if (!twoLines) {
-        Text(name, modifier.then(marquee), maxLines = 1, style = style)
+        Text(name, modifier.guideNameMarquee(), maxLines = 1, style = style)
         return
     }
     BoxWithConstraints(modifier) {
@@ -862,7 +864,7 @@ private fun GuideChannelName(name: String, color: Color, twoLines: Boolean, scro
             val split = layout.getLineStart(1)
             Column {
                 Text(name.substring(0, split).trimEnd(), maxLines = 1, style = style)
-                Text(name.substring(split), marquee, maxLines = 1, style = style)
+                Text(name.substring(split), Modifier.guideNameMarquee(), maxLines = 1, style = style)
             }
         } else {
             Text(name, maxLines = 2, style = style)

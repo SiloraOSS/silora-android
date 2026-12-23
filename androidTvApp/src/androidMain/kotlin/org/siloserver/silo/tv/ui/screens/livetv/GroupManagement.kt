@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
@@ -183,11 +184,13 @@ internal fun ColumnScope.GroupEditorList(
     draft: GroupEditor,
     sources: Map<String, PlaylistGuide>,
     saving: Boolean,
+    scrollGroupNames: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val reorder = draft.mode == GroupMode.Reorder
     val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
     val list = rememberLazyListState((draft.index - 2).coerceAtLeast(0))
     val heading = if (reorder) R.string.live_tv_groups_reorder else R.string.live_tv_groups_manage
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,7 +219,7 @@ internal fun ColumnScope.GroupEditorList(
                 else -> return@onPreviewKeyEvent false
             }
             true
-        }.focusable(),
+        }.onFocusChanged { focused = it.isFocused }.focusable(),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         itemsIndexed(draft.rows, key = { _, row -> row.key() }) { i, row ->
@@ -248,7 +251,8 @@ internal fun ColumnScope.GroupEditorList(
                     stringResource(if (hidden) R.string.live_tv_group_hidden else R.string.live_tv_group_visible),
                     Modifier.size(19.dp), tint = ink)
                 Text(row.sidebarTitle(), style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f), color = if (hidden && !selectedRow) ink.copy(alpha = .55f) else ink)
+                    modifier = Modifier.weight(1f).guideNameMarquee(scrollGroupNames && selectedRow && focused),
+                    color = if (hidden && !selectedRow) ink.copy(alpha = .55f) else ink)
                 if (reorder) Icon(Icons.Filled.SwapVert, null, Modifier.size(20.dp),
                     tint = if (picked) ink else ink.copy(alpha = .55f))
             }

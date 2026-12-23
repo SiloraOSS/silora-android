@@ -71,6 +71,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -1100,6 +1101,7 @@ private fun LiveBrowser(
                 groups = groups,
                 expanded = expanded,
                 layout = guide.playlistLayout,
+                scrollGroupNames = guide.scrollGroupNames,
                 active = selected,
                 onPanel = { panel = it },
                 onSearch = {
@@ -1294,6 +1296,7 @@ private fun CategorySidebar(
     groups: ChannelGroups,
     expanded: Set<String>,
     layout: PlaylistLayout,
+    scrollGroupNames: Boolean,
     active: Category,
     onPanel: (GuidePanel) -> Unit,
     onSearch: () -> Unit,
@@ -1323,14 +1326,16 @@ private fun CategorySidebar(
             .onPreviewKeyEvent { saving },
     ) {
         val draft = manager.editor
+        val scroll = scrollGroupNames && panel == GuidePanel.Categories && !saving && LocalWindowInfo.current.isWindowFocused
         if (draft != null) {
-            GroupEditorList(draft, sources, saving)
+            GroupEditorList(draft, sources, saving, scrollGroupNames = scroll)
         } else key(manager.returnTo, layout) {
             Text(stringResource(R.string.live_tv_groups), style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
             CategoryList(
                 groups, expanded, layout, active, onSelect, onHold = { manager.menu = it },
                 returnTo = manager.returnTo,
+                scrollGroupNames = scroll && !manager.open,
                 panel = panel,
                 onPanel = onPanel,
             )
@@ -1347,6 +1352,7 @@ private fun CategoryList(
     onSelect: (Category) -> Unit,
     onHold: (Category) -> Unit,
     returnTo: Category?,
+    scrollGroupNames: Boolean,
     panel: GuidePanel,
     onPanel: (GuidePanel) -> Unit,
 ) {
@@ -1435,19 +1441,22 @@ private fun CategoryList(
                 (header == null && i == 0 && code == KeyEvent.KEYCODE_DPAD_UP) ||
                     (i == categories.lastIndex && code == KeyEvent.KEYCODE_DPAD_DOWN)
             }
-            val actions: (() -> Unit)? = when (item) {
-                is Category.Header, is Category.Group, is Category.All, is Category.Favorites -> { -> onHold(item) }
-                else -> null
-            }
+            val isGroup = item is Category.Group || item is Category.All || item is Category.Favorites
+            val actions: (() -> Unit)? = if (isGroup || item is Category.Header) ({ onHold(item) }) else null
             val rowKeys = if (actions != null) Modifier.groupPress({ onSelect(item) }, actions) else Modifier
             val indent = header == null && item.playlist != null && item !is Category.Header
+            // The remembered highlight survives a trip to navigation. Only actual focus scrolls a name.
+            var focused by remember { mutableStateOf(false) }
             Button(
                 onClick = { onSelect(item) },
                 onLongClick = actions,
                 modifier = Modifier.fillMaxWidth().padding(start = if (indent) 14.dp else 0.dp)
                     .then(description).then(boundary).then(rowKeys)
                     .then(if (initial == i) Modifier.focusRequester(focus) else Modifier)
-                    .onFocusChanged { if (it.isFocused) highlighted = item.key() },
+                    .onFocusChanged {
+                        focused = it.isFocused
+                        if (it.isFocused) highlighted = item.key()
+                    },
             ) {
                 if (item is Category.Header) {
                     Icon(
@@ -1468,7 +1477,8 @@ private fun CategoryList(
                         modifier = Modifier.padding(end = 8.dp).width(18.dp),
                     )
                 }
-                Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, modifier = Modifier.weight(1f).guideNameMarquee(scrollGroupNames && isGroup && focused),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (item.key() == activeKey) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.width(18.dp))
                 }

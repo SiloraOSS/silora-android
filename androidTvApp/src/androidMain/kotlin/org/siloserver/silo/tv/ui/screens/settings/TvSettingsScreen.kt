@@ -3613,6 +3613,12 @@ private fun LiveTvInterfaceRows(
     )
     SettingsFooterText(stringResource(R.string.live_tv_scroll_names_footer))
     SettingsToggleRow(
+        label = stringResource(R.string.live_tv_scroll_group_names),
+        checked = guide.scrollGroupNames,
+        onCheckedChange = { liveTv.setGuide(guide.copy(scrollGroupNames = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_scroll_group_names_footer))
+    SettingsToggleRow(
         label = stringResource(R.string.live_tv_show_catch_up),
         checked = guide.showCatchUp,
         onCheckedChange = { liveTv.setGuide(guide.copy(showCatchUp = it)) },

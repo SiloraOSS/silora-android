@@ -229,14 +229,18 @@ class LiveTvExperimentTest {
         assertTrue(liveTv.guide.value.loopChannels)
         assertFalse(liveTv.guide.value.reverseGuidePaging)
         assertTrue(liveTv.guide.value.showCombinedGroups)
+        assertFalse(liveTv.guide.value.scrollGroupNames)
         assertEquals(PlaylistLayout.Stacked, liveTv.guide.value.playlistLayout)
         liveTv.setGuide(liveTv.guide.value.copy(
             showCombinedGroups = false, reverseGuidePaging = true, playlistLayout = PlaylistLayout.OneAtATime,
+            scrollGroupNames = true,
         ))
         assertFalse(liveTv.guide.value.showChannelNumbers)
         liveTv.setGuide(liveTv.guide.value.copy(showChannelNumbers = true))
         assertFalse(LiveTvExperiment(prefs).guide.value.showCombinedGroups)
         assertEquals(PlaylistLayout.OneAtATime, LiveTvExperiment(prefs).guide.value.playlistLayout)
+        assertTrue(LiveTvExperiment(prefs).guide.value.scrollGroupNames)
+        assertFalse(LiveTvExperiment(prefs).guide.value.scrollNames)
         assertTrue(LiveTvExperiment(prefs).guide.value.reverseGuidePaging)
         assertTrue(LiveTvExperiment(prefs).guide.value.showChannelNumbers)
         assertFalse(liveTv.guide.value.showAudioCodec)

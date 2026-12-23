@@ -568,8 +568,10 @@ class LiveTvBackupStoreTest {
         assertFalse("adaptiveTargetMs" in json)
         assertFalse("adaptiveSlowdownPercent" in json)
         assertFalse("reverseGuidePaging" in json)
+        assertFalse("scrollGroupNames" in json)
         val settings = checkNotNull(LiveTvBackup.decode(payload).settings)
         assertFalse(settings.guide.reverseGuidePaging)
+        assertFalse(settings.guide.scrollGroupNames)
         val playback = settings.playback
         assertTrue(playback.adaptiveBuffering)
         assertEquals(22_500, playback.adaptiveTargetMs)
@@ -583,7 +585,7 @@ class LiveTvBackupStoreTest {
             adaptiveBuffering = true, adaptiveTargetMs = 25_000, adaptiveSlowdownPercent = 5,
         )
         device.current = device.original.copy(
-            guide = device.original.guide.copy(reverseGuidePaging = true), playback = imported,
+            guide = device.original.guide.copy(reverseGuidePaging = true, scrollGroupNames = true), playback = imported,
         )
         val password = "backup password".toCharArray()
         val file = LiveTvBackupFile.encrypt(export(device), password)
@@ -598,6 +600,7 @@ class LiveTvBackupStoreTest {
         val settings = checkNotNull(partial.session.backup.settings)
         assertEquals(imported, settings.playback)
         assertTrue(settings.guide.reverseGuidePaging)
+        assertTrue(settings.guide.scrollGroupNames)
         assertEquals(LiveTvBackupCategory.entries.toSet(), partial.available)
         assertEquals(partial.available - Playback, partial.selected)
         assertFalse(partial.needsRewindFolder || partial.preloadsReplay)

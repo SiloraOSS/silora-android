@@ -1185,6 +1185,15 @@ the sidebar. Hold OK on a provider name for its update and group menu.
 Check Left to navigation, Right to the unchanged grid and reopening on the
 active group in `LiveTvCacheReturnTest` and on a TV remote.
 
+Keep **Scroll long channel group names** off by default and independent of
+channel name scrolling. In `TvLiveScreen` and `GroupEditorList`, use
+`guideNameMarquee` from `LiveGuide` on the focused label only. Check both
+layouts and group editors with two long names and a short name. Allow
+1.2 seconds for movement, then move focus or open a menu. Verify the old
+label resets, icons stay fixed and the playlist header keeps its sizing.
+Check `scrollGroupNames` persistence and Guide backup defaults with
+`LiveTvExperimentTest`, `TvLiveTvBackupSettingsTest` and `LiveTvBackupStoreTest`.
+
 Exercise `PlaylistManager` from Settings and the guide’s category sidebar.
 In `ProviderForm`, check D-pad Right and Left between the password and eye,
 and OK to show or hide. On Edit, only show a saved password on request
