@@ -606,16 +606,18 @@ class LiveTvCacheReturnTest {
         fun sources() = runBlocking { store.epgSources(item) }
         click("First")
         awaitText("24 hours")
-        click("EPG sources")
-        awaitText("1. Provider guide")
-        ui.onNodeWithText("1. Provider guide").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
-        ui.onNodeWithText("Add EPG source").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        ui.onNodeWithText("Edit playlist").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        ui.onNodeWithText("Enabled in Silora").assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
         val colors = hasText("Genre colors")
         ui.onNode(colors and isOff()).assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
         ui.waitUntil(5_000) { ui.onAllNodes(colors and isOn()).fetchSemanticsNodes().size == 1 }
         ui.onNode(colors).assertIsFocused()
         assertEquals(listOf(item.copy(genreColors = true), other), runBlocking { store.playlists() })
         assertEquals(listOf(EpgSource.PROVIDER), sources())
+        click("EPG sources")
+        awaitText("1. Provider guide")
+        ui.onNodeWithText("1. Provider guide").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        ui.onNodeWithText("Add EPG source").assertIsFocused()
         click("Add EPG source")
         ui.onNode(hasContentDescription("Source name")).performTextReplacement("Sports")
         val address = ui.onNode(hasContentDescription("XMLTV URL (http or https)"))
@@ -646,12 +648,12 @@ class LiveTvCacheReturnTest {
         click("Remove source")
         awaitText("1. Provider guide")
         assertEquals(listOf(EpgSource.PROVIDER.copy(enabled = false)), sources())
+        ui.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
+        awaitText("No enabled sources")
         ui.onNode(colors and isOn()).assertExists()
         click("Genre colors")
         ui.waitUntil(5_000) { ui.onAllNodes(colors and isOff()).fetchSemanticsNodes().size == 1 }
         assertEquals(listOf(item, other), runBlocking { store.playlists() })
-        ui.runOnIdle { ShadowDialog.getLatestDialog().onBackPressed() }
-        awaitText("No enabled sources")
     }
 
     @Test fun sameStreamNumberUsesTheSelectedPlaylistWhileBrowsingKeepsThePreview() {

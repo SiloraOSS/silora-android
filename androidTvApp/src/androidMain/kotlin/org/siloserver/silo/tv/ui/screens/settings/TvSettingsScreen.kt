@@ -18,6 +18,7 @@ import org.siloserver.silo.tv.startup.TvLaunchTrigger
 import org.siloserver.silo.tv.ui.screens.livetv.GuideGenrePreview
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
 import org.siloserver.silo.tv.ui.screens.livetv.PlaylistManager
+import org.siloserver.silo.tv.ui.screens.livetv.rememberLiveTvStore
 import android.widget.Toast
 import androidx.compose.ui.draw.alpha
 import androidx.activity.compose.BackHandler
@@ -98,7 +99,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -3194,8 +3194,10 @@ private enum class LiveTvSection(@StringRes val title: Int, @StringRes val summa
 
 private enum class LiveTvPicker {
     StartupBuffer, MaximumBuffer, AdaptiveTarget, AdaptiveSpeed,
-    ForwardSkip, GuideInactivity, PlaylistLayout, ProgramFocus, GenreStrength, GenreDarkness,
+    ForwardSkip, GuideInactivity, PlaylistLayout, ProgramFocus,
 }
+
+private enum class GenreSlider { Strength, Darkness }
 
 @Composable
 internal fun GenreColorDialog(
@@ -3204,7 +3206,6 @@ internal fun GenreColorDialog(
     onSave: (Int, Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminance() <= .5f
     var strength by rememberSaveable { mutableIntStateOf(guide.genreColorStrength) }
     var darkness by rememberSaveable { mutableIntStateOf(guide.genreColorDarkness) }
     val save = { onSave(strength, darkness) }
@@ -3221,7 +3222,7 @@ internal fun GenreColorDialog(
                 onClick = {
                     val defaults = LiveGuideOptions()
                     strength = defaults.genreColorStrength
-                    if (dark) darkness = defaults.genreColorDarkness
+                    darkness = defaults.genreColorDarkness
                 },
             ),
         ),
@@ -3231,23 +3232,22 @@ internal fun GenreColorDialog(
             true
         },
     ) {
-        GuideGenrePreview(guide.copy(genreColorStrength = strength, genreColorDarkness = darkness))
+        // Sample the fill even when it is turned off in the guide.
+        GuideGenrePreview(guide.copy(genreFills = true, genreColorStrength = strength, genreColorDarkness = darkness))
         val first = remember { FocusRequester() }
         val initialFocus = rememberTvDialogInitialFocus(first).focusRequester(first)
         GenreColorSlider(
             R.string.live_tv_genre_strength_label, strength, GenreColorStrengths,
-            modifier = if (dark && startOnDarkness) Modifier else initialFocus,
+            modifier = if (startOnDarkness) Modifier else initialFocus,
             onSave = save,
             onChange = { strength = it },
         )
-        if (dark) {
-            GenreColorSlider(
-                R.string.live_tv_genre_darkness_label, darkness, GenreColorDarknesses,
-                modifier = if (startOnDarkness) initialFocus else Modifier,
-                onSave = save,
-                onChange = { darkness = it },
-            )
-        }
+        GenreColorSlider(
+            R.string.live_tv_genre_darkness_label, darkness, GenreColorDarknesses,
+            modifier = if (startOnDarkness) initialFocus else Modifier,
+            onSave = save,
+            onChange = { darkness = it },
+        )
     }
 }
 
@@ -3351,15 +3351,6 @@ private fun LiveTvSettingsPane(
     }
 
     when (picker) {
-        LiveTvPicker.GenreStrength, LiveTvPicker.GenreDarkness -> GenreColorDialog(
-            guide = guide,
-            startOnDarkness = picker == LiveTvPicker.GenreDarkness,
-            onSave = { strength, darkness ->
-                liveTv.setGuide(guide.copy(genreColorStrength = strength, genreColorDarkness = darkness))
-                picker = null
-            },
-            onDismiss = { picker = null },
-        )
         LiveTvPicker.StartupBuffer -> TvSettingsPickerSheet(
             title = stringResource(R.string.live_tv_playback_buffer),
             options = LivePlaybackBuffer.entries.map {
@@ -3691,45 +3682,70 @@ private fun LiveTvInterfaceRows(
         value = stringResource(guide.focusStyle.label),
         onClick = { onPick(LiveTvPicker.ProgramFocus) },
     )
-    SettingsToggleRow(
-        label = stringResource(R.string.live_tv_genre_markers),
-        checked = guide.genreMarkers,
-        onCheckedChange = { liveTv.setGuide(guide.copy(genreMarkers = it)) },
-    )
-    SettingsToggleRow(
-        label = stringResource(R.string.live_tv_genre_fills),
-        checked = guide.genreFills,
-        onCheckedChange = { liveTv.setGuide(guide.copy(genreFills = it)) },
-    )
-    SettingsFooterText(stringResource(R.string.live_tv_genre_display_footer))
-    if (guide.genreFills) LiveTvAccount(onExit = {}) { store ->
-        val hasColors by produceState(false, store) {
-            value = try {
-                store.hasGenreColors()
-            } catch (_: java.io.IOException) {
-                false
-            }
-        }
-        if (!hasColors) return@LiveTvAccount
-        SettingsValueRow(
-            label = stringResource(R.string.live_tv_genre_color_strength),
-            value = stringResource(CommonR.string.settings_subtitles_percent, guide.genreColorStrength),
-            onClick = { onPick(LiveTvPicker.GenreStrength) },
-        )
-        if (MaterialTheme.colorScheme.background.luminance() <= .5f) {
-            SettingsValueRow(
-                label = stringResource(R.string.live_tv_genre_color_darkness),
-                value = stringResource(CommonR.string.settings_subtitles_percent, guide.genreColorDarkness),
-                onClick = { onPick(LiveTvPicker.GenreDarkness) },
-            )
-        }
-    }
+    LiveTvGenreRows(guide, liveTv)
     SettingsToggleRow(
         label = stringResource(R.string.live_tv_show_audio_codec),
         checked = guide.showAudioCodec,
         onCheckedChange = { liveTv.setGuide(guide.copy(showAudioCodec = it)) },
     )
     SettingsFooterText(stringResource(R.string.live_tv_show_audio_codec_footer))
+}
+
+@Composable
+private fun LiveTvGenreRows(guide: LiveGuideOptions, liveTv: LiveTvExperiment) {
+    val store = rememberLiveTvStore()
+    val enabled = if (store == null) false else produceState(false, store) {
+        value = try {
+            store.hasGenreColors()
+        } catch (_: java.io.IOException) {
+            false
+        }
+    }.value
+    var editing by remember(store, enabled) { mutableStateOf<GenreSlider?>(null) }
+    editing?.let { slider ->
+        GenreColorDialog(
+            guide = guide,
+            startOnDarkness = slider == GenreSlider.Darkness,
+            onSave = { strength, darkness ->
+                liveTv.setGuide(guide.copy(genreColorStrength = strength, genreColorDarkness = darkness))
+                editing = null
+            },
+            onDismiss = { editing = null },
+        )
+    }
+    // TV Surface dims disabled content but still accepts D-pad focus by default.
+    val row = Modifier.focusProperties { canFocus = enabled }
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_genre_markers),
+        checked = guide.genreMarkers,
+        enabled = enabled,
+        modifier = row,
+        onCheckedChange = { if (enabled) liveTv.setGuide(guide.copy(genreMarkers = it)) },
+    )
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_genre_fills),
+        checked = guide.genreFills,
+        enabled = enabled,
+        modifier = row,
+        onCheckedChange = { if (enabled) liveTv.setGuide(guide.copy(genreFills = it)) },
+    )
+    SettingsValueRow(
+        label = stringResource(R.string.live_tv_genre_color_strength),
+        value = stringResource(CommonR.string.settings_subtitles_percent, guide.genreColorStrength),
+        enabled = enabled,
+        modifier = row,
+        onClick = { if (enabled) editing = GenreSlider.Strength },
+    )
+    SettingsValueRow(
+        label = stringResource(R.string.live_tv_genre_color_darkness),
+        value = stringResource(CommonR.string.settings_subtitles_percent, guide.genreColorDarkness),
+        enabled = enabled,
+        modifier = row,
+        onClick = { if (enabled) editing = GenreSlider.Darkness },
+    )
+    SettingsFooterText(stringResource(
+        if (enabled) R.string.live_tv_genre_display_footer else R.string.live_tv_genre_disabled_footer,
+    ))
 }
 
 @Composable

@@ -63,6 +63,12 @@ internal fun LiveTvRoute(navigation: LiveNavigation, startup: LiveTvStartup?, on
 
 @Composable
 internal fun LiveTvAccount(onExit: () -> Unit, content: @Composable (LiveTvStore) -> Unit) {
+    rememberLiveTvStore(onExit)?.let { content(it) }
+}
+
+/** Settings can stay visible while the current account's store is unavailable. */
+@Composable
+internal fun rememberLiveTvStore(onExit: () -> Unit = {}): LiveTvStore? {
     val serverRegistry: ServerRegistry = koinInject()
     val tokenManager: TokenManager = koinInject()
     val transitions: IdentityTransitionBarrier = koinInject()
@@ -72,13 +78,13 @@ internal fun LiveTvAccount(onExit: () -> Unit, content: @Composable (LiveTvStore
     val account by serverRegistry.activeAccount.collectAsState()
     val generation by transitions.generation.collectAsState()
     val active = account
-    key(active?.localAccountId, active?.serverId, active?.profileId, active?.needsSignIn, generation) {
+    return key(active?.localAccountId, active?.serverId, active?.profileId, active?.needsSignIn, generation) {
         var store by remember { mutableStateOf<LiveTvStore?>(null) }
         LaunchedEffect(Unit) {
             store = LiveTvStore.open(prefs, context.filesDir, active, tokenManager, transitions, generation,
                 legacyLiveHls = liveTv.legacyLiveHls, legacyGenreColors = liveTv.legacyGenreColors)
             if (store == null) onExit()
         }
-        store?.let { content(it) }
+        store
     }
 }

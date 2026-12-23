@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -76,6 +77,7 @@ internal fun PlaylistDetails(
     onEdit: () -> Unit,
     onNames: () -> Unit,
     onEnable: (Boolean) -> Unit,
+    onGenreColors: (Boolean) -> Unit,
     onTransport: (LiveTransport) -> Unit,
     onRefresh: (PlaylistUpdate) -> Unit,
     onPolicy: (PlaylistUpdatePolicy) -> Unit,
@@ -114,7 +116,21 @@ internal fun PlaylistDetails(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SettingsGroup(stringResource(R.string.live_tv_manage_playlist)) {
                         SettingsActionRow(stringResource(R.string.live_tv_edit_playlist), onEdit, focusRequester = first)
-                        SettingsToggleRow(stringResource(R.string.live_tv_playlist_enabled), playlist.enabled, onEnable)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SettingsToggleRow(
+                                label = stringResource(R.string.live_tv_playlist_enabled),
+                                checked = playlist.enabled,
+                                onCheckedChange = onEnable,
+                                modifier = Modifier.weight(1f),
+                            )
+                            SettingsToggleRow(
+                                label = stringResource(R.string.live_tv_genre_colors),
+                                checked = playlist.genreColors,
+                                onCheckedChange = { if (playlist.enabled) onGenreColors(it) },
+                                enabled = playlist.enabled,
+                                modifier = Modifier.weight(1f).focusProperties { canFocus = playlist.enabled },
+                            )
+                        }
                         TransportRow(playlist.transport, onTransport)
                         SettingsActionRow(stringResource(CommonR.string.playlist_channel_names), onNames)
                         // Leave room for both update results below a middle playlist.

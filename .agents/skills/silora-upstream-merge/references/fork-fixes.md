@@ -1497,9 +1497,13 @@ Keep assignments in `LiveTvStore` per account and playlist across profiles
 on the TV. Test reset, cold restart, duplicate stream IDs and playlist
 removal with `LiveTvCacheReturnTest`, `GuidePositionTest`, `ProgramListingsTest`,
 `XmlGuideIndexTest` and `LiveTvStoreTest`.
-Keep **Genre colors** in the TV playlist’s `EpgSourceManager`. Store the
-choice on `LivePlaylist`. Only the TV form passes `defaultGenreColors = true`
-to `LivePlaylist.fromForm`. Retain saved opt-outs on edit. `LiveTvAccount`
+In `PlaylistDetails`, put **Genre colors** beside **Enabled in Silora**
+in Management to keep subscription details in view. Press Down then Right
+from Edit playlist. Keep it out of `EpgSourceManager`. Disable the switch
+when the playlist is disabled and keep its value. Verify D-pad selection
+and per-playlist persistence through `PlaylistManager.saveItem` in
+`LiveTvCacheReturnTest`. Only the TV form passes `defaultGenreColors = true`
+to `LivePlaylist.fromForm`. Retain saved opt-outs on edit. `rememberLiveTvStore`
 passes `LiveTvExperiment.legacyGenreColors` to `LiveTvStore.open` for existing
 playlists without the field. Leave that legacy key read-only for other accounts.
 In All Channels and All Favorites, check alternating rows with identical stream
@@ -1515,16 +1519,22 @@ restore in `TvLiveTvBackupSettingsTest`. In `LiveTvBackupSettings.Guide`,
 set `plainOutline` for Outline and `solidFocus` for Solid. Reject both flags
 set together. Keep the original backup meaning of two absent flags so
 Outline + restores correctly even after the TV default changes.
-Show sliders when fills are on and
-`LiveTvStore.hasGenreColors()` finds an enabled playlist using colors.
-**Genre color strength** ranges from 0–100% and defaults to 25% without a
-saved value. Keep **Genre color darkness** on dark themes (0–50%, default 20%).
+In `TvSettingsScreen.LiveTvGenreRows`, always show both switches and both
+percentages. Enable all four only when `LiveTvStore.hasGenreColors()` finds
+an enabled playlist using colors on the active account. With none, keep
+the playlist hint readable and check Down from Program focus skips all
+four rows to Show codec in audio badge. Check Up in reverse. Change the
+last qualifying playlist in General → Playlists and recheck on return.
+With fills off, keep both values editable and preview the fill without
+changing either switch. **Genre color strength** ranges from 0–100% and
+defaults to 25%. **Genre color darkness** ranges from 0–50% and defaults
+to 20%. Only dark themes use darkness when rendering the guide.
 In `TvSettingsScreen.GenreColorDialog`, open each row and verify focus starts
 on that slider. Keep `TvDialog(initialFocusIndex = null)` so an action button
 does not take focus on open. Left/Right adjusts sliders in 5% steps and OK
 saves. Press Down past the sliders to reach the buttons. **Reset to default**
-previews the visible sliders’ defaults from `LiveGuideOptions`. Verify Save
-applies the preview, Back cancels it and light themes preserve hidden darkness.
+previews both defaults from `LiveGuideOptions`. Verify Save applies the
+preview and Back cancels it.
 Check upgrades and persistence after disabling colors in `LiveTvExperimentTest`.
 `GuideGenrePreview` reuses `GuideCell` and `guideFocusStyle` for live feedback.
 In `guideProgramColor`, darken only the base RGB before blending with neutral.

@@ -203,6 +203,7 @@ internal fun PlaylistManager(
                 onEdit = { if (!busy) show(PlaylistPage.Edit) },
                 onNames = { if (!busy) { message = null; editingNames = true } },
                 onEnable = { saveItem(item.copy(enabled = it)) },
+                onGenreColors = { saveItem(item.copy(genreColors = it)) },
                 onTransport = { saveItem(item.copy(transport = it)) },
                 onRefresh = { refresh(item, it) },
                 onPolicy = { changed ->
@@ -227,11 +228,9 @@ internal fun PlaylistManager(
             if (managing && currentSources != null) {
                 EpgSourceManager(
                     sources = currentSources,
-                    genreColors = item.genreColors,
                     failed = failed,
                     busy = busy,
                     message = message,
-                    onGenreColors = { saveItem(item.copy(genreColors = it)) },
                     onSave = { changed, saved ->
                         runAction {
                             store.saveEpgSources(item, currentSources, changed)
