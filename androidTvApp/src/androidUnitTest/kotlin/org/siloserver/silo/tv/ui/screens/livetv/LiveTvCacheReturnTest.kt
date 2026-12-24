@@ -943,6 +943,7 @@ class LiveTvCacheReturnTest {
                 .code(200).message("OK").body(body.toResponseBody()).build()
         }.build()
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
+        val catchUpIndicator = hasContentDescription(context.getString(R.string.live_tv_search_replay))
         try {
             ui.setContent {
                 TvLiveScreen(store, navigation, options, onExit = {}) {
@@ -956,17 +957,20 @@ class LiveTvCacheReturnTest {
             hold(Key.DirectionLeft)
             press(Key.DirectionCenter)
             awaitText(context.getString(R.string.live_tv_no_replay))
+            ui.onNode(catchUpIndicator).assertDoesNotExist()
             ui.mainClock.advanceTimeBy(500)
             ui.waitUntil(3_000) { requests.get() > 0 }
             release.countDown()
             awaitText(context.getString(R.string.live_tv_play_catch_up))
             ui.onNodeWithText(context.getString(R.string.live_tv_no_replay)).assertDoesNotExist()
-            awaitText(context.getString(R.string.live_tv_replay_channel, "Earlier 1"))
+            ui.waitUntil(5_000) { ui.onAllNodes(catchUpIndicator).fetchSemanticsNodes().isNotEmpty() }
             assertEquals(1, requests.get())
             ui.onNodeWithText(context.getString(R.string.live_tv_guide_close))
                 .performSemanticsAction(SemanticsActions.OnClick)
             ui.onNodeWithText(context.getString(R.string.live_tv_play_catch_up)).assertDoesNotExist()
-            ui.onNodeWithText("Earlier 1").assertIsDisplayed()
+            ui.onNode(catchUpIndicator).assertIsDisplayed()
+            assertEquals(2, ui.onAllNodes(hasText("Earlier 1")).fetchSemanticsNodes().size)
+            ui.onNodeWithText(context.getString(R.string.live_tv_replay_channel, "Earlier 1")).assertDoesNotExist()
             ui.onAllNodes(hasContentDescription("Channel supports catch-up"))[0].assertIsDisplayed()
         } finally {
             release.countDown()

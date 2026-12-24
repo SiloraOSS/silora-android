@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.runtime.Composable
@@ -336,11 +337,11 @@ internal fun LiveGuide(
         else -> null
     }
     val hintHeight = if (editorHint != null && options.showPreview && options.twoLineNames) 20.dp else 0.dp
-    val heading = when {
-        program == null || program.end > now -> label
-        program.canRequestArchive(history, now) -> stringResource(R.string.live_tv_replay_channel, label)
-        else -> stringResource(R.string.live_tv_not_recorded, label)
-    }
+    val pastProgram = program?.takeIf { it.end <= now }
+    val showCatchUp = pastProgram?.canRequestArchive(history, now) == true
+    val heading = if (pastProgram != null && !showCatchUp) {
+        stringResource(R.string.live_tv_not_recorded, label)
+    } else label
     val range = program?.let { "${time(it.start)} – ${time(it.end)}" } ?: time(position.time)
     val stacked = categoriesOpen && options.showPreview
     val ink = MaterialTheme.colorScheme.onBackground
@@ -382,7 +383,14 @@ internal fun LiveGuide(
             }
             Text(scheduleLabel, style = metadataStyle.copy(fontWeight = FontWeight.Normal), color = ink.copy(alpha = .92f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (program != null && now in program.start until program.end) {
+            if (showCatchUp) {
+                Icon(
+                    Icons.Filled.History,
+                    contentDescription = stringResource(R.string.live_tv_search_replay),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+            } else if (program != null && now in program.start until program.end) {
                 GuideProgress(program, now)
             }
         }

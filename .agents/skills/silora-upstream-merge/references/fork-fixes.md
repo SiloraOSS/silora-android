@@ -1749,6 +1749,10 @@ or refreshing the provider. Check new and missing IDs and profile isolation
 with `LiveTvStoreTest`. Reopen Favorites, All Channels and a provider group
 on the SHIELD after saving.
 In `LiveGuide`, always show the clock beside channels with archive days.
+For a past program that can request archive access, use the plain title
+and place the accessible history icon after the airtime where live
+progress appears. Check the header on replayable and unavailable past
+listings and on a live listing with progress and minutes remaining.
 `GuideTrack` shows plain program titles. Ignore the retired clock preference
 on upgrade and restore. Keep the legacy `showCatchUp` field in Guide backup
 exports for readers that require it. Keep per-program archive checks in the
