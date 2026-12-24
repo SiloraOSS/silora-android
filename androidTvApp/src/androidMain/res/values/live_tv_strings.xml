@@ -114,7 +114,6 @@
     <string name="live_tv_genre_sports">Sports</string>
     <string name="live_tv_genre_movies">Movies</string>
     <string name="live_tv_genre_kids">Kids</string>
-    <string name="live_tv_show_catch_up">Show catch-up indicators</string>
     <string name="live_tv_two_line_names">Two-line channel names</string>
     <string name="live_tv_scroll_names">Scroll long channel names</string>
     <string name="live_tv_scroll_names_footer">Only the highlighted name scrolls, and only if it doesn’t fit.</string>

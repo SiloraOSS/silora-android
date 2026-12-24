@@ -80,6 +80,7 @@ import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
+import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.ui.shell.TvAccountState
 import org.siloserver.silo.tv.ui.theme.SiloTvTheme
@@ -904,6 +905,9 @@ class LiveTvCacheReturnTest {
 
     @Test fun justEndedShowRechecksOnlyTheSelectedChannelAndUpdatesOpenDetails() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("guide-archive-device", 0)
+        prefs.edit().putBoolean("live_tv_guide_catch_up", false).apply()
+        val options = LiveTvExperiment(prefs).guide.value.copy(showPreview = false)
         val store = LiveTvStore(context.getSharedPreferences("guide-archive", 0), context.filesDir,
             "server", "archive", "profile", DefaultIdentityTransitionBarrier(), 0)
         val playlist = LivePlaylist(ProviderLogin("https://test.invalid", "viewer", "example"))
@@ -941,7 +945,7 @@ class LiveTvCacheReturnTest {
         val navigation = LiveNavigation(emptyList(), TvAccountState(), false, {}, {}, {})
         try {
             ui.setContent {
-                TvLiveScreen(store, navigation, LiveGuideOptions(showPreview = false), onExit = {}) {
+                TvLiveScreen(store, navigation, options, onExit = {}) {
                     XtreamProvider(it.address, it.username, it.password, http)
                 }
             }

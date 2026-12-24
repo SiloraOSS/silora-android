@@ -55,7 +55,6 @@ internal data class LiveGuideOptions(
     val genreFills: Boolean = true,
     val genreColorStrength: Int = 25,
     val genreColorDarkness: Int = 20,
-    val showCatchUp: Boolean = true,
     val twoLineNames: Boolean = false,
     val scrollNames: Boolean = false,
     val scrollGroupNames: Boolean = false,
@@ -132,7 +131,6 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             showAudioCodec = prefs.getBoolean(SHOW_AUDIO_CODEC, defaults.showAudioCodec),
             debugLogging = prefs.getBoolean(DEBUG_LOGGING, defaults.debugLogging),
             nerdStatistics = prefs.getBoolean(NERD_STATISTICS, defaults.nerdStatistics),
-            showCatchUp = prefs.getBoolean(CATCH_UP, defaults.showCatchUp),
             twoLineNames = prefs.getBoolean(TWO_LINES, defaults.twoLineNames),
             scrollNames = prefs.getBoolean(SCROLL, defaults.scrollNames),
             scrollGroupNames = prefs.getBoolean(SCROLL_GROUP_NAMES, defaults.scrollGroupNames),
@@ -175,7 +173,6 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         GENRE_COLOR_STRENGTH to genreColorStrength,
         GENRE_COLOR_DARKNESS to genreColorDarkness,
         SHOW_AUDIO_CODEC to showAudioCodec,
-        CATCH_UP to showCatchUp,
         TWO_LINES to twoLineNames,
         SCROLL to scrollNames,
         SCROLL_GROUP_NAMES to scrollGroupNames,
@@ -248,7 +245,6 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val SHOW_AUDIO_CODEC = "live_tv_show_audio_codec"
         const val DEBUG_LOGGING = "live_tv_debug_logging"
         const val NERD_STATISTICS = "live_tv_nerd_statistics"
-        const val CATCH_UP = "live_tv_guide_catch_up"
         const val TWO_LINES = "live_tv_guide_two_lines"
         const val SCROLL = "live_tv_guide_scroll"
         const val SCROLL_GROUP_NAMES = "live_tv_guide_scroll_group_names"

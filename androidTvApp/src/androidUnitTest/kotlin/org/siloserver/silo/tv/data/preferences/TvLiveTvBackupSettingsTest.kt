@@ -70,7 +70,7 @@ class TvLiveTvBackupSettingsTest {
                 solidFocus = true, plainOutline = false, genreMarkers = false, genreFills = true,
                 genreColors = true, showPreview = false, genreColorDarkness = 35, reverseGuidePaging = true,
                 onePlaylistAtATime = false, scrollGroupNames = true, previewGroupsOnFocus = true,
-                showChannelNumbers = false, loopChannels = false,
+                showChannelNumbers = false, loopChannels = false, showCatchUp = false,
             ),
             playback = saved.playback.copy(
                 bufferSeconds = 90, playbackDelay = 4, rewindMinutes = 30, preloadNextReplay = false,
@@ -85,7 +85,8 @@ class TvLiveTvBackupSettingsTest {
             showChannelNumbers = false, loopChannels = false,
         )
         assertEquals(guideOnly, live.guide.value)
-        assertEquals(incoming.guide.copy(genreColors = false), adapter.snapshot().guide)
+        assertEquals(incoming.guide.copy(genreColors = false, showCatchUp = true), adapter.snapshot().guide)
+        assertFalse(local.contains("live_tv_guide_catch_up"))
         assertFalse(local.contains("live_tv_guide_genre_colors"))
         assertEquals(saved.playback, adapter.snapshot().playback)
 

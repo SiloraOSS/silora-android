@@ -8,8 +8,12 @@ import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -133,7 +137,7 @@ class LiveTvStoreIntegrationTest {
         assertEquals(saved, schedules.cached(interior))
     }
 
-    @Test fun coveredPageHasSavedReplayFlagsBeforeRowsBecomeVisible() = runBlocking {
+    @Test fun coveredRowsLoadSavedReplayFlagsOnlyWhenVisible() = runBlocking {
         val store = store("a", "1", "first")
         store.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
         val now = clockSeconds()
@@ -156,27 +160,34 @@ class LiveTvStoreIntegrationTest {
         val schedules = GuideSchedules(XtreamProvider(login.address, login.username, login.password, http), store)
         schedules.restoreTitles(source)
         val slots = Semaphore(2)
-        schedules.prefetch(page.first(), slots, now, gridStart = ended.end, includeCatchUp = true)
-        assertNull(schedules.cached(page.first()))
-        for (channel in page) schedules.prefetch(channel, slots, now, gridStart = left, includeCatchUp = true)
-        // The grid seeds its first frame from cached() before starting its visible observer.
-        assertEquals(page.size, page.count { channel ->
-            schedules.cached(channel)?.programs?.firstOrNull { it.start == ended.start }
-                ?.canOpenArchive(channel.archiveDays, now) == true
-        })
+        for (channel in page) {
+            schedules.prefetch(channel, slots, now, gridStart = left)
+            assertNull(schedules.cached(channel))
+        }
 
-        // A title assignment cannot lend its recording to a channel without a saved schedule.
         val assigned = news.copy(archiveDays = 3)
+        val saved = ScheduleEntry(listOf(ended.copy(hasArchive = false), current), now)
+        store.cacheSchedule(assigned.key, saved)
         schedules.assign(assigned.key, EpgAssignment(1L, "guide-1", "Station 1"))
-        schedules.prefetch(assigned, slots, now, gridStart = left, includeCatchUp = true)
+        schedules.prefetch(assigned, slots, now, gridStart = left)
         assertNull(schedules.cached(assigned))
+        assertNull(schedules.cached(page.first()))
 
-        val other = assigned.copy(id = 21L)
-        val stale = ScheduleEntry(listOf(ended.copy(hasArchive = false), current), now - 1800)
-        store.cacheSchedule(other.key, stale)
-        schedules.assign(other.key, EpgAssignment(1L, "guide-1", "Station 1"))
-        schedules.prefetch(other, slots, now, gridStart = left, includeCatchUp = true)
-        assertEquals(stale, schedules.cached(other))
+        suspend fun firstVisibleSchedule(channel: LiveChannel): ScheduleEntry {
+            val ready = CompletableDeferred<ScheduleEntry>()
+            val observer = launch {
+                schedules.observe(channel, covered = true, archiveAt = ended.start) { ready.complete(it) }
+            }
+            return try {
+                withTimeout(5_000) { ready.await() }
+            } finally {
+                observer.cancelAndJoin()
+            }
+        }
+        val visible = page.first()
+        assertEquals(true, firstVisibleSchedule(visible).programs.first().canOpenArchive(visible.archiveDays, now))
+        // The assigned channel must use its own replay flags, even with the source in memory.
+        assertEquals(saved, firstVisibleSchedule(assigned))
     }
 
     @Test fun prefetchedRowsSurviveRestartAndStayScopedToTheLineup() = runBlocking {

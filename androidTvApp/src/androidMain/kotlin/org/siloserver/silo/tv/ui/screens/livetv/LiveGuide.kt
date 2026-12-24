@@ -427,12 +427,10 @@ internal fun LiveGuide(
             for (row in nearbyRows) {
                 val nearby = channels[row]
                 key(nearby.key) {
-                    val owner = sources.getValue(nearby.playlist)
-                    val schedules = owner.schedules
+                    val schedules = sources.getValue(nearby.playlist).schedules
                     LaunchedEffect(schedules, schedules.index, schedules.assignment(nearby), selection.window) {
                         if (Math.floorMod(row - top, channels.size) >= page) {
-                            schedules.prefetch(nearby, prefetchSlots, selection.time, selection.window,
-                                includeCatchUp = options.showCatchUp && owner.days(nearby) > 0)
+                            schedules.prefetch(nearby, prefetchSlots, selection.time, selection.window)
                         }
                     }
                 }
@@ -681,7 +679,7 @@ internal fun LiveGuide(
                                             !categoriesOpen && !menuOpen && !renaming && details == null,
                                         modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                                     )
-                                    if (options.showCatchUp && days > 0) {
+                                    if (days > 0) {
                                         Icon(
                                             Icons.Filled.Schedule,
                                             contentDescription = stringResource(R.string.live_tv_channel_catch_up),

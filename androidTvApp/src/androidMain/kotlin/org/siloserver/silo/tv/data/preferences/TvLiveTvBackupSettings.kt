@@ -37,7 +37,8 @@ internal class TvLiveTvBackupSettings(
                 genreFills = genreFills,
                 genreColorStrength = genreColorStrength,
                 genreColorDarkness = genreColorDarkness,
-                showCatchUp = showCatchUp,
+                // Earlier TV builds require this field when reading a Guide backup.
+                showCatchUp = true,
                 twoLineNames = twoLineNames,
                 scrollNames = scrollNames,
                 scrollGroupNames = scrollGroupNames,
@@ -109,7 +110,6 @@ internal fun LiveGuideOptions.withGuide(settings: Guide) = copy(
     genreFills = settings.genreFills,
     genreColorStrength = settings.genreColorStrength,
     genreColorDarkness = settings.genreColorDarkness,
-    showCatchUp = settings.showCatchUp,
     twoLineNames = settings.twoLineNames,
     scrollNames = settings.scrollNames,
     scrollGroupNames = settings.scrollGroupNames,

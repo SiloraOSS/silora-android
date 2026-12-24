@@ -200,20 +200,11 @@ class GuideSchedules(private val provider: XtreamProvider, private val store: Li
         return cached(channel) ?: saved.also { cache.put(channel.id, it) }
     }
 
-    // Bound disk misses during quick reversals. Visible observers still read immediately.
-    private suspend fun prefetchSaved(channel: LiveChannel, now: Long) {
-        if (cached(channel) != null) return
-        val request = checkNotNull(requests.get(channel.id))
-        if (now - request.missingAt in 0 until 60L) return
-        if (restore(channel) == null) request.missingAt = now
-    }
-
     suspend fun prefetch(
         target: LiveChannel,
         slots: Semaphore,
         browsingAt: Long = clockSeconds(),
         gridStart: Long? = null,
-        includeCatchUp: Boolean = false,
     ) {
         val channel = listingChannel(target)
         val id = assignment(target)?.guideId ?: guideIds[channel.id]
@@ -223,16 +214,19 @@ class GuideSchedules(private val provider: XtreamProvider, private val store: Li
                 EpgRow(listOf(provider), mapOf(provider to snapshot.gridRow(channel.id, id, clockSeconds())))
             }
         } }
-        val now = clockSeconds()
-        val replay = includeCatchUp && gridStart != null && row?.hasEndedListing(gridStart, now) == true
-        // With assigned or external listings, only the actual stream can supply replay flags.
-        if (replay && (channel.id != target.id || !providerEnabled)) prefetchSaved(target, now)
         if (!providerEnabled) return
         if (row?.covers(browsingAt) == true) {
-            // Complete XMLTV titles can still lack the archive details saved on disk.
-            // Neither missing flags nor gaps behind the cursor warrant a provider call.
-            if (gridStart != null && cached(channel) == null && (replay || !row.coversElapsed(gridStart, now))) {
-                prefetchSaved(channel, now)
+            // Older indexes may have only the current title. Try the existing
+            // local schedule for elapsed gaps, never poll a provider gap.
+            if (gridStart != null && cached(channel) == null) {
+                val now = clockSeconds()
+                if (row.coversElapsed(gridStart, now)) return
+                val request = checkNotNull(requests.get(channel.id))
+                if (now - request.missingAt !in 0 until 60L) {
+                    // Bound repeated misses on a quick return through the
+                    // same rows. A visible observer still reads immediately.
+                    if (restore(channel) == null) request.missingAt = now
+                }
             }
             return
         }

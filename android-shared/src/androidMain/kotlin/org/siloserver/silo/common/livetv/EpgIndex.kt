@@ -83,11 +83,6 @@ class EpgRow(
 
     fun covers(time: Long) = rows.values.any { row -> row.programs.any { time in it.start until it.end } }
 
-    internal fun hasEndedListing(gridStart: Long, now: Long): Boolean {
-        fun ended(program: GuideProgram) = program.end <= now && program.overlapsGuide(gridStart)
-        return rows.values.any { it.recent.any(::ended) || it.programs.any(::ended) }
-    }
-
     internal fun coversElapsed(gridStart: Long, now: Long): Boolean {
         val until = minOf(now, gridStart + TV_GUIDE_SPAN)
         if (gridStart >= until) return true
