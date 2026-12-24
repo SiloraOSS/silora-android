@@ -1607,9 +1607,10 @@ Check the previous palette at 0% darkness, neutral at 0% strength, and
 unchanged light themes regardless of the saved darkness.
 In `LiveGuide`, check both sides of Now with focus on a tinted program.
 In `LiveGuide` and `GuideGenrePreview`, use `GuideFocusStyle.usesOutline`
-for the moving 2 dp border and 15% wash. For both outline styles keep the
-channel name, number and clock in the theme accent. Only Outline + draws
-the channel gradient behind the rows using the same `outlineBounds` as
+for the moving 2 dp border and an 11% wash on dark themes or 15% on light
+themes. For both outline styles keep the channel name, number and clock
+in the theme accent. Only Outline + draws the channel gradient behind the
+rows using the same `outlineBounds` as
 `GuideFocus`. Compare Outline on the identical channel and check that its
 background matches the unfocused rows while the program stays outlined.
 Use `emphasizedRow` only for styling. Keep input, accessibility and the

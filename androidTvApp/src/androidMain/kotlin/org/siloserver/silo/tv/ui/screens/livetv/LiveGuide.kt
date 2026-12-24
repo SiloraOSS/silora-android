@@ -935,7 +935,8 @@ private fun GuideFocus(
 
 private fun Modifier.guideFocusStyle(colors: ColorScheme): Modifier {
     val shape = RoundedCornerShape(5.dp)
-    return background(colors.primary.copy(alpha = .15f), shape).border(2.dp, colors.primary, shape)
+    val washAlpha = if (colors.background.luminance() > .5f) .15f else .11f
+    return background(colors.primary.copy(alpha = washAlpha), shape).border(2.dp, colors.primary, shape)
 }
 
 @Composable
