@@ -1619,6 +1619,9 @@ compare the gradient and border centers frame by frame during scrolling,
 reversals and first/last page transitions. Check immediate OK and paging
 in `LiveTvCacheReturnTest` and `GuidePositionTest`. Solid paints directly
 below the selected title and marker in `GuideCell`, including gap selection.
+Keep `FontWeight.Normal` on both focused and unfocused listings. Move Left
+and Right between a short title and a fading one in Outline, Outline + and
+Solid. Verify that the highlight moves and the letters stay in place.
 Verify contrasting onPrimary text and marker in Silora Blue and Midnight Cinema.
 Check markers at zero strength, untagged programs and mixed playlist opt-outs.
 Preserve elapsed shading of 7.5% for dark tints, 16% for neutral dark cells,

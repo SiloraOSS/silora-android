@@ -1103,7 +1103,7 @@ private fun GuideCell(
                 .fadeGuideTitle(ink) { overflowingTitle },
             color = ink,
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = FontWeight.Normal,
                 letterSpacing = (-.2).sp, textGeometricTransform = TextGeometricTransform(scaleX = .91f),
             ),
             maxLines = 1,
