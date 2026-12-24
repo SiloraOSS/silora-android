@@ -8,6 +8,8 @@ import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.SeekPoint
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 
 /**
  * A split tile reads directly from its one connection. On promotion, hand
@@ -128,7 +130,9 @@ class TileTimeshift(private val upstream: DataSource) : DataSource by upstream, 
             if (state != State.Open) return
             state = State.Closed
         }
-        closeUpstream()
+        // Even after cancellation, closing the response can write a TLS shutdown
+        // record. Run it off the player thread and outside the retiring tune's scope.
+        Dispatchers.IO.asExecutor().execute(::closeUpstream)
     }
 
     private fun closeUpstream() {

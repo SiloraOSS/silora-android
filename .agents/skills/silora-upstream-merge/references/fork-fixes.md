@@ -482,6 +482,8 @@ release checks on one local stream before a provider test.
 For mobile Multiview (3I), keep a single `LiveMultiview<LiveTile>` across
 phone tunes, with `LiveMultiviewAudio` managing all sound changes. Keep
 single-attempt tile requests isolated from the catalog connection pool.
+Follow the shared `TileTimeshift.release` checks under `tv-iptv` when
+removing or replacing a mobile picture.
 Run `scripts/multiview/mobile.gradle` with the loopback feeds after Media3,
 audio or lifecycle changes. Check both pictures through rotation, only
 one audible track, no retune and zero streams after exit. Keep probe
@@ -844,6 +846,14 @@ remains. In `LivePictures`, reduce its RGB values to 85% and opacity to 16%
 while idle. Video brightness, position and playback stay unchanged.
 Directions wake and switch audio immediately. Consume OK and Back through
 release on wake, including repeats. Check normal actions on the second press.
+
+When removing a secondary picture, keep transport cancellation in
+`LiveTile.close` and dispatch the idle source close in `TileTimeshift.release`
+to I/O independently of the cancelled tune. TLS shutdown can write to the
+socket. In-flight reads and promoted writers own their own close. Run
+`LiveTimeshiftTest.removedOrFailedUnpromotedTilesCloseTheOnlyConnectionOnce`.
+On TV add an HTTPS stream via Live events, switch to picture-in-picture,
+change the active audio and press Back. Verify the original keeps playing.
 
 `LiveLoadControl` divides the post-rewind budget among up to four players.
 `LiveMultiviewAudio` switches sound with one focus owner. Keep swaps purely

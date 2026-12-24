@@ -138,6 +138,9 @@ class LiveTimeshiftTest {
     @Test fun removedOrFailedUnpromotedTilesCloseTheOnlyConnectionOnce() {
         for (fail in listOf(false, true)) {
             val data = ByteArrayDataSource(ByteArray(10))
+            val releasedFrom = Thread.currentThread()
+            val closed = CountDownLatch(1)
+            var closedFrom: Thread? = null
             var closes = 0
             val tile = TileTimeshift(object : DataSource by data {
                 override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -148,6 +151,8 @@ class LiveTimeshiftTest {
                 override fun close() {
                     closes++
                     data.close()
+                    closedFrom = Thread.currentThread()
+                    closed.countDown()
                 }
             })
             tile.open(DataSpec(Uri.EMPTY))
@@ -158,6 +163,8 @@ class LiveTimeshiftTest {
             tile.close()
             tile.release()
             tile.release()
+            assertTrue(closed.await(5, TimeUnit.SECONDS))
+            if (!fail) assertTrue(closedFrom !== releasedFrom, "Tile removal must close the stream off the UI thread")
             assertEquals(1, closes)
             assertFailsWith<IOException> { tile.open(DataSpec(Uri.EMPTY)) }
         }
