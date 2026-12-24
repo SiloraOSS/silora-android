@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.core.view.allViews
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
@@ -58,6 +60,7 @@ import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.common.livetv.LivePlaybackDelay
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.ProgramSeekRange
+import org.siloserver.silo.common.livetv.ProgramSeekSource
 import org.siloserver.silo.common.livetv.ReplayMedia
 import org.siloserver.silo.common.livetv.ReplayPreloadLimit
 import org.siloserver.silo.common.livetv.ReplayPreloader
@@ -86,14 +89,16 @@ class LiveRecoveryPlayerTest {
         banner: LiveBannerState,
         delay: LivePlaybackDelay,
         oldestLocalMs: Long? = null,
+        replay: GuideProgram? = null,
+        onProgramSeek: (ProgramSeekRange, Long) -> Unit = { _, _ -> },
     ) {
         NowPlayingBanner(
             LiveChannel(1, "Test"), null, GuideListings(programs, null), programs,
-            null, 24f, true, true, banner, rememberScrollState(), emptyList(), {}, 3, null, delay, {},
+            null, 24f, true, true, banner, rememberScrollState(), emptyList(), {}, 3, replay, delay, {},
             timeshift = null, hlsRewind = false, adaptiveBuffering = true, forwardSkip = LiveForwardSkip.Thirty,
             showAudioCodec = false, onLocalSeek = { _, _ -> },
             programRange = { ProgramSeekRange(it, now * 1000, oldestLocalMs, 3, adaptiveDelayMs = delay.adaptiveMs) },
-            onProgramSeek = { _, _ -> }, window = ReplayWindow(), onSeek = {}, onReconnect = null,
+            onProgramSeek = onProgramSeek, window = ReplayWindow(), onSeek = {}, onReconnect = null,
             bufferedSeek = { false }, onNextProgram = {}, onLive = {},
         )
     }
@@ -104,7 +109,7 @@ class LiveRecoveryPlayerTest {
         val current = GuideProgram(earlier.end, now + 1755, "News", "")
         val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
         var delay by mutableStateOf(LivePlaybackDelay(adaptiveMs = 90_000))
-        var previous by mutableStateOf(earlier)
+        var previous by mutableStateOf(earlier.copy(archiveStart = null))
         var oldest by mutableStateOf((now - 120) * 1000)
         ui.setContent { LiveControls(now, listOf(previous, current), banner, delay, oldest) }
         val button = ui.onNode(hasContentDescription(ui.activity.getString(R.string.live_tv_previous_program)))
@@ -115,16 +120,43 @@ class LiveRecoveryPlayerTest {
         button.assertIsNotEnabled()
         ui.runOnIdle {
             assertEquals(earlier.start, banner.previousArchiveAt)
-            previous = earlier.copy(hasArchive = true)
+            previous = earlier
         }
         button.assertIsEnabled()
         ui.runOnIdle {
             assertEquals(earlier.start, banner.previousArchiveAt)
-            previous = earlier
+            previous = earlier.copy(archiveStart = null)
             oldest = earlier.start * 1000
         }
         button.assertIsEnabled()
         ui.runOnIdle { assertNull(banner.previousArchiveAt) }
+    }
+
+    @Test fun replayShowsUpNextAndCanReturnToAnUnconfirmedShowAfterPrevious() {
+        val now = clockSeconds()
+        val earlier = GuideProgram(now - 7320, now - 3720, "Earlier", "", "2026-12-23:15-00", true)
+        val show = GuideProgram(earlier.end, now - 120, "Weeknight", "", "2026-12-23:16-00")
+        val current = GuideProgram(show.end, now + 3480, "Current", "", "2026-12-23:17-00")
+        val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
+        var replay by mutableStateOf(show)
+        ui.setContent {
+            LiveControls(now, listOf(earlier, show, current), banner, LivePlaybackDelay(), replay = replay) { range, offset ->
+                assertEquals(0L, offset)
+                assertEquals(ProgramSeekSource.Archive, range.sourceForJump(offset))
+                replay = range.program
+            }
+        }
+        val previous = ui.activity.getString(R.string.live_tv_previous_program)
+        val next = ui.activity.getString(R.string.live_tv_next_program)
+        ui.onNode(hasContentDescription(previous)).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        ui.onNodeWithText("Earlier").assertExists()
+        ui.onNodeWithText("· Weeknight", substring = true).assertExists()
+        ui.runOnIdle { banner.panel = LiveBanner.ReplayInfo }
+        ui.onNodeWithText("· Weeknight", substring = true).assertExists()
+        ui.runOnIdle { banner.panel = LiveBanner.Controls }
+        ui.onNode(hasContentDescription(next)).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        ui.onNodeWithText("Weeknight").assertExists()
+        ui.onNodeWithText("· Current", substring = true).assertExists()
     }
 
     @Test fun liveControlsIgnoreAutomaticDelayEvenBeyondTheForwardInterval() {

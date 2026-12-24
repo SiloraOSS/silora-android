@@ -747,7 +747,13 @@ Preserve failure backoff and normal cache timing elsewhere. Run shared
 including a delayed provider response. Check `ProgramSeekRangeTest` and
 `LiveRecoveryPlayerTest` for complete and partial Timeshift coverage, rollover
 with controls open and a newly confirmed recording. Rechecking must never
-open another video stream. Never infer archive access from airtime.
+open another video stream. In TV `LiveGuide` and `LiveChannelPlayer`,
+use `GuideProgram.canRequestArchive` for manual playback from the guide
+and `sourceForJump` for both Previous and Next. Keep native start matching, retention,
+the live guard and local Timeshift priority. A false archive flag can still
+produce a playable response. Keep strict checks for automatic continuation
+and preload. In `ReplayPreload.kt` and `ReplaySession.kt`, check a refused
+or empty first open and verify the unavailable state instead of auto-advance.
 
 Keep `ChannelTransport.kt`, `LiveHls.kt`, `LiveTune.kt`, `LiveRecovery.kt`
 and `LiveMultiview.kt` in shared `common.livetv`. Keep playback URLs private
@@ -1742,7 +1748,7 @@ exports for readers that require it. Keep per-program archive checks in the
 selection, details and playback controls. Check
 `LiveTvCacheReturnTest.justEndedShowRechecksOnlyTheSelectedChannelAndUpdatesOpenDetails`
 for a channel clock with the old preference off, a plain past title and a
-catch-up action that becomes available after confirmation. In `GuideProgramDetails`, check past, current
+catch-up action that becomes available when the provider start arrives even with the flag off. In `GuideProgramDetails`, check past, current
 and future entries with a different channel playing. Check the logo, timing, description, available
 actions, Back to the highlighted cell and no retune on open. No listing
 should still allow channel actions. Keep the library player shortcut
@@ -1784,8 +1790,10 @@ channel name, title and Up Next start 141 dp from the left in both Info
 and Controls. With no logo, omit the box and gap so text starts at the
 28 dp margin. Align badges on the right
 beside Up Next in both panels. Check long listings with and without logos,
-catch-up without Up Next and each missing badge. Hide the row only when it
-has neither a listing nor any badges. Preserve Play/Pause focus and Recents.
+catch-up with and without a following listing and each missing badge.
+During replay, base Up Next on the recording's start in both Controls and
+ReplayInfo. Verify `LiveRecoveryPlayerTest.replayShowsUpNextAndCanReturnToAnUnconfirmedShowAfterPrevious`.
+Hide the row only when it has neither a listing nor any badges. Preserve Play/Pause focus and Recents.
 Keep the font override inside `NowPlayingBanner.kt` in `BannerColumn`.
 Use the current display density and `TvUiFontScale` from `Theme.kt` for the
 compact panel and full live and catch-up controls. Compare both panels at

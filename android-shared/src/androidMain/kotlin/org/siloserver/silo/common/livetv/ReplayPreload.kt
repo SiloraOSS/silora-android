@@ -89,7 +89,17 @@ class ReplayMedia(
         val data = if (limit == null) transport else DataSource.Factory { limit.wrap(transport.createDataSource()) }
         // Only completed recordings can trust a final duration.
         val factory = ProgressiveMediaSource.Factory(data, replayExtractors(window, program.takeUnless { growing }))
-        if (limit != null) factory.setLoadErrorHandlingPolicy(limit)
+        if (limit != null) {
+            factory.setLoadErrorHandlingPolicy(limit)
+        } else if (!growing && !program.hasArchive) {
+            // A manual attempt can reach an absent recording. Stop on the first
+            // failed open, but retain normal recovery after playback starts.
+            factory.setLoadErrorHandlingPolicy(object : DefaultLoadErrorHandlingPolicy() {
+                override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+                    if (loadErrorInfo.loadEventInfo.bytesLoaded == 0L) C.TIME_UNSET
+                    else super.getRetryDelayMsFor(loadErrorInfo)
+            })
+        }
         source = factory.createMediaSource(item)
     }
 

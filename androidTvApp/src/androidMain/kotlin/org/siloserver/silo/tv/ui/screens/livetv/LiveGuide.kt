@@ -292,7 +292,7 @@ internal fun LiveGuide(
         when {
             program != null && program.start > instant -> details = program
             program != null && program.end <= instant -> {
-                if (program.canOpenArchive(history, instant)) tune(index, true, program) else details = program
+                if (program.canRequestArchive(history, instant)) tune(index, true, program) else details = program
             }
             program == null && selection.freeScroll && selection.time < instant -> Unit
             else -> tune(index, false, null)
@@ -338,7 +338,7 @@ internal fun LiveGuide(
     val hintHeight = if (editorHint != null && options.showPreview && options.twoLineNames) 20.dp else 0.dp
     val heading = when {
         program == null || program.end > now -> label
-        program.canOpenArchive(history, now) -> stringResource(R.string.live_tv_replay_channel, label)
+        program.canRequestArchive(history, now) -> stringResource(R.string.live_tv_replay_channel, label)
         else -> stringResource(R.string.live_tv_not_recorded, label)
     }
     val range = program?.let { "${time(it.start)} – ${time(it.end)}" } ?: time(position.time)
@@ -779,11 +779,11 @@ internal fun LiveGuide(
             listing = listing,
             airtime = "${date(listing.start)}   ·   ${time(listing.start)} – ${time(listing.end)}",
             past = listing.end <= now,
-            replayable = listing.canOpenArchive(history, now),
+            replayable = listing.canRequestArchive(history, now),
             dismiss = { details = null },
             watch = { replay ->
                 details = null
-                if (replay == null || replay.canOpenArchive(history, clockSeconds())) tune(index, true, replay)
+                if (replay == null || replay.canRequestArchive(history, clockSeconds())) tune(index, true, replay)
             },
         )
     }

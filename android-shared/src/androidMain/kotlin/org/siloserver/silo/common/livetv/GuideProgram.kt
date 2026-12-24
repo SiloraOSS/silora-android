@@ -10,16 +10,22 @@ data class GuideProgram(
     val hasArchive: Boolean = false,
     val genre: GuideGenre? = null,
 ) {
-    // Some Xtream panels set has_archive only after the broadcast ends.
+    private fun withinArchiveWindow(days: Int, now: Long): Boolean =
+        days > 0 && archiveStart != null && start < now && start >= now - days * 86_400L
+
+    // A viewer can request a recording before the panel sets has_archive.
+    // The provider's own schedule supplies the start used in the timeshift URL.
+    fun canRequestArchive(days: Int, now: Long): Boolean =
+        withinArchiveWindow(days, now) && (now - start) * 1000 >= LIVE_THRESHOLD_MS
+
     fun canReplay(days: Int, now: Long): Boolean =
-        days > 0 && archiveStart != null && start < now && start >= now - days * 86_400L &&
-            (end > now || hasArchive)
+        withinArchiveWindow(days, now) && (end > now || hasArchive)
 
     fun nearLive(nowMs: Long, positionMs: Long): Boolean =
         nowMs - start * 1000 - positionMs <= LIVE_THRESHOLD_MS
 
     fun canOpenArchive(days: Int, now: Long): Boolean =
-        (now - start) * 1000 >= LIVE_THRESHOLD_MS && canReplay(days, now)
+        canRequestArchive(days, now) && (end > now || hasArchive)
 
     // A new show may have started since the requested instant. Only cross
     // into an adjacent, authorized recording on the same tuned channel.

@@ -26,6 +26,12 @@ class GuideProgramTest {
         assertFalse(ready.fresh(3705 + REFRESH_SECONDS, show.start))
         assertFalse(ready.copy(partial = true).fresh(3705, show.start))
         assertFalse(show.canReplay(3, 3765))
+        assertTrue(show.canRequestArchive(3, 3765))
+        assertFalse(show.canOpenArchive(3, 3765))
+        assertFalse(show.canRequestArchive(0, 3765))
+        assertFalse(show.copy(archiveStart = null).canRequestArchive(3, 3765))
+        assertFalse(show.canRequestArchive(1, show.start + 86_401))
+        assertFalse(show.canRequestArchive(3, show.start + 59))
     }
 
     @Test fun persistedGenreIdsStayStableAndUnknownIdsStayUntagged() {

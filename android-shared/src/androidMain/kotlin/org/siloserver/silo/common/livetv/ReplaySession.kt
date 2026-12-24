@@ -251,6 +251,8 @@ class ReplaySession(
         when {
             changingProgram() -> Unit
             resume != null -> if (!fallback(resume)) reopen(resume)
+            !played && !replay.program.hasArchive && replay.program.end <= openedAt && position() == 0L ->
+                interrupt(0L, ended = false)
             played && replay.ranIntoLive(System.currentTimeMillis(), position(), engine.playWhenReady) -> {
                 trace?.sample("caught-up", engine)
                 onEvent(ReplayEvent.Live)

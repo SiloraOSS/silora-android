@@ -160,7 +160,8 @@ internal fun NowPlayingBanner(
 
     val broadcast = broadcasts.firstOrNull { now in it.start until it.end }
     val current = state.seekProgram ?: replay ?: broadcast ?: programs.firstOrNull { now in it.start until it.end }
-    val next = if (replay == null) programs.firstOrNull { it.start > (state.seekProgram?.start ?: now) } else null
+    val nextAfter = state.seekProgram?.start ?: replay?.start ?: now
+    val next = programs.firstOrNull { it.start > nextAfter }
     val context = LocalContext.current
     val times = remember(context, Locale.getDefault(), DateFormat.is24HourFormat(context)) { DateFormat.getTimeFormat(context) }
     fun time(seconds: Long) = times.format(Date(seconds * 1000))
@@ -219,14 +220,14 @@ internal fun NowPlayingBanner(
     val canForward = pending != null || replaySeek || (available && (localForward || restartable != null) && behindLive)
     val canGoLive = replay != null || behindLive || pending != null
     fun ProgramSeekSource?.canStart() = this == ProgramSeekSource.Local || this == ProgramSeekSource.Archive
-    fun canStart(program: GuideProgram) = programRange(program).source(0L).canStart()
+    fun canStart(program: GuideProgram) = programRange(program).sourceForJump(0L).canStart()
     val canRestart = onReconnect != null || (available && (replaySeek ||
         replay == null && current != null && canStart(current)))
     // Prefer native schedule boundaries. Matched XMLTV rows may also supply local-only jumps.
     fun neighbor(forward: Boolean): GuideProgram? = if (!available) null
         else current?.adjacent(broadcasts, forward) ?: current?.adjacent(programs, forward)
     val previous = neighbor(false)
-    val previousSource = previous?.let { programRange(it).source(0L) }
+    val previousSource = previous?.let { programRange(it).sourceForJump(0L) }
     val previousProgram = previous?.takeIf { previousSource.canStart() }
     val nextProgram = neighbor(true)?.takeIf(::canStart)
     val hour = state.seekHour?.let(programRange) ?: if (available && rewindEnabled && replay == null && current == null) {

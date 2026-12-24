@@ -120,6 +120,14 @@ import org.siloserver.silo.tv.ui.screens.player.TvRemoteShortcutPressHandler
 import org.siloserver.silo.tv.ui.screens.player.tvRemoteShortcutButton
 import org.siloserver.silo.updates.UpdatePlayback
 
+// Re-evaluate the same choice on OK in case Timeshift has evicted the start.
+internal fun ProgramSeekRange.sourceForJump(offsetMs: Long): ProgramSeekSource? {
+    source(offsetMs)?.let { return it }
+    return if (offsetMs == 0L && program.canRequestArchive(archiveDays, nowMs / 1000)) {
+        ProgramSeekSource.Archive
+    } else null
+}
+
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun LiveChannelPlayer(
@@ -783,10 +791,10 @@ internal fun LiveChannelPlayer(
         val target = engine.currentPosition + delay - behind
         fun retained() = if (hlsRewind) target in 0L until engine.duration
             else timeshift?.contains(target, behind + liveDelay.adaptiveMs) == true
-        val preferred = range.source(offset)
+        val preferred = range.sourceForJump(offset)
         // The writer can evict the oldest packet between sampling and committing.
         val source = if (preferred == ProgramSeekSource.Local && !retained()) {
-            range.copy(oldestLocalMs = null).source(offset)
+            range.copy(oldestLocalMs = null).sourceForJump(offset)
         } else preferred
         when (source) {
             ProgramSeekSource.Live -> {

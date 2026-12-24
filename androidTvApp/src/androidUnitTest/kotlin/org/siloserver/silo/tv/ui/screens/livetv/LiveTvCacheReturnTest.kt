@@ -920,7 +920,7 @@ class LiveTvCacheReturnTest {
             store.saveCatalog(playlist, PlaylistCatalog(emptyList(), GuideLineup(emptyMap(), emptyMap(), channels)))
             for (channel in channels) {
                 store.cacheSchedule(channel.key, ScheduleEntry(listOf(
-                    GuideProgram(ended - 3600, ended, "Earlier ${channel.id}", "", "2026-12-17:20-35"),
+                    GuideProgram(ended - 3600, ended, "Earlier ${channel.id}", ""),
                     GuideProgram(ended, now + 1800, "Current ${channel.id}", ""),
                 ), refreshed = ended - 60))
             }
@@ -936,7 +936,7 @@ class LiveTvCacheReturnTest {
             }
             val body = """{"epg_listings":[
                 {"start_timestamp":${ended - 3600},"stop_timestamp":$ended,"title":"Earlier 1",
-                 "start":"2026-12-17 20:35:00","has_archive":1},
+                 "start":"2026-12-17 20:35:00","has_archive":0},
                 {"start_timestamp":$ended,"stop_timestamp":${now + 1800},"title":"Current 1"}
             ]}"""
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
