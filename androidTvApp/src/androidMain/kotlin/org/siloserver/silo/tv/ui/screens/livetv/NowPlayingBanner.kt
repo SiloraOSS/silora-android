@@ -63,8 +63,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.text.NumberFormat
 import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.delay
+import org.siloserver.silo.common.i18n.currentFormatLocale
 import org.siloserver.silo.common.livetv.ChannelLogo
 import org.siloserver.silo.common.livetv.GuideListings
 import org.siloserver.silo.common.livetv.GuideProgram
@@ -87,7 +87,7 @@ import org.siloserver.silo.common.livetv.sportsDisplayText
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.player.audioChannelLayoutLabel
-import org.siloserver.silo.tv.ui.screens.player.audioFormatShortName
+import org.siloserver.silo.common.player.audioFormatShortName
 import org.siloserver.silo.tv.ui.theme.TvUiFontScale
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -163,9 +163,10 @@ internal fun NowPlayingBanner(
     val nextAfter = state.seekProgram?.start ?: replay?.start ?: now
     val next = programs.firstOrNull { it.start > nextAfter }
     val context = LocalContext.current
-    val times = remember(context, Locale.getDefault(), DateFormat.is24HourFormat(context)) { DateFormat.getTimeFormat(context) }
+    val locale = currentFormatLocale()
+    val times = remember(context, locale, DateFormat.is24HourFormat(context)) { DateFormat.getTimeFormat(context) }
     fun time(seconds: Long) = times.format(Date(seconds * 1000))
-    val frameRate = remember(Locale.getDefault()) { NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 } }
+    val frameRate = remember(locale) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 } }
     val resources = LocalResources.current
     val audioLabel = remember(audioFormat, resources, showAudioCodec) {
         audioFormat?.liveAudioLabel(resources, showAudioCodec)

@@ -439,21 +439,22 @@ internal fun TvMainShell(
 
     val currentRoute = currentEntry?.destination?.route ?: firstTvRoute()
     val inLiveTv = currentRoute == TvMainRoute.LiveTv.route
-    var calendarFocusHandoffPending by remember(currentRoute) {
-        mutableStateOf(currentRoute == TvMainRoute.Calendar.route)
-    }
-
+    // Calendar and Requests own their entry focus: the page claims a control or
+    // card and the bar stays out of focus search until it has. These say whether
+    // that claim is still owed, and count only while their page is the route.
+    // One object each for the life of the shell, renewed when the page is left:
+    // after a title the page can compose, and even land its claim, before the
+    // shell knows the route. An object made per route missed that report and
+    // kept the bar unreachable.
+    var calendarFocusHandoffPending by remember { mutableStateOf(true) }
+    var requestsFocusHandoffPending by remember { mutableStateOf(true) }
     LaunchedEffect(currentRoute) {
-        if (currentRoute != TvMainRoute.Calendar.route) {
-            calendarFocusHandoffPending = false
-        }
+        if (currentRoute != TvMainRoute.Calendar.route) calendarFocusHandoffPending = true
+        if (currentRoute != TvMainRoute.Requests.route) requestsFocusHandoffPending = true
     }
-    // Requests owns its entry focus the way Calendar does: the page claims its
-    // first card (or the card it opened a detail from) and the bar stays out of
-    // focus search until it has.
-    var requestsFocusHandoffPending by remember(currentRoute) {
-        mutableStateOf(currentRoute == TvMainRoute.Requests.route)
-    }
+    // A page that is fading out can still report. That must not settle its next
+    // entry, so this reads the route when the report comes.
+    val isShowing: (TvMainRoute) -> Boolean = { nestedNav.currentDestination?.route == it.route }
 
     LaunchedEffect(activeServerEntry?.id, activeServerEntry?.accountId, activeServerEntry?.profileId) {
         // First, in its own coroutine: sort lists need it, and it should not
@@ -830,7 +831,18 @@ internal fun TvMainShell(
     val navigateToRoute: (String) -> Unit = { route ->
         if (route != currentRoute) {
             val startRoute = nestedNav.graph.startDestinationRoute
-            if (route == startRoute && nestedNav.popBackStack(route, inclusive = false, saveState = true)) {
+            // A page opened over a tab (For You from its menu, History,
+            // Requests, Browse) goes before the switch. The switch saves
+            // whatever sits above Home as the tab's state, so the page would
+            // come back with the tab and hide it on every later visit. The tab
+            // itself sits directly above Home.
+            var below = nestedNav.previousBackStackEntry
+            while (below != null && below.destination.route != startRoute && nestedNav.popBackStack()) {
+                below = nestedNav.previousBackStackEntry
+            }
+            if (nestedNav.currentDestination?.route == route) {
+                // Closing the pages above it already brought the tab back.
+            } else if (route == startRoute && nestedNav.popBackStack(route, inclusive = false, saveState = true)) {
                 // Home is the graph root, so "go Home" is a pop, never a push.
                 // The bottom-nav idiom below (popUpTo(start){saveState} +
                 // restoreState) is unsafe for the root itself: NavController
@@ -1256,13 +1268,19 @@ internal fun TvMainShell(
             // Content on a tab root: onBack() already routed focus to the bar's
             // selected tab -- just consume.
             TvShellBackAction.MoveFocusToMenu -> true
-            // Bar focused: Home exits the app (fall through to the activity),
-            // any other section goes Home with the bar still focused.
+            // Bar focused: Home exits the app (fall through to the activity).
+            // A page opened over a tab goes back to that tab, and any other
+            // section goes Home. The bar stays focused.
             TvShellBackAction.MenuBack -> {
                 if (selectedRoot == TvRootDestination.Home) {
                     false
                 } else {
-                    navigateToRoute(firstTvRoute())
+                    val tabBelow = nestedNav.previousBackStackEntry?.destination?.route?.let(::mapRouteToRoot)
+                    if (tabBelow != null && tabBelow != TvRootDestination.Home) {
+                        nestedNav.popBackStack()
+                    } else {
+                        navigateToRoute(firstTvRoute())
+                    }
                     focusState.requestMenuFocus()
                     true
                 }
@@ -1662,14 +1680,16 @@ internal fun TvMainShell(
                         onOpenRequestDetail = openRequestDetail,
                         onInitialContentFocus = {
                             focusState.closeProfileMenuForContent()
-                            requestsFocusHandoffPending = false
+                            if (isShowing(TvMainRoute.Requests)) requestsFocusHandoffPending = false
                         },
                         onFocusHandoffFailed = {
-                            requestsFocusHandoffPending = false
-                            focusState.requestMenuFocus(
-                                target = selectedMenuFocusTarget,
-                                suppressDwellPreview = true,
-                            )
+                            if (isShowing(TvMainRoute.Requests)) {
+                                requestsFocusHandoffPending = false
+                                focusState.requestMenuFocus(
+                                    target = selectedMenuFocusTarget,
+                                    suppressDwellPreview = true,
+                                )
+                            }
                         },
                         focusRequest = requestsEntryRequest,
                     )
@@ -1749,7 +1769,7 @@ internal fun TvMainShell(
                         },
                         onInitialContentFocus = {
                             focusState.closeProfileMenuForContent()
-                            calendarFocusHandoffPending = false
+                            if (isShowing(TvMainRoute.Calendar)) calendarFocusHandoffPending = false
                         },
                         onMoveUpToMenu = {
                             focusState.requestMenuFocus(
@@ -1847,8 +1867,8 @@ internal fun TvMainShell(
             isFocusSuppressed = inLiveTv || focusState.isMenuFocusSuppressed ||
                 (currentRoute == TvMainRoute.Search.route && gridMenuHiddenFraction > 0f &&
                     !searchInputHasFocus && !revealGridMenu) ||
-                calendarFocusHandoffPending ||
-                requestsFocusHandoffPending ||
+                (calendarFocusHandoffPending && currentRoute == TvMainRoute.Calendar.route) ||
+                (requestsFocusHandoffPending && currentRoute == TvMainRoute.Requests.route) ||
                 currentRoute == TvMainRoute.Settings.route ||
                 currentRoute == TvMainRoute.RequestDetail.ROUTE,
             focusRequest = focusState.menuFocusRequest,

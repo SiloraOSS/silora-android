@@ -15,6 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
@@ -250,16 +251,24 @@ class SiloPlayerFactory(
     private val bufferPolicy = PlaybackBufferPolicy.forConditions(playbackBufferDeviceProfile())
     private val videoRanges = rangeFactory?.takeIf { bufferPolicy.canBufferParallelRanges() }?.invoke()
 
+    private val contentHttpDataSourceFactory =
+        Http11SwitchingDataSourceFactory(httpDataSourceFactory, http11DataSourceFactory) { http11Only }
+
     /** The video itself (manifest, segments, progressive bytes): may take the local route. */
-    internal val contentDataSourceFactory = AuthenticatedDataSourceFactory(
+    internal val contentDataSourceFactory = newContentDataSourceFactory(throughputMeter)
+
+    /** Parts of a film, read beside it. They get only some of the link, which says nothing about its speed. */
+    private val filmPartsDataSourceFactory = newContentDataSourceFactory(throughputMeter.activityOnly())
+
+    private fun newContentDataSourceFactory(transferListener: TransferListener) = AuthenticatedDataSourceFactory(
         context = context,
-        httpDataSourceFactory = Http11SwitchingDataSourceFactory(httpDataSourceFactory, http11DataSourceFactory) { http11Only },
+        httpDataSourceFactory = contentHttpDataSourceFactory,
         authSession = mediaAuthSession,
         serverUrlProvider = { serverUrl },
         requestHeadersProvider = ::requestHeadersFor,
         routeHeadersProvider = ::localRouteHeadersFor,
         isResumableDirectPlayUri = ::isResumableDirectPlayUri,
-        transferListener = throughputMeter,
+        transferListener = transferListener,
         rangeFactory = videoRanges,
         authorizedMediaOrigin = { authorizedMediaOrigin },
     )
@@ -510,20 +519,26 @@ class SiloPlayerFactory(
             expectedDynamicRange: String? = null,
             expectedColorRange: String? = null,
             dolbyVisionBaseLayerRoute: Boolean = false,
-        ) =
-            DefaultMediaSourceFactory(
+            originalMatroska: Boolean = false,
+        ): MediaSource.Factory {
+            val earlyStart = EarlyStart(
+                parts = filmPartsDataSourceFactory,
+                indexAtEnd = originalMatroska,
+            )
+            return DefaultMediaSourceFactory(
                 context,
                 DolbyVisionColorInfoExtractorsFactory(
-                    configuredExtractorsFactory(),
+                    earlyStart.extractors(configuredExtractorsFactory()),
                     mode,
                     expectedDynamicRange = expectedDynamicRange,
                     expectedColorRange = expectedColorRange,
                     dolbyVisionBaseLayerRoute = dolbyVisionBaseLayerRoute,
                 ),
             )
-            .setDataSourceFactory(progressiveDataSources)
-            .setSubtitleParserFactory(embeddedSubtitleParserFactory)
-            .setLoadErrorHandlingPolicy(mediaLoadErrorHandlingPolicy)
+                .setDataSourceFactory(earlyStart.dataSources(progressiveDataSources))
+                .setSubtitleParserFactory(embeddedSubtitleParserFactory)
+                .setLoadErrorHandlingPolicy(mediaLoadErrorHandlingPolicy)
+        }
         val hlsMediaSourceFactory = HlsMediaSource.Factory(contentDataSourceFactory)
             .setExtractorFactory(hlsExtractorFactory)
             .setSubtitleParserFactory(embeddedSubtitleParserFactory)
@@ -531,6 +546,7 @@ class SiloPlayerFactory(
         val mediaSourceFactory = SiloMediaSourceFactory(
             defaultFactory = correctedMediaSourceFactory(DolbyVisionTransformMode.DISABLED),
             correctedFactory = ::correctedMediaSourceFactory,
+            isOriginalFile = ::isResumableDirectPlayUri,
             hlsFactory = hlsMediaSourceFactory,
             dataSourceFactory = sidecarDataSourceFactory,
             subtitleParserFactory = sidecarSubtitleParserFactory,
@@ -931,7 +947,9 @@ class SiloPlayerFactory(
             String?,
             String?,
             Boolean,
+            Boolean,
         ) -> MediaSource.Factory,
+        private val isOriginalFile: (android.net.Uri) -> Boolean,
         private val hlsFactory: MediaSource.Factory,
         private val dataSourceFactory: DataSource.Factory,
         private val subtitleParserFactory: SubtitleParser.Factory,
@@ -984,7 +1002,9 @@ class SiloPlayerFactory(
                 hlsFactory.createMediaSource(contentItem)
             } else {
                 val tag = localConfiguration.tag as? SiloMediaTransformTag
-                mediaSourceFactory(tag).createMediaSource(contentItem)
+                val originalMatroska = localConfiguration.mimeType == VIDEO_MATROSKA &&
+                    isOriginalFile(localConfiguration.uri)
+                mediaSourceFactory(tag, originalMatroska).createMediaSource(contentItem)
             }
             if (subtitleConfigurations.isEmpty()) return contentSource
 
@@ -996,12 +1016,13 @@ class SiloPlayerFactory(
             return FullMediaItemSource(MergingMediaSource(*sources.toTypedArray()), mediaItem)
         }
 
-        private fun mediaSourceFactory(tag: SiloMediaTransformTag?): MediaSource.Factory =
+        private fun mediaSourceFactory(tag: SiloMediaTransformTag?, originalMatroska: Boolean): MediaSource.Factory =
             correctedFactory(
                 tag?.dolbyVisionMode ?: DolbyVisionTransformMode.DISABLED,
                 tag?.expectedDynamicRange,
                 tag?.expectedColorRange,
                 tag?.dolbyVisionBaseLayerRoute ?: false,
+                originalMatroska,
             ).also { factory ->
                 drmSessionManagerProvider?.let(factory::setDrmSessionManagerProvider)
                 factory.setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
@@ -1149,6 +1170,8 @@ fun resolvePlaybackStreamUrl(serverUrl: String, streamUrl: String): String {
     }
 }
 
+private const val VIDEO_MATROSKA = "video/x-matroska"
+
 internal fun videoContainerMimeType(container: String?): String? {
     val normalized = container
         ?.trim()
@@ -1156,7 +1179,7 @@ internal fun videoContainerMimeType(container: String?): String? {
         ?.lowercase()
         .orEmpty()
     return when (normalized) {
-        "mkv", "matroska" -> "video/x-matroska"
+        "mkv", "matroska" -> VIDEO_MATROSKA
         "mp4", "m4v" -> "video/mp4"
         "webm" -> "video/webm"
         "mov", "qt" -> "video/quicktime"

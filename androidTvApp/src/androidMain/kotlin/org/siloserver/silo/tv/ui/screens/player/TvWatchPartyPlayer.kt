@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import org.siloserver.silo.common.R as CommonR
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -35,6 +36,7 @@ import org.siloserver.silo.common.player.watchparty.watchPartyNoticeText
 import org.siloserver.silo.repository.WatchTogetherRepository
 import org.siloserver.silo.model.watchtogether.RoomPhase
 import org.siloserver.silo.model.watchtogether.RoomPlaybackState
+import org.siloserver.silo.common.i18n.UiText
 import org.siloserver.silo.playback.PlaybackAction
 import org.siloserver.silo.watchtogether.RoomPlayerObservation
 import org.siloserver.silo.watchtogether.RoomPlayerPort
@@ -63,6 +65,8 @@ data class TvRoomRefusal(
     val message: String,
     /** When set, the error screen shows this catalog string for [message]. */
     @androidx.annotation.StringRes val messageRes: Int? = null,
+    /** False when the server said that trying again cannot help. */
+    val retryable: Boolean = true,
 )
 
 /** The room playback-control port, mapped onto the TV player's ViewModel. */
@@ -163,7 +167,7 @@ internal class TvWatchPartyScreenController(
      * the room's permission decision; Stop and terminate end only this
      * device's engagement. Returns whether the command was accepted.
      */
-    fun onRemoteTransport(action: PlaybackAction, exit: (notice: String?) -> Unit): Boolean = when (action) {
+    fun onRemoteTransport(action: PlaybackAction, exit: (notice: UiText?) -> Unit): Boolean = when (action) {
         PlaybackAction.Pause -> setPlaying(play = false)
         PlaybackAction.Unpause -> setPlaying(play = true)
         PlaybackAction.TogglePlayPause -> togglePlayPause()
@@ -351,6 +355,7 @@ internal fun TvWatchPartyEffects(
     repository: WatchTogetherRepository = koinInject(),
 ) {
     val context = LocalContext.current
+    val strings = LocalResources.current
     val latestReturnToLobby by rememberUpdatedState(onReturnToLobby)
     val latestPartyEnded by rememberUpdatedState(onPartyEnded)
 
@@ -385,7 +390,7 @@ internal fun TvWatchPartyEffects(
             if (room != null) return@collectLatest
             delay(ROOM_MISSING_EXIT_MS)
             if (watchParty.playback.ended.value == null) {
-                Toast.makeText(context, context.getString(CommonR.string.player_watchParty_unavailable), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, strings.getString(CommonR.string.player_watchParty_unavailable), Toast.LENGTH_SHORT).show()
                 latestPartyEnded()
             }
         }

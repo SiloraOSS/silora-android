@@ -13,7 +13,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -607,8 +609,8 @@ class SportsGuideState(private val session: Session = Session()) {
         val results = remember(displayed.events) { displayed.events.associateBy { it.id } }
         // Map equality would miss a change to playlist order alone.
         val names = LocalLiveNames.current?.byPlaylist.orEmpty()
-        val presentation = remember(context, now, today, enabled, names, filters, settings, scoresProtected,
-            displayed.stale, results, scannedMatching) {
+        val presentation = remember(context, LocalConfiguration.current, now, today, enabled, names,
+            filters, settings, scoresProtected, displayed.stale, results, scannedMatching) {
             SportsPresentation(context, now, today, sportsPlaylistLabels(enabled), filters, settings, scoresProtected,
                 displayed.stale, results, scannedMatching, names)
         }
@@ -635,15 +637,15 @@ class SportsGuideState(private val session: Session = Session()) {
             loading = waiting,
             checking = pending != null,
             notice = when {
-                changed -> context.getString(R.string.sports_change)
-                store?.sports?.failed == true -> context.getString(R.string.sports_save_failed)
-                scoresProtected && !hideScores -> context.getString(R.string.sports_protected)
+                changed -> stringResource(R.string.sports_change)
+                store?.sports?.failed == true -> stringResource(R.string.sports_save_failed)
+                scoresProtected && !hideScores -> stringResource(R.string.sports_protected)
                 scannedDay != day || fetching && !displayed.stale -> null
                 scanning && (!schedule.complete || scannedMatching != matching) && !displayed.stale ->
-                    context.getString(R.string.sports_checking_more)
+                    stringResource(R.string.sports_checking_more)
                 else -> presentation.notice(displayed, schedule.complete)
             },
-            empty = context.getString(when {
+            empty = stringResource(when {
                 waiting -> R.string.sports_checking
                 showAll -> R.string.sports_no_matches
                 favoritesOnly && favorites.isEmpty() -> R.string.sports_no_favorites

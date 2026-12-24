@@ -1,11 +1,12 @@
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
 }
 
 android {
     namespace = "org.siloserver.silo.updates"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         minSdk = 24
@@ -22,10 +23,6 @@ android {
     }
 }
 
-kotlin {
-    jvmToolchain(21)
-}
-
 dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
@@ -33,10 +30,11 @@ dependencies {
     implementation(libs.okhttp.core)
     constraints {
         // Match the app's AndroidX versions when building this library on its own.
-        implementation("androidx.core:core:1.16.0")
+        implementation("com.squareup.okio:okio:3.18.2")
+        implementation("androidx.core:core:1.19.0")
         implementation("androidx.annotation:annotation-experimental:1.5.1")
-        implementation("androidx.lifecycle:lifecycle-service:${libs.versions.lifecycle.asProvider().get()}")
-        implementation("androidx.lifecycle:lifecycle-livedata:${libs.versions.lifecycle.asProvider().get()}")
+        implementation("androidx.lifecycle:lifecycle-service:${libs.versions.lifecycle.get()}")
+        implementation("androidx.lifecycle:lifecycle-livedata:${libs.versions.lifecycle.get()}")
         implementation("androidx.room:room-runtime:${libs.versions.room.get()}")
         implementation(libs.androidx.profileinstaller)
     }

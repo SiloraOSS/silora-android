@@ -28,6 +28,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -263,8 +264,8 @@ private fun PhoneLiveContent(
     }
     val messages = remember { SnackbarHostState() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val context = LocalContext.current
-    LaunchedEffect(lifecycle, audio, store) {
+    val strings = LocalResources.current
+    LaunchedEffect(lifecycle, audio, store, strings) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             audio.failure.filterNotNull().collect { failure ->
                 val title = audio.takeFailure(store, failure) ?: return@collect
@@ -272,7 +273,7 @@ private fun PhoneLiveContent(
                     browse.playlistUnavailable()
                     catalog.reload()
                 }
-                messages.showSnackbar(context.getString(title))
+                messages.showSnackbar(strings.getString(title))
             }
         }
     }

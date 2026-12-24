@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.i18n.UiText
+import org.siloserver.silo.common.ui.components.FarmAvatar
 import org.siloserver.silo.model.profile.AssignableLibraries
 import org.siloserver.silo.model.profile.CreateProfileRequest
 import org.siloserver.silo.model.profile.ProfileAccessLimits
@@ -27,6 +28,7 @@ data class CreateProfileUiState(
     val farmAvatarsSupported: Boolean = false,
     val profileLoadFailed: Boolean = false,
     val selectedAvatar: String? = null,
+    val selectedAvatarUrl: String? = null,
     val access: ProfileAccessLimits = ProfileAccessLimits(),
     val libraries: AssignableLibraries = AssignableLibraries.Loading,
     val pinEnabled: Boolean = false,
@@ -51,7 +53,7 @@ val CONTENT_RATINGS = listOf("G", "PG", "PG-13", "R", "NC-17")
 val QUALITY_OPTIONS = listOf("Auto", "4K", "1080p", "720p", "480p")
 
 /** Available subtitle modes, shown through [subtitleModeLabel]. */
-val SUBTITLE_MODES = listOf("Off", "Default", "Always", "Forced Only")
+val SUBTITLE_MODES = listOf("Auto", "Off", "Default", "Always", "Forced Only")
 
 class CreateProfileViewModel(
     private val profileRepository: ProfileRepository,
@@ -106,8 +108,8 @@ class CreateProfileViewModel(
         _uiState.update { it.copy(name = value, error = null) }
     }
 
-    fun onAvatarSelected(avatarRef: String) {
-        _uiState.update { it.copy(selectedAvatar = avatarRef) }
+    fun onAvatarSelected(preset: FarmAvatar?) {
+        _uiState.update { it.copy(selectedAvatar = preset?.ref.orEmpty(), selectedAvatarUrl = preset?.url) }
     }
 
     fun onChildToggled(checked: Boolean) {
@@ -150,7 +152,8 @@ class CreateProfileViewModel(
 
     fun onSubtitleModeSelected(mode: String) {
         _uiState.update {
-            it.copy(subtitleMode = if (mode == "Off") null else mode.lowercase().replace(" ", "_"))
+            // "Off" goes out as "off": for a missing mode the server applies its own default.
+            it.copy(subtitleMode = mode.lowercase().replace(" ", "_"))
         }
     }
 

@@ -126,6 +126,8 @@ fun TvCatalogGrid(
         tvArtworkAspectRatioForMediaType(item.type)
     },
     onBrowseItemClick: ((BrowseItem) -> Unit)? = null,
+    /** The one library this page shows; the remote's Play button starts titles in it. */
+    playLibraryId: Int? = null,
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     emptyState: (@Composable () -> Unit)? = null,
@@ -330,9 +332,10 @@ fun TvCatalogGrid(
                         if (index < resolvedGridState.layoutInfo.maxSpan) up = requester
                     }
                 } ?: Modifier
+                val caption = item.tvCardCaption()
                 TvMediaCard(
                     hideArtwork = hideArtwork,
-                    title = item.title,
+                    title = caption.title,
                     posterUrl = item.posterUrl ?: boxSet?.posterUrl,
                     posterThumbhash = item.posterThumbhash ?: boxSet?.posterThumbhash,
                     year = item.year.takeIf { it > 0 },
@@ -341,7 +344,9 @@ fun TvCatalogGrid(
                     mediaType = if (boxSet != null) "movie" else item.type,
                     badge = if (boxSet != null) stringResource(CommonR.string.shell_card_boxSet) else null,
                     cornerLabel = boxSet?.let { boxSetFilmCount(it.movieCount).text() },
-                    caption = boxSet?.cardCaption()?.text(),
+                    caption = boxSet?.cardCaption()?.text() ?: caption.line,
+                    // A long episode title cannot make its card taller than its row.
+                    captionMaxLines = if (boxSet == null) 1 else Int.MAX_VALUE,
                     sleeves = org.siloserver.silo.tv.ui.theme.BoxSetSleeves.takeIf { boxSet != null },
                     onClick = {
                         DetailSeeds.offer(item)
@@ -355,7 +360,8 @@ fun TvCatalogGrid(
                         firstItemFocusRequester.takeIf { index == 0 }
                     },
                     cardModifier = (if (index == 0) firstItemCardModifier else Modifier)
-                        .then(firstRowUpModifier),
+                        .then(firstRowUpModifier)
+                        .tvCardPlayKey(item.contentId, item.type, playLibraryId),
                     modifier = Modifier
                         .fillMaxWidth()
                         // hasFocus, not isFocused: this modifier lands on the

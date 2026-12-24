@@ -77,12 +77,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import org.siloserver.silo.android.ui.components.LabelValueLine
 import org.siloserver.silo.android.ui.components.SiloDropdownMenu
-import org.siloserver.silo.android.ui.theme.MenuDimens
+import org.siloserver.silo.android.ui.components.SiloMenuItem
 import org.siloserver.silo.android.ui.theme.SettingsDimens
 import org.siloserver.silo.android.ui.theme.SettingsTextStyles
 import org.siloserver.silo.android.ui.theme.SiloAccent
 import org.siloserver.silo.android.ui.theme.SiloDestructive
-import org.siloserver.silo.android.ui.theme.SiloForeground
 import org.siloserver.silo.android.ui.theme.SiloOnSurface
 import org.siloserver.silo.android.ui.theme.SiloSwitchOn
 import org.siloserver.silo.common.ui.theme.LocalUiStyle
@@ -662,9 +661,9 @@ fun SettingsIndexedDropdownRow(
                 onDismissRequest = { expanded = false },
             ) {
                 options.forEachIndexed { index, option ->
-                    SettingsMenuItem(
+                    SiloMenuItem(
                         label = option,
-                        selected = index == selectedIndex,
+                        checked = index == selectedIndex,
                         onClick = {
                             onIndexSelected(index)
                             expanded = false
@@ -673,39 +672,6 @@ fun SettingsIndexedDropdownRow(
                 }
             }
         }
-    }
-}
-
-/** A popup-menu option with a leading checkmark on the current choice. */
-@Composable
-private fun SettingsMenuItem(label: String, selected: Boolean, onClick: () -> Unit) {
-    val palette = LocalUiStyle.current.palette
-    val selectedBackground = if (selected && palette != null) Modifier.background(palette.focusedSurface) else Modifier
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(min = MenuDimens.minWidth)
-            .heightIn(min = MenuDimens.rowMinHeight)
-            .then(selectedBackground)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = MenuDimens.rowHorizontalPadding, vertical = MenuDimens.rowVerticalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(modifier = Modifier.width(SettingsDimens.menuCheckWidth)) {
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = palette?.onFocusedSurface ?: SiloForeground,
-                    modifier = Modifier.size(SettingsDimens.menuIndicatorSize),
-                )
-            }
-        }
-        Text(
-            text = label,
-            style = SettingsTextStyles.menuLabel,
-            color = if (selected) palette?.onFocusedSurface ?: SiloForeground else palette?.text ?: SiloForeground,
-        )
     }
 }
 

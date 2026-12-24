@@ -57,6 +57,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -72,6 +73,16 @@ import org.koin.dsl.module
 private fun ServerEntry?.signedInServerId(): String? = this?.takeIf { !it.profileId.isNullOrBlank() }?.id
 
 /**
+ * Each change of the open server, account or profile, with whether a profile is
+ * open and signed in after it. An expired account keeps its profile.
+ */
+private fun ServerRegistry.openProfileChanges(): Flow<Boolean> = activeEntry
+    .map { Triple(it?.id, it?.accountId, it?.profileId) }
+    .distinctUntilChanged()
+    .drop(1)
+    .map { (_, _, profileId) -> !profileId.isNullOrBlank() && activeAccount.value?.needsSignIn != true }
+
+/**
  * Phase 0 player infrastructure DI module.
  *
  * Sibling of [playerModule] (which owns OkHttp + interceptors). This module
@@ -81,6 +92,17 @@ private fun ServerEntry?.signedInServerId(): String? = this?.takeIf { !it.profil
  * lifecycle here is wired but unused until Phase 1+ migrations.
  */
 val playerInfraModule = module {
+    single {
+        org.siloserver.silo.common.remote.RemoteDevices(
+            get(), get(), get(), get(), get(),
+            org.siloserver.silo.common.remote.SyncTimings(
+                androidContext().getSharedPreferences("remote-sync", android.content.Context.MODE_PRIVATE),
+            ),
+            org.siloserver.silo.common.remote.RemotePermissions(
+                androidContext().getSharedPreferences("remote-permissions", android.content.Context.MODE_PRIVATE),
+            ),
+        )
+    }
     single<org.siloserver.silo.repository.NotificationSyncStore> {
         org.siloserver.silo.common.data.sync.AndroidNotificationSyncStore(androidContext())
     }
@@ -269,8 +291,8 @@ val playerInfraModule = module {
                     )
                 }
             } else if (snapshot.runStartedAtMs != null) {
-                // Downloaded playback: queued for the server. A stream's session
-                // already reports its progress, so it writes nothing locally.
+                // Downloads and audiobooks: queued for the server. A streamed
+                // video's session already reports its progress, so it writes nothing.
                 userItemState.recordPosition(
                     snapshot.scope,
                     snapshot.contentId,
@@ -383,6 +405,7 @@ val playerInfraModule = module {
         DefaultOverlayPrefsStore(
             repository = get<SettingsRepository>(),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            openProfileChanges = get<ServerRegistry>().openProfileChanges(),
         )
     }
 
@@ -399,6 +422,7 @@ val playerInfraModule = module {
             getServerUrl = { get<TokenManager>().getServerUrl() },
             getDeviceMetadata = { get<DeviceMetadataProvider>().current() },
             getActiveAccountId = { get<TokenManager>().getCurrentAccountId() },
+            openProfileChanges = get<ServerRegistry>().openProfileChanges(),
         )
     }
 

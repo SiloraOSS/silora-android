@@ -2,6 +2,7 @@ package org.siloserver.silo.android.ui.screens.player
 
 import android.graphics.Rect
 import androidx.compose.foundation.BorderStroke
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -79,6 +81,13 @@ import org.siloserver.silo.common.i18n.text
 @Composable
 fun PlayerNextUpScreen(
     nextEpisode: PlayerViewModel.NextEpisodeInfo?,
+    // Why nothing is offered while [nextEpisode] is null.
+    lookup: PlayerViewModel.NextUpLookup,
+    // The series or movie the viewer finished; null when that isn't certain.
+    finishedTitle: String?,
+    finishedItemIsEpisode: Boolean,
+    // The next item is on its way.
+    starting: Boolean,
     onDeckItems: List<PlayerViewModel.OnDeckItem>,
     videoEnded: Boolean,
     countdownSeconds: Int?,
@@ -102,6 +111,7 @@ fun PlayerNextUpScreen(
 ) {
     val palette = LocalUiStyle.current.palette
     val secondaryText = palette?.mutedText ?: Color.White.copy(alpha = 0.54f)
+    val lookingUp = nextEpisode == null && lookup == PlayerViewModel.NextUpLookup.Loading
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val sideBySide = maxWidth > maxHeight && !compactTabletop
         val panelAlignment = if (sideBySide) Alignment.Start else Alignment.CenterHorizontally
@@ -140,7 +150,7 @@ fun PlayerNextUpScreen(
                     // The heading is shown in capitals, as before.
                     text = stringResource(
                         when {
-                            nextEpisode == null -> CommonR.string.upNext_headingFinished
+                            nextEpisode == null && !lookingUp -> CommonR.string.upNext_headingFinished
                             shuffle != null -> CommonR.string.upNext_headingShuffle
                             videoEnded -> CommonR.string.upNext_headingEnded
                             else -> CommonR.string.upNext_heading
@@ -194,8 +204,30 @@ fun PlayerNextUpScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                } else if (lookingUp) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                        Text(
+                            stringResource(if (shuffle != null) CommonR.string.upNext_picking else CommonR.string.upNext_finding),
+                            color = Color.White,
+                            fontSize = 17.sp,
+                        )
+                    }
                 } else {
-                    Text(stringResource(CommonR.string.upNext_endOfPlayback), color = Color.White, fontSize = 17.sp)
+                    Text(
+                        text = finishedTitle?.let { stringResourceWithNames(CommonR.string.upNext_finishedTitle, it) }
+                            ?: stringResource(CommonR.string.upNext_endOfPlayback),
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    nothingFollowsMessage(lookup, finishedItemIsEpisode, shuffling = shuffle != null)?.let { message ->
+                        Text(stringResource(message), color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp)
+                    }
                 }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, panelAlignment),
@@ -203,6 +235,7 @@ fun PlayerNextUpScreen(
                 ) {
                     NextUpActionButtons(
                         hasNextEpisode = nextEpisode != null,
+                        starting = starting,
                         videoEnded = videoEnded,
                         countdownSeconds = countdownSeconds,
                         onPlayNow = onPlayNow,
@@ -222,30 +255,33 @@ fun PlayerNextUpScreen(
                     Text(stringResource(message), color = Color(0xFFFFB4AB), fontSize = 13.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val autoPlayOutline = palette?.accentOutline?.takeIf { autoPlayEnabled }
                     val shape = uiStyleButtonShape(CircleShape)
-                    Text(
-                        text = stringResource(if (autoPlayEnabled) CommonR.string.upNext_autoPlayOn else CommonR.string.upNext_autoPlayOff),
-                        color = palette?.focusContentOverride?.takeIf { autoPlayEnabled } ?: secondaryText,
-                        fontSize = 12.sp,
-                        modifier = Modifier.clip(shape)
-                            .background(
-                                when {
-                                    palette == null -> Color.Transparent
-                                    autoPlayEnabled -> palette.focusedSurface
-                                    else -> palette.surface
-                                },
-                            )
-                            .amberGlassControl()
-                            .then(
-                                if (autoPlayOutline != null) Modifier.border(1.dp, autoPlayOutline, shape)
-                                else Modifier,
-                            )
-                            .clickable(onClick = onToggleAutoPlay)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                    // Nothing will play next, so Auto-play has nothing to say.
+                    if (nextEpisode != null) {
+                        val autoPlayOutline = palette?.accentOutline?.takeIf { autoPlayEnabled }
+                        Text(
+                            text = stringResource(if (autoPlayEnabled) CommonR.string.upNext_autoPlayOn else CommonR.string.upNext_autoPlayOff),
+                            color = palette?.focusContentOverride?.takeIf { autoPlayEnabled } ?: secondaryText,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clip(shape)
+                                .background(
+                                    when {
+                                        palette == null -> Color.Transparent
+                                        autoPlayEnabled -> palette.focusedSurface
+                                        else -> palette.surface
+                                    },
+                                )
+                                .amberGlassControl()
+                                .then(
+                                    if (autoPlayOutline != null) Modifier.border(1.dp, autoPlayOutline, shape)
+                                    else Modifier,
+                                )
+                                .clickable(onClick = onToggleAutoPlay)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
                     if (shuffle != null) {
-                        Text("·", color = secondaryText, fontSize = 12.sp)
+                        if (nextEpisode != null) Text("·", color = secondaryText, fontSize = 12.sp)
                         Text(
                             text = stringResource(CommonR.string.upNext_stopShuffling),
                             color = secondaryText,
@@ -336,11 +372,26 @@ private fun NextUpVideoPane(
     }
 }
 
+/** Why nothing plays next, or null when the headline already says it all. */
+@StringRes
+private fun nothingFollowsMessage(
+    lookup: PlayerViewModel.NextUpLookup,
+    finishedItemIsEpisode: Boolean,
+    shuffling: Boolean,
+): Int? = when {
+    shuffling && lookup == PlayerViewModel.NextUpLookup.Failed -> CommonR.string.upNext_shuffleContinueFailed
+    shuffling -> CommonR.string.upNext_shuffleDone
+    lookup == PlayerViewModel.NextUpLookup.Failed -> CommonR.string.upNext_lookupFailedAlone
+    lookup == PlayerViewModel.NextUpLookup.Nothing && finishedItemIsEpisode -> CommonR.string.upNext_noNext
+    else -> null
+}
+
 private class PickAnotherAction(val enabled: Boolean, val onClick: () -> Unit)
 
 @Composable
 private fun NextUpActionButtons(
     hasNextEpisode: Boolean,
+    starting: Boolean,
     videoEnded: Boolean,
     countdownSeconds: Int?,
     onPlayNow: () -> Unit,
@@ -359,19 +410,26 @@ private fun NextUpActionButtons(
         val fill = palette?.accent ?: Color.White
         Button(
             onClick = onPlayNow,
+            enabled = !starting,
             modifier = modifier.amberGlassControl(shape, base = fill),
             shape = shape,
             border = palette?.accentOutline?.let { BorderStroke(1.5.dp, it) },
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (style == UiStyle.SiloraAmber) Color.Transparent else fill,
                 contentColor = palette?.onAccent ?: Color.Black,
+                disabledContainerColor = fill.copy(alpha = 0.7f),
+                disabledContentColor = palette?.onAccent ?: Color.Black,
             ),
         ) {
-            Icon(
-                imageVector = Icons.Filled.PlayArrow,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
+            if (starting) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = Color.Black, strokeWidth = 2.dp)
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
             Spacer(modifier = Modifier.width(6.dp))
             Text(stringResource(CommonR.string.upNext_playNow))
         }

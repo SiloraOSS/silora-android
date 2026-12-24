@@ -107,11 +107,10 @@ internal fun TvUpdatesSettingsPane(
         awaitingShizukuPermission = false
     }
 
-    LazyColumn(
+    TvSettingsPaneList(
         modifier = modifier.fillMaxSize(),
         state = listState,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 32.dp),
+        bottomPadding = 32.dp,
     ) {
         item { SettingsInfoRow(stringResource(R.string.updates_installed_version), state.currentVersion) }
         if (state.checkedAt > 0L) {

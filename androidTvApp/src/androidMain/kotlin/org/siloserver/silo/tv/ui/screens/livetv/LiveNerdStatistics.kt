@@ -19,8 +19,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import java.util.Locale
 import kotlinx.coroutines.delay
+import org.siloserver.silo.common.i18n.currentFormatLocale
 import org.siloserver.silo.common.livetv.ChannelTrace
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.LiveBufferSize
@@ -77,7 +77,7 @@ internal fun LiveNerdStatistics(
         MimeTypes.VIDEO_MATROSKA -> "Matroska"
         else -> if (trace.hasTsPackets) "MPEG-TS" else null
     }
-    val locale = Locale.getDefault()
+    val locale = currentFormatLocale()
     fun seconds(ms: Long) = "%.1f s".format(locale, ms / 1000.0)
     Column(
         modifier.width(372.dp).background(Color(0xDA0B111A), RoundedCornerShape(16.dp))

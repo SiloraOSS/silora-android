@@ -228,14 +228,18 @@ class TvFocusMarqueeModelTest {
         assertEquals("The Last of Us", content.title)
         assertEquals(listOf("TV-MA"), content.badges)
         assertEquals(
-            listOf(TvHeroFactToken.TextToken("S01E03"), TvHeroFactToken.TextToken("Long, Long Time", truncates = true)),
+            listOf(
+                TvHeroFactToken.TextToken("S01E03"),
+                TvHeroFactToken.TextToken("Long, Long Time", truncates = true),
+                TvHeroFactToken.TextToken("1h 16m"),
+            ),
             content.metaParts.map { it.inEnglish() },
         )
         assertEquals("1080P · EAC3", content.specLine)
     }
 
     @Test
-    fun homeHeroOmitsEpisodeRuntimeAndRemainingTime() {
+    fun continueWatchingHeroShowsEpisodeRuntimeAndRemainingTime() {
         val content = TvMarqueeContent.from(
             item = SectionItem(
                 contentId = "episode-progress",
@@ -249,11 +253,10 @@ class TvFocusMarqueeModelTest {
                 durationSeconds = 3_180.0,
             ),
             rowTitle = "Continue Watching",
+            isContinueWatching = true,
         )
 
-        assertEquals(listOf("S03E01", "Persuader"), content.metaText())
-        assertFalse(content.metaText().any { it.contains("left", ignoreCase = true) })
-        assertFalse(content.metaText().any { it.contains("min", ignoreCase = true) })
+        assertEquals(listOf("S03E01", "Persuader", "53 min", "49 min left"), content.metaText())
     }
 
     @Test
@@ -384,7 +387,10 @@ class TvFocusMarqueeModelTest {
         assertEquals(listOf("1h 56m"), content.metaText())
     }
 
-    private fun TvHeroFactToken.ResToken.englishText(): String = resources.getString(id, *formatArgs(java.util.Locale.US))
+    private fun TvHeroFactToken.ResToken.englishText(): String {
+        val resolved = args.map { if (it is TvHeroFactToken.ResToken) it.englishText() else it }
+        return resources.getString(id, *copy(args = resolved).formatArgs(java.util.Locale.US))
+    }
 
     /** A catalog-string token as the plain text token it shows as, in English. */
     private fun TvHeroFactToken.inEnglish(): TvHeroFactToken =

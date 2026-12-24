@@ -126,7 +126,6 @@ internal fun PhonePlayPause(tune: PhoneTune?, panel: PhonePanel) {
         size = if (panel.full) 66.dp else 44.dp,
         enabled = tune != null && !tune.unavailable,
         fill = PlayerChrome.Highlight,
-        stroke = Color.Transparent,
         contentColor = PlayerChrome.palette?.onAccent ?: Color.Black,
     ) {
         Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null,

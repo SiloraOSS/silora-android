@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -71,6 +70,7 @@ import org.siloserver.silo.tv.ui.screens.settings.SettingsGroup
 import org.siloserver.silo.tv.ui.screens.settings.SettingsInfoRow
 import org.siloserver.silo.tv.ui.screens.settings.SettingsToggleRow
 import org.siloserver.silo.tv.ui.screens.settings.SettingsValueRow
+import org.siloserver.silo.tv.ui.screens.settings.TvSettingsPaneList
 import org.siloserver.silo.tv.ui.screens.settings.TvSettingsConfirmDialog
 import org.siloserver.silo.tv.ui.screens.settings.TvSettingsPickerSheet
 import org.siloserver.silo.tv.ui.screens.settings.TvSettingsStatusBanner
@@ -137,13 +137,12 @@ internal fun TvDiagnosticsSettingsPane(
     val privacyPolicyTitle = stringResource(CommonR.string.settings_about_privacyPolicy)
     val sourceCodeTitle = stringResource(CommonR.string.settings_about_sourceCode)
 
-    LazyColumn(
+    TvSettingsPaneList(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged { viewportPx = it.height },
-        state = listState,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = Spacing.xxxl),
+        bottomPadding = Spacing.xxxl,
     ) {
         if (state.profileEligible) {
             if (state.availability != DiagnosticsAvailabilityUi.AVAILABLE) {

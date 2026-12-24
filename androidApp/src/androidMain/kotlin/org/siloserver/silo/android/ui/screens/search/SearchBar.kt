@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -102,6 +103,7 @@ fun SearchBar(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val strings = LocalResources.current
     val voicePrompt = stringResource(CommonR.string.silora_search_voicePrompt)
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -159,7 +161,7 @@ fun SearchBar(
                                 onVoiceUnavailable()
                                 Toast.makeText(
                                     context,
-                                    context.getString(CommonR.string.search_voiceUnavailable),
+                                    strings.getString(CommonR.string.search_voiceUnavailable),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             }

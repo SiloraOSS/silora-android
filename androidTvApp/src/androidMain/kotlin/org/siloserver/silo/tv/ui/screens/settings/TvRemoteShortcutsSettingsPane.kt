@@ -36,11 +36,10 @@ internal fun TvRemoteShortcutsSettingsPane(
     var editingLiveButton by remember(liveTvEnabled) { mutableStateOf<TvRemoteButton?>(null) }
     val live by store.liveMappings.collectAsState(initial = store.currentLiveMappings)
 
-    LazyColumn(
+    TvSettingsPaneList(
         modifier = modifier.fillMaxSize(),
         state = listState,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = Spacing.xxxl),
+        bottomPadding = Spacing.xxxl,
     ) {
         item {
             SettingsGroup("During video playback") {

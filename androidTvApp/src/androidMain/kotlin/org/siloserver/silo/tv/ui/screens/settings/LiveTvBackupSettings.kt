@@ -39,6 +39,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -201,6 +202,7 @@ internal fun LiveTvBackupDialog(
     dismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val strings = LocalResources.current
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     val exporting = file == null
@@ -232,7 +234,7 @@ internal fun LiveTvBackupDialog(
                 val message = if (!dated && result.name != DEFAULT_BACKUP_NAME) {
                     R.string.live_tv_backup_renamed
                 } else R.string.live_tv_backup_downloaded
-                Toast.makeText(context, context.getString(message, result.name), Toast.LENGTH_LONG).show()
+                Toast.makeText(context, strings.getString(message, result.name), Toast.LENGTH_LONG).show()
                 dismiss()
             }
         }

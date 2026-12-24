@@ -1,5 +1,6 @@
 package org.siloserver.silo.android.ui.screens.downloads
 
+import org.siloserver.silo.android.ui.navigation.OnTabReselected
 import org.siloserver.silo.android.ui.navigation.ReportBottomNavPageTop
 import org.siloserver.silo.android.ui.components.ReportTabHeaderScrim
 import org.siloserver.silo.android.ui.components.SiloDialogActionStyle
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +70,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.siloserver.silo.android.downloads.rememberLegacyPublicDownloadPermission
 import org.siloserver.silo.android.ui.components.LoadingIndicator
 import org.siloserver.silo.common.R as CommonR
 import kotlinx.coroutines.launch
@@ -132,6 +135,8 @@ fun DownloadsScreen(
         selectedEntryIds = emptySet()
     }
     val context = LocalContext.current
+    val strings = LocalResources.current
+    val withDownloadPermission = rememberLegacyPublicDownloadPermission()
     val coroutineScope = rememberCoroutineScope()
 
     // Surface delete/refresh failures — without this the error in uiState
@@ -151,7 +156,9 @@ fun DownloadsScreen(
                 )
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(snackbarHostState, Modifier.padding(bottom = LocalBottomChromeInset.current))
+        },
         containerColor = MaterialTheme.colorScheme.background,
         // Embedded in the tab shell (showTopBar = false) the shared floating
         // header already accounts for the status bar via contentTopPadding;
@@ -183,6 +190,7 @@ fun DownloadsScreen(
                 val listState = rememberLazyListState()
                 ReportTabHeaderScrim(listState)
                 ReportBottomNavPageTop(listState)
+                OnTabReselected { listState.animateScrollToItem(0) }
                 DeferImagePresentationWhileScrolling(listState) {
                 LazyColumn(
                     state = listState,
@@ -219,6 +227,13 @@ fun DownloadsScreen(
                         )
                     }
 
+                    renderNeedsAttention(
+                        items = state.needsAttention,
+                        retryingIds = state.retryingIds,
+                        onRetry = { item -> withDownloadPermission { viewModel.retryDownload(item) } },
+                        onDelete = { item -> viewModel.removeDownload(item.id) },
+                    )
+
                     if (state.sections.isNotEmpty()) {
                         item(contentType = "downloads-select-bar") {
                             DownloadsSelectBar(
@@ -247,7 +262,7 @@ fun DownloadsScreen(
                             onOpenExternalDownload = { item ->
                                 if (!openDownloadInExternalApp(context, item)) {
                                     coroutineScope.launch {
-                                        snackbarHostState.showSnackbar(context.getString(CommonR.string.reader_external_noApp))
+                                        snackbarHostState.showSnackbar(strings.getString(CommonR.string.reader_external_noApp))
                                     }
                                 }
                             },
@@ -368,11 +383,13 @@ private fun DownloadsTotalCard(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 16.sp,
             )
-            Text(
-                text = pluralStringResource(CommonR.plurals.downloads_total_mediaTypes, sectionCount, sectionCount),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-            )
+            if (sectionCount > 0) {
+                Text(
+                    text = pluralStringResource(CommonR.plurals.downloads_total_mediaTypes, sectionCount, sectionCount),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp,
+                )
+            }
         }
         Text(
             text = formatBytes(totalBytesUsed, currentFormatLocale()),

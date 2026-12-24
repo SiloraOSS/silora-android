@@ -2,6 +2,7 @@ package org.siloserver.silo.model.section
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import org.siloserver.silo.model.catalog.BrowseItem
 import org.siloserver.silo.model.catalog.MediaItemUserState
 import org.siloserver.silo.model.catalog.OverlaySummary
 
@@ -64,10 +65,11 @@ data class ResolvedSection(
     @SerialName("section_type") val sectionType: String,
     val title: String,
     /**
-     * The shared catalog key whose English is [title] (`home.section.*`),
-     * present only while the title is the server's own text, with its named
-     * arguments. A client that has the key shows its translation; otherwise
-     * [title]. Absent on servers that predate it and for titles someone typed.
+     * The shared catalog key whose English is [title] (`home.section.*`, or
+     * `home.recipe.*.name` for a gallery preset's name), present only while
+     * the title is the server's own text, with its named arguments. A client
+     * that has the key shows its translation; otherwise [title].
+     * Absent on servers that predate it and for titles someone typed.
      */
     @SerialName("title_key") val titleKey: String? = null,
     @SerialName("title_args") val titleArgs: Map<String, String>? = null,
@@ -252,7 +254,12 @@ data class LibraryUngroupedSection(
 data class EpisodeCardLabel(val seriesTitle: String, val episodeTitle: String?)
 
 /** This item's [EpisodeCardLabel]; null unless it is an episode with a series title. */
-fun SectionItem.episodeCardLabel(): EpisodeCardLabel? {
+fun SectionItem.episodeCardLabel(): EpisodeCardLabel? = episodeCardLabel(type, title, seriesTitle)
+
+/** As [SectionItem.episodeCardLabel], for a grid or search card. */
+fun BrowseItem.episodeCardLabel(): EpisodeCardLabel? = episodeCardLabel(type, title, seriesTitle)
+
+private fun episodeCardLabel(type: String, title: String, seriesTitle: String?): EpisodeCardLabel? {
     if (!type.equals("episode", ignoreCase = true)) return null
     val series = seriesTitle?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     val episode = title.trim().takeIf { it.isNotEmpty() && !it.equals(series, ignoreCase = true) }

@@ -87,6 +87,7 @@ import org.siloserver.silo.tv.ui.components.TvMediaCardActions
 import org.siloserver.silo.tv.ui.components.TvMediaCardContextMenu
 import org.siloserver.silo.tv.ui.components.bidiIsolated
 import org.siloserver.silo.tv.ui.components.tvEpisodeCardWidth
+import org.siloserver.silo.tv.ui.components.tvPlayKey
 import org.siloserver.silo.tv.ui.focus.requestFocusUntilObserved
 import org.siloserver.silo.tv.ui.theme.TvRailScrollBehavior
 import org.siloserver.silo.tv.ui.theme.tvRailPinOnFocus
@@ -474,6 +475,10 @@ internal fun TvDetailEpisodeRail(
                         TvDetailHorizontalInset,
                     )
                     .then(edgeKeys)
+                    // Select already plays an episode on the Series page; Play does the same.
+                    .then(
+                        if (usesSeriesGeometry) Modifier.tvPlayKey(episode.contentId) { onEpisodeSelected(episode) } else Modifier,
+                    )
                     .onFocusChanged { focusState ->
                         if (focusState.isFocused) {
                             observedFocusedContentId = episode.contentId
@@ -621,15 +626,6 @@ private fun TvDetailEpisodeCard(
             ),
         verticalArrangement = Arrangement.spacedBy(if (usesSeriesGeometry) SeriesStillToCaption else 9.dp),
     ) {
-        TvMediaCardContextMenu(
-            expanded = menuExpanded,
-            onDismiss = { menuExpanded = false },
-            actions = actions,
-            isPlayed = episode.userData?.played == true,
-            isFavorite = isFavorite,
-            isInWatchlist = false,
-        )
-
         // Still
         Box(
             modifier = Modifier
@@ -652,6 +648,16 @@ private fun TvDetailEpisodeCard(
                     },
                 ),
         ) {
+            // In the still box: an open menu adds an empty child, which the spaced Column would add a gap for.
+            TvMediaCardContextMenu(
+                expanded = menuExpanded,
+                onDismiss = { menuExpanded = false },
+                actions = actions,
+                isPlayed = episode.userData?.played == true,
+                isFavorite = isFavorite,
+                isInWatchlist = false,
+            )
+
             SpoilerImage(
                 url = episode.stillUrl,
                 thumbhash = episode.stillThumbhash,

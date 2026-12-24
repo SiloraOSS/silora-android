@@ -38,6 +38,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.tv.material3.*
 import java.text.NumberFormat
 import java.util.Locale
+import org.siloserver.silo.common.i18n.currentFormatLocale
 import org.siloserver.silo.common.livetv.LiveTrack
 import org.siloserver.silo.common.livetv.LiveTracks
 import org.siloserver.silo.common.livetv.selectLiveTrack
@@ -72,7 +73,8 @@ private val LiveTrack.label: String? get() {
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun LiveTrack.videoLabel(): String? = with(format) {
-    val fps = remember(Locale.getDefault()) { NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 } }
+    val locale = currentFormatLocale()
+    val fps = remember(locale) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 } }
     listOfNotNull(
         liveVideoSize,
         if (frameRate.isFinite() && frameRate > 0) stringResource(R.string.live_tv_fps, fps.format(frameRate)) else null,

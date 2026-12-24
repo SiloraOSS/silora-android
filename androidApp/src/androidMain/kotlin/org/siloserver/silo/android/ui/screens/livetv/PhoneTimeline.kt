@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -89,9 +90,10 @@ internal fun PhoneTimeline(program: PhoneProgram, panel: PhonePanel, compact: Bo
             Text(clockLabel(show.end), style = PlayerType.Time, color = PlayerChrome.Graphite, maxLines = 1)
         }
         // Material handles touch slop, cancellation and accessibility. Commit just once on release.
+        val slider = remember(duration) { SliderState(trackRange = 0f..duration.toFloat()) }
+        slider.value = position.toFloat()
         Slider(
-            value = position.toFloat(),
-            valueRange = 0f..duration.toFloat(),
+            state = slider,
             enabled = program.canSeek,
             onValueChange = {
                 panel.scrubbing = true

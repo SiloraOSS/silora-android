@@ -102,12 +102,12 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
+import org.siloserver.silo.common.i18n.currentFormatLocale
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.ChannelLogo
 import org.siloserver.silo.common.livetv.GUIDE_LOG_TAG
@@ -262,10 +262,11 @@ internal fun LiveGuide(
         }
     }
     val context = LocalContext.current
-    val timeFormat = remember(context, Locale.getDefault(), android.text.format.DateFormat.is24HourFormat(context)) {
+    val locale = currentFormatLocale()
+    val timeFormat = remember(context, locale, android.text.format.DateFormat.is24HourFormat(context)) {
         android.text.format.DateFormat.getTimeFormat(context)
     }
-    val dateFormat = remember(Locale.getDefault()) { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
+    val dateFormat = remember(locale) { SimpleDateFormat("EEE, MMM d", locale) }
     val date: (Long) -> String = { dateFormat.format(Date(it * 1000)) }
     val time: (Long) -> String = { timeFormat.format(Date(it * 1000)) }
     val empty = stringResource(R.string.live_tv_guide_gap)

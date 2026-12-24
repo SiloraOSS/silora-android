@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -55,7 +54,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -102,7 +103,15 @@ internal fun ProvidePlayerChrome(content: @Composable () -> Unit) {
 }
 
 internal class PlayerColors(palette: UiStylePalette?) : PlayerOsdColors(palette) {
-    val Disc = palette?.raised?.copy(alpha = 0.92f) ?: Color(0xFF16171A).copy(alpha = 0.55f)
+    val PanelGlass = (palette?.chrome ?: Color(0xFF1C1C1C)).copy(alpha = 0.90f)
+    val Disc = palette?.raised?.copy(alpha = 0.92f) ?: Color(0xFF808080).copy(alpha = 0.24f)
+    val DiscActive = palette?.focusedSurface ?: Color(0xFFB4B4B4).copy(alpha = 0.40f)
+    val DiscUndimmed = palette?.raised ?: Color(0xFF2C2C2C).copy(alpha = 0.72f)
+    val DiscRim = Brush.verticalGradient(
+        0f to (palette?.border ?: Color.White.copy(alpha = 0.34f)),
+        0.5f to (palette?.border ?: Color.White.copy(alpha = 0.07f)),
+        1f to (palette?.border ?: Color.White.copy(alpha = 0.26f)),
+    )
     val DiscStroke = palette?.border ?: Color.White.copy(alpha = 0.13f)
     val PanelStroke = palette?.border ?: Color.White.copy(alpha = 0.09f)
     val Raised = palette?.raised ?: Color.White.copy(alpha = 0.075f)
@@ -113,9 +122,9 @@ internal class PlayerColors(palette: UiStylePalette?) : PlayerOsdColors(palette)
     /** The one destructive tint, shared with the rest of the app. */
     val Stop = SiloDestructive
 
-    val DiscSize = 40.dp
+    val DiscSize = 44.dp
     val TouchSize = 48.dp
-    val PanelRadius = 24.dp
+    val PanelRadius = 26.dp
     val PanelWidth = 336.dp
     val typography = PlayerTypography(this)
 }
@@ -173,9 +182,27 @@ internal class PlayerTypography(colors: PlayerOsdColors) {
 // ---------------------------------------------------------------------------
 
 /**
- * A smoked disc on the video. The visual disc is [size]; the touch target is
- * never smaller than 48dp, so a row of discs keeps Android's minimum target
- * without the discs themselves growing.
+ * The glass of a control on the video, outlined in Paper while it is on. Pass
+ * [dimmed] false for anything shown without the controls, which dim the picture.
+ */
+@Composable
+internal fun Modifier.playerGlass(shape: Shape, active: Boolean = false, dimmed: Boolean = true): Modifier = this
+    .clip(shape)
+    .background(
+        when {
+            active -> PlayerChrome.DiscActive
+            dimmed -> PlayerChrome.Disc
+            else -> PlayerChrome.DiscUndimmed
+        },
+    )
+    .then(
+        if (active) Modifier.border(1.5.dp, PlayerChrome.ActiveStroke, shape) else Modifier.border(1.dp, PlayerChrome.DiscRim, shape),
+    )
+
+/**
+ * A disc of glass on the video, or of [fill] when set. The visual disc is
+ * [size]; the touch target is never smaller than 48dp, so a row of discs keeps
+ * Android's minimum target without the discs themselves growing.
  */
 @Composable
 internal fun PlayerDisc(
@@ -184,9 +211,9 @@ internal fun PlayerDisc(
     modifier: Modifier = Modifier,
     size: Dp = PlayerChrome.DiscSize,
     enabled: Boolean = true,
-    fill: Color = PlayerChrome.Disc,
+    fill: Color? = null,
     contentColor: Color = PlayerChrome.Paper,
-    stroke: Color = PlayerChrome.DiscStroke,
+    active: Boolean = false,
     // Read after the name, e.g. "Loading" while the spinner fills the play disc.
     stateDescription: String? = null,
     content: @Composable () -> Unit,
@@ -195,9 +222,13 @@ internal fun PlayerDisc(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .size(size)
-            .clip(CircleShape)
-            .background(fill)
-            .border(1.dp, stroke, CircleShape)
+            .then(
+                if (fill == null) {
+                    Modifier.playerGlass(CircleShape, active)
+                } else {
+                    Modifier.clip(CircleShape).background(fill)
+                },
+            )
             // The disc is the control a screen reader names; its glyph says nothing.
             .semantics {
                 this.contentDescription = contentDescription
@@ -251,8 +282,7 @@ internal fun PlayerIconDisc(
         onClick = onClick,
         modifier = modifier,
         size = size,
-        stroke = if (active) PlayerChrome.ActiveStroke else PlayerChrome.DiscStroke,
-        fill = if (active) PlayerChrome.Smoke else PlayerChrome.Disc,
+        active = active,
     ) {
         Icon(
             imageVector = icon,
@@ -273,6 +303,7 @@ internal fun PlayerActionPill(
     showIcon: Boolean = true,
     showLabel: Boolean = true,
     active: Boolean = false,
+    dimmed: Boolean = true,
     stateDescription: String? = null,
 ) {
     val shape = RoundedCornerShape(percent = 50)
@@ -280,9 +311,7 @@ internal fun PlayerActionPill(
         modifier = modifier
             .heightIn(min = PlayerChrome.TouchSize)
             .widthIn(min = PlayerChrome.TouchSize)
-            .clip(shape)
-            .background(if (active) PlayerChrome.Smoke else PlayerChrome.Disc)
-            .border(1.dp, if (active) PlayerChrome.ActiveStroke else PlayerChrome.DiscStroke, shape)
+            .playerGlass(shape, active, dimmed)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 if (active) selected = true
@@ -350,7 +379,6 @@ internal fun PlayerPanelHeader(
             onClick = onClose,
             size = 32.dp,
             fill = Color.White.copy(alpha = 0.08f),
-            stroke = Color.Transparent,
         ) {
             Icon(
                 imageVector = Icons.Rounded.Close,
@@ -373,10 +401,12 @@ internal fun PlayerChoiceSegments(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.4f)
             .clip(RoundedCornerShape(12.dp))
             .background(PlayerChrome.Raised)
             .padding(3.dp),
@@ -398,7 +428,12 @@ internal fun PlayerChoiceSegments(
                             Modifier
                         },
                     )
-                    .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(index) }),
+                    .selectable(
+                        selected = selected,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(index) },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -729,10 +764,11 @@ internal fun PlayerFooterButton(
 
 /** "Size ........ Large": the label over a control, with its current value. */
 @Composable
-internal fun PlayerFieldLabel(label: String, value: String?, modifier: Modifier = Modifier) {
+internal fun PlayerFieldLabel(label: String, value: String?, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.4f)
             .padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 7.dp),
     ) {
         Text(text = label, style = PlayerType.FieldLabel, modifier = Modifier.weight(1f))
@@ -749,11 +785,14 @@ internal fun PlayerSwatchRow(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     // Nine swatches need about 330dp; a narrow docked panel has less, so the
     // row scrolls rather than clip the last colors.
     Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.4f)
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         colors.forEachIndexed { index, (color, name) ->
@@ -762,7 +801,12 @@ internal fun PlayerSwatchRow(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(index) })
+                    .selectable(
+                        selected = selected,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(index) },
+                    )
                     .then(
                         if (selected) Modifier.border(2.dp, PlayerChrome.Paper, CircleShape) else Modifier,
                     )
@@ -823,7 +867,6 @@ private fun StepperButton(symbol: String, description: String, enabled: Boolean,
         size = 34.dp,
         enabled = enabled,
         fill = Color.White.copy(alpha = 0.09f),
-        stroke = Color.Transparent,
     ) {
         Text(text = symbol, style = PlayerType.PanelTitle.copy(fontWeight = FontWeight.Medium))
     }

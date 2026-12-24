@@ -6,8 +6,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,16 +45,23 @@ internal fun Modifier.playerFocusBorder(focused: Boolean, shape: Shape): Modifie
 }
 
 internal class TvPlayerColors(palette: UiStylePalette?) : PlayerOsdColors(palette) {
+    val PanelGlass = (palette?.chrome ?: Color(0xFF1A1A1A)).copy(alpha = 0.88f)
+    val GlassStroke = palette?.border ?: Color.White.copy(alpha = 0.14f)
+    val PillGlass = (palette?.raised ?: Color(0xFF2C2C2C)).copy(alpha = 0.72f)
+    val SeekGlass = (palette?.surface ?: Color(0xFF181818)).copy(alpha = 0.75f)
     val SelectedTab = palette?.raised ?: Color.White.copy(alpha = 0.16f)
     val PanelStroke = palette?.border ?: Color.White.copy(alpha = 0.10f)
-    val ButtonRest = palette?.raised?.copy(alpha = 0.92f) ?: Color.Black.copy(alpha = 0.38f)
-    val ButtonRing = palette?.border ?: Color.White.copy(alpha = 0.24f)
+    val ButtonRest = palette?.raised?.copy(alpha = 0.92f) ?: Color.Black.copy(alpha = 0.35f)
+    val ButtonRing = palette?.border ?: Color.White.copy(alpha = 0.22f)
     val Selected = palette?.raised ?: Color.White.copy(alpha = 0.075f)
 
     /** Destructive: bright red text at rest, a red fill on focus. */
     val Stop = Color(0xFFFF453A)
     val StopText = Color(0xFFFF6961)
     val StopRest = Stop.copy(alpha = 0.12f)
+
+    /** Lifts text off a bright picture where the shade behind it is light. */
+    val TextShadow = Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1f), blurRadius = 4f)
 
     val SideInset = 48.dp
     val BottomInset = 26.dp
@@ -61,7 +70,7 @@ internal class TvPlayerColors(palette: UiStylePalette?) : PlayerOsdColors(palett
 
 /**
  * Text that is read meets the TV app's 14sp floor. The two exceptions are
- * chrome at tvOS half scale, approved in TvTypographyReadabilityTest: the
+ * chrome at tvOS half scale, approved as is: the
  * uppercase eyebrow above titles and sections, and the SDH/FORCED chips.
  */
 internal class TvPlayerTypography(colors: PlayerOsdColors) {

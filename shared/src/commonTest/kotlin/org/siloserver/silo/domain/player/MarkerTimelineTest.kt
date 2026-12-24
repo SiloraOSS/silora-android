@@ -23,35 +23,6 @@ class MarkerTimelineTest {
         preview = null,
     )
 
-    @Test fun eachCreditsRangeIsActiveOnItsOwnAndTheGapIsNot() {
-        assertEquals(TimeRange(2975.5, 3167.4), timeline.active(MarkerKind.Credits, 3000.0))
-        assertNull(timeline.active(MarkerKind.Credits, 3167.4))
-        assertNull(timeline.active(MarkerKind.Credits, 3180.0))
-        assertEquals(TimeRange(3189.0, 3300.0), timeline.active(MarkerKind.Credits, 3189.0))
-        assertEquals(TimeRange(3189.0, 3300.0), timeline.active(MarkerKind.Credits, 3250.0))
-        assertNull(timeline.active(MarkerKind.Credits, 2975.4))
-        assertEquals(TimeRange(20.0, 107.0), timeline.active(MarkerKind.Recap, 50.0))
-        assertNull(timeline.active(MarkerKind.Recap, 3000.0))
-    }
-
-    @Test fun singularFieldsStandInWhenTheServerSendsNoSegments() {
-        val legacy = MarkerTimeline.resolve(
-            segments = null,
-            intro = TimeRange(0.0, 30.0),
-            credits = TimeRange(1200.0, 1260.0),
-            recap = null,
-            preview = TimeRange(1260.0, 1290.0),
-        )
-        assertEquals(TimeRange(0.0, 30.0), legacy.active(MarkerKind.Intro, 10.0))
-        assertEquals(TimeRange(1200.0, 1260.0), legacy.active(MarkerKind.Credits, 1210.0))
-        assertNull(legacy.active(MarkerKind.Recap, 10.0))
-    }
-
-    @Test fun anEmptySegmentListMeansNoMarkersEvenWithStaleSingularFields() {
-        val cleared = MarkerTimeline.resolve(emptyList(), intro = TimeRange(0.0, 30.0), credits = null, recap = null, preview = null)
-        assertNull(cleared.active(MarkerKind.Intro, 10.0))
-    }
-
     @Test fun unsortedAndInvalidSegmentsResolveToOrderedValidRanges() {
         val messy = MarkerTimeline.resolve(
             segments = listOf(

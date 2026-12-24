@@ -1,6 +1,7 @@
 package org.siloserver.silo.android.ui.screens.personal
 
 import org.siloserver.silo.android.ui.components.cardArtworkAspectRatio
+import org.siloserver.silo.android.ui.components.cardCaption
 import org.siloserver.silo.viewmodel.DetailSeeds
 import org.siloserver.silo.common.cards.LocalEpisodeSpoilerPrefs
 import org.siloserver.silo.model.settings.EpisodeSpoilers
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.siloserver.silo.android.ui.components.DownloadedMark
 import org.siloserver.silo.android.ui.components.EmptyStateView
 import org.siloserver.silo.android.ui.components.ErrorView
 import org.siloserver.silo.android.ui.components.PosterGridSkeleton
@@ -368,6 +370,7 @@ fun MediaGridItem(
     val overlayState = LocalCardOverlayUiState.current
     val menu = remember { CardMenuState() }
     val heroHandoff = LocalHeroSourceHandoff.current
+    val caption = item.cardCaption()
 
     androidx.compose.foundation.layout.Column(
         modifier = modifier.cardMenuClickable(
@@ -391,7 +394,7 @@ fun MediaGridItem(
                 hidden = hideArtwork,
                 url = item.posterUrl,
                 thumbhash = item.posterThumbhash,
-                contentDescription = item.title,
+                contentDescription = caption.title,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -400,10 +403,21 @@ fun MediaGridItem(
                 prefs = overlayState.prefs,
                 watchStatus = CardWatchStatus.of(userState),
             )
+            DownloadedMark(item.contentId)
+
+            // In the artwork box: an open menu adds an empty child, which the spaced Column would add a gap for.
+            MediaCardContextMenu(
+                menu = menu,
+                actions = actions,
+                isPlayed = userState.played,
+                isFavorite = userState.isFavorite,
+                isNotInterested = userState.notInterested,
+                isInWatchlist = userState.inWatchlist,
+            )
         }
 
         androidx.compose.material3.Text(
-            text = item.title,
+            text = caption.title,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -412,22 +426,16 @@ fun MediaGridItem(
             overflow = TextOverflow.Ellipsis,
         )
 
-        if (item.year > 0) {
+        val line = caption.line ?: item.year.takeIf { it > 0 }?.let { LocaleFormat.integer(it, currentNumberLocale()) }
+        if (line != null) {
             androidx.compose.material3.Text(
-                text = LocaleFormat.integer(item.year, currentNumberLocale()),
+                text = line,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-
-        MediaCardContextMenu(
-            menu = menu,
-            actions = actions,
-            isPlayed = userState.played,
-            isFavorite = userState.isFavorite,
-            isNotInterested = userState.notInterested,
-            isInWatchlist = userState.inWatchlist,
-        )
     }
 }

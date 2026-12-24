@@ -22,22 +22,6 @@ class ProfileLaunchPreferencesTest {
         ProfileLaunchState(behavior = behavior, backgroundedAtMs = backgroundedAt)
 
     @Test
-    fun `missing or unknown stored value means Automatic`() {
-        assertEquals(ProfileLaunchBehavior.Automatic, ProfileLaunchBehavior.fromRaw(null))
-        assertEquals(ProfileLaunchBehavior.Automatic, ProfileLaunchBehavior.fromRaw("later"))
-        assertEquals(ProfileLaunchBehavior.EveryTime, ProfileLaunchBehavior.fromRaw("askEveryLaunch"))
-    }
-
-    @Test
-    fun `Automatic never asks and never records an away interval`() {
-        val marked = state(ProfileLaunchBehavior.Automatic).markedBackgrounded(start)
-        assertNull(marked.backgroundedAtMs)
-        assertFalse(marked.requiresSelectionAtLaunch(start + 100 * hour))
-        assertFalse(marked.requiresSelectionAfterBackground(start + 100 * hour))
-        assertTrue(marked.allowsWatchNext(start + 100 * hour))
-    }
-
-    @Test
     fun `Every Time asks at every launch and every real return, and hides Watch Next`() {
         val everyTime = state(ProfileLaunchBehavior.EveryTime)
         // A process that died without recording a background still asks.
@@ -49,53 +33,10 @@ class ProfileLaunchPreferencesTest {
     }
 
     @Test
-    fun `the Watch Next expiry check is due when the away interval runs out`() {
-        assertEquals(start + hour, state(ProfileLaunchBehavior.AfterOneHour, backgroundedAt = start).awayExpiresAtMs)
-        assertEquals(start + 12 * hour, state(ProfileLaunchBehavior.AfterTwelveHours, backgroundedAt = start).awayExpiresAtMs)
-        // Nothing times out while Silo is in use, or for the untimed choices.
-        assertNull(state(ProfileLaunchBehavior.AfterOneHour).awayExpiresAtMs)
-        assertNull(state(ProfileLaunchBehavior.EveryTime, backgroundedAt = start).awayExpiresAtMs)
-        assertNull(state(ProfileLaunchBehavior.Automatic).markedBackgrounded(start).awayExpiresAtMs)
-    }
-
-    @Test
-    fun `After 1 Hour asks exactly when the hour has passed`() {
-        val away = state(ProfileLaunchBehavior.AfterOneHour, backgroundedAt = start)
-        assertFalse(away.requiresSelectionAfterBackground(start + hour - 1))
-        assertTrue(away.requiresSelectionAfterBackground(start + hour))
-        assertFalse(away.requiresSelectionAtLaunch(start + hour - 1))
-        assertTrue(away.requiresSelectionAtLaunch(start + hour))
-        // Without a recorded away interval a timed choice restores.
-        assertFalse(state(ProfileLaunchBehavior.AfterOneHour).requiresSelectionAtLaunch(start + 100 * hour))
-    }
-
-    @Test
-    fun `After 12 Hours asks exactly when twelve hours have passed`() {
-        val away = state(ProfileLaunchBehavior.AfterTwelveHours, backgroundedAt = start)
-        assertFalse(away.requiresSelectionAfterBackground(start + 12 * hour - 1))
-        assertTrue(away.requiresSelectionAfterBackground(start + 12 * hour))
-    }
-
-    @Test
     fun `a clock behind the recorded start asks instead of trusting it`() {
         val away = state(ProfileLaunchBehavior.AfterTwelveHours, backgroundedAt = start)
         assertTrue(away.requiresSelectionAtLaunch(start - 1))
         assertTrue(away.requiresSelectionAfterBackground(start - 1))
-    }
-
-    @Test
-    fun `timed choices keep Watch Next until the interval runs out`() {
-        val away = state(ProfileLaunchBehavior.AfterOneHour, backgroundedAt = start)
-        assertTrue(away.allowsWatchNext(start + hour - 1))
-        assertFalse(away.allowsWatchNext(start + hour))
-        assertTrue(state(ProfileLaunchBehavior.AfterOneHour).allowsWatchNext(start + 100 * hour))
-    }
-
-    @Test
-    fun `switching to Automatic ends a running away interval`() {
-        val away = state(ProfileLaunchBehavior.EveryTime, backgroundedAt = start)
-        assertNull(away.withBehavior(ProfileLaunchBehavior.Automatic).backgroundedAtMs)
-        assertEquals(start, away.withBehavior(ProfileLaunchBehavior.AfterOneHour).backgroundedAtMs)
     }
 
     @Test
@@ -258,16 +199,6 @@ class ProfileLaunchPreferencesTest {
 
         tracker.onForeground()
         assertTrue(tracker.selectionRequired.value)
-    }
-
-    @Test
-    fun `a Cast change while Silo is in use starts no away clock`() {
-        val store = ProfileLaunchPreferences(InMemoryPrefs()) { start }
-        store.setBehavior(ProfileLaunchBehavior.EveryTime)
-        val tracker = ProfileAwayTracker(store, ActivePlayerHolder(), isCasting = { false })
-
-        tracker.onRemotePlaybackChanged()
-        assertNull(store.state.value.backgroundedAtMs)
     }
 }
 

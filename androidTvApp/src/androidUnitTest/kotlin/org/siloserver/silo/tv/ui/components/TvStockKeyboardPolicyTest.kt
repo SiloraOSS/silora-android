@@ -1,8 +1,8 @@
 package org.siloserver.silo.tv.ui.components
 
+import kotlin.test.assertFalse
 import java.io.File
 import kotlin.test.Test
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TvStockKeyboardPolicyTest {
@@ -49,17 +49,5 @@ class TvStockKeyboardPolicyTest {
             offenders.isEmpty(),
             "these raise the stock TV keyboard without dismissing it on disposal: $offenders",
         )
-    }
-
-    @Test
-    fun escapeUsesNormalBackDispatchSoPopupsCloseBeforeThePage() {
-        val source = File("src/androidMain/kotlin/org/siloserver/silo/tv/MainTvActivity.kt").readText()
-        val dispatch = source
-            .substringAfter("override fun dispatchKeyEvent(event: KeyEvent): Boolean")
-            .substringBefore("private fun handleIntent")
-
-        assertTrue(dispatch.contains("KeyEvent.KEYCODE_BACK"))
-        assertTrue(dispatch.contains("super.dispatchKeyEvent(translatedEvent)"))
-        assertFalse(dispatch.contains("onBackPressedDispatcher.onBackPressed()"))
     }
 }

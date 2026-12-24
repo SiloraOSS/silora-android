@@ -1287,7 +1287,8 @@ numbered streams in different playlists separate. Scan the saved title
 index off the main thread using the same channel order as the original build. Confirm past listings with the target stream's
 schedule before offering replay. Check the playlist filter, current and
 upcoming details, playback from results and Back to the guide on hardware.
-Run `LiveTvCacheReturnTest`, `TvMediaDestinationsTest` and `TvShellFocusStateTest`.
+Run `LiveTvCacheReturnTest` and `TvShellFocusStateTest`. Check that enabling
+Live TV adds the destination and disabling it removes the destination.
 The `livetv` TV screen
 owns the provider session. Xtream calls go directly to the provider, and
 Media3 receives a credential-free URI. Check `XtreamProviderTest` for request
@@ -2040,7 +2041,7 @@ the offset to its visible item and account for the leading loading card.
 Update the scroll position before the lazy row reads the new entries so a
 focused card stays attached. Explicit season selections must still work.
 
-Run `TvEpisodeWindowTest` and verify on Android TV with a series that has
+Upstream removed the episode window unit test. Verify on Android TV with a series that has
 over 200 episodes per season. Open a late episode from Continue Watching,
 select an older season, go Back to Home, reopen the episode and press Down
 twice. Check that the highlighted episode matches the resume target and
@@ -2051,6 +2052,8 @@ workaround when upstream handles large inserts and passes those checks.
 
 ## TV Settings focus (`tv-playback-settings-focus`)
 
+Upstream now supplies `TvSettingsPaneFocus.kt`. Use its `TvSettingsPaneList`
+for Live TV, Updates and Remote controls alongside the upstream panes.
 In `TvSettingsScreen.kt`, keep the detail list state and saved child focus
 scoped to the selected category. Returning from the rail with Right or Select
 restores the control and scroll position. On fresh entry or if restoration
@@ -2304,7 +2307,8 @@ Home-row contract. TV focus and menu interaction still need device validation.
 
 Upstream #1286 removed the personal list menu group. Keep only its Watch history
 shortcut. In `AppNavigation.kt`, provide `LocalOpenWatchHistory` from
-`LocalProfileSwitch.kt` to open `Route.History`. From the profile menu in
+`LocalProfileSwitch.kt` to open `Route.History`. Keep it independent of the
+account sheet opened through `LocalProfileSwitcher.kt`. From the profile menu in
 `TopBarActions.kt` and `ProfileMenu.kt`, check that selecting Watch history
 dismisses the menu, opens `HistoryScreen` for the current profile and lets
 Back return to the previous screen. Check with Live TV and Admin both hidden
@@ -2388,7 +2392,9 @@ remaining, while existing scopes retain their inherited Credits markers mode
 or saved selection. Preserve Time remaining → At end for end-only prompts.
 Keep the duplicate After playback ends choice retired. Its unreleased `off`
 value uses Credits markers without migration, per Matt’s November 8
-clarification. Keep the next-item artwork after playback ends.
+clarification. Keep the next-item artwork after playback ends. On phone,
+canceling the end countdown leaves Play Now available. A viewer seeking
+back into the episode, including via remote control, must clear the card.
 
 Retain profile/server/device trigger scope, existing timing overrides, startup
 settings readiness, skip controls, manual TV action, and Watch Party transition
@@ -2407,6 +2413,9 @@ Check phone `PhoneUpdates.kt`, TV `TvUpdatesSettingsPane.kt`, both app build
 files, and the `silora-updates` module. Phone bundle builds and the phone release
 channel use the stub and exclude the updater library and its install permissions.
 Sideloaded phone and TV builds use the same installer and update rules.
+Check the Kotlin source directories in `androidApp/build.gradle.kts` when
+migrating the Android Gradle plugin. Compile the phone with and without
+`-PsiloReleaseChannel=release` and keep installer dependencies out of Play.
 
 - `UpdateState.kt` and `UpdateSchedule.kt` own defaults, the launch-only
   cooldown, custom local-hour scheduling, and disabling automatic installs in
@@ -2476,6 +2485,7 @@ navigation, exercise each distinct layout that renders the affected surface.
 
 | Incoming change | What to trace in the merged result |
 | --- | --- |
+| Phone glass and menus | Check `SiloGlass.kt` and `SiloMenu.kt` with the Silo defaults and an active palette. Verify the selected item, border and control colors on both shader and fallback paths. |
 | Style selection or Settings | Keep legacy `ui_style` as the fallback and save overrides under the server, account, and profile. Switch profiles, servers, and accounts, then relaunch. Check the phone excludes Spotlight. |
 | Home, library, details or shell | Follow the actual route into the stock layout and each affected custom layout. Try an upstream action in Spotlight, Hi-Fi or Video Club where applicable. For grid entry, capture the first focus transition as well as the settled position. |
 | Player controls or a new player route | Follow Play/Pause and any new control from the route through its palette provider to the rendered button. Check focused fill, label, outline and progress in Sigma or Pokémon, plus the monochrome Silo fallback. |

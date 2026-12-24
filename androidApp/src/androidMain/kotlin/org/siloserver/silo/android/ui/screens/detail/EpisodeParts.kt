@@ -16,7 +16,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -38,6 +41,26 @@ import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.model.catalog.EpisodeListItem
 import org.siloserver.silo.model.catalog.EpisodeRange
 
+/** The episode tab chosen on each multi-episode card, by the row's content id. */
+@Stable
+internal class EpisodePartSelection {
+    private val indexes = mutableStateMapOf<String, Int>()
+
+    fun select(rowContentId: String, index: Int) {
+        indexes[rowContentId] = index
+    }
+
+    /** [row]'s tabs with the chosen one selected; null when it has none. */
+    fun tabs(row: EpisodeListItem?, hidesOverview: Boolean): EpisodeRange.PartTabs? =
+        EpisodeRange.partTabs(row, hidesOverview, row?.let { indexes[it.contentId] } ?: 0)
+}
+
+/** The page's [EpisodePartSelection], so More manages the episode whose tab is chosen; null keeps it in the rail. */
+internal val LocalEpisodePartSelection = compositionLocalOf<EpisodePartSelection?> { null }
+
+/** The shown season's translation job, which fills its episodes' descriptions, is running. */
+internal val LocalSeasonTranslating = compositionLocalOf { false }
+
 /**
  * The episode tabs above a multi-episode video's description: one pill per
  * episode ("E4", "E5"), then the selected episode's title on its own line.
@@ -55,7 +78,7 @@ internal fun EpisodePartTabs(
     val palette = LocalUiStyle.current.palette
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         // A long range (E1–E10) scrolls sideways rather than squeezing the
         // later tabs off a narrow phone. Keyed to the row, so another range
@@ -68,7 +91,7 @@ internal fun EpisodePartTabs(
             parts.forEachIndexed { index, part ->
                 val isSelected = index == selectedIndex
                 val spoken = EpisodeRange.partSpoken(part).text()
-                // The season chips' pill, smaller: these sit inside the hero.
+                // The season chips' pill, smaller: these sit inside an episode card.
                 Surface(
                     shape = PillShape,
                     color = if (isSelected) palette?.focusedSurface ?: Color.White
@@ -90,10 +113,10 @@ internal fun EpisodePartTabs(
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = EpisodeRange.partCode(part.episodeNumber).text(),
-                            fontSize = 14.sp,
+                            fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (isSelected) palette?.onFocusedSurface ?: Color.Black else palette?.text ?: Color.White,
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp),
                         )
                     }
                 }
@@ -102,8 +125,8 @@ internal fun EpisodePartTabs(
         val title = parts.getOrNull(selectedIndex)?.title?.trim().orEmpty()
         Text(
             text = title,
-            fontSize = 16.sp,
-            lineHeight = 21.sp,
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
             fontWeight = FontWeight.SemiBold,
             color = DetailPrimaryText,
             maxLines = 1,
@@ -113,9 +136,8 @@ internal fun EpisodePartTabs(
 }
 
 /**
- * The space [EpisodePartTabs] takes, left empty for an episode without tabs
- * in a season that has a tabbed one, so the hero keeps its height and the
- * episode carousel below it does not jump while a swipe passes that row.
+ * The space [EpisodePartTabs] takes, left empty on a card without tabs in a
+ * season that has a tabbed one, so the rail keeps its height as it scrolls.
  */
 @Composable
 internal fun EpisodePartTabsSpace(modifier: Modifier = Modifier) {

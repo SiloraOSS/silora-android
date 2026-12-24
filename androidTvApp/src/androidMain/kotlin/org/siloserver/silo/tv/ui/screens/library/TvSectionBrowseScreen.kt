@@ -91,6 +91,7 @@ fun TvSectionBrowseScreen(
             ) {
             TvCatalogGrid(
                 items = state.items,
+                playLibraryId = args.libraryId,
                 isLoading = state.isLoadingMore,
                 hasMore = state.hasMore,
                 onItemClick = { contentId ->

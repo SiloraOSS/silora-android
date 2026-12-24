@@ -4,6 +4,206 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-24 13:17 PST — upstream 958a73c56
+
+**Merge inputs** — Silora `upstream-integration` from local `main` at
+`4a3a2229f28ff7be015e97c813ec9b8bb67678e3` and Silo Android `main` at
+`958a73c568cce94db284e40a62eb36bc07da76cd`.
+
+The 142 incoming commits update remote playback, phone profiles and glass
+menus, TV Home, Calendar and D-pad playback. They also fix Direct crashes
+on 32-bit Android 8–10 devices, improve media startup and move the build to
+Gradle 9.9.4, Android Gradle plugin 9.5.3, Kotlin 2.5 and Android SDK 37.1.
+
+**Upstream commits added**
+
+- a2de852cc fix(navigation): keep one person's tabs from the next person (#1315)
+- 98a68af9f fix(tv): play a film on after a quick trip to Home (#1323)
+- a7052d451 fix(player): fill the Picture in Picture window on phones with a camera cutout (#1316)
+- c33202324 fix(player): stop the Next Up countdown when Auto-play is turned off (#1325)
+- 8ad994c75 fix(tv): name the show and draw progress on launcher Continue Watching cards (#1317)
+- 6e50ffe31 fix(tv): open each tab on its own page after a For You menu pick (#1318)
+- 829bff425 fix(tv): move Down from the password field to Sign in (#1334)
+- 6da763f6f fix(tv): let Back close dialogs on Android 15 and older (#1341)
+- 55030d21e fix(tv): resume an audiobook from the newest place, not the page's (#1321)
+- a77f8036e fix(audiobooks): offer Resume on a second listen of a finished book (#1327)
+- 45cbd4dab fix(audiobooks): keep Next Chapter from jumping back in the last chapter (#1336)
+- b3257889c fix(detail): write out dates and list director and writers in phone Details (#1339)
+- 58b45d7a0 fix(audio): keep Atmos and commentary names in audio track lists (#1340)
+- 58994f738 fix(detail): mark the shown episode, not the whole series, from the Watched button (#1322)
+- 5fbb7d251 fix(detail): show the series description on the phone series page (#1330)
+- 38a144816 fix(pairing): approve a TV as another account without switching the phone to it (#1328)
+- 08bf44508 fix(phone): show whole posters instead of cropping their sides (#1344)
+- c5c2d079c fix(push): bring notifications back after the Android app is reinstalled (#1349)
+- 3dcfb242d fix(player): start films with many subtitle tracks on slow TV boxes (#1373)
+- 99373c2ca fix(player): start remote films on the connections opened for them (#1375)
+- 221c53deb fix(playback): stop Direct crashing 32-bit devices on Android 8 to 10 (#1401)
+- b8b587fc9 fix(detail): move the phone series page to the next episode after playback (#1342)
+- 8d4f43590 fix(tv): move focus to the nearest scheduled day in Calendar (#1411)
+- e4afc4d22 chore(i18n): sync the translation catalog to 2026.12.22 (#1399)
+- da3087f5c fix(detail): stop saying "No trailers found" on titles that have trailers (#1408)
+- 5b95c7859 fix(profiles): load farm pictures through signed links on phone and TV (#1461)
+- 22d5b549a test(player): stop the staged replan test failing at random (#1477)
+- 8e22ef128 test: keep only the tests that guard serious or silent failures (#1503)
+- e04e123f1 build: move Android to Compose 1.13, Kotlin 2.5 and Android plugin 9.5 (#1495)
+- 2e2528c66 fix(player): stop showing the old subtitle while the chosen one loads (#1554)
+- 247fac6bf fix(player): skip at once instead of 200 ms after the press (#1555)
+- 1d4fe2a20 perf(playback): start MKV films without waiting for their seek index (#1518)
+- feff64390 perf(playback): start MP4 films without reading their whole index (#1521)
+- 1e99d2854 feat(navigation): give the phone tab bar the iOS Liquid Glass look (#1496)
+- b5ccd86f3 build: update Android networking, image and other runtime libraries (#1497)
+- 442a6561d feat(ui): give phone headers, menus and title pages the iOS glass look (#1556)
+- 70bba1057 feat(player): match the iOS and tvOS players' look on phone and TV (#1557)
+- e400a0b27 fix(player): hide subtitles while loading and stop oversized portrait text (#1561)
+- 703fb968f fix(tv): give the player's menus a round shadow, not square corners (#1560)
+- ea9ed55d8 fix(tv): hide the typed PIN on the profile form (#1361)
+- 2ea6f3dd1 fix(tv): show the focused episode's own ratings in the series hero (#1363)
+- 569c4123c feat(remote): move playback and keep controls in sync across Android screens (#1308)
+- ae4779823 feat(remote): play a title on another phone or tablet that has Silo open (#1558)
+- 48b2506fc fix(phone): show the remote play prompt on glass (#1568)
+- 0ead110dc fix(profiles): hide the PIN while it is typed on the phone (#1378)
+- 555c93a1e fix(auth): say why sign-in is back when the session ends (#1343)
+- e9fc0ced6 fix(tv): leave the player with one Back while a title first loads (#1390)
+- 5bcbec96b fix(profiles): keep a profile's limits when Child Profile is switched on and off (#1387)
+- 929ca75a2 fix(home): give a featured row its title link and Explore all (#1447)
+- 8860a072e fix(settings): explain the chosen Profile Selection option on phones and tablets (#1467)
+- 61d59128a fix(tv): start Delete profile on Cancel and say what is lost (#1468)
+- 80bf6dc16 fix(audiobooks): keep a paused book paused when another part loads (#1346)
+- b9e540819 fix(tv): keep the timeline's chapter marks when one chapter is short (#1392)
+- a6d37fa45 fix(collections): show every title in a collection opened from a library (#1362)
+- 5526c7cd2 fix(audiobooks): add an audio output button to the player (#1485)
+- 7d086a7e7 fix(tv): fill the Watch Party picker with Home's rows (#1462)
+- f5c5e61a9 fix(remote): show the remote bar on glass on detail pages (#1570)
+- b515495c8 fix(player): keep phone controls up for five seconds and after a menu closes (#1436)
+- 7922a8865 fix(player): open Silo from the playback notification  (#1476)
+- d381d5dd1 fix(player): transcribe without translating when the audio is already in that language (#1420)
+- 6f74ed52b fix(libraries): reopen the library you used last (#1412)
+- 046df61ea fix(notifications): show the Silo mark in the status bar (#1464)
+- 7711de155 fix(tv): let Right return to a scrolled settings pane (#1348)
+- 2d86ddd4d feat(settings): offer regional languages and prefer the exact variant (#1432)
+- 79f1c8756 fix(subtitles): offer regional languages in subtitle search and AI subtitles (#1431)
+- 0966d60a3 fix(home): keep new cards at the front of a row in view (#1414)
+- 93f8d04dc fix(cards): say when a watched change or a removal from Home fails (#1444)
+- 0f84d7325 feat(tv): add watched, Favorites and Watchlist actions to For You cards (#1355)
+- 2c6eeb142 fix(detail): ask to resume or start over from an episode card's Play (#1352)
+- c65975a29 fix(detail): refresh the phone detail page after the player's last write lands (#1404)
+- 2528dd919 fix(detail): label Dolby Vision versions DV on the phone (#1329)
+- cfb7a4092 fix(downloads): download the season on screen from a series page (#1367)
+- 01e307ca7 fix(cards): name the show on episode cards in grids and search (#1354)
+- 36f543e5a fix(people): hide filters a person has no titles for on phones (#1385)
+- 6f45ce7c5 fix(people): let a long biography be read in full on phones (#1405)
+- 7757d3eea fix(tv): show the episode length and time left in the Home hero (#1353)
+- 5fd1426e4 fix(tv): show the synopsis, series, year and audio language in the Info panel (#1395)
+- f026ce916 fix(player): keep the saved subtitle style when system captions are on (#1433)
+- a9816ee04 fix(player): say why nothing plays next on the phone's Next Up screen (#1438)
+- 22297555f fix(tv): return to the episode when Back closes Up Next (#1389)
+- ee90a3e0c feat(tv): start the focused card with the remote's Play button (#1442)
+- c689989cf fix(tv): remember the Calendar filter after a restart (#1416)
+- c2830f499 fix(tv): let Back leave Manage Profiles instead of closing Silo (#1532)
+- 3bd137115 fix(tv): open the audiobook chapter list on the current chapter (#1345)
+- 3141deb5a fix(audiobooks): start a finished book from the beginning (#1347)
+- c9505ace9 fix(audiobooks): show the playing book's live state on its page (#1337)
+- 740d47e48 fix(audiobooks): show the book while it loads and a retry page when it fails  (#1486)
+- e3d555bf0 fix(profiles): save the subtitle choice shown on New Profile (#1379)
+- a6cac34b6 fix(settings): let one playback setting go back to the profile's value on phones and tablets (#1480)
+- f20caf975 fix(notifications): name the title and decision when a request is approved or declined (#1333)
+- d67a2da83 fix(home): offer New Releases First and Hide Watched Items on Home (#1426)
+- fd281bf6c fix(artwork): load artwork that failed once the server is back (#1498)
+- b7db5d8ef fix(detail): say when seasons or episodes fail to load and offer Retry (#1402)
+- cfdc5cedf fix(player): keep 2x speed when the thumb slips during a hold (#1437)
+- 7c02f5e31 fix(audiobooks): adjust time left for speed and show the chapter's time left (#1484)
+- b8e93d2c4 fix(home): let phones reset Home and library rows to the server default (#1460)
+- 11c10d729 fix(tv): make Left leave a settings row instead of changing it (#1350)
+- 7d59890bf fix(subtitles): mark SDH tracks from the server's hearing-impaired flag (#1331)
+- de4a303d5 fix(tv): show long and bracketed subtitle titles (#1421)
+- da1d121b8 fix(playback): start a new session when recovery finds the old one gone (#1466)
+- af4bbdca4 fix(tv): offer Change account and Sign out when profiles can't load (#1533)
+- 9262bcaf6 fix(libraries): refresh a library's pages when you come back to them (#1358)
+- cf4db12d0 fix(detail): list subtitles by language on phone title pages (#1326)
+- 7a3db45eb fix(detail): start a Watch Party from an episode's long-press menu (#1443)
+- 39de4d84a fix(phone): customize rows from Home and library pages (#1506)
+- f360444e0 fix(navigation): scroll to the top when the current tab is tapped (#1413)
+- 927294bd6 fix(calendar): open the tapped episode instead of the show (#1429)
+- cef9f8fd6 fix(cards): mark downloaded titles on phone cards (#1530)
+- 6e20f7094 fix(audiobooks): send streamed listening to the server and resume from the newest place (#1360)
+- f584711ec fix(player): let viewers stream a title they have downloaded (#1409)
+- 944f1ed1a feat(detail): add Media Info to phone title pages (#1473)
+- 9ea9bdadd fix(player): stop remembering an automatic subtitle as the viewer's pick (#1423)
+- 745c456cb fix(player): make Play work on the first press after an outside pause (#1320)
+- 7ec4a878e fix(player): say when an administrator pauses, resumes or messages playback (#1459)
+- d8da714d8 fix(player): start the subtitle picked on a phone title page (#1492)
+- ea90baa38 fix(player): say how and why a title is delivered in playback stats (#1520)
+- 82251ebba fix(detail): show description translations that take longer than 45 seconds (#1457)
+- 5537929b1 fix(tv): keep a moved Home row in view and focused (#1567)
+- 295eae301 feat(phone): switch profiles and accounts in a sheet over the app (#1569)
+- 2ec029b3f fix(detail): slide the page away with the back gesture (#1573)
+- c4ee8fb5c fix(downloads): say why a download failed and offer Retry (#1366)
+- e27238e4c fix(libraries): show a library's collections under their group headings (#1449)
+- 2f9c86037 fix(player): offer Retry and Go Back when playback fails (#1424)
+- f9613d31e fix(downloads): say when a download waits for Wi-Fi or a connection (#1332)
+- 0747f0a28 feat(phone): add watched, Favorites and Watchlist actions to For You and library cards (#1479)
+- b3e18f8f2 fix(tv): add a movie or series to a collection from the More menu (#1386)
+- 1e28889de fix(detail): say which subtitle Auto plays and let a single track be picked (#1417)
+- d4e3e4376 fix(ui): keep rows still when a card's long-press menu opens (#1574)
+- 33d262ebd fix(player): keep a skip made while the stream is being replaced (#1582)
+- dca7d6b2f fix(player): go back to the playing version when another can't start (#1576)
+- c3d5b7003 fix(diagnostics): stop uploads blocking sign-out and profile switches (#1580)
+- 1306bda49 fix(tv): keep one profile's version and track picks from the next (#1579)
+- 230039dc0 fix(cards): load the new profile's badges and poster size after Add Server (#1581)
+- 526f44f0f fix(cards): show a title played after it was marked unwatched as watched (#1578)
+- b5d77bd71 fix(cast): play under the phone's account when profile IDs match (#1577)
+- 42fbe2071 fix(auth): stop sign-out hanging when something else checks the login (#1575)
+- 231ac4d8b fix(calendar): refresh when you come back to Calendar (#1428)
+- bd2ccd50e fix(i18n): translate rows named after a gallery preset (#1584)
+- 080e2ac62 fix(player): finish episodes properly when Next episode is Off (#1583)
+- 38cbc2e46 fix(metadata): keep locks another admin sets while you save (#1564)
+- bb0e798c0 fix(tv): return to the opened title in a library collection (#1418)
+- 958a73c56 fix(player): return to the title page when a local trailer ends (#1586)
+
+**Silora merge decisions**
+
+- Kept Silora's identity, the Play phone stub and the sideload installer
+  (`identity`, `in-app-updates`, `release-tooling`). Migrated the updater and
+  phone source selection to the new Android plugin, aligned OkHttp and Okio
+  locks, and retained the verified Shizuku dependencies. Kept the 1536 MiB
+  Android shared test heap (`android-shared-test-heap`).
+- Adopted upstream's phone account sheet, glass surfaces and playback controls.
+  Retained the custom layouts and palettes, black video fades, Watch history,
+  the gated Admin console, and separate Live TV entry points (`ui-style`,
+  `phone-watch-history`, `admin-console`, `phone-iptv`, `tv-iptv`). Updated
+  Live TV, Sports and voice permission messages to follow configuration
+  changes under the new Compose checks (`sports-guide`, `tv-voice-dialog`).
+- Upstream now provides the TV Settings focus helper. Used it for Silora's
+  extra panes while retaining category scroll state and Diagnostics focus
+  (`tv-playback-settings-focus`). Kept empty Calendar dates selected with
+  their message despite upstream's nearest-day shortcut (`tv-calendar-focus`).
+  Preserved the TV episode row anchor, remote shortcuts and extra subtitle
+  sizes (`tv-episode-rail-focus`, `tv-remote`, `tv-subtitle-size`).
+- Combined remote playback and autoplay changes with Silora's trigger modes
+  and skip rules (`up-next-setting`, `up-next-fixes`, `credits-auto-skip`).
+  Seeking back into a phone episode clears the end card. Canceling the
+  countdown at the end still leaves Play Now available. Retained fork
+  regression coverage during upstream's test cleanup, including the last
+  playable shuffle item. No active fork difference was retired.
+
+**Validation**
+
+- Passed 6,110 unit test executions with no failures or skips. Phone (353)
+  and TV (479) ran debug tests. Both debug and release ran for Android
+  shared (1,770 each), shared (823 each), libass (8 each) and the updater
+  (38 each). The apps disable release host tests.
+- Both apps compiled for release. Android shared debug lint and both apps'
+  debug, release and vital release lint passed with existing baselines.
+  Warnings remain. Both supply-chain checks and 199 Python tests covering
+  release tools, CI and Gradle retries passed.
+- Compiled the phone separately with `-PsiloReleaseChannel=release`.
+  Its runtime dependencies excluded the updater and Shizuku. Verified
+  installer permissions and components were absent from the Play manifest
+  and present in the default phone and TV manifests.
+- The only default Git whitespace findings were CRLF endings in
+  `gradlew.bat`, identical to upstream. The check passed with CRLF
+  recognized. No APK, bundle, device, server playback or release run.
+
 ## 2026-12-21 18:23 PST — upstream d3962e4fc
 
 **Merge inputs** — Silora `main` at `a844fa4c5cff5822096aba6706fa789a7564b1b9` and Silo Android

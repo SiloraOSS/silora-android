@@ -200,7 +200,7 @@ class TimeshiftBuffer internal constructor(
 
     // Sample timestamps, rather than download time or average bitrate, track
     // bursty feeds. Never index the same packets again during a local rewind.
-    internal fun sample(timeUs: Long, position: Long) = synchronized(lock) {
+    internal fun sample(timeUs: Long, position: Long): Unit = synchronized(lock) {
         val first = this.first
         if (finished || timeUs < 0 || position < first) return
         val last = points.lastOrNull()

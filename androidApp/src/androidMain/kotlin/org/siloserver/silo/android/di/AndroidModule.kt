@@ -64,7 +64,6 @@ import org.siloserver.silo.android.push.PushMessageHandler
 import org.siloserver.silo.android.push.PushNotificationPresenter
 import org.siloserver.silo.android.ui.screens.browse.BrowseViewModel
 import org.siloserver.silo.android.ui.screens.collections.CollectionDetailViewModel
-import org.siloserver.silo.android.ui.screens.collections.LibraryCollectionsViewModel
 import org.siloserver.silo.viewmodel.CalendarViewModel
 import org.siloserver.silo.viewmodel.CollectionsViewModel
 import org.siloserver.silo.android.ui.screens.detail.ItemDetailViewModel
@@ -359,6 +358,10 @@ val androidModule = module {
             deviceIdProvider = { PairingDeviceId.stable(androidContext()) },
             authorities = get(),
             store = org.siloserver.silo.android.push.FilePushInstallationStore(androidContext()),
+            deploymentIdentityOf = { serverId ->
+                get<org.siloserver.silo.network.ServerRegistry>().entries.value.firstOrNull { it.id == serverId }
+                    ?.let { get<org.siloserver.silo.repository.ServerIdentityRepository>().identityOf(it) }
+            },
         )
     }
     single {
@@ -450,6 +453,7 @@ val androidModule = module {
     single { OfflineMediaResolver(get(), get(), get()) }
     single { DownloadEnqueuer(androidContext(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { DownloadSubscriptionEvaluatorFactory(get(), get(), get()) }
+    single { org.siloserver.silo.common.downloads.DownloadWaitReasons.create(androidContext()) }
     // CoroutineWorker constructed by Koin's WorkerFactory — see
     // SiloApplication.onCreate `workManagerFactory()` call.
     worker {
@@ -527,6 +531,7 @@ val androidModule = module {
             segmentSkipController = get(),
             sessionLifecycle = get(),
             sleepTimer = get(),
+            remoteDevices = get(),
             subtitlesRepository = get(),
             userItemStatePort = get(),
             finalPlaybackPositionWriter = get(),
@@ -538,9 +543,11 @@ val androidModule = module {
             networkEvidenceProvider = get(),
             throughputMeter = get(),
             seriesTrackChoiceWriter = get(),
+            seriesPlaybackReturns = get(),
             trickplayManifests = get(),
         )
     }
+    single { org.siloserver.silo.android.ui.screens.detail.SeriesPlaybackReturns(get()) }
     viewModel { HomeViewModel(get(), get(), get(), get(), getOrNull(), get(), get(), catalogLanguage = get(), startShown = false, homeLayoutChanges = get(), homeLayouts = get()) }
     viewModel { MainHeaderViewModel(get()) }
     viewModel { ManagementViewModel(get(), get(), get(), get(), get(), get()) }
@@ -553,12 +560,7 @@ val androidModule = module {
             catalogLanguage = get(),
         )
     }
-    viewModel {
-        RecommendationsViewModel(
-            get(), catalogLanguage = get(),
-            memberships = get<org.siloserver.silo.repository.PersonalDataRepository>().memberships,
-        )
-    }
+    viewModel { RecommendationsViewModel(get(), catalogLanguage = get(), mediaActions = get()) }
     viewModel { SearchViewModel(get()) }
     single {
         org.siloserver.silo.common.settings.BrowsePrefsStore(
@@ -583,12 +585,14 @@ val androidModule = module {
             get(), get(), get(), get(), get(), get(), get(), params.get(),
             getOrNull<org.siloserver.silo.repository.port.UserItemStatePort>() ?: org.siloserver.silo.repository.port.NoOpUserItemStatePort,
             seriesTrackChoiceWriter = get(),
+            profileSettings = get(),
+            seriesPlaybackReturns = get(),
+            awaitPlayerExit = get<org.siloserver.silo.common.player.PlaybackSessionLifecycle>()::awaitPlayerExit,
         )
     }
     viewModel { params -> PersonDetailViewModel(get(), params.get(), get()) }
     // Box set id, then its library id.
     viewModel { params -> org.siloserver.silo.viewmodel.BoxSetViewModel(get(), params[0], params[1]) }
-    viewModel { params -> LibraryCollectionsViewModel(get(), params.get()) }
     viewModel { FavoritesViewModel(get(), get()) }
     viewModel { WatchlistViewModel(get(), get()) }
     // Sort/filter for one saved list; callers scope it to the Activity keyed
@@ -614,7 +618,7 @@ val androidModule = module {
             repository = get(),
             timezoneId = java.util.TimeZone.getDefault().id,
             todayProvider = { java.time.LocalDate.now().toString() },
-            filterStore = org.siloserver.silo.android.ui.screens.calendar.CalendarPrefsStore(androidContext()),
+            filterStore = org.siloserver.silo.common.calendar.CalendarPrefsStore(androidContext()),
         )
     }
     viewModel { params ->
@@ -707,6 +711,9 @@ val androidModule = module {
         )
     }
     viewModel {
+        org.siloserver.silo.android.ui.screens.profiles.ProfileSwitcherViewModel(get(), registry = get(), profilesRefresher = get())
+    }
+    viewModel {
         val signOut = get<org.siloserver.silo.android.auth.SignOutTeardown>()
         org.siloserver.silo.android.ui.screens.servers.ChangeAccountViewModel(
             registry = get(),
@@ -796,6 +803,7 @@ val androidModule = module {
             capabilityDetector = get(),
             bookmarksStore = get(),
             userItemStatePort = get(),
+            personalDataRepository = get(),
             outboxSyncScheduler = get(),
             finalPlaybackPositionWriter = get(),
             serverRegistry = get(),
@@ -876,7 +884,7 @@ val androidModule = module {
  * The account signed in on [scope]'s server, read with that server's own
  * credentials (renewing its access token first when it is expiring). Null
  * when it can't be read; throws when the provider couldn't re-check the
- * session, so a card that can say so does.
+ * session or the server refused it, so a card that can say so does.
  */
 private suspend fun accountNameOn(
     authRepository: org.siloserver.silo.repository.AuthRepository,
@@ -884,12 +892,15 @@ private suspend fun accountNameOn(
 ): String? = when (val me = authRepository.getCurrentUser(scope)) {
     is org.siloserver.silo.network.ApiResult.Success -> me.data.username
     is org.siloserver.silo.network.ApiResult.NetworkError ->
-        if (org.siloserver.silo.network.SiloAuthUnavailableException.isProviderUnavailable(me.exception)) {
-            throw me.exception
+        if (me.exception is org.siloserver.silo.network.SiloAuthUnavailableException) throw me.exception else null
+    is org.siloserver.silo.network.ApiResult.Error ->
+        if (me.code == 401) {
+            throw org.siloserver.silo.network.SiloAuthUnavailableException(
+                org.siloserver.silo.network.SiloAuthUnavailableException.CREDENTIALS_REPUDIATED,
+            )
         } else {
             null
         }
-    is org.siloserver.silo.network.ApiResult.Error -> null
 }
 
 /**

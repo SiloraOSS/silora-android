@@ -15,9 +15,17 @@ import org.siloserver.silo.network.AuthScopeSnapshot
 import org.siloserver.silo.network.apiv2.ProfileSectionsV2Api
 import org.siloserver.silo.network.getOrNull
 import org.siloserver.silo.network.map
+import org.siloserver.silo.util.wallClockMillis
 
-/** A confirmed change also applies to the last good Home while a refresh is unavailable. */
-internal class ConfirmedHomeLayout(val owner: AuthScopeSnapshot, rows: List<ProfileSectionSetting>) {
+/**
+ * A confirmed change also applies to the last good Home while a refresh is unavailable.
+ * After a reset ([isReset]) only the server knows the rows, so Home has to be read again.
+ */
+internal class ConfirmedHomeLayout(
+    val owner: AuthScopeSnapshot,
+    rows: List<ProfileSectionSetting>,
+    val isReset: Boolean = false,
+) {
     private val hidden = rows.filter { it.hidden }.mapTo(mutableSetOf()) { it.id }
     private val rank = rows.mapIndexed { index, row -> row.id to index }.toMap()
     val hasHiddenRows get() = hidden.isNotEmpty()
@@ -47,8 +55,19 @@ class HomeLayoutChanges(private val cache: HomeCachePort = NoOpHomeCachePort) {
             val cached = cache.getCachedHomeV2(owner) ?: return
             val arranged = change.arrange(cached.sections)
             if (arranged != cached.sections && artwork == cache.artworkFingerprint()) {
-                cache.cacheHomeV2(arranged, owner, artwork)
+                cache.cacheHomeV2(arranged, owner, artwork, cached.cachedAtMs)
             }
+        }
+    }
+
+    /** The profile's choices are deleted. Rows shown or cached before may be among them, so none are kept. */
+    internal suspend fun reset(owner: AuthScopeSnapshot) {
+        cacheLock.withLock {
+            latest = ConfirmedHomeLayout(owner, rows = emptyList(), isReset = true)
+            _revision.update { it + 1 }
+            cache.clearHomeV2(owner)
+            // Startup fills an absent Home, maybe from a read that began before the reset.
+            cache.cacheHomeV2(emptyList(), owner, readAtMs = wallClockMillis())
         }
     }
 
@@ -93,6 +112,9 @@ class ProfileHomeLayoutRepository(
         else locksGuard.withLock { libraryLocks.getOrPut(libraryId) { Mutex() } }
 
     internal fun nextUpChanged() = changes.changed()
+
+    /** Home shows rows the saved layout no longer has that way. */
+    internal fun homeOutdated() = changes.changed()
 
     suspend fun hasHiddenRows(owner: AuthScopeSnapshot): Boolean =
         api.settings(owner).getOrNull()?.any { it.hidden } == true
@@ -215,6 +237,23 @@ class ProfileHomeLayoutRepository(
         val rows = api.settings(layout.owner, layout.libraryId).getOrNull() ?: return null
         if (!rows.sameHomeLayout(previous)) confirmed(layout.owner, layout.libraryId, rows)
         return rows
+    }
+
+    /** Brings back the server's layout of the page. The caller holds [pageLock] and reads the page again. */
+    internal suspend fun reset(layout: ProfileHomeLayout): ApiResult<Unit> {
+        val owner = layout.owner
+        val libraryId = layout.libraryId
+        val result = api.reset(owner, libraryId)
+        // The reply can be lost after the server reset the page. Then no override is left.
+        if (result !is ApiResult.Success && api.overrides(owner, libraryId).getOrNull()?.isEmpty() != true) return result
+        if (libraryId == null) {
+            // Choices still waiting for their import would bring the old layout back.
+            legacy?.retire(owner)
+            changes.reset(owner)
+        } else {
+            sections?.libraryLayoutChanged(libraryId, owner)
+        }
+        return ApiResult.Success(Unit)
     }
 
     private suspend fun confirmed(owner: AuthScopeSnapshot, libraryId: Int?, rows: List<ProfileSectionSetting>) {

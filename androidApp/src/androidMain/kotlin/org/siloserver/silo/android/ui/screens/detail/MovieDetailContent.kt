@@ -3,10 +3,10 @@ package org.siloserver.silo.android.ui.screens.detail
 import org.siloserver.silo.android.ui.navigation.rememberDetailListState
 import org.siloserver.silo.android.ui.metadata.*
 import org.siloserver.silo.android.ui.screens.collections.rememberCollectionPicker
+import org.siloserver.silo.common.i18n.UiText
 import org.siloserver.silo.common.i18n.localizedResources
 import androidx.compose.ui.res.stringResource
 import org.siloserver.silo.android.ui.components.MediaActionRow
-import org.siloserver.silo.android.ui.theme.SiloAccent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,8 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.outlined.AudioFile
-import androidx.compose.material.icons.outlined.ClosedCaption
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -33,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -46,6 +45,7 @@ import org.siloserver.silo.common.cards.LocalEpisodeSpoilerPrefs
 import org.siloserver.silo.common.ui.movieDirectorCredit
 import org.siloserver.silo.model.catalog.EpisodeListItem
 import org.siloserver.silo.model.catalog.EpisodeRange
+import org.siloserver.silo.model.profile.Profile
 import org.siloserver.silo.model.catalog.ItemDetail
 import org.siloserver.silo.model.catalog.ItemExtra
 import org.siloserver.silo.model.catalog.Season
@@ -88,9 +88,14 @@ fun MovieDetailContent(
     preferredQuality: String?,
     selectedAudioIndex: Int?,
     selectedSubtitleIndex: Int?,
+    preferredSubtitleLanguage: String?,
+    /** The profile whose subtitle preferences Auto falls back to; null until known. */
+    activeProfile: Profile?,
     onPlayClick: () -> Unit,
     onPlayFromBeginning: (() -> Unit)? = null,
     resumeStoppedAtLabel: String? = null,
+    /** Says what Play does, where that is not to play or resume here. */
+    playLabel: String? = null,
     primaryProgress: Float?,
     onFavoriteClick: () -> Unit,
     onWatchlistClick: () -> Unit,
@@ -110,6 +115,9 @@ fun MovieDetailContent(
     episodes: List<EpisodeListItem> = emptyList(),
     episodesBySeason: Map<Int, List<EpisodeListItem>> = emptyMap(),
     isLoadingEpisodes: Boolean = false,
+    /** Why the seasons or episodes are missing or old, with a way to read them again. */
+    episodesLoadError: UiText? = null,
+    onRetryEpisodes: () -> Unit = {},
     onSeasonSelected: (Int) -> Unit = {},
     onEpisodeDetailClick: (String) -> Unit = {},
     onEpisodeWatchedChange: (String, Boolean) -> Unit = { _, _ -> },
@@ -126,8 +134,6 @@ fun MovieDetailContent(
     modifier: Modifier = Modifier,
 ) {
     val addToCollection = rememberCollectionPicker(detail.contentId, detail.title, onCollectionsChanged)
-    var showAudioPicker by remember { mutableStateOf(false) }
-    var showSubtitlePicker by remember { mutableStateOf(false) }
 
     val dominantColor by rememberDominantColor(
         imageUrl = detail.backdropUrl,
@@ -139,10 +145,12 @@ fun MovieDetailContent(
     val audioTracks = selectedVersion?.audioTracks.orEmpty()
     val subtitleTracks = selectedVersion?.subtitleTracks.orEmpty()
     val hasTrackSelectors = detail.versions.isNotEmpty()
+    var mediaInfoExpanded by rememberSaveable(detail.contentId) { mutableStateOf(false) }
     val target = MetadataTarget(detail.contentId, detail.type, detail.title, series = detail.seriesId)
     val hasOverflow = detail.type == "movie" || onSeriesClick != null || partyAction != null || (LocalManagement.current != null && target.supported)
 
     val resources = localizedResources()
+    val mediaInfo = remember(resources, selectedVersion) { mediaInfoOf(resources, selectedVersion) }
     val eyebrow = if (detail.type == "episode") {
         HeroMetadata.episodeEyebrow(resources, detail)
     } else {
@@ -213,34 +221,31 @@ fun MovieDetailContent(
                             )
                             if (audioTracks.isNotEmpty()) {
                                 PlaybackSelectorDivider()
-                                TrackSelectorRow(
-                                    icon = Icons.Outlined.AudioFile,
-                                    label = stringResource(CommonR.string.detail_audio),
+                                AudioSelectorRow(
                                     value = formatAudioValueLabel(
                                         resources,
                                         audioTracks,
                                         selectedAudioIndex,
                                         selectedVersion?.effectiveAudioTrackIndex,
                                     ),
-                                    onClick = { showAudioPicker = true },
-                                    interactive = audioTracks.size > 1,
+                                    tracks = audioTracks,
+                                    selectedIndex = selectedAudioIndex,
+                                    onSelect = onAudioSelected,
                                 )
                             }
                             if (subtitleTracks.isNotEmpty()) {
                                 PlaybackSelectorDivider()
-                                TrackSelectorRow(
-                                    icon = Icons.Outlined.ClosedCaption,
-                                    label = stringResource(CommonR.string.detail_subtitles),
+                                SubtitleSelectorRow(
                                     value = formatSubtitleValueLabel(
                                         resources,
                                         subtitleTracks,
                                         selectedSubtitleIndex,
-                                        seriesSignature = detail.effectiveSubtitleTrackSignature,
-                                        seriesOff = detail.effectiveSubtitleTrackSignature == null &&
-                                            detail.effectiveSubtitleMode.equals("off", ignoreCase = true),
+                                        subtitleAutoContext(detail, selectedVersion, selectedAudioIndex, activeProfile),
                                     ),
-                                    onClick = { showSubtitlePicker = true },
-                                    interactive = subtitleTracks.size > 1,
+                                    tracks = subtitleTracks,
+                                    selectedIndex = selectedSubtitleIndex,
+                                    preferredLanguage = preferredSubtitleLanguage,
+                                    onSelect = onSubtitleSelected,
                                 )
                             }
                         }
@@ -248,7 +253,7 @@ fun MovieDetailContent(
                 },
             ) {
                 HeroActionStack(
-                    primaryLabel = computePlayLabel(resources, detail, resumes = onPlayFromBeginning != null),
+                    primaryLabel = playLabel ?: computePlayLabel(resources, detail, resumes = onPlayFromBeginning != null),
                     onPlay = onPlayClick,
                     onPlayTrailer = rememberHeroTrailerAction(detail, onPlayExtra),
                     onPlayFromBeginning = onPlayFromBeginning,
@@ -266,7 +271,6 @@ fun MovieDetailContent(
                                 MediaActionRow(
                                     text = stringResource(CommonR.string.detail_goToSeries),
                                     icon = Icons.Outlined.Tv,
-                                    accent = SiloAccent.Blue,
                                     navigates = true,
                                     onClick = {
                                         dismiss()
@@ -306,7 +310,7 @@ fun MovieDetailContent(
         // an empty (or failed) season must still show the chips so the user
         // can switch back, mirroring SeriesDetailContent. Gating on episodes
         // alone stranded the user with no way out of an empty season.
-        if (detail.type == "episode" && (seasons.isNotEmpty() || episodes.isNotEmpty() || isLoadingEpisodes)) {
+        if (detail.type == "episode" && (seasons.isNotEmpty() || episodes.isNotEmpty() || isLoadingEpisodes || episodesLoadError != null)) {
             item(contentType = "detail-episodes") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (seasons.isNotEmpty()) {
@@ -341,6 +345,8 @@ fun MovieDetailContent(
                         showsSeasonSelector = false,
                         allowsSeasonPaging = false,
                         episodeLabels = detail.episodeLabels,
+                        loadError = episodesLoadError,
+                        onRetry = onRetryEpisodes,
                     )
                 }
             }
@@ -406,34 +412,20 @@ fun MovieDetailContent(
             DetailFactsList(detail = detail, runtimeMinutes = selectedRuntimeMinutes)
         }
 
+        if (mediaInfo != null) {
+            item(contentType = "detail-media-info") {
+                MediaInfoSection(
+                    info = mediaInfo,
+                    expanded = mediaInfoExpanded,
+                    onExpandedChange = { mediaInfoExpanded = it },
+                )
+            }
+        }
+
         item(contentType = "detail-spacer") {
             Spacer(modifier = Modifier.height(40.dp))
         }
     }
-    }
-
-    if (showAudioPicker && audioTracks.isNotEmpty()) {
-        AudioPickerSheet(
-            tracks = audioTracks,
-            selectedIndex = selectedAudioIndex,
-            onSelect = { index ->
-                onAudioSelected(index)
-                showAudioPicker = false
-            },
-            onDismiss = { showAudioPicker = false },
-        )
-    }
-
-    if (showSubtitlePicker) {
-        SubtitlePickerSheet(
-            tracks = subtitleTracks,
-            selectedIndex = selectedSubtitleIndex,
-            onSelect = { index ->
-                onSubtitleSelected(index)
-                showSubtitlePicker = false
-            },
-            onDismiss = { showSubtitlePicker = false },
-        )
     }
     }
 
