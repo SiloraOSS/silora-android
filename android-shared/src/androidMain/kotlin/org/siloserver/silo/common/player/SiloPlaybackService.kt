@@ -2,6 +2,7 @@ package org.siloserver.silo.common.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.core.content.IntentCompat
@@ -12,6 +13,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -206,7 +209,7 @@ class SiloPlaybackService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, sessionPlayer)
             .setBitmapLoader(bitmapLoader)
             .apply { appLaunchIntent()?.let { setSessionActivity(it) } }
-            .setCallback(ModeSwitchMediaButtonCallback)
+            .setCallback(PlaybackMediaSessionCallback)
             .build()
 
         positionJob = scope.launch {
@@ -483,13 +486,30 @@ class SiloPlaybackService : MediaSessionService() {
     }
 }
 
-/**
- * Swallows a media-key pause that reaches the session while the HDMI link is
- * settling after a display mode switch; see [DisplayModeSwitchGuard]. Every
- * other media button falls through to Media3's own handling.
- */
 @UnstableApi
-private object ModeSwitchMediaButtonCallback : MediaSession.Callback {
+private object PlaybackMediaSessionCallback : MediaSession.Callback {
+    override fun onConnectAsync(
+        session: MediaSession,
+        controller: MediaSession.ControllerInfo,
+    ): ListenableFuture<MediaSession.ConnectionResult> {
+        if (Build.VERSION.SDK_INT != Build.VERSION_CODES.R || !session.isMediaNotificationController(controller)) {
+            return super.onConnectAsync(session, controller)
+        }
+
+        // Media3 uses these commands for the platform session. Suppressing its
+        // queue avoids an Android 11 AVRCP crash when the queue is cleared on exit.
+        val commands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+            .remove(Player.COMMAND_GET_TIMELINE)
+            .build()
+        return Futures.immediateFuture(
+            MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                .setAvailablePlayerCommands(commands)
+                .build(),
+        )
+    }
+
+    // Ignore the spurious pause some devices send during an HDMI mode switch.
+    // Let Media3 handle all other media buttons.
     override fun onMediaButtonEvent(
         session: MediaSession,
         controllerInfo: MediaSession.ControllerInfo,

@@ -13,6 +13,18 @@ For Kotlin paths below:
 - Phone UI: `androidApp/src/androidMain/kotlin/org/siloserver/silo/android/`.
 - TV UI: `androidTvApp/src/androidMain/kotlin/org/siloserver/silo/tv/`.
 
+## Android 11 Bluetooth media queue (`android-11-bluetooth-media-queue`)
+
+`SiloPlaybackService.kt` removes `COMMAND_GET_TIMELINE` from Media3's
+notification controller on API 30. Media3 uses that connection's commands for
+the platform media queue as well. Keep the timeline available to the app's
+own controllers. After changing Media3, check that an Android 11 platform
+controller sees an absent queue during playback and that system play/pause,
+resume, and returning to details still work. Check for an AVRCP crash in
+`com.android.bluetooth` during repeated playback exits on a SHIELD. Verify
+queue publication on a device with a different Android version before
+promoting the workaround beyond the IPTV test build.
+
 ## Diagnostics report destination (`diagnostics-server-default`)
 
 `DiagnosticsSettingsStore.kt` shares the device default with the send-time
