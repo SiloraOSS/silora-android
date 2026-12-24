@@ -990,14 +990,19 @@ private fun GuideTrack(
     fallback: String,
     untitled: String,
 ) {
+    val solidProgram = if (selectedTime != null && options.focusStyle == GuideFocusStyle.Solid) {
+        programs.firstOrNull { selectedTime in it.start until it.end }
+    } else null
     BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = GuideRowGap).clip(RoundedCornerShape(5.dp))) {
         val width = maxWidth
         fun x(instant: Long): Dp = width * ((instant - window).toFloat() / GUIDE_SPAN)
         val end = window + GUIDE_SPAN
-        // Match focus to the actual interval, including gaps and rows still waiting for listings.
+        // A program can enter the viewport before its start time does. Keep the fill
+        // attached to that program and use visible bounds for gaps and placeholders.
         @Composable
         fun cell(start: Long, stop: Long, program: GuideProgram? = null) {
-            val selected = selectedTime != null && selectedTime >= start && selectedTime < stop
+            val selected = if (solidProgram != null) program === solidProgram
+            else selectedTime != null && selectedTime in start until stop
             val title = program?.title?.ifBlank { untitled } ?: fallback
             GuideCell(x(start), x(stop), nowX, title, options,
                 genre = if (genreColors) program?.genre else null, gap = program == null,

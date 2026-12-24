@@ -1619,6 +1619,9 @@ compare the gradient and border centers frame by frame during scrolling,
 reversals and first/last page transitions. Check immediate OK and paging
 in `LiveTvCacheReturnTest` and `GuidePositionTest`. Solid paints directly
 below the selected title and marker in `GuideCell`, including gap selection.
+In `GuideTrack`, select the Solid program using its full listing interval
+and keep its fill on the clipped cell. Record Left in guide history and
+check that the incoming program has its fill while the viewport animates.
 Keep `FontWeight.Normal` on both focused and unfocused listings. Move Left
 and Right between a short title and a fading one in Outline, Outline + and
 Solid. Verify that the highlight moves and the letters stay in place.
