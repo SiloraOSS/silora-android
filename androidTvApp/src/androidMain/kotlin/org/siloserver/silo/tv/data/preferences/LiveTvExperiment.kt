@@ -45,6 +45,7 @@ internal const val DEFAULT_PRELOAD_NEXT_REPLAY = true
 
 internal data class LiveGuideOptions(
     val showPreview: Boolean = true,
+    val muteNavigationDuringPlayback: Boolean = false,
     val showCombinedGroups: Boolean = true,
     val playlistLayout: PlaylistLayout = PlaylistLayout.OneAtATime,
     val changeGroupsOnFocus: Boolean = false,
@@ -112,6 +113,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         val inactivityMinutes = prefs.getInt(INACTIVITY_MINUTES, defaults.inactivityTimeout.minutes)
         return LiveGuideOptions(
             showPreview = prefs.getBoolean(PREVIEW, defaults.showPreview),
+            muteNavigationDuringPlayback = prefs.getBoolean(MUTE_NAVIGATION, defaults.muteNavigationDuringPlayback),
             showCombinedGroups = prefs.getBoolean(COMBINED_GROUPS, defaults.showCombinedGroups),
             playlistLayout = PlaylistLayout.entries.firstOrNull { it.name == prefs.getString(PLAYLIST_LAYOUT, null) }
                 ?: defaults.playlistLayout,
@@ -200,6 +202,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         prefs.edit()
             .putLiveValues(options.guideValues())
             .putLiveValues(options.playbackValues())
+            .putBoolean(MUTE_NAVIGATION, options.muteNavigationDuringPlayback)
             .putBoolean(DEBUG_LOGGING, options.debugLogging)
             .putBoolean(NERD_STATISTICS, options.nerdStatistics)
             .putString(REWIND_FOLDER, options.rewindFolder)
@@ -228,6 +231,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val KEY = "live_tv"
         const val STARTUP_SCREEN = "live_tv_startup_screen"
         const val PREVIEW = "live_tv_guide_preview"
+        const val MUTE_NAVIGATION = "live_tv_mute_navigation_during_playback"
         const val COMBINED_GROUPS = "live_tv_guide_combined_groups"
         const val PLAYLIST_LAYOUT = "live_tv_guide_playlist_layout"
         // Keep the original preference key for TVs that enabled group previews.

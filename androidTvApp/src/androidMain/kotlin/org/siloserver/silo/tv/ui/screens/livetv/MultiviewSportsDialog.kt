@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import androidx.compose.ui.window.DialogProperties
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LiveChannel
@@ -36,7 +36,7 @@ internal fun MultiviewSportsDialog(
     unavailable: (LiveChannel) -> Int?,
     onSelect: (LiveChannel) -> Unit,
 ) {
-    Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    TvNavigationDialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 22.dp).clip(RoundedCornerShape(16.dp))) {
             TvSportsGuide(state, sources, showLogos, onBack, unavailable = unavailable, play = onSelect)
         }

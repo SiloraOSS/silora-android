@@ -70,12 +70,14 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -120,6 +122,7 @@ import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.displayName
 import org.siloserver.silo.common.livetv.listings
 import org.siloserver.silo.common.livetv.overlapsGuide
+import org.siloserver.silo.tv.ui.focus.playTvNavigationSound
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.GuideFocusStyle
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
@@ -210,6 +213,7 @@ internal fun LiveGuide(
     pageHold: GuidePageHold,
     panel: GuidePanel,
     openCategories: () -> Unit,
+    onGridFocused: () -> Unit,
     tune: (index: Int, expand: Boolean, replay: GuideProgram?) -> Unit,
     toggle: (LiveChannel) -> Unit,
 ) {
@@ -250,12 +254,17 @@ internal fun LiveGuide(
     var renaming by remember(channel.key) { mutableStateOf(false) }
     var assigning by remember(channel.key) { mutableStateOf(false) }
     val press = remember { GuidePress() }
+    val navigationSoundView = LocalView.current
     var ignoreHistoryEntryRepeats by remember { mutableStateOf(false) }
     fun handlePress(key: KeyEvent, tap: () -> Unit) {
         press.handle(key, tap) {
             if (key.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
                 ignoreHistoryEntryRepeats = key.action == KeyEvent.ACTION_DOWN
-                position = position.unpin(selectedPrograms, clockSeconds())
+                val previous = position
+                position = previous.unpin(selectedPrograms, clockSeconds())
+                if (position.time != previous.time) {
+                    navigationSoundView.playTvNavigationSound(FocusDirection.Left)
+                }
             } else {
                 menuOpen = true
             }
@@ -473,6 +482,7 @@ internal fun LiveGuide(
             }
             Column(Modifier.fillMaxSize().focusRequester(grid).onFocusChanged {
                 gridFocused = it.isFocused
+                if (gridFocused) onGridFocused()
                 if (!it.isFocused) {
                     press.cancel()
                     pageHold.cancel()
@@ -498,6 +508,9 @@ internal fun LiveGuide(
                             }
                             editor?.moveTo(target)
                             position = position.row(target, channels)
+                            navigationSoundView.playTvNavigationSound(
+                                if (key.keyCode == KeyEvent.KEYCODE_DPAD_UP) FocusDirection.Up else FocusDirection.Down,
+                            )
                         }
                         return@onPreviewKeyEvent true
                     }
@@ -508,7 +521,13 @@ internal fun LiveGuide(
                                     if (key.repeatCount == 0) {
                                         val from = editor.index
                                         editor.horizontal(key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-                                        if (from != editor.index) rowJump++
+                                        if (from != editor.index) {
+                                            rowJump++
+                                            navigationSoundView.playTvNavigationSound(
+                                                if (key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) FocusDirection.Right
+                                                else FocusDirection.Left,
+                                            )
+                                        }
                                     }
                                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                                 KeyEvent.KEYCODE_BUTTON_A -> if (key.repeatCount == 0) editor.select()
@@ -547,6 +566,11 @@ internal fun LiveGuide(
                                     // listing stops here until the user deliberately presses it again.
                                     if (key.repeatCount == 0) handlePress(key, openCategories)
                                 } else {
+                                    if (next != position) {
+                                        navigationSoundView.playTvNavigationSound(
+                                            if (right) FocusDirection.Right else FocusDirection.Left,
+                                        )
+                                    }
                                     position = next
                                 }
                             }

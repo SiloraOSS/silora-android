@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -74,6 +75,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -144,6 +146,9 @@ import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeButton
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeButtonKind
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 import org.siloserver.silo.tv.ui.components.tvImeAwareFieldContext
+import org.siloserver.silo.tv.ui.focus.ApplyTvNavigationSoundPolicy
+import org.siloserver.silo.tv.ui.focus.LocalTvNavigationSoundsMuted
+import org.siloserver.silo.tv.ui.focus.playTvNavigationSound
 
 private val LiveGuideOptions.previewWidth: Dp
     get() = if (twoLineNames) 288.dp else 304.dp
@@ -458,6 +463,21 @@ private fun LiveBrowser(
     var recalledChannel by visit.recalledChannel
     var expanded by visit.expanded
     var panel by remember { mutableStateOf(GuidePanel.Grid) }
+    val navigationSoundView = LocalView.current
+    var pendingPanelSound by remember { mutableStateOf<Pair<GuidePanel, FocusDirection>?>(null) }
+    fun moveGuidePanel(target: GuidePanel, direction: FocusDirection) {
+        if (panel != target) {
+            pendingPanelSound = target to direction
+            panel = target
+        }
+    }
+    fun onGuidePanelFocused(target: GuidePanel) {
+        val (destination, direction) = pendingPanelSound ?: return
+        if (target == destination && panel == target) {
+            pendingPanelSound = null
+            navigationSoundView.playTvNavigationSound(direction)
+        }
+    }
     var searching by remember { mutableStateOf(false) }
     val sportsVisit = viewModel(key = store.sportsVisitKey) { LiveSportsVisit() }
     val sports = remember(sportsVisit, store) { SportsGuideState(sportsVisit.session) }
@@ -950,7 +970,7 @@ private fun LiveBrowser(
     fun Modifier.leftOpensGroups() = onPreviewKeyEvent {
         val event = it.nativeKeyEvent
         if (event.keyCode != KeyEvent.KEYCODE_DPAD_LEFT) return@onPreviewKeyEvent false
-        if (event.action == KeyEvent.ACTION_DOWN) panel = GuidePanel.Categories
+        if (event.action == KeyEvent.ACTION_DOWN) moveGuidePanel(GuidePanel.Categories, FocusDirection.Left)
         true
     }
     val sideMargin = if (!searching && !sportsOpen && (hasGrid || loading)) GuideEdge else LiveSideMargin
@@ -959,7 +979,8 @@ private fun LiveBrowser(
         val child = measurable.measure(constraints.offset(horizontal = -slide.value.roundToPx()))
         layout(child.width, child.height) { child.placeRelative(0, 0) }
     }.padding(end = previewSpace)
-    Box(Modifier.fillMaxSize().pointerInput(guideInteraction) {
+    LiveBrowserLayout(guide.muteNavigationDuringPlayback && tunedChannel != null,
+        Modifier.fillMaxSize().pointerInput(guideInteraction) {
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -972,6 +993,7 @@ private fun LiveBrowser(
     }.onPreviewKeyEvent { event ->
         if (!fullscreen) guideInteraction.intValue++
         val key = event.nativeKeyEvent
+        if (key.action == KeyEvent.ACTION_DOWN) pendingPanelSound = null
         pageHold.onInput(key)
         if (key.keyCode != KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
         if (fullscreen && split.active && !split.modal && split.idle.consume(key)) return@onPreviewKeyEvent true
@@ -1011,11 +1033,14 @@ private fun LiveBrowser(
         } else if (!fullscreen && loading) {
             val focus = remember { FocusRequester() }
             GuideLoading(
-                Modifier.focusRequester(focus).leftOpensGroups().clickable(
-                    interactionSource = null,
-                    indication = null,
-                    onClickLabel = stringResource(R.string.live_tv_groups),
-                ) { panel = GuidePanel.Categories },
+                Modifier.focusRequester(focus)
+                    .onFocusChanged { if (it.isFocused) onGuidePanelFocused(GuidePanel.Grid) }
+                    .leftOpensGroups()
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        onClickLabel = stringResource(R.string.live_tv_groups),
+                    ) { panel = GuidePanel.Categories },
             )
             LaunchedEffect(categoriesOpen) { if (!categoriesOpen) focus.requestFocus() }
         } else if (!fullscreen && !(displayed == Category.Empty && categoriesOpen)) LiveColumn(
@@ -1042,7 +1067,9 @@ private fun LiveBrowser(
                     val focus = remember { FocusRequester() }
                     Button(
                         onClick = { if (blockingProblem != null) retry() else panel = GuidePanel.Categories },
-                        modifier = Modifier.focusRequester(focus).leftOpensGroups(),
+                        modifier = Modifier.focusRequester(focus)
+                            .onFocusChanged { if (it.isFocused) onGuidePanelFocused(GuidePanel.Grid) }
+                            .leftOpensGroups(),
                     ) {
                         Text(stringResource(if (blockingProblem != null) R.string.live_tv_retry else R.string.live_tv_groups))
                     }
@@ -1060,7 +1087,8 @@ private fun LiveBrowser(
                         updating = updating,
                         startEdit = { editor = it },
                         panel = panel,
-                        openCategories = { panel = GuidePanel.Categories },
+                        openCategories = { moveGuidePanel(GuidePanel.Categories, FocusDirection.Left) },
+                        onGridFocused = { onGuidePanelFocused(GuidePanel.Grid) },
                         channels = gridChannels,
                         sources = sources,
                         favorites = favorites.orEmpty(),
@@ -1265,6 +1293,8 @@ private fun LiveBrowser(
                 onGroupFocus = if (guide.changeGroupsOnFocus && !exitPrompt && !saveFailed) ::selectGroup else null,
                 active = selected,
                 onPanel = { panel = it },
+                onDirectionalPanel = ::moveGuidePanel,
+                onPanelFocused = ::onGuidePanelFocused,
                 onSearch = {
                     panel = GuidePanel.Grid
                     searching = true
@@ -1280,6 +1310,18 @@ private fun LiveBrowser(
             )
             GroupActions(manager, groups, sources, store, refreshes, scope, ::saveGroups)
         }
+    }
+}
+
+@Composable
+private fun LiveBrowserLayout(
+    muteNavigationSounds: Boolean,
+    modifier: Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    CompositionLocalProvider(LocalTvNavigationSoundsMuted provides muteNavigationSounds) {
+        ApplyTvNavigationSoundPolicy()
+        Box(modifier, content = content)
     }
 }
 
@@ -1460,6 +1502,8 @@ private fun CategorySidebar(
     onGroupFocus: ((Category) -> Unit)?,
     active: Category,
     onPanel: (GuidePanel) -> Unit,
+    onDirectionalPanel: (GuidePanel, FocusDirection) -> Unit,
+    onPanelFocused: (GuidePanel) -> Unit,
     onSearch: () -> Unit,
     onSports: () -> Unit,
     onSelect: (Category) -> Unit,
@@ -1473,7 +1517,8 @@ private fun CategorySidebar(
         navigation = navigation,
         width = { slide.value - CategorySidebarWidth },
         expanded = panel == GuidePanel.Navigation,
-        onCategories = { onPanel(GuidePanel.Categories) },
+        onCategories = { onDirectionalPanel(GuidePanel.Categories, FocusDirection.Right) },
+        onFocused = { onPanelFocused(GuidePanel.Navigation) },
         onGuide = { onPanel(GuidePanel.Grid) },
         onSearch = onSearch,
         onSports = onSports,
@@ -1501,6 +1546,8 @@ private fun CategorySidebar(
                 scrollGroupNames = guide.scrollGroupNames && interactive && !manager.open,
                 panel = panel,
                 onPanel = onPanel,
+                onDirectionalPanel = onDirectionalPanel,
+                onFocused = { onPanelFocused(GuidePanel.Categories) },
             )
         }
     }
@@ -1520,6 +1567,8 @@ private fun CategoryList(
     scrollGroupNames: Boolean,
     panel: GuidePanel,
     onPanel: (GuidePanel) -> Unit,
+    onDirectionalPanel: (GuidePanel, FocusDirection) -> Unit,
+    onFocused: () -> Unit,
 ) {
     val open = panel != GuidePanel.Grid
     val navigationOpen = panel == GuidePanel.Navigation
@@ -1571,11 +1620,15 @@ private fun CategoryList(
         val event = it.nativeKeyEvent
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onPanel(GuidePanel.Navigation)
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    onDirectionalPanel(GuidePanel.Navigation, FocusDirection.Left)
+                }
                 true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onPanel(GuidePanel.Grid)
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+                    onDirectionalPanel(GuidePanel.Grid, FocusDirection.Right)
+                }
                 true
             }
             else -> false
@@ -1587,14 +1640,17 @@ private fun CategoryList(
             header, groups.canSwitch,
             focused = selectorFocused,
             onSwitch = { right -> playlist = groups.adjacentPlaylist(playlist, right) },
-            onNavigation = { onPanel(GuidePanel.Navigation) },
+            onNavigation = { onDirectionalPanel(GuidePanel.Navigation, FocusDirection.Left) },
             onHold = { onHold(header) },
             modifier = Modifier.then(if (groups.canSwitch) Modifier else panelKeys)
                 .atEnds(first = true, last = false)
                 .focusRequester(selectorFocus)
                 .onFocusChanged {
                     selectorFocused = it.isFocused
-                    if (it.isFocused) highlighted = header.key()
+                    if (it.isFocused) {
+                        highlighted = header.key()
+                        onFocused()
+                    }
                 },
         )
     }
@@ -1666,7 +1722,10 @@ private fun CategoryList(
                     .then(if (initial == i) Modifier.focusRequester(focus) else Modifier)
                     .onFocusChanged {
                         focused = it.isFocused
-                        if (focused) highlighted = itemKey
+                        if (focused) {
+                            highlighted = itemKey
+                            onFocused()
+                        }
                         else if (confirmedGroup == itemKey) confirmedGroup = null
                     },
             ) {

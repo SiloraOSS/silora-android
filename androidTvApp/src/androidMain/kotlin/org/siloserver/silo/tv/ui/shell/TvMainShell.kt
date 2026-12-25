@@ -98,6 +98,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
@@ -189,6 +190,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.siloserver.silo.common.ui.rememberViewerAccessKey
 import org.siloserver.silo.network.AccessChangeSignals
 import org.siloserver.silo.tv.ui.focus.TvObservedFocusResult
+import org.siloserver.silo.tv.ui.focus.playTvNavigationSound
 import org.siloserver.silo.tv.ui.focus.requestFocusUntilObserved
 import org.siloserver.silo.viewmodel.HomeViewModel
 
@@ -1375,6 +1377,14 @@ internal fun TvMainShell(
         ),
     )
 
+    val navigationSoundView = LocalView.current
+    var pendingMenuSound by remember(currentRoute) { mutableStateOf<FocusDirection?>(null) }
+    fun finishMenuMove(direction: FocusDirection) {
+        if (pendingMenuSound == direction) {
+            pendingMenuSound = null
+            navigationSoundView.playTvNavigationSound(direction)
+        }
+    }
     // Spotlight lets the focused queue card handle Up before shell routing.
     val spotlightHome = LocalUiStyle.current == UiStyle.Spotlight &&
         (currentRoute == TvMainRoute.Home.route || currentRoute == TvMainRoute.Video.route)
@@ -1383,13 +1393,18 @@ internal fun TvMainShell(
             (currentRoute == TvMainRoute.Search.route && searchInputOverlayOpen)
         ) return@contentUp false
         val isRepeat = event.nativeKeyEvent.repeatCount > 0
-        val handled = contentUpFallback?.invoke(isRepeat)
-            ?: (focusManager.moveFocus(FocusDirection.Up) && contentHasFocus)
+        val handled = contentUpFallback?.invoke(isRepeat) ?: run {
+            val movedWithinContent = focusManager.moveFocus(FocusDirection.Up) && contentHasFocus
+            if (movedWithinContent) navigationSoundView.playTvNavigationSound(FocusDirection.Up)
+            movedWithinContent
+        }
         if (shouldRequestMenuAfterContentUp(handled, isRepeat)) {
+            val previousRequest = focusState.menuFocusRequest
             focusState.requestMenuFocusIfAvailable(
                 selectedMenuFocusTarget,
                 allowNullTarget = currentRoute == TvMainRoute.Search.route,
             )
+            if (focusState.menuFocusRequest != previousRequest) pendingMenuSound = FocusDirection.Up
         }
         // Consume the event so default focus search cannot perform a second move.
         true
@@ -1402,6 +1417,7 @@ internal fun TvMainShell(
             // Keep the key-event path as a pre-Android-16 remote/keyboard
             // fallback. API 36 Back presses arrive through BackHandler above.
             .onPreviewKeyEvent { ev ->
+                if (ev.type == KeyEventType.KeyDown) pendingMenuSound = null
                 if (ev.type == KeyEventType.KeyDown && startupRequest?.trigger == TvLaunchTrigger.Wake) {
                     consumeStartupScreen(startupRequest)
                 }
@@ -1427,7 +1443,10 @@ internal fun TvMainShell(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .onFocusChanged { contentHasFocus = it.hasFocus }
+                .onFocusChanged {
+                    contentHasFocus = it.hasFocus
+                    if (it.hasFocus) finishMenuMove(FocusDirection.Down)
+                }
                 .focusRequester(contentFocusRequester)
                 // During a detail-return resume the restorer's saved child is
                 // gone (the shell left composition), so fall back to the
@@ -1853,13 +1872,19 @@ internal fun TvMainShell(
             onProfileDwell = focusState::previewProfileMenu,
             onProfileBlur = focusState::closeProfilePreview,
             onEnterProfileMenu = focusState::enterProfileMenu,
-            onMoveDown = { moveFocusToContent(currentRoute) },
+            onMoveDown = {
+                pendingMenuSound = FocusDirection.Down
+                moveFocusToContent(currentRoute)
+            },
             isMenuFocused = focusState.isMenuFocused,
             // setMenuFocused(true) also clears any stale "entered" flag: focus on
             // a bar button means we're NOT inside a panel, so a geometric d-pad-Up
             // escape out of an entered panel can't leave it stuck (which would
             // freeze dwell preview-switching under the previously-entered tab).
-            onMenuFocusChange = focusState::updateMenuFocused,
+            onMenuFocusChange = { focused, panel ->
+                focusState.updateMenuFocused(focused, panel)
+                if (focused) finishMenuMove(FocusDirection.Up)
+            },
             // Settings is a full-screen surface (tvOS parity): the bar is
             // hidden AND unfocusable there, so Up at the top of the settings
             // rail simply holds instead of focusing an invisible menu. Back
@@ -1891,7 +1916,10 @@ internal fun TvMainShell(
             } else Color.Transparent,
             openPanel = focusState.openPanel,
             onDwell = focusState::previewPanel,
-            onEnterPanel = focusState::enterPanel,
+            onEnterPanel = { panel ->
+                pendingMenuSound = FocusDirection.Down
+                focusState.enterPanel(panel)
+            },
             onTabAnchor = { panel, coords -> tabAnchors[panel] = coords },
             modifier = Modifier
                 .fillMaxWidth()
@@ -1998,7 +2026,10 @@ internal fun TvMainShell(
                         onCommitSection = { lib, pill -> commitScope(dest.type, lib, pill) },
                         // Where focus actually is, which is what Back routing
                         // needs — the entry flag only records intent.
-                        onPanelFocusChanged = { focusState.onPanelFocusChanged(it) },
+                        onPanelFocusChanged = {
+                            focusState.onPanelFocusChanged(it)
+                            if (it) finishMenuMove(FocusDirection.Down)
+                        },
                         modifier = Modifier,
                     )
                 }

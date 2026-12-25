@@ -62,7 +62,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -189,7 +189,7 @@ internal fun LiveSearchScreen(
             SearchResults(remember { LiveSearchQuery(term) }, playlists, sources, showLogos, filterButton, activeTab, play)
         }
     }
-    if (picking) Dialog(onDismissRequest = { picking = false }) {
+    if (picking) TvNavigationDialog(onDismissRequest = { picking = false }) {
         val options = listOf(null) + sources.keys
         val initial = remember { FocusRequester() }
         val state = rememberLazyListState(options.indexOf(filter).coerceAtLeast(0))

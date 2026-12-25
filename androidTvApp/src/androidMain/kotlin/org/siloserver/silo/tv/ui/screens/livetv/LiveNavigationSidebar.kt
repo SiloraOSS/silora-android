@@ -74,6 +74,7 @@ internal fun LiveNavigationSidebar(
     width: () -> Dp,
     expanded: Boolean,
     onCategories: () -> Unit,
+    onFocused: () -> Unit,
     onGuide: () -> Unit,
     onSearch: () -> Unit,
     onSports: () -> Unit,
@@ -105,6 +106,7 @@ internal fun LiveNavigationSidebar(
             }
             .background(colors.surfaceVariant)
             .padding(horizontal = 12.dp, vertical = 20.dp)
+            .onFocusChanged { if (it.hasFocus) onFocused() }
             .focusGroup()
             .onPreviewKeyEvent {
                 val event = it.nativeKeyEvent

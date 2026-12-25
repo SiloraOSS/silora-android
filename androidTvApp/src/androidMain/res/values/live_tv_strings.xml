@@ -78,6 +78,8 @@
     <string name="live_tv_interface_summary">Channel preview, guide layout, navigation and audio badge</string>
     <string name="live_tv_show_preview">Show channel preview</string>
     <string name="live_tv_preview_footer">When off, OK opens a live channel full screen. Returning to the guide stops playback.</string>
+    <string name="live_tv_mute_navigation">Mute navigation sounds during playback</string>
+    <string name="live_tv_mute_navigation_footer">Silence navigation clicks while watching full screen or in the guide preview.</string>
     <string name="live_tv_guide_inactivity">Guide inactivity timeout</string>
     <string name="live_tv_guide_inactivity_ten_minutes">10 minutes</string>
     <string name="live_tv_guide_inactivity_off">Off</string>

@@ -56,6 +56,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -79,6 +80,7 @@ import org.siloserver.silo.tv.ui.focus.TvReturnTarget
 import org.siloserver.silo.tv.ui.focus.keyedTvReturnTargetSaver
 import org.siloserver.silo.tv.ui.focus.keyedBooleanSaver
 import org.siloserver.silo.tv.ui.focus.keyedIntSaver
+import org.siloserver.silo.tv.ui.focus.playTvNavigationSound
 import org.siloserver.silo.tv.ui.focus.resolveTvReturnTarget
 import org.siloserver.silo.tv.ui.focus.toTvReturnSections
 import org.siloserver.silo.tv.ui.focus.tvReturnItemId
@@ -681,6 +683,7 @@ fun TvSkylineSectionFeed(
         }
     }
 
+    val navigationSoundView = LocalView.current
     var rowRelocationInFlight by remember { mutableStateOf(false) }
     val currentContentUpFallback = rememberUpdatedState<(Boolean) -> Boolean> { isRepeat ->
         val bandTopRow = rowBandState.firstVisibleItemIndex
@@ -700,6 +703,7 @@ fun TvSkylineSectionFeed(
             TvSkylineUpAction.StayInContent -> true
             TvSkylineUpAction.TryPreviousRow -> {
                 if (focusManager.moveFocus(FocusDirection.Up)) {
+                    navigationSoundView.playTvNavigationSound(FocusDirection.Up)
                     return@rememberUpdatedState true
                 }
                 // Previous row is scrolled off; bring it on-screen first, then
@@ -723,7 +727,9 @@ fun TvSkylineSectionFeed(
                             frames++
                         }
                         withFrameNanos { }
-                        focusManager.moveFocus(FocusDirection.Up)
+                        if (focusManager.moveFocus(FocusDirection.Up)) {
+                            navigationSoundView.playTvNavigationSound(FocusDirection.Up)
+                        }
                     } finally {
                         rowRelocationInFlight = false
                     }

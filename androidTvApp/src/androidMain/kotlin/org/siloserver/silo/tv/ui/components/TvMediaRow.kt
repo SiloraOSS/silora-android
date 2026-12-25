@@ -53,6 +53,7 @@ import org.siloserver.silo.model.settings.EpisodeSpoilers
 import org.siloserver.silo.overlays.OverlayData
 import org.siloserver.silo.overlays.OverlayDataExtractor
 import org.siloserver.silo.tv.ui.focus.TvFocusLog
+import org.siloserver.silo.tv.ui.focus.playTvNavigationSound
 import org.siloserver.silo.tv.ui.theme.TvRailScrollBehavior
 import org.siloserver.silo.tv.ui.theme.tvRailPinOnFocus
 import org.siloserver.silo.tv.ui.theme.Spacing
@@ -64,6 +65,7 @@ import org.siloserver.silo.common.i18n.isRightToLeftText
 import org.siloserver.silo.common.i18n.LocaleFormat
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.launch
 
@@ -311,16 +313,26 @@ fun TvMediaRow(
     val resumeRequester = remember { FocusRequester() }
     val queueScope = rememberCoroutineScope()
     var lastQueueSlot by remember { mutableIntStateOf(0) }
+    var focusedQueueSlot by remember { mutableStateOf<Int?>(null) }
+    val navigationSoundView = LocalView.current
     val towardQueue = if (LocalLayoutDirection.current == LayoutDirection.Ltr) Key.DirectionRight else Key.DirectionLeft
     val towardResume = if (towardQueue == Key.DirectionRight) Key.DirectionLeft else Key.DirectionRight
     fun moveToQueueSlot(index: Int, direction: FocusDirection): Boolean {
         val target = queueRequesters.getOrNull(index) ?: return false
-        if (runCatching { target.requestFocus(direction) }.getOrDefault(false)) return true
+        fun requestSlot(): Boolean {
+            val previousSlot = focusedQueueSlot
+            val accepted = runCatching { target.requestFocus(direction) }.getOrDefault(false)
+            if (accepted && previousSlot != index && focusedQueueSlot == index) {
+                navigationSoundView.playTvNavigationSound(direction)
+            }
+            return accepted
+        }
+        if (requestSlot()) return true
         revealQueueSlot(index)
         queueScope.launch {
             repeat(4) {
                 withFrameNanos { }
-                if (runCatching { target.requestFocus(direction) }.getOrDefault(false)) return@launch
+                if (requestSlot()) return@launch
             }
         }
         return true
@@ -328,12 +340,26 @@ fun TvMediaRow(
     fun Modifier.spotlightSlotFocus(index: Int): Modifier {
         val requester = queueRequesters.getOrNull(index) ?: return this
         return focusRequester(requester)
+            .onFocusChanged {
+                if (it.isFocused) {
+                    focusedQueueSlot = index
+                } else if (focusedQueueSlot == index) {
+                    focusedQueueSlot = null
+                }
+            }
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.DirectionUp -> index > 0 && moveToQueueSlot(index - 1, FocusDirection.Up)
                     Key.DirectionDown -> moveToQueueSlot(index + 1, FocusDirection.Down)
-                    towardResume -> runCatching { resumeRequester.requestFocus() }.getOrDefault(false)
+                    towardResume -> {
+                        val accepted = runCatching { resumeRequester.requestFocus() }.getOrDefault(false)
+                        if (accepted && focusedQueueSlot != index) {
+                            val direction = if (towardResume == Key.DirectionLeft) FocusDirection.Left else FocusDirection.Right
+                            navigationSoundView.playTvNavigationSound(direction)
+                        }
+                        accepted
+                    }
                     else -> false
                 }
             }

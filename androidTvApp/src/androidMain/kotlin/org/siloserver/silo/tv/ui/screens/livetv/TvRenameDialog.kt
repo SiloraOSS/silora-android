@@ -28,7 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -54,7 +54,7 @@ internal fun TvRenameDialog(target: LiveNameTarget, close: () -> Unit) {
     val save = remember { FocusRequester() }
     val colors = MaterialTheme.colorScheme
     val title = if (target is LiveNameTarget.Channel) R.string.live_tv_rename_channel else R.string.live_tv_rename_group
-    Dialog(onDismissRequest = editor::dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    TvNavigationDialog(onDismissRequest = editor::dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim).padding(24.dp), contentAlignment = Alignment.Center) {
             Column(
                 Modifier.width(440.dp).tvDialogSurface(stylePalette = LocalUiStyle.current.palette)

@@ -43,7 +43,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Text
 import org.siloserver.silo.common.ui.theme.UiStylePalette
@@ -103,7 +103,7 @@ fun TvDialog(
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     BackHandler(onBack = onDismissRequest)
-    Dialog(
+    TvNavigationDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {

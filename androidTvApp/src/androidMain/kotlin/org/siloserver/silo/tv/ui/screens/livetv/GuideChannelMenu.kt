@@ -46,7 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -98,7 +98,7 @@ internal fun GuideActionMenu(
     val first = remember { FocusRequester() }
     var pressedKey by remember { mutableIntStateOf(KeyEvent.KEYCODE_UNKNOWN) }
     val colors = MaterialTheme.colorScheme
-    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    TvNavigationDialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim), contentAlignment = Alignment.Center) {
             Column(
                 Modifier.width(width).background(colors.surfaceVariant, TvDialogDefaults.Shape)

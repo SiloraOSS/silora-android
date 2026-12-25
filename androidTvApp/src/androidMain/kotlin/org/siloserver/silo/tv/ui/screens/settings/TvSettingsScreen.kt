@@ -114,6 +114,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -215,6 +216,7 @@ import org.siloserver.silo.tv.ui.components.tvDialogSurface
 import org.siloserver.silo.tv.ui.focus.TvContentInitialFocusMaxAttempts
 import org.siloserver.silo.tv.ui.focus.TvObservedFocusResult
 import org.siloserver.silo.tv.ui.focus.claimFocusOrReport
+import org.siloserver.silo.tv.ui.focus.playTvNavigationSound
 import org.siloserver.silo.tv.ui.focus.requestFocusUntilObserved
 import org.siloserver.silo.tv.ui.screens.player.TvSubtitleAppearanceOptions
 import org.siloserver.silo.tv.ui.screens.player.tvLabelResources
@@ -253,6 +255,7 @@ fun TvSettingsScreen(
     val diagnosticsState by diagnosticsViewModel.state.collectAsState()
     val liveTvEnabled by koinInject<LiveTvExperiment>().enabled.collectAsState()
     val context = LocalContext.current
+    val navigationSoundView = LocalView.current
     val categoryFocusRequesters = remember {
         TvSettingsCategory.entries.associateWith { FocusRequester() }
     }
@@ -271,6 +274,7 @@ fun TvSettingsScreen(
     var detailHasFocus by remember { mutableStateOf(false) }
     var categoryColumnHasFocus by remember { mutableStateOf(false) }
     var detailFocusRequest by remember { mutableStateOf(0) }
+    var detailSoundRequest by remember { mutableStateOf<Int?>(null) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
 
     fun selectCategory(category: TvSettingsCategory) {
@@ -325,7 +329,8 @@ fun TvSettingsScreen(
     }
 
     LaunchedEffect(detailFocusRequest) {
-        if (detailFocusRequest > 0 && !detailPane.restore()) {
+        val request = detailFocusRequest
+        if (request > 0 && !detailPane.restore()) {
             // Nothing to return to. The first row may have scrolled away.
             detailPane.listState?.scrollToItem(0)
             requestFocusUntilObserved(
@@ -335,6 +340,7 @@ fun TvSettingsScreen(
                 isFocused = { detailHasFocus },
             )
         }
+        if (detailSoundRequest == request) detailSoundRequest = null
     }
 
     BackHandler {
@@ -366,12 +372,19 @@ fun TvSettingsScreen(
         categoryFocusRequesters = categoryFocusRequesters,
         detailFocusRequester = detailFocusRequester,
         detailPane = detailPane,
-        onDetailFocusChanged = { detailHasFocus = it },
+        onDetailFocusChanged = {
+            if (it && !detailHasFocus && detailSoundRequest == detailFocusRequest) {
+                detailSoundRequest = null
+                navigationSoundView.playTvNavigationSound(FocusDirection.Right)
+            }
+            detailHasFocus = it
+        },
         onRailCategoryFocusChanged = { categoryColumnHasFocus = it },
         onCategorySelected = ::selectCategory,
-        onEnterCategory = {
-            selectCategory(it)
+        onEnterCategory = { category, fromRight ->
+            selectCategory(category)
             detailFocusRequest += 1
+            detailSoundRequest = detailFocusRequest.takeIf { fromRight }
         },
         onSwitchProfile = viewModel::onSwitchProfile,
         onManageServers = onManageServers,
@@ -553,7 +566,7 @@ private fun SettingsSplitLayout(
     onDetailFocusChanged: (Boolean) -> Unit,
     onRailCategoryFocusChanged: (Boolean) -> Unit,
     onCategorySelected: (TvSettingsCategory) -> Unit,
-    onEnterCategory: (TvSettingsCategory) -> Unit,
+    onEnterCategory: (TvSettingsCategory, Boolean) -> Unit,
     onShowAudiobooksTabChanged: (Boolean) -> Unit,
     onProfileLaunchBehaviorChanged: (ProfileLaunchBehavior) -> Unit,
     onSwitchProfile: () -> Unit,
@@ -732,7 +745,7 @@ private fun SettingsRail(
     selectedCategory: TvSettingsCategory,
     categoryFocusRequesters: Map<TvSettingsCategory, FocusRequester>,
     onCategorySelected: (TvSettingsCategory) -> Unit,
-    onEnterCategory: (TvSettingsCategory) -> Unit,
+    onEnterCategory: (TvSettingsCategory, Boolean) -> Unit,
     onRailCategoryFocused: () -> Unit,
     onSwitchProfile: () -> Unit,
     onRequestSignOut: () -> Unit,
@@ -769,7 +782,8 @@ private fun SettingsRail(
                 SettingsRailCategoryRow(
                     category = category,
                     selected = category == selectedCategory && !railActionHasFocus,
-                    onClick = { onEnterCategory(category) },
+                    onClick = { onEnterCategory(category, false) },
+                    onEnterFromRight = { onEnterCategory(category, true) },
                     // Focusing a category live-swaps the detail pane.
                     onFocused = {
                         railActionHasFocus = false
@@ -803,6 +817,7 @@ private fun SettingsRailCategoryRow(
     category: TvSettingsCategory,
     selected: Boolean,
     onClick: () -> Unit,
+    onEnterFromRight: () -> Unit,
     onFocused: () -> Unit = {},
     focusRequester: FocusRequester? = null,
 ) {
@@ -836,7 +851,7 @@ private fun SettingsRailCategoryRow(
         modifier = (focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
             .fillMaxWidth()
             .height(RailRowHeight)
-            .entersSettingsPane(onClick)
+            .entersSettingsPane(onEnterFromRight)
             .onFocusChanged { if (it.isFocused) onFocused() },
     ) {
         Row(
@@ -3533,6 +3548,12 @@ private fun LiveTvInterfaceRows(
         focusRequester = firstFocusRequester,
     )
     SettingsFooterText(stringResource(R.string.live_tv_preview_footer))
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_mute_navigation),
+        checked = guide.muteNavigationDuringPlayback,
+        onCheckedChange = { liveTv.setGuide(guide.copy(muteNavigationDuringPlayback = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_mute_navigation_footer))
     SettingsValueRow(
         label = stringResource(R.string.live_tv_guide_inactivity),
         value = stringResource(guide.inactivityTimeout.label),

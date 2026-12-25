@@ -13,6 +13,16 @@ For Kotlin paths below:
 - Phone UI: `androidApp/src/androidMain/kotlin/org/siloserver/silo/android/`.
 - TV UI: `androidTvApp/src/androidMain/kotlin/org/siloserver/silo/tv/`.
 
+## TV navigation sounds (`tv-navigation-sounds`)
+
+Keep Compose’s built-in sounds for default focus moves. Use Android’s
+direction effects in `TvNavigationSound.kt` for app-handled moves after
+focus or the guide cursor changes. Keep the Interface & EPG preference
+in `LiveTvExperiment`, with playback and preview muting scoped to the
+Live TV views. On SHIELD, check four-way moves, blocked input, playback
+shortcuts, and the preference on and off while video is active. Verify
+idle guide navigation and the SHIELD’s own System Sounds setting too.
+
 ## Android 11 Bluetooth media queue (`android-11-bluetooth-media-queue`)
 
 `SiloPlaybackService.kt` removes `COMMAND_GET_TIMELINE` from Media3's

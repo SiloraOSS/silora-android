@@ -29,7 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.tv.material3.Button
@@ -149,7 +149,7 @@ internal fun PlaylistManager(
 
     LaunchedEffect(store) { load() }
     val colors = MaterialTheme.colorScheme
-    Dialog(
+    TvNavigationDialog(
         onDismissRequest = ::back,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
@@ -245,7 +245,7 @@ internal fun PlaylistManager(
                     },
                 )
             }
-            return@Dialog
+            return@TvNavigationDialog
         }
         Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim).padding(24.dp), contentAlignment = Alignment.Center) {
             CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
