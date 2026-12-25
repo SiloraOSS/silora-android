@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -37,11 +36,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -174,15 +177,12 @@ internal fun PlaylistName(
     color: Color,
     modifier: Modifier = Modifier,
     focused: Boolean = false,
+    startGlow: Float = 0f,
+    endGlow: Float = 0f,
 ) {
-    // Reserve the circles' space even when unfocused so the name never shifts or resizes on focus.
-    val arrow = Modifier.size(23.dp)
-        .then(if (focused) Modifier.background(FocusedContainer, CircleShape) else Modifier)
-        .padding(1.5.dp)
-    val tint = if (focused) FocusedContent else color
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        if (canSwitch) Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, arrow, tint = tint)
+        if (canSwitch) PlaylistArrow(Icons.AutoMirrored.Filled.KeyboardArrowLeft, color, focused, startGlow)
         // If even the smallest size overflows, keep distinguishing suffixes like "Plus" visible.
         BasicText(
             name, Modifier.weight(1f),
@@ -190,8 +190,36 @@ internal fun PlaylistName(
             autoSize = PlaylistNameSize,
             maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis,
         )
-        if (canSwitch) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, arrow, tint = tint)
+        if (canSwitch) PlaylistArrow(Icons.AutoMirrored.Filled.KeyboardArrowRight, color, focused, endGlow)
     }
+}
+
+@Composable
+private fun PlaylistArrow(icon: ImageVector, color: Color, focused: Boolean, glow: Float) {
+    val focusFill = FocusedContainer
+    val glowColor = lerp(focusFill, Color.White, 0.4f)
+    Icon(
+        icon,
+        contentDescription = null,
+        tint = if (focused) FocusedContent else color,
+        // Keep the reserved space fixed while the halo extends beyond the circle.
+        modifier = Modifier.size(23.dp).drawBehind {
+            if (focused) {
+                if (glow > 0f) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.55f to glowColor.copy(alpha = 0.65f * glow),
+                            1f to glowColor.copy(alpha = 0f),
+                            center = center,
+                            radius = 17.dp.toPx(),
+                        ),
+                        radius = 17.dp.toPx(),
+                    )
+                }
+                drawCircle(lerp(focusFill, glowColor, glow))
+            }
+        }.padding(1.5.dp),
+    )
 }
 
 @Composable

@@ -900,7 +900,10 @@ In `TvMainShell`, share the signed-in, opt-in Live TV action between the profile
 menu and `TvTopMenuBar`. Place Live TV immediately after Home, before the first
 available library. Home is the default startup screen. Run `TvLiveTopMenuTest` and check
 that OK opens the guide, Leave returns to the previous screen and a temporary
-handoff session hides both entries.
+handoff session hides both entries. In `TvLiveScreen`, keep the exit
+confirmation inside `ProvideTvPlayerChrome` so its surface, text and
+focused action follow the active UI style. Check Stay on open and Left/Right
+between Stay and Leave in a custom style.
 
 In `TvSettingsScreen`, keep the three `LiveTvSection` entries in order.
 General contains playlists, startup, exit confirmation and diagnostics.
@@ -1350,8 +1353,10 @@ when Guide is selected. Verify with
 `LiveTvExperimentTest` and `TvLiveTvBackupSettingsTest`. In One at a time,
 `PlaylistSelector` and `GroupEditor` share the order in `ChannelGroups`.
 Keep the sidebar header as a single focus target above a divider. Its
-arrows gain circles on focus without moving the name. With only one choice,
-hide the arrows and highlight the divider on focus.
+arrows gain circles on focus without moving the name. On each Left or Right
+tap that switches playlists, check that the matching arrow brightens and its
+glow fades, including on repeated taps and in right-to-left layouts. With
+only one choice, hide the arrows and highlight the divider on focus.
 Check `PlaylistName` with similar names in both views. Verify that “SigmaStreams”
 and “SigmaStreams Plus” fit at default text size, and that longer names
 keep their suffix when the middle is truncated.

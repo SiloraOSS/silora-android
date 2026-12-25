@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -75,6 +76,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -87,6 +89,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.zIndex
@@ -149,6 +152,7 @@ import org.siloserver.silo.tv.ui.components.tvImeAwareFieldContext
 import org.siloserver.silo.tv.ui.focus.ApplyTvNavigationSoundPolicy
 import org.siloserver.silo.tv.ui.focus.LocalTvNavigationSoundsMuted
 import org.siloserver.silo.tv.ui.focus.playTvNavigationSound
+import org.siloserver.silo.tv.ui.screens.player.ProvideTvPlayerChrome
 
 private val LiveGuideOptions.previewWidth: Dp
     get() = if (twoLineNames) 288.dp else 304.dp
@@ -1113,18 +1117,20 @@ private fun LiveBrowser(
         }
         if (exitPrompt) {
             val stay = { exitPrompt = false }
-            TvDialog(
-                title = stringResource(R.string.live_tv_exit_title),
-                onDismissRequest = stay,
-                modifier = Modifier.dismissGuideDialogOnBack(stay),
-                actions = listOf(
-                    TvDialogAction(stringResource(R.string.live_tv_stay), onClick = stay),
-                    TvDialogAction(stringResource(R.string.live_tv_leave), onClick = {
-                        exitPrompt = false
-                        onExit()
-                    }),
-                ),
-            )
+            ProvideTvPlayerChrome {
+                TvDialog(
+                    title = stringResource(R.string.live_tv_exit_title),
+                    onDismissRequest = stay,
+                    modifier = Modifier.dismissGuideDialogOnBack(stay),
+                    actions = listOf(
+                        TvDialogAction(stringResource(R.string.live_tv_stay), onClick = stay),
+                        TvDialogAction(stringResource(R.string.live_tv_leave), onClick = {
+                            exitPrompt = false
+                            onExit()
+                        }),
+                    ),
+                )
+            }
         }
         if (saveFailed) {
             val dismiss = { saveFailed = false }
@@ -1785,20 +1791,39 @@ private fun PlaylistSelector(
     val tap: () -> Unit = { focusManager.moveFocus(FocusDirection.Down) }
     val colors = MaterialTheme.colorScheme
     val leftPress = remember { GuidePress() }
+    val scope = rememberCoroutineScope()
+    val glow = remember { Animatable(0f) }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var glowingEnd by remember { mutableStateOf<Boolean?>(null) }
+    fun switchPlaylist(right: Boolean) {
+        glowingEnd = right != isRtl
+        scope.launch {
+            glow.snapTo(1f)
+            glow.animateTo(0f, tween(durationMillis = 240))
+        }
+        onSwitch(right)
+    }
     Column(
         modifier = modifier.fillMaxWidth().padding(bottom = 7.dp)
-            .onFocusChanged { if (!it.isFocused) leftPress.cancel() }
+            .onFocusChanged {
+                if (!it.isFocused) {
+                    leftPress.cancel()
+                    glowingEnd = null
+                }
+            }
             .groupPress(tap, onHold)
             .onPreviewKeyEvent {
                 val event = it.nativeKeyEvent
                 if (!canSwitch) return@onPreviewKeyEvent false
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        leftPress.handle(event, tap = { onSwitch(false) }, hold = onNavigation)
+                        leftPress.handle(event, tap = { switchPlaylist(right = false) }, hold = onNavigation)
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onSwitch(true)
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            switchPlaylist(right = true)
+                        }
                         true
                     }
                     else -> false
@@ -1812,7 +1837,11 @@ private fun PlaylistSelector(
         val color = if (focused) colors.onSurface else colors.onSurfaceVariant
         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             if (header.failed) Icon(Icons.Filled.Warning, null, Modifier.width(16.dp), tint = color)
-            PlaylistName(header.title(), canSwitch, color, focused = focused)
+            PlaylistName(
+                header.title(), canSwitch, color, focused = focused,
+                startGlow = if (glowingEnd == false) glow.value else 0f,
+                endGlow = if (glowingEnd == true) glow.value else 0f,
+            )
         }
         // With only one playlist there are no arrows to highlight. Use the divider for focus.
         val divider = when {
