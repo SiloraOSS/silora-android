@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -84,9 +86,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.ResolvedTextDirection
@@ -121,6 +122,7 @@ import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.displayName
 import org.siloserver.silo.common.livetv.listings
+import org.siloserver.silo.common.livetv.liveNamesFor
 import org.siloserver.silo.common.livetv.overlapsGuide
 import org.siloserver.silo.tv.ui.focus.playTvNavigationSound
 import org.siloserver.silo.tv.R
@@ -199,8 +201,7 @@ internal class GuidePress {
 internal fun LiveGuide(
     header: Modifier,
     options: LiveGuideOptions,
-    category: String,
-    global: Boolean,
+    category: Category,
     helpOpen: Boolean,
     openHelp: () -> Unit,
     editor: GuideEditor?,
@@ -232,11 +233,7 @@ internal fun LiveGuide(
     val channel = channels[index]
     val moving = editor is GuideEditor.Reorder && editor.moving
     val source = sources.getValue(channel.playlist)
-    val playlistLabel = when {
-        sources.size == 1 -> null
-        global -> stringResource(R.string.live_tv_all_playlists)
-        else -> source.playlist.name
-    }
+    val global = category.playlist == null
     val displayName = channel.displayName
     val channelLabel = if (global && sources.size > 1) "$displayName · ${source.playlist.name}" else displayName
     val history = source.days(channel)
@@ -360,27 +357,23 @@ internal fun LiveGuide(
     // below it stable so the program title can wrap without moving its first line.
     val headerLabelStyle = MaterialTheme.typography.titleSmall.copy(
         fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = .35.sp)
-    val groupHeading = buildAnnotatedString {
-        when (editor) {
-            is GuideEditor.Favorites -> append("${stringResource(R.string.live_tv_manage_favorites)} · ")
-            is GuideEditor.Reorder -> append("${stringResource(R.string.live_tv_reorder)} · ")
-            null -> Unit
-        }
-        append(category)
-        if (playlistLabel != null) {
-            pushStyle(SpanStyle(color = ink.copy(alpha = .65f), fontWeight = FontWeight.Medium, letterSpacing = 0.sp))
-            append(" · $playlistLabel")
-            pop()
-        }
-    }
+    val favorite = if (editor is GuideEditor.Favorites) editor.checked(channel.key) else channel.key in favorites
     val day = date(position.time)
     val scheduleLabel = if (day == date(now)) range else "$day  ·  $range"
     Column(header.fillMaxWidth().height(headerHeight - hintHeight).padding(top = if (options.standardPreview) 13.dp else 0.dp)) {
-        if (stacked) {
-            Text(channelLabel, style = headerLabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        } else {
-            Text(groupHeading, color = ink.copy(alpha = .8f), style = headerLabelStyle,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val labelSpace = Modifier.weight(1f).padding(end = 6.dp)
+            if (stacked) {
+                Text(channelLabel, labelSpace, style = headerLabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                GuideGroupHeading(category, channel, source, editor, headerLabelStyle, labelSpace)
+            }
+            Box(Modifier.size(16.dp)) {
+                if (favorite) {
+                    Icon(Icons.Filled.Star, stringResource(R.string.live_tv_checked),
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxSize())
+                }
+            }
         }
         Text(heading, Modifier.padding(top = if (options.showPreview) 9.dp else 3.dp),
             style = MaterialTheme.typography.titleLarge.copy(fontSize = 30.sp, lineHeight = 35.sp, letterSpacing = (-.8).sp),
@@ -388,7 +381,7 @@ internal fun LiveGuide(
         Row(Modifier.fillMaxWidth().padding(top = if (options.showPreview) 5.dp else 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!stacked) {
-                Text("$channelLabel  ·", Modifier.weight(1f, fill = false), style = metadataStyle,
+                Text("$displayName  ·", Modifier.weight(1f, fill = false), style = metadataStyle,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(scheduleLabel, style = metadataStyle.copy(fontWeight = FontWeight.Normal), color = ink.copy(alpha = .92f),
@@ -751,10 +744,16 @@ internal fun LiveGuide(
         // Keep the listing the viewer held OK on, even at a program boundary.
         val listing = remember { program }
         val restartable = listing != null && listing.end > now && listing.canOpenArchive(history, now)
+        val categoryTitle = category.title()
+        val playlistLabel = when {
+            sources.size == 1 -> null
+            global -> stringResource(R.string.live_tv_all_playlists)
+            else -> source.playlist.name
+        }
         GuideChannelMenu(
             channel = channelLabel,
-            category = if (playlistLabel != null) "$category · $playlistLabel" else category,
-            favorite = channel.key in favorites,
+            category = if (playlistLabel != null) "$categoryTitle · $playlistLabel" else categoryTitle,
+            favorite = favorite,
             help = {
                 menuOpen = false
                 openHelp()
@@ -895,6 +894,56 @@ private fun animatedGuideWindow(target: Long): Long {
         else offset.animateTo(next, tween(GUIDE_TIME_MS))
     }
     return origin + offset.value.roundToLong()
+}
+
+@Composable
+private fun GuideGroupHeading(
+    category: Category,
+    channel: LiveChannel,
+    source: PlaylistGuide,
+    editor: GuideEditor?,
+    style: TextStyle,
+    modifier: Modifier,
+) {
+    val groupName = if (category is Category.Group) {
+        category.title()
+    } else {
+        // Saved favorites and recalled channels carry only a playlist, stream ID and name.
+        val groupId = channel.groupId ?: remember(source.catalog, channel.key) {
+            source.catalog?.firstOrNull { it.id == channel.id }?.groupId
+        }
+        groupId?.let { id ->
+            liveNamesFor(source.key).groups["group-$id"] ?: source.groups?.firstOrNull { it.id == id }?.name
+        }
+    }
+    val group = groupName?.takeIf { it.isNotBlank() }
+    val playlist = source.playlist.name
+    val label = group ?: playlist
+    val primary = when (editor) {
+        is GuideEditor.Favorites -> "${stringResource(R.string.live_tv_manage_favorites)} · $label"
+        is GuideEditor.Reorder -> "${stringResource(R.string.live_tv_reorder)} · $label"
+        null -> label
+    }
+    val secondary = buildString {
+        if (group != null) append(" · $playlist")
+        if (category.playlist == null && (category is Category.Favorites || category is Category.All)) {
+            append(" · ${stringResource(R.string.live_tv_all_playlists)}")
+        }
+    }
+    val ink = MaterialTheme.colorScheme.onBackground
+    BoxWithConstraints(modifier) {
+        // Shorten the group first, but don't let a very long playlist hide it entirely.
+        val secondaryLimit = maxWidth * .75f
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+            Text(primary, Modifier.weight(1f, fill = false).alignByBaseline(), color = ink.copy(alpha = .8f),
+                style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (secondary.isNotEmpty()) {
+                Text(secondary, Modifier.widthIn(max = secondaryLimit).alignByBaseline(), color = ink.copy(alpha = .65f),
+                    style = style.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
 
 @Composable

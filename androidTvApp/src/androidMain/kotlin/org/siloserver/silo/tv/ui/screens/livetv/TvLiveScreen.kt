@@ -1083,8 +1083,7 @@ private fun LiveBrowser(
                     LiveGuide(
                         header = header,
                         options = guide,
-                        category = displayed.title(),
-                        global = owner == null,
+                        category = displayed,
                         helpOpen = helpOpen,
                         openHelp = { helpRequested = true },
                         editor = editor,

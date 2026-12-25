@@ -938,6 +938,22 @@ the title, 16 sp for channel and time and 17.5 sp for the synopsis. Check
 history and future listings. Keep the date for other days. Preserve seven
 rows in the standard layout and `LiveTitle` on other Live TV screens.
 
+Pass the displayed `Category` from `TvLiveScreen` to `LiveGuide`. Keep
+`GuideGroupHeading` left-aligned in group · playlist order. Append the
+localized All playlists label only in combined All Favorites and combined
+All Channels. Look up missing group IDs in the highlighted channel’s own
+playlist catalog. Honor group renames and omit an unknown group. Check the
+heading in both combined views, single-playlist Favorites and All Channels,
+and a direct group with `LiveTvCacheReturnTest`. Include the same stream ID
+in two playlists. With preview on and off, check long group
+names and move focus away from the playing channel. Keep the filled favorite
+star at the far end of the row and its space empty for other channels.
+
+In combined All Channels and All Favorites, use the channel display name by
+itself beside the airtime below the title. Keep the playlist in the standard
+group heading and in the compact channel heading when the sidebar and
+preview are open. Use `LiveTvCacheReturnTest` to check both combined views.
+
 In `LiveGuide`, `categoriesOpen && options.showPreview` selects the compact
 header. Allow two title lines between the channel and time. Fit the synopsis into the
 remaining height. Press Left at Now, then Right. Check short and long titles,

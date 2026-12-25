@@ -32,6 +32,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -249,7 +251,6 @@ class LiveTvCacheReturnTest {
             val event = "Giants vs Patriots"
             val target = LiveChannel(3, "NFL B 06: 13:00 $event", groupId = destination.id)
             val start = if (recall) east else west
-            val heading = if (fromAll) "All Channels" else nfl.name
             val channels = listOf(first, LiveChannel(2, "Pregame", groupId = feeds.id), target)
             runBlocking {
                 store.savePlaylists(emptyList(), listOf(east, west))
@@ -270,7 +271,7 @@ class LiveTvCacheReturnTest {
                 }
             }
             val unavailable = context.getString(R.string.live_tv_unavailable)
-            awaitText("$heading · ${start.name}")
+            awaitHeading(nfl.name, start.name)
             ui.onNode(hasContentDescription("${first.name},", substring = true)).assertIsFocused()
             press(Key.DirectionCenter)
             awaitText(unavailable)
@@ -282,7 +283,7 @@ class LiveTvCacheReturnTest {
             } else {
                 press(Key.Back)
                 press(Key.Back)
-                awaitText("$heading · ${start.name}")
+                awaitHeading(nfl.name, start.name)
                 press(Key.DirectionLeft)
                 press(Key.DirectionLeft)
                 awaitText("Sports Guide")
@@ -309,7 +310,7 @@ class LiveTvCacheReturnTest {
                 press(Key.Back)
             }
             awaitText(target.name)
-            ui.onNodeWithText("${destination.name} · West").assertIsDisplayed()
+            ui.onNode(guideHeading(destination.name, "West")).assertIsDisplayed()
             ui.onNode(hasContentDescription("${target.name},", substring = true)).assertIsFocused()
             ui.waitUntil(5_000) { runBlocking { store.guideCategory() == "${west.key}:group-${destination.id}" } }
         } finally {
@@ -681,7 +682,7 @@ class LiveTvCacheReturnTest {
                 url.queryParameter("action") == "get_live_categories" ->
                     """[{"category_id":"1","category_name":"$region stations"}]"""
                 url.queryParameter("action") == "get_live_streams" ->
-                    """[{"stream_id":7,"name":"News","tv_archive":1,"tv_archive_duration":${if (east) 3 else 0}}]"""
+                    """[{"stream_id":7,"name":"News","category_id":"1","tv_archive":1,"tv_archive_duration":${if (east) 3 else 0}}]"""
                 url.queryParameter("action") == "get_simple_data_table" ->
                     """{"epg_listings":[
                         {"start_timestamp":${now - 12600},"stop_timestamp":${now - 9000},"title":"$region oldest"},
@@ -720,14 +721,17 @@ class LiveTvCacheReturnTest {
         awaitText("Western stations")
         ui.onNode(hasText("Favorites") and hasContentDescription("Favorites · West")).assertIsDisplayed()
         openGroup(hasText("All Favorites"))
-        awaitText("Favorites · All playlists")
+        awaitHeading("Eastern stations", "East · All playlists")
+        ui.onNode(hasContentDescription("Favorite")).assertIsDisplayed()
         awaitText("Eastern news")
         awaitText("Western news")
         val clock = hasContentDescription("Channel supports catch-up")
         ui.waitUntil(5_000) { ui.onAllNodes(clock).fetchSemanticsNodes().size == 1 }
         press(Key.DirectionDown)
-        awaitText("Favorites · All playlists")
+        awaitHeading("Western stations", "West · All playlists")
         ui.onNode(hasContentDescription("News, Western news", substring = true)).assertIsFocused()
+        ui.onNodeWithText("News  ·").assertIsDisplayed()
+        ui.onNodeWithText("News · West  ·").assertDoesNotExist()
         ui.onNode(hasText("News · East", substring = true)).assertIsDisplayed()
         // A tap stays on the browsed row. Expanding the preview and returning follows the tune.
         press(Key.DirectionRight)
@@ -772,13 +776,13 @@ class LiveTvCacheReturnTest {
         awaitText(context.getString(R.string.live_tv_no_replay))
         press(Key.Back)
         press(Key.Back)
-        awaitText("Favorites · All playlists")
+        awaitHeading("Eastern stations", "East · All playlists")
         earlier.assertIsFocused()
         press(Key.Back)
         ui.onNode(hasContentDescription("News, Eastern news", substring = true)).assertIsFocused()
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
-        awaitText("Favorites · All playlists")
+        awaitHeading("Western stations", "West · All playlists")
         ui.onNode(hasText("News · East", substring = true)).assertDoesNotExist()
         // Switching playlists is local to the sidebar until a group is selected.
         ui.runOnIdle { options.value = options.value.copy(playlistLayout = PlaylistLayout.OneAtATime) }
@@ -840,7 +844,7 @@ class LiveTvCacheReturnTest {
         press(Key.DirectionCenter)
         ui.onNodeWithText("Western stations").assertIsFocused().assertIsSelected()
         press(Key.DirectionCenter)
-        awaitText("Western stations · West")
+        awaitHeading("Western stations", "West")
         ui.onNode(clock).assertDoesNotExist()
         ui.onNode(hasText("News · West", substring = true)).assertIsDisplayed()
         press(Key.DirectionLeft)
@@ -849,9 +853,18 @@ class LiveTvCacheReturnTest {
         press(Key.DirectionCenter)
         ui.onNode(hasContentDescription("Favorites · West")).assertIsFocused().assertIsSelected()
         press(Key.DirectionRight)
-        awaitText("Favorites · West")
+        awaitHeading("Western stations", "West")
         ui.onNodeWithText("Eastern news").assertDoesNotExist()
         ui.onNodeWithText("News").assertIsDisplayed()
+        ui.runOnIdle {
+            options.value = options.value.copy(playlistLayout = PlaylistLayout.Stacked, changeGroupsOnFocus = false)
+        }
+        press(Key.DirectionLeft)
+        openGroup(hasContentDescription("All Channels · All playlists"))
+        awaitHeading("Eastern stations", "East · All playlists")
+        ui.waitUntil(5_000) { runBlocking { store.guideCategory() == "global:all" } }
+        ui.onNodeWithText("News  ·").assertIsDisplayed()
+        ui.onNode(hasText("News · East  ·") or hasText("News · West  ·")).assertDoesNotExist()
     }
 
     @Test fun unavailablePlaylistDoesNotBlockOtherChannelsAndDisabledPlaylistIsSkipped() {
@@ -894,7 +907,7 @@ class LiveTvCacheReturnTest {
         press(Key.DirectionRight)
         ui.onNodeWithText("Offline").assertIsFocused()
         press(Key.DirectionRight)
-        ui.onNodeWithText("Healthy").assertIsFocused()
+        ui.onNode(hasText("Healthy") and hasClickAction()).assertIsFocused()
         press(Key.DirectionRight)
         ui.onNodeWithText("All playlists").assertIsFocused()
         ui.onNodeWithText("Hidden").assertDoesNotExist()
@@ -1185,7 +1198,8 @@ class LiveTvCacheReturnTest {
             TvLiveScreen(store, navigation, options.value, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
         }
         awaitText("First")
-        awaitText("All Channels · West")
+        awaitHeading("West")
+        ui.onNode(hasContentDescription("Favorite")).assertDoesNotExist()
         ui.onNode(hasContentDescription("West news,", substring = true)).assertIsFocused()
         ui.onNode(hasText("West news · West", substring = true)).assertIsDisplayed()
         // A short group keeps its natural order with either loop setting.
@@ -1238,7 +1252,7 @@ class LiveTvCacheReturnTest {
                 ui.onNode(hasText(name) and isFocused()).assertIsSelected()
             }
             press(enter)
-            awaitText("$name · West")
+            if (key == "all") awaitHeading("West") else awaitHeading(name, "West")
             ui.onNode(hasContentDescription("$first,", substring = true)).assertIsFocused()
             ui.onNode(hasText("West news · West", substring = true)).assertIsDisplayed()
         }
@@ -1251,7 +1265,7 @@ class LiveTvCacheReturnTest {
         awaitText(context.getString(R.string.live_tv_unavailable))
         press(Key.Back) // Dismiss the offline player controls.
         press(Key.Back)
-        awaitText("Local stations · West")
+        awaitHeading("Local stations", "West")
         val bulletin = ui.onNode(hasContentDescription("West news, Bulletin,", substring = true))
         bulletin.assertIsFocused()
         ui.onNodeWithText("Station 1").assertDoesNotExist()
@@ -1296,15 +1310,17 @@ class LiveTvCacheReturnTest {
         ui.setContent {
             TvLiveScreen(store, navigation, onExit = {}) { XtreamProvider(it.address, it.username, it.password, http) }
         }
-        awaitText("Favorites · West")
+        awaitHeading("West")
         ui.onNode(hasContentDescription("West news,", substring = true)).assertIsFocused()
         ui.onNode(hasText("East news · East", substring = true)).assertIsDisplayed()
         hold(Key.Back)
         awaitText(context.getString(R.string.live_tv_unavailable))
         press(Key.Back) // Dismiss the offline player controls.
         press(Key.Back)
-        awaitText("$expectedGroup · East")
+        awaitHeading("East")
         ui.onNode(hasContentDescription("East news,", substring = true)).assertIsFocused()
+        press(Key.Back)
+        ui.onNode(hasContentDescription("$expectedGroup · East")).assertIsSelected()
     }
 
     @Test fun fullScreenStartupUsesTheRightPlaylistAndKeepsPreviewOnBack() {
@@ -1339,7 +1355,7 @@ class LiveTvCacheReturnTest {
             val first = LiveChannel(1, "First station")
             val news = LiveChannel(7, "News", archiveDays = 5)
             val sports = LiveChannel(9, "Sports")
-            val heading = if (savedGroup == "all") "All Channels · East" else "Favorites · East"
+            val heading = if (savedGroup == "all") "All Channels" else "Favorites"
             runBlocking {
                 store.savePlaylists(emptyList(), listOf(west, east))
                 store.dismissGuideHelp()
@@ -1364,7 +1380,7 @@ class LiveTvCacheReturnTest {
             // no first-row preview, archive restore or launch loop after the error.
             val unavailable = context.getString(R.string.live_tv_unavailable)
             awaitText(unavailable)
-            ui.onNodeWithText(heading).assertDoesNotExist()
+            ui.onNode(guideHeading("East")).assertDoesNotExist()
             assertEquals(listOf("/live/east/example/7.ts"), requests.toList())
             if (savedGroup == "other") {
                 press(Key.ChannelUp)
@@ -1373,12 +1389,14 @@ class LiveTvCacheReturnTest {
             }
             press(Key.Back)
             press(Key.Back)
-            awaitText(heading)
+            awaitHeading("East")
             val focused = if (savedGroup == "other") "Sports" else "News"
             ui.onNode(hasContentDescription("$focused,", substring = true)).assertIsFocused()
             val caption = ui.onNode(hasText("$focused · East", substring = true))
             if (preview) caption.assertIsDisplayed() else caption.assertDoesNotExist()
             assertEquals(if (savedGroup == "other") 2 else 1, requests.size)
+            press(Key.Back)
+            ui.onNode(hasContentDescription("$heading · East")).assertIsSelected()
         } finally {
             server.stop(0)
         }
@@ -1481,7 +1499,6 @@ class LiveTvCacheReturnTest {
         val sports = LiveGroup("10", "Sports")
         val match = LiveChannel(9, "Match", groupId = sports.id)
         val origin = if (fromAllChannels) "${east.key}:all" else "${east.key}:favorites"
-        val heading = if (fromAllChannels) "All Channels · East" else "Favorites · East"
         runBlocking {
             store.savePlaylists(emptyList(), listOf(east, west))
             store.dismissGuideHelp()
@@ -1509,13 +1526,13 @@ class LiveTvCacheReturnTest {
                 }
             }
         }
-        awaitText(heading)
+        awaitHeading("East")
         awaitText("Headlines")
         ui.onNode(hasContentDescription("East news,", substring = true)).assertIsFocused()
         press(Key.DirectionLeft)
         awaitText("Sports")
         openGroup(hasText("Sports"))
-        awaitText("Sports · East")
+        awaitHeading("Sports", "East")
         ui.onNode(hasContentDescription("Match,", substring = true)).assertIsFocused()
         ui.onNode(hasText("East news · East", substring = true)).assertIsDisplayed()
         ui.waitUntil(5_000) { runBlocking { store.guideCategory() == "${east.key}:group-10" } }
@@ -1533,13 +1550,13 @@ class LiveTvCacheReturnTest {
             ui.waitUntil(5_000) { runBlocking { store.guideCategory() == "${east.key}:group-10" } }
         }
         hold(Key.Back)
-        ui.onNodeWithText("Sports · East").assertDoesNotExist()
+        ui.onNode(guideHeading("Sports", "East")).assertDoesNotExist()
         ui.waitUntil(5_000) { runBlocking { store.guideCategory() == origin } }
         // Dispose the visit from full screen without giving the guide a chance to reopen.
         ui.runOnIdle { entry.value = null }
         ui.waitForIdle()
         ui.runOnIdle { entry.value = visit() }
-        awaitText(heading)
+        awaitHeading("East")
         awaitText("Headlines")
         ui.onNode(hasContentDescription("East news,", substring = true)).assertIsFocused()
         press(Key.DirectionUp) // Keep the preview label distinct from the guide header.
@@ -1589,7 +1606,7 @@ class LiveTvCacheReturnTest {
                 entry.value = visit()
             }
         }
-        awaitText("Favorites · All playlists")
+        awaitHeading("East", "All playlists")
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
         ui.onNodeWithText("All Favorites").assertIsFocused()
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
@@ -1603,7 +1620,7 @@ class LiveTvCacheReturnTest {
         ui.onNodeWithText("All Favorites").assertIsFocused()
         press(Key.DirectionRight)
         ui.runOnIdle { options.value = options.value.copy(showCombinedGroups = false) }
-        awaitText("Favorites · East")
+        awaitHeading("East")
         press(Key.DirectionLeft)
         awaitText("Playlists")
         ui.onNodeWithText("All Favorites").assertDoesNotExist()
@@ -1612,29 +1629,29 @@ class LiveTvCacheReturnTest {
         ui.onNode(hasContentDescription("Favorites · East")).assertIsFocused()
         press(Key.DirectionRight)
         reopen()
-        awaitText("Favorites · East")
+        awaitHeading("East")
         ui.runOnIdle { options.value = options.value.copy(showCombinedGroups = true) }
         reopen()
-        awaitText("Favorites · All playlists")
+        awaitHeading("East", "All playlists")
         press(Key.DirectionLeft)
         ui.onNodeWithText("All Favorites").assertIsFocused()
         ui.onNode(hasContentDescription("All Channels · All playlists")).assertIsDisplayed()
         openGroup(hasContentDescription("Favorites · East"))
-        awaitText("Favorites · East")
+        awaitHeading("East")
         ui.onNode(hasContentDescription("Headlines,", substring = true)).assertIsFocused()
         press(Key.DirectionLeft)
         press(Key.DirectionDown)
         press(Key.DirectionRight)
         ui.onNode(hasContentDescription("Headlines,", substring = true)).assertIsFocused()
         reopen()
-        awaitText("Favorites · East")
+        awaitHeading("East")
         ui.onNode(hasContentDescription("News,", substring = true)).assertIsFocused()
         press(Key.DirectionLeft)
         awaitText("Sports")
         openGroup(hasText("Sports"))
-        awaitText("Sports · East")
+        awaitHeading("Sports", "East")
         reopen()
-        awaitText("Sports · East")
+        awaitHeading("Sports", "East")
         ui.onNode(hasContentDescription("Match,", substring = true)).assertIsFocused()
         ui.onNode(hasText("News · East", substring = true)).assertIsDisplayed()
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
@@ -1947,7 +1964,7 @@ class LiveTvCacheReturnTest {
                 ui.onNodeWithText("Sports").assertDoesNotExist()
             }
             press(Key.Back)
-            awaitText("Favorites")
+            awaitHeading("test.invalid", "All playlists")
             awaitText("Favorite channel")
             ui.onNode(hasContentDescription("Favorite channel,", substring = true)).assertIsFocused()
             // Explicitly return to Sports for the channel-menu checks.
@@ -1957,6 +1974,7 @@ class LiveTvCacheReturnTest {
             awaitText("Match channel")
             ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
             preview.assertIsDisplayed()
+            ui.onNode(hasContentDescription("Favorite")).assertDoesNotExist()
             ui.onNodeWithText("Add to Favorites").assertDoesNotExist()
             // The first repeat opens a new window. The remote is still held while
             // focus moves to its first action, which must wait for another press.
@@ -1980,6 +1998,7 @@ class LiveTvCacheReturnTest {
                 menu.dispatchKeyEvent(KeyEvent(down + 1900, down + 1960, KeyEvent.ACTION_UP, ok, 0))
             }
             ui.waitUntil(5_000) { runBlocking { ChannelKey(login.lineupKey(), channel.id) in reopened.favorites(setOf(login.lineupKey())) } }
+            ui.onNode(hasContentDescription("Favorite")).assertIsDisplayed()
             hold(Key.DirectionCenter)
             ui.onNodeWithText("Remove from Favorites").assertIsDisplayed()
             ui.onNodeWithText("Jump to Now").performSemanticsAction(SemanticsActions.OnClick)
@@ -2008,6 +2027,10 @@ class LiveTvCacheReturnTest {
             ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
             awaitText("Sports")
             ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
+            hold(Key.DirectionCenter)
+            ui.onNodeWithText("Remove from Favorites").performSemanticsAction(SemanticsActions.OnClick)
+            ui.waitUntil(5_000) { ui.onAllNodes(hasContentDescription("Favorite")).fetchSemanticsNodes().isEmpty() }
+            ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
         } finally {
             release.countDown()
         }
@@ -2033,6 +2056,17 @@ class LiveTvCacheReturnTest {
             keyUp(key)
         }
         ui.waitForIdle()
+    }
+
+    private fun guideHeading(primary: String, secondary: String? = null): SemanticsMatcher {
+        val labels = listOfNotNull(primary, secondary?.let { " · $it" }).map { AnnotatedString(it) }
+        return SemanticsMatcher.expectValue(SemanticsProperties.Text, labels)
+    }
+
+    private fun awaitHeading(primary: String, secondary: String? = null) {
+        val heading = guideHeading(primary, secondary)
+        ui.waitUntil(10_000) { ui.onAllNodes(heading).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNode(heading).assertIsDisplayed()
     }
 
     private fun awaitText(text: String) {
