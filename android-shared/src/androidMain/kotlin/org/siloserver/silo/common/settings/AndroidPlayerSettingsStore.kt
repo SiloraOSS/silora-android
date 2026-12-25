@@ -991,17 +991,11 @@ class AndroidPlayerSettingsStore(
             store.edit { prefs ->
                 val current = prefs.projectedAppearance(scope)
                 val sanitized = transform(current).sanitized()
-                val json = sanitized.toJsonString()
-                prefs[stringPreferencesKey(scope.keyPrefix + PlaybackSettingsKeys.SubtitleAppearance)] = json
-                prefs[stringPreferencesKey(scope.keyPrefix + SAVED_CUSTOM_SUBTITLE_APPEARANCE)] = json
                 // The granular slots are rewritten from the composite rather
                 // than left behind: they are read back as an overlay, so a
                 // stale field would resurrect the value the user just replaced.
                 writeGranularAppearance(prefs, scope, sanitized)
-                // An edit no longer turns on the device override: appearance
-                // is a profile preference, and only the explicit toggle keeps
-                // a device's own.
-                enqueueSubtitleScoped(prefs, scope, PlaybackSettingsKeys.SubtitleAppearance, json)
+                saveSubtitleAppearance(prefs, scope, sanitized, sanitized.toJsonString())
             }
         }
     }
@@ -1021,12 +1015,43 @@ class AndroidPlayerSettingsStore(
             // [updateSubtitleAppearance], so a concurrent edit cannot commit
             // between the read and the write or enqueue out of commit order.
             store.edit { prefs ->
-                val json = prefs.projectedAppearance(scope).toJsonString()
+                val appearance = prefs.projectedAppearance(scope)
+                val json = appearance.toJsonString()
                 if (prefs.stringFor(scope, PlaybackSettingsKeys.SubtitleAppearance, "") == json) return@edit
-                prefs[stringPreferencesKey(scope.keyPrefix + PlaybackSettingsKeys.SubtitleAppearance)] = json
-                prefs[stringPreferencesKey(scope.keyPrefix + SAVED_CUSTOM_SUBTITLE_APPEARANCE)] = json
-                enqueueSubtitleScoped(prefs, scope, PlaybackSettingsKeys.SubtitleAppearance, json)
+                saveSubtitleAppearance(prefs, scope, appearance, json)
             }
+        }
+    }
+
+    private fun saveSubtitleAppearance(
+        prefs: androidx.datastore.preferences.core.MutablePreferences,
+        scope: Scope,
+        appearance: SubtitleAppearance,
+        json: String,
+    ) {
+        prefs[stringPreferencesKey(scope.keyPrefix + PlaybackSettingsKeys.SubtitleAppearance)] = json
+        prefs[stringPreferencesKey(scope.keyPrefix + SAVED_CUSTOM_SUBTITLE_APPEARANCE)] = json
+        if (!prefs.usesDeviceSubtitleSettings(scope)) {
+            val profileExtraSmall = profileSubtitleExtraSmallKey(scope)
+            if (appearance.fontSize == SubtitleFontSizePreset.XSmall) {
+                prefs[profileExtraSmall] = true
+            } else {
+                prefs.remove(profileExtraSmall)
+            }
+        }
+        enqueueSubtitleScoped(prefs, scope, PlaybackSettingsKeys.SubtitleAppearance, json)
+    }
+
+    // Capture an older build's cached Extra small before changing the active
+    // scope. An absent marker carries no information about the previous scope.
+    private fun rememberCachedProfileExtraSmall(
+        prefs: androidx.datastore.preferences.core.MutablePreferences,
+        scope: Scope,
+        appearance: SubtitleAppearance,
+    ) {
+        val key = profileSubtitleExtraSmallKey(scope)
+        if (prefs[key] == null && appearance.fontSize == SubtitleFontSizePreset.XSmall) {
+            prefs[key] = !prefs.usesDeviceSubtitleSettings(scope)
         }
     }
 
@@ -1265,8 +1290,10 @@ class AndroidPlayerSettingsStore(
         withScope { scope, store ->
             val unstored = keysUnstoredBy(scope.serverUrl)
             store.edit {
+                val appearance = it.projectedAppearance(scope)
+                rememberCachedProfileExtraSmall(it, scope, appearance)
                 if (enabled) {
-                    val sanitizedAppearance = it.projectedAppearance(scope).sanitized()
+                    val sanitizedAppearance = appearance.sanitized()
                     val appearanceJson = sanitizedAppearance.toJsonString()
                     val sanitizedBrightness = SubtitleBrightness.decode(
                         it.stringFor(scope, PlaybackSettingsKeys.SubtitleBrightness, ""),
@@ -1410,8 +1437,14 @@ class AndroidPlayerSettingsStore(
         store.edit { prefs ->
             if (!isCurrent()) return@edit
             applied = true
-            val keepExtraSmall = prefs.boolFor(scope, PlaybackSettingsKeys.SubtitleUsesDeviceOverride, false) &&
-                prefs.projectedAppearance(scope).fontSize == SubtitleFontSizePreset.XSmall
+            val appearanceKey = PlaybackSettingsKeys.SubtitleAppearance
+            val subtitleEntry = effective[appearanceKey]?.takeIf { appearanceKey !in unlandedKeys }
+            val localAppearance = subtitleEntry?.let { prefs.projectedAppearance(scope) }
+            val keepDeviceExtraSmall = localAppearance?.fontSize == SubtitleFontSizePreset.XSmall &&
+                prefs.usesDeviceSubtitleSettings(scope)
+            if (localAppearance != null) {
+                rememberCachedProfileExtraSmall(prefs, scope, localAppearance)
+            }
             val overrides = prefs[deviceOverridesKey(scope)].orEmpty().toMutableSet()
             val unconfirmed = prefs[unconfirmedKeysKey(scope)].orEmpty().toMutableSet()
             for (key in RemoteDeviceSettings) {
@@ -1453,9 +1486,7 @@ class AndroidPlayerSettingsStore(
             }
             prefs[deviceOverridesKey(scope)] = overrides
             prefs[unconfirmedKeysKey(scope)] = unconfirmed
-            val subtitleEntry = effective[PlaybackSettingsKeys.SubtitleAppearance]
             val brightnessKey = PlaybackSettingsKeys.SubtitleBrightness
-            val appearanceKey = PlaybackSettingsKeys.SubtitleAppearance
             val timingKey = PlaybackSettingsKeys.SubtitleSyncMs
             if (appearanceKey !in unlandedKeys && brightnessKey !in unlandedKeys &&
                 (subtitleEntry != null || brightnessKey in effective || timingKey in effective)
@@ -1464,12 +1495,15 @@ class AndroidPlayerSettingsStore(
                     appearanceKey in overrides || brightnessKey in overrides ||
                         (timingKey in overrides && !keptPerDeviceOnly(scope, timingKey))
             }
-            if (subtitleEntry != null && appearanceKey !in unlandedKeys) {
+            if (subtitleEntry != null) {
                 val hasDeviceOverride = subtitleEntry.scope == SettingScope.PROFILE_DEVICE.wire
+                val followsProfile = subtitleEntry.scope == SettingScope.PROFILE.wire
+                val profileExtraSmall = profileSubtitleExtraSmallKey(scope)
+                val keepExtraSmall = (hasDeviceOverride && keepDeviceExtraSmall) ||
+                    (followsProfile && prefs[profileExtraSmall] == true)
                 val resolved = SubtitleAppearance.decode(subtitleEntry.value.toString()).let { appearance ->
-                    // The server stores Small for our local Extra small preset.
-                    // Restore it only while this device's override still applies.
-                    if (hasDeviceOverride && keepExtraSmall && appearance.fontSize == SubtitleFontSizePreset.Small) {
+                    // The server stores Small for Extra small in either scope.
+                    if (keepExtraSmall && appearance.fontSize == SubtitleFontSizePreset.Small) {
                         appearance.copy(fontSize = SubtitleFontSizePreset.XSmall)
                     } else {
                         appearance
@@ -1485,9 +1519,11 @@ class AndroidPlayerSettingsStore(
                     scope,
                     resolved,
                 )
-                if (subtitleEntry.scope == SettingScope.PROFILE_DEVICE.wire) {
+                if (hasDeviceOverride) {
                     prefs[stringPreferencesKey(scope.keyPrefix + SAVED_CUSTOM_SUBTITLE_APPEARANCE)] =
                         resolved.toJsonString()
+                } else if (resolved.fontSize != SubtitleFontSizePreset.XSmall) {
+                    prefs.remove(profileExtraSmall)
                 }
             }
         }
@@ -1657,6 +1693,9 @@ class AndroidPlayerSettingsStore(
     private fun deviceOverridesKey(scope: Scope): Preferences.Key<Set<String>> =
         stringSetPreferencesKey(scope.keyPrefix + DEVICE_OVERRIDE_KEYS)
 
+    private fun profileSubtitleExtraSmallKey(scope: Scope): Preferences.Key<Boolean> =
+        booleanPreferencesKey(scope.keyPrefix + PROFILE_SUBTITLE_EXTRA_SMALL)
+
     private fun unconfirmedKeysKey(scope: Scope): Preferences.Key<Set<String>> =
         stringSetPreferencesKey(scope.keyPrefix + UNCONFIRMED_GATED_KEYS)
 
@@ -1759,6 +1798,7 @@ class AndroidPlayerSettingsStore(
         const val NEXT_UP_PROMPT_MODE = "silora.next_up_prompt_mode"
         const val CREDITS_SKIP_MODE = "silora.credits_skip_mode"
         const val SAVED_CUSTOM_SUBTITLE_APPEARANCE = "subtitle_appearance.saved_custom"
+        const val PROFILE_SUBTITLE_EXTRA_SMALL = "subtitle_appearance.profile_extra_small"
         /**
          * Local-only: the server-stored keys this device holds its own value
          * for. Set by every write from here and corrected by every refresh,

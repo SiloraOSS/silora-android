@@ -2043,9 +2043,11 @@ automatic request. Keep the single protected profile retry case in
   `TvSubtitleAppearanceOptions.kt`. For bitmap subtitles, check `SubtitleManager.kt`.
   `ServerSettingsFlusher.kt` sends Small for the TV-only Extra small preset.
   `AndroidPlayerSettingsStore.kt` restores Extra small from the resolved Small
-  value only while the matching device override still applies. When changing
-  subtitle persistence, check a server refresh and removal of the device
-  override. Keep the phone's minimum size unchanged.
+  value for both profile and device-only saves. The TV's local profile choice
+  survives a temporary device override, and a different resolved profile size
+  clears that choice. Run the Extra small cases in
+  `AndroidPlayerSettingsStoreTest.kt` to check refresh and device override
+  removal. Keep the phone's minimum size unchanged.
 - Preserve the TV playback-options panel's focus handling and the skip over
   disabled Night Mode controls. Review `TvPlayerHud.kt` and related settings
   controls when upstream changes focus or layout.

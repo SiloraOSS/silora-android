@@ -124,6 +124,7 @@ class AndroidPlayerSettingsStoreTest {
      * under test.
      */
     private suspend fun newStoreSeededWith(
+        repository: SettingsRepository? = null,
         seed: suspend (androidx.datastore.preferences.core.MutablePreferences) -> Unit,
     ): AndroidPlayerSettingsStore {
         val shared = PreferenceDataStoreFactory.create(
@@ -137,6 +138,7 @@ class AndroidPlayerSettingsStoreTest {
             getServerUrl = { serverUrl },
             serverSettingsFlusher = fakeFlusher,
             profileChangeSignal = flowOf(Unit),
+            settingsRepository = repository,
             getDeviceId = { null },
             dataStoreFactory = { _, _ -> shared },
         )
@@ -870,6 +872,79 @@ class AndroidPlayerSettingsStoreTest {
             },
             "expected delete enqueued for subtitle_appearance",
         )
+    }
+
+    @Test
+    fun `profile extra small survives refresh and yields to another size`() = runTest {
+        val key = PlaybackSettingsKeys.SubtitleAppearance
+        val api = FakeSettingsApi()
+        val store = newStore(repository = SettingsRepository(api))
+        val small = SubtitleAppearance.DEFAULT.copy(fontSize = SubtitleFontSizePreset.Small, fontColor = "#facc15")
+        val extraSmall = small.copy(fontSize = SubtitleFontSizePreset.XSmall)
+
+        store.updateSubtitleAppearance { it.copy(fontSize = SubtitleFontSizePreset.XSmall) }
+        assertEquals(SubtitleFontSizePreset.XSmall, store.effectiveSubtitleAppearanceFlow.first().fontSize)
+        assertFalse(store.subtitleUsesDeviceOverrideFlow.first())
+        assertEquals(SettingWriteScope.Profile(clearDevice = false), fakeFlusher.calls.last().scope)
+
+        api.effective = mapOf(stored(key, Json.parseToJsonElement(small.toJsonString()), scope = SettingScope.PROFILE.wire))
+        store.refreshFromServer()
+        store.refreshFromServer()
+        assertEquals(extraSmall, store.effectiveSubtitleAppearanceFlow.first())
+        assertFalse(store.subtitleUsesDeviceOverrideFlow.first())
+
+        val medium = small.copy(fontSize = SubtitleFontSizePreset.Medium)
+        api.effective = mapOf(stored(key, Json.parseToJsonElement(medium.toJsonString()), scope = SettingScope.PROFILE.wire))
+        store.refreshFromServer()
+        assertEquals(medium, store.effectiveSubtitleAppearanceFlow.first())
+
+        api.effective = mapOf(stored(key, Json.parseToJsonElement(small.toJsonString()), scope = SettingScope.PROFILE.wire))
+        store.refreshFromServer()
+        assertEquals(small, store.effectiveSubtitleAppearanceFlow.first())
+
+        store.updateSubtitleAppearance { it.copy(fontSize = SubtitleFontSizePreset.XSmall) }
+        store.updateSubtitleAppearance { it.copy(fontSize = SubtitleFontSizePreset.Small) }
+        store.refreshFromServer()
+        assertEquals(small, store.effectiveSubtitleAppearanceFlow.first())
+    }
+
+    @Test
+    fun `returning to the profile restores its extra small size after device edits`() = runTest {
+        val key = PlaybackSettingsKeys.SubtitleAppearance
+        val profileSmall = SubtitleAppearance.DEFAULT.copy(fontSize = SubtitleFontSizePreset.Small)
+        val api = FakeSettingsApi(
+            effective = mapOf(stored(key, Json.parseToJsonElement(profileSmall.toJsonString()), scope = SettingScope.PROFILE.wire)),
+        )
+        val store = newStore(repository = SettingsRepository(api))
+        store.updateSubtitleAppearance { it.copy(fontSize = SubtitleFontSizePreset.XSmall) }
+        store.setSubtitleDeviceOverrideEnabled(true)
+
+        val deviceAppearance = profileSmall.copy(fontSize = SubtitleFontSizePreset.Large)
+        store.setSubtitleAppearance(deviceAppearance)
+        api.effective = mapOf(stored(key, Json.parseToJsonElement(deviceAppearance.toJsonString())))
+        store.refreshFromServer()
+        assertEquals(deviceAppearance, store.subtitleAppearanceFlow.first())
+
+        api.effective = mapOf(stored(key, Json.parseToJsonElement(profileSmall.toJsonString()), scope = SettingScope.PROFILE.wire))
+        store.setSubtitleDeviceOverrideEnabled(false)
+        assertEquals(profileSmall.copy(fontSize = SubtitleFontSizePreset.XSmall), store.subtitleAppearanceFlow.first())
+        assertFalse(store.subtitleUsesDeviceOverrideFlow.first())
+    }
+
+    @Test
+    fun `profile extra small already cached on upgrade survives refresh`() = runTest {
+        val key = PlaybackSettingsKeys.SubtitleAppearance
+        val extraSmall = SubtitleAppearance.DEFAULT.copy(fontSize = SubtitleFontSizePreset.XSmall)
+        val small = extraSmall.copy(fontSize = SubtitleFontSizePreset.Small)
+        val api = FakeSettingsApi(
+            effective = mapOf(stored(key, Json.parseToJsonElement(small.toJsonString()), scope = SettingScope.PROFILE.wire)),
+        )
+        val store = newStoreSeededWith(repository = SettingsRepository(api)) { prefs ->
+            prefs[stringPreferencesKey(key)] = extraSmall.toJsonString()
+        }
+
+        store.refreshFromServer()
+        assertEquals(extraSmall, store.subtitleAppearanceFlow.first())
     }
 
     @Test
