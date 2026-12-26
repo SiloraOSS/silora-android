@@ -140,12 +140,15 @@ adb -s "$ANDROID_SERIAL" logcat -b main --pid="$(adb -s "$ANDROID_SERIAL" shell 
    and `alias` flags for all launches. Restart the log capture for each PID.
 3. Wait for a sample of all players before measuring. With `--ez metrics true`
    the probe samples player and video view IDs, on-screen bounds in pixels,
-   decoder counters, queued time, speed and audio format presence every second and at roughly
+   view visibility, surface validity, decoder counters, queued time, speed
+   and audio format presence every second and at roughly
    50 ms intervals for 300 ms after each fresh direction with three or more
    pictures. Compare `ms` from key-down to the matching `sound` callback for
    first and repeat selections. Compare `aheadMs` (buffered duration) at audio
    enablement, buffering, readiness and advancing audio. Check for `underrun`
-   events. Check that IDs stay stable, frames advance,
+   events. During an addition, check that the new surface becomes valid
+   and renders a frame. A view can have nonzero dimensions even if it has
+   no video surface. Check that IDs stay stable, frames advance,
    only the final target gains sound and the server opens no new requests.
    Verify zero open feeds after Home. Use SurfaceFlinger or a recording to
    check actual presentation. These samples cannot establish speaker output,

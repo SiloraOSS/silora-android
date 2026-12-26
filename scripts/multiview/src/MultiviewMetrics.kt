@@ -3,6 +3,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import android.os.SystemClock.elapsedRealtime
 import android.util.Log
 import android.view.KeyEvent
+import android.view.SurfaceView
 import androidx.activity.ComponentActivity
 import androidx.core.view.allViews
 import androidx.lifecycle.Lifecycle
@@ -77,10 +78,12 @@ internal class MultiviewMetrics(private val activity: ComponentActivity) {
             if (player !in observed) observed[player] = Events(id).also(player::addAnalyticsListener)
             val output = view.videoSurfaceView ?: view
             output.getLocationOnScreen(location)
+            val validSurface = (output as? SurfaceView)?.holder?.surface?.isValid
             val video = player.videoDecoderCounters
             video?.ensureUpdated()
             readings.append(" [id=$id view=${System.identityHashCode(output)}")
                 .append(" xywh=${location[0]},${location[1]},${output.width},${output.height}")
+                .append(" shown=${output.isShown} surface=$validSurface")
                 .append(" frames=${video?.renderedOutputBufferCount} dropped=${video?.droppedBufferCount}")
                 .append(" playing=${player.isPlaying} audio=${player.audioFormat != null}")
                 .append(" aheadMs=${player.totalBufferedDuration} speed=${player.playbackParameters.speed}]")
