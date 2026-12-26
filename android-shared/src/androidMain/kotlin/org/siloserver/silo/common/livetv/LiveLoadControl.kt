@@ -9,7 +9,10 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import androidx.media3.exoplayer.source.TrackGroupArray
+import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.DefaultAllocator
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -44,6 +47,7 @@ private const val MIN_TILE_BYTES = 24 * 1024 * 1024
 // pictures can share that existing budget if the queued data still fits.
 private const val LOW_RAM_TILE_BYTES = MIN_TILE_BYTES / 2
 private const val MAX_TILES = 4
+private const val CAROUSEL_HANDOFF_MS = 250L
 
 enum class LiveTileLimit { Maximum, LowRam, MemoryPressure, Decoders, Timeshift, BufferMemory, Unknown }
 
@@ -72,6 +76,38 @@ class LiveLoadControl(
     @Volatile private var share: Share? = null
     private var group: Group? = null
     internal val byteLimit get() = share?.bytes ?: minOf(budgetBytes, DEFAULT_MUXED_BUFFER_SIZE)
+
+    // The application thread requests sound. Only the playback thread can
+    // confirm that the next track change actually enabled audio alongside video.
+    private class AudioHandoff(val atMs: Long, val selected: Boolean, val stallMs: Long = C.TIME_UNSET)
+    private val carouselAudio = AtomicReference<AudioHandoff?>()
+
+    internal fun requestCarouselAudio(enabled: Boolean) {
+        val eligible = enabled && !mobile && share?.secondary == true
+        carouselAudio.set(if (eligible) AudioHandoff(SystemClock.elapsedRealtime(), selected = false) else null)
+    }
+
+    // A healthy tile can be a frame or two below the startup floor. Allow
+    // time for it to fill during the handoff, never start below that floor.
+    private fun LoadControl.Parameters.canFillDuringHandoff() =
+        playWhenReady && playbackSpeed == 1f &&
+            bufferedDurationUs >= (DEFAULT_BUFFER_FOR_PLAYBACK_MS - CAROUSEL_HANDOFF_MS) * 1_000L
+
+    override fun onTracksSelected(
+        parameters: LoadControl.Parameters,
+        trackGroups: TrackGroupArray,
+        trackSelections: Array<out ExoTrackSelection?>,
+    ) {
+        super.onTracksSelected(parameters, trackGroups, trackSelections)
+        val requested = carouselAudio.get() ?: return
+        val now = SystemClock.elapsedRealtime()
+        val justEnabled = !requested.selected && now - requested.atMs in 0..CAROUSEL_HANDOFF_MS &&
+            !parameters.rebuffering && parameters.canFillDuringHandoff() &&
+            trackSelections.any { it?.trackGroup?.type == C.TRACK_TYPE_AUDIO } &&
+            trackSelections.any { it?.trackGroup?.type == C.TRACK_TYPE_VIDEO }
+        // Do not re-arm a cancelled request or consume a newer one.
+        carouselAudio.compareAndSet(requested, if (justEnabled) AudioHandoff(now, selected = true) else null)
+    }
 
     private class Limits(
         val pictures: Int,
@@ -237,6 +273,26 @@ class LiveLoadControl(
     // The timer controls the first start. Let Media3 report decoder readiness
     // immediately, then use its normal thresholds for local seeks and stalls.
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
+        // Enabling audio can briefly stop a playing video renderer. Only the
+        // first rebuffer immediately following that selection is eligible.
+        val enabled = carouselAudio.get()
+        if (enabled?.selected == true) {
+            val now = SystemClock.elapsedRealtime()
+            val stall = parameters.lastRebufferRealtimeMs
+            // The renderer can keep playing for several frames after the
+            // selection. Measure its restart from the actual interruption.
+            val immediate = stall in enabled.atMs..now && stall - enabled.atMs <= CAROUSEL_HANDOFF_MS
+            val eligible = share?.secondary == true && parameters.rebuffering && parameters.canFillDuringHandoff() &&
+                immediate && now - stall <= CAROUSEL_HANDOFF_MS &&
+                (enabled.stallMs == C.TIME_UNSET || enabled.stallMs == stall)
+            val ready = parameters.bufferedDurationUs >= DEFAULT_BUFFER_FOR_PLAYBACK_MS * 1_000L
+            val pending = when {
+                !eligible || ready -> null
+                enabled.stallMs == stall -> enabled
+                else -> AudioHandoff(enabled.atMs, selected = true, stallMs = stall)
+            }
+            if (carouselAudio.compareAndSet(enabled, pending) && eligible && ready) return true
+        }
         if (!waitingForTuneTimer || parameters.rebuffering) return tileFull() || super.shouldStartPlayback(parameters)
         waitingForTuneTimer = false
         return true

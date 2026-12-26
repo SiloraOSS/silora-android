@@ -923,7 +923,21 @@ capacity or start a transport. On loss, cancellation or replacement, check
 the original and the active picture independently. Preserve the
 `LiveMultiview.add` handoff before releasing an accepted replacement.
 Guard a pending primary transfer until `LiveChannelPlayer` claims it.
-Verify Back after replacing the original and Home during a handoff.
+Keep the lineup unchanged while checking admission. Give an admitted
+player a visible lower slot and select it on its first frame. A direction
+on that frame takes priority. Verify a real surface on both TVs. Hidden
+surfaces can leave a playing tile without any frames. On primary loss,
+cancel unstarted account checks but keep already admitted players, even
+if awaiting a frame. Test an unrelated loss during replacement, Back
+after replacing the original and Home during a handoff.
+
+`LiveTile.select` opts into the short `LiveLoadControl` audio handoff only
+on a Carousel rotation to a playing secondary. Require a fresh audio and
+video selection at normal speed, one immediate rebuffer and at least the
+normal startup reserve before resuming. Cancel on deselection or pause.
+Preserve the ordinary rebuffer policy for underfilled queues, later stalls,
+Standard, the primary and phone. Run `LiveLoadControlTest` and compare the
+first and subsequent sound switches on both TVs with the MV5B findings.
 
 Run `MultiviewCarouselTest`, `MultiviewCarouselControlsTest`,
 `MultiviewCarouselLayoutTest`, `LiveTvStoreTest` and `LiveMultiviewTest`.
@@ -936,8 +950,10 @@ Keep `MultiviewIdle` shared by the guide's Back handler and the player.
 With no dialog open, wait 30 seconds and check that only the audio outline
 remains. In `LivePictures`, reduce its RGB values to 85% and opacity to 16%
 while idle. Video brightness, position and playback stay unchanged.
-Directions wake and switch audio immediately. Consume OK and Back through
-release on wake, including repeats. Check normal actions on the second press.
+A direction wakes and acts in one press. In Carousel, restart the short
+audio delay on each move, even when two presses between frames return to
+the same picture. Consume OK and Back through release on wake, including
+repeats. Check normal actions on the second press.
 
 When removing a secondary picture, keep transport cancellation in
 `LiveTile.close` and dispatch the idle source close in `TileTimeshift.release`

@@ -3,12 +3,18 @@ package org.siloserver.silo.common.livetv
 import android.app.Application
 import android.os.SystemClock
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.TrackGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SinglePeriodTimeline
+import androidx.media3.exoplayer.source.TrackGroupArray
+import androidx.media3.exoplayer.trackselection.FixedTrackSelection
+import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -22,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 import org.siloserver.silo.common.player.PlaybackBufferDeviceProfile
 import org.siloserver.silo.common.player.PlaybackBufferPolicy
 
@@ -35,9 +42,9 @@ class LiveLoadControlTest {
         C.TIME_UNSET, false, true, false, null, MediaItem.fromUri("https://live.invalid/channel.ts"),
     )
 
-    private fun params(aheadMs: Int, stallMs: Long? = null) = LoadControl.Parameters(
+    private fun params(aheadMs: Int, stallMs: Long? = null, speed: Float = 1f, play: Boolean = true) = LoadControl.Parameters(
         PlayerId.UNSET, timeline, MediaSource.MediaPeriodId(timeline.getUidOfPeriod(0)),
-        0L, aheadMs * 1000L, 1f, true, stallMs != null, C.TIME_UNSET, stallMs ?: C.TIME_UNSET,
+        0L, aheadMs * 1000L, speed, play, stallMs != null, C.TIME_UNSET, stallMs ?: C.TIME_UNSET,
     )
 
     @Test fun audioOnlyTransitionsRetainASyncSampleWithoutRaisingTheBudget() {
@@ -111,6 +118,183 @@ class LiveLoadControlTest {
         assertFalse(control.shouldStartPlayback(params(1999, 1)))
         assertTrue(control.shouldStartPlayback(params(2000, 1)))
         control.onReleased(PlayerId.UNSET)
+    }
+
+    private fun LiveLoadControl.selectTracks(
+        audio: Boolean = true, picture: Boolean = true, state: LoadControl.Parameters = params(1_026),
+    ) {
+        val video = TrackGroup("video", Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).build())
+        val stereo = TrackGroup("audio", Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).build())
+        onTracksSelected(state, TrackGroupArray(video, stereo),
+            arrayOf(if (picture) FixedTrackSelection(video, 0) else null, if (audio) FixedTrackSelection(stereo, 0) else null))
+    }
+
+    @Test fun carouselAudioUsesTheStartupReserveOnceForAnImmediateRendererRestart() {
+        val primary = LiveLoadControl(LiveBufferSize.Default, budget)
+        val reservation = assertNotNull(primary.reserveTile(false, 4))
+        val tile = reservation.loadControl
+        tile.onPrepared(PlayerId.UNSET)
+        val bytes = tile.byteLimit
+        tile.selectTracks(audio = false)
+        tile.requestCarouselAudio(true)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(30))
+        tile.selectTracks()
+        val stall = SystemClock.elapsedRealtime()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(55))
+        assertTrue(tile.shouldStartPlayback(params(1_026, stall)))
+        assertFalse(tile.shouldStartPlayback(params(1_999, stall)))
+        assertTrue(tile.shouldStartPlayback(params(2_000, stall)))
+        assertEquals(bytes, tile.byteLimit)
+        assertEquals(budget, primary.byteLimit + tile.byteLimit)
+        tile.onReleased(PlayerId.UNSET)
+        reservation.close()
+    }
+
+    @Test fun carouselMeasuresRendererReadinessFromTheStartOfTheHandoffStall() {
+        val primary = LiveLoadControl(LiveBufferSize.Default, budget)
+        val reservation = assertNotNull(primary.reserveTile(false, 4))
+        val tile = reservation.loadControl
+        tile.onPrepared(PlayerId.UNSET)
+        fun restart(beforeStall: Long, afterStall: Long): Boolean {
+            tile.requestCarouselAudio(true)
+            tile.selectTracks(state = params(1_046))
+            ShadowSystemClock.advanceBy(Duration.ofMillis(beforeStall))
+            val stall = SystemClock.elapsedRealtime()
+            ShadowSystemClock.advanceBy(Duration.ofMillis(afterStall))
+            return tile.shouldStartPlayback(params(1_297, stall))
+        }
+        // Measured switching from AC-3 to AAC on SHIELD. The audio sink
+        // became ready 262 ms after selection but only 224 ms into the stall.
+        assertTrue(restart(38, 224))
+        assertFalse(restart(251, 1))
+        assertFalse(restart(38, 251))
+        tile.onReleased(PlayerId.UNSET)
+        reservation.close()
+    }
+
+    @Test fun carouselRequiresASelectionWithAudioAndANewStallWithinBothDeadlines() {
+        val primary = LiveLoadControl(LiveBufferSize.Default, budget)
+        val reservation = assertNotNull(primary.reserveTile(false, 4))
+        val tile = reservation.loadControl
+        tile.onPrepared(PlayerId.UNSET)
+        fun now() = SystemClock.elapsedRealtime()
+        fun request() = tile.requestCarouselAudio(true)
+        tile.selectTracks()
+        assertFalse(tile.shouldStartPlayback(params(1_500, now())))
+        request()
+        tile.selectTracks(audio = false)
+        assertFalse(tile.shouldStartPlayback(params(1_500, now())))
+        request()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(300))
+        tile.selectTracks()
+        assertFalse(tile.shouldStartPlayback(params(1_500, now())))
+        request()
+        tile.selectTracks()
+        val stall = now()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(300))
+        assertFalse(tile.shouldStartPlayback(params(1_500, stall)))
+        request()
+        tile.selectTracks(state = params(1_100, now()))
+        assertFalse(tile.shouldStartPlayback(params(1_500, now())))
+        request()
+        tile.selectTracks()
+        assertFalse(tile.shouldStartPlayback(params(1_500, now() - 1)))
+        request()
+        tile.selectTracks()
+        assertFalse(tile.shouldStartPlayback(params(1_500, now() + 1)))
+        request()
+        tile.selectTracks()
+        tile.selectTracks(audio = false)
+        assertFalse(tile.shouldStartPlayback(params(1_500, now())))
+        tile.onReleased(PlayerId.UNSET)
+        reservation.close()
+    }
+
+    @Test fun carouselLeavesRealStallsPausedPlayersAndNonSecondaryPlayersAlone() {
+        for (mobile in listOf(false, true)) {
+            val primary = LiveLoadControl(LiveBufferSize.Default, budget, mobile = mobile)
+            val reservation = assertNotNull(primary.reserveTile(false, 4))
+            val tile = reservation.loadControl
+            tile.onPrepared(PlayerId.UNSET)
+            fun restart(aheadMs: Int, speed: Float = 1f, play: Boolean = true): Boolean {
+                tile.requestCarouselAudio(true)
+                tile.selectTracks()
+                return tile.shouldStartPlayback(params(aheadMs, SystemClock.elapsedRealtime(), speed, play))
+            }
+            assertFalse(restart(749))
+            assertFalse(tile.shouldStartPlayback(params(1_500, SystemClock.elapsedRealtime())))
+            assertFalse(restart(1_100, play = false))
+            assertFalse(restart(1_100, speed = 1.1f))
+            assertEquals(!mobile, restart(1_000))
+            tile.requestCarouselAudio(true)
+            tile.selectTracks()
+            reservation.promote()
+            assertFalse(tile.shouldStartPlayback(params(1_500, SystemClock.elapsedRealtime())))
+            assertFalse(restart(1_500))
+            tile.onReleased(PlayerId.UNSET)
+        }
+    }
+
+    @Test fun carouselHandoffRequiresAnUninterruptedRequestAndAPlayingPictureWithReserve() {
+        val primary = LiveLoadControl(LiveBufferSize.Default, budget)
+        val reservation = assertNotNull(primary.reserveTile(false, 4))
+        val tile = reservation.loadControl
+        tile.onPrepared(PlayerId.UNSET)
+        fun restart() = tile.shouldStartPlayback(params(1_500, SystemClock.elapsedRealtime()))
+        for (state in listOf(params(749), params(1_100, play = false), params(1_100, speed = 1.1f))) {
+            tile.requestCarouselAudio(true)
+            tile.selectTracks(state = state)
+            assertFalse(restart())
+        }
+        tile.requestCarouselAudio(true)
+        tile.selectTracks(picture = false)
+        assertFalse(restart())
+        tile.requestCarouselAudio(true)
+        tile.requestCarouselAudio(false)
+        tile.selectTracks()
+        assertFalse(restart())
+        tile.requestCarouselAudio(true)
+        tile.selectTracks()
+        tile.requestCarouselAudio(false)
+        assertFalse(restart())
+        tile.requestCarouselAudio(true)
+        tile.selectTracks()
+        tile.selectTracks()
+        assertFalse(restart())
+        tile.onReleased(PlayerId.UNSET)
+        reservation.close()
+    }
+
+    @Test fun carouselCanFinishFillingTheStartupReserveOnlyDuringTheSameImmediateRestart() {
+        val primary = LiveLoadControl(LiveBufferSize.Default, budget)
+        val reservation = assertNotNull(primary.reserveTile(false, 4))
+        val tile = reservation.loadControl
+        tile.onPrepared(PlayerId.UNSET)
+        fun startHandoff(): Long {
+            tile.requestCarouselAudio(true)
+            tile.selectTracks(state = params(981))
+            val stall = SystemClock.elapsedRealtime()
+            assertFalse(tile.shouldStartPlayback(params(980, stall)))
+            ShadowSystemClock.advanceBy(Duration.ofMillis(18))
+            assertFalse(tile.shouldStartPlayback(params(999, stall)))
+            return stall
+        }
+        val same = startHandoff()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(12))
+        assertTrue(tile.shouldStartPlayback(params(1_000, same)))
+        assertFalse(tile.shouldStartPlayback(params(1_001, same)))
+
+        val expired = startHandoff()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(240))
+        assertFalse(tile.shouldStartPlayback(params(1_300, expired)))
+        val changed = startHandoff()
+        assertFalse(tile.shouldStartPlayback(params(1_300, changed + 1)))
+        val cancelled = startHandoff()
+        tile.requestCarouselAudio(false)
+        assertFalse(tile.shouldStartPlayback(params(1_300, cancelled)))
+        assertTrue(tile.shouldStartPlayback(params(2_000, cancelled)))
+        tile.onReleased(PlayerId.UNSET)
+        reservation.close()
     }
 
     @Test fun memoryLimitStopsLoadingEvenWhileTheStartupTimerRuns() {

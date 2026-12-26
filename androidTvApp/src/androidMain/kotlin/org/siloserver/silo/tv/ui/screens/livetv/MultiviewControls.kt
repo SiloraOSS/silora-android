@@ -199,9 +199,10 @@ internal class MultiviewControls(
     }
 
     private fun listen(primary: LiveChannel, target: ChannelKey) {
+        val rotation = pendingSound?.key == target && carousel
         pendingSound = null
         if (target == primary.key) session.slots.firstNotNullOfOrNull { it.tile }?.select(false)
-        else tile(target)?.select(true)
+        else tile(target)?.select(true, carousel = rotation)
     }
 
     private fun survivor(primary: LiveChannel, lost: ChannelKey): LiveChannel? {
