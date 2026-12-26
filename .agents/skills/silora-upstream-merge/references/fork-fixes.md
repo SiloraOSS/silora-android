@@ -213,9 +213,14 @@ and playback behavior. Verify the following after upstream changes.
   Keep UFC Freedom, Fight Night and regular UFC numbers separate even
   when station labels repeat the promotion before the full title.
 - **Channel choices.** In `SportsChannelOrder`, rank already matched feeds
-  across playlists by event, team, national, regional sports and local
-  affiliate. Preserve ties and classify from original names and each
-  playlist's own groups. Keep the per-profile Local affiliates setting
+  across playlists by matching league event, other event, team, national,
+  regional sports and local affiliate. Preserve ties and classify from
+  original names and each playlist's own groups. In `SportsPreferencesTest`
+  verify NFL slots ahead of DAZN for the same game, even when DAZN appears
+  first or an NFL slot credits DAZN. Check group-only slot numbers, conflicting
+  leagues, team and network names, and playlist grouping. Keep matching,
+  fuzzy markers and tune validation independent of ranking.
+  Keep the per-profile Local affiliates setting
   in `SportsPreferences`. Check `SportsPresentation` counts, playlist
   filters and Only events with channels in all three modes. Collapsed
   groups mixed results and shows local-only feeds directly. Show at end

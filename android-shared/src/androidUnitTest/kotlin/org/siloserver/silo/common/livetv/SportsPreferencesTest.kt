@@ -155,6 +155,55 @@ class SportsPreferencesTest {
         assertEquals(b.channel.key, render().feeds.single().key)
     }
 
+    @Test fun leagueEventSlotsPrecedeNumberedServicesAcrossAndWithinPlaylists() {
+        val event = game.copy(league = "NFL", title = "Philadelphia Eagles vs Dallas Cowboys",
+            home = SportsParticipant("Philadelphia Eagles"), away = SportsParticipant("Dallas Cowboys"))
+        fun feed(playlist: String, id: Long, name: String, original: String? = null, fuzzy: Boolean = false) =
+            SportsFeed(LiveChannel(id, name, playlist = playlist, groupId = "7", originalName = original),
+                SportsEvidence.GuideTitle, SportsTiming.GuideStart, fuzzy = fuzzy)
+        val dazn = feed("a", 1, "NFL 08", original = "GB-DAZN 061: NFL 08 Eagles vs Cowboys")
+        val fox = feed("b", 1, "FOX ONE 06: Thursday Night Football")
+        val network = feed("b", 2, "NFL Network")
+        val nfl = feed("a", 2, "Game", original = "US | NFL B 04: Eagles at Cowboys (DAZN)")
+        val otherLeague = feed("b", 3, "NBA 03")
+        val groupOnly = feed("b", 4, "Game 02")
+        val named = feed("b", 5, "Eagles vs Cowboys", fuzzy = true)
+        val row = SportsRowText(SportsListing(event, listOf(dazn, fox, network, nfl, otherLeague, groupOnly, named)),
+            mapOf("a" to mapOf("7" to "Sports | DAZN"), "b" to mapOf("7" to "Sports | NFL")))
+        fun render(mode: SportsMatching) = SportsPresentation(context, now, LocalDate.now(),
+            linkedMapOf("b" to "Second", "a" to "First"), SportsFilters(),
+            SportsPreferences(channelMatching = mode),
+            names = mapOf("b" to LiveNameOverrides(groups = mapOf("group-7" to "Movies")))).card(row)
+        val card = render(SportsMatching.Flexible)
+        assertEquals(listOf(nfl, groupOnly, named, dazn, fox, otherLeague, network).map { it.channel },
+            card.feeds.map { it.channel })
+        assertEquals(named.channel, card.feeds.single { it.fuzzy }.channel)
+        assertEquals(card.feeds.filterNot { it.fuzzy }, render(SportsMatching.Strict).feeds)
+        assertEquals(listOf(groupOnly, named, fox, otherLeague, network, nfl, dazn).map { it.channel },
+            card.channelRows(SportsChannelSort.ByPlaylist, SportsChannelSections())
+                .filterIsInstance<SportsChoice>().map { it.channel })
+    }
+
+    @Test fun eventSlotPriorityFollowsTheCompetitionAndKeepsOtherTiersIntact() {
+        fun type(league: String, name: String, group: String? = null) =
+            SportsFeed(LiveChannel(1, name), SportsEvidence.GuideTitle, SportsTiming.GuideStart)
+                .channelType(game.copy(league = league), group)
+        for ((league, name) in listOf("NFL" to "Sunday Ticket 03", "NBA" to "NBA 05",
+            "NCAAF" to "College Football 01", "WNCAAB" to "WNCAAB 03", "EPL" to "Premier League 04",
+            "UCL" to "Champions League 05", "UFC" to "UFC 324", "AEW" to "AEW 02")) {
+            assertEquals(SportsChannelType.LeagueEvent, type(league, name), name)
+        }
+        assertEquals(SportsChannelType.Event, type("EPL", "NFL 04", "Sports | EPL"))
+        assertEquals(SportsChannelType.Event, type("NFL", "DAZN 03: NFL 04", "Sports | NFL"))
+        assertEquals(SportsChannelType.Event, type("NFL", "Prime Video: NFL 04", "Sports | NFL"))
+        assertEquals(SportsChannelType.Event, type("NFL", "NFL Network: Eagles vs Cowboys", "Sports | NFL"))
+        assertEquals(SportsChannelType.Event, type("NFL", "ESPN: Eagles vs Cowboys", "Sports | NFL"))
+        assertEquals(SportsChannelType.LeagueEvent, type("NFL", "NFL Sunday Ticket 03"))
+        assertEquals(SportsChannelType.Network, type("NFL", "CBS", "Sports | NFL"))
+        assertEquals(SportsChannelType.Affiliate, type("NFL", "FOX 11 Green Bay", "Sports | NFL"))
+        assertEquals(SportsChannelType.Team, type("NFL", "Green Bay", "NFL Teams"))
+    }
+
     @Test fun rankAcrossPlaylistsBeforeGroupingWithOriginalNamesAndPlaylistScopedGroups() {
         val event = game.copy(league = "NFL", home = SportsParticipant("Green Bay Packers"),
             away = SportsParticipant("Miami Dolphins"), title = "Green Bay Packers vs Miami Dolphins")

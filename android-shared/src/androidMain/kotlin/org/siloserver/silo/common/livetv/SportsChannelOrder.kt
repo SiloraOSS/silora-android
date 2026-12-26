@@ -2,7 +2,7 @@ package org.siloserver.silo.common.livetv
 
 // Match evidence tells us whether a game is on a channel. An event slot,
 // a team feed and a local station can all have exactly the same guide title.
-internal enum class SportsChannelType { Event, Team, Network, Regional, Affiliate }
+internal enum class SportsChannelType { LeagueEvent, Event, Team, Network, Regional, Affiliate }
 
 internal val sportsEventSlot = Regex(
     """\b(?:nfl|nba|wnba|mlb|nhl|ncaa[fbmw]?|college football|college basketball|mls|epl|ucl|""" +
@@ -29,11 +29,37 @@ private val localStation = Regex(
         """\b(?!west\b)[wk][a-z]{3} (?:$broadcastNetwork|tv|dt\d*)\b|^(?:wabc|wcbs|wnbc|wfox|wluk|wflx|kabc|kcbs|knbc|kttv)$""",
 )
 
+private val slotNumber = Regex("""^(?:[a-z] |game |event )?\d{1,4}\b""")
+private val broadcasterPrefix = Regex(
+    """^(?:[a-z]{2} )?(?:dazn|ppv|fox one|espn\d*|fs[12]|$broadcastNetwork|(?:nfl|nhl|mlb) network|nba tv)\b""",
+)
+
+// A service slot can advertise "NFL 01" in its description. Conversely an NFL
+// slot can credit DAZN or a network after the matchup. Classify the feed itself.
+private fun SportsEvent.leagueSlot(name: String, category: String, slot: String?, namedEvent: Boolean): Boolean {
+    val label = name.removePrefix("sports ")
+    if (slot == "sunday ticket") return league == "NFL" && label.removePrefix("nfl ").startsWith(slot)
+    if (slot != null) return label.startsWith(slot) && sportsCompetition(slot) == league
+    if (broadcasterPrefix.containsMatchIn(label)) return false
+
+    // Some providers put the competition only in the group (Sports | NFL → Game 02).
+    // A group on its own must not promote an ordinary network or team channel.
+    val prefix = sportsLeagueLabel.matchAt(label, 0)?.value
+    if (prefix != null) {
+        return sportsCompetition(prefix) == league &&
+            (namedEvent || slotNumber.containsMatchIn(label.removePrefix(prefix).trimStart()))
+    }
+    if (!namedEvent && !slotNumber.containsMatchIn(label)) return false
+    val group = category.removePrefix("sports ").removeSuffix(" games").removeSuffix(" events")
+    return sportsLeagueLabel.matches(group) && sportsCompetition(group) == league
+}
+
 internal fun SportsFeed.channelType(event: SportsEvent, group: String?): SportsChannelType {
     val name = sportsWords(epgSearchName(channel.providerName))
     val category = group?.let(::sportsWords).orEmpty()
-    return when {
-        sportsEventSlot.containsMatchIn(name) -> SportsChannelType.Event
+    val slot = sportsEventSlot.find(name)?.value
+    val type = when {
+        slot != null -> SportsChannelType.Event
         evidence == SportsEvidence.TeamChannel -> SportsChannelType.Team
         evidence == SportsEvidence.RegionalListing || regionalNetwork.containsMatchIn(name) -> SportsChannelType.Regional
         nationalFeed.matches(name) -> SportsChannelType.Network
@@ -48,6 +74,9 @@ internal fun SportsFeed.channelType(event: SportsEvent, group: String?): SportsC
         } -> SportsChannelType.Team
         else -> SportsChannelType.Network
     }
+    if ((type == SportsChannelType.Event || type == SportsChannelType.Network) &&
+        event.leagueSlot(name, category, slot, type == SportsChannelType.Event)) return SportsChannelType.LeagueEvent
+    return type
 }
 
 /** Stable across playlists within each tier. Classify only matched feeds
