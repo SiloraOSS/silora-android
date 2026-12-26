@@ -716,7 +716,7 @@ internal fun LiveChannelPlayer(
                 val limit = listOfNotNull(verified, provider.knownLimit, sources?.cap(channel.playlist)).minOrNull()
                 if (!isUnavailable()) {
                     val kind = if (isFull) DvrViewing.Kind.Primary else DvrViewing.Kind.Preview
-                    add(DvrViewing(owner, channel.key, provider, limit, kind, live = replay == null) { row ->
+                    add(DvrViewing(owner, channel.key, provider, limit, kind, live = replay == null, name = channel.name) { row ->
                         if (!split.releaseForRecording(channel, channel.key, recall)) recordingRelease(row)
                     })
                 }
@@ -728,7 +728,8 @@ internal fun LiveChannelPlayer(
                 for (slot in multiview.slots) {
                     val key = slot.channel.key
                     val target = if (key.playlist == channel.playlist) provider else sources?.provider(key.playlist) ?: continue
-                    add(DvrViewing(owner, key, target, sources?.cap(key.playlist), DvrViewing.Kind.Tile, pending = slot.tile == null) {
+                    add(DvrViewing(owner, key, target, sources?.cap(key.playlist), DvrViewing.Kind.Tile,
+                        pending = slot.tile == null, name = slot.channel.name) {
                         split.releaseForRecording(channel, key, recall)
                     })
                 }

@@ -183,7 +183,7 @@ internal class DvrJob(
                     }
                     DvrDecision.Released -> {
                         released = true
-                        waitFor(1_000)
+                        waitFor(350)
                         continue
                     }
                     DvrDecision.Full -> {
@@ -197,8 +197,8 @@ internal class DvrJob(
                         }
                         if (row.immediate && (!released || conflicts >= 3)) return DvrIssue.Conflict
                         result = DvrIssue.Conflict
-                        if (closingSocket && !checkedClosingSocket) {
-                            // One short drain interval for adjacent timers.
+                        if ((closingSocket || released) && !checkedClosingSocket) {
+                            // One short drain interval after a viewer or writer closes.
                             // If still full, use the normal bounded backoff.
                             checkedClosingSocket = true
                             waitFor(450)

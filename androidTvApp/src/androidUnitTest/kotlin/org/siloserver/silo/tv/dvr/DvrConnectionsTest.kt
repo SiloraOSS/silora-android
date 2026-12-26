@@ -50,7 +50,7 @@ class DvrConnectionsTest {
         pending: Boolean = false,
     ): DvrViewing {
         val key = ChannelKey(from.playlist.key, id)
-        return DvrViewing(owner, key, from.provider, cap, kind, live, pending) { released.add(kind to key) }
+        return DvrViewing(owner, key, from.provider, cap, kind, live, pending, "Station $id") { released.add(kind to key) }
     }
 
     private fun watch(vararg streams: DvrViewing) = connections.track { viewers }.also { viewers = streams.toList() }
@@ -60,6 +60,21 @@ class DvrConnectionsTest {
         connections.warn(owner, row, from, counts, now)
     private fun notice() = assertNotNull(connections.warning.value)
     private fun DvrAiring.reconnecting() = copy(status = DvrStatus.Reconnecting, issue = DvrIssue.Network)
+
+    @Test fun aMultiviewWarningIdentifiesOnlyTheAffectedChannelForItsOwner() {
+        val other = source(lineup.copy(login = login.copy(username = "separate")))
+        watch(stream(2), stream(3, Kind.Tile))
+        warn(counts = XtreamConnections(2, 2))
+        assertEquals("Station 3", notice().multiviewChannel)
+        viewers = listOf(stream(2), stream(3, Kind.Tile, other))
+        warn()
+        assertEquals("Station 2", notice().multiviewChannel)
+        connections.warn(DvrOwner("server", "account", "guest"), first, source, one, now)
+        assertNull(notice().multiviewChannel)
+        viewers = listOf(stream(2))
+        warn()
+        assertNull(notice().multiviewChannel)
+    }
 
     @Test fun anUnrelatedTimerAndAFailedCheckCannotMaskTheAdvanceWarning() = runBlocking {
         val other = lineup.copy(login = login.copy(username = "unrelated"))

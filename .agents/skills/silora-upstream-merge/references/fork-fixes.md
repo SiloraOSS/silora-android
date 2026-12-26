@@ -2282,6 +2282,10 @@ Run adjacent timers in standby on a one-slot fixture that counts a
 socket briefly after close. DvrConnections.justReleased is only a hint
 to shorten the first delay in DvrJob, never permission to admit a writer.
 The account must still report actual capacity before any new reader starts.
+Test the same short backoff for viewer handoffs. Check DvrHost warns
+which Multiview channel will close and only shows its name to the matching
+owner. In LiveChannelPlayer keep the surviving tile and its audio without
+a second tune. DvrConnectionsTest includes cross-subscription warnings.
 
 Keep DvrRepository's version 2 summaries and lazy migration. A list or
 alarm scan should leave completed extent payloads on disk. Keep unfinished

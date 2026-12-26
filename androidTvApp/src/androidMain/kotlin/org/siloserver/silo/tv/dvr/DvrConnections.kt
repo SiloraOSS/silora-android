@@ -18,12 +18,19 @@ internal class DvrViewing(
     val kind: Kind,
     val live: Boolean = true,
     val pending: Boolean = false,
+    val name: String? = null,
     val release: (DvrAiring) -> Unit,
 ) {
     enum class Kind { Preload, Preview, Tile, Primary }
 }
 
-internal data class DvrWarning(val owner: DvrOwner, val airing: DvrAiring, val until: Long, val sequence: Long = 0)
+internal data class DvrWarning(
+    val owner: DvrOwner,
+    val airing: DvrAiring,
+    val until: Long,
+    val sequence: Long,
+    val multiviewChannel: String?,
+)
 internal data class DvrAdmission(val willSwitch: Boolean, val blocked: Boolean)
 internal enum class DvrDecision { Acquired, Full, Released, Warn, CheckHls, Declined }
 
@@ -59,9 +66,11 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
     // registration and role, so an answer never follows a retune or a new player.
     private data class Target(
         val token: Long, val owner: DvrOwner?, val channel: ChannelKey, val kind: DvrViewing.Kind, val live: Boolean,
+        val multiviewChannel: String?,
     )
-    private class Viewer(token: Long, val stream: DvrViewing) {
-        val target = Target(token, stream.owner, stream.channel, stream.kind, stream.live)
+    private class Viewer(token: Long, val stream: DvrViewing, multiview: Boolean) {
+        val target = Target(token, stream.owner, stream.channel, stream.kind, stream.live,
+            stream.name?.takeIf { multiview && it.isNotBlank() })
         val needsWarning get() = !stream.pending && stream.kind > DvrViewing.Kind.Preview
         fun same(channel: DvrChannel) = stream.live && stream.kind != DvrViewing.Kind.Preload &&
             stream.channel.playlist == channel.playlist && stream.channel.id == channel.id
@@ -89,7 +98,10 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
     fun hasViewers() = viewers.values.any { it().isNotEmpty() }
 
     private fun viewing(matches: (DvrViewing) -> Boolean) = viewers.flatMap { (token, streams) ->
-        streams().filter(matches).map { Viewer(token, it) }
+        // A surviving tile may be on a different subscription.
+        val visible = streams()
+        val multiview = visible.any { it.kind == DvrViewing.Kind.Tile && !it.pending }
+        visible.filter(matches).map { Viewer(token, it, multiview) }
     }
 
     // An alias may be visible only in the lease's original profile or in the
@@ -291,7 +303,8 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
             if (dvrPriority.compare(airing, visible.airing) >= 0) return true
             clear(visible.airing.ticket)
         }
-        val warning = DvrWarning(owner, airing, maxOf(airing.start, now + LATE_WARNING_SECONDS), ++sequence)
+        val warning = DvrWarning(owner, airing, maxOf(airing.start, now + LATE_WARNING_SECONDS), ++sequence,
+            target.multiviewChannel.takeIf { target.owner == owner })
         notices[ticket] = Notice(target, warning)
         alert.value = warning
         return true
