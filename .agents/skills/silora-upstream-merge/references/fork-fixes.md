@@ -562,6 +562,16 @@ Use the phone probe with `--ez groups true` and the four-channel fixture. Switch
 groups for Add and Change channel, verify the playlist’s saved order and check
 that browsing preserves the active players, guide position and connection counts.
 
+In `PhoneMultiviewGrid`, keep the 30-second idle timer separate from the
+single-player timer. Respect Android's recommended timeout. Check the header,
+labels, speaker, menu buttons and inactive outlines fade over 600 ms. Leave the
+audible outline at 85% RGB and 16% opacity. Keep video surfaces, caption
+space and playback unchanged. With the phone probe, tap a silent picture,
+a gap and a hidden button after separate fades. Each first tap should only
+restore controls in 100 ms. Check the next tap switches sound or opens the
+intended menu and resets the timer. Verify the accessible wake action and
+keep controls visible during tuning, pause, options, pickers and errors.
+
 Check `PhonePlayback.promote`, `PhoneMultiview` and `PhoneMultiviewReturnTest`
 when changing player or navigation ownership. Remove or replace A while
 listening to B, expand a channel from another playlist and return from a
