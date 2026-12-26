@@ -1,5 +1,6 @@
 package org.siloserver.silo.common.livetv
 
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.IdentityHashMap
@@ -101,6 +102,7 @@ internal class SportsDiscovery(
     matching: SportsMatching = SportsMatching.Strict,
 ) {
     private val today = now in from until until
+    private val day = Instant.ofEpochSecond(from).atZone(ZoneId.systemDefault()).toLocalDate().toString()
     // A broadcaster can put a 23:58 fixture on the other side of midnight.
     // Keep nearby fixtures as evidence (including cancellations and doubleheader
     // order), but only publish events that belong to the requested day.
@@ -150,6 +152,7 @@ internal class SportsDiscovery(
     }
 
     private fun SportsEvent.inWindow(): Boolean {
+        if (dateOnlyRace) return race?.date == day
         if (start in from until until || segments.any { it.start != null && it.start in from until until }) return true
         if (!today || start >= from) return false
         if (start == 0L) return local

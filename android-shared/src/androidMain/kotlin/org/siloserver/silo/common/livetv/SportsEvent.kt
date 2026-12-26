@@ -37,7 +37,7 @@ data class SportsBout(
 @Serializable
 data class SportsSegment(val name: String, val start: Long? = null)
 
-/** All timestamps are Unix seconds. A local event with no reliable clock uses start = 0. */
+/** Unix seconds. An unknown local time or date-only race uses start = 0. */
 @Serializable
 data class SportsEvent(
     val id: String,
@@ -57,6 +57,7 @@ data class SportsEvent(
     // The optional clock is a reported snapshot. Never count down between updates.
     val period: String? = null,
     val clock: String? = null,
+    val race: RaceSession? = null,
     @Transient val local: Boolean = false,
     // Local coverage may time a feed but cannot change the official card, lineup or status.
     @Transient val guideSegments: List<SportsSegment> = emptyList(),
@@ -69,6 +70,8 @@ data class SportsFeed(
     val timing: SportsTiming,
     val segment: String? = null,
     val fuzzy: Boolean = false,
+    // A timed broadcast is evidence about this feed, not the official race start.
+    val coverageStart: Long? = null,
 )
 
 data class SportsListing(val event: SportsEvent, val feeds: List<SportsFeed>)

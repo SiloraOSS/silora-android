@@ -151,6 +151,10 @@ and playback behavior. Verify the following after upstream changes.
   only the schedule IDs. Require the original league, teams in order, start
   and ID. Ignore stale details and never infer a live game from kickoff alone.
   Keep these lookups off the Android clients.
+- **Motorsports.** Keep the date and season in `RaceSession` separate
+  from feed coverage in `SportsFeed`. Check `SportsRaceSessionTest` for
+  local midnight, unconfirmed starts, testing days, numbered sessions,
+  Fast Friday and sprint qualifying. A race has no opponents or team scores.
 - **Wrestling.** Keep AEW shows separate from team games and UFC or
   boxing cards. Check `SportsWrestling`, `SportsDiscovery`, `SportsReconcile`
   and `SportsGuideState` for matching and revalidation by title, episode
