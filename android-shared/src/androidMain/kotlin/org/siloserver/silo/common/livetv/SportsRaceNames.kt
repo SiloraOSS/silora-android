@@ -97,14 +97,14 @@ internal fun SportsEvent.raceSearchTerms(): List<String> = buildList {
     val names = seriesNames[league] ?: return@buildList
     addAll(names.phrases)
     addAll(names.short)
-    race?.venue?.takeUnless(::sportsOutcome)?.let(::add)
+    race?.venue?.takeUnless(::raceOutcome)?.let(::add)
     val session = raceSessionLabel()
     add(session)
     val n = session.substringAfterLast(' ').toIntOrNull()
     if (n != null && "practice" in session) add("FP$n")
     if (n != null && "qualifying" in session) add("Q$n")
     if (session == "sprint qualifying") addAll(listOf("Sprint Shootout", "SQ"))
-    if (!sportsOutcome(title)) add(meetingKey(raceWords(raceMeeting())))
+    if (!raceOutcome(title)) add(meetingKey(raceWords(raceMeeting())))
 }
 
 // Preserve F1, FP2 and Q1 without loading every title with an apostrophe.

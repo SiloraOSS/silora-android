@@ -32,7 +32,8 @@ private val outcomeWord = Regex(
         """retains?|champion|eliminated|advances?|penalt(?:y|ies)|walk[- ]?off|shutout|stuns?|stops?)\b""",
 )
 internal fun sportsOutcome(label: String): Boolean {
-    if (outcomeWord.containsMatchIn(label) || sideScore.containsMatchIn(label)) return true
+    if (outcomeWord.containsMatchIn(label) || sideScore.containsMatchIn(label) ||
+        raceResult.containsMatchIn(label)) return true
     if (splitScore.findAll(label).any {
             !explicitPair.containsMatchIn(it.value) && !sportsLeagueLabel.containsMatchIn(it.value)
         }) return true
@@ -53,8 +54,16 @@ internal fun sportsOutcome(label: String): Boolean {
     return scoreLine.containsMatchIn(clean)
 }
 
+// “Round 2”, “Formula 1” and “Daytona 500” can all be part of the same
+// race listing. Team score and fight round patterns would hide the meeting.
+private val raceRound = Regex("""(?i)\b(?:round|r(?:nd)?\.?)\s*\d+\b""")
+private val raceResult = Regex("""(?i)\b(?:podium|fastest lap|takes? pole|on pole|classification|championship leader)\b""")
+internal fun raceOutcome(label: String) = outcomeWord.containsMatchIn(raceRound.replace(label, "")) ||
+    winner.containsMatchIn(label) || raceResult.containsMatchIn(label)
+
 /** Numbered feeds can end with a date indistinguishable from a score. Keep the useful prefix. */
-internal fun String.sportsChannelLabel(fallback: String): String {
+internal fun String.sportsChannelLabel(fallback: String, racing: Boolean = false): String {
+    if (racing) return if (raceOutcome(this)) fallback else this
     if (!sportsOutcome(this)) return this
     val prefix = replace(suffixScore, "").trimEnd()
     return if (prefix.isNotEmpty() && prefix != this && !sportsOutcome(prefix)) prefix else fallback
@@ -65,6 +74,12 @@ fun String.sportsDescription(hideScores: Boolean) = if (hideScores && sportsOutc
 
 /** The full event, aliases and raw result fields never become semantics or search text. */
 internal fun SportsEvent.safeTitle(): String {
+    // The localized session name is prepended separately in SportsPresentation.
+    if (race != null) {
+        return raceMeeting().takeIf { it.isNotBlank() && !raceOutcome(it) }
+            ?: race.venue?.takeIf { it.isNotBlank() && !raceOutcome(it) }
+            ?: sportsLeagues[league]?.name ?: league
+    }
     // A late substitution can leave an obsolete headliner in the card title.
     val removedPair = isFight && bouts.any { !it.onCard } &&
         fightLabel(title, league)?.let { it.pair != null && !SportsFightCard(this).matches(it) } == true
@@ -92,6 +107,7 @@ internal fun SportsBout.presentation(hidden: Boolean, clock: (Long) -> String): 
 }
 
 internal fun SportsEvent.visibleScore(): String? {
+    if (race != null) return null
     if (status != SportsStatus.LIVE && status != SportsStatus.FINAL) return null
     if (isFight) return result?.takeIf { it.isNotBlank() }
     if (homeScore == null || awayScore == null || homeScore < 0 || awayScore < 0) return null

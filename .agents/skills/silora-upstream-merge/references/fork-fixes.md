@@ -162,6 +162,12 @@ and playback behavior. Verify the following after upstream changes.
   race, F1 FP2, MotoGP Q1, overlapping IndyCar sessions, no service and
   a reused qualifying slot. Check local-to-scheduled selection, canceled
   events, midnight date changes and coverage conflicts at tune time.
+  In `SportsPresentation.kt`, `SportsPrivacy.kt` and `SportsMotorPresentationTest`
+  check the six series, session-first titles, aliases, hide-scores protection
+  and per-feed coverage. In `TvSportsGuide`, `TvSportsDialogs`, `PhoneSportsCards`
+  and both Multiview pickers, verify the helmet, grouped feeds, early warning,
+  hidden channels and disabled choices. Keep Time TBD out of Live now and
+  Starting soon. A changed coverage time must invalidate the pending choice.
 - **Wrestling.** Keep AEW shows separate from team games and UFC or
   boxing cards. Check `SportsWrestling`, `SportsDiscovery`, `SportsReconcile`
   and `SportsGuideState` for matching and revalidation by title, episode

@@ -568,7 +568,9 @@ class SportsGuideState(private val session: Session = Session()) {
                         confirmedLive = confirmedLive, matching = matching)
                     // A level change already has today's rows. A quick name-only
                     // pass would temporarily drop every existing guide match.
-                    if (scannedDay != day && playlists.any { it.index != null && (it.catalog?.size ?: 0) >= 5_000 }) {
+                    // An automatically moved race may have XMLTV-only feeds.
+                    // Keep its anchor until the full scan can confirm them.
+                    if (scannedDay != day && anchor == null && playlists.any { it.index != null && (it.catalog?.size ?: 0) >= 5_000 }) {
                         firstSportsMatches(events, playlists, from, until, at, confirmedLive, matching)?.let { first ->
                             val text = first.prepare(inputs)
                             if (current()) show(first, text)
@@ -634,7 +636,8 @@ class SportsGuideState(private val session: Session = Session()) {
                 rejectSelection()
                 return@LaunchedEffect
             }
-            if (fresh == null || hiddenAffiliate || matching != channelMatching || fresh.fuzzy && !request.feed.fuzzy ||
+            if (fresh == null || request.feed.coverageStart != fresh.coverageStart || hiddenAffiliate ||
+                matching != channelMatching || fresh.fuzzy && !request.feed.fuzzy ||
                 !check.current(latestInputs, metadata.events, from, until, checkedNow) || changedEvent || lostConfirmation ||
                 current == null || !request.event.sameBroadcastAs(current.event) ||
                 current.feeds.none { it.channel.key == channel.key && it.segment == request.feed.segment &&

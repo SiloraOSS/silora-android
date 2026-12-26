@@ -18,6 +18,26 @@
     <string name="sports_mma">MMA</string>
     <string name="sports_boxing">Boxing</string>
     <string name="sports_wrestling">Wrestling</string>
+    <string name="sports_motorsports">Motorsports</string>
+    <string name="sports_series">Series</string>
+    <string name="sports_all_series">All series</string>
+    <string name="sports_race_session">%1$s · %2$s</string>
+    <string name="sports_race">Race</string>
+    <string name="sports_sprint">Sprint</string>
+    <string name="sports_sprint_qualifying">Sprint qualifying</string>
+    <string name="sports_qualifying">Qualifying</string>
+    <string name="sports_practice">Practice</string>
+    <string name="sports_free_practice">Free practice</string>
+    <string name="sports_final_practice">Final practice</string>
+    <string name="sports_fast_friday">Fast Friday</string>
+    <string name="sports_high_line_final">High line and final practice</string>
+    <string name="sports_race_test">Testing</string>
+    <string name="sports_numbered_session">%1$s %2$s</string>
+    <string name="sports_test_day">%1$s, day %2$s</string>
+    <string name="sports_time_tbd">Time TBD</string>
+    <string name="sports_date_only">Date only</string>
+    <string name="sports_coverage_starts">Coverage starts %1$s</string>
+    <string name="sports_coverage_date_time">%1$s, %2$s</string>
     <string name="sports_live_now">Live now</string>
     <string name="sports_starting_soon">Starting soon</string>
     <string name="sports_upcoming">Upcoming</string>
@@ -36,7 +56,7 @@
     <string name="sports_local_only">Showing playlist listings</string>
     <string name="sports_checking">Checking listings…</string>
     <string name="sports_checking_more" tools:ignore="TypographyEllipsis">Checking listings...</string>
-    <string name="sports_search">Search teams, fighters or shows</string>
+    <string name="sports_search">Search teams, fighters, shows or races</string>
     <string name="sports_channels_only">Only events with channels</string>
     <string name="sports_show_game_clock">Show game clock</string>
     <string name="sports_game_clock_hint">NFL and NCAA football. Updates may lag.</string>
