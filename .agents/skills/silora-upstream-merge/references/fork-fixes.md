@@ -2169,6 +2169,24 @@ outside the visible time range. Read
 `stream_icon` from the Xtream lineup and reuse it for favorites by stream ID.
 `LiveTvStoreTest` covers account-scoped logo caching. Phone support is deferred.
 
+## TV recordings (`tv-dvr`)
+
+Keep the recording code in `androidTvApp/src/androidMain/kotlin/org/siloserver/silo/tv/dvr/`.
+`DvrModels.kt` separates timers, rules, destinations, immutable playback ranges,
+gaps and outcomes. Keep the Kotlin serialization plugin and its existing Kotlin
+version lock. `DvrCapture.kt`, `DvrTs.kt` and `DvrHls.kt` retain complete transport
+units and handle bounded cancellation, playlist rollover and missing media.
+`DvrStorage.kt` and `DvrStorageUsb.kt` probe the selected destination, reserve
+headroom and retain private receipts for files this app wrote. Preserve
+non-recursive cleanup. Never fall back to another volume. `DvrMedia.kt`
+exposes only committed ranges to Media3 without credentials or a network URL.
+
+Run `DvrMediaTest`, `DvrMediaSourceTest` and `DvrStorageUsbTest` in the TV
+unit tests. Check unaligned stop, interrupted recovery, a seek across a part
+boundary, files over 4 GiB, growing playback through finalization, missing
+HLS segments, rejected transports, low space, revoked grants and unrelated
+files on the destination. Keep the working fixtures and captured media local.
+
 ## TV standby recording trial (`tv-dvr-standby`)
 
 Keep the DVR1A components and permissions in `androidTvApp/src/debug`.

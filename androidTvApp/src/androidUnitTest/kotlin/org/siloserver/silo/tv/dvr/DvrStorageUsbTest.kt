@@ -1,0 +1,210 @@
+package org.siloserver.silo.tv.dvr
+
+import android.app.Application
+import android.content.Intent
+import android.content.pm.ProviderInfo
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.os.CancellationSignal
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.os.Process
+import android.os.storage.StorageManager
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import android.provider.DocumentsProvider
+import android.system.Os
+import android.system.StructStatVfs
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.io.FileDescriptor
+import java.io.FileNotFoundException
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.shadows.StorageVolumeBuilder
+
+private const val HOST = "com.android.externalstorage.documents"
+private const val DRIVE = "ABCD-1234"
+private const val TREE = "$DRIVE:Recordings"
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [30], shadows = [DvrTestDiskSpace::class])
+class DvrStorageUsbTest {
+    @get:Rule val disk = TemporaryFolder()
+
+    private val app get() = ApplicationProvider.getApplicationContext<Application>()
+    private val tree = DocumentsContract.buildTreeDocumentUri(HOST, TREE)
+    private val usb = DvrDestination(tree.toString())
+
+    private fun mount() {
+        val manager = checkNotNull(app.getSystemService(StorageManager::class.java))
+        shadowOf(manager).resetStorageVolumeList()
+        shadowOf(manager).addStorageVolume(
+            StorageVolumeBuilder("test", disk.root, "Test USB", Process.myUserHandle(), Environment.MEDIA_MOUNTED)
+                .setFsUuid(DRIVE).setIsRemovable(true).setIsEmulated(false).setIsPrimary(false).build(),
+        )
+        val provider = DvrTestDocuments(disk.root)
+        provider.attachInfo(app, ProviderInfo().apply {
+            authority = HOST
+            exported = true
+            grantUriPermissions = true
+            readPermission = "android.permission.MANAGE_DOCUMENTS"
+            writePermission = "android.permission.MANAGE_DOCUMENTS"
+        })
+        ShadowContentResolver.registerProviderInternal(HOST, provider)
+    }
+
+    @Test fun unplugWhileWritingRetainsTheIndexAndCanRecoverOnlyOnTheOriginalDrive() {
+        mount()
+        val storage = DvrStorage(app)
+        assertEquals(DvrIssue.None, storage.persist(tree))
+        val id = dvrId()
+        val before = storage.Writer(usb, id, false).use { writer ->
+            DvrTs.packets(dvrPackets().inputStream(), { false }) { writer.append(it, 1) }
+            val part = writer.commit(1000, false)
+            DvrTs.packets(dvrPackets(5, 90_000L).inputStream(), { false }) { writer.append(it, 2) }
+            val manager = checkNotNull(app.getSystemService(StorageManager::class.java))
+            shadowOf(manager).resetStorageVolumeList()
+            val failure = assertFailsWith<DvrFailure> { writer.commit(500, false) }
+            assertEquals(DvrIssue.Drive, failure.issue)
+            DvrRecording(id, parts = listOf(part), resumeMs = 350)
+        }
+        assertEquals(DvrIssue.Drive, storage.validate(usb, before))
+        assertEquals(before, storage.recover(usb, before))
+        assertFalse(storage.delete(usb, before))
+        assertFalse(app.noBackupFilesDir.resolve("recordings/media").exists())
+        mount()
+        val repaired = storage.recover(usb, before)
+        assertEquals(1500, repaired.durationMs)
+        assertEquals(350, repaired.resumeMs)
+        assertEquals(DvrIssue.None, storage.validate(usb, repaired))
+        assertTrue(storage.delete(usb, repaired))
+    }
+
+    @Test fun removingDvrAccessPreservesAReadGrantItDidNotAcquire() {
+        mount()
+        app.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val storage = DvrStorage(app)
+        assertEquals(DvrIssue.None, storage.persist(tree))
+        storage.releaseUnused(emptySet())
+        val retained = app.contentResolver.persistedUriPermissions.single()
+        assertTrue(retained.isReadPermission)
+        assertFalse(retained.isWritePermission)
+    }
+
+    @Test fun trimmingAnUnpublishedTailKeepsThePreviousUsbExtentReadable() {
+        mount()
+        val storage = DvrStorage(app)
+        assertEquals(DvrIssue.None, storage.persist(tree))
+        val id = dvrId()
+        val media = storage.Writer(usb, id, false).use { writer ->
+            val packets = dvrPackets()
+            DvrTs.packets(packets.inputStream(), { false }) { writer.append(it, 1) }
+            val part = writer.commit(1000, false)
+            DvrTs.packets(packets.inputStream(), { false }) { writer.append(it, 2) }
+            writer.retain(0L)
+            assertEquals(part.bytes, storage.open(usb, id, part).use { it.channel.size() })
+            DvrRecording(id, listOf(part))
+        }
+        assertEquals(DvrIssue.None, storage.validate(usb, media))
+        assertEquals(media, storage.recover(usb, media))
+        assertTrue(storage.delete(usb, media))
+    }
+
+    @Test fun failedSetupAndForgedTreePathsCannotRetainGrants() {
+        mount()
+        val storage = DvrStorage(app)
+        for (suffix in listOf("../other", "/absolute", "folder/./path", "a\\..\\b", "test\u0000file")) {
+            val forged = DocumentsContract.buildTreeDocumentUri(HOST, "$DRIVE:$suffix")
+            assertEquals(DvrIssue.Drive, storage.persist(forged))
+        }
+        val missing = DocumentsContract.buildTreeDocumentUri(HOST, "$DRIVE:missing")
+        assertEquals(DvrIssue.Drive, storage.persist(missing))
+        assertTrue(app.contentResolver.persistedUriPermissions.isEmpty())
+        assertTrue(disk.root.listFiles().isNullOrEmpty())
+    }
+
+    @Test fun requiredGrantSurvivesReopeningAndLosingItCannotDeleteAnotherFile() {
+        mount()
+        val storage = DvrStorage(app)
+        val unrelated = disk.newFile("other.ts").apply { writeText("unrelated") }
+        assertEquals(DvrIssue.Drive, storage.check(usb).issue)
+        assertEquals(DvrIssue.None, storage.persist(tree))
+        val id = dvrId()
+        val part = storage.Writer(usb, id, false).use { writer ->
+            DvrTs.packets(dvrPackets().inputStream(), { false }) { writer.append(it, 1) }
+            writer.commit(1000, false)
+        }
+        val media = DvrRecording(id, parts = listOf(part))
+        val reopened = DvrStorage(app)
+        assertEquals(DvrIssue.None, reopened.validate(usb, media))
+        reopened.releaseUnused(setOf(tree.toString()))
+        assertEquals(DvrIssue.None, reopened.check(usb).issue)
+        app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        assertEquals(DvrIssue.Drive, reopened.check(usb).issue)
+        assertEquals(DvrIssue.Drive, assertFailsWith<DvrFailure> { reopened.authorize(usb, media) }.issue)
+        assertEquals(DvrIssue.Storage, assertFailsWith<DvrFailure> {
+            reopened.authorize(DvrDestination(), media)
+        }.issue)
+        assertFalse(reopened.delete(usb, media))
+        assertEquals(DvrIssue.None, reopened.persist(tree))
+        assertTrue(reopened.delete(usb, media))
+        assertEquals("unrelated", unrelated.readText())
+        assertEquals(listOf(unrelated), disk.root.walk().filter(File::isFile).toList())
+        reopened.releaseUnused(emptySet())
+        assertTrue(app.contentResolver.persistedUriPermissions.isEmpty())
+        assertFalse(app.noBackupFilesDir.resolve("recordings/media").exists())
+    }
+}
+
+private class DvrTestDocuments(private val directory: File) : DocumentsProvider() {
+    private fun file(id: String): File {
+        if (id == TREE) return directory
+        if (!isChildDocument(TREE, id) || ".." in id) throw FileNotFoundException()
+        return directory.resolve(id.removePrefix("$TREE/"))
+    }
+
+    override fun onCreate() = true
+    override fun isChildDocument(parent: String, child: String) = child.startsWith("$parent/")
+    override fun queryRoots(projection: Array<out String>?): Cursor =
+        MatrixCursor(arrayOf(DocumentsContract.Root.COLUMN_ROOT_ID))
+    override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor =
+        MatrixCursor(arrayOf(Document.COLUMN_DOCUMENT_ID)).apply { addRow(arrayOf(documentId)) }
+    override fun queryChildDocuments(
+        parentDocumentId: String, projection: Array<out String>?, sortOrder: String?,
+    ): Cursor = MatrixCursor(arrayOf(Document.COLUMN_DOCUMENT_ID)).apply {
+        for (file in file(parentDocumentId).listFiles().orEmpty()) addRow(arrayOf("$parentDocumentId/${file.name}"))
+    }
+    override fun openDocument(id: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
+        ParcelFileDescriptor.open(file(id), ParcelFileDescriptor.parseMode(mode))
+    override fun createDocument(parent: String, mime: String, name: String): String {
+        val id = "$parent/$name"
+        check(if (mime == Document.MIME_TYPE_DIR) file(id).mkdir() else file(id).createNewFile())
+        return id
+    }
+    override fun deleteDocument(id: String) { check(file(id).delete()) }
+}
+
+@Implements(Os::class)
+internal class DvrTestDiskSpace {
+    companion object {
+        @Implementation
+        @JvmStatic
+        fun fstatvfs(fd: FileDescriptor): StructStatVfs {
+            check(fd.valid())
+            return StructStatVfs(4096, 4096, 1_000_000, 900_000, 900_000, 0, 0, 0, 0, 0, 255)
+        }
+    }
+}
