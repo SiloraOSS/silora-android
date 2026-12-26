@@ -68,6 +68,7 @@ class MultiviewCarouselControlsTest {
     private val playback = TestCoroutineScheduler()
     private val scope = CoroutineScope(StandardTestDispatcher(playback))
     private var counts = XtreamConnections(4, 0)
+    private var renderOnOpen = true
     private var budget = LiveLoadControl(LiveBufferSize.Default, 96 * 1024 * 1024)
     private var primary by mutableStateOf(channels.first())
     private lateinit var owner: ExoPlayer
@@ -89,7 +90,7 @@ class MultiviewCarouselControlsTest {
         val tile = constructor.newInstance(channel, player, transport, null, null, null, null,
             sound, reservation, report) as LiveTile
         sound.attach(player)
-        tile.onRenderedFirstFrame()
+        if (renderOnOpen) tile.onRenderedFirstFrame()
         return tile
     }
 
@@ -198,12 +199,92 @@ class MultiviewCarouselControlsTest {
         expect("Three")
     }
 
-    private fun addFourth() {
+    private fun requestFourth() {
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         click("Add channel")
         click("Four")
+    }
+
+    private fun addFourth() {
+        requestFourth()
         ui.runOnIdle { playback.runCurrent() }
         ui.waitForIdle()
+        expect("Four")
+    }
+
+    @Test fun losingTheOriginalKeepsAnAdmittedAdditionUntilItsFirstFrame() {
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        ui.mainClock.advanceTimeBy(300)
+        expect("Two")
+        renderOnOpen = false
+        requestFourth()
+        val (center, lower, loading) = ui.runOnIdle {
+            playback.runCurrent()
+            session.slots.map { checkNotNull(it.tile) }
+        }
+        ui.runOnIdle {
+            assertFalse(loading.ready)
+            expectOnlyAudio("Two")
+            val original = owner
+            assertTrue(controls.losingPrimary(primary, ::promote, null))
+            assertTrue(original.isReleased)
+            assertSame(center.player, owner)
+            assertEquals(listOf(lower, loading), session.slots.map { it.tile })
+            assertFalse(loading.player.isReleased)
+        }
+        ui.runOnIdle {
+            assertTrue(controls.modal)
+            expectOnlyAudio("Two")
+            loading.onRenderedFirstFrame()
+        }
+        ui.runOnIdle {
+            controls.back()
+            assertTrue(controls.carousel)
+            val pictures = controls.pictures(owner, primary, null)
+            assertEquals(listOf("Two", "Three", "Four"), pictures.map { it.channel.name })
+            assertEquals(listOf(owner, lower.player, loading.player), pictures.map { it.engine })
+            expectOnlyAudio("Four")
+        }
+        expect("Four")
+    }
+
+    @Test fun losingTheOriginalCancelsAnAdditionThatHasNotOpened() {
+        requestFourth()
+        ui.runOnIdle {
+            assertTrue(controls.checkingAddition)
+            assertTrue(controls.losingPrimary(primary, ::promote, null))
+            playback.advanceUntilIdle()
+        }
+        ui.runOnIdle {
+            controls.back()
+            assertFalse(controls.checkingAddition)
+            assertFalse(controls.carousel)
+            assertEquals(listOf("Three"), session.slots.map { it.channel.name })
+            expectOnlyAudio("Two")
+        }
+        expect("Two")
+    }
+
+    @Test fun firstFrameDuringAnUnclaimedPromotionWaitsForAudioOwnership() {
+        renderOnOpen = false
+        requestFourth()
+        val next = ui.runOnIdle {
+            playback.runCurrent()
+            val loading = checkNotNull(session.slots.last().tile)
+            var requested: LiveChannel? = null
+            assertTrue(controls.losingPrimary(primary, { requested = it }, null))
+            loading.onRenderedFirstFrame()
+            checkNotNull(requested)
+        }
+        // The old sound coordinator ignores selection until the claim.
+        ui.runOnIdle {
+            assertEquals("Two", next.name)
+            promote(next)
+        }
+        ui.runOnIdle {
+            controls.back()
+            expectOnlyAudio("Four")
+        }
         expect("Four")
     }
 

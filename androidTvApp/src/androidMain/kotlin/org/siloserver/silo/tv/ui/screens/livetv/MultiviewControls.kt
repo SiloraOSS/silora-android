@@ -94,7 +94,7 @@ internal class MultiviewControls(
     private val ok = GuidePress()
     val idle = MultiviewIdle()
     private var panel by mutableStateOf<Panel?>(null)
-    private var incoming: LiveTile? = null
+    private var incoming by mutableStateOf<LiveTile?>(null)
     private class Replacement(val channel: LiveChannel, val fromSports: Boolean, val stillCurrent: (() -> Boolean)?)
     private var replacement by mutableStateOf<Replacement?>(null)
     private class Selection(val key: ChannelKey, val replacing: Boolean)
@@ -222,9 +222,9 @@ internal class MultiviewControls(
         if (incoming != null) return true
         if (!carousel) return false
         val next = survivor(primary, primary.key) ?: return false
-        // A pending addition still belongs to the failed player's budget.
-        session.slots.filter { it.tile?.ready != true }.forEach { session.removeOne(it.channel.key) }
-        selectNew = null
+        // An outstanding account check captures the old primary. Once open,
+        // even a tile awaiting its first frame belongs to the surviving group.
+        session.slots.filter { it.tile == null }.forEach { session.removeOne(it.channel.key) }
         promote(next, tune, keepOthers = true)
         refused = problem ?: MultiviewProblem.Playback
         return true
@@ -358,7 +358,7 @@ internal class MultiviewControls(
             if (pendingSound == target) listen(primary, target)
         }
         idle.Track(active && !modal)
-        LaunchedEffect(slots, pending?.ready, active, problem, replacement) {
+        LaunchedEffect(slots, pending?.ready, active, problem, replacement, primary.key, incoming) {
             // A promotion can finish between composition and this effect.
             // Read both sides of the handoff from the same snapshot.
             val remaining = session.slots.map { it.channel.key } + listOfNotNull(replacement?.channel?.key)
@@ -376,7 +376,7 @@ internal class MultiviewControls(
             // release. Keep the accepted selection until its own slot leaves.
             val requested = selectNew?.key
             if (requested == null || !active || requested !in remaining) selectNew = null
-            else if (tile(requested)?.ready == true) {
+            else if (incoming == null && tile(requested)?.ready == true) {
                 listen(primary, requested)
                 selectNew = null
             }
