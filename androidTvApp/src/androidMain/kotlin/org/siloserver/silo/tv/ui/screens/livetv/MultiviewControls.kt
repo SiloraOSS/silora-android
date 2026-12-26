@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
@@ -102,7 +103,12 @@ internal class MultiviewControls(
     private var order by mutableStateOf(emptyList<ChannelKey>())
     private var preferCarousel by mutableStateOf<Boolean?>(if (store == null) false else null)
     private val layoutWrites = Mutex()
-    private var pendingSound by mutableStateOf<ChannelKey?>(null)
+    // Two presses before a frame can land on the same channel again.
+    // Each press owns its own deadline, including those round trips.
+    private class SoundMove(val key: ChannelKey) {
+        val deadline = SystemClock.uptimeMillis() + 140L
+    }
+    private var pendingSound by mutableStateOf<SoundMove?>(null)
     // Replacing the original promotes a survivor to own playback. The new
     // channel then occupies the original's position as a secondary player.
     private var returnReplacement: ChannelKey? = null
@@ -185,7 +191,7 @@ internal class MultiviewControls(
         if (incoming?.channel?.key == primary.key) return primary
         // Use the new center on the first frame, before Panels commits sound.
         if (incoming == null && carousel) selectNew?.key?.let(::tile)?.takeIf { it.ready }?.let { return it.channel }
-        pendingSound?.let { key ->
+        pendingSound?.key?.let { key ->
             if (key == primary.key) return primary
             tile(key)?.let { return it.channel }
         }
@@ -326,7 +332,7 @@ internal class MultiviewControls(
                             // A direction on the new tile's first frame wins
                             // over its still-pending automatic sound change.
                             selectNew = null
-                            pendingSound = items[next].key
+                            pendingSound = SoundMove(items[next].key)
                         } else listen(primary, items[next].key)
                     }
                 }
@@ -334,7 +340,7 @@ internal class MultiviewControls(
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A ->
                 ok.handle(key, {
-                    pendingSound?.let { listen(primary, it) }
+                    pendingSound?.let { listen(primary, it.key) }
                     panel = Panel.Actions
                 }, { expand(primary, tune) })
         }
@@ -362,8 +368,8 @@ internal class MultiviewControls(
         // during the glide, so a fast reversal never plays the middle feed.
         val target = pendingSound
         if (target != null) LaunchedEffect(target, primary.key) {
-            delay(140L)
-            if (pendingSound == target) listen(primary, target)
+            delay(target.deadline - SystemClock.uptimeMillis())
+            if (pendingSound === target) listen(primary, target.key)
         }
         idle.Track(active && !modal)
         LaunchedEffect(slots, pending?.ready, active, problem, replacement, primary.key, incoming) {

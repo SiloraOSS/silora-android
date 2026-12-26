@@ -184,6 +184,22 @@ class MultiviewCarouselControlsTest {
         ui.runOnUiThread { expectOnlyAudio("Three") }
     }
 
+    @Test fun revisitingTheSamePictureBetweenFramesRestartsTheSoundDelay() {
+        ui.mainClock.autoAdvance = false
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        ui.mainClock.advanceTimeBy(112)
+        // Two presses before the next frame end on Two again. Its first
+        // pending handoff must not fire in the middle of the burst.
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        ui.mainClock.advanceTimeBy(80)
+        expect("Two", sound = "One")
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        ui.mainClock.advanceTimeBy(300)
+        expect("One")
+        ui.runOnUiThread { expectOnlyAudio("One") }
+    }
+
     @Test fun losingThePendingCenterSkipsItAndCancelsItsDelayedSwitch() {
         ui.mainClock.autoAdvance = false
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
