@@ -21,6 +21,7 @@ class LiveMultiviewAudio(
     private var originalAudio = primary.audioEnabled
     private var owner = primary
     private var switching = false
+    private var beforeEnable: (() -> Unit)? = null
     private var generation = 0L
     private var transferring = false
     var selected by mutableStateOf<ExoPlayer?>(null)
@@ -35,11 +36,13 @@ class LiveMultiviewAudio(
     }
 
     // Null means listen to the primary.
-    fun select(player: ExoPlayer?) {
+    fun select(player: ExoPlayer?, beforeEnable: (() -> Unit)? = null) {
         if (transferring || extras.isEmpty() || (player != null && player !in extras)) return
         selected = player
         // A handoff in flight will use the latest selection.
-        if (switching || owner === (selected ?: primary)) return
+        if (!switching && owner === (selected ?: primary)) return
+        this.beforeEnable = beforeEnable
+        if (switching) return
         switching = true
         val ticket = ++generation
         owner.audioEnabled = false
@@ -54,7 +57,13 @@ class LiveMultiviewAudio(
     private fun finishHandoff() {
         switching = false
         owner = selected ?: primary
-        if (!owner.isReleased) owner.audioEnabled = owner !== primary || originalAudio
+        val prepare = beforeEnable
+        beforeEnable = null
+        if (owner.isReleased) return
+        // Disabling the previous renderer can itself take hundreds of ms.
+        // Start the restart timer when the incoming track is enabled.
+        if (owner !== primary) prepare?.invoke()
+        owner.audioEnabled = owner !== primary || originalAudio
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = followFocus()
@@ -67,13 +76,17 @@ class LiveMultiviewAudio(
         if (transferring || primary.isReleased) return
         val play = primary.playWhenReady && primary.playerError == null &&
             primary.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        if (!play) beforeEnable = null
         extras.forEach { if (!it.isReleased) it.playWhenReady = play }
     }
 
     /** Call after release. A released owner may never deliver its handoff message. */
     fun remove(player: ExoPlayer) {
         if (!extras.remove(player)) return
-        if (selected === player) selected = null
+        if (selected === player) {
+            selected = null
+            beforeEnable = null
+        }
         if (extras.isEmpty() && !primary.isReleased) primary.removeListener(this)
         if (owner === player || extras.isEmpty()) {
             generation++
@@ -84,6 +97,7 @@ class LiveMultiviewAudio(
     /** Stop following the old focus owner before it is released. */
     fun preparePromotion(player: ExoPlayer) {
         transferring = true
+        beforeEnable = null
         generation++
         primary.removeListener(this)
         if (owner !== primary && owner !== player) owner.audioEnabled = false

@@ -104,11 +104,15 @@ class LiveTile private constructor(
 
     fun select(secondary: Boolean, carousel: Boolean = false) {
         if (closed) return
-        reservation.loadControl.requestCarouselAudio(
-            carousel && secondary && ready && !selected && player.isPlaying &&
-                C.TRACK_TYPE_AUDIO in player.trackSelectionParameters.disabledTrackTypes,
-        )
-        sound.select(if (secondary) player else null)
+        if (carousel && secondary && ready && !selected && player.isPlaying) {
+            sound.select(player) {
+                val muted = !closed && C.TRACK_TYPE_AUDIO in player.trackSelectionParameters.disabledTrackTypes
+                reservation.loadControl.requestCarouselAudio(muted && player.isPlaying)
+            }
+        } else {
+            reservation.loadControl.requestCarouselAudio(false)
+            sound.select(if (secondary) player else null)
+        }
     }
 
     // No second prepare. The full-screen listener takes over the existing

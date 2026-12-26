@@ -932,12 +932,15 @@ if awaiting a frame. Test an unrelated loss during replacement, Back
 after replacing the original and Home during a handoff.
 
 `LiveTile.select` opts into the short `LiveLoadControl` audio handoff only
-on a Carousel rotation to a playing secondary. Require a fresh audio and
-video selection at normal speed, one immediate rebuffer and at least the
-normal startup reserve before resuming. Cancel on deselection or pause.
-Preserve the ordinary rebuffer policy for underfilled queues, later stalls,
-Standard, the primary and phone. Run `LiveLoadControlTest` and compare the
-first and subsequent sound switches on both TVs with the MV5B findings.
+on a Carousel rotation to a playing secondary. `LiveMultiviewAudio.finishHandoff`
+starts the timer just before enabling the new track, after the previous
+renderer has stopped. Only the last selection can start it. Cancel a pending
+request on pause, removal of its target or promotion. Require a fresh audio
+and video selection at normal speed, one immediate rebuffer and at least the
+normal startup reserve before resuming. Preserve ordinary recovery for
+underfilled queues, later stalls, Standard, the primary and phone. Run
+`LiveLoadControlTest` and `LiveMultiviewAudioTest`. Compare first and later
+sound switches on both TVs with the MV5B findings.
 
 Run `MultiviewCarouselTest`, `MultiviewCarouselControlsTest`,
 `MultiviewCarouselLayoutTest`, `LiveTvStoreTest` and `LiveMultiviewTest`.
