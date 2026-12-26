@@ -60,7 +60,7 @@ class MultiviewCarouselControlsTest {
     private val http = OkHttpClient.Builder().addInterceptor { error("Unexpected media request") }.build()
     private val login = ProviderLogin("https://example.test", "local", "local")
     private val playlist = LivePlaylist(login)
-    private val channels = listOf("One", "Two", "Three", "Four").mapIndexed { index, name ->
+    private val channels = listOf("One", "Two", "Three", "Four", "Five").mapIndexed { index, name ->
         LiveChannel(index + 1L, name, playlist = playlist.key)
     }
     private val session = LiveMultiview<LiveTile>()
@@ -198,14 +198,55 @@ class MultiviewCarouselControlsTest {
         expect("Three")
     }
 
-    @Test fun losingTheOriginalDuringRotationPromotesThePendingCenterAndKeepsAllSurvivors() {
+    private fun addFourth() {
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         click("Add channel")
         click("Four")
         ui.runOnIdle { playback.runCurrent() }
+        ui.waitForIdle()
+        expect("Four")
+    }
+
+    @Test fun losingAnotherTileDuringReleaseStillCentersTheAcceptedReplacement() {
+        addFourth()
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        ui.mainClock.advanceTimeBy(300)
+        expect("Two")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Change channel")
+        click("Five")
+        ui.runOnIdle {
+            playback.runCurrent()
+            assertTrue(session.slots.single { it.channel.name == "Five" }.tile == null)
+            val lower = checkNotNull(session.slots.single { it.channel.name == "Four" }.tile)
+            lower.onPlaybackStateChanged(Player.STATE_ENDED)
+            shadowOf(Looper.getMainLooper()).idle()
+            Snapshot.sendApplyNotifications()
+        }
+        // Let the problem reach the panel before the release wait finishes.
+        ui.runOnIdle {
+            assertEquals(MultiviewProblem.Playback, session.problem)
+            assertTrue(controls.carousel)
+            playback.advanceUntilIdle()
+        }
+        ui.runOnIdle {
+            assertFalse(controls.modal)
+            assertTrue(controls.carousel)
+            val pictures = controls.pictures(owner, primary, null)
+            assertEquals(listOf("One", "Five", "Three"), pictures.map { it.channel.name })
+            assertTrue(pictures.none { it.loading })
+            expectOnlyAudio("Five")
+        }
+        expect("Five")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        ui.mainClock.advanceTimeBy(300)
+        expect("Three")
+    }
+
+    @Test fun losingTheOriginalDuringRotationPromotesThePendingCenterAndKeepsAllSurvivors() {
+        addFourth()
         fun players() = controls.pictures(owner, primary, null).map { checkNotNull(it.engine) }
         val before = ui.runOnIdle { players() }
-        expect("Four")
         ui.mainClock.autoAdvance = false
         press(KeyEvent.KEYCODE_DPAD_LEFT)
         ui.mainClock.advanceTimeBy(64)

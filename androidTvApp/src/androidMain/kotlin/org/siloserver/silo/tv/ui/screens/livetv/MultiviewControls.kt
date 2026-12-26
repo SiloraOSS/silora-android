@@ -372,9 +372,12 @@ internal class MultiviewControls(
                 if (panel == Panel.Actions || panel == Panel.Change || panel == Panel.Swap) panel = null
             }
             if (problem != null || panel == null) events = null
-            if (problem != null || !active) selectNew = null
-            else if (pending?.ready == true) {
-                listen(primary, pending.channel.key)
+            // A different picture can fail while a replacement waits for
+            // release. Keep the accepted selection until its own slot leaves.
+            val requested = selectNew?.key
+            if (requested == null || !active || requested !in remaining) selectNew = null
+            else if (tile(requested)?.ready == true) {
+                listen(primary, requested)
                 selectNew = null
             }
         }
