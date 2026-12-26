@@ -32,6 +32,7 @@ class RecordingService : Service() {
     private var nextStart: Job? = null
     private var deliveries = 0
     private var lastStart = 0
+    @Volatile private var timedOut = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -58,15 +59,23 @@ class RecordingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStart = startId
         val ticket = DvrTicket.read(intent)
+        // Only Android's null START_STICKY delivery is a restart. A malformed
+        // explicit command has no right to take over an interrupted capture.
+        if (intent != null && ticket == null) {
+            stopIfIdle()
+            return START_NOT_STICKY
+        }
         val runtime = DvrRuntime.current
         try {
             checkNotNull(runtime)
+            check(!timedOut)
             promote()
         } catch (_: RuntimeException) {
             finishHandoff(ticket)
             runtime?.launch {
                 serialize {
                     ticket?.let(starting::remove)
+                    if (ticket == null) endRestarts(if (timedOut) DvrIssue.Timeout else DvrIssue.Busy)
                     for (owner in repository.owners()) {
                         val row = ticket?.let { repository.read(owner).airing(it.id) } ?: continue
                         if (row.pending && ticket.matches(row)) repository.change(owner) {
@@ -79,7 +88,7 @@ class RecordingService : Service() {
             stopIfIdle()
             return START_NOT_STICKY
         }
-        dispatch(runtime, ticket, handoff = true)
+        dispatch(runtime, ticket, handoff = true, serviceRestart = intent == null)
         return START_STICKY
     }
 
@@ -99,24 +108,40 @@ class RecordingService : Service() {
         }
     }
 
-    private fun dispatch(runtime: DvrRuntime, ticket: DvrTicket?, handoff: Boolean) {
+    private fun DvrRuntime.endRestarts(reason: DvrIssue) {
+        for (owner in repository.owners()) {
+            val waiting = repository.read(owner).airings.filter { it.restartUntil != null && it.pending && it.id !in jobs }
+            if (waiting.isNotEmpty()) repository.change(owner) { state ->
+                waiting.fold(state) { saved, row -> saved.retireRestart(row.ticket, reason) }
+            }
+        }
+    }
+
+    private fun dispatch(runtime: DvrRuntime, ticket: DvrTicket?, handoff: Boolean, serviceRestart: Boolean = false) {
         deliveries++
         scope.launch {
+            val accepted = mutableListOf<DvrJob>()
             try {
-                if (ticket == null) withContext(Dispatchers.IO) { runtime.restore() }
+                if (serviceRestart) withContext(Dispatchers.IO) { runtime.restore() }
                 val batch = runtime.serialize {
                     ticket?.let(starting::remove)
+                    if (timedOut) {
+                        endRestarts(DvrIssue.Timeout)
+                        return@serialize emptyList()
+                    }
                     val now = dvrNow()
-                    val due = dueRecordings(repository.owners().associateWith(repository::read),
-                        jobs.keys, ticket, alarms.allowed, now)
+                    val due = dueRecordings(sessions.forDispatch(repository.owners()).associateWith(repository::read),
+                        jobs.keys, ticket, alarms.allowed, now, serviceRestart = serviceRestart)
                     if (due.isEmpty()) {
                         // The head can expire, move, or be cancelled during a cold handoff.
                         // Its alarm has already been consumed, so re-arm the next valid head.
                         reschedule(force = true)
                         return@serialize emptyList()
                     }
-                    val accepted = due.map { (owner, row) ->
-                        DvrJob(this, owner, row).also { jobs[row.id] = it }
+                    for ((owner, row) in due) {
+                        val task = DvrJob(this, owner, row, serviceRestart = serviceRestart && row.restartUntil != null)
+                        jobs[row.id] = task
+                        accepted.add(task)
                     }
                     try {
                         reschedule()
@@ -125,9 +150,10 @@ class RecordingService : Service() {
                         // the next alarm fails. Finish will retry the remaining queue.
                         android.util.Log.w("SiloraDvr", "Queue update failed: ${error.javaClass.simpleName}")
                     }
-                    accepted
+                    accepted.toList()
                 }
                 for (task in batch) {
+                    if (timedOut) task.cancel(DvrIssue.Timeout)
                     running.add(task)
                     watchNext(runtime)
                     // Acquire each capture lock before finally releases the alarm handoff.
@@ -139,12 +165,20 @@ class RecordingService : Service() {
                             stopIfIdle()
                         }
                     }
+                    accepted.remove(task)
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
                 android.util.Log.w("SiloraDvr", "Start failed: ${error.javaClass.simpleName}")
             } finally {
+                // The service can disappear after serialized admission but
+                // before the main dispatcher receives the jobs. Retire those
+                // tickets so a pending continuation cannot outlive the service.
+                for (task in accepted) {
+                    task.cancel(if (timedOut) DvrIssue.Timeout else DvrIssue.Interrupted)
+                    runtime.launch { task.run() }
+                }
                 deliveries--
                 if (handoff) finishHandoff(ticket)
                 stopIfIdle()
@@ -164,7 +198,22 @@ class RecordingService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
+        timedOut = true
         running.forEach { it.cancel(DvrIssue.Timeout) }
+        val expired = running.map { it.owner to it.ticket }
+        DvrRuntime.current?.launch {
+            serialize {
+                endRestarts(DvrIssue.Timeout)
+                for ((owner, ticket) in expired) {
+                    val row = repository.read(owner).airing(ticket.id) ?: continue
+                    if (ticket.matches(row) && row.immediate && row.active && row.status != DvrStatus.Finishing) {
+                        repository.change(owner) {
+                            it.replace(row.copy(status = DvrStatus.Finishing, issue = DvrIssue.Timeout))
+                        }
+                    }
+                }
+            }
+        }
         // Android grants only a brief grace period after the shared dataSync budget is exhausted.
         scope.launch { delay(2_000); stopSelf() }
     }

@@ -98,6 +98,24 @@ class DvrSessionsTest {
         assertNull(sessions.open(owner))
     }
 
+    @Test fun aKnownInactiveProfileDoesNotSpendAnIdleWakeAheadOfTheCurrentOne() = runBlocking {
+        signIn("first")
+        val owner = DvrOwner.of(active, profile)
+        val guest = DvrOwner.of(active, "guest")
+        val other = DvrOwner.of(active.copy(serverId = "elsewhere"), profile)
+        val all = listOf(other, guest, owner)
+        assertEquals(listOf(owner), sessions.forDispatch(all))
+        accounts.setCachedProfiles(active.localAccountId, listOf(CachedProfile(profile, "Viewer"),
+            CachedProfile("guest", "Guest", hasPin = true)))
+        accounts.setProfileId(active.serverId, "guest")
+        assertEquals(listOf(guest), sessions.forDispatch(all))
+        // The choice of alarm never grants the right to open the source.
+        assertFalse(sessions.current(guest))
+        assertNull(sessions.open(owner))
+        accounts.setProfileId(active.serverId, profile)
+        assertEquals(listOf(owner), sessions.forDispatch(all))
+    }
+
     @Test fun protectedIdentityNeedsForegroundProofAfterSelectionAndEveryTransition() = runBlocking {
         signIn("first", protected = true)
         val owner = DvrOwner.of(active, profile)

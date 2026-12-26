@@ -11,12 +11,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.tv.ui.screens.livetv.liveTvHttpClient
 
+// The viewer approved the original handoff only. A sticky restart must have
+// a genuinely free connection, even if someone is now on the same channel.
+internal fun DvrAiring.mayReleaseViewer(alreadyReleased: Boolean) = !alreadyReleased && restartUntil == null
+
 /** Exactly one service-owned job for each accepted ticket. No callbacks from a retired writer
  * may update a newer attempt. Wall-clock changes cannot extend a running transfer. */
 internal class DvrJob(
     private val runtime: DvrRuntime,
     val owner: DvrOwner,
     val airing: DvrAiring,
+    private val serviceRestart: Boolean = false,
 ) {
     val ticket = airing.ticket
     @Volatile var claimed = false
@@ -57,6 +62,8 @@ internal class DvrJob(
 
     private fun current(): DvrAiring? = repository.read(owner).airing(ticket.id)?.takeIf(ticket::matches)
 
+    private fun canBegin(row: DvrAiring) = row.permitsTransfer(runtime.alarms.allowed, serviceRestart, dvrNow())
+
     private suspend fun waitFor(ms: Long, released: (() -> Boolean)? = null) {
         val until = SystemClock.elapsedRealtime() + ms
         while (ready && released?.invoke() != true) {
@@ -70,6 +77,7 @@ internal class DvrJob(
     suspend fun run() {
         var result = DvrIssue.Interrupted
         try {
+            if (cancelled != null) return
             lock = runtime.context.recordingLock("capture", remaining.coerceIn(1, (dvrMaxSeconds + 15) * 1000) + 30_000)
             result = withContext(Dispatchers.IO) {
                 val deadlineJob = launch {
@@ -122,7 +130,7 @@ internal class DvrJob(
             val row = current() ?: return DvrIssue.Interrupted
             if (!claimed && !row.canArm) return DvrIssue.Interrupted
             val preflight = try {
-                runtime.preflight(owner, row, assess = checkHls) { source ->
+                runtime.preflight(owner, row, assess = checkHls, serviceRestart = serviceRestart) { source ->
                     // Resolve aliases first, then wait for higher-priority jobs without polling
                     // the provider or writing fresh probes every time through this loop.
                     while (ready && !claimed && runtime.serialize {
@@ -146,7 +154,7 @@ internal class DvrJob(
             checkClock()
             if (!ready || current() == null) break
             if (!preflight.store.isCurrent(preflight.source.playlist)) return DvrIssue.Source
-            if (!claimed && !row.immediate && !runtime.alarms.allowed) return DvrIssue.Alarm
+            if (!claimed && !canBegin(row)) return if (row.immediate) DvrIssue.Interrupted else DvrIssue.Alarm
             if (!reserved) {
                 // If we are about to displace anyone, verify storage *after* a potentially
                 // slow account request too. A detached drive must leave the viewer alone.
@@ -158,8 +166,9 @@ internal class DvrJob(
                 var closingSocket = false
                 val decision = withContext(Dispatchers.Main.immediate) {
                     if (!ready || !preflight.store.identityCurrent || !runtime.sessions.current(owner) ||
-                        !claimed && !row.immediate && !runtime.alarms.allowed) DvrDecision.Declined
-                    else runtime.connections.reserve(owner, row, preflight.source, preflight.counts, !released, checkHls).also {
+                        !claimed && !canBegin(row)) DvrDecision.Declined
+                    else runtime.connections.reserve(owner, row, preflight.source, preflight.counts,
+                        row.mayReleaseViewer(released), checkHls).also {
                         if (it == DvrDecision.Full && !claimed) {
                             writerReleased = runtime.connections.watchRelease(preflight.source)
                             closingSocket = runtime.connections.justReleased(preflight.source)
@@ -187,9 +196,9 @@ internal class DvrJob(
                         continue
                     }
                     DvrDecision.Full -> {
-                        if (claimed) {
-                            // A reconnecting writer keeps its local slot while the closed
-                            // socket drains from the provider. Never wait without a bound.
+                        if (claimed || row.restartUntil != null) {
+                            // A closed socket may still count at the provider on either
+                            // kind of recovery. Never wait without a bound.
                             if (retries >= 3) return DvrIssue.Conflict
                             result = DvrIssue.Conflict
                             waitFor(2_000L shl retries++)
@@ -247,9 +256,10 @@ internal class DvrJob(
     private suspend fun claim(): Boolean = runtime.serialize {
         val row = current() ?: return@serialize false
         if (jobs[row.id] !== this@DvrJob || !ready || !sessions.current(owner)) return@serialize false
-        if (if (claimed) !row.active else !row.canArm) return@serialize false
+        if (if (claimed) !row.active else !row.canArm || !canBegin(row)) return@serialize false
+        if (row.restartUntil != null && repository.read(owner).recordings[row.id]?.id != row.id) return@serialize false
         repository.change(owner) { library ->
-            library.replace(row.copy(status = DvrStatus.Recording, issue = DvrIssue.None))
+            library.replace(row.copy(status = DvrStatus.Recording, issue = DvrIssue.None, restartUntil = null))
                 .index(library.recordings[row.id] ?: DvrRecording(row.id))
         }
         claimed = true

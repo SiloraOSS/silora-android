@@ -1,6 +1,7 @@
 package org.siloserver.silo.tv.dvr
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.livetv.LiveTvStore
@@ -8,6 +9,20 @@ import org.siloserver.silo.common.livetv.ProviderFailure
 import org.siloserver.silo.common.livetv.ProviderProblem
 import org.siloserver.silo.common.livetv.XtreamConnections
 import org.siloserver.silo.tv.ui.screens.livetv.liveTvHttpClient
+
+private const val RESTART_GRACE_SECONDS = 60L
+
+/** Recheck at dispatch, preflight, reservation and claim. A permission grant
+ * never turns a sticky-only continuation into an ordinary scheduled start. */
+internal fun DvrAiring.permitsTransfer(exact: Boolean, serviceRestart: Boolean, now: Long): Boolean = when {
+    restartUntil != null -> serviceRestart && immediate && fixed && !allowSwitch && !hidden && !deletionPending &&
+        status == DvrStatus.Pending && issue == DvrIssue.Interrupted && isDue(now) &&
+        restartUntil <= end && restartUntil - now in 1..RESTART_GRACE_SECONDS && end - start in 1..dvrMaxSeconds
+    !immediate -> exact
+    else -> active || pending && issue in setOf(DvrIssue.None, DvrIssue.Conflict)
+}
+
+internal fun DvrAiring.needsWakeup(now: Long) = canArm && !immediate && restartUntil == null && end > now
 
 /** The ticket delivered by Android must still refer to an eligible occurrence. Batch all
  * eligible alarms in the pre-roll, but a Record now request can start only its own manual job. */
@@ -17,11 +32,17 @@ internal fun dueRecordings(
     ticket: DvrTicket?,
     exact: Boolean,
     now: Long,
+    serviceRestart: Boolean = false,
 ): List<Pair<DvrOwner, DvrAiring>> {
+    if (ticket == null && !serviceRestart) return emptyList()
     val due = owners.flatMap { (owner, library) ->
         library.airings.filter {
             it.canArm && it.id !in running && it.start <= now + DVR_LEAD_SECONDS && it.end > now &&
-                (if (it.immediate) ticket?.matches(it) == true else exact)
+                it.permitsTransfer(exact, serviceRestart && ticket == null, now) && when {
+                    it.restartUntil != null -> library.recordings[it.id]?.id == it.id
+                    it.immediate -> it.issue == DvrIssue.None && ticket?.matches(it) == true
+                    else -> true
+                }
         }.map { owner to it }
     }
     if (ticket != null && due.none { ticket.matches(it.second) }) return emptyList()
@@ -33,15 +54,16 @@ internal fun dueRecordings(
 internal fun DvrRuntime.reschedule(force: Boolean = false) {
     val now = dvrNow()
     val owners = repository.owners()
-    val queue = owners.flatMap { owner -> repository.read(owner).airings.filter { it.pending } }
-    val byId = queue.associateBy { it.id }
+    val eligible = sessions.forDispatch(owners)
+    val queue = owners.associateWith { owner -> repository.read(owner).airings.filter { it.pending } }
+    val byId = queue.values.flatten().associateBy { it.id }
     for (job in jobs.values) {
         job.checkClock()
         if (!job.claimed && byId[job.ticket.id]?.let { job.ticket.matches(it) && it.canArm } != true) {
             job.cancel(DvrIssue.Interrupted)
         }
     }
-    val head = queue.filter { it.canArm && it.end > now && !it.immediate && it.id !in jobs }
+    val head = eligible.flatMap { queue.getValue(it) }.filter { it.needsWakeup(now) && it.id !in jobs }
         .minWithOrNull(dvrPriority)
     val ready = alarms.arm(head, force)
     for (owner in owners) {
@@ -50,8 +72,10 @@ internal fun DvrRuntime.reschedule(force: Boolean = false) {
                 when {
                     !row.pending || row.id in jobs -> row
                     row.end <= now -> row.outcome(library.recordings[row.id],
-                        row.issue.takeUnless { it == DvrIssue.None } ?: DvrIssue.Late, false)
+                        row.issue.takeUnless { it == DvrIssue.None } ?:
+                            if (owner in eligible) DvrIssue.Late else DvrIssue.Authorization, false)
                     !row.canArm || row.immediate -> row
+                    owner !in eligible -> row.copy(status = DvrStatus.Pending)
                     !ready -> row.copy(status = DvrStatus.Attention, issue = DvrIssue.Alarm)
                     row.issue == DvrIssue.GuideChange -> row.copy(status = DvrStatus.Attention)
                     else -> row.copy(status = DvrStatus.Scheduled,
@@ -61,8 +85,11 @@ internal fun DvrRuntime.reschedule(force: Boolean = false) {
         }
     }
     scope.launch(Dispatchers.Main.immediate) {
-        val ticket = connections.warning.value?.airing?.ticket ?: return@launch
-        if (byId[ticket.id]?.let { ticket.matches(it) && it.canArm } != true) connections.clear(ticket)
+        val warning = connections.warning.value ?: return@launch
+        val ticket = warning.airing.ticket
+        if (warning.owner !in eligible || byId[ticket.id]?.let { ticket.matches(it) && it.canArm } != true) {
+            connections.clear(ticket)
+        }
     }
 }
 
@@ -72,7 +99,59 @@ internal fun DvrAiring.handoffFailed(media: DvrRecording? = null): DvrAiring =
     if (immediate) outcome(media, DvrIssue.Busy, false)
     else copy(status = DvrStatus.Attention, issue = DvrIssue.Busy)
 
-internal fun DvrAiring.recoverable() = active || immediate && pending && issue == DvrIssue.None
+internal fun DvrAiring.recoverable() = active || immediate && pending && issue == DvrIssue.None && restartUntil == null
+
+// An earlier application/receiver restore may finish before Android delivers
+// the null service intent. Do not consume that continuation or renew its cap.
+internal fun DvrLibrary.cleanHandoffs(running: Set<String>, starting: Set<DvrTicket>, now: Long) =
+    copy(airings = airings.map { row ->
+        when {
+            !row.immediate || !row.pending || row.recoverable() || row.id in running || row.ticket in starting -> row
+            row.restartUntil != null && recordings[row.id]?.id == row.id &&
+                row.permitsTransfer(exact = false, serviceRestart = true, now = now) -> row
+            else -> row.outcome(recordings[row.id], row.issue, false)
+        }
+    })
+
+internal fun DvrLibrary.retireRestart(ticket: DvrTicket, reason: DvrIssue): DvrLibrary {
+    val row = airing(ticket.id) ?: return this
+    if (!ticket.matches(row) || !row.immediate || !row.pending || row.restartUntil == null) return this
+    return replace(row.outcome(recordings[row.id], reason, false))
+}
+
+internal fun DvrLibrary.recoverOrphan(row: DvrAiring, recovered: DvrRecording, now: Long, exact: Boolean): DvrLibrary {
+    if (airing(row.id) != row || !row.recoverable() || recovered.id != row.id) return this
+    val before = recordings[row.id]
+    // claim() persists the active status and its first checkpoint atomically.
+    // A request interrupted on its way to the service never reached that point.
+    val started = before?.id == row.id && (row.status == DvrStatus.Recording && row.issue == DvrIssue.None ||
+        row.status == DvrStatus.Reconnecting && row.issue == DvrIssue.Network)
+    val restart = row.immediate && !exact
+    val result = when {
+        row.status == DvrStatus.Finishing -> row.outcome(recovered, row.issue, row.issue == DvrIssue.None)
+        row.end <= now || row.immediate && (!started || !row.isDue(now) || row.hidden || row.deletionPending) ->
+            row.outcome(recovered, row.issue.takeIf { it == DvrIssue.Timeout } ?: DvrIssue.Interrupted, false)
+        row.immediate && row.end - row.start !in 1..dvrMaxSeconds -> row.outcome(recovered, DvrIssue.Timeout, false)
+        else -> row.copy(status = DvrStatus.Pending, revision = row.revision + 1, issue = DvrIssue.Interrupted,
+            immediate = restart, fixed = true, allowSwitch = false,
+            restartUntil = if (restart) minOf(row.end, now + RESTART_GRACE_SECONDS) else null)
+    }
+    val state = if (before == null && !recovered.hasParts && result.finished) this
+        else index(recovered.copy(resumeMs = before?.resumeMs ?: 0))
+    return state.replace(result)
+}
+
+// A coroutine delay uses elapsed time and cannot wake the device. The durable
+// wall-clock cap is also checked on every restore if this process disappears.
+private fun DvrRuntime.expireRestart(owner: DvrOwner, row: DvrAiring) {
+    val until = row.restartUntil ?: return
+    launch {
+        delay((until * 1000 - System.currentTimeMillis()).coerceIn(0, RESTART_GRACE_SECONDS * 1000))
+        serialize {
+            if (row.id !in jobs) repository.change(owner) { it.retireRestart(row.ticket, DvrIssue.Interrupted) }
+        }
+    }
+}
 
 // A simultaneous restore may finalize and compact a recording the moment
 // the queue lock is released. Keep each active row and its original full
@@ -87,14 +166,9 @@ internal suspend fun DvrRuntime.restore() = withContext(Dispatchers.IO) {
     val owners = repository.owners()
     for (owner in owners) {
         val orphaned = serialize {
-            val snapshot = repository.change(owner) { state ->
-                // Older interrupted handoffs may still be in the pending queue. A blocked
-                // immediate item has no alarm. Leave it visible as a failed attempt.
-                state.copy(airings = state.airings.map { row ->
-                    if (row.immediate && row.pending && !row.recoverable() && row.id !in jobs && row.ticket !in starting)
-                        row.outcome(state.recordings[row.id], row.issue, false)
-                    else row
-                })
+            val snapshot = repository.change(owner) { it.cleanHandoffs(jobs.keys, starting, dvrNow()) }
+            for (row in snapshot.airings) {
+                if (row.pending && row.restartUntil != null && row.id !in jobs) expireRestart(owner, row)
             }
             snapshot.orphaned(jobs.keys, starting)
         }
@@ -102,16 +176,8 @@ internal suspend fun DvrRuntime.restore() = withContext(Dispatchers.IO) {
             val recovered = storage.recover(row.destination, before)
             serialize {
                 if (row.id in jobs || row.ticket in starting) return@serialize
-                repository.change(owner) { state ->
-                    if (state.airing(row.id) != row) return@change state
-                    val result = if (row.end <= dvrNow() || row.status == DvrStatus.Finishing) {
-                        row.outcome(recovered, DvrIssue.Interrupted, row.status == DvrStatus.Finishing && row.issue == DvrIssue.None)
-                    } else {
-                        row.copy(status = DvrStatus.Pending, revision = row.revision + 1, issue = DvrIssue.Interrupted,
-                            immediate = false, fixed = true)
-                    }
-                    state.index(recovered.copy(resumeMs = state.recordings[row.id]?.resumeMs ?: 0)).replace(result)
-                }
+                val saved = repository.change(owner) { it.recoverOrphan(row, recovered, dvrNow(), alarms.allowed) }
+                saved.airing(row.id)?.takeIf { it.pending }?.let { expireRestart(owner, it) }
             }
         }
         serialize { repository.change(owner) { DvrSchedule.expand(it, dvrNow()) } }
@@ -143,8 +209,12 @@ internal fun DvrLibrary.suspendSchedules(issue: DvrIssue, playlist: String?, rem
         },
         airings = airings.mapNotNull { row ->
             when {
-                !matches(row.channel) || !row.pending -> row
-                row.immediate || removed && hasStarted(row) -> row.outcome(recordings[row.id], issue, false)
+                !matches(row.channel) -> row
+                row.immediate && row.active && row.status != DvrStatus.Finishing ->
+                    row.copy(status = DvrStatus.Finishing, issue = issue, allowSwitch = false)
+                !row.pending -> row
+                row.immediate || removed && hasStarted(row) ->
+                    row.outcome(recordings[row.id], issue, false)
                 removed -> null
                 row.issue == issue -> row
                 else -> row.copy(status = DvrStatus.Attention, issue = issue, revision = row.revision + 1)
@@ -208,10 +278,14 @@ internal suspend fun DvrRuntime.preflight(
     owner: DvrOwner,
     row: DvrAiring,
     assess: Boolean = false,
+    serviceRestart: Boolean = false,
     beforeChecks: suspend (DvrSource) -> Unit = {},
 ): DvrPreflight {
     val store = sessions.open(owner) ?: throw DvrFailure(DvrIssue.Authorization)
-    if (!row.immediate && !alarms.allowed) throw DvrFailure(DvrIssue.Alarm)
+    if (!row.permitsTransfer(alarms.allowed, serviceRestart, dvrNow()))
+        throw DvrFailure(if (row.immediate) DvrIssue.Interrupted else DvrIssue.Alarm)
+    if (row.restartUntil != null && repository.read(owner).recordings[row.id]?.id != row.id)
+        throw DvrFailure(DvrIssue.Interrupted)
     if (row.end - row.start !in 1..dvrMaxSeconds) throw DvrFailure(DvrIssue.Timeout)
     val source = sourceFor(store, row.channel)
     beforeChecks(source)

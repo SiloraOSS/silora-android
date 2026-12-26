@@ -124,6 +124,9 @@ internal data class DvrAiring(
     val hidden: Boolean = false,
     // Retain the original file list until an explicitly confirmed deletion finishes.
     val deletionPending: Boolean = false,
+    // A claimed Record now interrupted without alarm access can only be
+    // continued by Android's sticky service restart before this Unix second.
+    val restartUntil: Long? = null,
 ) {
     val pending get() = status in setOf(DvrStatus.Pending, DvrStatus.Scheduled, DvrStatus.Attention)
     val active get() = status in setOf(DvrStatus.Starting, DvrStatus.Recording, DvrStatus.Reconnecting, DvrStatus.Finishing)

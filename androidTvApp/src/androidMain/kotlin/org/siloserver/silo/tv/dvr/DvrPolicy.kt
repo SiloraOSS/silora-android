@@ -123,7 +123,7 @@ internal fun DvrAiring.outcome(recording: DvrRecording?, reason: DvrIssue, stopp
         recording?.firstWrite != null && recording.firstWrite >= start + 2 && recording.gaps.isEmpty() -> DvrIssue.Late
         else -> DvrIssue.Interrupted
     }
-    return copy(status = result, issue = issue)
+    return copy(status = result, issue = issue, restartUntil = null)
 }
 
 /** Keep the opaque playlist key for stream identity and a transitive set of aliases for limits.

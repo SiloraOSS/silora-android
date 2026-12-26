@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,6 +16,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
+import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.LivePlaylist
+import org.siloserver.silo.common.livetv.ProviderLogin
+import org.siloserver.silo.common.livetv.XtreamConnections
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -128,6 +133,128 @@ class DvrDispatchTest {
             assertTrue(retired.finished)
             assertEquals(failure, retired.issue)
             assertTrue(due(retired).isEmpty())
+        }
+    }
+
+    private val claimed = item.copy(immediate = true, status = DvrStatus.Recording, allowSwitch = true, end = start + 300)
+    private val interrupted = DvrLibrary(airings = listOf(claimed)).index(watch)
+
+    private fun DvrLibrary.restart(now: Long = start + 5, exact: Boolean = false, running: Set<String> = emptySet()) =
+        dueRecordings(mapOf(owner to this), running, null, exact, now, serviceRestart = true).map { it.second }
+
+    @Test fun onlyAStickyRestartMayResumeClaimedRecordNowWithoutExactAccess() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        val before = interrupted.recoverOrphan(claimed, watch, start + 5, DvrAlarms(context).allowed)
+        val saved = Json.decodeFromString(DvrLibrary.serializer(), Json.encodeToString(DvrLibrary.serializer(), before))
+        val row = saved.airings.single()
+        assertEquals(start + 65, row.restartUntil)
+        assertTrue(row.immediate && row.fixed && row.revision > claimed.revision)
+        assertFalse(row.allowSwitch || row.needsWakeup(start + 5))
+        assertTrue(row.permitsTransfer(false, true, start + 5))
+        assertFalse(row.permitsTransfer(false, false, start + 5))
+        assertEquals(listOf(row), saved.restart())
+        assertTrue(saved.restart(running = setOf(row.id)).isEmpty())
+        assertTrue(saved.copy(recordings = emptyMap()).restart().isEmpty())
+        assertTrue(saved.replace(row.copy(allowSwitch = true)).restart().isEmpty())
+        assertTrue(saved.replace(row.copy(fixed = false)).restart().isEmpty())
+        assertTrue(saved.replace(row.copy(issue = DvrIssue.Authorization)).restart().isEmpty())
+        assertTrue(saved.restart(now = start - 1).isEmpty())
+        assertTrue(saved.restart(now = start + 65).isEmpty())
+        for (exact in listOf(false, true)) {
+            for (ticket in listOf(null, claimed.ticket, row.ticket)) {
+                assertTrue(dueRecordings(mapOf(owner to saved), emptySet(), ticket, exact, start + 5).isEmpty())
+            }
+        }
+        // An earlier restore, a late second drive inspection or a permission
+        // grant cannot extend the continuation or create a regular wakeup.
+        assertEquals(saved, saved.cleanHandoffs(emptySet(), emptySet(), start + 20))
+        assertEquals(saved, saved.recoverOrphan(claimed, watch, start + 20, exact = true))
+        assertTrue(saved.orphaned(emptySet(), emptySet()).isEmpty())
+        assertEquals(listOf(row), saved.restart(exact = true))
+        assertTrue(saved.replace(item.copy(id = "another")).restart().none { it.id == "another" })
+    }
+
+    @Test fun grantedExactAccessStillRecoversViaAlarmAndScheduledWorkNeverBorrowsManualAccess() {
+        val exact = interrupted.recoverOrphan(claimed, watch, start + 5, exact = true)
+        val row = exact.airings.single()
+        assertFalse(row.immediate || row.allowSwitch)
+        assertNull(row.restartUntil)
+        assertTrue(row.needsWakeup(start + 5))
+        assertEquals(listOf(row), due(row, ticket = row.ticket, now = start + 5))
+        assertTrue(exact.restart(exact = false).isEmpty())
+        val scheduled = claimed.copy(immediate = false)
+        val restored = interrupted.replace(scheduled).recoverOrphan(scheduled, watch, start + 5, exact = false)
+        assertTrue(restored.restart().isEmpty())
+        assertFalse(restored.airings.single().permitsTransfer(exact = false, serviceRestart = true, now = start + 5))
+        assertEquals(restored.airings, restored.restart(exact = true))
+    }
+
+    @Test fun unclaimedUnindexedStoppedExpiredAndTimedOutCapturesHaveNoContinuation() {
+        val reconnecting = claimed.copy(status = DvrStatus.Reconnecting, issue = DvrIssue.Network)
+        val retry = interrupted.replace(reconnecting).recoverOrphan(reconnecting, watch, start + 5, exact = false)
+        assertEquals(1, retry.restart().size)
+        val empty = interrupted.copy(recordings = emptyMap())
+        assertTrue(empty.recoverOrphan(claimed, DvrRecording(item.id), start + 5, false).airings.single().finished)
+        val stopped = claimed.copy(status = DvrStatus.Finishing)
+        for (row in listOf(claimed.copy(status = DvrStatus.Pending), claimed.copy(status = DvrStatus.Starting),
+            stopped, stopped.copy(issue = DvrIssue.Timeout), claimed.copy(issue = DvrIssue.Timeout),
+            claimed.copy(start = start + 10), claimed.copy(end = start + 5),
+            claimed.copy(end = start + dvrMaxSeconds + 1))) {
+            val result = interrupted.replace(row).recoverOrphan(row, watch, start + 5, exact = false)
+            assertTrue(result.airings.single().finished)
+            assertTrue(result.restart().isEmpty())
+            assertNull(result.airings.single().restartUntil)
+            assertEquals(watch, result.recordings[row.id])
+        }
+        val short = claimed.copy(end = start + 10)
+        val limited = interrupted.replace(short).recoverOrphan(short, watch, start + 5, exact = false)
+        assertEquals(short.end, limited.airings.single().restartUntil)
+        assertTrue(limited.restart(now = short.end).isEmpty())
+    }
+
+    @Test fun failedRestartExpiryCancellationAndSignOutKeepMediaAndInvalidateLateCallbacks() {
+        val saved = interrupted.recoverOrphan(claimed, watch, start + 5, exact = false)
+        val row = saved.airings.single()
+        assertEquals(saved, saved.retireRestart(claimed.ticket, DvrIssue.Interrupted))
+        val cancelled = DvrSchedule.skip(saved, row.id)
+        assertEquals(DvrStatus.Stopped, cancelled.airings.single().status)
+        assertEquals(cancelled, cancelled.retireRestart(row.ticket, DvrIssue.Interrupted))
+        val expired = saved.cleanHandoffs(emptySet(), emptySet(), start + 65)
+        assertEquals(DvrIssue.Interrupted, expired.airings.single().issue)
+        assertEquals(expired, saved.retireRestart(row.ticket, DvrIssue.Interrupted))
+        val timedOut = saved.retireRestart(row.ticket, DvrIssue.Timeout)
+        assertEquals(DvrIssue.Timeout, timedOut.airings.single().issue)
+        for (state in listOf(expired, timedOut, cancelled, saved.retireRestart(row.ticket, DvrIssue.Busy),
+            saved.suspendSchedules(DvrIssue.Authorization, null, removed = true),
+            saved.suspendSchedules(DvrIssue.Authorization, null, removed = false),
+            saved.suspendSchedules(DvrIssue.Source, channel.playlist, removed = false))) {
+            assertEquals(watch, state.recordings[row.id])
+            assertTrue(state.airings.single().finished)
+            assertTrue(state.restart(exact = true).isEmpty())
+            assertEquals(state, state.recoverOrphan(claimed, watch, start + 10, exact = false))
+        }
+        val revoked = interrupted.suspendSchedules(DvrIssue.Authorization, null, removed = true)
+        val finishing = revoked.airings.single()
+        assertEquals(DvrStatus.Finishing, finishing.status)
+        assertEquals(revoked, revoked.recoverOrphan(claimed, watch, start + 5, exact = false))
+        assertTrue(revoked.recoverOrphan(finishing, watch, start + 5, false).airings.single().finished)
+    }
+
+    @Test fun stickyRecoveryCannotDisplaceTheCurrentViewerEvenOnTheSameChannel() {
+        val list = LivePlaylist(ProviderLogin("https://fixture.example", "subscriber", "fixture"), "Stations")
+        val key = channel.copy(playlist = list.key)
+        val source = requireNotNull(DvrSource.resolve(listOf(list), key))
+        val active = claimed.copy(program = item.program.copy(channel = key))
+        val row = interrupted.replace(active).recoverOrphan(active, watch, start + 5, false).restart().single()
+        for (id in listOf(key.id, key.id + 1)) {
+            val connections = DvrConnections { start + 5 }
+            val viewer = DvrViewing(owner, ChannelKey(list.key, id), source.provider, 1, DvrViewing.Kind.Primary) {
+                error("A prior Record now confirmation cannot authorize a new switch")
+            }
+            connections.track { listOf(viewer) }
+            assertEquals(DvrDecision.Full, connections.reserve(owner, row, source, XtreamConnections(1, 1),
+                mayRelease = row.mayReleaseViewer(alreadyReleased = false)))
+            assertNull(connections.warning.value)
         }
     }
 

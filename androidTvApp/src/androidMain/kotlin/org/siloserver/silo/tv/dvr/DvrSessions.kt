@@ -49,6 +49,16 @@ internal class DvrSessions(
         return saved
     }
 
+    // An inactive profile has no credentials here. Don't spend a limited
+    // idle wake on it ahead of a timer the selected profile can record.
+    // Keep alarms through transient registry gaps and PIN prompts. This
+    // selects candidates only. open() still checks the proof and tokens.
+    fun forDispatch(owners: List<DvrOwner>): List<DvrOwner> {
+        val active = account() ?: return owners
+        val profile = active.profileId ?: return owners
+        return owners.filter { it.matches(active, profile) && it.sameLogin(active) }
+    }
+
     // A watch action may be queued behind a long guide update. Only revoke
     // the grant we just checked, never a newer foreground visit.
     private fun currentGrant(): Grant? {

@@ -2303,6 +2303,17 @@ window in 12-hour and 24-hour locales. DvrNavigationTest covers the date
 break. Retain the storage setup hint about closely spaced starts. Even a
 successful exact alarm request can be deferred while the device sleeps.
 
+Test DvrSessions.forDispatch when the inactive profile has the earlier
+timer. DvrQueue, RecordingReceiver and RecordingService must agree on
+which profile is eligible. Never treat the chosen alarm as proof of PIN
+access. DvrSessionsTest covers the profile change and return. On API 31+
+with alarm access denied, a manual capture already claimed may resume
+only on a promoted START_STICKY null-intent delivery with an intact
+checkpoint, verified source and a free connection. Keep DvrJob admission
+and DvrQueue expiry checks together. DvrDispatchTest covers the bounded
+restart interval, permission changes, stale delivery, timeout, stop and
+missing checkpoint. An ordinary scheduled start still needs alarm access.
+
 ## TV standby recording trial (`tv-dvr-standby`)
 
 Keep the DVR1A fixture components in `androidTvApp/src/debug`. The TV main

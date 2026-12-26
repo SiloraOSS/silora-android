@@ -125,7 +125,8 @@ class RecordingReceiver : BroadcastReceiver() {
                         val (owner, row) = entry
                         if (!ticket.matches(row) || !row.canArm || jobs.containsKey(row.id)) return@serialize
                         val now = dvrNow()
-                        if (!alarms.allowed || now < row.start - DVR_LEAD_SECONDS || now >= row.end) {
+                        if (!alarms.allowed || now < row.start - DVR_LEAD_SECONDS || now >= row.end ||
+                            sessions.forDispatch(listOf(owner)).isEmpty()) {
                             reschedule(force = true)
                         } else if (!context.beginRecording(ticket)) {
                             repository.change(owner) { it.replace(row.copy(status = DvrStatus.Attention, issue = DvrIssue.Busy)) }
