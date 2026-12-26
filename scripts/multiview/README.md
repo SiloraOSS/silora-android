@@ -151,6 +151,25 @@ adb -s "$ANDROID_SERIAL" logcat -b main --pid="$(adb -s "$ANDROID_SERIAL" shell 
    check actual presentation. These samples cannot establish speaker output,
    lip sync or whether a frame flashed blank.
 
+### Sports Guide entry
+
+Build the isolated probe with `-PsiloraSportsOrigin=` to disable remote
+sports metadata. Start the local server before the probe first loads its
+guide. Use a fresh isolated install if it has cached the regular schedule.
+
+```sh
+python3 -B scripts/multiview/feeds.py --scenario four --sports
+```
+
+The synthetic current hour on Horizons and its mirror includes one NFL
+listing on Sky Weather and one NBA listing on Coast Travel. Harbor keeps its
+usual schedule. With Carousel saved and the first two channels playing, open
+**Add channel → Live events**. Choose the NFL game and its channel. The third
+picture should take center and sound. Open Live events again and verify that
+the same listing is locked as already playing. Add the NBA game for four
+pictures. Check Back in each picker and confirm the selected feed stays live
+when switching layouts. Never use provider credentials for this check.
+
 ## MV5 stalled playback
 
 Start the MV4 generator without `--showcase` so the clocks are visible. Play Horizons 1 and 2 together. Once both clocks advance, run this on the host.

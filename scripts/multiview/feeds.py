@@ -44,6 +44,12 @@ HARBOR = {
     "3": ("Alpine North", *STATIONS["2"][1:]),
     "4": ("Valley Guide", *STATIONS["1"][1:]),
 }
+# Explicit league and opponent pairs let Sports Guide discover both games
+# from the local guide alone, with channels 1 and 2 already playing.
+SPORTS = {
+    "3": ("NFL: San Francisco 49ers @ Seattle Seahawks", "Football from Seattle."),
+    "4": ("NBA: Philadelphia 76ers vs Boston Celtics", "Basketball from Boston."),
+}
 CHANNELS = {"/a.ts": "a", "/b.ts": "b"}
 for stream, channel in enumerate("abcd", 1):
     CHANNELS[f"/live/local/local/{stream}.ts"] = channel
@@ -51,16 +57,20 @@ for stream, channel in enumerate("dcba", 1):
     CHANNELS[f"/live/harbor/local/{stream}.ts"] = channel
 
 
-def listings(stream, stations):
+def listings(stream, stations, sports=False):
     _, genre, description, titles = stations[stream]
     hour = int(time.time()) // 3600 * 3600
     for offset in range(-1, 7):
         start = hour + offset * 3600
-        yield {"start_timestamp": start, "stop_timestamp": start + 3600,
+        row = {"start_timestamp": start, "stop_timestamp": start + 3600,
                "title": titles[offset % len(titles)], "description": description, "category": genre}
+        if sports and offset == 0 and stream in SPORTS:
+            row["title"], row["description"] = SPORTS[stream]
+            row["category"] = "Sports"
+        yield row
 
 
-def xmltv(stations):
+def xmltv(stations, sports=False):
     def stamp(seconds):
         return time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(seconds))
 
@@ -69,7 +79,7 @@ def xmltv(stations):
         channel = ET.SubElement(root, "channel", id=f"local.{stream}")
         ET.SubElement(channel, "display-name").text = name
     for stream in stations:
-        for row in listings(stream, stations):
+        for row in listings(stream, stations, sports):
             show = ET.SubElement(root, "programme", channel=f"local.{stream}",
                                  start=stamp(row["start_timestamp"]), stop=stamp(row["stop_timestamp"]))
             for tag, key in (("title", "title"), ("desc", "description"), ("category", "category")):
@@ -212,6 +222,7 @@ class Feeds(ThreadingHTTPServer):
         self.codecs = {"a": args.a, "b": args.b, "c": args.b, "d": args.b}
         self.scenes = {}
         self.scenario = args.scenario
+        self.sports = args.sports
         self.lock = Lock()
         self.active = {}
         self.stalled = set()
@@ -252,8 +263,9 @@ class Request(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         stations = HARBOR if user == ["harbor"] else STATIONS
+        sports = self.server.sports and user == ["local"]
         if path.path == "/xmltv.php" and not query:
-            self.respond(xmltv(stations), "application/xml")
+            self.respond(xmltv(stations, sports), "application/xml")
         elif not query:
             self.account(user[0])
         elif query == {"action": ["get_live_categories"]}:
@@ -263,7 +275,8 @@ class Request(BaseHTTPRequestHandler):
                                       "epg_channel_id": f"local.{stream}"}
                                      for stream, station in stations.items()]).encode())
         elif query.get("action") == ["get_simple_data_table"] and query.get("stream_id", [""])[0] in stations:
-            self.respond(json.dumps({"epg_listings": list(listings(query["stream_id"][0], stations))}).encode())
+            rows = listings(query["stream_id"][0], stations, sports)
+            self.respond(json.dumps({"epg_listings": list(rows)}).encode())
         else:
             self.send_error(403)
 
@@ -384,6 +397,7 @@ if __name__ == "__main__":
     parser.add_argument("--a", choices=("aac", "ac3"), default="ac3")
     parser.add_argument("--b", choices=("aac", "ac3"), default="aac")
     parser.add_argument("--showcase", action="store_true", help="Pan over original scenery (requires FFmpeg librsvg)")
+    parser.add_argument("--sports", action="store_true", help="Show two current local games on channels 3 and 4")
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     args = parser.parse_args()
     with (TemporaryDirectory() if args.showcase else nullcontext()) as folder, Feeds(args) as feeds:
