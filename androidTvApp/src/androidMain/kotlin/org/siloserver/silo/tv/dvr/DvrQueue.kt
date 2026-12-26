@@ -155,6 +155,7 @@ internal fun DvrRuntime.suspendOwner(owner: DvrOwner, issue: DvrIssue, playlist:
     repository.change(owner) { it.suspendSchedules(issue, playlist, removed) }
     jobs.values.filter { it.owner == owner && matches(it.airing.channel) }.forEach { it.cancel(issue) }
     if (playlist == null) DvrGuideWork.cancel(context, owner)
+    if (removed) launch { withGrants { release() } }
 }
 
 internal suspend fun DvrRuntime.verifyOwners() {

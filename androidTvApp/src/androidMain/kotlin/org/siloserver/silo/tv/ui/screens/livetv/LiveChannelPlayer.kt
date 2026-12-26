@@ -269,9 +269,14 @@ internal fun LiveChannelPlayer(
             }
             return@LifecycleResumeEffect onPauseOrDispose { waiting.cancel() }
         }
+        // A promoted tile already owns its socket. Transfer it before any
+        // new-reader check, otherwise a full provider can reject its own
+        // still-open stream. A failed claim closes the old tile and must
+        // use the same fresh admission checks as any other new tune.
+        val promoted = split.claim(channel.key)
         val counts = freshCounts
         freshCounts = null
-        if (connections?.hasWriter(channel.key, provider) == true && counts == null) {
+        if (promoted == null && connections?.hasWriter(channel.key, provider) == true && counts == null) {
             status = R.string.live_tv_tuning
             val request = scope.launch {
                 try {
@@ -285,7 +290,7 @@ internal fun LiveChannelPlayer(
             }
             return@LifecycleResumeEffect onPauseOrDispose { request.cancel() }
         }
-        if (connections?.canTune(channel.key, provider, verified, live = replay == null, counts = counts) == false) {
+        if (promoted == null && connections?.canTune(channel.key, provider, verified, live = replay == null, counts = counts) == false) {
             status = R.string.dvr_connection_busy
             return@LifecycleResumeEffect onPauseOrDispose { }
         }
@@ -300,7 +305,6 @@ internal fun LiveChannelPlayer(
         val budget = tvPlaybackBudget(context)
         // Budget for the TS ring even if it is only needed on HLS fallback.
         val capacity = if (localTimeshift && replay == null) timeshiftBytes(budget) else 0
-        val promoted = split.claim(channel.key)
         val loadControl = promoted?.loadControl ?: if (replay != null) replayLoadControl(budget, bufferSize)
             else LiveLoadControl(bufferSize, budget - capacity)
         val historyMs = loadControl.getBackBufferDurationUs(PlayerId.UNSET) / 1000L

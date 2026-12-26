@@ -91,7 +91,11 @@ internal class DvrRuntime private constructor(val context: Application, koin: Ko
 
     fun start() {
         launch {
-            if (context.noBackupFilesDir.resolve("tv-dvr.db").exists()) restore()
+            if (context.noBackupFilesDir.resolve("tv-dvr.db").exists()) {
+                restore()
+                // Process loss can skip disposal of an unsaved picker choice.
+                withGrants { release() }
+            }
         }
         launch {
             sessions.watch {

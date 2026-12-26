@@ -23,7 +23,10 @@ import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +66,33 @@ class DvrNavigationTest {
     private val library = DvrLibrary(settings = DvrSettings(internal))
     private var closed = false
     private var played = false
+
+    @Test fun leavingSetupDuringAnInFlightProbeNeverKeepsAnUnsavedGrant() = runBlocking {
+        val acquired = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val abandoned = mutableListOf<Uri>()
+        val picker = object : DvrControls by Controls(library) {
+            override suspend fun persist(uri: Uri): DvrIssue {
+                acquired.complete(Unit)
+                resume.await()
+                return DvrIssue.None
+            }
+            override fun abandon(uri: Uri) { abandoned.add(uri) }
+        }
+        val uri = Uri.parse("content://fixture/tree/recordings")
+        val choice = DvrFolderChoice(picker)
+        val selecting = async { choice.select(uri) }
+        acquired.await()
+        choice.close()
+        resume.complete(Unit)
+        assertEquals(DvrIssue.Authorization, selecting.await())
+        assertEquals(listOf(uri), abandoned)
+        val kept = DvrFolderChoice(picker)
+        assertEquals(DvrIssue.None, kept.select(uri))
+        kept.saved()
+        kept.close()
+        assertEquals(listOf(uri), abandoned)
+    }
 
     private class Controls(snapshot: DvrLibrary) : DvrControls {
         override val library = MutableStateFlow(snapshot)

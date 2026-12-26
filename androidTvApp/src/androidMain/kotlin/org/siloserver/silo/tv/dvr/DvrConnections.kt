@@ -212,6 +212,42 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
             ?.takeIf { !capacity.free || it.same(airing.channel) }
     }
 
+    /** Only a real conflict should claim the warning window. In particular,
+     * an earlier timer on another subscription or with a bad destination
+     * should not hide a simultaneous timer which will displace a viewer. */
+    @MainThread
+    suspend fun warnUpcoming(
+        owner: DvrOwner,
+        airings: List<DvrAiring>,
+        aliases: Map<String, Set<String>>,
+        probe: suspend (DvrAiring) -> Pair<DvrSource, XtreamConnections>?,
+    ): Boolean {
+        val now = clock()
+        val watching = viewing { !it.pending && it.kind > DvrViewing.Kind.Preview }
+            .mapTo(mutableSetOf()) { it.stream.channel.playlist }
+        val candidates = if (watching.isEmpty()) emptyList() else airings.filter { row ->
+            row.canArm && !row.immediate && row.start in now + 1..now + 60 && row.end > now &&
+                aliases[row.channel.playlist]?.none { it in watching } != true
+        }.sortedWith(dvrPriority)
+        notices.filter { (ticket, notice) ->
+            notice.warning.owner == owner && notice.warning.airing.start > now &&
+                candidates.none(ticket::matches)
+        }.keys.forEach(::clear)
+        for (row in candidates) {
+            val ready = probe(row)
+            val time = clock()
+            // Once dispatch begins, the job owns any late warning.
+            if (row.start <= time) continue
+            if (ready == null) {
+                clear(row.ticket)
+                continue
+            }
+            warn(owner, row, ready.first, ready.second, time)
+            if (alert.value?.airing?.ticket == row.ticket) break
+        }
+        return candidates.isNotEmpty()
+    }
+
     fun warn(owner: DvrOwner, airing: DvrAiring, source: DvrSource, counts: XtreamConnections, now: Long) {
         if (!current(airing.ticket, now)) return
         val target = usage(source, counts, now).target(airing)

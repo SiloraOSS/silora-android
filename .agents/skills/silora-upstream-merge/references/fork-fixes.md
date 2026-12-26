@@ -2264,6 +2264,14 @@ After the warning, check the master and variant before giving up a viewer.
 Refresh provider counts and recheck the destination before releasing.
 Verify a running HLS writer can extend without another master request.
 
+Check DvrConnections.warnUpcoming with simultaneous unrelated timers,
+a failed storage probe and a last-slot warning on a mirror. LiveChannelPlayer
+must claim a promoted Multiview tile before checking admission for a new
+reader. Verify a transfer on a full account opens no new stream. In
+DvrStorageSettings cancel a blocked picker call as the profile changes,
+then check cold cleanup preserves all grants referenced by other owners,
+old recordings or Timeshift. See DvrConnectionsTest and DvrNavigationTest.
+
 ## TV standby recording trial (`tv-dvr-standby`)
 
 Keep the DVR1A fixture components in `androidTvApp/src/debug`. The TV main

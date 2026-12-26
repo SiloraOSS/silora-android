@@ -42,13 +42,10 @@ import org.siloserver.silo.tv.dvr.DvrIssue
 import org.siloserver.silo.tv.dvr.DvrPage
 import org.siloserver.silo.tv.dvr.DvrProgram
 import org.siloserver.silo.tv.dvr.DvrStatus
-import org.siloserver.silo.tv.dvr.canArm
 import org.siloserver.silo.tv.dvr.channel
 import org.siloserver.silo.tv.dvr.dvrNow
-import org.siloserver.silo.tv.dvr.dvrPriority
 import org.siloserver.silo.tv.dvr.preflight
 import org.siloserver.silo.tv.dvr.restore
-import org.siloserver.silo.tv.dvr.ticket
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
 import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
@@ -88,26 +85,26 @@ internal class DvrVisit(val controls: DvrController) {
 @Composable
 internal fun DvrHost(store: LiveTvStore, initial: DvrPage? = null, dismiss: () -> Unit = {}, navigation: LiveNavigation? = null, content: @Composable () -> Unit) {
     var visit by remember(store) { mutableStateOf<DvrVisit?>(null) }
-    var failed by remember(store) { mutableStateOf(false) }
+    var failure by remember(store) { mutableStateOf(DvrIssue.None) }
     LaunchedEffect(store) {
         try {
             val controls = DvrController.open(store)
             if (controls != null) {
                 visit = DvrVisit(controls).also { it.page = initial }
                 controls.runtime.launch { reconcileGuide(controls.owner, false) }
-            } else failed = true
+            } else failure = DvrIssue.Authorization
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            failed = true
+            failure = DvrIssue.Storage
         }
     }
     val host = visit
     CompositionLocalProvider(LocalDvr provides host) { content() }
-    if (failed && initial != null) {
+    if (failure != DvrIssue.None && initial != null) {
         TvDialog(stringResource(R.string.dvr_recordings), dismiss,
             listOf(TvDialogAction(stringResource(R.string.dvr_back), dismiss)),
-            message = dvrIssueText(DvrIssue.Storage))
+            message = dvrIssueText(failure))
         return
     }
     if (host == null) return
@@ -168,28 +165,19 @@ private fun DvrWarnings(controls: DvrController) {
     // Only a foreground screen with an attached live viewer can receive a warning. A timer
     // in standby never starts an activity. A late tune is checked on the next pass.
     LaunchedEffect(controls) {
-        var last: DvrAiring? = null
         while (isActive) {
-            val now = dvrNow()
-            val next = if (!connections.hasViewers()) null else controls.library.value.airings
-                .filter { it.canArm && !it.immediate && it.start in now + 1..now + 60 && it.end > now }
-                .minWithOrNull(dvrPriority)
-            if (last != null && last.ticket != next?.ticket && last.start > now) connections.clear(last.ticket)
-            last = next
-            if (next != null) {
+            val pending = connections.warnUpcoming(controls.owner, controls.library.value.airings, controls.aliases.value) { next ->
                 try {
                     val ready = withContext(Dispatchers.IO) { runtime.preflight(controls.owner, next) }
-                    val latest = controls.library.value.airing(next.id)
-                    if (latest == next && next.start > dvrNow()) {
-                        connections.warn(controls.owner, next, ready.source, ready.counts, dvrNow())
-                    }
+                    if (controls.current && controls.library.value.airing(next.id) == next) ready.source to ready.counts
+                    else null
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (_: Exception) {
-                    connections.clear(next.ticket)
+                    null
                 }
             }
-            delay(if (next == null) 1_000 else 3_000)
+            delay(if (pending) 3_000 else 1_000)
         }
     }
     val notice = warning ?: return

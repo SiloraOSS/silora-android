@@ -44,6 +44,39 @@ internal fun dvrPickerStart(tree: Uri?): Uri? {
     }
 }
 
+/** The system picker can outlive this screen. Keep a grant only when
+ * this draft still exists and has accepted the completed write probe. */
+internal class DvrFolderChoice(private val controls: DvrControls) {
+    private var closed = false
+    private var selected: Uri? = null
+
+    suspend fun select(uri: Uri): DvrIssue {
+        if (closed) return DvrIssue.Authorization
+        try {
+            val issue = controls.persist(uri)
+            if (closed) return DvrIssue.Authorization
+            if (issue == DvrIssue.None && selected != uri) {
+                discard()
+                selected = uri
+            }
+            return issue
+        } finally {
+            // A cancellation can race a successful blocking provider call.
+            if (uri != selected) controls.abandon(uri)
+        }
+    }
+
+    fun saved() { selected = null }
+    fun discard() {
+        selected?.let(controls::abandon)
+        selected = null
+    }
+    fun close() {
+        closed = true
+        discard()
+    }
+}
+
 @Composable
 internal fun DvrSettingsScreen(
     controls: DvrControls,
@@ -59,23 +92,14 @@ internal fun DvrSettingsScreen(
     var space by remember(destination, attempt) { mutableStateOf<DvrSpace?>(null) }
     var reviewing by remember { mutableStateOf(false) }
     var pickerAvailable by remember { mutableStateOf(controls.pickerAvailable) }
-    var newGrant by remember { mutableStateOf<Uri?>(null) }
-
-    // The writer, old recordings or Timeshift may still need a previously granted tree.
-    // Only the owner of the storage index may release an unused grant.
-    fun discardChoice() {
-        newGrant?.let(controls::abandon)
-        newGrant = null
-    }
-    DisposableEffect(controls) { onDispose { discardChoice() } }
+    val choice = remember(controls) { DvrFolderChoice(controls) }
+    DisposableEffect(choice) { onDispose { choice.close() } }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             operation.run(onSuccess = {
-                if (uri != newGrant) discardChoice()
-                newGrant = uri
                 destination = DvrDestination(uri.toString())
                 attempt++
-            }) { controls.persist(uri) }
+            }) { choice.select(uri) }
         }
     }
     LaunchedEffect(destination, attempt) {
@@ -83,7 +107,7 @@ internal fun DvrSettingsScreen(
     }
     val target = DvrSettings(destination, draft)
     fun save(token: DvrReviewToken? = null) = operation.run(onSuccess = {
-        newGrant = null
+        choice.saved()
         onSaved()
     }) { controls.settings(target, token) }
 
@@ -116,7 +140,7 @@ internal fun DvrSettingsScreen(
         }) { first ->
             DvrRow(stringResource(R.string.dvr_internal), icon = Icons.Filled.Storage, selected = !destination.usb,
                 first = first.takeUnless { initial.destination?.usb == true && pickerAvailable }) {
-                discardChoice()
+                choice.discard()
                 destination = DvrDestination()
                 operation.issue = DvrIssue.None
                 attempt++

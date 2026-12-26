@@ -6,6 +6,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LivePlaylist
@@ -59,6 +60,28 @@ class DvrConnectionsTest {
         connections.warn(owner, row, from, counts, now)
     private fun notice() = assertNotNull(connections.warning.value)
     private fun DvrAiring.reconnecting() = copy(status = DvrStatus.Reconnecting, issue = DvrIssue.Network)
+
+    @Test fun anUnrelatedTimerAndAFailedCheckCannotMaskTheAdvanceWarning() = runBlocking {
+        val other = lineup.copy(login = login.copy(username = "unrelated"))
+        val alias = lineup.copy(login = login.copy(address = "https://mirror.example"))
+        val playlists = listOf(lineup, other, alias)
+        val groups = DvrSource.aliases(playlists)
+        val related = source(alias, playlists)
+        val unrelated = airing(3, source(other, playlists), now + 10)
+        val offline = airing(4, source, now + 20)
+        val conflicting = airing(5, related, now + 30)
+        watch(stream(1))
+        val checked = mutableListOf<String>()
+        assertTrue(connections.warnUpcoming(owner, listOf(conflicting, unrelated, offline), groups) {
+            checked.add(it.id)
+            if (it == offline) null else related to one
+        })
+        assertEquals(listOf(offline.id, conflicting.id), checked)
+        assertEquals(conflicting, notice().airing)
+        assertEquals(conflicting.start, notice().until)
+        assertFalse(connections.warnUpcoming(owner, listOf(unrelated), groups) { error("Unrelated provider") })
+        assertNull(connections.warning.value)
+    }
 
     @Test fun hlsInspectsOnlyAnImminentHandoffAndRechecksCapacityBeforeRelease() {
         val hls = first.copy(program = first.program.copy(channel = first.channel.copy(hls = true)))
