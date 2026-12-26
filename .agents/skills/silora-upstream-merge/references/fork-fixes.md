@@ -2184,7 +2184,7 @@ exposes only committed ranges to Media3 without credentials or a network URL.
 Run `DvrMediaTest`, `DvrMediaSourceTest` and `DvrStorageUsbTest` in the TV
 unit tests. Check unaligned stop, interrupted recovery, a seek across a part
 boundary, files over 4 GiB, growing playback through finalization, missing
-HLS segments, rejected transports, low space, revoked grants and unrelated
+HLS segments, HTTP/1.0 master and rendition refresh, rejected transports, low space, revoked grants and unrelated
 files on the destination. Keep the working fixtures and captured media local.
 
 ## TV standby recording trial (`tv-dvr-standby`)

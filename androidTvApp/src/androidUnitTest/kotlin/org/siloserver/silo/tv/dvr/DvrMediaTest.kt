@@ -4,7 +4,13 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.IOException
+import java.net.InetAddress
+import java.net.Proxy
+import java.net.ServerSocket
 import java.nio.file.Files
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -301,6 +307,58 @@ class DvrMediaTest {
         }
         assertEquals(DvrIssue.None, probe.assessHls(url))
         assertEquals(listOf("/master.m3u8", "/muxed/index.m3u8"), requests)
+    }
+
+    @Test fun http10RetriesStaleHlsConnectionsWithoutReopeningDirectTsOrRepeatingSegments() {
+        val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nmux/index.m3u8".toByteArray()
+        val live = "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:1,\n7.ts"
+        val refreshed = "$live\n#EXTINF:1,\n8.ts"
+        val replies = listOf(null, master, live.toByteArray(), master, live.toByteArray(),
+            dvrPackets(), refreshed.toByteArray(), dvrPackets(start = 90_000))
+        ServerSocket(0, 8, InetAddress.getByName("127.0.0.1")).use { server ->
+            // Like Python's BaseHTTPRequestHandler, send a known content length and
+            // close every HTTP/1.0 connection without an explicit Connection header.
+            val requests = FutureTask {
+                replies.map { body ->
+                    server.accept().use { socket ->
+                        socket.soTimeout = 3_000
+                        val reader = socket.getInputStream().bufferedReader()
+                        val path = reader.readLine().split(' ')[1]
+                        while (!reader.readLine().isNullOrEmpty()) Unit
+                        val status = if (body == null) "408 Request Timeout" else "200 OK"
+                        val header = "HTTP/1.0 $status\r\nContent-Length: ${body?.size ?: 0}\r\n\r\n"
+                        socket.getOutputStream().apply {
+                            write(header.toByteArray())
+                            if (body != null) write(body)
+                            flush()
+                        }
+                        path
+                    }
+                }
+            }
+            thread(isDaemon = true) { requests.run() }
+            val source = "http://127.0.0.1:${server.localPort}/master.m3u8".toHttpUrl()
+            val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build()
+            // OkHttp can retry 408. The service alone controls reconnects on direct TS.
+            val stream = checkNotNull(source.resolve("live.ts"))
+            assertEquals(DvrIssue.Network, DvrCapture(storage, client).run(timer, DvrRecording(timer.id), stream) {
+                error("A timed-out stream must not produce media")
+            })
+            val capture = DvrCapture(storage, client)
+            assertEquals(DvrIssue.None, capture.assessHls(source))
+            val committed = mutableListOf<Long?>()
+            var media = DvrRecording(hls.id)
+            assertEquals(DvrIssue.None, capture.run(hls, media, source) {
+                media = it
+                committed += it.sequence
+                if (it.sequence == 8L) capture.cancel()
+            })
+            assertEquals(listOf<Long?>(7, 8), committed)
+            assertEquals(2_000L, media.durationMs)
+            assertTrue(media.gaps.isEmpty())
+            assertEquals(listOf("/live.ts", "/master.m3u8", "/mux/index.m3u8", "/master.m3u8", "/mux/index.m3u8",
+                "/mux/7.ts", "/mux/index.m3u8", "/mux/8.ts"), requests.get(3, TimeUnit.SECONDS))
+        }
     }
 
     @Test fun acceptsInBandAudioAndContiguousDependentSegments() {

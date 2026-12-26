@@ -22,9 +22,16 @@ private const val LOOK_AHEAD_PACKETS = 2048
  * retry and the monotonic deadline. Cancellation also interrupts a stalled read or HLS wait.
  */
 internal class DvrCapture(private val storage: DvrStorage, http: OkHttpClient) {
-    private val client = http.newBuilder()
+    // Only the recording service may reconnect a continuous live reader.
+    private val streamClient = http.newBuilder()
         .retryOnConnectionFailure(false)
         .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+    // Independent HLS GETs can encounter a pooled socket closed by the server.
+    // Let OkHttp recover before it hands us a response, within one call budget.
+    private val hlsClient = streamClient.newBuilder()
+        .retryOnConnectionFailure(true)
+        .callTimeout(20, TimeUnit.SECONDS)
         .build()
     private val hls = DvrHls(::manifest)
     private val stopped = CountDownLatch(1)
@@ -40,7 +47,12 @@ internal class DvrCapture(private val storage: DvrStorage, http: OkHttpClient) {
         }
     }
 
-    private fun <T> fetch(url: HttpUrl, playlist: Boolean = false, consume: (Response) -> T): T {
+    private fun <T> fetch(
+        client: OkHttpClient,
+        url: HttpUrl,
+        playlist: Boolean = false,
+        consume: (Response) -> T,
+    ): T {
         val call = client.newCall(Request.Builder().url(url).build())
         if (playlist) {
             val budget = probeDeadline?.minus(System.nanoTime()) ?: manifestTimeout
@@ -61,7 +73,7 @@ internal class DvrCapture(private val storage: DvrStorage, http: OkHttpClient) {
         }
     }
 
-    private fun manifest(url: HttpUrl): Pair<HttpUrl, String> = fetch(url, playlist = true) { response ->
+    private fun manifest(url: HttpUrl): Pair<HttpUrl, String> = fetch(hlsClient, url, playlist = true) { response ->
         if (!response.isSuccessful) throw IOException()
         val source = response.body.source()
         val bytes = Buffer()
@@ -99,7 +111,7 @@ internal class DvrCapture(private val storage: DvrStorage, http: OkHttpClient) {
                 if (playlist) {
                     captureHls(url, index)
                 } else {
-                    fetch(url) { response ->
+                    fetch(streamClient, url) { response ->
                         if (!response.isSuccessful) throw IOException()
                         captureTs(response.body.byteStream(), index)
                     }
@@ -177,7 +189,7 @@ internal class DvrCapture(private val storage: DvrStorage, http: OkHttpClient) {
                 } else {
                     // The same filename may be reused legitimately after playlist rollover.
                     previous = segment.url
-                    fetch(segment.url) { response ->
+                    fetch(hlsClient, segment.url) { response ->
                         if (response.code == 404 || response.code == 410) {
                             index.missing(segment.durationMs, segment.sequence)
                             return@fetch
