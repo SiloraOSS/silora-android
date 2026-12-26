@@ -30,6 +30,9 @@
     <string name="dvr_no_space">Not enough space. Delete a recording or choose a different destination.</string>
     <string name="dvr_storage_error">Couldn’t access recording storage. Check the destination and try again.</string>
     <string name="dvr_reconnect">Reconnect the USB drive or grant access to the same folder, then retry.</string>
+    <string name="dvr_drive_unavailable_during_capture">Silora couldn’t access the USB folder during recording. The folder is available again.</string>
+    <string name="dvr_window_expired">The recording window ended before Silora could start.</string>
+    <string name="dvr_connection_unavailable">No provider connection was available for this recording.</string>
     <string name="dvr_unsupported">This stream can’t be saved for offline playback. Use MPEG-TS or an unencrypted HLS stream with MPEG-TS segments.</string>
     <string name="dvr_interrupted">Recording interrupted.</string>
     <string name="dvr_network">The stream stopped responding. Check your connection.</string>
@@ -46,6 +49,7 @@
     <string name="dvr_invalid">Check the selection and times, then retry.</string>
     <string name="dvr_delete_error">Couldn’t delete all the files. Check the drive and retry.</string>
     <string name="dvr_busy">This recording changed. Review it and try again.</string>
+    <string name="dvr_review_changed">The schedule changed. Review the updated times and conflicts before confirming.</string>
     <string name="dvr_short">Under a minute</string>
     <string name="dvr_hours_minutes">%1$d h %2$d min</string>
     <string name="dvr_date_time">%1$s · %2$s</string>
@@ -86,6 +90,7 @@
     <string name="dvr_review_settings">Review settings</string>
     <string name="dvr_estimate">About %1$s needed</string>
     <string name="dvr_unknown_size">Size unknown. Space is checked while recording.</string>
+    <string name="dvr_minimum_size">At least %1$s needed. Some stream sizes are unknown.</string>
     <string name="dvr_alarm_ready">Exact alarms allowed</string>
     <string name="dvr_allow_alarm">Allow alarms</string>
     <string name="dvr_start_switch">Live TV will stop so this channel can record. You can watch the recording as soon as it starts.</string>

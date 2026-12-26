@@ -155,6 +155,38 @@ class DvrDispatchTest {
         assertEquals(60_000_000, separate.replace(other.copy(start = item.end)).estimate(item, start).display)
     }
 
+    @Test fun reviewTotalsEveryAffectedWindowAndEachOverlappingReservationOnceOnTheChosenDrive() {
+        fun window(id: String, from: Long, to: Long) = item.copy(id = id, start = start + from, end = start + to,
+            program = item.program.copy(start = start + from, end = start + to))
+        val next = window("next", 90, 150)
+        val spans = window("spans", 30, 120)
+        val active = window("active", -30, 30).copy(status = DvrStatus.Recording)
+        val adjacent = window("after", 150, 180)
+        val suspended = window("blocked", 10, 100).copy(status = DvrStatus.Attention, issue = DvrIssue.Source)
+        val elsewhere = window("other-drive", 10, 130).copy(destination = DvrDestination("drive"))
+        val unknown = window("other-channel", 110, 140).copy(program = item.program.copy(channel = channel.copy(id = 2)))
+        val library = DvrLibrary(airings = listOf(item, next, spans, active, adjacent, suspended, elsewhere),
+            recordings = mapOf(item.id to watch))
+        val requested = listOf(item, item, next, elsewhere)
+        // 60 + 60 seconds in two episodes, one 90-second overlapping timer,
+        // and the active writer's 30 remaining seconds. Rate is 1 MB/s.
+        assertEquals(DvrEstimate(240_000_000, true), library.estimate(requested, item.destination, start))
+        val partial = library.replace(unknown).estimate(requested, item.destination, start)
+        assertEquals(DvrEstimate(240_000_000, false), partial)
+        assertNull(partial.display)
+        assertEquals(DvrEstimate(120_000_000, true), library.estimate(requested, elsewhere.destination, start))
+    }
+
+    @Test fun reviewDoesNotLoseSpaceRequirementsToOverflowOrAnUnknownFirstEpisode() {
+        val unknown = item.copy(id = "unknown", program = item.program.copy(channel = channel.copy(id = 2)))
+        val last = item.copy(id = "last", start = start + 3600, end = start + 3660)
+        val rows = listOf(unknown, item, last)
+        val state = DvrLibrary(airings = rows, recordings = mapOf(item.id to watch))
+        assertEquals(DvrEstimate(120_000_000, false), state.estimate(rows, item.destination, start))
+        val huge = watch.copy(parts = listOf(watch.parts.single().copy(bytes = Long.MAX_VALUE)))
+        assertEquals(DvrEstimate(Long.MAX_VALUE, false), state.index(huge).estimate(rows, item.destination, start))
+    }
+
     @Test fun signOutFinalizesRecoveredMediaAndNeverLeavesARearmableRequest() {
         val recovering = item.copy(status = DvrStatus.Attention, issue = DvrIssue.Alarm)
         val new = item.copy(id = "new")

@@ -888,11 +888,14 @@ internal fun GuideProgramDetails(
 ) {
     val dvr = LocalDvr.current
     val saved = dvr?.matching(channel, listing)
+    val showRecordingActions = !past && dvr != null
     val duration = stringResource(R.string.live_tv_duration_minutes, ((listing.end - listing.start + 59) / 60).coerceAtLeast(1L))
     val scroll = rememberScrollState()
     TvDialog(
         title = listing.title.ifBlank { stringResource(R.string.live_tv_guide_untitled) },
-        width = 680.dp,
+        width = if (showRecordingActions) 820.dp else 680.dp,
+        reserveActionSpace = showRecordingActions,
+        useNavigationActions = showRecordingActions,
         modifier = Modifier.dismissGuideDialogOnBack(dismiss).onPreviewKeyEvent {
             val event = it.nativeKeyEvent
             val direction = when (event.keyCode) {

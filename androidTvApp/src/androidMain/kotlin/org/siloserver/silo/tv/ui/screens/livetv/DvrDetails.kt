@@ -103,7 +103,15 @@ internal fun DvrDetails(
     key(airing.pending, airing.active, recovering, canPlay, broken, alarm, disconnected, airing.deletionPending) {
         DvrPanel(program.title, airing.status.label(), operation, summary = {
             DvrHint(stringResource(R.string.dvr_source, program.channel.name, program.channel.source))
-            DvrNotice(dvrIssueText(airing.issue))
+            DvrNotice(when {
+                airing.issue == DvrIssue.Drive && validation == DvrIssue.None && airing.finished ->
+                    stringResource(R.string.dvr_drive_unavailable_during_capture)
+                airing.issue == DvrIssue.Late && airing.status == DvrStatus.Missed ->
+                    stringResource(R.string.dvr_window_expired)
+                airing.issue == DvrIssue.Conflict && airing.finished ->
+                    stringResource(R.string.dvr_connection_unavailable)
+                else -> dvrIssueText(airing.issue)
+            })
             if (broken != null && broken != airing.issue) DvrNotice(dvrIssueText(broken))
             if (recovering) DvrHint(stringResource(R.string.dvr_interrupted_timer))
             DvrRecordingInfo(airing, media)
@@ -261,7 +269,7 @@ private fun DvrReconnect(controls: DvrControls, tree: String, operation: DvrOper
     }
     DvrRow(stringResource(R.string.dvr_grant_again)) {
         try {
-            picker.launch(expected)
+            picker.launch(dvrPickerStart(expected))
         } catch (_: ActivityNotFoundException) {
             operation.issue = DvrIssue.Drive
         } catch (_: SecurityException) {

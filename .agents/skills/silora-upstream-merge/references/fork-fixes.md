@@ -2250,6 +2250,14 @@ sign-out and account or server removal. Keep `LiveChannelPlayer` and
 TV and shared playback tests. Recheck single-reader local playback, return
 to Live TV after failure, updater waiting, and private DVR2–4 qualification.
 
+Check DvrReviewTest and DvrNavigationTest for changes while a review is
+open, old and updated guide times, concurrent estimates, unknown space,
+grant recovery and focus. Keep the wide, horizontally scrollable action
+row opt-in for Guide and recording conflicts. Verify the last button
+and the return path on the TV with both plain and glowing focus styles.
+A storage warning about a past interruption must not say that a drive
+which has since reconnected is still missing.
+
 ## TV standby recording trial (`tv-dvr-standby`)
 
 Keep the DVR1A fixture components in `androidTvApp/src/debug`. The TV main

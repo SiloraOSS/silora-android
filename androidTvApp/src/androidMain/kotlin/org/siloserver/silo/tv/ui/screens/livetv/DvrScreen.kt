@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import org.siloserver.silo.tv.dvr.DvrPage
 import org.siloserver.silo.tv.dvr.DvrProgram
 import org.siloserver.silo.tv.dvr.DvrRule
 import org.siloserver.silo.tv.dvr.DvrStatus
+import org.siloserver.silo.tv.dvr.hasStarted
 
 /** The owner and all titles, draft dates and search strings live only for this visit. */
 private sealed interface DvrView {
@@ -50,6 +52,9 @@ internal class DvrOperation(private val scope: CoroutineScope) {
     var busy by mutableStateOf(false)
         private set
     var issue by mutableStateOf(DvrIssue.None)
+    // Consecutive saves can fail for the same reason without an intervening frame.
+    var rejected by mutableIntStateOf(0)
+        private set
 
     fun run(onSuccess: () -> Unit = {}, block: suspend () -> DvrIssue) {
         if (busy) return
@@ -66,7 +71,7 @@ internal class DvrOperation(private val scope: CoroutineScope) {
             } finally {
                 busy = false
             }
-            if (issue == DvrIssue.None) onSuccess()
+            if (issue == DvrIssue.None) onSuccess() else rejected++
         }
     }
 }
@@ -158,9 +163,26 @@ internal fun DvrScreen(
                             onBack = ::back)
                     }
                 }
-                is DvrView.Extend -> DvrExtend(controls, view.airing, operation, ::back)
-                is DvrView.Edit -> DvrTimerEditor(controls, library.settings, view.program, view.series,
-                    view.airing, view.rule, operation, onCancel = ::back, onSaved = ::showResult)
+                is DvrView.Extend -> {
+                    val active = library.airing(view.airing.id)
+                    if (active == null || !active.active || active.status == DvrStatus.Finishing) {
+                        LaunchedEffect(operation.busy) { if (!operation.busy) back() }
+                    } else {
+                        DvrExtend(controls, active, operation, ::back)
+                    }
+                }
+                is DvrView.Edit -> {
+                    val airing = view.airing?.let { library.airing(it.id) }
+                    val rule = view.rule?.let { original -> library.rules.find { it.id == original.id } }
+                    // Never recreate a cancelled timer or detach an airing that has begun.
+                    if (view.airing != null && (airing == null || !airing.pending || library.hasStarted(airing)) ||
+                        view.rule != null && rule == null) {
+                        LaunchedEffect(operation.busy) { if (!operation.busy) back() }
+                    } else {
+                        DvrTimerEditor(controls, library, view.program, view.series, airing, rule,
+                            operation, onCancel = ::back, onSaved = ::showResult)
+                    }
+                }
             }
         }
     }

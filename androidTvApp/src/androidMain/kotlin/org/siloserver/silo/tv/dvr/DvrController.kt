@@ -4,11 +4,23 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.runtime.snapshotFlow
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.tv.ui.screens.livetv.liveTvHttpClient
 
 /** One authorized screen visit. The controller can be discarded with the screen. Only the
@@ -17,14 +29,45 @@ internal class DvrController private constructor(
     val runtime: DvrRuntime,
     val owner: DvrOwner,
     private val store: LiveTvStore,
-    private val aliases: Map<String, Set<String>>,
+    initialAliases: Map<String, Set<String>>,
     override val library: StateFlow<DvrLibrary>,
 ) : DvrControls {
     private val context get() = runtime.context
     private val guide = runtime.guide(store)
     val current get() = store.identityCurrent && runtime.sessions.current(owner)
-    override fun overlap(a: DvrAiring, b: DvrAiring): Boolean =
-        a.overlaps(b) && (a.channel.playlist == b.channel.playlist || b.channel.playlist in aliases[a.channel.playlist].orEmpty())
+    private val aliasUpdates = Mutex()
+    private val memberships = MutableStateFlow(initialAliases)
+    override val aliases = memberships.asStateFlow()
+
+    private suspend fun reloadPlaylists() = aliasUpdates.withLock {
+        val playlists = store.playlists()
+        val groups = DvrSource.aliases(playlists)
+        if (!current) throw DvrFailure(DvrIssue.Authorization)
+        memberships.value = groups
+        playlists
+    }
+
+    suspend fun refreshAliases() = withContext(Dispatchers.IO) {
+        try {
+            if (current) reloadPlaylists()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // Keep the last known grouping while offline. A review or save
+            // must successfully read the current playlists independently.
+        }
+    }
+
+    private fun revision(playlist: LivePlaylist?) =
+        playlist?.let { runtime.refreshes.revision(store, it, PlaylistUpdate.Guide) }
+
+    override fun guideVersion(channel: DvrChannel) = flow {
+        val playlist = store.playlists().firstOrNull { it.key == channel.playlist }
+        emitAll(snapshotFlow { revision(playlist) ?: 0L })
+    }.catch { error ->
+        if (error is CancellationException) throw error
+        emit(0L)
+    }.flowOn(Dispatchers.IO)
 
     override val alarmAccess get() = runtime.alarms.allowed
     override val pickerAvailable get() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -87,12 +130,43 @@ internal class DvrController private constructor(
         return result
     }
 
-    override suspend fun settings(settings: DvrSettings) = change {
+    private fun snapshot(token: DvrReviewToken?): DvrLibrary = library.value.also {
+        if (token != null && !token.matches(it, aliases.value)) throw DvrFailure(DvrIssue.ReviewChanged)
+    }
+
+    // Re-read aliases after any slow account, guide or folder checks. Carry
+    // only the reviewed schedule across the final serialized write.
+    private suspend fun confirmation(
+        token: DvrReviewToken?,
+        before: DvrLibrary,
+        planned: DvrLibrary,
+        playlist: LivePlaylist? = null,
+    ): DvrReviewToken {
+        reloadPlaylists()
+        val groups = aliases.value
+        val version = revision(playlist)
+        val guard = token ?: DvrReviewToken(before, planned, groups, version)
+        guard.checked(before, groups, version) { planned }
+        return guard
+    }
+
+    override suspend fun settings(settings: DvrSettings, token: DvrReviewToken?) = change {
+        val before = snapshot(token)
         val destination = requireNotNull(settings.destination)
-        val checked = space(destination)
+        if (token == null && before.settings.destination != null && settings != before.settings)
+            return@change DvrIssue.ReviewChanged
+        val now = dvrNow()
+        val planned = DvrSchedule.settings(before, settings, now)
+        // Direct first-run setup cannot silently move an existing timer.
+        if (token == null && planned.airings != before.airings) return@change DvrIssue.ReviewChanged
+        val estimate = planned.estimate(planned.reviewAirings(before), destination, now)
+        val checked = runtime.storage.check(destination, estimate.minimum)
         if (checked.issue != DvrIssue.None) return@change checked.issue
-        val result = edit { DvrSchedule.settings(it, settings, dvrNow()) }
-        runtime.withGrants { release(destination.tree) }
+        val guard = confirmation(token, before, planned)
+        val result = edit { state ->
+            guard.checked(state, aliases.value, null) { DvrSchedule.settings(it, settings, dvrNow()) }
+        }
+        if (result == DvrIssue.None) runtime.withGrants { release(destination.tree) }
         result
     }
 
@@ -114,35 +188,38 @@ internal class DvrController private constructor(
         if (!current) return@withContext DvrReview(issue = DvrIssue.Authorization)
         try {
             val before = library.value
+            val playlists = reloadPlaylists()
+            val groups = aliases.value
+            val guideSource = if (rule?.series == true || candidate?.program?.guide == true && !candidate.active)
+                playlists.firstOrNull { it.key == channel?.playlist } else null
+            val version = revision(guideSource)
             val updated = propose(before)
             val destination = candidate?.destination ?: requireNotNull(updated.settings.destination)
             val source = channel?.let { assess(it) }
             val now = dvrNow()
-            val old = before.airings.associateBy { it.id }
-            val proposed = updated.airings.filter { row ->
-                (row.pending || row.active) && when {
-                    rule != null -> rule.id in row.ruleIds
-                    candidate != null -> row.id == candidate.id || row.program.sameSlot(candidate.program)
-                    else -> old[row.id] != row
-                }
-            }.sortedBy { it.start }
+            val proposed = updated.reviewAirings(before, candidate, rule)
             val overlaps = updated.airings.filter { row ->
                 (row.active || row.canArm) && proposed.any {
-                    it.id != row.id && overlap(row, it)
+                    it.id != row.id && row.sharesConnection(it, groups)
                 }
             }.sortedBy { it.start }
-            val estimate = proposed.firstOrNull()?.let { updated.estimate(it, now) }
-            val checked = runtime.storage.check(destination, estimate?.minimum ?: 0)
+            val estimate = updated.estimate(proposed, destination, now)
+            val checked = runtime.storage.check(destination, estimate.minimum)
             val immediate = candidate?.takeIf { it.immediate && !it.active }
             val admission = if (source != null && immediate != null && checked.issue == DvrIssue.None) {
                 val usage = source.usage()
                 withContext(Dispatchers.Main.immediate) { runtime.connections.admission(source, usage, immediate) }
             } else null
             val effective = updated.rules.firstOrNull { it.id == rule?.id }
-            DvrReview(proposed, overlaps, estimate?.display, checked.available,
+            val automatic = source != null && store.updatePolicy(source.playlist).guideHours > 0
+            val token = DvrReviewToken(before, updated, groups, version, admission?.willSwitch == true)
+            if (!current) return@withContext DvrReview(issue = DvrIssue.Authorization)
+            if (!token.matches(library.value, aliases.value) || revision(guideSource) != version)
+                return@withContext DvrReview(issue = DvrIssue.ReviewChanged)
+            DvrReview(proposed, overlaps, estimate.display.takeIf { proposed.isNotEmpty() }, checked.available,
                 if (admission?.blocked == true) DvrIssue.Conflict else checked.issue, admission?.willSwitch == true,
-                autoGuide = source != null && store.updatePolicy(source.playlist).guideHours > 0,
-                through = effective?.through, changed = proposed.size)
+                autoGuide = automatic, through = effective?.through, changed = proposed.size,
+                minimumBytes = estimate.minimum, token = token)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: DvrFailure) {
@@ -154,8 +231,20 @@ internal class DvrController private constructor(
         }
     }
 
+    private suspend fun listing(before: DvrLibrary, airing: DvrAiring): DvrGuideSnapshot? {
+        if (!before.followsListing(airing)) return null
+        val single = DvrLibrary(before.settings, airings = listOf(airing))
+        return try {
+            guide.load(single, dvrNow(), refresh = false)
+        } catch (_: IOException) {
+            // Missing guide data is not evidence that the selected listing
+            // was removed. The separate source and storage checks still run.
+            null
+        }
+    }
+
     override suspend fun review(airing: DvrAiring) = preview(airing.channel, candidate = airing) {
-        if (airing.active) it.replace(airing) else DvrSchedule.save(it, airing, dvrNow())
+        if (airing.active) it.replace(airing) else it.planAiring(airing, listing(it, airing), dvrNow())
     }
 
     override suspend fun review(rule: DvrRule) = preview(rule.program.channel, rule = rule) {
@@ -164,36 +253,37 @@ internal class DvrController private constructor(
 
     override suspend fun review(settings: DvrSettings) = preview { DvrSchedule.settings(it, settings, dvrNow()) }
 
-    override suspend fun save(airing: DvrAiring) = change {
+    override suspend fun save(airing: DvrAiring, token: DvrReviewToken?) = change {
         if (!airing.immediate && !alarmAccess) return@change DvrIssue.Alarm
-        val before = library.value
+        val before = snapshot(token)
         require(airing.destination == before.settings.destination)
-        val planned = DvrSchedule.save(before, airing, dvrNow())
+        val guideSnapshot = listing(before, airing)
+        val planned = before.planAiring(airing, guideSnapshot, dvrNow())
         val row = planned.requestMatch(airing)
             ?: return@change DvrIssue.Invalid
         if (row.finished) return@change DvrIssue.Invalid
         if (row.active || airing.immediate && planned === before) return@change DvrIssue.None
-        if (airing.immediate) {
+        val source = if (airing.immediate) {
             val ready = runtime.preflight(owner, row, assess = true)
             val admission = withContext(Dispatchers.Main.immediate) {
                 runtime.connections.admission(ready.source, ready.counts, row)
             }
             if (admission.blocked || admission.willSwitch && !airing.allowSwitch) return@change DvrIssue.Conflict
+            ready.source
         } else {
-            assess(row.channel)
+            val checkedSource = assess(row.channel)
             val checked = runtime.storage.check(row.destination, planned.estimate(row, dvrNow()).minimum)
             if (checked.issue != DvrIssue.None) return@change checked.issue
+            checkedSource
         }
+        val playlist = source.playlist.takeIf { airing.program.guide }
+        val guard = confirmation(token, before, planned, playlist)
         val result = runtime.serialize {
             if (!current) return@serialize DvrIssue.Authorization
             val saved = repository.change(owner) { state ->
-                // A refresh, edit or skip can win while network and storage checks are in flight.
-                // Compare the actual slot as well as the proposed id, which may have been collapsed.
-                fun DvrLibrary.match() = airings.filter { item ->
-                    item.id == airing.id || item.program.sameSlot(airing.program)
+                guard.checked(state, aliases.value, revision(playlist)) {
+                    it.planAiring(airing, guideSnapshot, dvrNow())
                 }
-                require(state.settings == before.settings && state.match() == before.match())
-                DvrSchedule.save(state, airing, dvrNow())
             }.airing(row.id) ?: return@serialize DvrIssue.Invalid
             if (airing.immediate && saved.pending && starting.add(saved.ticket)) {
                 if (!context.beginRecording(saved.ticket)) {
@@ -210,34 +300,42 @@ internal class DvrController private constructor(
         result
     }
 
-    override suspend fun save(rule: DvrRule) = change {
+    override suspend fun save(rule: DvrRule, token: DvrReviewToken?) = change {
         if (!alarmAccess) return@change DvrIssue.Alarm
-        val before = library.value
-        val previous = before.rules.find { it.id == rule.id }
-        val checked = space(requireNotNull(before.settings.destination))
-        if (checked.issue != DvrIssue.None) return@change checked.issue
-        assess(rule.program.channel)
+        val before = snapshot(token)
+        val destination = requireNotNull(before.settings.destination)
+        val playlist = assess(rule.program.channel).playlist.takeIf { rule.series }
         val programs = if (rule.series) guide.programs(rule.program.channel, dvrNow()) else emptyList()
-        edit {
-            require(it.settings == before.settings && it.rules.find { existing -> existing.id == rule.id } == previous)
-            DvrSchedule.saveRule(it, rule, programs, dvrNow())
+        val now = dvrNow()
+        val planned = DvrSchedule.saveRule(before, rule, programs, now)
+        val estimate = planned.estimate(planned.reviewAirings(before, rule = rule), destination, now)
+        val checked = runtime.storage.check(destination, estimate.minimum)
+        if (checked.issue != DvrIssue.None) return@change checked.issue
+        val guard = confirmation(token, before, planned, playlist)
+        edit { state ->
+            guard.checked(state, aliases.value, revision(playlist)) {
+                DvrSchedule.saveRule(it, rule, programs, dvrNow())
+            }
         }
     }
 
     override suspend fun skip(id: String) = change { edit { DvrSchedule.skip(it, id) } }
     override suspend fun stopRule(id: String) = change { edit { DvrSchedule.stopRule(it, id) } }
 
-    override suspend fun extend(id: String, end: Long) = change {
-        val original = requireNotNull(library.value.airing(id))
+    override suspend fun extend(id: String, end: Long, token: DvrReviewToken?) = change {
+        val before = snapshot(token)
+        val original = requireNotNull(before.airing(id))
         require(original.active && end > original.end && end - original.start <= dvrMaxSeconds)
         val extended = original.copy(end = end)
-        val checked = runtime.storage.check(original.destination, library.value.estimate(extended, dvrNow()).minimum)
+        val checked = runtime.storage.check(original.destination, before.estimate(extended, dvrNow()).minimum)
         if (checked.issue != DvrIssue.None) return@change checked.issue
+        val guard = confirmation(token, before, before.replace(extended))
         runtime.serialize {
             val job = jobs[id] ?: return@serialize DvrIssue.Invalid
-            val active = repository.read(owner).airing(id)
-            if (!current || active != original || active.status == DvrStatus.Finishing) return@serialize DvrIssue.Invalid
-            repository.change(owner) { it.replace(extended) }
+            if (!current || job.owner != owner || original.status == DvrStatus.Finishing) return@serialize DvrIssue.Invalid
+            repository.change(owner) { state ->
+                guard.checked(state, aliases.value, null) { it.replace(extended) }
+            }
             job.extend(end)
             DvrIssue.None
         }

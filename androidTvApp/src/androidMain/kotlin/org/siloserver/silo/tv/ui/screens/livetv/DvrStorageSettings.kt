@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
@@ -25,9 +26,23 @@ import org.siloserver.silo.tv.dvr.DvrControls
 import org.siloserver.silo.tv.dvr.DvrDestination
 import org.siloserver.silo.tv.dvr.DvrIssue
 import org.siloserver.silo.tv.dvr.DvrPadding
+import org.siloserver.silo.tv.dvr.DvrReviewToken
 import org.siloserver.silo.tv.dvr.DvrSettings
 import org.siloserver.silo.tv.dvr.DvrSpace
 import org.siloserver.silo.tv.ui.components.TvTextInputDialog
+
+// Some TV pickers open a tree grant without the "Use this folder" action.
+// Supply the folder's document URI as the starting location, never as the grant.
+internal fun dvrPickerStart(tree: Uri?): Uri? {
+    if (tree == null || tree.scheme != "content") return null
+    val authority = tree.authority?.takeIf { it.isNotBlank() } ?: return null
+    return try {
+        val id = DocumentsContract.getTreeDocumentId(tree)
+        if (id.isBlank()) null else DocumentsContract.buildDocumentUri(authority, id)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}
 
 @Composable
 internal fun DvrSettingsScreen(
@@ -67,14 +82,19 @@ internal fun DvrSettingsScreen(
         space = controls.space(destination)
     }
     val target = DvrSettings(destination, draft)
-    fun save() = operation.run(onSuccess = {
+    fun save(token: DvrReviewToken? = null) = operation.run(onSuccess = {
         newGrant = null
         onSaved()
-    }) { controls.settings(target) }
+    }) { controls.settings(target, token) }
+
+    LaunchedEffect(operation.rejected) {
+        // A first-use save may have raced a settings change while checking storage.
+        if (operation.issue == DvrIssue.ReviewChanged) reviewing = true
+    }
 
     if (reviewing) {
         DvrReviewPanel(controls, operation, target,
-            onCancel = { reviewing = false }, onConfirm = { save() })
+            onCancel = { reviewing = false }, onConfirm = { _, token -> save(token) })
         return
     }
 
@@ -106,7 +126,7 @@ internal fun DvrSettingsScreen(
                     detail = stringResource(R.string.dvr_choose_usb),
                     first = first.takeIf { initial.destination?.usb == true }) {
                     try {
-                        picker.launch(destination.tree?.let(Uri::parse))
+                        picker.launch(dvrPickerStart(destination.tree?.let(Uri::parse)))
                     } catch (_: ActivityNotFoundException) {
                         pickerAvailable = false
                     } catch (_: SecurityException) {
@@ -120,9 +140,10 @@ internal fun DvrSettingsScreen(
             }
             DvrPaddingRows(draft, onChange = { draft = it })
             DvrRow(stringResource(R.string.dvr_save), icon = Icons.Filled.Check) {
+                val current = controls.library.value.settings
                 when {
                     space?.issue != DvrIssue.None -> attempt++
-                    initial.destination != null && initial != target -> reviewing = true
+                    current.destination != null && current != target -> reviewing = true
                     else -> save()
                 }
             }

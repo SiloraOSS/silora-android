@@ -212,7 +212,7 @@ private fun DvrWarnings(controls: DvrController) {
         TvDialog(
             title = if (mine) row.program.title else stringResource(R.string.dvr_recordings),
             message = pluralStringResource(R.plurals.dvr_switch_warning, seconds.toInt(), dvrTime(row.start), seconds),
-            onDismissRequest = ::keep, width = 690.dp, initialFocusIndex = 0,
+            onDismissRequest = ::keep, width = 690.dp, initialFocusIndex = 0, useNavigationActions = true,
             actions = buildList {
                 add(TvDialogAction(stringResource(R.string.dvr_as_planned), ::keep))
                 if (mine) add(TvDialogAction(stringResource(R.string.dvr_keep_watching), { confirm = true }))

@@ -3,7 +3,6 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 import org.siloserver.silo.common.livetv.clockSeconds
@@ -46,6 +46,7 @@ internal fun DvrRecordNow(
     val reliable = current?.takeIf { it.end - it.start in 1..18_000 }
     val extra = settings.padding.late * 60L
     var draft by remember { mutableStateOf<DvrAiring?>(null) }
+    var followsEnd by remember { mutableStateOf(false) }
     var custom by remember { mutableStateOf(false) }
     var expired by remember { mutableStateOf(false) }
 
@@ -57,17 +58,25 @@ internal fun DvrRecordNow(
         }
         operation.issue = DvrIssue.None
         val program = current ?: DvrProgram(channel, start, end, channel.name, guide = false)
+        followsEnd = untilEnd
         draft = DvrAiring(program, destination, start, start = start, end = end, immediate = true,
-            padding = DvrPadding(late = if (untilEnd) settings.padding.late else 0))
+            padding = DvrPadding())
     }
 
-    val candidate = draft
+    val candidate = draft?.let {
+        if (followsEnd) it.copy(destination = destination, end = it.program.end + extra,
+            padding = DvrPadding(late = settings.padding.late))
+        else it.copy(destination = destination)
+    }
     if (candidate != null && candidate.end > now && candidate.program.end > now) {
         val trim: (() -> Unit)? = if (candidate.padding?.late == 0) null else {
-            { draft = candidate.copy(end = candidate.program.end, padding = DvrPadding()) }
+            {
+                followsEnd = false
+                draft = candidate.copy(end = candidate.program.end, padding = DvrPadding())
+            }
         }
         DvrReviewPanel(controls, operation, settings, airing = candidate, onTrim = trim,
-            onCancel = { draft = null }, onConfirm = { allowSwitch ->
+            onCancel = { draft = null }, onConfirm = { allowSwitch, token ->
                 val start = clockSeconds()
                 if (candidate.end <= start || candidate.program.end <= start) {
                     draft = null
@@ -79,7 +88,7 @@ internal fun DvrRecordNow(
                             (it.pending || it.active) && it.program.sameSlot(candidate.program)
                         }
                         onSaved(found?.id ?: candidate.id)
-                    }) { controls.save(candidate.copy(allowSwitch = allowSwitch, start = start)) }
+                    }) { controls.save(candidate.copy(allowSwitch = allowSwitch, start = start), token) }
                 }
             })
         return
@@ -121,15 +130,15 @@ internal fun DvrRecordNow(
 
 @Composable
 internal fun DvrExtend(controls: DvrControls, airing: DvrAiring, operation: DvrOperation, onBack: () -> Unit) {
-    var custom by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<Long?>(null) }
-    var invalid by remember { mutableStateOf(false) }
+    var custom by remember(airing.end) { mutableStateOf(false) }
+    var selected by remember(airing.end) { mutableStateOf<Long?>(null) }
+    var invalid by remember(airing.end) { mutableStateOf(false) }
     val end = selected
     if (end != null) {
         val current by controls.library.collectAsStateWithLifecycle()
         DvrReviewPanel(controls, operation, current.settings, airing = airing.copy(end = end),
-            onCancel = { selected = null }, onConfirm = {
-                operation.run(onSuccess = onBack) { controls.extend(airing.id, end) }
+            onCancel = { selected = null }, onConfirm = { _, token ->
+                operation.run(onSuccess = onBack) { controls.extend(airing.id, end, token) }
             })
         return
     }

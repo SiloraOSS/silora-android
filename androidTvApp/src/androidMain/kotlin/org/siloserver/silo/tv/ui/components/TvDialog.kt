@@ -5,6 +5,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,12 +42,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.ui.theme.UiStylePalette
 import org.siloserver.silo.tv.ui.focus.TvContentInitialFocusMaxAttempts
 import org.siloserver.silo.tv.ui.focus.requestFocusUntilObserved
@@ -100,6 +108,7 @@ fun TvDialog(
     initialFocusIndex: Int? = defaultTvDialogFocusIndex(actions),
     width: Dp = TvDialogDefaults.Width,
     reserveActionSpace: Boolean = false,
+    useNavigationActions: Boolean = false,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     BackHandler(onBack = onDismissRequest)
@@ -121,6 +130,7 @@ fun TvDialog(
                 initialFocusIndex = initialFocusIndex,
                 width = width,
                 reserveActionSpace = reserveActionSpace,
+                useNavigationActions = useNavigationActions,
                 content = content,
             )
         }
@@ -144,6 +154,7 @@ fun TvDialogCard(
     initialFocusIndex: Int? = defaultTvDialogFocusIndex(actions),
     width: Dp = TvDialogDefaults.Width,
     reserveActionSpace: Boolean = false,
+    useNavigationActions: Boolean = false,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val initialFocus = remember { FocusRequester() }
@@ -160,14 +171,18 @@ fun TvDialogCard(
         )
     }
 
+    val palette = if (useNavigationActions) LocalUiStyle.current.palette else null
     Column(
         modifier = modifier
             .width(width)
-            .tvDialogSurface()
+            .tvDialogSurface(stylePalette = palette)
             .tvModalFocusBoundary()
             .padding(start = 32.dp, end = 32.dp, top = 30.dp, bottom = 28.dp),
     ) {
-        Text(text = title, style = TvPlayerType.ConfirmTitle)
+        Text(text = title, style = TvPlayerType.ConfirmTitle,
+            maxLines = if (useNavigationActions) 2 else Int.MAX_VALUE,
+            overflow = if (useNavigationActions) TextOverflow.Ellipsis
+                else TextOverflow.Clip)
         if (!message.isNullOrBlank()) {
             Text(text = message, style = TvPlayerType.Body, modifier = Modifier.padding(top = 8.dp))
         }
@@ -181,25 +196,34 @@ fun TvDialogCard(
             )
         }
         if (actions.isNotEmpty()) {
+            // Keep every action at its natural width. The focused button scrolls
+            // into view even with longer translations or larger accessibility text.
+            val overflow = if (useNavigationActions) Modifier.horizontalScroll(rememberScrollState())
+                .padding(TvNavigationGlowRadius) else Modifier
             Row(
-                modifier = Modifier.padding(top = 24.dp),
+                modifier = Modifier.padding(top = 24.dp).then(overflow),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 actions.forEachIndexed { index, action ->
-                    TvDialogButton(
-                        label = action.label,
-                        onClick = action.onClick,
-                        style = action.style,
-                        modifier = Modifier
-                            .then(if (index == initialFocusIndex) Modifier.focusRequester(initialFocus) else Modifier)
-                            .onFocusChanged { state ->
-                                if (state.isFocused) {
-                                    focusedIndex = index
-                                } else if (focusedIndex == index) {
-                                    focusedIndex = -1
-                                }
-                            },
-                    )
+                    val focus = Modifier
+                        .then(if (index == initialFocusIndex) Modifier.focusRequester(initialFocus) else Modifier)
+                        .onFocusChanged { state ->
+                            if (state.isFocused) focusedIndex = index
+                            else if (focusedIndex == index) focusedIndex = -1
+                        }
+                    if (palette != null && action.style == TvDialogActionStyle.Default) {
+                        TvNavigationSurface(
+                            selected = false,
+                            focused = focusedIndex == index,
+                            onClick = action.onClick,
+                            modifier = focus.height(44.dp).semantics { role = Role.Button },
+                        ) {
+                            Text(action.label, color = LocalContentColor.current, maxLines = 1,
+                                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp))
+                        }
+                    } else {
+                        TvDialogButton(action.label, action.onClick, focus, action.style)
+                    }
                 }
             }
         }

@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.dvr
 
+import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
@@ -16,16 +17,43 @@ internal val DvrAiring.canArm: Boolean
 internal val DvrAiring.channel get() = program.channel
 internal val DvrChannel.live get() = LiveChannel(id, name, playlist = playlist)
 internal fun DvrAiring.overlaps(other: DvrAiring) = start < other.end && other.start < end
+internal fun DvrAiring.sharesConnection(other: DvrAiring, aliases: Map<String, Set<String>>) =
+    overlaps(other) && (channel.playlist == other.channel.playlist || other.channel.playlist in aliases[channel.playlist].orEmpty())
 internal fun DvrAiring.isDue(now: Long) = start <= now && now < end
 
 internal val dvrPriority = compareBy<DvrAiring> { it.start }.thenBy { it.created }.thenBy { it.id }
 
-internal fun DvrLibrary.expectedBytes(airing: DvrAiring, now: Long): Long? {
-    val sample = airings.asSequence().filter { it.channel.same(airing.channel) }
-        .sortedByDescending { it.start }.mapNotNull { recordings[it.id] }
-        .firstOrNull { it.durationMs >= 5_000 && it.bytes > 0 } ?: return null
-    val seconds = (airing.end - maxOf(airing.start, now)).coerceAtLeast(0)
-    return (sample.bytes.toDouble() * 1000 / sample.durationMs * seconds).toLong()
+// A guide can change between clicking a listing and opening its editor.
+// Follow corrections only for a new listing, never an explicit override,
+// an existing timer, or a Record now duration chosen by the viewer.
+internal fun DvrLibrary.followsListing(request: DvrAiring) =
+    request.pending && request.program.guide && !request.fixed && !request.immediate && requestMatch(request) == null
+
+internal fun DvrLibrary.planAiring(request: DvrAiring, guide: DvrGuideSnapshot?, now: Long): DvrLibrary {
+    val planned = DvrSchedule.save(this, request, now)
+    if (guide == null || planned === this || !followsListing(request)) return planned
+    val row = planned.airing(request.id) ?: return planned
+    // Use the ordinary correction policy without touching any other timer
+    // or expanding unrelated rules as a side effect of this one-off save.
+    val single = DvrLibrary(settings, airings = listOf(row))
+    val corrected = guide.apply(single, now).airings.single()
+    if (corrected == row) return planned
+    if (airings.any { it.program.sameSlot(corrected.program) }) {
+        return planned.replace(row.copy(issue = DvrIssue.GuideChange, revision = row.revision + 1))
+    }
+    return planned.replace(corrected)
+}
+
+internal fun DvrLibrary.reviewAirings(
+    before: DvrLibrary,
+    candidate: DvrAiring? = null,
+    rule: DvrRule? = null,
+): List<DvrAiring> {
+    if (candidate != null) return listOfNotNull(requestMatch(candidate)?.takeUnless { it.finished })
+    val original = before.airings.associateBy { it.id }
+    return airings.filter { row ->
+        !row.finished && (original[row.id] != row || rule != null && rule.id in row.ruleIds)
+    }.sortedBy { it.start }
 }
 
 /** Keep the known lower bound even if one simultaneous job has no bitrate sample yet. */
@@ -33,18 +61,43 @@ internal data class DvrEstimate(val minimum: Long, val complete: Boolean) {
     val display get() = minimum.takeIf { complete }
 }
 
-internal fun DvrLibrary.estimate(airing: DvrAiring, now: Long): DvrEstimate {
+internal fun DvrLibrary.estimate(airing: DvrAiring, now: Long) = estimate(listOf(airing), airing.destination, now)
+
+private val DvrAiring.sampleKey get() = ChannelKey(channel.playlist, channel.id)
+
+/** A rule or destination change reserves every affected occurrence on this
+ * volume, including disjoint days. An overlapping writer counts only once,
+ * even if it spans two episodes or belongs to another provider. */
+internal fun DvrLibrary.estimate(affected: List<DvrAiring>, destination: DvrDestination, now: Long): DvrEstimate {
+    val selected = affected.filter { !it.finished && it.destination == destination && it.end > now }.associateBy { it.id }
+    if (selected.isEmpty()) return DvrEstimate(0, true)
+    val reservations = selected.toMutableMap()
+    for (row in airings) {
+        if (row.id !in reservations && (row.active || row.canArm) && row.destination == destination && row.end > now &&
+            selected.values.any(row::overlaps)) reservations[row.id] = row
+    }
+    // Read the newest usable sample once per relevant channel, without
+    // walking other recordings' potentially hours-long extent lists.
+    val needed = reservations.values.mapTo(hashSetOf()) { it.sampleKey }
+    val rates = mutableMapOf<ChannelKey, Double>()
+    val history = airings.filter { it.id in recordings && it.sampleKey in needed }.sortedByDescending { it.start }
+    for (row in history) {
+        if (rates.size == needed.size) break
+        val key = row.sampleKey
+        if (key in rates) continue
+        val sample = recordings.getValue(row.id)
+        val duration = sample.durationMs
+        if (duration < 5_000) continue
+        val bytes = sample.bytes
+        if (bytes > 0) rates[key] = bytes.toDouble() * 1000 / duration
+    }
     var total = 0L
     var complete = true
-    fun include(row: DvrAiring) {
-        val bytes = expectedBytes(row, now)
-        if (bytes == null) complete = false
-        else total += bytes.coerceAtMost(Long.MAX_VALUE - total)
-    }
-    include(airing)
-    for (row in airings) {
-        if (row.id != airing.id && (row.active || row.canArm) && row.destination == airing.destination &&
-            row.overlaps(airing)) include(row)
+    for (row in reservations.values) {
+        val rate = rates[row.sampleKey]
+        val seconds = row.end - maxOf(row.start, now)
+        if (rate == null) complete = false
+        else total += (rate * seconds).toLong().coerceIn(0, Long.MAX_VALUE - total)
     }
     return DvrEstimate(total, complete)
 }

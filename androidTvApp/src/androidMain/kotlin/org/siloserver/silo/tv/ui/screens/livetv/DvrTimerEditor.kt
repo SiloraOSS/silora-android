@@ -16,10 +16,10 @@ import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.dvr.DvrAiring
 import org.siloserver.silo.tv.dvr.DvrControls
 import org.siloserver.silo.tv.dvr.DvrIssue
+import org.siloserver.silo.tv.dvr.DvrLibrary
 import org.siloserver.silo.tv.dvr.DvrPadding
 import org.siloserver.silo.tv.dvr.DvrProgram
 import org.siloserver.silo.tv.dvr.DvrRule
-import org.siloserver.silo.tv.dvr.DvrSettings
 import org.siloserver.silo.tv.dvr.dvrId
 import org.siloserver.silo.tv.dvr.samePattern
 import org.siloserver.silo.tv.dvr.requestMatch
@@ -31,7 +31,7 @@ private val allWeekdays = (1..7).toSet()
 
 private data class DvrDraft(val airing: DvrAiring? = null, val rule: DvrRule? = null) {
     fun trim() = DvrDraft(
-        airing = airing?.copy(start = airing.program.start, end = airing.program.end, padding = DvrPadding()),
+        airing = airing?.copy(padding = DvrPadding()),
         rule = rule?.copy(padding = DvrPadding()),
     )
 }
@@ -39,7 +39,7 @@ private data class DvrDraft(val airing: DvrAiring? = null, val rule: DvrRule? = 
 @Composable
 internal fun DvrTimerEditor(
     controls: DvrControls,
-    settings: DvrSettings,
+    library: DvrLibrary,
     original: DvrProgram,
     series: Boolean,
     airing: DvrAiring?,
@@ -48,6 +48,7 @@ internal fun DvrTimerEditor(
     onCancel: () -> Unit,
     onSaved: (id: String, rule: Boolean) -> Unit,
 ) {
+    val settings = library.settings
     val zone = remember { rule?.let { ZoneId.of(it.zone) } ?: ZoneId.systemDefault() }
     var program by remember { mutableStateOf(original) }
     var repeating by remember { mutableStateOf(series || rule != null) }
@@ -59,8 +60,12 @@ internal fun DvrTimerEditor(
     var pick by remember { mutableStateOf<EditField?>(null) }
     var problem by remember { mutableStateOf<Int?>(null) }
     var preview by remember { mutableStateOf<DvrDraft?>(null) }
-    var existingRule by remember { mutableStateOf<String?>(null) }
     val draft = preview
+    // A matching rule can appear while its preview is open. Coalescing it under
+    // a throwaway new ID would show zero matches even with a full guide.
+    val existingRule = draft?.rule?.takeIf { rule == null }?.let { request ->
+        library.rules.find { it.id != request.id && !it.suspended && it.samePattern(request) }?.id
+    }
     val effective = padding ?: settings.padding
     val override = padding != null
     val title = when {
@@ -87,23 +92,22 @@ internal fun DvrTimerEditor(
         preview = if (repeating) {
             val proposed = DvrRule(program = show, created = rule?.created ?: now, id = rule?.id ?: dvrId(),
                 weekdays = days, zone = zone.id, padding = padding, fromMinute = from, untilMinute = until)
-            // The scheduler coalesces duplicate rules. Reviewing a throwaway new ID
-            // would otherwise show zero matches even with a full guide.
-            if (rule == null) {
-                existingRule = controls.library.value.rules.find { !it.suspended && it.samePattern(proposed) }?.id
-                if (existingRule != null) return
-            }
             DvrDraft(rule = proposed)
         } else {
             val target = requireNotNull(settings.destination)
             val basis = airing ?: DvrAiring(show, target, now)
-            DvrDraft(airing = basis.copy(program = show, fixed = fixed,
-                start = show.start - effective.early * 60L, end = show.end + effective.late * 60L, padding = padding))
+            DvrDraft(airing = basis.copy(program = show, fixed = fixed, padding = padding))
         }
     }
 
-    if (draft != null) {
-        val proposed = draft.airing
+    if (draft != null && existingRule == null) {
+        // Preserve the viewer's edits while refreshing the timer revision, destination
+        // and inherited defaults underneath an open review.
+        val proposed = draft.airing?.let { request ->
+            (airing ?: request).copy(program = request.program, fixed = request.fixed, padding = request.padding,
+                destination = requireNotNull(settings.destination),
+                start = request.program.start - effective.early * 60L, end = request.program.end + effective.late * 60L)
+        }
         val proposedRule = draft.rule
         DvrReviewPanel(controls, operation, settings, proposed, proposedRule,
             onTrim = if (effective == DvrPadding()) null else {
@@ -112,7 +116,7 @@ internal fun DvrTimerEditor(
                     preview = draft.trim()
                 }
             },
-            onCancel = { preview = null }, onConfirm = {
+            onCancel = { preview = null }, onConfirm = { _, token ->
                 if (proposed != null) {
                     if (proposed.program.end <= clockSeconds()) {
                         preview = null
@@ -121,13 +125,13 @@ internal fun DvrTimerEditor(
                         operation.run(onSuccess = {
                             val match = controls.library.value.requestMatch(proposed)
                             onSaved(match?.id ?: proposed.id, false)
-                        }) { controls.save(proposed) }
+                        }) { controls.save(proposed, token) }
                     }
                 } else if (proposedRule != null) {
                     operation.run(onSuccess = {
                         val match = controls.library.value.rules.find { !it.suspended && it.samePattern(proposedRule) }
                         onSaved(match?.id ?: proposedRule.id, true)
-                    }) { controls.save(proposedRule) }
+                    }) { controls.save(proposedRule, token) }
                 }
             })
         return
@@ -202,9 +206,9 @@ internal fun DvrTimerEditor(
     }
 
     existingRule?.let { id ->
-        DvrDialog(stringResource(R.string.dvr_already_scheduled), { existingRule = null }) { first ->
+        DvrDialog(stringResource(R.string.dvr_already_scheduled), { preview = null }) { first ->
             DvrRow(stringResource(R.string.dvr_view_schedule), first = first) { onSaved(id, true) }
-            DvrRow(stringResource(R.string.dvr_cancel)) { existingRule = null }
+            DvrRow(stringResource(R.string.dvr_cancel)) { preview = null }
         }
     }
     fun dismiss() { pick = null }

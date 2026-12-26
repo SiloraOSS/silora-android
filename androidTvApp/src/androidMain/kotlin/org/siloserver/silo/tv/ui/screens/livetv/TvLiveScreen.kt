@@ -309,6 +309,9 @@ private fun LiveTvContent(
         }
     }
     androidx.compose.runtime.SideEffect { dvr?.sources = sources }
+    LaunchedEffect(dvr, playlists) {
+        if (playlists != null) dvr?.controls?.refreshAliases()
+    }
     if (managing) {
         PlaylistManager(store, openProvider) {
             playlists = null

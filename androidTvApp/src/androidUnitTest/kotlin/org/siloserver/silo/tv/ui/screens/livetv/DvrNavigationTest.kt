@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.app.Application
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
@@ -36,11 +37,13 @@ import org.siloserver.silo.tv.dvr.DvrControls
 import org.siloserver.silo.tv.dvr.DvrDestination
 import org.siloserver.silo.tv.dvr.DvrIssue
 import org.siloserver.silo.tv.dvr.DvrLibrary
+import org.siloserver.silo.tv.dvr.DvrPadding
 import org.siloserver.silo.tv.dvr.DvrPage
 import org.siloserver.silo.tv.dvr.DvrPart
 import org.siloserver.silo.tv.dvr.DvrProgram
 import org.siloserver.silo.tv.dvr.DvrRecording
 import org.siloserver.silo.tv.dvr.DvrReview
+import org.siloserver.silo.tv.dvr.DvrReviewToken
 import org.siloserver.silo.tv.dvr.DvrRule
 import org.siloserver.silo.tv.dvr.DvrSchedule
 import org.siloserver.silo.tv.dvr.DvrSettings
@@ -63,11 +66,20 @@ class DvrNavigationTest {
 
     private class Controls(snapshot: DvrLibrary) : DvrControls {
         override val library = MutableStateFlow(snapshot)
+        override val aliases = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+        val version = MutableStateFlow(0L)
+        override fun guideVersion(channel: DvrChannel) = version
         override var alarmAccess = true
         override val pickerAvailable = false
         var asked = false
         var switch = false
         var saves = 0
+        var reviews = 0
+        var stale = false
+        var reviewed: DvrReviewToken? = null
+        var confirmed: DvrReviewToken? = null
+        var minimumBytes = 0L
+        var previewRow: (DvrAiring) -> DvrAiring = { it }
         var media = DvrIssue.None
         var available = DvrIssue.None
         var conflicts = listOf<DvrAiring>()
@@ -80,18 +92,28 @@ class DvrNavigationTest {
         override suspend fun space(destination: DvrDestination) = DvrSpace(1_000_000, available)
         override suspend fun persist(uri: Uri) = error("No picker")
         override fun abandon(uri: Uri) = Unit
-        override suspend fun settings(settings: DvrSettings): DvrIssue {
+        override suspend fun settings(settings: DvrSettings, token: DvrReviewToken?): DvrIssue {
+            confirmed = token
+            if (stale) return DvrIssue.ReviewChanged
             library.value = library.value.copy(settings = settings)
             return DvrIssue.None
         }
         override suspend fun channels(): List<DvrChannel> = selectable ?: error("Unexpected channel lookup")
         override suspend fun search(query: String): List<DvrProgram> = error("Unexpected search")
+        private fun token(): DvrReviewToken {
+            reviews++
+            return DvrReviewToken(library.value, aliases = aliases.value).also { reviewed = it }
+        }
+
         override suspend fun review(airing: DvrAiring) =
-            DvrReview(airings = listOf(airing), overlaps = conflicts, willSwitch = switch, issue = available)
-        override suspend fun review(rule: DvrRule) = DvrReview()
-        override suspend fun review(settings: DvrSettings) = DvrReview(changed = 1)
-        override suspend fun save(airing: DvrAiring): DvrIssue {
+            DvrReview(airings = listOf(previewRow(airing)), overlaps = conflicts, willSwitch = switch, issue = available,
+                minimumBytes = minimumBytes, token = token())
+        override suspend fun review(rule: DvrRule) = DvrReview(overlaps = conflicts, token = token())
+        override suspend fun review(settings: DvrSettings) = DvrReview(changed = 1, token = token())
+        override suspend fun save(airing: DvrAiring, token: DvrReviewToken?): DvrIssue {
             saves++
+            confirmed = token
+            if (stale) return DvrIssue.ReviewChanged
             if (switch && airing.immediate && !airing.allowSwitch) return DvrIssue.Conflict
             recorded = airing
             library.value = library.value.replace(airing.copy(
@@ -99,7 +121,7 @@ class DvrNavigationTest {
             ))
             return DvrIssue.None
         }
-        override suspend fun save(rule: DvrRule) = error("Unexpected schedule")
+        override suspend fun save(rule: DvrRule, token: DvrReviewToken?) = error("Unexpected schedule")
         override suspend fun skip(id: String): DvrIssue {
             skipped = id
             conflicts = conflicts.filterNot { it.id == id }
@@ -107,7 +129,7 @@ class DvrNavigationTest {
             return DvrIssue.None
         }
         override suspend fun stopRule(id: String) = error("Unexpected rule change")
-        override suspend fun extend(id: String, end: Long) = error("Unexpected extension")
+        override suspend fun extend(id: String, end: Long, token: DvrReviewToken?) = error("Unexpected extension")
         override suspend fun stop(id: String) = error("Unexpected stop")
         override suspend fun delete(id: String): DvrIssue {
             deleted = id
@@ -198,6 +220,142 @@ class DvrNavigationTest {
         }
     }
 
+    @Test fun guideAndRuleUpdatesReplaceOverlapReviewsAndRequireFreshConfirmation() {
+        val other = DvrAiring(program.copy(title = "Other"), internal, now)
+        val controls = Controls(library).apply { minimumBytes = 15_000_000 }
+        launch(controls, DvrPage.Schedule(program))
+        send("Review recording")
+        action("Save schedule").assertIsFocused()
+        ui.onNodeWithText("At least ", substring = true).assertExists()
+        ui.runOnIdle {
+            controls.conflicts = listOf(other)
+            controls.version.value++
+        }
+        action("Save with overlap").assertIsFocused()
+        ui.onNodeWithText("The schedule changed.", substring = true).assertExists()
+        send("Save with overlap", Key.DirectionDown)
+        send("Overlapping recordings")
+        action("Other").assertIsFocused()
+        ui.runOnIdle {
+            controls.conflicts = emptyList()
+            controls.library.value = library.copy(rules = listOf(DvrRule(other.program, now)))
+        }
+        action("Other").assertDoesNotExist()
+        action("Save schedule").assertIsFocused()
+        ui.runOnIdle {
+            assertEquals(0, controls.saves)
+            assertEquals(3, controls.reviews)
+        }
+        send("Save schedule")
+        ui.runOnIdle {
+            assertTrue(controls.confirmed != null && controls.confirmed === controls.reviewed)
+            assertEquals(1, controls.saves)
+        }
+    }
+
+    @Test fun playbackProgressKeepsTheSwitchDecisionButProviderChangesDismissIt() {
+        val other = DvrAiring(program.copy(channel = channel.copy(id = 3L)), internal, now,
+            status = DvrStatus.Recording)
+        val media = DvrRecording(other.id, listOf(DvrPart("part", 1880, 17_000, now)))
+        val controls = Controls(library.replace(other).index(media)).apply { switch = true }
+        launch(controls, DvrPage.Record(channel, null))
+        send("30 min")
+        send("Record now")
+        send("Cancel", Key.DirectionDown)
+        ui.runOnIdle { controls.library.value = controls.library.value.index(media.copy(resumeMs = 7500)) }
+        action("Stop live TV and record").assertIsFocused()
+        ui.runOnIdle {
+            assertEquals(1, controls.reviews)
+            controls.aliases.value = mapOf(channel.playlist to setOf("second"))
+        }
+        action("Stop live TV and record").assertDoesNotExist()
+        action("Record now").assertIsFocused()
+        ui.runOnIdle {
+            assertEquals(2, controls.reviews)
+            assertEquals(0, controls.saves)
+        }
+        send("Record now")
+        send("Cancel", Key.DirectionDown)
+        send("Stop live TV and record")
+        ui.runOnIdle {
+            assertTrue(controls.recorded?.allowSwitch == true)
+            assertTrue(controls.confirmed != null && controls.confirmed === controls.reviewed)
+        }
+    }
+
+    @Test fun openOneOffReviewDisplaysCorrectedAndAmbiguousGuideChangesBeforeSaving() {
+        val controls = Controls(library)
+        launch(controls, DvrPage.Schedule(program))
+        send("Review recording")
+        ui.onNodeWithText("Previously", substring = true).assertDoesNotExist()
+        ui.runOnIdle {
+            val moved = program.copy(start = program.start + 60, end = program.end + 60)
+            controls.previewRow = { it.copy(program = moved, start = moved.start, end = moved.end, previous = program) }
+            controls.version.value++
+        }
+        ui.onNodeWithText("Previously", substring = true).assertExists()
+        action("Save schedule").assertIsFocused()
+        ui.runOnIdle {
+            controls.previewRow = { it.copy(issue = DvrIssue.GuideChange) }
+            controls.version.value++
+        }
+        ui.onNodeWithText("Previously", substring = true).assertDoesNotExist()
+        ui.onNodeWithText("Check guide change.", substring = true).assertExists()
+        action("Save schedule").assertIsFocused()
+        ui.runOnIdle { assertEquals(0, controls.saves) }
+    }
+
+    @Test fun changedDefaultsRefreshDestinationAndInheritedMinutesBeforeSaving() {
+        val controls = Controls(library)
+        launch(controls, DvrPage.Schedule(program))
+        send("Review recording")
+        val next = DvrSettings(DvrDestination("tree"), DvrPadding(early = 3, late = 5))
+        ui.runOnIdle { controls.library.value = library.copy(settings = next) }
+        action("Save schedule").assertIsFocused()
+        send("Save schedule")
+        ui.runOnIdle {
+            val saved = requireNotNull(controls.recorded)
+            assertEquals(next.destination, saved.destination)
+            assertEquals(program.start - 180, saved.start)
+            assertEquals(program.end + 300, saved.end)
+            assertEquals(null, saved.padding)
+            assertTrue(controls.confirmed != null && controls.confirmed === controls.reviewed)
+        }
+    }
+
+    @Test fun consecutiveStaleSaveRejectionsEachRequireANewReviewAndRemotePress() {
+        val controls = Controls(library).apply { stale = true }
+        launch(controls, DvrPage.Schedule(program))
+        send("Review recording")
+        repeat(2) { index ->
+            send("Save schedule")
+            action("Save schedule").assertIsFocused()
+            ui.onNodeWithText("The schedule changed.", substring = true).assertExists()
+            ui.runOnIdle {
+                assertEquals(index + 1, controls.saves)
+                assertEquals(index + 2, controls.reviews)
+                assertTrue(controls.confirmed !== controls.reviewed)
+                assertEquals(null, controls.recorded)
+            }
+        }
+        ui.runOnIdle { controls.stale = false }
+        send("Save schedule")
+        ui.runOnIdle { assertTrue(controls.confirmed != null && controls.confirmed === controls.reviewed) }
+    }
+
+    @Test fun pickerStartsAtTheDocumentButKeepsTheOriginalFolderGrant() {
+        val authority = "com.android.externalstorage.documents"
+        val id = "ABCD-1234:TV/Saved recordings"
+        val tree = DocumentsContract.buildTreeDocumentUri(authority, id)
+        val initial = dvrPickerStart(tree)
+        assertEquals(DocumentsContract.buildDocumentUri(authority, id), initial)
+        assertTrue(initial != tree)
+        assertEquals(null, dvrPickerStart(initial))
+        assertEquals(null, dvrPickerStart(Uri.parse("content://bad/tree")))
+        assertEquals(null, dvrPickerStart(Uri.parse("file:///tree/not-a-document")))
+        assertEquals(null, dvrPickerStart(null))
+    }
+
     @Test fun unwritableDestinationCannotRecordOrInterruptViewing() {
         val controls = Controls(library).apply {
             available = DvrIssue.NoSpace
@@ -221,6 +379,8 @@ class DvrNavigationTest {
         ui.runOnIdle { controls.media = DvrIssue.None }
         send("Retry")
         action("Dismiss").assertExists()
+        ui.onNodeWithText("The folder is available again.", substring = true).assertExists()
+        ui.onNodeWithText("Reconnect the USB drive", substring = true).assertDoesNotExist()
         ui.runOnIdle { assertTrue(controls.reads >= 2 && controls.deleted == null) }
     }
 
@@ -331,6 +491,19 @@ class DvrNavigationTest {
         val controls = Controls(library.copy(rules = listOf(existing)))
         launch(controls, DvrPage.Schedule(program, series = true))
         send("Review recording")
+        send("View schedule")
+        action("Edit rule").assertIsFocused()
+        ui.runOnIdle { assertEquals(listOf(existing), controls.library.value.rules) }
+    }
+
+    @Test fun duplicateSeriesCreatedDuringReviewOffersTheExistingSchedule() {
+        val controls = Controls(library)
+        launch(controls, DvrPage.Schedule(program, series = true))
+        send("Review recording")
+        action("Save schedule").assertIsFocused()
+        val existing = DvrRule(program, now)
+        ui.runOnIdle { controls.library.value = library.copy(rules = listOf(existing)) }
+        action("Save schedule").assertDoesNotExist()
         send("View schedule")
         action("Edit rule").assertIsFocused()
         ui.runOnIdle { assertEquals(listOf(existing), controls.library.value.rules) }
@@ -464,11 +637,33 @@ class DvrNavigationTest {
         send("Stop late", Key.DirectionDown)
         send("Save")
         ui.onNodeWithText("1 upcoming timer will change.").assertExists()
-        ui.runOnIdle { assertEquals(usb, controls.library.value.settings.destination) }
+        val token = ui.runOnIdle {
+            assertEquals(usb, controls.library.value.settings.destination)
+            requireNotNull(controls.reviewed)
+        }
         send("Apply changes")
         ui.runOnIdle {
             assertTrue(closed)
+            assertTrue(controls.confirmed === token)
             assertEquals(internal, controls.library.value.settings.destination)
+        }
+    }
+
+    @Test fun firstUseDoesNotReplaceAnExternallyConfiguredDestination() {
+        val controls = Controls(DvrLibrary())
+        launch(controls, DvrPage.Setup)
+        send("Internal storage", Key.DirectionDown)
+        send("Check storage", Key.DirectionDown)
+        send("Start early", Key.DirectionDown)
+        send("Stop late", Key.DirectionDown)
+        val changed = DvrSettings(DvrDestination("tree"), DvrPadding(late = 10))
+        ui.runOnIdle { controls.library.value = library.copy(settings = changed) }
+        send("Save")
+        action("Apply changes").assertIsFocused()
+        ui.runOnIdle {
+            assertEquals(changed, controls.library.value.settings)
+            assertEquals(null, controls.confirmed)
+            assertFalse(closed)
         }
     }
 

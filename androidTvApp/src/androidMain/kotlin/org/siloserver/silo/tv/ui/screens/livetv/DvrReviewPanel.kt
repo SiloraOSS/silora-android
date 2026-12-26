@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -35,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.CancellationException
@@ -46,11 +46,13 @@ import org.siloserver.silo.tv.dvr.DvrAiring
 import org.siloserver.silo.tv.dvr.DvrControls
 import org.siloserver.silo.tv.dvr.DvrIssue
 import org.siloserver.silo.tv.dvr.DvrReview
+import org.siloserver.silo.tv.dvr.DvrReviewToken
 import org.siloserver.silo.tv.dvr.DvrRule
 import org.siloserver.silo.tv.dvr.DvrSchedule
 import org.siloserver.silo.tv.dvr.DvrSettings
 import org.siloserver.silo.tv.dvr.dvrMaxSeconds
 import org.siloserver.silo.tv.dvr.hasStarted
+import org.siloserver.silo.tv.dvr.reviewState
 import org.siloserver.silo.tv.ui.components.TvNavigationGlowRadius
 import org.siloserver.silo.tv.ui.components.tvDialogSurface
 import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
@@ -65,34 +67,37 @@ internal fun DvrReviewPanel(
     rule: DvrRule? = null,
     onTrim: (() -> Unit)? = null,
     onCancel: () -> Unit,
-    onConfirm: (allowSwitch: Boolean) -> Unit,
+    onConfirm: (allowSwitch: Boolean, token: DvrReviewToken?) -> Unit,
 ) {
+    val program = airing?.program ?: rule?.program
+    val current by controls.library.collectAsStateWithLifecycle()
+    val aliases by controls.aliases.collectAsStateWithLifecycle()
+    val schedule = current.reviewState()
+    val channel = program?.takeIf { it.guide && airing?.active != true }?.channel
+    val guideVersion = if (channel == null) 0L else remember(controls, channel) {
+        controls.guideVersion(channel)
+    }.collectAsStateWithLifecycle(initialValue = null).value
+    // Progress and playback bookmarks don't change a schedule. A different schedule,
+    // guide or provider mapping invalidates every open confirmation, including Switch.
+    val source = remember(schedule, aliases, guideVersion) { Any() }
+    var lastSource by remember { mutableStateOf<Any?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-    var review by remember(airing, rule, settings, attempt) { mutableStateOf<DvrReview?>(null) }
-    var switch by remember { mutableStateOf(false) }
-    var list by remember { mutableStateOf<Pair<Int, List<DvrAiring>>?>(null) }
-    var skip by remember { mutableStateOf<DvrAiring?>(null) }
-    var alarm by remember { mutableStateOf(controls.alarmAccess) }
+    val generation = remember(airing, rule, settings, source, attempt, operation.rejected) { Any() }
+    var review by remember(generation) { mutableStateOf<DvrReview?>(null) }
+    var switch by remember(generation) { mutableStateOf(false) }
+    var list by remember(generation) { mutableStateOf<Pair<Int, List<DvrAiring>>?>(null) }
+    var skip by remember(generation) { mutableStateOf<DvrAiring?>(null) }
+    var alarm by remember(operation.rejected) { mutableStateOf(controls.alarmAccess) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (alarm != controls.alarmAccess) {
             alarm = controls.alarmAccess
             attempt++
         }
     }
-    // Capacity, permissions and storage can change while the viewer is deciding.
-    // Refresh the preview after a rejected save, never assume consent to retry it.
-    LaunchedEffect(operation.issue) {
-        when (operation.issue) {
-            DvrIssue.Alarm, DvrIssue.Conflict, DvrIssue.Drive, DvrIssue.NoSpace -> {
-                alarm = controls.alarmAccess
-                attempt++
-            }
-            else -> Unit
-        }
-    }
     BackHandler { if (!operation.busy) onCancel() }
-    LaunchedEffect(airing, rule, settings, attempt) {
-        review = try {
+    LaunchedEffect(generation, operation.busy) {
+        if (operation.busy || guideVersion == null || review != null) return@LaunchedEffect
+        suspend fun preview() = try {
             when {
                 airing != null -> controls.review(airing)
                 rule != null -> controls.review(rule)
@@ -103,6 +108,16 @@ internal fun DvrReviewPanel(
         } catch (_: Exception) {
             DvrReview(issue = DvrIssue.Invalid)
         }
+        // A guide can change during the initial read. Retry once and leave a manual
+        // retry available if the second snapshot cannot settle either.
+        val first = preview()
+        val fresh = if (first.issue == DvrIssue.ReviewChanged) preview() else first
+        if ((first.issue == DvrIssue.ReviewChanged || lastSource != null && lastSource !== source) &&
+            fresh.issue != DvrIssue.ReviewChanged && operation.issue == DvrIssue.None) {
+            operation.issue = DvrIssue.ReviewChanged
+        }
+        lastSource = source
+        review = fresh
     }
     val snapshot = review
     if (snapshot == null) {
@@ -114,15 +129,32 @@ internal fun DvrReviewPanel(
         return
     }
 
-    val program = airing?.program ?: rule?.program
+    // Close the race between an update arriving and Compose replacing the focused row.
+    // The controller checks the same token again during the actual mutation.
+    fun stillCurrent(): Boolean {
+        if (operation.busy) return false
+        val latest = controls.library.value
+        if (aliases == controls.aliases.value && schedule == latest.reviewState() &&
+            snapshot.token?.matches(latest, aliases) == true) return true
+        operation.issue = DvrIssue.ReviewChanged
+        attempt++
+        return false
+    }
+
     val applySettings = program == null
     val immediate = airing?.immediate == true && !airing.active
     val extending = airing?.active == true
     val needsAlarm = !immediate && !extending && !applySettings && !alarm
-    val issue = if (needsAlarm) DvrIssue.Alarm else snapshot.issue
     val effective = snapshot.airings.firstOrNull() ?: airing
+    val followsGuide = airing != null && airing.program.guide && !airing.fixed && !immediate && !extending
+    val issue = when {
+        needsAlarm -> DvrIssue.Alarm
+        snapshot.issue != DvrIssue.None -> snapshot.issue
+        followsGuide && effective?.issue == DvrIssue.GuideChange -> DvrIssue.GuideChange
+        else -> DvrIssue.None
+    }
     val overlap = snapshot.overlaps.isNotEmpty()
-    val blocked = immediate && issue == DvrIssue.Conflict && !snapshot.willSwitch ||
+    val blocked = snapshot.token == null || immediate && issue == DvrIssue.Conflict && !snapshot.willSwitch ||
         issue !in setOf(DvrIssue.None, DvrIssue.GuideStale, DvrIssue.Conflict, DvrIssue.GuideChange)
     val destination = airing?.destination ?: settings.destination
     val switchNow = snapshot.willSwitch && immediate
@@ -130,11 +162,12 @@ internal fun DvrReviewPanel(
     val overlapTitle = stringResource(R.string.dvr_overlaps)
     val skipTitle = stringResource(R.string.dvr_skip_airing)
     val showBudget = Build.VERSION.SDK_INT >= 35
-    val late = !extending && airing != null && (airing.end <= clockSeconds() || airing.program.end <= clockSeconds())
-    val tooLong = (airing?.let { it.end - it.start > dvrMaxSeconds } == true ||
+    val late = !extending && airing != null && effective != null &&
+        (effective.end <= clockSeconds() || effective.program.end <= clockSeconds())
+    val tooLong = (effective?.let { it.end - it.start > dvrMaxSeconds } == true ||
         snapshot.airings.any { it.end - it.start > dvrMaxSeconds })
 
-    key(issue, late, tooLong) {
+    key(generation, issue, late, tooLong) {
         DvrPanel(
             program?.title ?: stringResource(R.string.dvr_settings_impact),
             stringResource(if (applySettings) R.string.dvr_review_settings else R.string.dvr_review),
@@ -148,14 +181,19 @@ internal fun DvrReviewPanel(
                 } else if (effective != null) {
                     Text(dvrWindow(effective.start, effective.end), style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface)
+                    if (followsGuide) effective.previous?.let {
+                        DvrHint(stringResource(R.string.dvr_previously, dvrWindow(it.start, it.end)))
+                    }
                 }
                 if (destination != null) DvrHint(destination.label())
                 if (!applySettings && !immediate && !extending && alarm) DvrHint(stringResource(R.string.dvr_alarm_ready))
                 DvrHint(snapshot.available?.let { stringResource(R.string.dvr_available, dvrBytes(it)) }
                     ?: stringResource(R.string.dvr_unknown_space))
-                if (!applySettings || snapshot.changed > 0) DvrHint(snapshot.bytes?.let {
-                    stringResource(R.string.dvr_estimate, dvrBytes(it))
-                } ?: stringResource(R.string.dvr_unknown_size))
+                if (!applySettings || snapshot.changed > 0) DvrHint(when {
+                    snapshot.bytes != null -> stringResource(R.string.dvr_estimate, dvrBytes(snapshot.bytes))
+                    snapshot.minimumBytes > 0L -> stringResource(R.string.dvr_minimum_size, dvrBytes(snapshot.minimumBytes))
+                    else -> stringResource(R.string.dvr_unknown_size)
+                })
                 when {
                     tooLong -> DvrNotice(stringResource(R.string.dvr_maximum, dvrDuration(dvrMaxSeconds * 1000)))
                     late -> DvrNotice(stringResource(R.string.dvr_clock_expired))
@@ -185,7 +223,9 @@ internal fun DvrReviewPanel(
                         else -> R.string.dvr_save_schedule
                     }
                     DvrRow(stringResource(save), icon = Icons.Filled.Check, first = first) {
-                        if (switchNow) switch = true else onConfirm(false)
+                        if (stillCurrent()) {
+                            if (switchNow) switch = true else onConfirm(false, snapshot.token)
+                        }
                     }
                 }
             }
@@ -194,7 +234,6 @@ internal fun DvrReviewPanel(
                     detail = dvrWindow(snapshot.overlaps.first().start, snapshot.overlaps.first().end)) {
                     list = R.string.dvr_overlaps to snapshot.overlaps
                 }
-                val current by controls.library.collectAsStateWithLifecycle()
                 val alternatives = snapshot.overlaps.mapNotNull {
                     current.airing(it.id)?.takeIf { row -> row.pending && row.id != airing?.id && !current.hasStarted(row) }
                 }
@@ -238,11 +277,11 @@ internal fun DvrReviewPanel(
             }
         }
     }
-    if (switch) {
+    if (switch && switchNow) {
         DvrConfirm(stringResource(R.string.dvr_confirm_switch), stringResource(R.string.dvr_start_switch),
             onDismiss = { switch = false }) {
             switch = false
-            onConfirm(true)
+            if (stillCurrent()) onConfirm(true, snapshot.token)
         }
     }
     list?.let { (title, rows) ->
@@ -255,7 +294,7 @@ internal fun DvrReviewPanel(
         DvrConfirm(skipTitle, stringResource(R.string.dvr_skip_confirm, row.program.title, dvrWhen(row.start)),
             onDismiss = { skip = null }) {
             skip = null
-            operation.run(onSuccess = { attempt++ }) {
+            if (stillCurrent()) operation.run(onSuccess = { attempt++ }) {
                 val current = controls.library.value
                 if (current.airing(row.id) != row || current.hasStarted(row)) DvrIssue.Busy else controls.skip(row.id)
             }

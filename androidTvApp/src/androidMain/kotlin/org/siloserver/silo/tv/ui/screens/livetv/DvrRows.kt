@@ -91,6 +91,7 @@ internal fun dvrIssueText(issue: DvrIssue): String {
         DvrIssue.Invalid -> R.string.dvr_invalid
         DvrIssue.Delete -> R.string.dvr_delete_error
         DvrIssue.Busy -> R.string.dvr_busy
+        DvrIssue.ReviewChanged -> R.string.dvr_review_changed
     }
     return stringResource(message)
 }
