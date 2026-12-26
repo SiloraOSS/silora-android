@@ -115,9 +115,16 @@ and playback behavior. Verify the following after upstream changes.
   configuration keeps discovery local. Keep requests independent of
   Silo, IPTV, account headers and viewing data. Only the IPTV test package
   may use the fixed loopback HTTP origin. Keep a date-only query and
-  fixed `X-Silora-Sports: 2` request header for AEW. Verify that the
-  metadata proxy forwards it and the service varies responses by version.
-  Older clients must still get their original lineup. Keep redirects off
+  the `X-Silora-Sports` header for AEW. In `SportsGuideState.kt` and
+  `SportsMetadata.kt`, use the runtime package name on phone and TV.
+  Send `2-iptvtest` only for `org.silora.app.iptvtest` and `2` for all
+  other packages. Reject responses marked `X-Silora-Diagnostics: 1`
+  outside the test package. Check `SportsMetadataTest` and the service's
+  `diagnostics_test.go` with `SPORTS_DIAGNOSTICS` both on and off.
+  Verify that the gateway forwards the existing header unchanged, that
+  both variants get normal AEW coverage with diagnostics off, and that
+  only the test variant gets samples with diagnostics on. Keep synthetic
+  responses out of real day caches. Older clients retain their lineup. Keep redirects off
   and the API key outside Android. `SportsMetadataTest` covers partial
   and stale days, bad rows, empty responses and cancellation. Keep connection
   recovery for date GETs. Check that the two-minute poll refreshes after the

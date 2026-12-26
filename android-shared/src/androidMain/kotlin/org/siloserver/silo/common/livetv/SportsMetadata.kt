@@ -35,12 +35,14 @@ private val sportsHttp by lazy {
         .build()
 }
 
+private const val IPTV_TEST_PACKAGE = "org.silora.app.iptvtest"
+
 internal fun sportsOrigin(origin: String, packageName: String): HttpUrl? {
     val url = origin.toHttpUrlOrNull() ?: return null
     if (url.username.isNotEmpty() || url.password.isNotEmpty() ||
         url.encodedPath != "/" || url.query != null || url.fragment != null) return null
     if (url.isHttps) return url
-    return url.takeIf { origin == "http://127.0.0.1:18765" && packageName == "org.silora.app.iptvtest" }
+    return url.takeIf { origin == "http://127.0.0.1:18765" && packageName == IPTV_TEST_PACKAGE }
 }
 
 @Serializable
@@ -113,11 +115,12 @@ internal fun decodeSportsPage(body: String, day: LocalDate): SportsMetadata {
     return SportsMetadata(events, page.updatedAt, partial, page.stale)
 }
 
-private suspend fun fetchSportsPage(origin: HttpUrl, day: LocalDate): SportsMetadata? =
+private suspend fun fetchSportsPage(origin: HttpUrl, day: LocalDate, iptvTest: Boolean): SportsMetadata? =
     suspendCancellableCoroutine { continuation ->
         val url = origin.newBuilder().addPathSegments("v1/events").addQueryParameter("date", day.toString()).build()
-        // Opt into show-only events. Older services ignore this fixed format version.
-        val call = sportsHttp.newCall(Request.Builder().url(url).header("X-Silora-Sports", "2").build())
+        // Both formats support AEW. Only the test package can opt into simulated listings.
+        val version = if (iptvTest) "2-iptvtest" else "2"
+        val call = sportsHttp.newCall(Request.Builder().url(url).header("X-Silora-Sports", version).build())
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) = continuation.resume(null)
@@ -126,7 +129,8 @@ private suspend fun fetchSportsPage(origin: HttpUrl, day: LocalDate): SportsMeta
                 val page = try {
                     response.use {
                         val source = it.body?.source()
-                        if (!it.isSuccessful || source == null || source.request(MAX_PAGE_BYTES + 1)) null
+                        if (!iptvTest && it.header("X-Silora-Diagnostics") == "1") null
+                        else if (!it.isSuccessful || source == null || source.request(MAX_PAGE_BYTES + 1)) null
                         else decodeSportsPage(source.readUtf8(), day)
                     }
                 } catch (_: IOException) {
@@ -139,10 +143,13 @@ private suspend fun fetchSportsPage(origin: HttpUrl, day: LocalDate): SportsMeta
         })
     }
 
-/** Owned by one guide. Only UTC dates ever leave the device. Called from the guide's main coroutine. */
+/** Owned by one guide. Requests carry a UTC date and a fixed format marker. */
 internal class SportsCalendar(
     private val origin: HttpUrl?,
-    private val fetch: suspend (HttpUrl, LocalDate) -> SportsMetadata? = ::fetchSportsPage,
+    packageName: String = "",
+    private val fetch: suspend (HttpUrl, LocalDate) -> SportsMetadata? = { url, day ->
+        fetchSportsPage(url, day, packageName == IPTV_TEST_PACKAGE)
+    },
 ) {
     private data class Saved(
         val page: SportsMetadata?,

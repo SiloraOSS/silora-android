@@ -88,6 +88,32 @@ class SportsMetadataTest {
         assertEquals("09:25", data.events.last().clock)
     }
 
+    @Test fun onlyExactIptvTestPackageRequestsAndAcceptsSimulations() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            for (pkg in listOf("org.silora.app", "org.silora.app.iptvtest", "other.iptvtest", "org.silora.app.iptvtest.debug")) {
+                val test = pkg == "org.silora.app.iptvtest"
+                val calendar = SportsCalendar(server.url("/"), pkg)
+                val from = utc + 8 * 3600
+                server.enqueue(MockResponse().setBody(page(game)))
+                val normal = calendar.read(from, from + 100, utc)
+                assertEquals("3", normal.events.single().id)
+                server.enqueue(MockResponse().setHeader("X-Silora-Diagnostics", "1")
+                    .setBody(page(game.replace("\"3\"", "\"diagnostic-NHL\""))))
+                val next = calendar.read(from, from + 100, utc + 1, force = true)
+                assertEquals(if (test) "diagnostic-NHL" else "3", next.events.single().id)
+                assertEquals(!test, next.stale)
+                repeat(2) {
+                    val request = server.takeRequest()
+                    assertEquals("/v1/events?date=$day", request.path)
+                    assertEquals(if (test) "2-iptvtest" else "2", request.getHeader("X-Silora-Sports"))
+                    assertNull(request.getHeader("X-Silora-Diagnostics"))
+                    assertFalse(request.headers.toString().contains(pkg))
+                }
+            }
+        }
+    }
+
     @Test fun metadataRequestsOnlyCarryDateAndIgnoreRedirectsAndMalformedData() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(page(game)))

@@ -426,7 +426,8 @@ class SportsGuideState(private val session: Session = Session()) {
         val service = remember(this, store) {
             if (assignedStore != null && assignedStore !== store) reset()
             assignedStore = store
-            session.calendar ?: SportsCalendar(sportsOrigin(BuildConfig.SPORTS_ORIGIN, context.packageName))
+            val packageName = context.packageName
+            session.calendar ?: SportsCalendar(sportsOrigin(BuildConfig.SPORTS_ORIGIN, packageName), packageName)
                 .also { session.calendar = it }
         }
         DisposableEffect(this, store, ownerScope) {
