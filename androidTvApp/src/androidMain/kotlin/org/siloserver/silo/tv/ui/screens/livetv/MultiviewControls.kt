@@ -31,7 +31,7 @@ import org.siloserver.silo.common.livetv.sportsCheck
 import org.siloserver.silo.common.livetv.sportsDisplayName
 import org.siloserver.silo.common.livetv.sportsProblem
 
-private enum class Panel { Add, Actions, Change, Limit, Swap }
+private enum class Panel { Add, Actions, Change, Limit, Swap, MoveInset }
 
 private class EventPicker(val replacing: ChannelKey?)
 
@@ -123,7 +123,10 @@ internal class MultiviewControls(
 
     private val origins = mutableMapOf<ChannelKey, MultiviewOrigin>()
     fun origin(key: ChannelKey) = origins[key]
-    var pip by mutableStateOf(false)
+    // Keep the confirmed corner across swaps and layout toggles in this session.
+    // While moving, only the visible position changes. Back discards that preview.
+    private var confirmedCorner = InsetCorner.TopRight
+    var inset by mutableStateOf<InsetCorner?>(null)
         private set
     val carousel get() = preferCarousel == true && when {
         // Reserve the outgoing primary's place across the composition in
@@ -153,6 +156,7 @@ internal class MultiviewControls(
     }
 
     fun dismiss() {
+        if (panel == Panel.MoveInset && inset != null) inset = confirmedCorner
         events = null
         refused = null
         restoreEvents = false
@@ -171,7 +175,8 @@ internal class MultiviewControls(
         selectNew = null
         order = emptyList()
         origins.clear()
-        pip = false
+        inset = null
+        confirmedCorner = InsetCorner.TopRight
     }
 
     fun dispose() {
@@ -319,6 +324,19 @@ internal class MultiviewControls(
         if (!active && !modal) return false
         if (active && !modal && idle.consume(key)) return true
         if (key.keyCode == KeyEvent.KEYCODE_BACK) return false
+        val corner = inset
+        if (panel == Panel.MoveInset && corner != null && session.problem == null) {
+            fun confirm() {
+                confirmedCorner = corner
+                dismiss()
+            }
+            when (key.keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> ok.handle(key, ::confirm, ::confirm)
+                else -> if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) inset = corner.move(key.keyCode)
+            }
+            return true
+        }
         if (modal || incoming != null || replacement != null || session.slots.any { it.tile?.ready != true }) return true
         when (key.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
@@ -327,7 +345,7 @@ internal class MultiviewControls(
                     val items = channels(primary)
                     val index = items.indexOfFirst { it.key == selected(primary).key }
                     val next = if (carousel) carouselNeighbor(items.size, index, key.keyCode)
-                        else multiviewNeighbor(items.size, index, key.keyCode, pip)
+                        else multiviewNeighbor(items.size, index, key.keyCode, inset)
                     if (next != index) {
                         if (carousel) {
                             // A direction on the new tile's first frame wins
@@ -379,12 +397,13 @@ internal class MultiviewControls(
             val remaining = session.slots.map { it.channel.key } + listOfNotNull(replacement?.channel?.key)
             origins.keys.retainAll(remaining)
             if (returnReplacement !in remaining) returnReplacement = null
-            if (session.slots.count { it.tile?.ready == true } > 1 || !active) pip = false
+            if (session.slots.count { it.tile?.ready == true } > 1 || !active) inset = null
             if (!active) {
+                confirmedCorner = InsetCorner.TopRight
                 pendingSound = null
                 order = emptyList()
                 ok.cancel()
-                if (panel == Panel.Actions || panel == Panel.Change || panel == Panel.Swap) panel = null
+                if (panel == Panel.Actions || panel == Panel.Change || panel == Panel.Swap || panel == Panel.MoveInset) panel = null
             }
             if (problem != null || panel == null) events = null
             // A different picture can fail while a replacement waits for
@@ -458,10 +477,11 @@ internal class MultiviewControls(
                         }
                     }) else null,
                     onTogglePip = if (items.size == 2) ({
-                        pip = !pip
+                        inset = if (inset == null) confirmedCorner else null
                         dismiss()
                     }) else null,
-                    pip = pip,
+                    pip = inset != null,
+                    onMoveInset = if (inset != null && items.size == 2) ({ panel = Panel.MoveInset }) else null,
                     carousel = carousel,
                     onToggleCarousel = if (items.size in 3..4 && preferCarousel != null) ({
                         val enabled = !carousel
@@ -481,6 +501,7 @@ internal class MultiviewControls(
                     onSwap = { if (items.size == 2) swap(items, 0, 1) else panel = Panel.Swap },
                 )
             }
+            Panel.MoveInset -> inset?.let { MoveInsetHints(it) }
             Panel.Swap -> if (others.isNotEmpty()) {
                 MultiviewSwap(items.map(::label), index, { swap(items, index, it) }, ::dismiss)
             }

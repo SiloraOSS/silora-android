@@ -77,12 +77,44 @@ class MultiviewCarouselLayoutTest {
         }
     }
 
+    @Test fun movingTheInsetKeepsBothViewsAndClearsTheMainLabelAtEveryPhysicalCornerInRtl() {
+        val inset = mutableStateOf(InsetCorner.TopRight)
+        ui.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                MultiviewLayout(pictures(2, 0), inset = inset.value, carousel = false, hideScores = true, idle = false)
+            }
+        }
+        val initial = playerBounds()
+        assertEquals(2, initial.size)
+        val large = initial.keys.maxBy { initial.getValue(it).width() }
+        val small = initial.keys.single { it !== large }
+        val screen = initial.getValue(large)
+        val original = initial.getValue(small)
+        for (corner in InsetCorner.entries) {
+            ui.runOnIdle { inset.value = corner }
+            val bounds = playerBounds()
+            assertEquals(initial.keys, bounds.keys)
+            assertEquals(screen, bounds.getValue(large))
+            val box = bounds.getValue(small)
+            assertEquals(original.width(), box.width())
+            assertEquals(original.height(), box.height())
+            assertTrue(screen.contains(box), "Expected $corner inside $screen, got $box")
+            val left = corner == InsetCorner.TopLeft || corner == InsetCorner.BottomLeft
+            val top = corner == InsetCorner.TopLeft || corner == InsetCorner.TopRight
+            assertTrue(if (left) box.right < screen.centerX() else box.left > screen.centerX(), "$corner at $box")
+            assertTrue(if (top) box.bottom < screen.centerY() else box.top > screen.centerY(), "$corner at $box")
+            val mainLabel = label("One")
+            assertTrue(if (top) mainLabel.top > box.bottom - screen.top else mainLabel.bottom < box.top - screen.top,
+                "Main channel label $mainLabel must stay clear of $corner at $box")
+        }
+    }
+
     @Test fun rotatingAndReturningToStandardKeepTheViewsAndProtectTheSpokenName() {
         val count = mutableIntStateOf(3)
         val center = mutableIntStateOf(0)
         val carousel = mutableStateOf(false)
         ui.setContent {
-            MultiviewLayout(pictures(count.intValue, center.intValue), pip = false,
+            MultiviewLayout(pictures(count.intValue, center.intValue), inset = null,
                 carousel = carousel.value, hideScores = true, idle = false)
         }
         val three = views()
@@ -119,7 +151,7 @@ class MultiviewCarouselLayoutTest {
         val center = mutableIntStateOf(0)
         ui.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MultiviewLayout(pictures(4, center.intValue), pip = false, carousel = true,
+                MultiviewLayout(pictures(4, center.intValue), inset = null, carousel = true,
                     hideScores = true, idle = false)
             }
         }
@@ -148,7 +180,7 @@ class MultiviewCarouselLayoutTest {
             Settings.Global.putFloat(resolver, key, 0f)
             val center = mutableIntStateOf(0)
             ui.setContent {
-                MultiviewLayout(pictures(3, center.intValue), pip = false, carousel = true,
+                MultiviewLayout(pictures(3, center.intValue), inset = null, carousel = true,
                     hideScores = true, idle = false)
             }
             val top = label("One").top
@@ -169,7 +201,7 @@ class MultiviewCarouselLayoutTest {
         val four = pictures(4, 1)
         val lineup = mutableStateOf(four)
         ui.setContent {
-            MultiviewLayout(lineup.value, pip = false, carousel = true, hideScores = true, idle = false)
+            MultiviewLayout(lineup.value, inset = null, carousel = true, hideScores = true, idle = false)
         }
         val initial = views()
         val top = label("Two").top
@@ -194,7 +226,7 @@ class MultiviewCarouselLayoutTest {
         val original = pictures(count - 1, center = 1)
         val lineup = mutableStateOf(original)
         ui.setContent {
-            MultiviewLayout(lineup.value, pip = false, carousel = lineup.value.size >= 3,
+            MultiviewLayout(lineup.value, inset = null, carousel = lineup.value.size >= 3,
                 hideScores = false, idle = false)
         }
         val before = playerBounds()

@@ -143,7 +143,9 @@ class MultiviewCarouselControlsTest {
 
     private fun press(code: Int, held: Boolean = false) = ui.runOnUiThread {
         fun send(action: Int, repeat: Int = 0) {
-            assertTrue(controls.handle(KeyEvent(0, 0, action, code, repeat), primary, onTune))
+            val key = KeyEvent(0, 0, action, code, repeat)
+            val event = if (repeat == 0) key else KeyEvent.changeFlags(key, KeyEvent.FLAG_LONG_PRESS)
+            assertTrue(controls.handle(event, primary, onTune))
         }
         send(KeyEvent.ACTION_DOWN)
         if (held) send(KeyEvent.ACTION_DOWN, repeat = 1)
@@ -168,6 +170,93 @@ class MultiviewCarouselControlsTest {
         }
         shadowOf(owner.applicationLooper).idle()
         assertEquals(name, pictures.single { checkNotNull(it.engine).audioEnabled }.channel.name)
+    }
+
+    private fun startInset() {
+        ui.runOnIdle { session.removeOne(channels[2].key) }
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        ui.onNodeWithText("Move small picture").assertDoesNotExist()
+        click("Picture in picture")
+        ui.runOnIdle { assertEquals(InsetCorner.TopRight, controls.inset) }
+    }
+
+    @Test fun movingTheInsetPreservesPlaybackAndBackCancelsOnlyTheMove() {
+        startInset()
+        fun players() = controls.pictures(owner, primary, null).map { checkNotNull(it.engine) }
+        val initial = ui.runOnIdle { players() }
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Move small picture")
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        ui.runOnIdle { assertEquals(InsetCorner.BottomRight, controls.inset) }
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        ui.runOnIdle {
+            assertTrue(controls.modal)
+            assertEquals(InsetCorner.BottomLeft, controls.inset)
+            assertEquals(initial, players())
+            expectOnlyAudio("One")
+            controls.back()
+            assertFalse(controls.modal)
+            assertEquals(InsetCorner.TopRight, controls.inset)
+            assertEquals(initial, players())
+        }
+        expect("One")
+    }
+
+    @Test fun confirmingTheInsetWithTapOrHoldKeepsSoundAndSwapKeepsTheCorner() {
+        startInset()
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        expect("Two")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Move small picture")
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        press(KeyEvent.KEYCODE_DPAD_CENTER, held = true)
+        ui.runOnIdle {
+            assertFalse(controls.modal)
+            assertEquals(InsetCorner.TopLeft, controls.inset)
+            expectOnlyAudio("Two")
+        }
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Move small picture")
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        ui.runOnIdle {
+            assertFalse(controls.modal)
+            assertEquals(InsetCorner.BottomLeft, controls.inset)
+            expectOnlyAudio("Two")
+        }
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        expect("One")
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        expect("Two")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Swap positions")
+        ui.runOnIdle {
+            assertEquals(InsetCorner.BottomLeft, controls.inset)
+            assertEquals(listOf("Two", "One"), controls.pictures(owner, primary, null).map { it.channel.name })
+            expectOnlyAudio("Two")
+            controls.exit()
+            assertEquals(null, controls.inset)
+        }
+    }
+
+    @Test fun losingTheSmallPictureDuringAMoveReturnsControlToTheRemainingPlayer() {
+        startInset()
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Move small picture")
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        ui.runOnIdle {
+            checkNotNull(session.extra).onPlaybackStateChanged(Player.STATE_ENDED)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        ui.runOnIdle {
+            assertEquals(MultiviewProblem.Playback, session.problem)
+            assertEquals(null, controls.inset)
+            controls.back()
+            assertFalse(controls.active)
+            assertFalse(controls.modal)
+            assertFalse(controls.handle(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER), primary, onTune))
+            expectOnlyAudio("One")
+        }
     }
 
     @Test fun heldDirectionsMoveOnceAndRapidChangesCancelIntermediateSound() {

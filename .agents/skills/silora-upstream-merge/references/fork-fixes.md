@@ -911,7 +911,19 @@ Keep Carousel TV-only under `tv-iptv`. Standard is the default for three
 pictures and the grid. Save explicit changes with `LiveTvStore` per account
 and profile. In `MultiviewControls` and `MultiviewPanels`, offer Carousel
 above Swap positions and offer Standard in Carousel. Verify the same manual
-order and sound after switching back. Leave both two-picture layouts alone.
+order and sound after switching back. Leave both two-picture layouts
+independent of the Carousel preference.
+
+In TV picture-in-picture, keep **Move small picture** separate from **Swap
+positions**. `InsetCorner` in `LivePictures` uses physical edges even in RTL.
+`MultiviewControls` previews the corner without changing channels or sound.
+Confirm with OK and cancel with Back. Start at the top right in a new
+session. Preserve the chosen corner through swaps and layout toggles. Keep
+the main label clear of the inset. During playback, check that arrows
+toward the inset select its sound on either axis. Test all corners, player
+and surface continuity, and losing the inset while moving it with
+`MultiviewNavigationTest`, `MultiviewCarouselControlsTest`,
+`MultiviewCarouselLayoutTest` and the [MV4 probe](../../../../scripts/multiview/README.md#mv4-layouts-and-mixed-playlists).
 
 Use `MultiviewCarousel` for movement and the right-hand survivor on loss.
 `LivePictures` keeps the surfaces on the same channels during rotations.

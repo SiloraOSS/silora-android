@@ -15,6 +15,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -61,16 +63,35 @@ internal data class MultiviewPicture(
     val source: String?,
 )
 
+// The remote refers to physical edges, even with a right-to-left UI.
+internal enum class InsetCorner(val alignment: Alignment, val label: Int) {
+    TopRight(AbsoluteAlignment.TopRight, R.string.live_mv_top_right),
+    TopLeft(AbsoluteAlignment.TopLeft, R.string.live_mv_top_left),
+    BottomRight(AbsoluteAlignment.BottomRight, R.string.live_mv_bottom_right),
+    BottomLeft(AbsoluteAlignment.BottomLeft, R.string.live_mv_bottom_left);
+
+    val top get() = this == TopLeft || this == TopRight
+    val left get() = this == TopLeft || this == BottomLeft
+
+    fun move(keyCode: Int): InsetCorner = when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_LEFT -> if (top) TopLeft else BottomLeft
+        KeyEvent.KEYCODE_DPAD_RIGHT -> if (top) TopRight else BottomRight
+        KeyEvent.KEYCODE_DPAD_UP -> if (left) TopLeft else TopRight
+        KeyEvent.KEYCODE_DPAD_DOWN -> if (left) BottomLeft else BottomRight
+        else -> this
+    }
+}
+
 // Indices refer to screen positions, never to decoder or subscription order.
-// For three pictures, the left picture spans both rows. The inset is top right.
-internal fun multiviewNeighbor(count: Int, index: Int, keyCode: Int, pip: Boolean): Int {
+// For three pictures, the left picture spans both rows.
+internal fun multiviewNeighbor(count: Int, index: Int, keyCode: Int, inset: InsetCorner?): Int {
     if (index !in 0 until count) return index
     return when (count) {
         2 -> when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> 0
-            KeyEvent.KEYCODE_DPAD_RIGHT -> 1
-            KeyEvent.KEYCODE_DPAD_UP -> if (pip) 1 else index
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (pip) 0 else index
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (inset?.left == true) 1 else 0
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (inset?.left == true) 0 else 1
+            KeyEvent.KEYCODE_DPAD_UP -> if (inset == null) index else if (inset.top) 1 else 0
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (inset == null) index else if (inset.top) 0 else 1
             else -> index
         }
         3 -> when (keyCode) {
@@ -102,7 +123,7 @@ internal fun LivePictures(
     val pictures = split?.pictures(primary, channel, sources)
         ?: listOf(MultiviewPicture(primary, channel, selected = true, loading = false, source = null))
     val count = pictures.size
-    val pip = count == 2 && split?.pip == true
+    val inset = if (count == 2) split?.inset else null
     // Keep the optional preference effect in its own composition group.
     // Short-circuiting the composable call here can recreate the primary
     // PlayerView when the picture count crosses one.
@@ -110,7 +131,7 @@ internal fun LivePictures(
         sources?.hideSportsScores() != false || split?.scoresProtected == true
     } else true
     val idle = count > 1 && split?.idle?.dimmed == true && !split.modal
-    MultiviewLayout(pictures, pip, split?.carousel == true, hideScores, idle)
+    MultiviewLayout(pictures, inset, split?.carousel == true, hideScores, idle)
     if (split?.checkingAddition == true) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.live_tv_tuning), color = Color.White, style = TvPlayerType.Row,
@@ -123,12 +144,13 @@ internal fun LivePictures(
 @Composable
 internal fun MultiviewLayout(
     pictures: List<MultiviewPicture>,
-    pip: Boolean,
+    inset: InsetCorner?,
     carousel: Boolean,
     hideScores: Boolean,
     idle: Boolean,
 ) {
     val count = pictures.size
+    val pip = inset != null
     val surfaces = pictureSurfaces(pictures.map { it.channel.key }, pip)
     val center = if (carousel && count in 3..4) pictures.indexOfFirst { it.selected } else -1
     val hints = count in 2..3 && !pip && center < 0
@@ -169,7 +191,7 @@ internal fun MultiviewLayout(
                 val position = if (center >= 0) carouselPosition(count, center, index) else null
                 val surface = surfaces.getValue(picture.channel.key)
                 key(surface) {
-                    Picture(picture, index, count, pip, chrome, hideScores, position, surface)
+                    Picture(picture, index, count, inset, chrome, hideScores, position, surface)
                 }
             }
         }
@@ -203,12 +225,13 @@ private fun BoxScope.Picture(
     picture: MultiviewPicture,
     index: Int,
     count: Int,
-    pip: Boolean,
+    inset: InsetCorner?,
     chrome: Float,
     hideScores: Boolean,
     position: Int?,
     surface: Int,
 ) {
+    val pip = inset != null
     val overlay = pip || count == 4 || position != null
     val alignment = when {
         count == 3 && index == 1 -> Alignment.BottomCenter
@@ -225,7 +248,11 @@ private fun BoxScope.Picture(
     }
     val cell = when {
         target != null -> Modifier.carouselCell { motion?.value ?: target }
-        pip && index == 1 -> Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 20.dp)
+        inset != null && index == 1 -> Modifier.align(inset.alignment)
+            .absolutePadding(
+                left = if (inset.left) 20.dp else 0.dp, right = if (inset.left) 0.dp else 20.dp,
+                top = if (inset.top) 20.dp else 0.dp, bottom = if (inset.top) 0.dp else 20.dp,
+            )
             .fillMaxWidth(.32f).aspectRatio(16f / 9f)
         pip || count == 1 -> Modifier.fillMaxSize()
         count == 2 -> Modifier.fillMaxWidth(.5f).padding(horizontal = 6.dp)
@@ -294,7 +321,9 @@ private fun BoxScope.Picture(
                             count - 1 -> CarouselButton.Right
                             else -> CarouselButton.Down
                         }
-                        val label = Modifier.align(Alignment.BottomStart)
+                        // A long main label can extend behind either lower corner.
+                        val aboveInset = index == 0 && inset?.top == false
+                        val label = Modifier.align(if (aboveInset) Alignment.TopStart else Alignment.BottomStart)
                         val visibility = if (motion == null || target == null) label.alpha(chrome)
                             else label.graphicsLayer { alpha = chrome * carouselLabelAlpha(motion.value, target) }
                         MultiviewTileLabel(picture.channel, picture.selected,
@@ -360,6 +389,26 @@ private fun CarouselHint(button: String, action: Int) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         RemoteButton(button)
         Text(stringResource(action), style = TvPlayerType.RowDetail, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+internal fun MoveInsetHints(corner: InsetCorner) {
+    val location = stringResource(corner.label)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.background(Color.Black.copy(alpha = .85f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .semantics(mergeDescendants = true) {
+                    liveRegion = LiveRegionMode.Polite
+                    stateDescription = location
+                },
+            horizontalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            RemoteHint("← ↑ ↓ →", R.string.live_mv_move_inset)
+            RemoteHint(stringResource(R.string.live_mv_ok), CommonR.string.common_done)
+            RemoteHint(stringResource(R.string.live_mv_back), R.string.live_tv_cancel)
+        }
     }
 }
 

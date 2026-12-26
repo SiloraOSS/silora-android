@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -437,6 +438,7 @@ internal fun MultiviewActions(
     onAdd: (() -> Unit)? = null,
     onTogglePip: (() -> Unit)? = null,
     pip: Boolean = false,
+    onMoveInset: (() -> Unit)? = null,
     carousel: Boolean = false,
     onToggleCarousel: (() -> Unit)? = null,
     onSwap: () -> Unit,
@@ -454,6 +456,7 @@ internal fun MultiviewActions(
                 if (pip) ActionRow(R.string.live_mv_side_by_side, Icons.Rounded.VerticalSplit, onTogglePip)
                 else ActionRow(R.string.live_mv_pip, Icons.Rounded.PictureInPictureAlt, onTogglePip)
             }
+            if (onMoveInset != null) ActionRow(R.string.live_mv_move_inset, Icons.Rounded.OpenWith, onMoveInset)
             if (onToggleCarousel != null) {
                 if (carousel) ActionRow(R.string.live_mv_standard, Icons.Rounded.GridView, onToggleCarousel)
                 else ActionRow(R.string.live_mv_carousel, Icons.Rounded.ViewCarousel, onToggleCarousel)

@@ -1,6 +1,11 @@
 <resources>
     <string name="live_mv_add">Add channel</string>
     <string name="live_mv_pip">Picture in picture</string>
+    <string name="live_mv_move_inset">Move small picture</string>
+    <string name="live_mv_top_right">Top right</string>
+    <string name="live_mv_top_left">Top left</string>
+    <string name="live_mv_bottom_right">Bottom right</string>
+    <string name="live_mv_bottom_left">Bottom left</string>
     <string name="live_mv_side_by_side">Side by side</string>
     <string name="live_mv_carousel">Carousel mode</string>
     <string name="live_mv_standard">Standard layout</string>
