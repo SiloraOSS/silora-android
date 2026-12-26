@@ -437,9 +437,14 @@ account request. Follow the same subscription cache rules as `tv-iptv`.
 Keep `PhoneChannelBrowser`, `PhoneChannelRow`, `PhoneChannelLogo` and
 `PhoneChannelSchedule` separate from TV focus handling. Preserve channel keys,
 group-relative numbers during filtering, disabled sources and guide eligibility.
-Keep **Genre colors** in each playlist’s `MobileEpgSources`. Save through
-`PhoneLiveCatalog` and read `guide.playlist.genreColors` in `PhoneChannelRow`
-for both browsing and search. When the old phone switch is on, call
+In `MobilePlaylistDetails`, place **Genre colors** below **Channel Name
+Formatting** and above Move up or Move down. Check that `MobileEpgSources`
+only manages guide sources. Save through `PhoneLiveCatalog.setGenreColors`.
+Verify independent choices on two playlists after reopening the app and
+after disabling and re-enabling a playlist. While disabled, its switch
+shows the saved value and ignores taps. In `PhoneChannelRow`, read
+`guide.playlist.genreColors` for browsing and search. When the old phone
+switch is on, call
 `LiveTvStore.migratePhoneGenreColors` once per account before loading the
 catalog. The first phone build with the shared field wrote false even
 when colors were on. In `LiveTvStoreTest`, verify those rows inherit the

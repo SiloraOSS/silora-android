@@ -114,8 +114,6 @@ internal fun MobilePlaylistDetails(
         MobileEpgSources(
             sources = sourceList,
             failed = failed,
-            genreColors = item.genreColors,
-            onGenreColors = { catalog.setGenreColors(item, it) },
             onSave = { next ->
                 catalog.saveSources(item, sourceList, next)
                 sources = next
@@ -190,6 +188,13 @@ internal fun MobilePlaylistDetails(
                 label = stringResource(CommonR.string.playlist_channel_names),
                 enabled = available,
                 onClick = { changes.error = null; editingNames = true },
+            )
+            SettingsSwitchRow(
+                label = stringResource(R.string.phone_live_genres),
+                description = stringResource(R.string.phone_live_genres_hint),
+                checked = item.genreColors,
+                enabled = available && item.enabled,
+                onCheckedChange = { changes.run { catalog.setGenreColors(item, it) } },
             )
             if (position > 0) {
                 SettingsRow(stringResource(R.string.phone_live_playlist_move_up), enabled = available, onClick = {
