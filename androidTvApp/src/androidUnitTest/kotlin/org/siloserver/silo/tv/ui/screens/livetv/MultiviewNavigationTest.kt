@@ -3,10 +3,11 @@ package org.siloserver.silo.tv.ui.screens.livetv
 import android.view.KeyEvent
 import kotlin.test.assertEquals
 import org.junit.Test
-import org.siloserver.silo.tv.ui.screens.livetv.InsetCorner.BottomLeft
-import org.siloserver.silo.tv.ui.screens.livetv.InsetCorner.BottomRight
-import org.siloserver.silo.tv.ui.screens.livetv.InsetCorner.TopLeft
-import org.siloserver.silo.tv.ui.screens.livetv.InsetCorner.TopRight
+import org.siloserver.silo.common.livetv.InsetCorner
+import org.siloserver.silo.common.livetv.InsetCorner.BottomLeft
+import org.siloserver.silo.common.livetv.InsetCorner.BottomRight
+import org.siloserver.silo.common.livetv.InsetCorner.TopLeft
+import org.siloserver.silo.common.livetv.InsetCorner.TopRight
 
 class MultiviewNavigationTest {
     private val directions = listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,

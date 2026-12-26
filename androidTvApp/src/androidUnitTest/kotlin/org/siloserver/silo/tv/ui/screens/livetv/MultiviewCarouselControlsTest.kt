@@ -5,11 +5,13 @@ import android.os.Looper
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.media3.common.C
@@ -22,6 +24,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -35,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.ChannelTransport
+import org.siloserver.silo.common.livetv.InsetCorner
 import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveLoadControl
@@ -47,6 +51,7 @@ import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.ProviderLogin
+import org.siloserver.silo.common.livetv.TvMultiviewPair
 import org.siloserver.silo.common.livetv.XtreamConnections
 import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
@@ -64,7 +69,8 @@ class MultiviewCarouselControlsTest {
         LiveChannel(index + 1L, name, playlist = playlist.key)
     }
     private val session = LiveMultiview<LiveTile>()
-    private val controls = MultiviewControls(session)
+    private var controls by mutableStateOf(MultiviewControls(session))
+    private lateinit var store: LiveTvStore
     private val playback = TestCoroutineScheduler()
     private val scope = CoroutineScope(StandardTestDispatcher(playback))
     private var counts = XtreamConnections(4, 0)
@@ -111,7 +117,7 @@ class MultiviewCarouselControlsTest {
 
     @Before fun startThreeChannels() {
         val context = ui.activity
-        val store = LiveTvStore(context.getSharedPreferences("carousel", 0), context.filesDir,
+        store = LiveTvStore(context.getSharedPreferences("carousel", 0), context.filesDir,
             "local", "local", "viewer", DefaultIdentityTransitionBarrier(), 0)
         val guide = PlaylistGuide(playlist, XtreamProvider(login.address, login.username, login.password, http), store)
         val sources = MultiviewSources(mapOf(playlist.key to guide), { _, _ -> }, channels, emptyMap(), emptyList())
@@ -123,7 +129,7 @@ class MultiviewCarouselControlsTest {
                 playback.runCurrent()
             }
         }
-        ui.setContent { controls.Panels(primary, sources) { onTune(it) } }
+        ui.setContent { key(controls) { controls.Panels(primary, sources) { onTune(it) } } }
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         click("Carousel mode")
         ui.runOnIdle { assertTrue(controls.carousel) }
@@ -178,6 +184,107 @@ class MultiviewCarouselControlsTest {
         ui.onNodeWithText("Move small picture").assertDoesNotExist()
         click("Picture in picture")
         ui.runOnIdle { assertEquals(InsetCorner.TopRight, controls.inset) }
+    }
+
+    @Test fun returningFromCarouselOrStartingANewPairRestoresTheConfirmedInset() {
+        startInset()
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Move small picture")
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        ui.runOnIdle {
+            session.add(channels[2])
+            playback.advanceUntilIdle()
+        }
+        ui.runOnIdle {
+            assertTrue(controls.carousel)
+            assertEquals(null, controls.inset)
+            session.removeOne(channels[2].key)
+        }
+        ui.runOnIdle {
+            assertFalse(controls.carousel)
+            assertEquals(InsetCorner.BottomRight, controls.inset)
+            controls.exit()
+        }
+        ui.runOnIdle {
+            assertEquals(null, controls.inset)
+            session.add(channels[3])
+            playback.advanceUntilIdle()
+        }
+        ui.runOnIdle { assertEquals(InsetCorner.BottomRight, controls.inset) }
+    }
+
+    @Test fun checkingAndRefusingAThirdChannelKeepsTheCurrentInset() {
+        startInset()
+        val players = ui.runOnIdle { controls.pictures(owner, primary, null).map { it.engine } }
+        counts = XtreamConnections(4, 4)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Add channel")
+        click("Three")
+        ui.runOnIdle {
+            assertTrue(controls.checkingAddition)
+            assertEquals(InsetCorner.TopRight, controls.inset)
+            assertEquals(players, controls.pictures(owner, primary, null).map { it.engine })
+            playback.advanceUntilIdle()
+        }
+        ui.runOnIdle {
+            assertEquals(MultiviewProblem.Full, session.problem)
+            controls.back()
+            assertFalse(controls.checkingAddition)
+            assertEquals(InsetCorner.TopRight, controls.inset)
+            assertEquals(players, controls.pictures(owner, primary, null).map { it.engine })
+            expectOnlyAudio("One")
+        }
+    }
+
+    @Test fun freshControlsRestoreOnlyConfirmedMovesAndKeepTheCornerWhileSideBySide() {
+        fun reopenPair(expected: TvMultiviewPair) {
+            ui.runOnIdle {
+                controls.dispose()
+                controls = MultiviewControls(session, store)
+                session.add(channels[1])
+                playback.advanceUntilIdle()
+                Snapshot.sendApplyNotifications()
+            }
+            // The playback scheduler doesn't run the new controller's Compose
+            // effects. Wait for the menu action that appears after the read.
+            ui.waitForIdle()
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            val action = if (expected.pip) "Move small picture" else "Picture in picture"
+            ui.waitUntil(5_000) { ui.onAllNodesWithText(action).fetchSemanticsNodes().isNotEmpty() }
+            ui.runOnIdle { assertEquals(expected.corner.takeIf { expected.pip }, controls.inset) }
+        }
+        fun expectSaved(expected: TvMultiviewPair) {
+            ui.waitUntil(5_000) {
+                ui.waitForIdle()
+                runBlocking { store.tvMultiviewPair() == expected }
+            }
+        }
+        val saved = TvMultiviewPair(pip = true, corner = InsetCorner.BottomRight)
+        runBlocking { store.saveTvMultiviewPair(saved) }
+        reopenPair(saved)
+        click("Move small picture")
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val confirmed = saved.copy(corner = InsetCorner.BottomLeft)
+        expectSaved(confirmed)
+
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Move small picture")
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        ui.runOnIdle {
+            assertEquals(InsetCorner.TopLeft, controls.inset)
+            controls.back()
+        }
+        reopenPair(confirmed)
+        click("Side by side")
+        val sideBySide = confirmed.copy(pip = false)
+        expectSaved(sideBySide)
+
+        reopenPair(sideBySide)
+        click("Picture in picture")
+        ui.runOnIdle { assertEquals(confirmed.corner, controls.inset) }
+        expectSaved(confirmed)
     }
 
     @Test fun movingTheInsetPreservesPlaybackAndBackCancelsOnlyTheMove() {

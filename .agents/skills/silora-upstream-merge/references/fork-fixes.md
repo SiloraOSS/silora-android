@@ -915,11 +915,16 @@ order and sound after switching back. Leave both two-picture layouts
 independent of the Carousel preference.
 
 In TV picture-in-picture, keep **Move small picture** separate from **Swap
-positions**. `InsetCorner` in `LivePictures` uses physical edges even in RTL.
+positions**. `LivePictures` maps `InsetCorner` to physical edges even in RTL.
 `MultiviewControls` previews the corner without changing channels or sound.
-Confirm with OK and cancel with Back. Start at the top right in a new
-session. Preserve the chosen corner through swaps and layout toggles. Keep
-the main label clear of the inset. During playback, check that arrows
+Confirm with OK and cancel with Back. Store the two-picture layout and last
+confirmed corner together via `LiveTvStore.saveTvMultiviewPair`. Load with
+`tvMultiviewPair` when opening the picker. Default to Side by side and put
+the first inset at the top right. Retain the corner across swaps and layout
+changes. Verify cold launches with two profiles, return from three pictures,
+a refused third channel and sign-out cleanup with `LiveTvStoreTest` and
+the controls tests below. Keep the main label clear of the inset.
+During playback, check that arrows
 toward the inset select its sound on either axis. Test all corners, player
 and surface continuity, and losing the inset while moving it with
 `MultiviewNavigationTest`, `MultiviewCarouselControlsTest`,

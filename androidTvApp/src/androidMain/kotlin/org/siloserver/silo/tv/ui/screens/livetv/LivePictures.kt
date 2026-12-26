@@ -43,6 +43,11 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.InsetCorner
+import org.siloserver.silo.common.livetv.InsetCorner.BottomLeft
+import org.siloserver.silo.common.livetv.InsetCorner.BottomRight
+import org.siloserver.silo.common.livetv.InsetCorner.TopLeft
+import org.siloserver.silo.common.livetv.InsetCorner.TopRight
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.displayName
@@ -64,22 +69,29 @@ internal data class MultiviewPicture(
 )
 
 // The remote refers to physical edges, even with a right-to-left UI.
-internal enum class InsetCorner(val alignment: Alignment, val label: Int) {
-    TopRight(AbsoluteAlignment.TopRight, R.string.live_mv_top_right),
-    TopLeft(AbsoluteAlignment.TopLeft, R.string.live_mv_top_left),
-    BottomRight(AbsoluteAlignment.BottomRight, R.string.live_mv_bottom_right),
-    BottomLeft(AbsoluteAlignment.BottomLeft, R.string.live_mv_bottom_left);
+private val InsetCorner.alignment: Alignment get() = when (this) {
+    TopRight -> AbsoluteAlignment.TopRight
+    TopLeft -> AbsoluteAlignment.TopLeft
+    BottomRight -> AbsoluteAlignment.BottomRight
+    BottomLeft -> AbsoluteAlignment.BottomLeft
+}
 
-    val top get() = this == TopLeft || this == TopRight
-    val left get() = this == TopLeft || this == BottomLeft
+private val InsetCorner.label get() = when (this) {
+    TopRight -> R.string.live_mv_top_right
+    TopLeft -> R.string.live_mv_top_left
+    BottomRight -> R.string.live_mv_bottom_right
+    BottomLeft -> R.string.live_mv_bottom_left
+}
 
-    fun move(keyCode: Int): InsetCorner = when (keyCode) {
-        KeyEvent.KEYCODE_DPAD_LEFT -> if (top) TopLeft else BottomLeft
-        KeyEvent.KEYCODE_DPAD_RIGHT -> if (top) TopRight else BottomRight
-        KeyEvent.KEYCODE_DPAD_UP -> if (left) TopLeft else TopRight
-        KeyEvent.KEYCODE_DPAD_DOWN -> if (left) BottomLeft else BottomRight
-        else -> this
-    }
+private val InsetCorner.top get() = this == TopLeft || this == TopRight
+private val InsetCorner.left get() = this == TopLeft || this == BottomLeft
+
+internal fun InsetCorner.move(keyCode: Int): InsetCorner = when (keyCode) {
+    KeyEvent.KEYCODE_DPAD_LEFT -> if (top) TopLeft else BottomLeft
+    KeyEvent.KEYCODE_DPAD_RIGHT -> if (top) TopRight else BottomRight
+    KeyEvent.KEYCODE_DPAD_UP -> if (left) TopLeft else TopRight
+    KeyEvent.KEYCODE_DPAD_DOWN -> if (left) BottomLeft else BottomRight
+    else -> this
 }
 
 // Indices refer to screen positions, never to decoder or subscription order.

@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.InsetCorner
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LiveTile
@@ -26,12 +27,24 @@ import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.MultiviewSources
 import org.siloserver.silo.common.livetv.PromotedChannel
 import org.siloserver.silo.common.livetv.SportsGuideState
+import org.siloserver.silo.common.livetv.TvMultiviewPair
 import org.siloserver.silo.common.livetv.hideSportsScores
 import org.siloserver.silo.common.livetv.sportsCheck
 import org.siloserver.silo.common.livetv.sportsDisplayName
 import org.siloserver.silo.common.livetv.sportsProblem
 
-private enum class Panel { Add, Actions, Change, Limit, Swap, MoveInset }
+private sealed interface Panel {
+    data object Add : Panel
+    data object Actions : Panel
+    data object Change : Panel
+    data object Limit : Panel
+    data object Swap : Panel
+
+    // The preview belongs to the panel. Back or a lost picture discards it.
+    class MoveInset(start: InsetCorner, val confirm: (InsetCorner) -> Unit) : Panel {
+        var corner by mutableStateOf(start)
+    }
+}
 
 private class EventPicker(val replacing: ChannelKey?)
 
@@ -102,6 +115,7 @@ internal class MultiviewControls(
     private var selectNew by mutableStateOf<Selection?>(null)
     private var order by mutableStateOf(emptyList<ChannelKey>())
     private var preferCarousel by mutableStateOf<Boolean?>(if (store == null) false else null)
+    private var pair by mutableStateOf(if (store == null) TvMultiviewPair() else null)
     private val layoutWrites = Mutex()
     // Two presses before a frame can land on the same channel again.
     // Each press owns its own deadline, including those round trips.
@@ -123,11 +137,15 @@ internal class MultiviewControls(
 
     private val origins = mutableMapOf<ChannelKey, MultiviewOrigin>()
     fun origin(key: ChannelKey) = origins[key]
-    // Keep the confirmed corner across swaps and layout toggles in this session.
-    // While moving, only the visible position changes. Back discards that preview.
-    private var confirmedCorner = InsetCorner.TopRight
-    var inset by mutableStateOf<InsetCorner?>(null)
-        private set
+    val inset: InsetCorner? get() {
+        val choice = pair ?: return null
+        if (!choice.pip || !active) return null
+        // Keep the pair in place while a third picture awaits admission.
+        val extras = if (checkingAddition) session.slots.count { it.tile != null }
+            else session.slots.size + if (replacement != null) 1 else 0
+        if (extras != 1) return null
+        return (panel as? Panel.MoveInset)?.corner ?: choice.corner
+    }
     val carousel get() = preferCarousel == true && when {
         // Reserve the outgoing primary's place across the composition in
         // which a survivor takes ownership, before the next tune starts.
@@ -156,7 +174,6 @@ internal class MultiviewControls(
     }
 
     fun dismiss() {
-        if (panel == Panel.MoveInset && inset != null) inset = confirmedCorner
         events = null
         refused = null
         restoreEvents = false
@@ -175,8 +192,6 @@ internal class MultiviewControls(
         selectNew = null
         order = emptyList()
         origins.clear()
-        inset = null
-        confirmedCorner = InsetCorner.TopRight
     }
 
     fun dispose() {
@@ -324,16 +339,16 @@ internal class MultiviewControls(
         if (!active && !modal) return false
         if (active && !modal && idle.consume(key)) return true
         if (key.keyCode == KeyEvent.KEYCODE_BACK) return false
-        val corner = inset
-        if (panel == Panel.MoveInset && corner != null && session.problem == null) {
+        val move = panel as? Panel.MoveInset
+        if (move != null && inset != null && session.problem == null) {
             fun confirm() {
-                confirmedCorner = corner
+                move.confirm(move.corner)
                 dismiss()
             }
             when (key.keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> ok.handle(key, ::confirm, ::confirm)
-                else -> if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) inset = corner.move(key.keyCode)
+                else -> if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) move.corner = move.corner.move(key.keyCode)
             }
             return true
         }
@@ -373,8 +388,19 @@ internal class MultiviewControls(
         val pending = selectNew?.key?.let(::tile)
         val slots = session.slots
         val scope = rememberCoroutineScope()
+        // Start reading when the picker opens so the first pair uses the saved layout.
+        if ((panel == Panel.Add || active) && pair == null && store != null) {
+            LaunchedEffect(this@MultiviewControls) {
+                pair = try {
+                    store.tvMultiviewPair()
+                } catch (_: LiveTvStorageFailure) {
+                    onStorageFailure()
+                    TvMultiviewPair()
+                }
+            }
+        }
         if (active && preferCarousel == null && store != null) {
-            LaunchedEffect(store) {
+            LaunchedEffect(this@MultiviewControls) {
                 preferCarousel = try {
                     store.tvMultiviewCarousel()
                 } catch (_: LiveTvStorageFailure) {
@@ -397,13 +423,11 @@ internal class MultiviewControls(
             val remaining = session.slots.map { it.channel.key } + listOfNotNull(replacement?.channel?.key)
             origins.keys.retainAll(remaining)
             if (returnReplacement !in remaining) returnReplacement = null
-            if (session.slots.count { it.tile?.ready == true } > 1 || !active) inset = null
             if (!active) {
-                confirmedCorner = InsetCorner.TopRight
                 pendingSound = null
                 order = emptyList()
                 ok.cancel()
-                if (panel == Panel.Actions || panel == Panel.Change || panel == Panel.Swap || panel == Panel.MoveInset) panel = null
+                if (panel == Panel.Actions || panel == Panel.Change || panel == Panel.Swap || panel is Panel.MoveInset) panel = null
             }
             if (problem != null || panel == null) events = null
             // A different picture can fail while a replacement waits for
@@ -430,6 +454,23 @@ internal class MultiviewControls(
             return
         }
         if (panel == null) return
+        // Preserve ordering even on immediate exit or a rapid second toggle.
+        fun saveLayout(write: suspend LiveTvStore.() -> Unit) {
+            if (store == null) return
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                withContext(NonCancellable) {
+                    try {
+                        layoutWrites.withLock { store.write() }
+                    } catch (_: LiveTvStorageFailure) {
+                        onStorageFailure()
+                    }
+                }
+            }
+        }
+        fun choosePair(value: TvMultiviewPair) {
+            pair = value
+            saveLayout { saveTvMultiviewPair(value) }
+        }
         val hidden = sources.hideSportsScores() || scoresProtected
         val fallback = stringResource(CommonR.string.sports_channel_fallback)
         val items = channels(primary)
@@ -448,6 +489,7 @@ internal class MultiviewControls(
         }
         when (panel) {
             Panel.Actions -> if (others.isNotEmpty()) {
+                val layout = pair?.takeIf { items.size == 2 }
                 val available = sources.keys.filter { sameAccount(it).size < (sources.cap(it) ?: 4) }
                 MultiviewActions(label(current),
                     onExpand = { expand(primary, tune) },
@@ -476,32 +518,25 @@ internal class MultiviewControls(
                             }
                         }
                     }) else null,
-                    onTogglePip = if (items.size == 2) ({
-                        inset = if (inset == null) confirmedCorner else null
+                    onTogglePip = if (layout != null) ({
+                        choosePair(layout.copy(pip = !layout.pip))
                         dismiss()
                     }) else null,
-                    pip = inset != null,
-                    onMoveInset = if (inset != null && items.size == 2) ({ panel = Panel.MoveInset }) else null,
+                    pip = layout?.pip == true,
+                    onMoveInset = if (layout?.pip == true) ({
+                        panel = Panel.MoveInset(layout.corner) { choosePair(layout.copy(corner = it)) }
+                    }) else null,
                     carousel = carousel,
                     onToggleCarousel = if (items.size in 3..4 && preferCarousel != null) ({
                         val enabled = !carousel
                         preferCarousel = enabled
                         dismiss()
-                        // Preserve ordering even on immediate exit or a rapid second toggle.
-                        if (store != null) scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            withContext(NonCancellable) {
-                                try {
-                                    layoutWrites.withLock { store.saveTvMultiviewCarousel(enabled) }
-                                } catch (_: LiveTvStorageFailure) {
-                                    onStorageFailure()
-                                }
-                            }
-                        }
+                        saveLayout { saveTvMultiviewCarousel(enabled) }
                     }) else null,
                     onSwap = { if (items.size == 2) swap(items, 0, 1) else panel = Panel.Swap },
                 )
             }
-            Panel.MoveInset -> inset?.let { MoveInsetHints(it) }
+            is Panel.MoveInset -> inset?.let { MoveInsetHints(it) }
             Panel.Swap -> if (others.isNotEmpty()) {
                 MultiviewSwap(items.map(::label), index, { swap(items, index, it) }, ::dismiss)
             }
