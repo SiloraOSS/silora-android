@@ -33,7 +33,7 @@ internal fun Category.localKey() = when (this) {
     is Category.Group -> "group-${group.id}"
 }
 
-// Keep the raw catalog intact for search, Sports Guide, channel surfing and Favorites.
+// Group visibility affects only the sidebar. Channel visibility belongs to the source playlist.
 // A null playlist is the combined section, gated by Show combined channel groups.
 internal class ChannelGroups(
     private val sources: Map<String, PlaylistGuide>,
@@ -114,7 +114,9 @@ internal class ChannelGroups(
             val equivalent = when (item) {
                 is Category.All -> Category.All(playlist)
                 is Category.Favorites -> Category.Favorites(
-                    if (favorites == null || anchor in favorites) playlist else favorites.keys.firstOrNull()?.playlist ?: playlist,
+                    if (favorites == null || anchor in favorites) playlist else favorites.keys.firstOrNull {
+                        it.id !in layout(it.playlist).hiddenChannels
+                    }?.playlist ?: playlist,
                 )
                 else -> null
             }

@@ -713,12 +713,26 @@ class LiveTvStore(
         readOrder(playlist, category)
     }
 
-    suspend fun saveChannelOrder(playlist: String?, category: String, channels: List<LiveChannel>) = access {
-        val order = channels.map { it.key }
+    suspend fun saveChannelOrder(
+        playlist: String?,
+        category: String,
+        channels: List<LiveChannel>,
+        hiddenChannels: Set<ChannelKey> = emptySet(),
+    ) = access {
+        val visible = channels.map { it.key }
+        val before = if (playlist == null || hiddenChannels.isNotEmpty()) readOrder(playlist, category) else emptyList()
+        // Reorder only the rows the viewer could move, leaving hidden slots intact for later.
+        val order = if (hiddenChannels.isEmpty()) visible else buildList {
+            val moved = visible.iterator()
+            for (key in before) {
+                if (key in hiddenChannels) add(key) else if (moved.hasNext()) add(moved.next())
+            }
+            addAll(moved.asSequence())
+        }
         val value = if (playlist == null) {
             // A disabled or temporarily unavailable playlist may come back later.
-            val visible = order.toHashSet()
-            encodeGlobal(order + readOrder(null, category).filterNot { it in visible })
+            val retained = order.toHashSet()
+            encodeGlobal(order + before.filterNot { it in retained })
         } else {
             require(order.all { it.playlist == playlist })
             Json.encodeToString(order.map { it.id })
@@ -909,7 +923,9 @@ class LiveTvStore(
             if (category == "favorites" && key.id !in playlists[index].favorites) return@mapNotNull null
             index to key.id
         }
-        LiveTvBackup(4, playlists, combined("all"), combined("favorites"), settings, readGroups(null), readNames(null)).encode()
+        // Keep exports readable by older TVs when there's no channel visibility to carry.
+        val version = if (playlists.any { !it.groups?.hiddenChannels.isNullOrEmpty() }) 5 else 4
+        LiveTvBackup(version, playlists, combined("all"), combined("favorites"), settings, readGroups(null), readNames(null)).encode()
     }
 
     internal suspend fun previewBackup(
@@ -979,13 +995,21 @@ class LiveTvStore(
                 if (policy.range != readPolicy(key).range) changes[guideChangedPrefix + key] = System.currentTimeMillis()
             }
         }
-        if (rows.isNotEmpty() && LiveTvBackupCategory.Groups in selected) {
-            fun restoreGroups(key: String?, layout: ChannelGroupLayout?) {
+        val restoreGroups = LiveTvBackupCategory.Groups in selected
+        val restoreChannels = LiveTvBackupCategory.HiddenChannels in selected
+        if (rows.isNotEmpty() && (restoreGroups || restoreChannels)) {
+            fun restoreLayout(key: String?, layout: ChannelGroupLayout) {
                 changes[groupsKey(key)] = if (layout == ChannelGroupLayout()) null
-                    else Json.encodeToString(requireNotNull(layout))
+                    else Json.encodeToString(layout)
             }
-            restoreGroups(null, session.backup.combinedGroups)
-            for ((key, row) in rows) restoreGroups(key, row.groups)
+            if (restoreGroups) restoreLayout(null, requireNotNull(session.backup.combinedGroups))
+            for ((key, row) in rows) {
+                val incoming = requireNotNull(row.groups)
+                val previous = readGroups(key)
+                val layout = if (restoreGroups) incoming else previous
+                val visibility = if (restoreChannels) incoming else previous
+                restoreLayout(key, layout.copy(hiddenChannels = visibility.hiddenChannels))
+            }
         }
         if (rows.isNotEmpty() && LiveTvBackupCategory.Names in selected) {
             changes[namesKey(null)] = encodeNames(requireNotNull(session.backup.combinedNames))

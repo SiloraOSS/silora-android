@@ -21,6 +21,7 @@ class MultiviewSources(
     // The phone reader qualifies names and IDs off the UI thread. Its lazy
     // list resolves the guide artwork only when a row becomes visible.
     private val qualifiedRows: Boolean = false,
+    val hiddenChannels: Set<ChannelKey> = emptySet(),
     private val request: (String?) -> Unit = {},
 ) {
     // Extra tiles only support MPEG-TS. Keep all sources for player labels and
@@ -104,17 +105,19 @@ class MultiviewSources(
                 return if (channel.logo == logo) channel else channel.copy(logo = logo)
             }
             fun rows(channels: List<LiveChannel>) = channels.mapNotNull {
-                if (it.playlist == key) display(it) else null
+                if (it.playlist == key && it.key !in hiddenChannels) display(it) else null
             }
-            val current = if (qualifiedRows && sources.size == 1) group else rows(group)
+            val current = if (qualifiedRows && sources.size == 1 && hiddenChannels.isEmpty()) group else rows(group)
             val all = current.isEmpty()
             val channels = when {
                 !all -> current
-                qualifiedRows && allChannelsLimit == Int.MAX_VALUE -> source.catalog.orEmpty()
-                else -> source.catalog.orEmpty().asSequence().take(allChannelsLimit).map(::display).toList()
+                qualifiedRows && allChannelsLimit == Int.MAX_VALUE && hiddenChannels.isEmpty() -> source.catalog.orEmpty()
+                else -> source.catalog.orEmpty().asSequence()
+                    .filterNot { hiddenChannels.isNotEmpty() && ChannelKey(key, it.id) in hiddenChannels }
+                    .take(allChannelsLimit).map(::display).toList()
             }
             val saved = favorites.mapNotNull { (id, name) ->
-                if (id.playlist != key) return@mapNotNull null
+                if (id.playlist != key || id in hiddenChannels) return@mapNotNull null
                 display(LiveChannel(id.id, name))
             }
             MultiviewLineup(channels, saved, rows(history),

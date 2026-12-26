@@ -18,6 +18,7 @@ import org.siloserver.silo.common.livetv.LiveTvBackupCategory.ChannelOrder
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Epg
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Favorites
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Groups
+import org.siloserver.silo.common.livetv.LiveTvBackupCategory.HiddenChannels
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Names
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Playback
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory.Playlists
@@ -186,6 +187,46 @@ class LiveTvBackupStoreTest {
         target.savePlaylists(emptyList(), listOf(first))
         assertEquals(ChannelGroupLayout(), target.groupLayouts(both)[first.key])
         assertEquals(ChannelGroupLayout(), other.groupLayouts(both)[first.key])
+    }
+
+    @Test fun channelVisibilitySurvivesReorderingAndRestoresIndependentlyOfGroupChoices() = runBlocking {
+        val source = store("source")
+        source.savePlaylists(emptyList(), listOf(first, second))
+        source.toggle(a)
+        val original = source.exportBackup()
+        val layout = ChannelGroupLayout(hidden = setOf("group-21"), hiddenChannels = setOf(a.id))
+        source.saveGroupLayouts(mapOf(first.key to layout))
+        val reopened = store("source")
+        assertEquals(layout, reopened.groupLayouts(both)[first.key])
+        assertTrue(reopened.groupLayouts(both).getValue(second.key).hiddenChannels.isEmpty())
+        assertTrue(store("source", "other").groupLayouts(both).getValue(first.key).hiddenChannels.isEmpty())
+        assertTrue(a.key in reopened.favorites(both))
+        val extra = first.channel(LiveChannel(11, "Weather"))
+        for (playlist in listOf(first.key, null)) {
+            reopened.saveChannelOrder(playlist, "all", listOf(c, a, extra))
+            reopened.saveChannelOrder(playlist, "all", listOf(extra, c), setOf(a.key))
+            assertEquals(listOf(extra.key, a.key, c.key), reopened.channelOrder(playlist, "all"))
+        }
+        val backup = reopened.exportBackup()
+        val target = store("target")
+        target.savePlaylists(emptyList(), listOf(first, second))
+        val custom = ChannelGroupLayout(hidden = setOf("favorites"), hiddenChannels = setOf(c.id))
+        target.saveGroupLayouts(mapOf(first.key to custom))
+        assertTrue(HiddenChannels in target.previewBackup(backup).available)
+        target.restoreBackup(target.selectBackup(target.previewBackup(backup), setOf(Groups)))
+        assertEquals(layout.copy(hiddenChannels = setOf(c.id)), target.groupLayouts(both)[first.key])
+        target.restoreBackup(target.selectBackup(target.previewBackup(original), setOf(Groups)))
+        assertEquals(ChannelGroupLayout(hiddenChannels = setOf(c.id)), target.groupLayouts(both)[first.key])
+        target.restoreBackup(target.selectBackup(target.previewBackup(backup), setOf(HiddenChannels)))
+        assertEquals(ChannelGroupLayout(hiddenChannels = setOf(a.id)), target.groupLayouts(both)[first.key])
+        assertFailsWith<LiveTvStorageFailure> { target.saveGroupLayouts(mapOf(null to layout)) }
+        assertFailsWith<LiveTvStorageFailure> {
+            target.saveGroupLayouts(mapOf(first.key to layout.copy(hiddenChannels = setOf(0L))))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            target.previewBackup(backup.decodeToString().replace("\"version\":5", "\"version\":4").encodeToByteArray())
+        }
+        Unit
     }
 
     @Test fun olderAndPartialRestoresLeaveExistingGroupChoicesIntact() = runBlocking {
@@ -680,7 +721,7 @@ class LiveTvBackupStoreTest {
         assertTrue(settings.guide.reverseGuidePaging)
         assertTrue(settings.guide.scrollGroupNames)
         assertTrue(settings.guide.previewGroupsOnFocus)
-        assertEquals(LiveTvBackupCategory.entries.toSet(), partial.available)
+        assertEquals(LiveTvBackupCategory.entries.toSet() - HiddenChannels, partial.available)
         assertEquals(partial.available - Playback, partial.selected)
         assertFalse(partial.needsRewindFolder || partial.preloadsReplay)
         device.current = device.original.copy(shortcuts = mapOf("left" to "none"))

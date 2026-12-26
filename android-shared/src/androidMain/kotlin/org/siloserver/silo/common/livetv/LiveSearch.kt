@@ -20,7 +20,11 @@ data class SearchPlaylist(
     val failed: Boolean,
     val guideIds: Map<Long, String> = source.schedules.lineupIds ?: index?.ids.orEmpty(),
     val customNames: Map<Long, String> = emptyMap(),
-)
+    val excludedChannels: Set<ChannelKey> = emptySet(),
+) {
+    // Raw catalog rows may not have a playlist yet. Stream IDs can overlap across playlists.
+    internal fun excludes(id: Long) = excludedChannels.isNotEmpty() && ChannelKey(source.key, id) in excludedChannels
+}
 
 suspend fun LiveSearchQuery.channels(playlists: List<SearchPlaylist>) = withContext(Dispatchers.Default) {
     val exact = mutableListOf<SearchHit>()
@@ -29,6 +33,7 @@ suspend fun LiveSearchQuery.channels(playlists: List<SearchPlaylist>) = withCont
     for (playlist in playlists) {
         for (row in playlist.catalog.orEmpty()) {
             ensureActive()
+            if (playlist.excludes(row.id)) continue
             val channel = if (playlist.source.playlist.channelNames.active) playlist.source.playlist.channel(row) else row
             val custom = playlist.customNames[row.id]
             if (custom?.let(::matches) != true && !matches(channel.name) && channel.originalName?.let(::matches) != true) continue
@@ -101,13 +106,15 @@ suspend fun LiveSearchQuery.programs(
     val candidates = linkedSetOf<LiveChannel>()
     val missingHistory = mutableListOf<LiveChannel>()
     var incomplete = false
-    for ((source, catalog, index, _, guideIds) in playlists) {
+    for (playlist in playlists) {
+        val (source, catalog, index, _, guideIds) = playlist
         val schedules = source.schedules
         val window = schedules.range.window(now)
         val cached = schedules.searchSnapshot()
         val byGuideId = mutableMapOf<String, MutableList<LiveChannel>>()
         for (row in catalog.orEmpty()) {
             ensureActive()
+            if (playlist.excludes(row.id)) continue
             val channel = source.playlist.channel(row)
             val assignment = schedules.assignment(channel)
             val listingId = assignment?.streamId ?: row.id

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,9 +23,10 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,27 +65,31 @@ internal fun GuideChannelMenu(
     toggle: () -> Unit,
     manage: () -> Unit,
     reorder: () -> Unit,
+    manageChannels: () -> Unit,
     rename: () -> Unit,
     assign: () -> Unit,
     details: (() -> Unit)?,
-    jump: () -> Unit,
+    hide: () -> Unit,
     restart: (() -> Unit)?,
     help: () -> Unit,
 ) {
-    GuideActionMenu(channel, category, dismiss) { first ->
+    GuideActionMenu(channel, category, dismiss, verticalMargin = 24.dp) { first ->
+        // Fit all ten actions below the title without shrinking only the final row.
+        val row = Modifier.weight(1f, fill = false)
         GuideMenuAction(
             if (favorite) R.string.live_tv_remove_favorite else R.string.live_tv_add_favorite,
             if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-            toggle, Modifier.focusRequester(first),
+            toggle, row.focusRequester(first),
         )
-        GuideMenuAction(R.string.live_tv_manage_favorites, Icons.AutoMirrored.Filled.PlaylistAddCheck, manage)
-        GuideMenuAction(R.string.live_tv_reorder, Icons.Filled.SwapVert, reorder)
-        GuideMenuAction(R.string.live_tv_rename_channel, Icons.Filled.Edit, rename)
-        GuideMenuAction(R.string.live_tv_assign_epg, Icons.Filled.Search, assign)
-        GuideMenuAction(R.string.live_tv_program_details, Icons.Filled.Info, details)
-        GuideMenuAction(R.string.live_tv_jump_now, Icons.Filled.Schedule, jump)
-        GuideMenuAction(R.string.live_tv_restart, Icons.Filled.Replay, restart)
-        GuideMenuAction(R.string.live_tv_navigation_help, Icons.AutoMirrored.Filled.HelpOutline, help)
+        GuideMenuAction(R.string.live_tv_manage_favorites, Icons.AutoMirrored.Filled.PlaylistAddCheck, manage, row)
+        GuideMenuAction(R.string.live_tv_reorder, Icons.Filled.SwapVert, reorder, row)
+        GuideMenuAction(R.string.live_tv_channels_manage, Icons.Outlined.Visibility, manageChannels, row)
+        GuideMenuAction(R.string.live_tv_rename_channel, Icons.Filled.Edit, rename, row)
+        GuideMenuAction(R.string.live_tv_assign_epg, Icons.Filled.Search, assign, row)
+        GuideMenuAction(R.string.live_tv_program_details, Icons.Filled.Info, details, row)
+        GuideMenuAction(R.string.live_tv_channel_hide, Icons.Outlined.VisibilityOff, hide, row)
+        GuideMenuAction(R.string.live_tv_restart, Icons.Filled.Replay, restart, row)
+        GuideMenuAction(R.string.live_tv_navigation_help, Icons.AutoMirrored.Filled.HelpOutline, help, row)
     }
 }
 
@@ -93,13 +99,15 @@ internal fun GuideActionMenu(
     subtitle: String?,
     dismiss: () -> Unit,
     width: Dp = 320.dp,
-    actions: @Composable (FocusRequester) -> Unit,
+    verticalMargin: Dp = 0.dp,
+    actions: @Composable ColumnScope.(FocusRequester) -> Unit,
 ) {
     val first = remember { FocusRequester() }
     var pressedKey by remember { mutableIntStateOf(KeyEvent.KEYCODE_UNKNOWN) }
     val colors = MaterialTheme.colorScheme
     TvNavigationDialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim).padding(vertical = verticalMargin),
+            contentAlignment = Alignment.Center) {
             Column(
                 Modifier.width(width).background(colors.surfaceVariant, TvDialogDefaults.Shape)
                     .dismissGuideDialogOnBack(dismiss)

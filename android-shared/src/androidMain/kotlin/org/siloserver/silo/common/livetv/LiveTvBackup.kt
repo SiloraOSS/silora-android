@@ -9,7 +9,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 const val MAX_LIVE_TV_BACKUP_BYTES = 8 * 1024 * 1024
 
 enum class LiveTvBackupCategory {
-    Playlists, Favorites, ChannelOrder, Groups, Names, Epg, Schedules, Guide, Playback, Shortcuts,
+    Playlists, Favorites, ChannelOrder, Groups, HiddenChannels, Names, Epg, Schedules, Guide, Playback, Shortcuts,
 }
 
 internal class BackupSession(
@@ -26,6 +26,7 @@ internal class BackupSession(
         add(LiveTvBackupCategory.ChannelOrder)
         if (backup.version >= 3) add(LiveTvBackupCategory.Groups)
         if (backup.version >= 4) add(LiveTvBackupCategory.Names)
+        if (backup.version >= 5) add(LiveTvBackupCategory.HiddenChannels)
         if (backup.version >= 2) {
             add(LiveTvBackupCategory.Epg)
             add(LiveTvBackupCategory.Schedules)
@@ -74,7 +75,8 @@ internal class LiveTvBackup(
     val combinedNames: LiveNameOverrides? = null,
 ) {
     fun validatedPlaylists(): List<LivePlaylist> {
-        require(version in 1..4 && playlists.size in 1..256)
+        require(version in 1..5 && playlists.size in 1..256)
+        require((version >= 5) == playlists.any { !it.groups?.hiddenChannels.isNullOrEmpty() })
         require(version >= 2 || settings == null)
         if (version < 3) require(combinedGroups == null) else requireNotNull(combinedGroups).validate(combined = true)
         if (version < 4) require(combinedNames == null) else requireNotNull(combinedNames).validate(combined = true)

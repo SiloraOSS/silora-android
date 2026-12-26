@@ -447,6 +447,7 @@ private fun BackupReview(
             choice(LiveTvBackupCategory.Favorites, R.string.live_tv_restore_favorites)
             choice(LiveTvBackupCategory.ChannelOrder, R.string.live_tv_restore_order)
             choice(LiveTvBackupCategory.Groups, R.string.live_tv_restore_groups)
+            choice(LiveTvBackupCategory.HiddenChannels, R.string.live_tv_restore_hidden_channels)
             choice(LiveTvBackupCategory.Names, R.string.live_tv_restore_names)
             choice(LiveTvBackupCategory.Shortcuts, R.string.live_tv_restore_shortcuts)
             if (LiveTvBackupCategory.Guide in preview.available) {

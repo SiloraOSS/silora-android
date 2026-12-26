@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.livetv.ChannelGroupLayout
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.EpgAssignment
 import org.siloserver.silo.common.livetv.GuideProgram
@@ -99,7 +100,30 @@ class LiveTvStoreIntegrationTest {
         assertEquals(ChannelKey(b.key, 1), combined[6000].key)
         assertEquals(ChannelKey(b.key, 4000), combined.last().key)
         assertEquals(ChannelKey(b.key, 10_000), allChannels(listOf(b))!!.last().key)
+        val hidden = combined.first()
+        val filtered = allChannels(listOf(a, b), hidden, setOf(hidden.key))!!
+        assertEquals(10_000, filtered.size)
+        assertEquals(ChannelKey(a.key, 2), filtered.first().key)
+        assertEquals(ChannelKey(b.key, 1), filtered[5999].key)
+        assertEquals(ChannelKey(b.key, 4001), filtered.last().key)
         assertEquals(10_001, b.catalog!!.size)
+        val layouts = mapOf<String?, ChannelGroupLayout>(b.key to ChannelGroupLayout(hiddenChannels = setOf(2L, 20_000L)))
+        val guides = listOf(a, b).associateBy { it.key }
+        val hiddenKeys = setOf(hidden.key, ChannelKey(b.key, 10_001))
+        val expanded = allChannels(listOf(a, b), hiddenChannels = hiddenKeys, includeHidden = true)!!
+        assertEquals(filtered, expanded.filterNot { it.key in hiddenKeys })
+        val editor = GuideEditor.Visibility(expanded, ChannelKey(b.key, 1), hiddenKeys)
+        assertEquals(6000, editor.index)
+        assertEquals(false, editor.hidden(ChannelKey(b.key, 1)))
+        editor.select()
+        editor.moveTo(expanded.lastIndex)
+        editor.select()
+        assertEquals(setOf(ChannelKey(b.key, 1), ChannelKey(b.key, 10_001)), editor.changes)
+        assertEquals(true, editor.hidden(hidden.key))
+        assertEquals(false, editor.hidden(ChannelKey(b.key, 10_001)))
+        val single = ChannelGroups(guides, layouts, combined = false)
+        val favorites = linkedMapOf(ChannelKey(b.key, 2) to "Hidden", ChannelKey(a.key, 2) to "Visible")
+        assertEquals(Category.Favorites(a.key), single.resolve(Category.Favorites(), null, favorites))
     }
 
     @Test fun coveredCursorPrefetchChecksTheSavedLeftEdgeWithoutRequestingProviderGaps() = runBlocking {

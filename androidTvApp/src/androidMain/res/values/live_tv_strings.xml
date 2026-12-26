@@ -139,6 +139,12 @@
     <string name="live_tv_rename_group">Rename Group</string>
     <string name="live_tv_rename_channel">Rename Channel</string>
     <string name="live_tv_group_hide">Hide Group</string>
+    <string name="live_tv_channel_hide">Hide Channel</string>
+    <string name="live_tv_channels_manage">Manage Visibility</string>
+    <string name="live_tv_channels_controls">↑ ↓ Browse · OK Show or hide channel · Back Finish</string>
+    <string name="live_tv_save_visibility">Save changes to channel visibility?</string>
+    <string name="live_tv_channels_hidden">All channels in this list are hidden.</string>
+    <string name="live_tv_include_hidden_channels">Include hidden channels</string>
     <string name="live_tv_groups_manage">Manage Groups</string>
     <string name="live_tv_groups_reorder">Reorder Groups</string>
     <string name="live_tv_groups_reset">Reset Group Order</string>
@@ -307,7 +313,6 @@
     <string name="live_tv_skip_duration">%1$ds</string>
     <string name="live_tv_partial_lineup">Some playlists could not refresh. Showing available channels.</string>
     <string name="live_tv_cached">Showing the saved lineup. The provider could not refresh it.</string>
-    <string name="live_tv_jump_now">Jump to Now</string>
     <string name="live_tv_loop_channels">Loop channels and groups</string>
     <string name="live_tv_loop_channels_footer">In the guide and the Channel groups sidebar, press Up at the top to jump to the bottom or Down at the bottom to jump to the top.</string>
     <string name="live_tv_reverse_guide_paging">Reverse guide paging</string>

@@ -358,7 +358,8 @@ internal class MultiviewControls(
                     }
                 }
                 val initial = origins[current.key]?.takeIf { source == current.playlist }
-                val page = multiviewGroupPage(sources.guide(source), store, lineup, playing, initial, ::select)
+                val page = multiviewGroupPage(sources.guide(source), store, lineup, playing, initial,
+                    sources.hiddenChannels, ::select)
                 val picker = events
                 if (picker != null) {
                     val locked = scoresProtected
@@ -371,6 +372,7 @@ internal class MultiviewControls(
                             ?: MultiviewProblem.Resources.takeUnless { hasRoom }
                     }
                     MultiviewSportsDialog(eventGuide, sources.sportsSources, showLogos(), ::back,
+                        hiddenChannels = sources.hiddenChannels,
                         unavailable = { channel -> refusal(channel, items, room)?.sportsHint() },
                     ) { channel ->
                         // A guide check is asynchronous. Never release a tile if

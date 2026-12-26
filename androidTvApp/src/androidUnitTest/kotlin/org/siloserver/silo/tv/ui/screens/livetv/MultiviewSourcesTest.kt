@@ -175,6 +175,14 @@ class MultiviewSourcesTest {
         assertEquals(listOf(two.copy(logo = logo)), loaded.group)
         assertEquals(loaded.group, loaded.favorites)
         assertEquals(loaded.group, loaded.recent)
+        other.catalog = other.catalog.orEmpty() + LiveChannel(2, "Weather")
+        val filtered = MultiviewSources(listOf(first, other).associateBy { it.key }, store::saveConnectionLimit,
+            listOf(one, two), mapOf(one.key to one.name, two.key to two.name), listOf(two, one),
+            allChannelsLimit = 1, hiddenChannels = setOf(two.key))
+        assertEquals(listOf(one), filtered.lineup(first.key).group)
+        assertEquals(listOf(2L), filtered.lineup(other.key).group.map { it.id })
+        assertTrue(filtered.lineup(other.key).favorites.isEmpty())
+        assertTrue(filtered.lineup(other.key).recent.isEmpty())
         sources.load(null)
         assertNull(requested)
     }

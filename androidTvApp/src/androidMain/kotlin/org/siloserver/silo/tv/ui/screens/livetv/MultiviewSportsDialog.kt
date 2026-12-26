@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import androidx.compose.ui.window.DialogProperties
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.MultiviewProblem
 import org.siloserver.silo.common.livetv.PlaylistGuide
@@ -33,12 +34,14 @@ internal fun MultiviewSportsDialog(
     sources: Map<String, PlaylistGuide>,
     showLogos: Boolean,
     onBack: () -> Unit,
+    hiddenChannels: Set<ChannelKey>,
     unavailable: (LiveChannel) -> Int?,
     onSelect: (LiveChannel) -> Unit,
 ) {
     TvNavigationDialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 22.dp).clip(RoundedCornerShape(16.dp))) {
-            TvSportsGuide(state, sources, showLogos, onBack, unavailable = unavailable, play = onSelect)
+            TvSportsGuide(state, sources, showLogos, onBack, unavailable = unavailable,
+                hiddenChannels = hiddenChannels, play = onSelect)
         }
     }
 }

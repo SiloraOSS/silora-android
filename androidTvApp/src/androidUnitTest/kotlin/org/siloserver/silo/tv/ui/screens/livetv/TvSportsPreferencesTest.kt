@@ -86,7 +86,7 @@ class TvSportsPreferencesTest {
                     }
                     if (!opened) return@Box
                     if (settings) {
-                        SportsPreferencesDialog(state, { settings = false }) { choices = state.favorites }
+                        SportsPreferencesDialog(state, { settings = false }, hasHiddenChannels = true) { choices = state.favorites }
                     } else {
                         SportsChannels(card, false, sources, showLogos = false,
                             hideScores = state.hideScores || state.scoresProtected,
@@ -139,6 +139,10 @@ class TvSportsPreferencesTest {
         press("Hide scores", Key.DirectionDown)
         press("Show game clock", Key.DirectionDown)
         press("Manage favorites", Key.DirectionDown)
+        ui.onNodeWithText("Include hidden channels").assertIsOff()
+        press("Include hidden channels")
+        ui.onNodeWithText("Include hidden channels").assertIsOn()
+        press("Include hidden channels", Key.DirectionDown)
         press("Local affiliates")
         ui.onNode(hasText("Collapsed") and isSelected()).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
         press("Show at end")

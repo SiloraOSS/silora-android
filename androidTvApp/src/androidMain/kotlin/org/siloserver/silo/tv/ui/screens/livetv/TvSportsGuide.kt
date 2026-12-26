@@ -81,6 +81,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.SportsBoard
@@ -102,9 +103,10 @@ internal fun TvSportsGuide(
     list: LazyListState = rememberLazyListState(),
     previewSpace: Dp = 0.dp,
     unavailable: ((LiveChannel) -> Int?)? = null,
+    hiddenChannels: Set<ChannelKey> = emptySet(),
     play: (LiveChannel) -> Unit,
 ) {
-    val board = state.observe(sources)
+    val board = state.observe(sources, hiddenChannels)
     val picking = unavailable != null
     val currentPlay by rememberUpdatedState(play)
     val colors = MaterialTheme.colorScheme
@@ -138,7 +140,8 @@ internal fun TvSportsGuide(
             request = ids[index]
         }
     }
-    LaunchedEffect(board.menus.map { it.current }, state.channelsOnly, state.query, state.favoritesOnly) {
+    LaunchedEffect(board.menus.map { it.current }, state.channelsOnly, state.query, state.favoritesOnly,
+        state.includeHiddenChannels) {
         if (state.anchor == null) list.scrollToItem(0)
     }
     BackHandler(onBack = onBack)
@@ -221,11 +224,13 @@ internal fun TvSportsGuide(
     board.details?.let { card ->
         SportsChannels(card, board.checking, sources, showLogos, hideScores, state::closeDetails,
             favorite = { choices = card.participants }, unavailable = unavailable,
-            sort = state.channelSort, onSort = state::setChannelSort) { choice ->
+            sort = state.channelSort, onSort = state::setChannelSort, hiddenChannels = hiddenChannels) { choice ->
             state.tune(choice) { currentPlay(it) }
         }
     }
-    if (settings) SportsPreferencesDialog(state, { settings = false }) { choices = state.favorites }
+    if (settings) SportsPreferencesDialog(state, { settings = false }, hiddenChannels.isNotEmpty()) {
+        choices = state.favorites
+    }
     choices?.let { people -> SportsFavoritesDialog(state, people) { choices = null } }
 }
 

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +63,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LocalAffiliates
 import org.siloserver.silo.common.livetv.PlaylistGuide
@@ -184,7 +186,12 @@ private fun SportsOptionDialog(
 }
 
 @Composable
-internal fun SportsPreferencesDialog(state: SportsGuideState, onBack: () -> Unit, manage: () -> Unit) {
+internal fun SportsPreferencesDialog(
+    state: SportsGuideState,
+    onBack: () -> Unit,
+    hasHiddenChannels: Boolean = false,
+    manage: () -> Unit,
+) {
     val scores = remember { FocusRequester() }
     val favorites = remember { FocusRequester() }
     var choosingAffiliates by remember { mutableStateOf(false) }
@@ -227,6 +234,18 @@ internal fun SportsPreferencesDialog(state: SportsGuideState, onBack: () -> Unit
         SportsButton(Modifier.fillMaxWidth().focusRequester(favorites), manage) { ink ->
             Text(stringResource(R.string.tv_sports_manage), Modifier.weight(1f), color = ink, style = type.labelMedium)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink)
+        }
+        if (hasHiddenChannels) {
+            val include = state.includeHiddenChannels
+            SportsButton(
+                Modifier.fillMaxWidth().semantics { toggleableState = ToggleableState(include) },
+                state::toggleHiddenChannels, role = Role.Switch,
+            ) { ink ->
+                Text(stringResource(R.string.live_tv_include_hidden_channels), Modifier.weight(1f),
+                    color = ink, style = type.labelMedium)
+                Icon(if (include) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                    null, Modifier.size(20.dp), tint = ink)
+            }
         }
         SportsButton(Modifier.fillMaxWidth(), { choosingAffiliates = true }) { ink ->
             Text(stringResource(CommonR.string.sports_affiliates), Modifier.weight(1f), color = ink, style = type.labelMedium)
@@ -317,6 +336,7 @@ internal fun SportsChannels(
     unavailable: ((LiveChannel) -> Int?)? = null,
     sort: SportsChannelSort = SportsChannelSort.Default,
     onSort: (SportsChannelSort) -> Unit = {},
+    hiddenChannels: Set<ChannelKey> = emptySet(),
     choose: (SportsChoice) -> Unit,
 ) {
     val type = MaterialTheme.typography
@@ -430,6 +450,10 @@ internal fun SportsChannels(
                 SportsButton(modifier, { if (!checking && blocked == null) choose(feed) }, readOnly = blocked != null) { ink ->
                     val logo = if (showLogos) sources[feed.channel.playlist]?.logo(feed.channel) else null
                     if (logo != null) LiveChannelLogo(logo, Modifier.size(42.dp, 30.dp))
+                    if (feed.channel.key in hiddenChannels) {
+                        Icon(Icons.Outlined.VisibilityOff, stringResource(R.string.live_tv_group_hidden),
+                            Modifier.size(20.dp), tint = ink)
+                    }
                     Column(Modifier.weight(1f)) {
                         Text(feed.name, color = ink, style = type.titleSmall, maxLines = 2,
                             overflow = TextOverflow.Ellipsis)

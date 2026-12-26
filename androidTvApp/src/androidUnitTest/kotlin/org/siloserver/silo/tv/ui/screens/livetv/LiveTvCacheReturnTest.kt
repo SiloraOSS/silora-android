@@ -2001,7 +2001,15 @@ class LiveTvCacheReturnTest {
             ui.onNode(hasContentDescription("Favorite")).assertIsDisplayed()
             hold(Key.DirectionCenter)
             ui.onNodeWithText("Remove from Favorites").assertIsDisplayed()
-            ui.onNodeWithText("Jump to Now").performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNodeWithText("Jump to Now").assertDoesNotExist()
+            ui.onNodeWithText("Hide Channel").assertIsDisplayed()
+            ui.onNodeWithText("Manage Visibility").performSemanticsAction(SemanticsActions.OnClick)
+            awaitText(context.getString(R.string.live_tv_channels_controls))
+            press(Key.DirectionCenter)
+            press(Key.Back)
+            ui.onNodeWithText("Save changes to channel visibility?").assertIsDisplayed()
+            ui.onNodeWithText("Discard").performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()
             preview.assertIsDisplayed()
             // OK shares an earlier downTime with the still-held arrow. Its own
             // down and up timestamps describe a quick tap, even with a late release.
@@ -2011,12 +2019,12 @@ class LiveTvCacheReturnTest {
                 ui.activity.dispatchKeyEvent(KeyEvent(start, start + 900, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
             }
             ui.mainClock.advanceTimeBy(900)
-            ui.onNodeWithText("Jump to Now").assertDoesNotExist()
+            ui.onNodeWithText("Hide Channel").assertDoesNotExist()
             ui.runOnUiThread {
                 ui.activity.dispatchKeyEvent(KeyEvent(start, start + 960, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
                 ui.activity.dispatchKeyEvent(KeyEvent(start, start + 980, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN, 0))
             }
-            ui.onNodeWithText("Jump to Now").assertDoesNotExist()
+            ui.onNodeWithText("Hide Channel").assertDoesNotExist()
             preview.assertDoesNotExist()
             ui.onNodeWithText("Match channel").assertIsDisplayed()
             ui.onNode(hasContentDescription("Match channel,", substring = true)).assertIsFocused()

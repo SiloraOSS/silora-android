@@ -1260,8 +1260,8 @@ to the first in `LiveTvCacheReturnTest`. Disable looping and verify focus
 stays at each boundary. Repeat in Reorder Channels while browsing and while
 carrying a channel. Verify that a move across the boundary keeps the channel
 picked up and preserves the relative order of the other rows.
-Keep Jump to Now in the menu and the header free
-of focus targets. With preview off, browsing groups must not start a player. OK on
+Keep the header free of focus targets. A short Back press from a different
+guide time returns to Now. **Hide Channel** takes the old Jump to Now menu slot. With preview off, browsing groups must not start a player. OK on
 a current listing opens full screen, and Back from playback releases the
 stream. In `LiveGuide`, hiding logos should reclaim the name column space.
 Keep **Show channel numbers** on by default in `LiveTvExperiment`. Use
@@ -1361,6 +1361,32 @@ to both ends, place with OK or Back, save with Back and reset order without
 changing visibility. Verify the preview stays connected, a visibility edit
 does not save an order, and a refresh preserves edits by ID. Repeat the
 navigation and playback return checks in `LiveTvCacheReturnTest`.
+
+Keep **Manage Visibility** in the guide itself, beside **Reorder Channels**
+in the channel hold-OK menu. Leave the group sidebar unchanged. In
+`GuideChannelMenu`, `LiveGuide` and `GuideEditor.Visibility`, preserve
+the highlighted stream, time and preview as hidden rows reappear in order.
+Check the eye after the catch-up clock, crossed eyes and dimmed listings,
+OK to toggle, paging and Back to Save or Discard. A clean Back should exit
+directly. In an all-hidden list, reopen the editor from the empty guide.
+In `TvLiveScreen` and `PlaylistGuide.allChannels`, check the one-step hide,
+combined views, the visible row limit, channel surfing, wake and restart.
+Preserve saved Favorites, history, order, playback and guide assignments.
+Run `LiveTvStoreIntegrationTest`, `LiveTvCacheReturnTest` and `MultiviewSourcesTest`.
+
+Use `ChannelGroupLayout.hiddenChannels` for each playlist and profile.
+In `LiveSearchScreen` and `LiveSearch`, exclude hidden rows before program
+limits and replay checks. In `SportsGuideState` and `SportsPresentation`,
+filter counts, affiliate rows and selectable feeds including Multiview.
+Check a game with only hidden matches under **Only events with channels**.
+**Include hidden channels** is independent in each screen. Search resets
+on exit and Sports Guide follows the visit and Reset filters. Verify the
+crossed eye, explicit tuning and returning to a visible guide row. Run
+`LiveSearchTest`, `SportsPreferencesTest` and `TvSportsPreferencesTest`.
+Backups with hidden streams use payload 5 and an independent restore choice
+in `LiveTvBackupSettings`. Keep exporting payload 4 without hidden streams.
+Check that older or groups-only restores leave individual visibility intact
+in `LiveTvBackupStoreTest`.
 
 In `TvSettingsScreen` keep **Playlist layout** in **Interface & EPG**.
 `LiveTvExperiment` defaults to One at a time. Preserve a saved Stacked

@@ -118,6 +118,43 @@ class SportsPreferencesTest {
         }
     }
 
+    @Test fun hiddenFeedsRespectPlaylistIdentityAndOnlyReappearForTheCurrentVisit() {
+        fun feed(playlist: String, id: Long, name: String) = SportsFeed(
+            LiveChannel(id, name, playlist = playlist), SportsEvidence.GuideTitle, SportsTiming.GuideStart,
+        )
+        val a = feed("a", 1, "NFL 01")
+        val b = feed("b", 1, "NFL 01")
+        val local = feed("a", 2, "FOX 5")
+        val row = SportsRowText(SportsListing(game, listOf(a, b, local)))
+        val hidden = setOf(a.channel.key, local.channel.key)
+        val visit = SportsGuideState.Session()
+        val state = SportsGuideState(visit)
+        fun render(): SportsCard {
+            val view = SportsPresentation(context, now, LocalDate.now(), mapOf("a" to "First", "b" to "Second"),
+                visit.filters.value, hiddenChannels = hidden)
+            val card = view.card(row)
+            val summary = view.cards(listOf(row)).single()
+            assertEquals(card.count, summary.count)
+            assertEquals(card.feeds.isNotEmpty(), summary.hasChannels)
+            return card
+        }
+        assertEquals(b.channel.key, render().feeds.single().key)
+        assertEquals(0, render().groupedAffiliates)
+        state.choose(SportsFilter.PLAYLIST, "a")
+        assertFalse(render().hasChannels)
+        state.toggleHiddenChannels()
+        val included = render()
+        assertEquals(listOf(a.channel.key, local.channel.key), included.feeds.map { it.key })
+        assertEquals(1, included.groupedAffiliates)
+        assertEquals("2 channels", included.count)
+        assertFalse(SportsGuideState().includeHiddenChannels)
+        val returned = SportsGuideState(visit)
+        assertTrue(returned.includeHiddenChannels)
+        returned.clearFilters()
+        assertFalse(returned.includeHiddenChannels)
+        assertEquals(b.channel.key, render().feeds.single().key)
+    }
+
     @Test fun rankAcrossPlaylistsBeforeGroupingWithOriginalNamesAndPlaylistScopedGroups() {
         val event = game.copy(league = "NFL", home = SportsParticipant("Green Bay Packers"),
             away = SportsParticipant("Miami Dolphins"), title = "Green Bay Packers vs Miami Dolphins")

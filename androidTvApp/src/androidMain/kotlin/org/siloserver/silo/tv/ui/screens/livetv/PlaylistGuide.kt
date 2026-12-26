@@ -18,6 +18,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
+import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
 import org.siloserver.silo.common.livetv.LiveTvStore
@@ -122,21 +123,35 @@ internal fun PlaylistGuide.LoadGuide(
 internal fun allChannels(
     sources: Collection<PlaylistGuide>,
     recalled: LiveChannel? = null,
+    hiddenChannels: Set<ChannelKey> = emptySet(),
+    includeHidden: Boolean = false,
 ): List<LiveChannel>? {
-    if (recalled == null && sources.none { it.catalog != null }) return null
+    val anchor = recalled?.takeUnless { !includeHidden && it.key in hiddenChannels }
+    if (anchor == null && sources.none { it.catalog != null }) return null
     return buildList {
+        // In the editor keep the same visible rows plus hidden streams in their
+        // original slots, including channels hidden outside the first 10,000.
+        var visible = 0
         catalogs@ for (source in sources) {
             val rows = source.catalog ?: continue
             for (channel in rows) {
-                if (size == ALL_CHANNELS_LIMIT) break@catalogs
+                if (visible == ALL_CHANNELS_LIMIT && (!includeHidden || hiddenChannels.isEmpty())) break@catalogs
+                if (hiddenChannels.isNotEmpty() && ChannelKey(source.key, channel.id) in hiddenChannels) {
+                    if (!includeHidden) continue
+                } else {
+                    if (visible == ALL_CHANNELS_LIMIT) continue
+                    visible++
+                }
                 add(source.playlist.channel(channel))
             }
         }
         // Keep a history tune visible even beyond the view limit. Leave the catalog untouched.
-        if (recalled != null && none { it.key == recalled.key }) {
-            if (size == ALL_CHANNELS_LIMIT) removeAt(lastIndex)
-            val owner = sources.firstOrNull { it.key == recalled.playlist }
-            add(owner?.playlist?.channel(recalled) ?: recalled)
+        if (anchor != null && none { it.key == anchor.key }) {
+            if (visible == ALL_CHANNELS_LIMIT && anchor.key !in hiddenChannels) {
+                removeAt(indexOfLast { it.key !in hiddenChannels })
+            }
+            val owner = sources.firstOrNull { it.key == anchor.playlist }
+            add(owner?.playlist?.channel(anchor) ?: anchor)
         }
     }
 }

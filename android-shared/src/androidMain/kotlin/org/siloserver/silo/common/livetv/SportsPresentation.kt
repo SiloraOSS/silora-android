@@ -163,7 +163,10 @@ internal data class SportsFilters(
     val playlist: String = "",
     val query: String = "",
     val favoritesOnly: Boolean = false,
-)
+    val includeHiddenChannels: Boolean = false,
+) {
+    fun excludes(key: ChannelKey, hidden: Set<ChannelKey>) = !includeHiddenChannels && key in hidden
+}
 
 private val nonspacing = Regex("\\p{M}+")
 internal fun searchableSportsText(text: String) =
@@ -247,6 +250,7 @@ internal class SportsPresentation(
     private val results: Map<String, SportsEvent> = emptyMap(),
     scannedMatching: SportsMatching = settings.channelMatching,
     private val names: Map<String?, LiveNameOverrides> = emptyMap(),
+    private val hiddenChannels: Set<ChannelKey> = emptySet(),
 ) {
     // A stricter setting takes effect immediately. Keep the previous
     // exact choices usable until the new scan qualifies additional rows.
@@ -336,6 +340,7 @@ internal class SportsPresentation(
         val section = section(event)
         val people = row.participants
         fun included(feed: SportsFeed): Boolean {
+            if (filters.excludes(feed.channel.key, hiddenChannels)) return false
             if (feed.fuzzy && !includeFuzzy) return false
             val id = feed.channel.playlist
             return id in playlists && (filters.playlist.isEmpty() || filters.playlist == id)

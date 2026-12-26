@@ -279,6 +279,7 @@ class SportsGuideState(private val session: Session = Session()) {
         else R.string.sports_game_clock_hint
     val favorites get() = preferences.favorites
     val favoritesOnly get() = filters.favoritesOnly
+    val includeHiddenChannels get() = filters.includeHiddenChannels
 
     fun protectScores(delayed: Boolean) { scoresProtected = delayed }
 
@@ -309,6 +310,8 @@ class SportsGuideState(private val session: Session = Session()) {
     }
 
     fun toggleFavoritesOnly() = update(filters.copy(favoritesOnly = !favoritesOnly))
+
+    fun toggleHiddenChannels() = update(filters.copy(includeHiddenChannels = !includeHiddenChannels))
 
     fun search(value: String) = update(filters.copy(query = value.take(100)))
 
@@ -405,7 +408,7 @@ class SportsGuideState(private val session: Session = Session()) {
     }
 
     @Composable
-    fun observe(sources: Map<String, PlaylistGuide>): SportsBoard {
+    fun observe(sources: Map<String, PlaylistGuide>, hiddenChannels: Set<ChannelKey> = emptySet()): SportsBoard {
         val context = LocalContext.current
         val owner = LocalLifecycleOwner.current
         val lifecycle by owner.lifecycle.currentStateAsState()
@@ -415,6 +418,8 @@ class SportsGuideState(private val session: Session = Session()) {
         val enabled = sources.values.filter { it.playlist.enabled }
         val inputs = enabled.map { it.sportsInput() }
         val latestInputs by rememberUpdatedState(inputs)
+        // Keep matching evidence intact. Changing visibility only affects the displayed and selectable feeds.
+        val latestHiddenChannels by rememberUpdatedState(hiddenChannels)
         val service = remember(this, store) {
             if (assignedStore != null && assignedStore !== store) reset()
             assignedStore = store
@@ -590,6 +595,10 @@ class SportsGuideState(private val session: Session = Session()) {
             val checkedNow = clockSeconds()
             val lostConfirmation = request.event.id in check.confirmedLive &&
                 request.event.id !in metadata.confirmedLiveGames(metadataCheckedAt, checkedNow)
+            if (filters.excludes(channel.key, latestHiddenChannels)) {
+                rejectSelection()
+                return@LaunchedEffect
+            }
             if (fresh == null || hiddenAffiliate || matching != channelMatching || fresh.fuzzy && !request.feed.fuzzy ||
                 !check.current(latestInputs, metadata.events, from, until, checkedNow) || changedEvent || lostConfirmation ||
                 current == null || !request.event.sameBroadcastAs(current.event) ||
@@ -609,10 +618,10 @@ class SportsGuideState(private val session: Session = Session()) {
         val results = remember(displayed.events) { displayed.events.associateBy { it.id } }
         // Map equality would miss a change to playlist order alone.
         val names = LocalLiveNames.current?.byPlaylist.orEmpty()
-        val presentation = remember(context, LocalConfiguration.current, now, today, enabled, names,
+        val presentation = remember(context, LocalConfiguration.current, now, today, enabled, names, hiddenChannels,
             filters, settings, scoresProtected, displayed.stale, results, scannedMatching) {
             SportsPresentation(context, now, today, sportsPlaylistLabels(enabled), filters, settings, scoresProtected,
-                displayed.stale, results, scannedMatching, names)
+                displayed.stale, results, scannedMatching, names, hiddenChannels)
         }
         val cards = remember(presentation, rows, scannedDay, day) {
             if (scannedDay == day) presentation.cards(rows) else emptyList()

@@ -139,6 +139,35 @@ class LiveSearchTest {
         }
     }
 
+    @Test fun hiddenStreamsDoNotConsumeSearchSlotsOrRequestArchiveChecks() = runBlocking {
+        val lineup = GuideLineup(emptyMap(), emptyMap(), listOf(LiveChannel(1, "News", archiveDays = 3)))
+        val a = source("first", lineup)
+        val b = source("second", lineup)
+        val hidden = ChannelKey(a.key, 1)
+        val visible = ChannelKey(b.key, 1)
+        val snapshots = listOf(a, b).map {
+            SearchPlaylist(it, it.catalog, null, false, excludedChannels = setOf(hidden))
+        }
+        val query = LiveSearchQuery("News")
+        assertEquals(visible, query.channels(snapshots).single().channel.key)
+        assertEquals(visible, query.programs(snapshots, now, 1, emptyMap()).pending.single().key)
+        val shows = listOf(
+            GuideProgram(now - 6300, now - 2700, "News", "", "2026-12-13:06-00", true),
+            GuideProgram(now - 2700, now + 900, "News", ""),
+            GuideProgram(now + 900, now + 4500, "News", ""),
+        )
+        val checked = mapOf(hidden to shows, visible to shows)
+        val filtered = query.programs(snapshots, now, 1, checked)
+        for (section in listOf(SearchSection.Now, SearchSection.Upcoming, SearchSection.Replay)) {
+            val page = filtered.pages.getValue(section)
+            assertEquals(visible, page.hits.single().channel.key)
+            assertFalse(page.more)
+        }
+        val included = snapshots.map { it.copy(excludedChannels = emptySet()) }
+        assertEquals(listOf(hidden, visible), query.channels(included).map { it.channel.key })
+        assertTrue(query.programs(included, now, 1, checked).pages.values.all { it.more })
+    }
+
     @Test fun searchesBeyondTheGuideLimitAndPreservesPlaylistIdentity() = runBlocking {
         val channels = (1L..25_000L).map { LiveChannel(it, if (it == 25_000L) "US NBA TV" else "Channel $it") }
         val a = source("one", GuideLineup(emptyMap(), emptyMap(), channels))

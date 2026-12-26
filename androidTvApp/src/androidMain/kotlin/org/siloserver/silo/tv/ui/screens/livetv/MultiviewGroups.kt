@@ -48,20 +48,25 @@ internal fun multiviewGroupPage(
     lineup: MultiviewLineup,
     playing: Set<ChannelKey>,
     initial: MultiviewOrigin?,
+    hiddenChannels: Set<ChannelKey>,
     select: (LiveChannel, MultiviewOrigin?) -> Unit,
 ): MultiviewGroupPage {
     val catalog = guide.catalog
     val groups = guide.groups.orEmpty()
     // Keep a mixed or partial lineup as a shortcut. A whole provider group
     // already has its own entry, even when two groups share a display name.
-    val current = remember(lineup, groups, catalog) {
+    val current = remember(lineup, groups, catalog, hiddenChannels) {
         val id = lineup.group.firstOrNull()?.groupId
+        fun visible(row: LiveChannel) = hiddenChannels.isEmpty() || ChannelKey(guide.key, row.id) !in hiddenChannels
         when {
             lineup.allChannels || lineup.group.isEmpty() -> Browse.All
             id != null && groups.any { it.id == id } && lineup.group.all { it.groupId == id } &&
-                catalog?.count { it.groupId == id } == lineup.group.size -> Browse.Group(id)
-            catalog != null && lineup.group.size == minOf(ALL_CHANNELS_LIMIT, catalog.size) &&
-                lineup.group.mapTo(HashSet()) { it.id }.containsAll(catalog.take(ALL_CHANNELS_LIMIT).map { it.id }) -> Browse.All
+                catalog?.count { it.groupId == id && visible(it) } == lineup.group.size -> Browse.Group(id)
+            catalog != null && lineup.group.size in
+                minOf(ALL_CHANNELS_LIMIT, catalog.size - hiddenChannels.size)..minOf(ALL_CHANNELS_LIMIT, catalog.size) -> {
+                val ids = catalog.asSequence().filter(::visible).take(ALL_CHANNELS_LIMIT).map { it.id }.toHashSet()
+                if (ids.size == lineup.group.size && lineup.group.all { it.id in ids }) Browse.All else Browse.Current
+            }
             else -> Browse.Current
         }
     }
@@ -86,10 +91,10 @@ internal fun multiviewGroupPage(
     val group = (selected as? Browse.Group)?.let { option -> groups.first { it.id == option.id } }
     val useCurrent = selected == current && !lineup.allChannels
     var retry by remember(guide, selected) { mutableIntStateOf(0) }
-    var rows by remember(guide, selected, catalog, retry, useCurrent) { mutableStateOf<List<LiveChannel>?>(null) }
-    var failed by remember(guide, selected, catalog, retry, useCurrent) { mutableStateOf(false) }
+    var rows by remember(guide, selected, catalog, retry, useCurrent, hiddenChannels) { mutableStateOf<List<LiveChannel>?>(null) }
+    var failed by remember(guide, selected, catalog, retry, useCurrent, hiddenChannels) { mutableStateOf(false) }
     val catalogFailed = guide.catalogProblem != null && catalog == null
-    LaunchedEffect(guide, selected, catalog, retry, useCurrent, catalogFailed) {
+    LaunchedEffect(guide, selected, catalog, retry, useCurrent, catalogFailed, hiddenChannels) {
         if (useCurrent || (catalog == null && !catalogFailed)) return@LaunchedEffect
         if (group == null && catalog == null) return@LaunchedEffect
         try {
@@ -99,7 +104,7 @@ internal fun multiviewGroupPage(
                 emptyList()
             }
             val channels = if (group == null && lineup.allChannels) lineup.group
-                else guide.multiviewChannels(store, group, catalog.orEmpty(), retry > 0)
+                else guide.multiviewChannels(store, group, catalog.orEmpty(), retry > 0, hiddenChannels)
             rows = channels.inGuideOrder(order)
         } catch (_: IOException) {
             failed = true
@@ -127,8 +132,9 @@ internal suspend fun PlaylistGuide.multiviewChannels(
     group: LiveGroup?,
     catalog: List<LiveChannel>,
     retry: Boolean,
+    hiddenChannels: Set<ChannelKey> = emptySet(),
 ): List<LiveChannel> {
-    var rows = if (group == null) catalog.take(ALL_CHANNELS_LIMIT) else catalog.filter { it.groupId == group.id }
+    var rows = if (group == null) catalog else catalog.filter { it.groupId == group.id }
     if (group != null && rows.isEmpty()) {
         val cached = store?.cachedChannels(login, group)
         rows = if (cached != null && !retry && !store.groupNeedsUpdate(login, group)) cached else {
@@ -144,9 +150,10 @@ internal suspend fun PlaylistGuide.multiviewChannels(
         }
     }
     return withContext(Dispatchers.Default) {
-        rows.map {
+        val visible = rows.asSequence().filterNot { hiddenChannels.isNotEmpty() && ChannelKey(key, it.id) in hiddenChannels }
+        (if (group == null) visible.take(ALL_CHANNELS_LIMIT) else visible).map {
             val channel = playlist.channel(it)
             if (channel.logo == null) logo(channel)?.let { image -> channel.copy(logo = image) } ?: channel else channel
-        }
+        }.toList()
     }
 }

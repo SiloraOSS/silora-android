@@ -26,10 +26,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +61,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -107,6 +112,7 @@ internal fun LiveSearchScreen(
     sources: Map<String, PlaylistGuide>,
     previewSpace: Dp,
     showLogos: Boolean,
+    hiddenChannels: Set<ChannelKey> = emptySet(),
     play: (LiveChannel, GuideProgram?) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -119,6 +125,7 @@ internal fun LiveSearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<String?>(null) }
+    var includeHidden by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     val all = stringResource(R.string.live_tv_all_playlists)
     val context = LocalContext.current
@@ -171,22 +178,36 @@ internal fun LiveSearchScreen(
                     query = ""
                 }) { Icon(Icons.Filled.Close, stringResource(R.string.live_tv_epg_clear), tint = it) }
             }
-            SearchButton(Modifier.height(38.dp).focusRequester(filterButton).focusProperties {
-                up = field
-                if (query.isNotBlank()) down = activeTab
-            }, click = { picking = true }) {
-                Text(sources[filter]?.playlist?.name ?: all, color = it, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Icon(Icons.Filled.ArrowDropDown, stringResource(R.string.live_tv_search_filter), tint = it)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val button = Modifier.height(38.dp).focusProperties {
+                    up = field
+                    if (query.isNotBlank()) down = activeTab
+                }
+                SearchButton(button.weight(1f, fill = false).focusRequester(filterButton), click = { picking = true }) {
+                    Text(sources[filter]?.playlist?.name ?: all, color = it, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Icon(Icons.Filled.ArrowDropDown, stringResource(R.string.live_tv_search_filter), tint = it)
+                }
+                if (hiddenChannels.isNotEmpty()) {
+                    SearchButton(button.widthIn(max = 260.dp), active = includeHidden, checkable = true,
+                        click = { includeHidden = !includeHidden }) { ink ->
+                        Icon(if (includeHidden) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                            null, Modifier.size(18.dp), tint = ink)
+                        Text(stringResource(R.string.live_tv_include_hidden_channels), color = ink,
+                            style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
+        val excluded = if (includeHidden) emptySet() else hiddenChannels
         val playlists = sources.values.filter { filter == null || it.key == filter }.map {
             SearchPlaylist(it, it.catalog, it.schedules.index, it.catalogProblem != null || it.schedules.indexFailed,
-                customNames = liveNamesFor(it.key).channels)
+                customNames = liveNamesFor(it.key).channels, excludedChannels = excluded)
         }
         val term = query.trim()
-        if (term.isNotEmpty()) key(term, filter) {
-            SearchResults(remember { LiveSearchQuery(term) }, playlists, sources, showLogos, filterButton, activeTab, play)
+        if (term.isNotEmpty()) key(term, filter, includeHidden) {
+            SearchResults(remember { LiveSearchQuery(term) }, playlists, sources, showLogos, hiddenChannels,
+                filterButton, activeTab, play)
         }
     }
     if (picking) TvNavigationDialog(onDismissRequest = { picking = false }) {
@@ -218,6 +239,7 @@ private fun SearchResults(
     playlists: List<SearchPlaylist>,
     sources: Map<String, PlaylistGuide>,
     showLogos: Boolean,
+    hiddenChannels: Set<ChannelKey>,
     filterButton: FocusRequester,
     activeTab: FocusRequester,
     play: (LiveChannel, GuideProgram?) -> Unit,
@@ -326,6 +348,10 @@ private fun SearchResults(
                         if (logo == null) Icon(Icons.Filled.LiveTv, null, Modifier.size(42.dp), tint = ink)
                         else LiveChannelLogo(logo, Modifier.size(42.dp))
                     }
+                    if (channel.key in hiddenChannels) {
+                        Icon(Icons.Outlined.VisibilityOff, stringResource(R.string.live_tv_group_hidden),
+                            Modifier.size(20.dp), tint = ink)
+                    }
                     Column(Modifier.weight(1f)) {
                         Text(hit.program?.title ?: channel.displayName, color = ink, style = MaterialTheme.typography.titleMedium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -371,6 +397,7 @@ private fun SearchResults(
 private fun SearchButton(
     modifier: Modifier,
     active: Boolean = false,
+    checkable: Boolean = false,
     click: () -> Unit,
     content: @Composable RowScope.(Color) -> Unit,
 ) {
@@ -379,9 +406,12 @@ private fun SearchButton(
     val shape = RoundedCornerShape(12.dp)
     val outline = if (active && !focused) Modifier.border(2.dp, colors.secondary, shape) else Modifier
     Row(
-        modifier.onFocusChanged { focused = it.isFocused }.semantics { selected = active }
+        modifier.onFocusChanged { focused = it.isFocused }.semantics {
+            if (checkable) toggleableState = ToggleableState(active) else selected = active
+        }
             .background(if (focused) colors.secondary else colors.surfaceVariant, shape)
-            .then(outline).clickable(role = Role.Button, onClick = click).padding(horizontal = 12.dp),
+            .then(outline).clickable(role = if (checkable) Role.Checkbox else Role.Button, onClick = click)
+            .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) { content(if (focused) colors.onSecondary else colors.onSurfaceVariant) }

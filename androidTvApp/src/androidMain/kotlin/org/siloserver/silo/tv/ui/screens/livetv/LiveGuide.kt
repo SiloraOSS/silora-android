@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -86,6 +88,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -217,6 +220,8 @@ internal fun LiveGuide(
     onGridFocused: () -> Unit,
     tune: (index: Int, expand: Boolean, replay: GuideProgram?) -> Unit,
     toggle: (LiveChannel) -> Unit,
+    hide: (LiveChannel) -> Unit,
+    manageChannels: (LiveChannel) -> Unit,
 ) {
     var position by cursor
     val categoriesOpen = panel != GuidePanel.Grid
@@ -232,6 +237,7 @@ internal fun LiveGuide(
     }
     val channel = channels[index]
     val moving = editor is GuideEditor.Reorder && editor.moving
+    val visibility = editor as? GuideEditor.Visibility
     val source = sources.getValue(channel.playlist)
     val global = category.playlist == null
     val displayName = channel.displayName
@@ -325,12 +331,6 @@ internal fun LiveGuide(
         }
     }
 
-    fun jumpNow() {
-        now = clockSeconds()
-        position = position.pinned(now)
-        grid.requestFocus()
-    }
-
     // Reserve the preview's height even before its first frame, so tuning never shifts the grid.
     val headerHeight = when {
         !options.showPreview -> 96.dp
@@ -339,6 +339,7 @@ internal fun LiveGuide(
     }
     val editorHint = when {
         editor is GuideEditor.Favorites -> R.string.live_tv_favorites_controls
+        visibility != null -> R.string.live_tv_channels_controls
         moving -> R.string.live_tv_moving_controls
         editor is GuideEditor.Reorder -> R.string.live_tv_reorder_controls
         else -> null
@@ -446,21 +447,22 @@ internal fun LiveGuide(
                     }
                 }
             }
-            // Anchor to the provider ID before a cached lineup is replaced or reordered.
-            LaunchedEffect(channels, cursor) {
+            // The visibility editor restores hidden rows above the highlighted channel.
+            // Update the cursor to its new index without changing the guide time.
+            LaunchedEffect(channels, cursor, visibility) {
                 val current = position
-                position = current.row(current.indexIn(channels), channels)
+                position = current.row(visibility?.index ?: current.indexIn(channels), channels)
             }
             val pageScope = rememberCoroutineScope()
             val windowInfo = LocalWindowInfo.current
-            val pagingEnabled = !updating && editor == null && !categoriesOpen && !helpOpen &&
+            val pagingEnabled = !updating && (editor == null || visibility != null) && !categoriesOpen && !helpOpen &&
                 details == null && !menuOpen && !renaming && !assigning && windowInfo.isWindowFocused
-            LifecycleResumeEffect(channels, page, pagingEnabled, loop, options.reverseGuidePaging) {
+            LifecycleResumeEffect(channels, page, pagingEnabled, loop, options.reverseGuidePaging, visibility) {
                 onPauseOrDispose { pageHold.cancel() }
             }
             fun movePage(down: Boolean): Boolean {
                 if (!gridFocused || !windowInfo.isWindowFocused) return false
-                val row = position.indexIn(channels)
+                val row = visibility?.index ?: position.indexIn(channels)
                 // Stop at the end of a partial page before wrapping on the next step.
                 val target = when {
                     loop && down && row == channels.lastIndex -> 0
@@ -470,8 +472,12 @@ internal fun LiveGuide(
                 }
                 if (target == row) return false
                 rowJump++
+                visibility?.moveTo(target)
                 position = position.row(target, channels)
                 return true
+            }
+            val visibilityLabel = visibility?.let {
+                stringResource(if (it.hidden(channel.key)) R.string.live_tv_group_hidden else R.string.live_tv_group_visible)
             }
             Column(Modifier.fillMaxSize().focusRequester(grid).onFocusChanged {
                 gridFocused = it.isFocused
@@ -507,6 +513,15 @@ internal fun LiveGuide(
                         }
                         return@onPreviewKeyEvent true
                     }
+                    if (pagingEnabled && (key.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND ||
+                            key.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)) {
+                        if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0 && !key.isCanceled) {
+                            press.cancel()
+                            val down = (key.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) != options.reverseGuidePaging
+                            pageHold.start(key.keyCode, pageScope) { movePage(down) }
+                        }
+                        return@onPreviewKeyEvent true
+                    }
                     if (editor != null) {
                         if (key.action == KeyEvent.ACTION_DOWN) {
                             when (key.keyCode) {
@@ -531,13 +546,6 @@ internal fun LiveGuide(
                         return@onPreviewKeyEvent true
                     }
                     when (key.keyCode) {
-                        KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                            if (pagingEnabled && key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0 && !key.isCanceled) {
-                                press.cancel()
-                                val down = (key.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) != options.reverseGuidePaging
-                                pageHold.start(key.keyCode, pageScope) { movePage(down) }
-                            }
-                        }
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
                         KeyEvent.KEYCODE_BUTTON_A -> handlePress(key, ::enter)
                         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -574,6 +582,7 @@ internal fun LiveGuide(
                 }.semantics {
                     val name = if (options.showChannelNumbers) "${index + 1} $displayName" else displayName
                     contentDescription = "$name, $label, ${date(position.time)}, ${time(position.time)}"
+                    if (visibilityLabel != null) stateDescription = visibilityLabel
                     onClick {
                         if (!updating) {
                             if (editor == null) enter() else editor.select()
@@ -587,7 +596,7 @@ internal fun LiveGuide(
                 }.focusable()) {
                 GuideRuler(rail, window, now, date, time, rulerHeight)
                 // Snap on restore, wrap or page jumps. Animate individual row steps.
-                val first = key(rowJump, channels.size, visible) {
+                val first = key(rowJump, channels.size, visible, visibility) {
                     animateFloatAsState(top.toFloat(), tween(GUIDE_ROW_MS), label = "guide rows").value
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().height(height * visible).clipToBounds()) {
@@ -656,7 +665,20 @@ internal fun LiveGuide(
                             val itemRow = if (editor is GuideEditor.Reorder) key(rowJump) {
                                 animateFloatAsState(row.toFloat(), tween(GUIDE_ROW_MS), label = "channel swap").value
                             } else row.toFloat()
-                            Row(Modifier.offset(y = height * (itemRow - first)).fillMaxWidth().height(height),
+                            val bounds = Modifier.offset(y = height * (itemRow - first)).height(height)
+                            val hidden = visibility?.hidden(item.key) == true
+                            if (visibility != null) {
+                                // Keep the eye after the catch-up clock, outside the dimmed listing.
+                                Box(bounds.offset(x = rail - 33.dp).width(33.dp).padding(bottom = GuideRowGap),
+                                    contentAlignment = Alignment.CenterStart) {
+                                    Icon(
+                                        if (hidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                        stringResource(if (hidden) R.string.live_tv_group_hidden else R.string.live_tv_group_visible),
+                                        tint = colors.primary, modifier = Modifier.size(21.dp),
+                                    )
+                                }
+                            }
+                            Row(bounds.fillMaxWidth().then(if (hidden) Modifier.alpha(.55f) else Modifier),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 val picked = moving && row == index
                                 val selected = showFocus && row == emphasizedRow
@@ -665,7 +687,11 @@ internal fun LiveGuide(
                                     selected -> colors.primary
                                     else -> colors.onBackground
                                 }
-                                val railStyle = if (picked) Modifier.background(colors.secondary, shape) else Modifier
+                                val railStyle = when {
+                                    picked -> Modifier.background(colors.secondary, shape)
+                                    visibility != null -> Modifier.padding(end = 33.dp)
+                                    else -> Modifier
+                                }
                                 Row(Modifier.width(rail).fillMaxHeight().padding(bottom = GuideRowGap).then(railStyle), verticalAlignment = Alignment.CenterVertically) {
                                     if (editor is GuideEditor.Favorites) {
                                         val checked = editor.checked(item.key)
@@ -771,6 +797,10 @@ internal fun LiveGuide(
                 menuOpen = false
                 startEdit(GuideEditor.Reorder(channels, index))
             },
+            manageChannels = {
+                menuOpen = false
+                manageChannels(channel)
+            },
             rename = {
                 menuOpen = false
                 renaming = true
@@ -783,9 +813,9 @@ internal fun LiveGuide(
                 menuOpen = false
                 details = listing
             }),
-            jump = {
+            hide = {
                 menuOpen = false
-                jumpNow()
+                hide(channel)
             },
             restart = if (!restartable) null else ({
                 menuOpen = false
@@ -922,6 +952,7 @@ private fun GuideGroupHeading(
     val primary = when (editor) {
         is GuideEditor.Favorites -> "${stringResource(R.string.live_tv_manage_favorites)} · $label"
         is GuideEditor.Reorder -> "${stringResource(R.string.live_tv_reorder)} · $label"
+        is GuideEditor.Visibility -> "${stringResource(R.string.live_tv_channels_manage)} · $label"
         null -> label
     }
     val secondary = buildString {
