@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.ui.PlayerView
 import java.util.WeakHashMap
 import kotlinx.coroutines.Job
@@ -97,6 +98,15 @@ internal class MultiviewMetrics(private val activity: ComponentActivity) {
         override fun onAudioEnabled(eventTime: EventTime, decoderCounters: DecoderCounters) =
             record("audio-on id=$id aheadMs=${eventTime.totalBufferedDurationMs}")
         override fun onAudioDisabled(eventTime: EventTime, decoderCounters: DecoderCounters) = record("audio-off id=$id")
+        override fun onAudioTrackInitialized(eventTime: EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
+            val channels = Integer.bitCount(audioTrackConfig.channelConfig)
+            record("output-created id=$id encoding=${audioTrackConfig.encoding} channels=$channels " +
+                "aheadMs=${eventTime.totalBufferedDurationMs}")
+        }
+        override fun onAudioTrackReleased(eventTime: EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) =
+            record("output-released id=$id")
+        override fun onAudioSinkError(eventTime: EventTime, audioSinkError: Exception) =
+            record("output-error id=$id type=${audioSinkError.javaClass.simpleName}")
         override fun onAudioPositionAdvancing(eventTime: EventTime, playoutStartSystemTimeMs: Long) =
             record("sound id=$id aheadMs=${eventTime.totalBufferedDurationMs}")
         override fun onPlaybackStateChanged(eventTime: EventTime, state: Int) =

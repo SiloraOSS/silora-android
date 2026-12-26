@@ -145,14 +145,25 @@ adb -s "$ANDROID_SERIAL" logcat -b main --pid="$(adb -s "$ANDROID_SERIAL" shell 
    50 ms intervals for 300 ms after each fresh direction with three or more
    pictures. Compare `ms` from key-down to the matching `sound` callback for
    first and repeat selections. Compare `aheadMs` (buffered duration) at audio
-   enablement, buffering, readiness and advancing audio. Check for `underrun`
-   events. During an addition, check that the new surface becomes valid
-   and renders a frame. A view can have nonzero dimensions even if it has
-   no video surface. Check that IDs stay stable, frames advance,
-   only the final target gains sound and the server opens no new requests.
+   enablement, track creation, buffering, readiness and advancing audio.
+   `output-created` and `output-released` mark Android audio track events.
+   Compare the output encoding and channel count when switching to and
+   from AC-3. An old track can finish releasing asynchronously. Check for
+   `output-error` and `underrun` events. During an addition, check that the
+   new surface becomes valid and renders a frame. A view can have nonzero
+   dimensions even if it has no video surface. Check that IDs stay stable,
+   frames advance, only the final target gains sound and the server opens
+   no new requests.
    Verify zero open feeds after Home. Use SurfaceFlinger or a recording to
    check actual presentation. These samples cannot establish speaker output,
    lip sync or whether a frame flashed blank.
+
+For comparable timing runs, add A through C in order, start on C and press
+`← ← ← → → → ← →`. Add D and start on D for
+`→ → → → ← ← ← ← ↓ ↓ → ↓ ↓ ← ← →`. This covers every change of
+center in one press. Leave about four seconds between presses. Compare each
+first visit with the later ones. Run rapid taps and screen recordings
+separately so the recorder's load does not affect the timing samples.
 
 ### Sports Guide entry
 
