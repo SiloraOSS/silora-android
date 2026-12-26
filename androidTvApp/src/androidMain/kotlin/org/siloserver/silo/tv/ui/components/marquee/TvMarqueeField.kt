@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -52,12 +53,15 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import org.siloserver.silo.common.ui.marquee.MarqueeColors
 import org.siloserver.silo.common.ui.marquee.rememberReduceMotion
-import org.siloserver.silo.common.ui.theme.UiStylePalette
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
+import org.siloserver.silo.tv.ui.components.TvNavigationSurface
 import org.siloserver.silo.tv.ui.components.tvShowImeOnSelect
+import org.siloserver.silo.tv.ui.theme.FocusedContent
 import org.siloserver.silo.tv.ui.theme.fromLayoutStart
 
 /**
- * TV text field with first-run colors unless a screen supplies its own palette.
+ * TV text field with first-run colors or the Live TV navigation surface.
  * SELECT opens the keyboard ([tvShowImeOnSelect]), so focus
  * moving through the form never raises it by itself.
  */
@@ -78,7 +82,7 @@ fun TvMarqueeField(
     isError: Boolean = false,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
-    stylePalette: UiStylePalette? = null,
+    navigationStyle: Boolean = false,
     onFocusChange: (Boolean) -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -87,13 +91,30 @@ fun TvMarqueeField(
     // between controls (the show-password button beside a field) rather
     // than the invisible cursor.
     val imeVisible = WindowInsets.isImeVisible
-    val reduceMotion = rememberReduceMotion()
-    val scale by animateFloatAsState(if (focused && !reduceMotion) 1.04f else 1f, label = "tvMarqueeFieldScale")
-    val shape = RoundedCornerShape(TvMarqueeMetrics.FieldCorner)
-    val ink = if (focused) stylePalette?.onFocusedSurface ?: Color.Black else stylePalette?.text ?: MarqueeColors.Ink
-    val fill = if (focused) stylePalette?.focusedSurface ?: MarqueeColors.Ink
-        else stylePalette?.surface ?: Color.White.copy(alpha = if (isError) 0.06f else 0.08f)
-    val hint = stylePalette?.let { if (focused) it.onFocusedSurface.copy(alpha = .85f) else it.mutedText }
+    val palette = if (navigationStyle) LocalUiStyle.current.palette else null
+    val ink = when {
+        !focused -> palette?.text ?: MarqueeColors.Ink
+        navigationStyle -> FocusedContent
+        else -> Color.Black
+    }
+    val hint = if (focused) palette?.onFocusedSurface?.copy(alpha = .85f) else palette?.mutedText
+    val fieldStyle = if (navigationStyle) Modifier else {
+        val reduceMotion = rememberReduceMotion()
+        val scale by animateFloatAsState(if (focused && !reduceMotion) 1.04f else 1f, label = "tvMarqueeFieldScale")
+        val shape = RoundedCornerShape(TvMarqueeMetrics.FieldCorner)
+        val fill = if (focused) MarqueeColors.Ink else Color.White.copy(alpha = if (isError) 0.06f else 0.08f)
+        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+            .background(fill, shape)
+            .border(
+                width = if (isError) 1.5.dp else 1.dp,
+                color = when {
+                    isError -> MarqueeColors.Error.copy(alpha = 0.75f)
+                    focused -> Color.Transparent
+                    else -> Color.White.copy(alpha = 0.12f)
+                },
+                shape = shape,
+            )
+    }
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -116,21 +137,7 @@ fun TvMarqueeField(
         modifier = modifier
             .fillMaxWidth()
             .height(TvMarqueeMetrics.FieldHeight)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .background(fill, shape)
-            .border(
-                width = when {
-                    isError -> 1.5.dp
-                    focused && stylePalette != null -> 2.dp
-                    else -> 1.dp
-                },
-                color = when {
-                    isError -> MarqueeColors.Error.copy(alpha = 0.75f)
-                    focused -> stylePalette?.focusOutline ?: Color.Transparent
-                    else -> stylePalette?.border ?: Color.White.copy(alpha = 0.12f)
-                },
-                shape = shape,
-            )
+            .then(fieldStyle)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged {
                 focused = it.isFocused
@@ -148,29 +155,37 @@ fun TvMarqueeField(
             .alpha(if (enabled) 1f else 0.5f)
             .semantics { contentDescription = placeholder },
         decorationBox = { inner ->
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 15.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = hint ?: if (focused) Color.Black.copy(alpha = 0.45f) else MarqueeColors.InkTertiary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) {
-                        Text(
-                            placeholder,
-                            color = hint ?: if (focused) Color.Black.copy(alpha = 0.4f) else MarqueeColors.InkTertiary,
-                            fontSize = TvMarqueeMetrics.FieldFont,
-                            maxLines = 1,
-                        )
+            val field: @Composable (Modifier) -> Unit = { layout ->
+                Row(
+                    layout.fillMaxWidth().padding(horizontal = 15.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = hint ?: if (focused) Color.Black.copy(alpha = 0.45f) else MarqueeColors.InkTertiary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) {
+                            Text(
+                                placeholder,
+                                color = hint ?: if (focused) Color.Black.copy(alpha = 0.4f) else MarqueeColors.InkTertiary,
+                                fontSize = TvMarqueeMetrics.FieldFont,
+                                maxLines = 1,
+                            )
+                        }
+                        inner()
                     }
-                    inner()
                 }
             }
+            // The text field owns D-pad focus and the keyboard, even when styled like a navigation row.
+            if (navigationStyle) {
+                TvNavigationSurface(selected = false, focused = focused, modifier = Modifier.fillMaxSize()) {
+                    field(Modifier.align(Alignment.CenterStart))
+                }
+            } else field(Modifier)
         },
     )
 }

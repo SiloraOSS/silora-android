@@ -4,12 +4,9 @@ import android.text.format.DateFormat
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -71,8 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.text.SimpleDateFormat
@@ -99,9 +96,10 @@ import org.siloserver.silo.common.livetv.liveNamesFor
 import org.siloserver.silo.common.livetv.programs
 import org.siloserver.silo.common.livetv.searchHistory
 import org.siloserver.silo.tv.R
-import org.siloserver.silo.tv.ui.components.TvFilterChip
+import org.siloserver.silo.tv.ui.components.TvNavigationSurface
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
+import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import org.siloserver.silo.tv.ui.screens.search.rememberTvVoiceSearch
 
 private val SearchSection.label: Int
@@ -158,6 +156,7 @@ internal fun LiveSearchScreen(
                     TvSelectToShowImeHost {
                         TvMarqueeField(
                             query, { query = it }, Icons.Filled.Search, hint,
+                            navigationStyle = true,
                             focusRequester = field, imeAction = ImeAction.Search,
                             onImeAction = {
                                 keyboard?.hide()
@@ -189,7 +188,7 @@ internal fun LiveSearchScreen(
                     up = field
                     if (query.isNotBlank()) down = activeTab
                 }
-                PlaylistFilterChip(
+                PlaylistButton(
                     name = sources[filter]?.playlist?.name ?: all,
                     active = true,
                     modifier = button.weight(1f, fill = false).focusRequester(filterButton),
@@ -229,7 +228,7 @@ internal fun LiveSearchScreen(
             items(options) { id ->
                 val active = filter == id
                 val modifier = Modifier.fillMaxWidth().height(42.dp)
-                PlaylistFilterChip(
+                PlaylistButton(
                     name = sources[id]?.playlist?.name ?: all,
                     active = active,
                     modifier = if (active) modifier.focusRequester(initial) else modifier,
@@ -244,36 +243,28 @@ internal fun LiveSearchScreen(
 }
 
 @Composable
-private fun PlaylistFilterChip(
+private fun PlaylistButton(
     name: String,
     active: Boolean,
     modifier: Modifier,
     showArrow: Boolean = false,
     onClick: () -> Unit,
 ) {
-    TvFilterChip(
-        selected = active,
-        onClick = onClick,
-        modifier = modifier.semantics {
-            role = Role.Button
-            selected = active
-        },
-        contentPadding = PaddingValues(horizontal = 22.dp),
+    SearchButton(
+        modifier = modifier,
+        active = active,
+        horizontalPadding = 22.dp,
+        click = onClick,
     ) {
-        Row(
-            modifier = if (showArrow) Modifier.fillMaxHeight() else Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                name,
-                modifier = Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (showArrow) Icon(Icons.Filled.ArrowDropDown, stringResource(R.string.live_tv_search_filter))
-        }
+        Text(
+            name,
+            modifier = Modifier.weight(1f, fill = false),
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (showArrow) Icon(Icons.Filled.ArrowDropDown, stringResource(R.string.live_tv_search_filter))
     }
 }
 
@@ -384,7 +375,7 @@ private fun SearchResults(
                 val label = if (program == null) group else airtime(program) + "   ·   " + channel.displayName
                 SearchButton(Modifier.fillMaxWidth().height(60.dp).focusProperties {
                     if (index == 0) up = activeTab
-                }, click = {
+                }, horizontalPadding = 20.dp, click = {
                     if (program == null) play(channel, null) else details = hit
                 }) { ink ->
                     if (showLogos) {
@@ -442,21 +433,24 @@ private fun SearchButton(
     modifier: Modifier,
     active: Boolean = false,
     checkable: Boolean = false,
+    horizontalPadding: Dp = 12.dp,
     click: () -> Unit,
     content: @Composable RowScope.(Color) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
-    val outline = if (active && !focused) Modifier.border(2.dp, colors.secondary, shape) else Modifier
-    Row(
-        modifier.onFocusChanged { focused = it.isFocused }.semantics {
+    TvNavigationSurface(
+        selected = active,
+        focused = focused,
+        onClick = click,
+        modifier = modifier.onFocusChanged { focused = it.isFocused }.semantics {
+            role = if (checkable) Role.Checkbox else Role.Button
             if (checkable) toggleableState = ToggleableState(active) else selected = active
-        }
-            .background(if (focused) colors.secondary else colors.surfaceVariant, shape)
-            .then(outline).clickable(role = if (checkable) Role.Checkbox else Role.Button, onClick = click)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) { content(if (focused) colors.onSecondary else colors.onSurfaceVariant) }
+        },
+    ) {
+        Row(
+            Modifier.align(Alignment.Center).fillMaxHeight().padding(horizontal = horizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { content(LocalContentColor.current) }
+    }
 }

@@ -39,7 +39,7 @@ internal fun TvNavigationSurface(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
-    content: @Composable () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = uiStyleButtonShape(RoundedCornerShape(percent = 50))
     val palette = LocalUiStyle.current.palette

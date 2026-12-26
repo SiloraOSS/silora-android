@@ -248,9 +248,13 @@ and playback behavior. Verify the following after upstream changes.
   when station labels repeat the promotion before the full title.
 - **UI style.** In `TvSportsGuide` and `TvSportsDialogs`, check the active
   palette on event rows, the channel picker, options, favorites, filters
-  and bout lists. Keep the focus outline and matching text on dark and
-  bright focused surfaces, including unavailable Multiview feeds. Pass
-  the palette to `TvMarqueeField` for sports search only. In
+  and bout lists. Keep `SportsButton` and focusable bout rows on
+  `TvNavigationSurface` (see `ui-style`). Check a selected option, an
+  enabled filter and a favorite after focus moves. Event titles, scores,
+  badges and channel details should stay legible on light and dark fills.
+  Unavailable Multiview feeds must stay focusable without allowing tuning.
+  Use `TvMarqueeField(navigationStyle = true)` for the Sports Guide and
+  Live TV Search fields. Keep OK to open the keyboard. In
   `PhoneSportsCards`, check live status contrast in the list and details.
   Compare Amber with Default and Silo. Run `TvSportsPreferencesTest`,
   `TvMultiviewSportsTest`, `PhoneSportsGuideTest` and `PhoneMultiviewSportsTest`.
@@ -1458,12 +1462,14 @@ microphone. Only OK on the microphone should start recognition. Check a
 nonempty result updates the same query with the playlist filter intact,
 cancellation and empty results keep existing text, and no result auto-tunes.
 
-Keep `PlaylistFilterChip` in `LiveSearchScreen.kt` on the shared `TvFilterChip`
-in `TvChip.kt` (see `ui-style`). Open **All playlists** with two playlists
-enabled. Move Down and check that only the outline moves. OK filters the
-same query and returns focus to the playlist button. Reopen on the selected
-playlist, move to another choice and press Back. The selection and results
-should stay put. Check a long name with **Include hidden channels** visible.
+Keep `PlaylistButton` and `SearchButton` in `LiveSearchScreen.kt` on the
+sidebar’s `TvNavigationSurface` (see `ui-style`). Open **All playlists**
+with two playlists enabled. Move Down and verify the strong fill follows
+focus while All playlists keeps the quieter selected fill and border. OK
+filters the same query and returns focus to the button. Reopen on the
+selected playlist, move to another choice and press Back. The selection
+and results should stay put. Check a long name with **Include hidden
+channels** visible. Check the selected tab while focus is on a result.
 
 Run shared `LiveSearchTest` and `XmlGuideIndexTest`. Check that search uses the
 uncapped enabled catalogs, follows assigned listings and keeps identically
@@ -1595,7 +1601,7 @@ even on a selected row. With automatic selection off, verify that the
 selected group and Live TV retain the top menu’s selection fill and border
 when focus leaves them. Right should restore the previous row. Check the
 collapsed icons and expanded labels. Preserve the existing remote actions.
-Keep Search and guide grid styling independent.
+Keep the guide grid’s separate program focus preference intact.
 
 Keep **Scroll long channel group names** off by default and independent of
 channel name scrolling. In `TvLiveScreen` and `GroupEditorList`, use
@@ -2848,17 +2854,19 @@ palette's focus outline for the remote target. On TV Search, move from All to
 Movies, press OK, then move back to All. The fill should move only on OK.
 Check Sigma's green fill and sage ring, and the dark edge between the pale
 selected fill and white ring in Default and Silo. Library genre and Favorites
-filters share this component. In Live TV Search (`tv-iptv`), compare the playlist
-button and the full-width picker rows with main Search. Check the inner edge
-and Amber texture cover the whole chip and the label stays centered.
+filters share this component. Live TV Search follows the sidebar rule below.
 
-Compare the Home screen’s `TvTopMenuTab` and both Live TV sidebars
-(`tv-iptv`) in Midnight Cinema. In all three, `TvNavigationSurface`
+Compare the Home screen’s `TvTopMenuTab`, both Live TV sidebars,
+Live TV Search (`tv-iptv`) and Sports Guide (`sports-guide`) in Midnight
+Cinema. On each screen, `TvNavigationSurface`
 gives the focused item a warm charcoal fill, a 1dp
 ivory outline and the same glow when the palette enables it. Unfocused
 selections use `ChromeSelectedFill` and `ChromeSelectedBorder`. Idle items
 show muted labels without a fill or border. Repeat with Silora Amber and
 verify its glass texture appears only on focused or selected items.
+Check Blueprint’s 4dp corners without glow and the light focus fill
+with dark text in Default and Silo. Verify both search fields have one
+D-pad target each and neither changes the setup or login fields.
 
 The signed-in phone and TV headers use themed Silora prism and lettering colors
 for Silora Purple, both Batman presets, Joker, Silora Red, Silora Amber, Pokémon, Seahawks
