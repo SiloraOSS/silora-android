@@ -2319,9 +2319,12 @@ a further 15 seconds and three 30-second waits. Share this limit across
 preflight and transfer. Stop on cancellation or the original deadline.
 Renew the budget only after the same reader has both run and saved at
 least 30 seconds. A stall or burst of old segments cannot reset it.
-Exercise repeated disconnects across one show in DvrDispatchTest. DvrTs and DvrCapture must preserve the
-good direct prefix when synchronization is lost, skip a corrupt or
-empty HLS segment once and keep rejecting unsupported formats.
+Exercise repeated disconnects across one show in DvrDispatchTest.
+DvrTs and DvrCapture must preserve the good direct prefix when
+synchronization is lost and keep rejecting unsupported formats.
+For previously playable HLS, skip lost, truncated or dependent segments
+to the next independent one. Only committed data resets the idle check.
+Six consecutive unusable segments return to the bounded network retries.
 Run DvrMediaTest and check decoded frame counts across reconnects.
 
 ## TV standby recording trial (`tv-dvr-standby`)

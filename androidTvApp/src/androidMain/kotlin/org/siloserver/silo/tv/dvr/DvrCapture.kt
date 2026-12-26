@@ -16,6 +16,7 @@ private const val MANIFEST_LIMIT = 1024L * 1024
 private val manifestTimeout = TimeUnit.SECONDS.toNanos(8)
 private const val EXTENT_MS = 4_000L
 private const val LOOK_AHEAD_PACKETS = 2048
+private const val MAX_UNUSABLE_SEGMENTS = 6
 
 /**
  * One blocking attempt on the recording service's I/O worker. The service owns reservation,
@@ -178,11 +179,13 @@ internal class DvrCapture(private val storage: DvrStorage, http: OkHttpClient) {
         var next = index.current.sequence?.plus(1) ?: playlist.segments.last().sequence
         var previous: HttpUrl? = null
         var previousTs: DvrTs? = null
-        var lastAdvance = System.nanoTime()
+        var lastProgress = System.nanoTime()
+        var unusable = 0
         while (!cancelled) {
             for (segment in playlist.segments) {
                 if (cancelled) return
                 if (segment.sequence < next) continue
+                val before = index.current.parts.size
                 if (segment.sequence > next) {
                     val count = (segment.sequence - next).coerceAtMost(86_400L)
                     index.missing(count * playlist.targetMs, segment.sequence - 1)
@@ -234,17 +237,30 @@ internal class DvrCapture(private val storage: DvrStorage, http: OkHttpClient) {
                         }
                         if (!cancelled && !ts.playable) {
                             index.discard()
-                            throw DvrFailure(DvrIssue.Unsupported)
+                            if (!index.current.playable) throw DvrFailure(DvrIssue.Unsupported)
+                            // After losing part of a clear stream, a dependent
+                            // segment may need a keyframe from the missing one.
+                            // Wait for the next independent segment. Explicit
+                            // format and scrambling failures still propagate.
+                            index.missing(segment.durationMs, segment.sequence)
+                            return@fetch
                         }
                         index.commit(ts, segment, interrupted = cancelled)
                         previousTs = ts
                     }
                 }
                 next = segment.sequence + 1
-                lastAdvance = System.nanoTime()
+                // A rolling playlist can advance indefinitely without saving
+                // video. Give the service its normal bounded retry path.
+                if (index.current.parts.size > before) {
+                    lastProgress = System.nanoTime()
+                    unusable = 0
+                } else if (++unusable >= MAX_UNUSABLE_SEGMENTS) {
+                    throw IOException()
+                }
             }
             if (playlist.ended) return
-            val idle = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - lastAdvance)
+            val idle = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - lastProgress)
             if (idle > maxOf(20_000L, 3 * playlist.targetMs)) throw IOException()
             try {
                 if (stopped.await((playlist.targetMs / 2).coerceIn(500L, 5_000L), TimeUnit.MILLISECONDS)) return

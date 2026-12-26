@@ -381,30 +381,70 @@ class DvrMediaTest {
         }
     }
 
-    @Test fun aCorruptOrEmptyHlsSegmentDoesNotHideTheNextPlayableOne() {
+    @Test fun damagedEmptyTruncatedAndDependentHlsSegmentsDoNotHideTheNextPlayableOne() {
         val manifest = "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:7\n" +
-            (7..10).joinToString("\n") { "#EXTINF:1,\n$it.ts" }
+            (7..12).joinToString("\n") { "#EXTINF:1,\n$it.ts" }
         val requests = mutableListOf<String>()
         val probe = capture { path ->
             requests.add(path)
             200 to when (path) {
                 "/master.m3u8" -> manifest.toByteArray()
-                "/7.ts", "/10.ts" -> dvrPackets()
+                "/7.ts", "/12.ts" -> dvrPackets()
                 "/8.ts" -> dvrPackets().apply { this[4 * DVR_PACKET] = 0 }
                 "/9.ts" -> ByteArray(0)
+                "/10.ts" -> dvrPackets().copyOf(100)
+                "/11.ts" -> dvrPackets(randomAccess = false)
                 else -> error("Unexpected segment")
             }
         }
         var result = DvrRecording(hls.id, sequence = 6)
         assertEquals(DvrIssue.None, probe.run(hls, result, url) {
             result = it
-            if (it.sequence == 10L) probe.cancel()
+            if (it.sequence == 12L) probe.cancel()
         })
-        assertEquals(listOf("/master.m3u8", "/7.ts", "/8.ts", "/9.ts", "/10.ts"), requests)
+        assertEquals(listOf("/master.m3u8") + (7..12).map { "/$it.ts" }, requests)
         assertEquals(2_000L, result.durationMs)
-        assertEquals(2L, result.gaps.single().let { it.end - it.start })
+        assertEquals(4L, result.gaps.single().let { it.end - it.start })
         assertTrue(result.parts.last().discontinuity)
         assertEquals(DvrIssue.None, storage.validate(internal, result))
+    }
+
+    @Test fun aPlaylistAdvancingWithoutMediaReturnsToTheBoundedNetworkRetry() {
+        val manifest = "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:7\n" +
+            (7..13).joinToString("\n") { "#EXTINF:1,\n$it.ts" }
+        var count = 0
+        val probe = capture { path ->
+            if (path == "/master.m3u8") 200 to manifest.toByteArray()
+            else {
+                check(++count <= 6)
+                (if (count % 2 == 0) 404 else 200) to ByteArray(0)
+            }
+        }
+        var result = DvrRecording(hls.id, sequence = 6)
+        assertEquals(DvrIssue.Network, probe.run(hls, result, url) { result = it })
+        assertEquals(6, count)
+        assertEquals(12L, result.sequence)
+        assertFalse(result.playable)
+        assertEquals(6L, result.gaps.single().let { it.end - it.start })
+    }
+
+    @Test fun anUnsupportedFirstSegmentOrScrambledContinuationStillStopsTheReader() {
+        val manifest = "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:7\n" +
+            (7..9).joinToString("\n") { "#EXTINF:1,\n$it.ts" }
+        for (first in listOf(true, false)) {
+            val row = hls.copy(id = dvrId())
+            val probe = capture { path ->
+                200 to when (path) {
+                    "/master.m3u8" -> manifest.toByteArray()
+                    "/7.ts" -> dvrPackets(randomAccess = !first)
+                    "/8.ts" -> dvrPackets().apply { this[2 * DVR_PACKET + 3] = 0xb0.toByte() }
+                    else -> error("Unsupported HLS should stop")
+                }
+            }
+            var result = DvrRecording(row.id, sequence = 6)
+            assertEquals(DvrIssue.Unsupported, probe.run(row, result, url) { result = it })
+            assertEquals(if (first) 0L else 1_000L, result.durationMs)
+        }
     }
 
     @Test fun acceptsInBandAudioAndContiguousDependentSegments() {
