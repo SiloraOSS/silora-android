@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Språket i Silos menyer og knapper for denne profilen, på alle enheter. Språk for lyd, undertekster og metadata er egne innstillinger.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Fant ingen Silora TV-er</string>
-    <string name="silora_cast_picker_noneFoundHint">Silora TV-er på dette nettverket som har Silora åpen, vises her.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Spill av på Silora TV</string>
+    <string name="silora_cast_picker_noneFound">Fant ingen TV-er</string>
+    <string name="silora_cast_picker_noneFoundHint">TV-er på dette nettverket vises her mens Silora er åpen på dem.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Velg en enhet</string>
     <string name="silora_cast_picker_searching">Søker etter Silora TV-er …</string>
     <string name="silora_cast_picker_updateTv">Oppdater Silora på denne TV-en for å bruke profilen din</string>
     <string name="silora_cast_remote_error_accountUnavailable">Den aktive Silora-kontoen er ikke tilgjengelig.</string>
-    <string name="silora_cast_remote_error_updateBoth">Oppdater Silora på begge enhetene for å bruke Fjernkontroll.</string>
+    <string name="silora_cast_remote_error_updateBoth">Oppdater Silora på begge enhetene for å bruke Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Rapportene inneholder versjon og bygg av Silora-appen, Android-versjon, enhetsmodell, krasjdetaljer og diagnostikklogger du ser gjennom. En pseudonym installasjonslegitimasjon er ikke knyttet til en konto på din selvhostede server. Brukernavn, e-post, profil, serveradresse og ID-er for avspillingsøkter utelates. Rapporter sendes aldri automatisk og kan lagres i opptil %1$d dag.</item>
         <item quantity="other">Rapportene inneholder versjon og bygg av Silora-appen, Android-versjon, enhetsmodell, krasjdetaljer og diagnostikklogger du ser gjennom. En pseudonym installasjonslegitimasjon er ikke knyttet til en konto på din selvhostede server. Brukernavn, e-post, profil, serveradresse og ID-er for avspillingsøkter utelates. Rapporter sendes aldri automatisk og kan lagres i opptil %1$d dager.</item>
@@ -27,7 +27,7 @@
     <string name="silora_notifications_push_otherBody">Åpne Silora for å se det.</string>
     <string name="silora_pairing_failure_updateRequired">%1$s eller Silora-appen på %2$s må oppdateres først.</string>
     <string name="silora_profiles_rememberOffer_body">Silora kan hoppe over «Hvem ser på?» og åpne denne profilen når appen starter på denne TV-en. Du kan endre dette senere under Innstillinger &gt; Generelt &gt; Profilvalg.</string>
-    <string name="silora_remote_battery_message">La Silora kjøre uten batteribegrensninger, slik at Fjernkontroll kan holde forbindelsen etter at du forlater appen. Under Batterioptimalisering velger du Silora og setter den til Ikke optimalisert.</string>
+    <string name="silora_remote_battery_message">La Silora kjøre uten batteribegrensninger, slik at Silora Control kan holde forbindelsen etter at du forlater appen. Under Batterioptimalisering velger du Silora og setter den til Ikke optimalisert.</string>
     <string name="silora_search_initial">Søk i Silora</string>
     <string name="silora_search_voicePrompt">Søk i Silora</string>
     <string name="silora_servers_remove_failedToast">Silora kunne ikke fjerne den lagrede serveren. Prøv igjen.</string>

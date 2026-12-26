@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">L’idioma dels menús i botons de Silora per a aquest perfil, en tots els dispositius. Els idiomes d’àudio, de subtítols i de metadades són opcions independents.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">No s’ha trobat cap TV amb Silora</string>
-    <string name="silora_cast_picker_noneFoundHint">Aquí apareixen les TV d’aquesta xarxa que tenen Silora obert.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Reprodueix a Silora TV</string>
+    <string name="silora_cast_picker_noneFound">No s’ha trobat cap TV</string>
+    <string name="silora_cast_picker_noneFoundHint">Aquí apareixen les TV d’aquesta xarxa mentre tenen Silora obert.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Tria un dispositiu</string>
     <string name="silora_cast_picker_searching">S’estan cercant TV amb Silora…</string>
     <string name="silora_cast_picker_updateTv">Actualitza Silora en aquesta TV per utilitzar el teu perfil</string>
     <string name="silora_cast_remote_error_accountUnavailable">El compte de Silora actiu no està disponible.</string>
-    <string name="silora_cast_remote_error_updateBoth">Actualitza Silora als dos dispositius per utilitzar el control remot.</string>
+    <string name="silora_cast_remote_error_updateBoth">Actualitza Silora als dos dispositius per utilitzar Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Els informes inclouen la versió i la compilació de l’app Silora, la versió d’Android, el model del dispositiu, els detalls de l’error i els registres de diagnòstic que revisis. Una credencial d’instal·lació pseudònima no està vinculada a cap compte del teu servidor autoallotjat. S’ometen el nom d’usuari, el correu electrònic, el perfil, l’adreça del servidor i els ID de sessió de reproducció. Els informes no s’envien mai automàticament i es poden conservar fins a %1$d dia.</item>
         <item quantity="many">Els informes inclouen la versió i la compilació de l’app Silora, la versió d’Android, el model del dispositiu, els detalls de l’error i els registres de diagnòstic que revisis. Una credencial d’instal·lació pseudònima no està vinculada a cap compte del teu servidor autoallotjat. S’ometen el nom d’usuari, el correu electrònic, el perfil, l’adreça del servidor i els ID de sessió de reproducció. Els informes no s’envien mai automàticament i es poden conservar fins a %1$d de dies.</item>
@@ -29,7 +29,7 @@
     <string name="silora_notifications_push_otherBody">Obre Silora per veure-la.</string>
     <string name="silora_pairing_failure_updateRequired">Primer cal actualitzar el servidor %1$s o l’aplicació Silora a %2$s.</string>
     <string name="silora_profiles_rememberOffer_body">Silora pot ometre Qui està mirant i obrir aquest perfil quan s’iniciï en aquesta TV. Pots canviar-ho més endavant a Configuració &gt; General &gt; Selecció de perfil.</string>
-    <string name="silora_remote_battery_message">Permet que Silora s’executi sense restriccions de bateria perquè el control remot es mantingui connectat quan surtis de l’aplicació. A Optimització de la bateria, tria Silora i defineix-la com a No optimitzada.</string>
+    <string name="silora_remote_battery_message">Permet que Silora s’executi sense restriccions de bateria perquè Silora Control es mantingui connectat quan surtis de l’aplicació. A Optimització de la bateria, tria Silora i defineix-la com a No optimitzada.</string>
     <string name="silora_search_initial">Cerca a Silora</string>
     <string name="silora_search_voicePrompt">Cerca a Silora</string>
     <string name="silora_servers_remove_failedToast">Silora no ha pogut treure el servidor desat. Torna-ho a provar.</string>

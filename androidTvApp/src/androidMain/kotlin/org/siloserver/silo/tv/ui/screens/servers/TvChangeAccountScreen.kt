@@ -244,7 +244,7 @@ fun TvChangeAccountScreen(
                             modifier = Modifier
                                 .focusRequester(railRequester(AddServerKey))
                                 .focusProperties {
-                                    shown?.let { right = paneRequester(paneEntryKey(it)) }
+                                    shown?.let { end = paneRequester(paneEntryKey(it)) }
                                 }
                                 .onFocusChanged { if (it.isFocused) focusedKey = AddServerKey },
                             onClick = viewModel::onAddServer,
@@ -259,7 +259,7 @@ fun TvChangeAccountScreen(
                             selected = group.server.id == shown?.server?.id,
                             modifier = Modifier
                                 .focusRequester(railRequester(key))
-                                .focusProperties { right = paneRequester(paneEntryKey(group)) }
+                                .focusProperties { end = paneRequester(paneEntryKey(group)) }
                                 .onFocusChanged {
                                     if (it.isFocused) {
                                         focusedKey = key
@@ -287,8 +287,8 @@ fun TvChangeAccountScreen(
                                 modifier = Modifier
                                     .focusRequester(paneRequester(key))
                                     .focusProperties {
-                                        left = railRequester(serverRailKey)
-                                        right = FocusRequester.Cancel
+                                        start = railRequester(serverRailKey)
+                                        end = FocusRequester.Cancel
                                     }
                                     .onFocusChanged { if (it.isFocused) focusedKey = key },
                                 onClick = { viewModel.onAccountChosen(card, noProfileOpen = isRoot) },
@@ -300,8 +300,8 @@ fun TvChangeAccountScreen(
                             modifier = Modifier
                                 .focusRequester(paneRequester(addKey))
                                 .focusProperties {
-                                    left = railRequester(serverRailKey)
-                                    right = FocusRequester.Cancel
+                                    start = railRequester(serverRailKey)
+                                    end = FocusRequester.Cancel
                                 }
                                 .onFocusChanged { if (it.isFocused) focusedKey = addKey },
                             onClick = { viewModel.onAddAccount(group.server.id) },

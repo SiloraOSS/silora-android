@@ -2,6 +2,8 @@ package org.siloserver.silo.common.profiles
 
 import android.content.SharedPreferences
 import org.siloserver.silo.common.player.ActivePlayerHolder
+import org.siloserver.silo.model.server.AccountEntry
+import org.siloserver.silo.model.server.CachedProfile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -168,8 +170,9 @@ class ProfileLaunchPreferencesTest {
     }
 
     @Test
-    fun `resuming listening while away cancels the clock but never clears a required choice`() {
-        val store = ProfileLaunchPreferences(InMemoryPrefs()) { start }
+    fun `resuming listening while away holds the clock but never clears a required choice`() {
+        val prefs = InMemoryPrefs()
+        val store = ProfileLaunchPreferences(prefs) { start }
         store.setBehavior(ProfileLaunchBehavior.EveryTime)
         var listening = false
         val tracker = ProfileAwayTracker(store, ActivePlayerHolder(), isListening = { listening })
@@ -177,10 +180,34 @@ class ProfileLaunchPreferencesTest {
         assertEquals(start, store.state.value.backgroundedAtMs)
         listening = true
         tracker.onRemotePlaybackChanged()
-        assertNull(store.state.value.backgroundedAtMs)
+        assertEquals(start, store.state.value.backgroundedAtMs)
+        assertFalse(store.requiresSelectionAfterBackground())
+        assertTrue(ProfileLaunchPreferences(prefs) { start }.requiresSelectionAtLaunch())
         tracker.requestSelection()
         tracker.onForeground()
         assertTrue(tracker.selectionRequired.value)
+    }
+
+    @Test
+    fun `with another account active, Automatic opens the last profile only when it has no PIN`() {
+        val store = ProfileLaunchPreferences(InMemoryPrefs()) { start }
+        val tile = LaunchTile(serverId = "server", accountId = "first", profileId = "last")
+        store.rememberTile(tile)
+        fun accounts(vararg profiles: CachedProfile) = listOf(
+            AccountEntry("first", "server", profileId = "last", cachedProfiles = profiles.toList()),
+            AccountEntry("second", "server"),
+        )
+        val open = accounts(CachedProfile("last", "Last"))
+        val locked = accounts(CachedProfile("last", "Last", hasPin = true))
+
+        assertNull(store.tileElsewhere(open, activeAccountId = "first"))
+        for (active in listOf("second", null)) {
+            assertEquals(LaunchTileElsewhere(tile, opensProfile = true), store.tileElsewhere(open, active))
+        }
+        for (protectedOrUnknown in listOf(locked, accounts())) {
+            assertNull(store.tileElsewhere(protectedOrUnknown, activeAccountId = "second"))
+            assertEquals(LaunchTileElsewhere(tile, opensProfile = false), store.tileElsewhere(protectedOrUnknown, activeAccountId = null))
+        }
     }
 
     @Test
@@ -191,7 +218,7 @@ class ProfileLaunchPreferencesTest {
         val tracker = ProfileAwayTracker(store, ActivePlayerHolder(), isCasting = { casting })
 
         tracker.onBackground()
-        assertNull(store.state.value.backgroundedAtMs)
+        assertFalse(store.requiresSelectionAfterBackground(), "casting still uses the profile")
 
         casting = false
         tracker.onRemotePlaybackChanged()

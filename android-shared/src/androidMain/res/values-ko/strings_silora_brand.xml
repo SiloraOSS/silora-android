@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">이 프로필에서 모든 기기에 적용되는 Silora 메뉴와 버튼의 언어예요. 오디오, 자막, 메타데이터 언어는 별도로 설정해요.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Silora TV를 찾을 수 없음</string>
-    <string name="silora_cast_picker_noneFoundHint">이 네트워크에서 Silo가 열려 있는 TV가 여기에 표시돼요.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Silora TV에서 재생</string>
+    <string name="silora_cast_picker_noneFound">TV를 찾을 수 없음</string>
+    <string name="silora_cast_picker_noneFoundHint">이 네트워크에 있는 TV에서 Silo를 열면 여기에 표시돼요.</string>
+    <string name="silora_cast_picker_playOnSiloTv">기기 선택</string>
     <string name="silora_cast_picker_searching">Silora TV 검색 중…</string>
     <string name="silora_cast_picker_updateTv">프로필을 사용하려면 이 TV에서 Silo를 업데이트하세요</string>
     <string name="silora_cast_remote_error_accountUnavailable">활성 Silora 계정을 사용할 수 없어요.</string>
-    <string name="silora_cast_remote_error_updateBoth">원격 제어를 사용하려면 두 기기 모두에서 Silo를 업데이트하세요.</string>
+    <string name="silora_cast_remote_error_updateBoth">Silora Control을 사용하려면 두 기기 모두에서 Silo를 업데이트하세요.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="other">보고서에는 Silora 앱 버전 및 빌드, Android 버전, 기기 모델, 충돌 세부정보, 검토한 진단 로그가 포함돼요. 가명 설치 자격 증명은 자체 호스팅 서버의 계정과 연결되지 않아요. 사용자 이름, 이메일, 프로필, 서버 주소, 재생 세션 ID는 제외돼요. 보고서는 자동으로 전송되지 않고 최대 %1$d일 동안 보관될 수 있어요.</item>
     </plurals>
@@ -25,7 +25,7 @@
     <string name="silora_notifications_push_otherBody">Silo에서 확인하세요.</string>
     <string name="silora_pairing_failure_updateRequired">%1$s 서버 또는 %2$s의 Silora 앱을 먼저 업데이트해야 해요.</string>
     <string name="silora_profiles_rememberOffer_body">Silo가 이 TV에서 시작할 때 “누가 보고 있나요?” 화면을 건너뛰고 이 프로필을 바로 열 수 있어요. 나중에 설정 &gt; 일반 &gt; 프로필 선택에서 변경할 수 있어요.</string>
-    <string name="silora_remote_battery_message">앱을 나간 후에도 원격 제어 연결이 유지되도록 Silo가 배터리 제한 없이 실행되게 허용하세요. 배터리 최적화에서 Silo를 선택하고 최적화 안 함으로 설정하세요.</string>
+    <string name="silora_remote_battery_message">앱을 나간 후에도 Silora Control 연결이 유지되도록 Silo가 배터리 제한 없이 실행되게 허용하세요. 배터리 최적화에서 Silo를 선택하고 최적화 안 함으로 설정하세요.</string>
     <string name="silora_search_initial">Silora 검색</string>
     <string name="silora_search_voicePrompt">Silora 검색</string>
     <string name="silora_servers_remove_failedToast">Silo에서 저장된 서버를 제거하지 못했어요. 다시 시도해 주세요.</string>

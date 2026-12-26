@@ -58,9 +58,12 @@ import org.siloserver.silo.common.player.audio.HdmiSinkDtsSupport
 import org.siloserver.silo.common.player.audio.PassthroughSuppressingAudioSink
 import org.siloserver.silo.common.player.subtitle.OffsetSubtitleParserFactory
 import org.siloserver.silo.common.player.subtitle.PgsSupExtractor
+import org.siloserver.silo.common.player.subtitle.SecondarySubtitleLoader
 import org.siloserver.silo.common.player.subtitle.SidecarPlaybackFloor
 import org.siloserver.silo.common.player.subtitle.SidecarSubtitleMediaSource
+import org.siloserver.silo.common.player.subtitle.SubtitleFontBundleLoader
 import org.siloserver.silo.common.player.subtitle.SubtitleOffsetHolder
+import org.siloserver.silo.common.player.subtitle.fileUrl
 import org.siloserver.silo.common.player.subtitle.StreamingWebvttExtractor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -78,7 +81,7 @@ import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Identifies a Dolby Vision Profile 8 base-layer decoder mismatch for one
+ * Identifies a Dolby Vision base-layer decoder mismatch for one
  * specific mounted [MediaItem]. Callers verify [mountInstanceId] (and
  * [mountToken] when set) against the currently mounted stream before
  * triggering a replan so a stale emission from a replaced mount or another
@@ -88,6 +91,8 @@ data class BaseLayerDecoderMismatch(
     val mountInstanceId: Long,
     val mountToken: Long?,
     val decoderName: String,
+    /** The Dolby Vision profile (8 or 10) whose base layer the plan promised. */
+    val profile: Int,
 )
 
 /**
@@ -212,7 +217,7 @@ class SiloPlayerFactory(
         WeakHashMap<Player, MutableStateFlow<BaseLayerDecoderMismatch?>>()
 
     /**
-     * Per-player mismatch stream emitted when a plan promised the Profile 8
+     * Per-player mismatch stream emitted when a plan promised a
      * base-layer route and that player's video renderer opened a decoder that
      * cannot produce it. Scoped to [player] and tagged with the active mount's
      * identity so concurrent players or prebuilt items never clobber one another.
@@ -247,6 +252,19 @@ class SiloPlayerFactory(
         routeHeadersProvider = ::sidecarRouteHeadersFor,
         isResumableDirectPlayUri = ::isResumableDirectPlayUri,
     )
+
+    private val subtitleFonts = SubtitleFontBundleLoader(sidecarDataSourceFactory) {
+        libassBridge.fontReceiver()::addFont
+    }
+
+    /** Whether the mounted subtitle is waiting for the fonts attached to its video. */
+    val loadingSubtitleFonts: Flow<Boolean> = subtitleFonts.loading
+
+    /** Reads a second subtitle track the way the player reads a sidecar it mounts. */
+    val secondarySubtitleLoader = SecondarySubtitleLoader(sidecarDataSourceFactory) { row ->
+        val url = resolveSubtitleUrl(serverUrl, row.fileUrl.orEmpty())
+        SecondarySubtitleLoader.Source(url, subtitleManager.subtitleMimeType(row.codec, url))
+    }
 
     private val bufferPolicy = PlaybackBufferPolicy.forConditions(playbackBufferDeviceProfile())
     private val videoRanges = rangeFactory?.takeIf { bufferPolicy.canBufferParallelRanges() }?.invoke()
@@ -549,6 +567,7 @@ class SiloPlayerFactory(
             isOriginalFile = ::isResumableDirectPlayUri,
             hlsFactory = hlsMediaSourceFactory,
             dataSourceFactory = sidecarDataSourceFactory,
+            subtitleFonts = subtitleFonts,
             subtitleParserFactory = sidecarSubtitleParserFactory,
             subtitleOffsetProvider = subtitleOffsetHolder::getOffsetUs,
             loadErrorHandlingPolicy = mediaLoadErrorHandlingPolicy,
@@ -826,12 +845,18 @@ class SiloPlayerFactory(
                     expectedDynamicRange = expectedDynamicRange,
                     expectedColorRange = expectedColorRange,
                     dolbyVisionBaseLayerRoute =
-                        org.siloserver.silo.model.playback.CLIENT_DV8_BASE_LAYER_FALLBACK_V1_CLAIM in activeClaims,
+                        org.siloserver.silo.model.playback.CLIENT_DV8_BASE_LAYER_FALLBACK_V1_CLAIM in activeClaims ||
+                            org.siloserver.silo.model.playback.CLIENT_DV10_BASE_LAYER_FALLBACK_V1_CLAIM in activeClaims,
                     plannedBitrateBps = plannedBitrateBps?.takeIf { it > 0L },
                     isServerTranscode = playMethod == PlayMethod.TRANSCODE,
                     parallelRanges = videoRanges != null && delivery == PlaybackDelivery.ORIGINAL_HTTP &&
                         mediaRouteScope?.generation == null && streamUri.isRemoteMediaUri(),
                     runtimeCorrections = effectiveRuntimeCorrections,
+                    subtitleFontBundles = if (libassBridge.isRenderingSupported) {
+                        subtitleFontBundles(subtitles, serverUrl)
+                    } else {
+                        emptyMap()
+                    },
                 ),
             )
 
@@ -840,7 +865,10 @@ class SiloPlayerFactory(
         // existing callers compile unchanged; when provided, the OS surfaces
         // them on lock screen, Bluetooth devices, and Wear watchfaces. Mirrors
         // iOS's NowPlayingController (iosApp/Screens/Player/NowPlayingController.swift).
-        if (title != null || subtitle != null || artworkUrl != null || durationMs != null) {
+        val timelineOffsetExtras = timelineOffsetExtras((timelineOffsetSeconds * 1000).toLong())
+        if (title != null || subtitle != null || artworkUrl != null || durationMs != null ||
+            timelineOffsetExtras != null
+        ) {
             val metadataBuilder = androidx.media3.common.MediaMetadata.Builder()
             title?.let { metadataBuilder.setTitle(it) }
             subtitle?.let {
@@ -850,6 +878,7 @@ class SiloPlayerFactory(
             artworkUrl?.takeIf { it.isNotBlank() }
                 ?.let { metadataBuilder.setArtworkUri(android.net.Uri.parse(it)) }
             durationMs?.let { metadataBuilder.setDurationMs(it) }
+            timelineOffsetExtras?.let { metadataBuilder.setExtras(it) }
             builder.setMediaMetadata(metadataBuilder.build())
         }
 
@@ -952,6 +981,7 @@ class SiloPlayerFactory(
         private val isOriginalFile: (android.net.Uri) -> Boolean,
         private val hlsFactory: MediaSource.Factory,
         private val dataSourceFactory: DataSource.Factory,
+        private val subtitleFonts: SubtitleFontBundleLoader,
         private val subtitleParserFactory: SubtitleParser.Factory,
         private val subtitleOffsetProvider: () -> Long,
         private var loadErrorHandlingPolicy: LoadErrorHandlingPolicy,
@@ -1012,7 +1042,10 @@ class SiloPlayerFactory(
             // content and its embedded tracks use a local player timeline.
             // Split every sidecar explicitly so only it receives that delta.
             val sources = mutableListOf(contentSource)
-            subtitleConfigurations.mapTo(sources, ::createSubtitleMediaSource)
+            val fontBundles = (localConfiguration.tag as? SiloMediaTransformTag)?.subtitleFontBundles.orEmpty()
+            subtitleConfigurations.mapTo(sources) { configuration ->
+                createSubtitleMediaSource(configuration, fontBundles[configuration.uri.toString()])
+            }
             return FullMediaItemSource(MergingMediaSource(*sources.toTypedArray()), mediaItem)
         }
 
@@ -1030,6 +1063,7 @@ class SiloPlayerFactory(
 
         private fun createSubtitleMediaSource(
             configuration: MediaItem.SubtitleConfiguration,
+            fontBundle: String?,
         ): MediaSource {
             val baseFormat = androidx.media3.common.Format.Builder()
                 .setId(configuration.id)
@@ -1082,10 +1116,15 @@ class SiloPlayerFactory(
                     )
                 }
             }
-            val subtitleDataSourceFactory = if (configuration.mimeType in replayableTextSubtitleMimeTypes) {
+            val fileDataSourceFactory = if (configuration.mimeType in replayableTextSubtitleMimeTypes) {
                 ReplayableSubtitleDataSourceFactory(dataSourceFactory)
             } else {
                 dataSourceFactory
+            }
+            val subtitleDataSourceFactory = if (fontBundle != null && configuration.mimeType == MimeTypes.TEXT_SSA) {
+                subtitleFonts.withFonts(fileDataSourceFactory, android.net.Uri.parse(fontBundle))
+            } else {
+                fileDataSourceFactory
             }
             val progressive = ProgressiveMediaSource.Factory(subtitleDataSourceFactory, extractorsFactory)
                 .setLoadErrorHandlingPolicy(retryPolicy)
@@ -1171,6 +1210,13 @@ fun resolvePlaybackStreamUrl(serverUrl: String, streamUrl: String): String {
 }
 
 private const val VIDEO_MATROSKA = "video/x-matroska"
+
+/** The font bundle of each row that has one, by the URI its sidecar is mounted with. */
+internal fun subtitleFontBundles(subtitles: List<PlayerSubtitleInfo>, serverUrl: String): Map<String, String> =
+    subtitles.mapNotNull { row ->
+        val bundle = row.fontBundleUrl?.takeIf { it.isNotBlank() && row.url.isNotBlank() } ?: return@mapNotNull null
+        resolveSubtitleUrl(serverUrl, row.url) to resolveSubtitleUrl(serverUrl, bundle)
+    }.toMap()
 
 internal fun videoContainerMimeType(container: String?): String? {
     val normalized = container

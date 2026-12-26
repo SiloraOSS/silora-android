@@ -51,7 +51,8 @@ import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LiveTile
 import org.siloserver.silo.common.livetv.LiveTvStore
-import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
+import org.siloserver.silo.android.ui.navigation.SoloPlayer
+import org.siloserver.silo.android.ui.navigation.closed
 import org.siloserver.silo.network.IdentityTransitionBarrier
 import org.siloserver.silo.network.ServerRegistry
 import org.siloserver.silo.network.TokenManager
@@ -322,6 +323,8 @@ private fun PhoneLiveContent(
                 }
                 catalog.loading -> CircularProgressIndicator()
                 channel != null && guide != null -> {
+                    // Browsing can leave a solo video playing. Tuning replaces it.
+                    if (!koinInject<SoloPlayer>().closed()) return@Box
                     val playback by preferences.playback.collectAsState()
                     PhoneChannelScreen(catalog, channel, guide, playback, onPlayerVisible,
                         retained = browse.selection?.retained,
@@ -358,7 +361,7 @@ private fun PhoneLiveContent(
                     onManage = { playlists = PlaylistPageMode(adding = catalog.playlists.isEmpty()) },
                 )
             }
-            val coordinator: SiloPictureInPictureCoordinator = koinInject()
+            val coordinator = LocalLivePictureInPicture.current
             val inPip by coordinator.isInPictureInPictureMode.collectAsState()
             if (!inPip) SnackbarHost(messages, modifier = Modifier.align(Alignment.BottomCenter))
         }

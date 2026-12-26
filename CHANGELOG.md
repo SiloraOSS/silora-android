@@ -4,6 +4,161 @@ Silora tracks [Silo Android](https://github.com/Silo-Server/silo-android).
 This log records upstream merges, the commits they introduce, Silora merge
 decisions, and validation results. Entries appear newest first.
 
+## 2026-12-26 10:56 PST — upstream d0b3b4335
+
+**Merge inputs** — Silora `upstream-1226` at
+`da2bc183b5d388557d0d17fe3c5091fbe9a66183` and Silo Android `main` at
+`d0b3b4335a3557c2f924cb62568b43bdd1b3a1dd`.
+
+The 86 incoming commits add browsing during phone picture-in-picture,
+series download monitoring, secondary subtitles, live AI subtitle cues,
+episode selection and title changes in Watch Party, and right-to-left TV
+layouts. They also improve account switching, profile restrictions, settings
+retries, ratings, search, Home rows and remote control. Playback changes
+include early-stop recovery, title-time seeking, attached subtitle fonts
+and HDR base-layer playback for Dolby Vision Profile 10.
+
+**Upstream commits added**
+
+- a8be69aec fix(push): retry a failed notification lookup within its time limit (#1491)
+- 22accfd38 fix(player): draw italics, bold and authored colours in text subtitles (#1396)
+- bd38f871a fix(setup): let people cancel a connection attempt (#1370)
+- 25c80c63b fix(tv): mark and focus the last used profile on Who's watching? (#1534)
+- c485bc07b fix(audiobooks): offer skip back and skip forward on the lock screen (#1465)
+- 6772a9ecd fix(profiles): close the last profile when the app moves to another account or server (#1531)
+- 64d4914f3 fix(profiles): ask for the profile again after Silo was ended in the background (#1364)
+- e3a32699c fix(pairing): always ask a refused account to sign in again (#1357)
+- c43e9c7aa fix(auth): mark sign-in fields for password managers (#1369)
+- 75ba8b953 fix(setup): save the HTTPS address when an http:// server redirects (#1376)
+- 37bb78585 fix(profiles): choose a photo as a profile picture on the phone (#1415)
+- a818d7316 fix(tv): return to the opened card in Watchlist and Favorites (#1356)
+- 3c8460016 fix(downloads): offer Skip Intro, Recap and Credits in downloaded episodes (#1508)
+- b75530109 fix(tv): keep a library's Sort, Filter and Shuffle row below the top menu (#1440)
+- d4cb8c861 fix(tv): show an error and Retry when seasons or episodes fail to load (#1524)
+- 49f6110b7 fix(tv): return to the episode row after playback started from it (#1523)
+- 8ba6e0844 fix(requests): ask for a tap before a swipe cancels a request (#1478)
+- 6d458dbd1 fix(settings): fit two-pane Settings to small and large tablets (#1481)
+- f1ba96aff fix(profiles): offer the age-based rating limits and name what each allows (#1388)
+- d0cb78f23 fix(detail): wait for the episode when Play is tapped during a season load (#1403)
+- 3eb178974 fix(player): list the preferred subtitle language first in both players (#1422)
+- 12b930aa8 feat(libraries): pull down to refresh library pages and Explore all (#1454)
+- 900b1d36a fix(cards): show the years a series ran (#1441)
+- d627c97e8 fix(settings): keep settings changes that could not be saved and say so (#1501)
+- cc110ab4e fix(tv): say when a Watch Party title isn't available to this profile (#1419)
+- a5a2aec16 fix(tv): let the remote scrub the audiobook timeline  (#1487)
+- fe15763d4 fix(player): draw separate ASS subtitles in the fonts attached to the video (#1434)
+- 5f4997576 fix(detail): offer Translate for episode descriptions too (#1458)
+- 422c8ce95 fix(tv): show why a speed test was refused right away (#1383)
+- aa7c09736 fix(search): filter phone results by Movies and Series (#1469)
+- 30a0805e5 fix(tv): say what happened when Up Next has nothing to play (#1394)
+- 42e4e82ef fix(tv): refresh the launcher's Continue Watching row when playback ends (#1324)
+- f050857b6 fix(phone): size cards for tablets and open foldables (#1499)
+- 2abaf2f24 feat(collections): pin a collection to Home or a library page, and share it (#1471)
+- 4117bffb9 fix(audiobooks): keep Play on screen in landscape and use the room on tablets (#1541)
+- 4885172e3 fix(downloads): ask before deleting from the Downloads page (#1451)
+- 96fbfd145 fix(downloads): stop offering Download to profiles that cannot use it (#1398)
+- 331ea1c32 fix(downloads): apply the Wi-Fi only setting to downloads already waiting (#1381)
+- 3fcf43a00 fix(player): stop playback when the Picture in Picture window is closed (#1546)
+- 09b2b127b fix(tv): keep settings labels readable beside their values (#1397)
+- 4894afc90 fix(downloads): keep Wi-Fi only downloads off leftover mobile connections (#1536)
+- 692fa470d fix(profiles): close the open profile when Switch Profile opens on phone (#1319)
+- c7c32b87c feat(auth): request a password reset link from sign-in (#1377)
+- 75c5f7a74 fix(accounts): keep the open account while adding another (#1372)
+- 30df07dbf fix(accounts): return to the open account when leaving a new server's sign-in (#1374)
+- 9e43a9d43 fix(profiles): lock Manage Profiles again when Silo asks who's watching (#1483)
+- 4bb02a794 feat(auth): explain when a saved server can't be used and offer a way on (#1452)
+- 46a8f1b36 fix(profiles): let a manager limit a profile's playback quality (#1400)
+- b9e211592 fix(profiles): add the maximum advisory age to the profile limits (#1445)
+- 3f38275f9 fix(profiles): allow single titles above a profile's limit (#1446)
+- 870f79fdb feat(tv): list favorite audiobooks in Favorites (#1448)
+- 164cdbbf7 fix(search): leave audiobooks out of phone search when they're hidden (#1470)
+- 9368c9535 fix(phone): add and delete rows on Home and library pages (#1512)
+- b7803e88a fix(tv): add, delete, move and reset rows in Home Sections (#1528)
+- 21b36068f fix(catalog): keep loaded titles when the next page fails (#1472)
+- c0d5d685f fix(detail): put the pickers beside Play on landscape tablets (#1430)
+- ea19b7441 fix(detail): rate movies and series again on phone, tablet and TV (#1456)
+- af994ebc0 feat(watch-party): let the host change the title while the party plays (#1463)
+- f3d8edacf fix(watch-party): offer Return everyone to lobby when the title ends (#1509)
+- ffcb38190 feat(watch-party): choose an episode inside the party picker (#1511)
+- d89ce6eba fix(player): show and seek the title's own time on the lock screen (#1425)
+- 06b4bd97a fix(player): make the Skip Credits setting skip credits (#1450)
+- 0c5e1df45 fix(player): return to Up Next when the next episode fails to start (#1513)
+- f0342494e fix(player): do not treat a stream or download that stops early as finished (#1514)
+- 3cafa4b43 fix(phone): keep saving watch progress while a video plays in the background (#1474)
+- 3d141de31 fix(audiobooks): show the whole book and its chapter in system media controls (#1502)
+- 88438a02a fix(audiobooks): let the sleep timer stop at the end of the chapter (#1488)
+- b8d246b27 fix(tv): give the phone remote the TV's own audio and subtitle menus (#1510)
+- f26864774 feat(player): show AI subtitles while they are being made (#1435)
+- 9aec488ef feat(player): show a second subtitle track above the first (#1493)
+- 0ee24592c fix(downloads): keep one profile's downloads out of the next profile's list (#1500)
+- f5ed8bbed fix(downloads): choose the version and see what is included before downloading (#1489)
+- 3342e2f93 fix(downloads): warn before a large download or one that will not fit (#1538)
+- abf2ccedc fix(downloads): show running downloads first with size, speed and time left (#1540)
+- 0c55a06eb fix(downloads): show what has been watched on the Downloads page (#1543)
+- 1fd28c188 fix(downloads): find every watched download to clear and let people review the list (#1545)
+- 42a7e7b34 fix(downloads): show a download's state on the title page and let it be deleted there (#1535)
+- 1a952866a fix(downloads): download new episodes of a series automatically (#1507)
+- d797367e5 fix(downloads): notify when downloads finish or fail (#1552)
+- 4294c5974 fix(downloads): pause and resume a download (#1553)
+- c9afd97be feat(downloads): delete episodes of a monitored series after they are watched (#1550)
+- 0fe308ec5 feat(tv): read from the right in Arabic and Hebrew (#1549)
+- ba1894e00 feat(player): keep browsing Silo while a video plays in Picture in Picture (#1548)
+- 649fe4ae3 fix(playback): play Dolby Vision Profile 10 files through their HDR base layer (#1597)
+- 71d737f5e fix(tv): keep Home focus on cards when moving up past For You (#1604)
+- d0b3b4335 fix(remote): move Up Next into a dedicated panel (#1605)
+
+**Silora merge decisions**
+
+- Resolved 38 conflicted files. Solo video uses upstream's `PlayerActivity`
+  while Live TV keeps its own PiP state in `MainActivity` (`phone-iptv`).
+  Both player routes use the profile palette. PiP hides update dialogs.
+  Automatic installs wait through video replacement, shuffle lookups
+  and episode transitions (`ui-style`, `in-app-updates`).
+- Kept one automatic credits controller, the local mode and the inherited
+  profile choice (`credits-auto-skip`). Upstream #1450's fixed pre-end
+  countdown would bypass the viewer's trigger. Kept the selected trigger,
+  manual TV card, artwork and end cancellation alongside upstream's early
+  stop and failed-start recovery (`up-next-setting`, `up-next-fixes`).
+- Adopted upstream's subtitle generation and second-track support. Kept TV
+  catalog audio ordinals, Extra small and the remote shortcut's preferred
+  language ordering (`tv-ai-audio-source`, `tv-subtitle-size`, `tv-remote`).
+  Retained `night-mode`, `hevc-levels`, `tv-display` and the
+  `android-11-bluetooth-media-queue` guard with the new session controls.
+- Kept profile and PIN checks ahead of `tv-startup` and Live TV. Account
+  cleanup covers the new settings journal and existing local preferences,
+  including `input-scope`, `admin-console`, `recent-searches` and `ui-style`.
+  Verified style fallback until a profile is selected again. Kept the
+  `phone-watch-history` shortcut, `watch-history-paging` and `tv-keyboard`.
+  Only Movies and Series narrow the request query (`request-search-order`).
+- Combined Explore all refresh with pending show removals
+  (`home-explore-removal`). Retained custom layouts, themed Play and rating
+  controls, `trailers`, `tv-navigation-sounds` and `tv-playback-settings-focus`.
+  Upstream #1523 restores focus after playback. `tv-episode-rail-focus`
+  still anchors the episode when earlier seasons load. The TV shell mirrors
+  in Arabic and Hebrew. Live TV keeps its physical guide, sidebar and
+  Multiview directions (`tv-iptv`, `sports-guide`).
+- Resynced five stale Cast and remote labels from the existing catalog with
+  the Silora generator (`identity`). Preserved both application IDs and
+  release tooling. No active fork fix was superseded. The retired AI
+  subtitle patches remain retired. No unexplained differences remain in
+  the reviewed overlaps.
+
+**Validation**
+
+- Both apps compiled for release. All 6,427 unit test executions passed
+  with no failures or skips. Phone (396) and TV (519) ran debug host tests
+  because both disable release host tests. Debug and release each ran
+  shared (854), Android shared (1,856), libass (8) and updater (38) tests.
+- Android shared debug lint and both apps' debug, release and vital release
+  lint passed with existing baselines. Warnings remain. Both supply-chain
+  checks, the generated brand check and the staged diff check passed.
+- Checked both merged release manifests for identity, PiP support, private
+  components and installer configuration. The phone also compiled with
+  `-PsiloReleaseChannel=release`. Its Play manifest excludes the installer
+  permission and Shizuku provider. The runtime classpath excludes the
+  updater and Shizuku.
+- No APK build, device or server playback test, push or release.
+
 ## 2026-12-24 13:17 PST — upstream 958a73c56
 
 **Merge inputs** — Silora `upstream-integration` from local `main` at

@@ -104,16 +104,14 @@ private fun RequestSearchFeedback(
 }
 
 internal fun MobileSearchMediaType.toRequestMediaType(): String = when (this) {
-    MobileSearchMediaType.All -> RequestMediaType.All
-    MobileSearchMediaType.Video -> RequestMediaType.All
-    MobileSearchMediaType.Audio -> RequestMediaType.Audiobook
-    MobileSearchMediaType.Reading -> RequestMediaType.Ebook
+    // The request endpoint only accepts a movie or series filter.
+    MobileSearchMediaType.All, MobileSearchMediaType.Audiobooks, MobileSearchMediaType.Reading -> RequestMediaType.All
+    MobileSearchMediaType.Movies -> RequestMediaType.Movie
+    MobileSearchMediaType.Series -> RequestMediaType.Series
 }
 
 internal fun MobileSearchMediaType.allowsRequestResult(item: RequestMediaResult): Boolean =
-    when (this) {
-        MobileSearchMediaType.All -> true
-        MobileSearchMediaType.Video -> item.mediaType == RequestMediaType.Movie || item.mediaType == RequestMediaType.Series
-        MobileSearchMediaType.Audio -> item.mediaType == RequestMediaType.Audiobook
-        MobileSearchMediaType.Reading -> item.mediaType == RequestMediaType.Ebook
+    when (val type = toRequestMediaType()) {
+        RequestMediaType.All -> true
+        else -> item.mediaType == type
     }

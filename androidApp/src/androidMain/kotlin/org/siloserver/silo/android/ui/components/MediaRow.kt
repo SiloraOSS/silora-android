@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import org.siloserver.silo.common.cards.LocalCardPresentation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,6 +51,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
+import org.siloserver.silo.model.catalog.cardYears
 import org.siloserver.silo.model.catalog.seriesHeroBackdrop
 import org.siloserver.silo.model.catalog.isBookLikeItemType
 import androidx.compose.material3.Icon
@@ -96,6 +96,7 @@ import org.siloserver.silo.overlays.OverlayData
 import org.siloserver.silo.overlays.OverlayDataExtractor
 import org.siloserver.silo.android.ui.navigation.LocalHeroSourceHandoff
 import kotlinx.coroutines.flow.distinctUntilChanged
+import org.siloserver.silo.common.i18n.text
 
 enum class CardStyle { Poster, Backdrop }
 
@@ -284,7 +285,7 @@ fun MediaRow(
                         Text(item.seriesTitle ?: item.title, fontFamily = FontFamily.Monospace, fontSize = 21.sp,
                             lineHeight = 25.sp, color = HiFiIvory, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val info = listOfNotNull(item.title.takeIf { !item.seriesTitle.isNullOrBlank() },
-                            item.year.takeIf { it > 0 }?.toString(), item.genres.firstOrNull()).joinToString(" · ")
+                            item.cardYears()?.text(), item.genres.firstOrNull()).joinToString(" · ")
                         if (info.isNotBlank()) Text(info, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
@@ -366,13 +367,13 @@ fun MediaRow(
                         val episodeLabel = item.episodeCardLabel()
                         MediaCard(
                             title = episodeLabel?.seriesTitle ?: item.title,
-                            subtitle = episodeLabel?.let { episodeCaption(item.seasonNumber, item.episodeNumber, it.episodeTitle, item.episodeLabels, item.airDate) },
+                            subtitle = episodeLabel?.let { episodeCaption(item.seasonNumber, item.episodeNumber, it.episodeTitle, item.episodeLabels, item.airDate) }
+                                ?: item.cardYears()?.text(),
                             // An episode caption stays on one line, so a long title cannot make its card taller than the row.
                             subtitleMaxLines = 1,
                             hideArtwork = item.type.equals("episode", ignoreCase = true) && spoilerPrefs.hidesImage(EpisodeSpoilers.isUnwatched(item), item.posterIsEpisodeStill),
                             posterUrl = item.posterUrl,
                             posterThumbhash = item.posterThumbhash,
-                            year = item.year,
                             type = item.type,
                             userState = item.userState,
                             progress = rowItem.progress,
@@ -553,10 +554,9 @@ internal fun ExploreAllCard(
     /** The row's poster shape: square in an audiobook row. */
     posterAspectRatio: Float = PosterArtworkAspectRatio,
 ) {
-    val scale = LocalCardPresentation.current.posterSize.posterScale
     val (defaultWidth, aspectRatio, shape) = when (cardStyle) {
         CardStyle.Poster -> Triple(posterRowCardWidth(), posterAspectRatio, MaterialTheme.shapes.small)
-        CardStyle.Backdrop -> Triple(280.dp * scale, 16f / 9f, RoundedCornerShape(10.dp))
+        CardStyle.Backdrop -> Triple(stillRowCardWidth(), 16f / 9f, RoundedCornerShape(10.dp))
     }
     Box(
         modifier = Modifier

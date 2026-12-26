@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Silon valikoiden ja painikkeiden kieli tälle profiilille kaikilla laitteilla. Äänen, tekstityksen ja metatietojen kielet ovat erillisiä asetuksia.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Silora-televisioita ei löytynyt</string>
-    <string name="silora_cast_picker_noneFoundHint">Tämän verkon televisiot, joissa Silora on auki, näkyvät tässä.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Toista Silora-televisiossa</string>
+    <string name="silora_cast_picker_noneFound">Televisioita ei löytynyt</string>
+    <string name="silora_cast_picker_noneFoundHint">Tämän verkon televisiot näkyvät tässä, kun Silora on niissä auki.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Valitse laite</string>
     <string name="silora_cast_picker_searching">Etsitään Silora-televisioita…</string>
     <string name="silora_cast_picker_updateTv">Päivitä Silora tähän televisioon, jotta voit käyttää profiiliasi</string>
     <string name="silora_cast_remote_error_accountUnavailable">Aktiivinen Silora-tili ei ole käytettävissä.</string>
-    <string name="silora_cast_remote_error_updateBoth">Päivitä Silora molempiin laitteisiin, jotta voit käyttää kauko-ohjausta.</string>
+    <string name="silora_cast_remote_error_updateBoth">Päivitä Silora molempiin laitteisiin, jotta voit käyttää Silora Control -toimintoa.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Raportit sisältävät Silora-sovelluksen version ja koontiversion, Android-version, laitemallin, kaatumistiedot ja tarkistamasi diagnostiikkalokit. Pseudonyymiä asennustunnistetta ei liitetä tiliin itse ylläpitämälläsi palvelimella. Käyttäjänimi, sähköpostiosoite, profiili, palvelimen osoite ja toistoistuntojen tunnisteet jätetään pois. Raportteja ei koskaan lähetetä automaattisesti, ja niitä voidaan säilyttää enintään %1$d päivän ajan.</item>
         <item quantity="other">Raportit sisältävät Silora-sovelluksen version ja koontiversion, Android-version, laitemallin, kaatumistiedot ja tarkistamasi diagnostiikkalokit. Pseudonyymiä asennustunnistetta ei liitetä tiliin itse ylläpitämälläsi palvelimella. Käyttäjänimi, sähköpostiosoite, profiili, palvelimen osoite ja toistoistuntojen tunnisteet jätetään pois. Raportteja ei koskaan lähetetä automaattisesti, ja niitä voidaan säilyttää enintään %1$d päivän ajan.</item>
@@ -27,7 +27,7 @@
     <string name="silora_notifications_push_otherBody">Näet sen avaamalla Silon.</string>
     <string name="silora_pairing_failure_updateRequired">Palvelin %1$s tai Silora-sovellus tv:ssä %2$s on päivitettävä ensin.</string>
     <string name="silora_profiles_rememberOffer_body">Silora voi ohittaa Kuka katsoo -näkymän ja avata tämän profiilin, kun se käynnistyy tässä tv:ssä. Voit muuttaa tätä myöhemmin kohdassa Asetukset &gt; Yleiset &gt; Profiilin valinta.</string>
-    <string name="silora_remote_battery_message">Salli Silon toimia ilman akkurajoituksia, jotta Kauko-ohjaus pysyy yhteydessä, kun poistut sovelluksesta. Valitse Akun optimointi -kohdassa Silora ja aseta sen tilaksi Ei optimoitu.</string>
+    <string name="silora_remote_battery_message">Salli Silon toimia ilman akkurajoituksia, jotta Silora Control pysyy yhteydessä, kun poistut sovelluksesta. Valitse Akun optimointi -kohdassa Silora ja aseta sen tilaksi Ei optimoitu.</string>
     <string name="silora_search_initial">Hae Silosta</string>
     <string name="silora_search_voicePrompt">Hae Silosta</string>
     <string name="silora_servers_remove_failedToast">Silora ei voinut poistaa tallennettua palvelinta. Yritä uudelleen.</string>

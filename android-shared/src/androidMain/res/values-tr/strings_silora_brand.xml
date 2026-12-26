@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Bu profilde Silora’nun menü ve düğmelerinin dili; tüm cihazlarda geçerlidir. Ses, altyazı ve meta veri dilleri ayrı ayarlardır.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Silora TV bulunamadı</string>
-    <string name="silora_cast_picker_noneFoundHint">Bu ağda Silora’nun açık olduğu TV’ler burada görünür.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Silora TV’de oynat</string>
+    <string name="silora_cast_picker_noneFound">TV bulunamadı</string>
+    <string name="silora_cast_picker_noneFoundHint">Bu ağdaki TV’ler, üzerlerinde Silora açıkken burada görünür.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Bir cihaz seçin</string>
     <string name="silora_cast_picker_searching">Silora TV’ler aranıyor…</string>
     <string name="silora_cast_picker_updateTv">Profilinizi kullanmak için bu TV’de Silora’yu güncelleyin</string>
     <string name="silora_cast_remote_error_accountUnavailable">Etkin Silora hesabı kullanılamıyor.</string>
-    <string name="silora_cast_remote_error_updateBoth">Uzaktan kumandayı kullanmak için her iki cihazda da Silora’yu güncelleyin.</string>
+    <string name="silora_cast_remote_error_updateBoth">Silora Control’ü kullanmak için her iki cihazda da Silora’yu güncelleyin.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Raporlar Silora uygulama sürümünü ve derlemesini, Android sürümünü, cihaz modelini, kilitlenme ayrıntılarını ve incelediğiniz tanılama günlüklerini içerir. Takma adlı bir kurulum kimlik bilgisi kullanılır ve bu bilgi, kendi barındırdığınız sunucudaki bir hesapla ilişkilendirilmez. Kullanıcı adı, e-posta, profil, sunucu adresi ve oynatma oturumu kimlikleri dahil edilmez. Raporlar hiçbir zaman otomatik olarak gönderilmez ve en fazla %1$d gün saklanabilir.</item>
         <item quantity="other">Raporlar Silora uygulama sürümünü ve derlemesini, Android sürümünü, cihaz modelini, kilitlenme ayrıntılarını ve incelediğiniz tanılama günlüklerini içerir. Takma adlı bir kurulum kimlik bilgisi kullanılır ve bu bilgi, kendi barındırdığınız sunucudaki bir hesapla ilişkilendirilmez. Kullanıcı adı, e-posta, profil, sunucu adresi ve oynatma oturumu kimlikleri dahil edilmez. Raporlar hiçbir zaman otomatik olarak gönderilmez ve en fazla %1$d gün saklanabilir.</item>
@@ -27,7 +27,7 @@
     <string name="silora_notifications_push_otherBody">Görüntülemek için Silora’yu açın.</string>
     <string name="silora_pairing_failure_updateRequired">%1$s sunucusu veya %2$s cihazındaki Silora uygulaması önce güncellenmeli.</string>
     <string name="silora_profiles_rememberOffer_body">Silora, bu TV’de açıldığında “Kim izliyor?” ekranını atlayıp bu profili açabilir. Bunu daha sonra Ayarlar &gt; Genel &gt; Profil seçimi altından değiştirebilirsiniz.</string>
-    <string name="silora_remote_battery_message">Uygulamadan çıktıktan sonra Uzaktan Kumanda’nın bağlı kalabilmesi için Silora’nun pil kısıtlaması olmadan çalışmasına izin verin. Pil optimizasyonu’nda Silora’yu seçin ve Optimize edilmemiş olarak ayarlayın.</string>
+    <string name="silora_remote_battery_message">Uygulamadan ayrıldıktan sonra Silora Control’ün bağlı kalabilmesi için Silora’nun pil kısıtlaması olmadan çalışmasına izin verin. “Pil optimizasyonu” ekranında Silora’yu seçin ve “Optimize edilmemiş” olarak ayarlayın.</string>
     <string name="silora_search_initial">Silora’da ara</string>
     <string name="silora_search_voicePrompt">Silora’da ara</string>
     <string name="silora_servers_remove_failedToast">Silora kayıtlı sunucuyu kaldıramadı. Lütfen tekrar deneyin.</string>

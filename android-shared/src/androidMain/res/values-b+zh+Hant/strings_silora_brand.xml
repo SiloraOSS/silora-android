@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">這個個人檔案在所有裝置上的 Silora 選單和按鈕語言。音訊、字幕和中繼資料的語言是個別的設定項目。</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">找不到 Silora 電視</string>
-    <string name="silora_cast_picker_noneFoundHint">此網路上正在前景執行 Silora 的電視會顯示在這裡。</string>
-    <string name="silora_cast_picker_playOnSiloTv">在 Silora 電視上播放</string>
+    <string name="silora_cast_picker_noneFound">找不到電視</string>
+    <string name="silora_cast_picker_noneFoundHint">這個網路上的電視開啟 Silora 時，會顯示在這裡。</string>
+    <string name="silora_cast_picker_playOnSiloTv">選擇裝置</string>
     <string name="silora_cast_picker_searching">正在搜尋 Silora 電視……</string>
     <string name="silora_cast_picker_updateTv">請更新這台電視上的 Silora 以使用你的個人檔案</string>
     <string name="silora_cast_remote_error_accountUnavailable">目前的 Silora 帳號無法使用。</string>
-    <string name="silora_cast_remote_error_updateBoth">請在兩部裝置上更新 Silora 以使用遙控功能。</string>
+    <string name="silora_cast_remote_error_updateBoth">請在兩部裝置上更新 Silora，才能使用 Silora Control。</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="other">報告包含 Silora App 版本與組建編號、Android 版本、裝置型號、當機詳細資料，以及你檢閱過的診斷記錄。假名化的安裝憑證不會連結至你自架伺服器上的帳號。報告不含使用者名稱、電子郵件、個人檔案、伺服器位址和播放工作階段 ID。報告絕不會自動傳送，最多可能保留 %1$d 天。</item>
     </plurals>
@@ -25,7 +25,7 @@
     <string name="silora_notifications_push_otherBody">開啟 Silora 查看。</string>
     <string name="silora_pairing_failure_updateRequired">%1$s 或 %2$s 上的 Silora App 需要先更新。</string>
     <string name="silora_profiles_rememberOffer_body">Silora 在這台電視上啟動時，可以略過「誰在觀看」並直接開啟這個個人檔案。你之後可以在「設定 &gt; 一般 &gt; 個人檔案選擇」中變更。</string>
-    <string name="silora_remote_battery_message">允許 Silora 在不受電池限制的情況下執行，讓遙控功能在你離開 App 後仍能保持連線。在「電池最佳化」中選擇 Silora，並設為「未最佳化」。</string>
+    <string name="silora_remote_battery_message">允許 Silora 在不受電池限制的情況下執行，讓 Silora Control 在你離開 App 後仍保持連線。請在「電池最佳化」中選擇 Silora，並設為「未最佳化」。</string>
     <string name="silora_search_initial">搜尋 Silora</string>
     <string name="silora_search_voicePrompt">搜尋 Silora</string>
     <string name="silora_servers_remove_failedToast">Silora 無法移除已儲存的伺服器。請再試一次。</string>

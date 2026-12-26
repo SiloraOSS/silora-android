@@ -9,6 +9,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.recovery.sessionEnds
+import org.siloserver.silo.repository.SavedServerCheck
+import org.siloserver.silo.repository.SavedServerValidator
+import org.siloserver.silo.tv.profiles.anotherAccountSignedIn
+import org.siloserver.silo.tv.ui.screens.auth.TvServerRecoveryScreen
 import org.siloserver.silo.tv.ui.screens.boxset.TvBoxSetScreen
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -44,6 +49,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -60,6 +67,7 @@ import org.siloserver.silo.network.ServerRegistry
 import org.siloserver.silo.tv.profiles.noAccountOpenButAnotherSignedIn
 import org.siloserver.silo.tv.profiles.onlyOpenTileIsActive
 import org.siloserver.silo.network.TokenManager
+import org.siloserver.silo.network.unlessSwitched
 import org.siloserver.silo.repository.ProfilePromptAction
 import org.siloserver.silo.repository.ProfileRepository
 import org.siloserver.silo.repository.ProfileVerificationRecovery
@@ -126,8 +134,10 @@ import org.siloserver.silo.common.profiles.profileSelectionPrompt
 import org.siloserver.silo.tv.profiles.TvActiveProfileReset
 import org.siloserver.silo.common.profiles.ProfileAwayTracker
 import org.siloserver.silo.common.player.PlaybackSessionLifecycle
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
 import org.siloserver.silo.tv.ui.screens.cast.TvSiloCastStandbyView
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -170,9 +180,6 @@ private const val MAX_DEEP_LINK_NAV_ATTEMPTS = 3
  * TvSiloCastReceiver's PLAYBACK_TEARDOWN_TIMEOUT_MS.
  */
 private const val CAST_PLAYBACK_TEARDOWN_TIMEOUT_MS = 15_000L
-
-/** Upper bound on how long the Profile Selection cover waits for the picker's transition. */
-private const val PROFILE_COVER_MAX_MS = 2_000L
 
 /**
  * True when item detail for exactly [contentId]/[seasonNumber] is already the
@@ -282,9 +289,10 @@ internal fun tvRecordedPlaybackNavigation(
 /**
  * Goes back from [entry] while it is on top. A player also leaves when it is stopped, and one that is being
  * replaced is stopped in the middle of that navigation. Going back then would take away what is behind it.
+ * A profile form's save can also succeed while the form fades out.
  */
 internal fun NavHostController.leave(entry: NavBackStackEntry) {
-    if (currentBackStackEntry?.id == entry.id) popBackStack()
+    if (isOnTop(entry)) popBackStack()
 }
 
 /** The content id argument for whichever player destination [route] is. */
@@ -507,6 +515,7 @@ private val preMainAuthRoutes: Set<String> = setOf(
     TvRoute.ServerSetup.route,
     TvRoute.Setup.route,
     TvRoute.Signup.route,
+    TvRoute.ServerRecovery.ROUTE,
     TvRoute.Login.ROUTE,
     TvRoute.ServerList.route,
     TvRoute.ProfileSelection.route,
@@ -519,6 +528,7 @@ private val tvMarqueeRoutes: Set<String> = setOf(
     TvRoute.ServerSetup.route,
     TvRoute.Setup.route,
     TvRoute.Signup.route,
+    TvRoute.ServerRecovery.ROUTE,
     TvRoute.Login.ROUTE,
     TvRoute.ProfileSelection.route,
     TvRoute.ChangeAccount.ROUTE,
@@ -533,6 +543,18 @@ private val TvProfilePromptPickerRoutes: Set<String> = setOf(
 )
 
 /**
+ * Whether a return that asks who's watching, while no profile is open, puts a
+ * fresh picker in place of [route]: manage mode and the profile forms act with
+ * the primary profile's rights, which the person who left had unlocked. The
+ * plain picker and the other screens stay.
+ */
+private fun returnShowsFreshPicker(route: String?, managing: Boolean): Boolean = when (route) {
+    TvRoute.CreateProfile.route, TvRoute.EditProfile.ROUTE -> true
+    TvRoute.ProfileSelection.route -> managing
+    else -> false
+}
+
+/**
  * Destinations a profile-verification prompt waits behind: playback keeps
  * going on the session it started with, and the sign-in and server screens
  * have no profile in use.
@@ -543,6 +565,7 @@ private val TvProfilePromptDeferredRoutes: Set<String> = setOf(
     TvRoute.ServerSetup.route,
     TvRoute.Setup.route,
     TvRoute.Signup.route,
+    TvRoute.ServerRecovery.ROUTE,
     TvRoute.Login.ROUTE,
     TvRoute.ServerList.route,
     TvRoute.PairDevice.ROUTE,
@@ -560,8 +583,37 @@ internal fun TvAppNavigation(
     startDestination: String,
     startup: TvStartup,
     modifier: Modifier = Modifier,
+    /** What this launch learned about its server. Null until then, and when Android only recreated the screen. */
+    serverCheck: SavedServerCheck? = null,
+    /** Whether the launch splash still hides these screens. */
+    coveredBySplash: () -> Boolean = { false },
+    /** Where a launch would open now, once a server that couldn't be used works again. */
+    resolveLaunchRoute: suspend () -> String = { startDestination },
 ) {
     val navController = rememberNavController()
+    val currentServerCheck by rememberUpdatedState(serverCheck)
+    LaunchedEffect(navController) {
+        navController.currentBackStackEntryFlow.first()
+        // A restored page about the server says what was wrong last time.
+        val oldWarning = runCatching { navController.getBackStackEntry(TvRoute.ServerRecovery.ROUTE).id }.getOrNull()
+        val check = snapshotFlow { currentServerCheck }.filterNotNull().first()
+        fun replaceAll(route: String) = navController.navigate(route) {
+            popUpTo(0) { inclusive = true }
+            launchSingleTop = true
+        }
+        if (check is SavedServerCheck.Recovery) {
+            // Once the splash is gone, someone who has moved on stays where they are.
+            val showing = navController.currentBackStackEntry ?: return@LaunchedEffect
+            val onLaunchScreen = showing.id == oldWarning || showing.destination == navController.graph.findNode(startDestination)
+            if (coveredBySplash() || onLaunchScreen) replaceAll(TvRoute.ServerRecovery(check).route)
+        } else if (oldWarning != null) {
+            // At once, or when Back leads to it from Manage servers. By then
+            // [startDestination] can be out of date, as after a long time away.
+            navController.currentBackStackEntryFlow.collectLatest { showing ->
+                if (showing.id == oldWarning) replaceAll(resolveLaunchRoute())
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     val automation: TvAutoLaunch = koinInject()
     // The playback request [navigateToTvPlayback] last put on the stack, and
@@ -570,6 +622,7 @@ internal fun TvAppNavigation(
     val tokenManager: TokenManager = koinInject()
     val serverRegistry: ServerRegistry = koinInject()
     val profileRepository: ProfileRepository = koinInject()
+    val savedServerValidator: SavedServerValidator = koinInject()
     val overlayPrefsStore: OverlayPrefsStore = koinInject()
     val cardPresentationStore: CardPresentationStore = koinInject()
     val episodeSpoilerStore: org.siloserver.silo.common.settings.EpisodeSpoilerStore = koinInject()
@@ -591,6 +644,7 @@ internal fun TvAppNavigation(
     val authRepository: org.siloserver.silo.repository.AuthRepository = koinInject()
     val remotePlaybackIdentityManager: RemotePlaybackIdentityManager = koinInject()
     val tvSignOut: TvSignOut = koinInject()
+    val profileVerificationRecovery: ProfileVerificationRecovery = koinInject()
     val playbackLifecycle: PlaybackSessionLifecycle = koinInject()
     /** The profile menu's Add Profile in progress; a second press waits for it. */
     val addProfileJob = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -601,6 +655,13 @@ internal fun TvAppNavigation(
     // Selection has already cleared the profile, that brings back Home with
     // no profile behind it, so go to Who's Watching instead, or to Change
     // Account when that is the start route MainTvActivity chose.
+    //
+    // Then keep looking. A move to another account closes its profile in the
+    // same save, and the step that would have opened the picker can be
+    // cancelled while the server is still being checked. Ask who's watching
+    // instead of leaving Home up with no profile open. Leave the screen to
+    // Profile Selection, a sign-out or the PIN prompt below while one of them
+    // chooses it.
     LaunchedEffect(navController) {
         navController.currentBackStackEntryFlow.first()
         val restoredMain = runCatching { navController.getBackStackEntry(TvRoute.Main.route) }.isSuccess
@@ -615,6 +676,31 @@ internal fun TvAppNavigation(
                 launchSingleTop = true
             }
         }
+        merge(
+            navController.currentBackStackEntryFlow,
+            serverRegistry.activeAccount,
+            profileAwayTracker.selectionRequired,
+            tvSignOut.running,
+            // Also looks again when a cast ends: until then its profile is the open one.
+            profileVerificationRecovery.promptChecks,
+        ).collect {
+            if (tokenManager.getAccessToken().isNullOrBlank() || !tokenManager.getProfileId().isNullOrBlank()) {
+                return@collect
+            }
+            val chosenElsewhere = profileAwayTracker.selectionRequired.value ||
+                tvSignOut.running.value || profileVerificationRecovery.pending.value != null
+            val signedIn = serverRegistry.activeAccount.value?.needsSignIn == false
+            if (chosenElsewhere || !signedIn ||
+                navController.currentBackStackEntry?.destination?.route != TvRoute.Main.route
+            ) {
+                return@collect
+            }
+            navController.navigate(TvRoute.ProfileSelection.route) {
+                popUpTo(0) { inclusive = true }
+                launchSingleTop = true
+            }
+            activeProfileReset.clearProfileCaches()
+        }
     }
 
     // Profile Selection's return rule (silo-apple `applyProfileReturnPolicy`):
@@ -627,6 +713,12 @@ internal fun TvAppNavigation(
             navController.currentBackStackEntryFlow,
         ) { required, entry -> required to entry.destination.route }.collect { (required, route) ->
             if (!required) return@collect
+            // The server can't open the picker either. The interval stays
+            // recorded, and the launch route it goes on to asks.
+            if (route == TvRoute.ServerRecovery.ROUTE) {
+                profileAwayTracker.onSelectionHandled()
+                return@collect
+            }
             // Nothing to replace when signed out, or when neither a profile
             // nor its screens are left (already choosing a profile, or adding
             // a server). Judge by the profile and the back stack, not the
@@ -638,6 +730,14 @@ internal fun TvAppNavigation(
             val showsProfileScreens = !tokenManager.getAccessToken().isNullOrBlank() &&
                 (!tokenManager.getProfileId().isNullOrBlank() || mainOnBackStack)
             if (route == null || !showsProfileScreens) {
+                // Whoever left may have unlocked Manage Profiles, though.
+                val management = profileRepository.householdManagement
+                val showsFreshPicker = returnShowsFreshPicker(route, managing = management.isActive.value)
+                management.end()
+                if (showsFreshPicker) {
+                    navController.navigate(TvRoute.ProfileSelection.route) { popUpTo(0) { inclusive = true } }
+                    navController.awaitReplacedScreensGone()
+                }
                 profileAwayTracker.onSelectionHandled()
                 return@collect
             }
@@ -674,6 +774,8 @@ internal fun TvAppNavigation(
                 profileAwayTracker.onSelectionHandled()
                 return@collect
             }
+            // Closes the PIN prompt the menu's Add Profile may have open, too.
+            profileRepository.householdManagement.end()
             // Leave the profile's screens before clearing its state (see
             // onSwitchProfile). MainTvActivity.onStop already flushed pending
             // device-setting writes under this profile. Several accounts are
@@ -690,14 +792,7 @@ internal fun TvAppNavigation(
             activeProfileReset.clearActiveProfile()
             // MainTvActivity covers the screen while the request is up; lift
             // it once the previous profile's screens have faded out.
-            withTimeoutOrNull(PROFILE_COVER_MAX_MS) {
-                navController.visibleEntries.first { entries ->
-                    entries.all {
-                        val shown = it.destination.route
-                        shown in preMainAuthRoutes || shown == TvRoute.ChangeAccount.ROUTE
-                    }
-                }
-            }
+            navController.awaitReplacedScreensGone()
             profileAwayTracker.onSelectionHandled()
         }
     }
@@ -909,17 +1004,22 @@ internal fun TvAppNavigation(
     // with "Sign in again" (owner decision 2026-11-02); otherwise its sign-in
     // opens with its username filled in and refreshes that account.
     LaunchedEffect(Unit) {
-        tokenManager.sessionExpired.collect {
-            startup.cancel()
+        val startedSignedIn = startDestination == TvRoute.Main.route || startDestination == TvRoute.ProfileSelection.route
+        tokenManager.sessionEnds(startedSignedIn).collect {
             val expired = serverRegistry.activeAccount.value
-            val anotherSignedIn = serverRegistry.accounts.value.any {
-                !it.needsSignIn && it.localAccountId != expired?.localAccountId
-            }
-            val target = if (anotherSignedIn) {
-                TvRoute.ChangeAccount().route
-            } else {
-                TvRoute.Login(sessionExpired = true, username = expired?.username).route
-            }
+            // Someone adding a server can be on its pages by the time this is
+            // known. They have nothing to do with the session that ended.
+            val target = serverRegistry.unlessSwitched {
+                if (serverRegistry.anotherAccountSignedIn()) {
+                    TvRoute.ChangeAccount().route
+                } else {
+                    // A server that was reset refuses every session, and signing
+                    // in again can't work on it: say what is wrong instead.
+                    savedServerValidator.quickRecovery()?.let { TvRoute.ServerRecovery(it).route }
+                        ?: TvRoute.Login(sessionExpired = true, username = expired?.username).route
+                }
+            } ?: return@collect
+            startup.cancel()
             navController.navigate(target) {
                 // Clear the entire back stack so the user can't press Back
                 // to return to a screen that has no credentials to render.
@@ -936,7 +1036,6 @@ internal fun TvAppNavigation(
     // the sign-in screens are not interrupted: the prompt waits until the
     // viewer leaves them (or a remote-playback overlay ends), and is dropped
     // after a sign-out, a server switch, or a profile pick.
-    val profileVerificationRecovery: ProfileVerificationRecovery = koinInject()
     LaunchedEffect(Unit) {
         // promptChecks re-emits when a remote-playback overlay ends, so a
         // prompt deferred behind it does not wait for the next navigation.
@@ -1178,7 +1277,7 @@ internal fun TvAppNavigation(
     Box(modifier = Modifier.fillMaxSize()) {
     // The first-run screens draw over one shared brand-light backdrop that
     // lives outside the destinations, so it keeps moving while they fade.
-    // Mirrored: TV copy sits on the left, so the light pools behind the card.
+    // Mirrored: TV copy sits at the start, so the light pools behind the card.
     AnimatedVisibility(
         visible = currentEntry?.destination?.route in tvMarqueeRoutes,
         enter = fadeIn(tween(TvPageFadeDurationMs)),
@@ -1266,7 +1365,7 @@ internal fun TvAppNavigation(
                                         serverRegistry.activeAccountId.value != first.accountId
                                     ) {
                                         activeProfileReset.clearProfileCaches()
-                                        authRepository.switchToAccount(first.serverId, first.accountId)
+                                        authRepository.switchToAccount(first.serverId, first.accountId, keepsProfile = true)
                                     }
                                 } catch (e: CancellationException) {
                                     throw e
@@ -1284,6 +1383,27 @@ internal fun TvAppNavigation(
                     },
                 )
             }
+        }
+
+        composable(
+            route = TvRoute.ServerRecovery.ROUTE,
+            arguments = listOf("server", "reason").map { navArgument(it) { type = NavType.StringType } },
+        ) { backStack ->
+            TvServerRecoveryScreen(
+                problem = TvRoute.ServerRecovery.of(backStack.arguments).problem,
+                onContinue = {
+                    scope.launch {
+                        navController.navigate(resolveLaunchRoute()) { popUpTo(0) { inclusive = true } }
+                    }
+                },
+                onManageServers = { navController.navigate(TvRoute.ServerList.route) { launchSingleTop = true } },
+                onChangeAccount = if (serverRegistry.anotherAccountSignedIn()) {
+                    { navController.navigate(TvRoute.ChangeAccount().route) { launchSingleTop = true } }
+                } else {
+                    null
+                },
+                onForgotten = ::navigateToServerDestination,
+            )
         }
 
         composable(TvRoute.Setup.route) {
@@ -1324,7 +1444,9 @@ internal fun TvAppNavigation(
                     // screen (a refused sign-out) leaves no profile for the
                     // screens behind: choose a tile instead.
                     scope.launch {
-                        if (tokenManager.getProfileId().isNullOrBlank()) {
+                        val fromRecovery =
+                            navController.previousBackStackEntry?.destination?.route == TvRoute.ServerRecovery.ROUTE
+                        if (tokenManager.getProfileId().isNullOrBlank() && !fromRecovery) {
                             navController.navigate(TvRoute.ProfileSelection.route) {
                                 popUpTo(0) { inclusive = true }
                                 launchSingleTop = true
@@ -1388,7 +1510,7 @@ internal fun TvAppNavigation(
             }
         }
 
-        composable(TvRoute.ProfileSelection.route) {
+        composable(TvRoute.ProfileSelection.route) { entry ->
             TvProfileSelectionScreen(
                 onProfileSelected = onProfileSelected@{
                     // A tile whose session the server already revoked expires
@@ -1422,8 +1544,11 @@ internal fun TvAppNavigation(
                     }
                 },
                 onAddProfile = {
-                    startup.cancel()
-                    navController.navigate(TvRoute.CreateProfile.route) { launchSingleTop = true }
+                    // A picker that a return replaced must not open it over the new one.
+                    if (navController.isOnTop(entry)) {
+                        startup.cancel()
+                        navController.navigate(TvRoute.CreateProfile.route) { launchSingleTop = true }
+                    }
                 },
                 onEditProfile = { profileId ->
                     startup.cancel()
@@ -1496,7 +1621,7 @@ internal fun TvAppNavigation(
             )
         }
 
-        composable(TvRoute.CreateProfile.route) {
+        composable(TvRoute.CreateProfile.route) { entry ->
             // Opened from the picker, or by the profile menu's Add Profile
             // over Home. From the menu, a new profile leads to the picker as
             // Switch Profile opens it, Back returns to the screen the menu
@@ -1509,12 +1634,13 @@ internal fun TvAppNavigation(
                 androidx.lifecycle.viewmodel.compose.viewModel { MenuAddProfileSession(profileRepository) }
             }
             TvCreateProfileScreen(
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.leave(entry) },
                 onProfileCreated = {
                     if (fromPicker) {
-                        navController.popBackStack()
+                        navController.leave(entry)
                     } else {
                         scope.launch {
+                            if (!navController.isOnTop(entry)) return@launch
                             navController.navigate(TvRoute.ProfileSelection.route) {
                                 popUpTo(TvRoute.Main.route) { inclusive = true }
                             }
@@ -1535,7 +1661,7 @@ internal fun TvAppNavigation(
                 ?: return@composable
             TvEditProfileScreen(
                 profileId = profileId,
-                onSaved = { navController.popBackStack() },
+                onSaved = { navController.leave(backStack) },
             )
         }
 
@@ -2274,9 +2400,6 @@ internal fun TvAppNavigation(
                             popUpTo(TvRoute.WatchPartyLobby.ROUTE) { inclusive = true }
                         }
                     }
-                },
-                onOpenDetail = { contentId ->
-                    if (isTop()) navController.navigateToTvItemDetail(contentId)
                 },
                 onEnded = {
                     if (isTop()) {

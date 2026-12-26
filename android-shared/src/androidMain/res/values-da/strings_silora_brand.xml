@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Sproget i Silos menuer og knapper for denne profil på alle enheder. Lyd-, undertekst- og metadatasprog er separate indstillinger.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Ingen Silora TV fundet</string>
-    <string name="silora_cast_picker_noneFoundHint">Tv, der har Silora åben på dette netværk, vises her.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Afspil på Silora TV</string>
+    <string name="silora_cast_picker_noneFound">Ingen tv fundet</string>
+    <string name="silora_cast_picker_noneFoundHint">Tv på dette netværk vises her, mens Silora er åben på dem.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Vælg en enhed</string>
     <string name="silora_cast_picker_searching">Søger efter Silora TV…</string>
     <string name="silora_cast_picker_updateTv">Opdater Silora på dette tv for at bruge din profil</string>
     <string name="silora_cast_remote_error_accountUnavailable">Den aktive Silora-konto er ikke tilgængelig.</string>
-    <string name="silora_cast_remote_error_updateBoth">Opdater Silora på begge enheder for at bruge Fjernbetjening.</string>
+    <string name="silora_cast_remote_error_updateBoth">Opdater Silora på begge enheder for at bruge Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Rapporter indeholder Silora-appens version og build, Android-version, enhedsmodel, nedbrudsdetaljer og de diagnostiske logs, du gennemser. En pseudonym installationsnøgle er ikke knyttet til en konto på din selvhostede server. Brugernavn, e-mail, profil, serveradresse og afspilningssessions-id’er udelades. Rapporter sendes aldrig automatisk og kan opbevares i op til %1$d dag.</item>
         <item quantity="other">Rapporter indeholder Silora-appens version og build, Android-version, enhedsmodel, nedbrudsdetaljer og de diagnostiske logs, du gennemser. En pseudonym installationsnøgle er ikke knyttet til en konto på din selvhostede server. Brugernavn, e-mail, profil, serveradresse og afspilningssessions-id’er udelades. Rapporter sendes aldrig automatisk og kan opbevares i op til %1$d dage.</item>
@@ -27,7 +27,7 @@
     <string name="silora_notifications_push_otherBody">Åbn Silora for at se den.</string>
     <string name="silora_pairing_failure_updateRequired">%1$s eller Silora-appen på %2$s skal først opdateres.</string>
     <string name="silora_profiles_rememberOffer_body">Silora kan springe ”Hvem ser med?” over og åbne denne profil, når appen starter på dette tv. Du kan ændre det senere under Indstillinger &gt; Generelt &gt; Profilvalg.</string>
-    <string name="silora_remote_battery_message">Lad Silora køre uden batteribegrænsninger, så Fjernbetjening kan forblive forbundet, når du forlader appen. Under Batterioptimering skal du vælge Silora og indstille den til Ikke optimeret.</string>
+    <string name="silora_remote_battery_message">Lad Silora køre uden batteribegrænsninger, så Silora Control kan forblive forbundet, når du forlader appen. Vælg Silora under Batterioptimering, og indstil den til Ikke optimeret.</string>
     <string name="silora_search_initial">Søg i Silora</string>
     <string name="silora_search_voicePrompt">Søg i Silora</string>
     <string name="silora_servers_remove_failedToast">Silora kunne ikke fjerne den gemte server. Prøv igen.</string>

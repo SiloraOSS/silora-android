@@ -1,6 +1,9 @@
 package org.siloserver.silo.tv.ui.screens.library
 
 import org.siloserver.silo.common.ui.theme.amberGlassControl
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.platform.LocalLayoutDirection
 import org.siloserver.silo.common.i18n.uppercaseForUi
 import org.siloserver.silo.common.i18n.errorText
 import org.siloserver.silo.common.i18n.text
@@ -33,8 +36,6 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Refresh
@@ -76,7 +77,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,6 +95,8 @@ import org.siloserver.silo.tv.ui.components.tvShowImeOnSelect
 import org.siloserver.silo.tv.ui.components.tvSkylinePanelChrome
 import org.siloserver.silo.common.i18n.LocaleFormat
 import org.siloserver.silo.common.i18n.currentNumberLocale
+import org.siloserver.silo.tv.ui.theme.fromLayoutStart
+import org.siloserver.silo.tv.ui.theme.inLayout
 
 /**
  * Sort + Filter controls for the library Browse grid, 1:1 with tvOS
@@ -263,7 +265,7 @@ fun TvShufflePill(onClick: () -> Unit, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun BrowseControlPill(
+internal fun BrowseControlPill(
     onClick: () -> Unit,
     active: Boolean = false,
     modifier: Modifier = Modifier,
@@ -435,6 +437,7 @@ fun TvBrowseFilterPanel(
     /** Shows the "Preserve sort & filters" row; null hides it (non-library grids). */
     preserve: TvBrowsePreserveToggle? = null,
 ) {
+    val layoutDirection = LocalLayoutDirection.current
     var draft by remember { mutableStateOf(initial) }
     // null = top-level facet list; non-null = that facet's value list.
     var openFacet by remember { mutableStateOf<TvCatalogFacet?>(null) }
@@ -482,8 +485,8 @@ fun TvBrowseFilterPanel(
                             handleBack()
                             true
                         }
-                        // Left from a value list backs out to the facet list.
-                        ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && openFacet != null -> {
+                        // Back toward the start of the row from a value list returns to the facet list.
+                        ev.type == KeyEventType.KeyDown && ev.key.inLayout(layoutDirection) == Key.DirectionLeft && openFacet != null -> {
                             openFacet = null
                             true
                         }
@@ -589,7 +592,7 @@ private fun FilterListScreen(
                 modifier = Modifier.widthIn(max = 140.dp),
             )
             Icon(
-                imageVector = Icons.Filled.ChevronRight,
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = foreground.copy(alpha = 0.55f),
                 modifier = Modifier.size(15.dp),
@@ -685,7 +688,7 @@ private fun FacetValuesScreen(
 ) {
     BrowsePanelRow(onClick = onBack, focusRequester = backRowFocusRequester) { foreground ->
         Icon(
-            imageVector = Icons.Filled.ChevronLeft,
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
             contentDescription = null,
             tint = foreground,
             modifier = Modifier.size(15.dp),
@@ -739,7 +742,7 @@ private fun FacetValuesScreen(
         // tvShowImeOnSelect: a plain text field keeps vertical D-pad for caret
         // moves, so focus could never reach the matches below it.
         OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
-            textStyle = androidx.compose.material3.LocalTextStyle.current.copy(textDirection = TextDirection.Content, textAlign = TextAlign.Left),
+            textStyle = androidx.compose.material3.LocalTextStyle.current.copy(textDirection = TextDirection.Content).fromLayoutStart(),
             placeholder = {
                 androidx.compose.material3.Text(stringResource(CommonR.string.filters_searchFacet, stringResource(facet.titleRes)))
             },

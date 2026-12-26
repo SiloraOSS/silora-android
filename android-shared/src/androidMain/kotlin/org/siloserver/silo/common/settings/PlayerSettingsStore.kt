@@ -6,6 +6,7 @@ import org.siloserver.silo.domain.player.IntroSkipMode
 import org.siloserver.silo.domain.player.CreditsSkipMode
 import org.siloserver.silo.domain.player.NextUpPromptMode
 import org.siloserver.silo.model.settings.CellularQuality
+import org.siloserver.silo.model.settings.EffectiveSettingValue
 import org.siloserver.silo.model.settings.NextEpisodeMode
 import org.siloserver.silo.model.settings.SubtitleAppearance
 import org.siloserver.silo.model.settings.SubtitleBrightness
@@ -153,6 +154,10 @@ interface PlayerSettingsStore {
      *  time to set the WorkManager NetworkType constraint. */
     val downloadsWifiOnlyFlow: Flow<Boolean>
     val keepWatchedDownloadsFlow: Flow<Boolean>
+
+    /** Whether a new series monitor starts with Delete after watching on. */
+    val deleteWatchedForNewMonitorsFlow: Flow<Boolean>
+        get() = flowOf(false)
     val defaultDownloadQualityFlow: Flow<String>
 
     /**
@@ -348,6 +353,7 @@ interface PlayerSettingsStore {
     suspend fun setAppPackedAudioPassthrough(value: Boolean) = Unit
     suspend fun setDownloadsWifiOnly(value: Boolean)
     suspend fun setKeepWatchedDownloads(value: Boolean)
+    suspend fun setDeleteWatchedForNewMonitors(value: Boolean) = Unit
     suspend fun setDefaultDownloadQuality(value: String)
 
     suspend fun setPlaybackSpeed(value: Double)
@@ -493,6 +499,24 @@ interface PlayerSettingsStore {
     ): Boolean = false
 
     suspend fun flushPendingDeviceSettings()
+
+    /** This profile's settings changes the server doesn't have. */
+    val unsavedSettingsFlow: Flow<UnsavedSettings> get() = flowOf(UnsavedSettings())
+
+    /** Sends the changes to [keys] that are kept for another try, then reads the server's values. */
+    suspend fun retryUnsavedSettings(keys: Set<String>) = Unit
+
+    /**
+     * Drops the kept changes to [keys] and shows the server's values instead.
+     * Answers those values, without a setting changed again meanwhile: that
+     * change is kept. Null, with nothing dropped, when the server can't be
+     * read: the dropped value would otherwise stay in use here with nothing
+     * saying so.
+     */
+    suspend fun discardUnsavedSettings(keys: Set<String>): Map<String, EffectiveSettingValue>? = emptyMap()
+
+    /** Shows the server's values again after it refused changes to [keys]. */
+    suspend fun dismissRefusedSettings(keys: Set<String>) = Unit
 }
 
 /**

@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Bahasa menu dan tombol Silora untuk profil ini, di semua perangkat. Bahasa audio, subtitel, dan metadata diatur secara terpisah.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Tidak ada TV Silora yang ditemukan</string>
-    <string name="silora_cast_picker_noneFoundHint">TV di jaringan ini yang sedang membuka Silora akan muncul di sini.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Putar di TV Silora</string>
+    <string name="silora_cast_picker_noneFound">Tidak ada TV yang ditemukan</string>
+    <string name="silora_cast_picker_noneFoundHint">TV di jaringan ini akan muncul di sini saat Silora terbuka di TV tersebut.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Pilih perangkat</string>
     <string name="silora_cast_picker_searching">Mencari TV Silora…</string>
     <string name="silora_cast_picker_updateTv">Perbarui Silora di TV ini untuk menggunakan profil Anda</string>
     <string name="silora_cast_remote_error_accountUnavailable">Akun Silora yang aktif tidak tersedia.</string>
-    <string name="silora_cast_remote_error_updateBoth">Perbarui Silora di kedua perangkat untuk menggunakan Kontrol jarak jauh.</string>
+    <string name="silora_cast_remote_error_updateBoth">Perbarui Silora di kedua perangkat untuk menggunakan Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="other">Laporan mencakup versi dan build aplikasi Silora, versi Android, model perangkat, detail crash, dan log diagnostik yang Anda tinjau. Kredensial instalasi pseudonim tidak ditautkan ke akun di server self-hosted Anda. Nama pengguna, email, profil, alamat server, dan ID sesi pemutaran tidak disertakan. Laporan tidak pernah dikirim secara otomatis dan dapat disimpan hingga %1$d hari.</item>
     </plurals>
@@ -25,7 +25,7 @@
     <string name="silora_notifications_push_otherBody">Buka Silora untuk melihatnya.</string>
     <string name="silora_pairing_failure_updateRequired">Server %1$s atau aplikasi Silora di %2$s perlu diperbarui terlebih dahulu.</string>
     <string name="silora_profiles_rememberOffer_body">Silora dapat melewati layar Siapa yang menonton dan membuka profil ini saat dimulai di TV ini. Anda dapat mengubahnya nanti di Pengaturan &gt; Umum &gt; Pemilihan profil.</string>
-    <string name="silora_remote_battery_message">Izinkan Silora berjalan tanpa batasan baterai agar kontrol jarak jauh tetap terhubung setelah Anda keluar dari aplikasi. Di Pengoptimalan baterai, pilih Silora dan setel ke Tidak dioptimalkan.</string>
+    <string name="silora_remote_battery_message">Izinkan Silora berjalan tanpa batasan baterai agar Silora Control tetap terhubung setelah Anda keluar dari aplikasi. Di Pengoptimalan baterai, pilih Silora dan setel ke Tidak dioptimalkan.</string>
     <string name="silora_search_initial">Cari di Silora</string>
     <string name="silora_search_voicePrompt">Cari di Silora</string>
     <string name="silora_servers_remove_failedToast">Silora tidak dapat menghapus server tersimpan. Silakan coba lagi.</string>

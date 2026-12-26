@@ -63,6 +63,21 @@ class SectionBrowseHomeRemovalIntegrationTest {
     }
 
     @Test
+    fun pullingToRefreshDuringRemovalWaitsForTheServerToDropTheShow() = scenario { f ->
+        f.page.removeFromHome(f.originalItems.first())
+        f.page.refresh()
+        runCurrent()
+        val remaining = f.originalItems.filterNot { it.seriesId == "show" }
+        assertEquals(remaining.map { it.contentId }, f.page.ids())
+
+        f.catalogItems = remaining.reversed()
+        f.reply.complete(Unit)
+        runCurrent()
+        assertEquals(f.catalogItems.map { it.contentId }, f.page.ids())
+        assertEquals(false, f.page.uiState.value.isRefreshing)
+    }
+
+    @Test
     fun nextUpUsesTheSeriesAnchor() = scenario { f ->
         val next = f.page.uiState.value.items[1]
         f.page.removeFromHome(next)

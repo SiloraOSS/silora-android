@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Jazyk nabídek a tlačítek aplikace Silora pro tento profil na všech zařízeních. Jazyky zvuku, titulků a metadat se nastavují zvlášť.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Nebyly nalezeny žádné televize se Silora</string>
+    <string name="silora_cast_picker_noneFound">Nebyly nalezeny žádné televize</string>
     <string name="silora_cast_picker_noneFoundHint">Zde se zobrazí televize v této síti, na kterých je otevřené Silora.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Přehrát na Silora TV</string>
+    <string name="silora_cast_picker_playOnSiloTv">Vybrat zařízení</string>
     <string name="silora_cast_picker_searching">Hledání televizí se Silora…</string>
     <string name="silora_cast_picker_updateTv">Aktualizujte Silora na této televizi, abyste mohli použít svůj profil</string>
     <string name="silora_cast_remote_error_accountUnavailable">Aktivní účet Silora není k dispozici.</string>
-    <string name="silora_cast_remote_error_updateBoth">Chcete-li používat dálkové ovládání, aktualizujte Silora na obou zařízeních.</string>
+    <string name="silora_cast_remote_error_updateBoth">Chcete-li používat Silora Control, aktualizujte Silora na obou zařízeních.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Zprávy obsahují verzi a sestavení aplikace Silora, verzi Androidu, model zařízení, podrobnosti o pádu a diagnostické protokoly, které zkontrolujete. Pseudonymní instalační přihlašovací údaj není propojen s účtem na vašem vlastním serveru. Uživatelské jméno, e-mail, profil, adresa serveru a ID relací přehrávání jsou vynechány. Zprávy se nikdy neodesílají automaticky a mohou být uchovány až %1$d den.</item>
         <item quantity="few">Zprávy obsahují verzi a sestavení aplikace Silora, verzi Androidu, model zařízení, podrobnosti o pádu a diagnostické protokoly, které zkontrolujete. Pseudonymní instalační přihlašovací údaj není propojen s účtem na vašem vlastním serveru. Uživatelské jméno, e-mail, profil, adresa serveru a ID relací přehrávání jsou vynechány. Zprávy se nikdy neodesílají automaticky a mohou být uchovány až %1$d dny.</item>
@@ -31,7 +31,7 @@
     <string name="silora_notifications_push_otherBody">Otevřete Silora a podívejte se.</string>
     <string name="silora_pairing_failure_updateRequired">Server %1$s nebo aplikace Silora na televizi %2$s nejdřív potřebuje aktualizaci.</string>
     <string name="silora_profiles_rememberOffer_body">Silora může přeskočit obrazovku „Kdo se dívá?“ a při spuštění na této televizi rovnou otevřít tento profil. Později to můžete změnit v Nastavení &gt; Obecné &gt; Výběr profilu.</string>
-    <string name="silora_remote_battery_message">Povolte aplikaci Silora běžet bez omezení baterie, aby dálkové ovládání zůstalo připojené i po opuštění aplikace. V části „Optimalizace baterie“ vyberte Silora a nastavte „Neoptimalizovat“.</string>
+    <string name="silora_remote_battery_message">Povolte aplikaci Silora běžet bez omezení baterie, aby Silora Control zůstalo připojené i po opuštění aplikace. V části „Optimalizace baterie“ vyberte Silora a nastavte „Neoptimalizovat“.</string>
     <string name="silora_search_initial">Prohledat Silora</string>
     <string name="silora_search_voicePrompt">Prohledat Silora</string>
     <string name="silora_servers_remove_failedToast">Uložený server se nepodařilo odebrat. Zkuste to znovu.</string>

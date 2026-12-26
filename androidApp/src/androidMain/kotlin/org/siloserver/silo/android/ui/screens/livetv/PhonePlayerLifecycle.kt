@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.content.ContextCompat
 import androidx.core.util.Consumer
@@ -219,12 +220,17 @@ internal fun PhonePlaybackLifecycle(
     }
 }
 
+// Never reuse PlayerActivity's library actions, auto-enter state or window flag.
+internal val LocalLivePictureInPicture = staticCompositionLocalOf<SiloPictureInPictureCoordinator> {
+    error("Live TV requires a Picture in Picture host")
+}
+
 internal class PhonePip(val inPip: Boolean, val beforeAdd: () -> Unit)
 
 @Composable
 internal fun phonePictureInPicture(tune: PhoneTune?, videoBounds: Rect?, multiview: Boolean): PhonePip {
     val activity = LocalActivity.current
-    val coordinator: SiloPictureInPictureCoordinator = koinInject()
+    val coordinator = LocalLivePictureInPicture.current
     val settings: PlayerSettingsStore = koinInject()
     val enabled by settings.pictureInPictureEnabledFlow.collectAsState(initial = false)
     val size = tune?.videoSize?.takeIf {

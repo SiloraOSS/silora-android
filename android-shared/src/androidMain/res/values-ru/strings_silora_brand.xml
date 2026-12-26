@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Язык меню и кнопок Silora для этого профиля на всех устройствах. Языки аудио, субтитров и метаданных задаются в отдельных настройках.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Телевизоры с Silora не найдены</string>
-    <string name="silora_cast_picker_noneFoundHint">Здесь появятся телевизоры в этой сети, на которых открыт Silora.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Воспроизвести на Silora TV</string>
+    <string name="silora_cast_picker_noneFound">Телевизоры не найдены</string>
+    <string name="silora_cast_picker_noneFoundHint">Здесь появляются телевизоры в этой сети, на которых открыт Silora.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Выберите устройство</string>
     <string name="silora_cast_picker_searching">Поиск телевизоров с Silora…</string>
     <string name="silora_cast_picker_updateTv">Обновите Silora на этом телевизоре, чтобы использовать свой профиль</string>
     <string name="silora_cast_remote_error_accountUnavailable">Активный аккаунт Silora недоступен.</string>
-    <string name="silora_cast_remote_error_updateBoth">Обновите Silora на обоих устройствах, чтобы использовать пульт управления.</string>
+    <string name="silora_cast_remote_error_updateBoth">Обновите Silora на обоих устройствах, чтобы использовать Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Отчёты содержат версию и сборку приложения Silora, версию Android, модель устройства, сведения о сбое и проверенные вами диагностические логи. Псевдонимные учётные данные установки не связаны с аккаунтом на вашем собственном сервере. Имя пользователя, адрес электронной почты, профиль, адрес сервера и идентификаторы сеансов воспроизведения не включаются. Отчёты никогда не отправляются автоматически и могут храниться до %1$d дня.</item>
         <item quantity="few">Отчёты содержат версию и сборку приложения Silora, версию Android, модель устройства, сведения о сбое и проверенные вами диагностические логи. Псевдонимные учётные данные установки не связаны с аккаунтом на вашем собственном сервере. Имя пользователя, адрес электронной почты, профиль, адрес сервера и идентификаторы сеансов воспроизведения не включаются. Отчёты никогда не отправляются автоматически и могут храниться до %1$d дней.</item>
@@ -31,7 +31,7 @@
     <string name="silora_notifications_push_otherBody">Откройте Silora, чтобы посмотреть.</string>
     <string name="silora_pairing_failure_updateRequired">Сначала нужно обновить сервер «%1$s» или приложение Silora на телевизоре «%2$s».</string>
     <string name="silora_profiles_rememberOffer_body">Silora может пропускать экран «Кто смотрит?» и открывать этот профиль при запуске на этом телевизоре. Изменить это можно позже в разделе «Настройки» &gt; «Основные» &gt; «Выбор профиля».</string>
-    <string name="silora_remote_battery_message">Разрешите Silora работать без ограничений батареи, чтобы удалённое управление не прерывалось после выхода из приложения. В разделе «Оптимизация батареи» выберите Silora и установите «Не оптимизировать».</string>
+    <string name="silora_remote_battery_message">Разрешите Silora работать без ограничений батареи, чтобы подключение Silora Control не прерывалось после выхода из приложения. В разделе «Оптимизация батареи» выберите Silora и установите «Не оптимизировать».</string>
     <string name="silora_search_initial">Поиск в Silora</string>
     <string name="silora_search_voicePrompt">Поиск в Silora</string>
     <string name="silora_servers_remove_failedToast">Silora не удалось удалить сохранённый сервер. Повторите попытку.</string>

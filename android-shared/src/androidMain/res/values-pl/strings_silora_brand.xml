@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Język menu i przycisków aplikacji Silora dla tego profilu na każdym urządzeniu. Języki audio, napisów i metadanych to osobne ustawienia.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Nie znaleziono telewizorów z Silora</string>
-    <string name="silora_cast_picker_noneFoundHint">Tutaj pojawiają się telewizory w tej sieci z otwartą aplikacją Silora.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Odtwórz na Silora TV</string>
+    <string name="silora_cast_picker_noneFound">Nie znaleziono telewizorów</string>
+    <string name="silora_cast_picker_noneFoundHint">Tutaj pojawiają się telewizory w tej sieci, na których jest otwarta aplikacja Silora.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Wybierz urządzenie</string>
     <string name="silora_cast_picker_searching">Wyszukiwanie telewizorów z Silora…</string>
     <string name="silora_cast_picker_updateTv">Zaktualizuj Silora na tym telewizorze, aby użyć swojego profilu</string>
     <string name="silora_cast_remote_error_accountUnavailable">Aktywne konto Silora jest niedostępne.</string>
-    <string name="silora_cast_remote_error_updateBoth">Zaktualizuj Silora na obu urządzeniach, aby korzystać ze zdalnego sterowania.</string>
+    <string name="silora_cast_remote_error_updateBoth">Zaktualizuj Silora na obu urządzeniach, aby korzystać z funkcji Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Raporty zawierają wersję i kompilację aplikacji Silora, wersję systemu Android, model urządzenia, szczegóły awarii i przejrzane przez ciebie logi diagnostyczne. Pseudonimowy identyfikator instalacji nie jest powiązany z kontem na twoim własnym serwerze. Nazwa użytkownika, e-mail, profil, adres serwera i identyfikatory sesji odtwarzania są pomijane. Raporty nigdy nie są wysyłane automatycznie i mogą być przechowywane przez maksymalnie %1$d dzień.</item>
         <item quantity="few">Raporty zawierają wersję i kompilację aplikacji Silora, wersję systemu Android, model urządzenia, szczegóły awarii i przejrzane przez ciebie logi diagnostyczne. Pseudonimowy identyfikator instalacji nie jest powiązany z kontem na twoim własnym serwerze. Nazwa użytkownika, e-mail, profil, adres serwera i identyfikatory sesji odtwarzania są pomijane. Raporty nigdy nie są wysyłane automatycznie i mogą być przechowywane przez maksymalnie %1$d dni.</item>
@@ -31,7 +31,7 @@
     <string name="silora_notifications_push_otherBody">Otwórz Silora, aby wyświetlić.</string>
     <string name="silora_pairing_failure_updateRequired">Serwer %1$s lub aplikacja Silora na telewizorze %2$s wymaga najpierw aktualizacji.</string>
     <string name="silora_profiles_rememberOffer_body">Silora może pomijać ekran „Kto ogląda?” i otwierać ten profil przy uruchomieniu na tym telewizorze. Możesz to później zmienić w sekcji Ustawienia &gt; Ogólne &gt; Wybór profilu.</string>
-    <string name="silora_remote_battery_message">Zezwól aplikacji Silora na działanie bez ograniczeń baterii, aby zdalne sterowanie pozostało połączone po wyjściu z aplikacji. W sekcji „Optymalizacja baterii” wybierz Silora i ustaw „Bez optymalizacji”.</string>
+    <string name="silora_remote_battery_message">Zezwól aplikacji Silora na działanie bez ograniczeń baterii, aby funkcja Silora Control pozostała połączona po wyjściu z aplikacji. W sekcji „Optymalizacja baterii” wybierz Silora i ustaw „Bez optymalizacji”.</string>
     <string name="silora_search_initial">Szukaj w Silora</string>
     <string name="silora_search_voicePrompt">Szukaj w Silora</string>
     <string name="silora_servers_remove_failedToast">Aplikacja Silora nie mogła usunąć zapisanego serwera. Spróbuj ponownie.</string>

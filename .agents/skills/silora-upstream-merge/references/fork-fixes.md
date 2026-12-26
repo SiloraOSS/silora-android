@@ -1,6 +1,6 @@
 # Silora fork preservation checklist
 
-Updated December 23, 2026. This is the source/test map for active IDs in
+Updated December 26, 2026. This is the source/test map for active IDs in
 [FORK_DIFFERENCES.md](../../../../FORK_DIFFERENCES.md), not a separate approval
 list. Required behavior and status belong in that manifest. Recheck these
 pointers against current code when integrating upstream; do not use an old
@@ -636,8 +636,11 @@ with delayed range reads and verify Start from beginning on an airing show.
 After the initial seek map is available the loader must see further growth.
 Keep unknown lengths, completed recordings and byte overlap checks intact.
 
-For 3G check
-`PhonePlayerLifecycle.kt` against the phone activity's PiP callbacks.
+For 3G check `PhonePlayerLifecycle.kt` against the PiP callbacks in
+`MainActivity.kt`. Live TV uses its own `LocalLivePictureInPicture` coordinator.
+Solo video uses the coordinator in `PlayerActivity.kt`. Check that browsing
+leaves the solo video playing in its window and tuning a channel closes it.
+Both activities must retain PiP support in the phone manifest.
 Use rendered, playing video and the existing setting. Keep the same surface
 in PiP. Hide the guide, dialogs, controls and messages until expansion.
 Keep library service actions out of Live TV, then check they return in the
@@ -1033,7 +1036,9 @@ that OK opens the guide, Leave returns to the previous screen and a temporary
 handoff session hides both entries. In `TvLiveScreen`, keep the exit
 confirmation inside `ProvideTvPlayerChrome` so its surface, text and
 focused action follow the active UI style. Check Stay on open and Left/Right
-between Stay and Leave in a custom style.
+between Stay and Leave in a custom style. In Arabic and Hebrew, verify that
+the TV shell mirrors while the guide, sidebars and Multiview still follow the
+physical D-pad directions. See `LeftToRight` around `LiveTvRoute` in `TvMainShell.kt`.
 
 In `TvSettingsScreen`, keep the three `LiveTvSection` entries in order.
 General contains playlists, startup, exit confirmation and diagnostics.
@@ -2294,7 +2299,10 @@ including contextual limits on actions such as Next Episode. Follow
 `TvRemoteShortcutsStore.kt`, `TvRemoteShortcutPressHandler.kt`,
 `TvRemoteShortcutsSettingsPane.kt`, `TvPlayerScreen.kt` and `TvPlayerBack.kt`.
 Back should close the shortcut sleep timer picker in the video player.
-An error screen should skip controls hidden under it.
+An error screen should skip controls hidden under it. The subtitle toggle
+uses `buildTvSubtitleHudOptions` in `TvSubtitleHudState.kt`. Restore a playable
+selection by identity, falling back to the first playable option in the
+preferred language order.
 
 Keep the Remote Shortcuts category in the TV settings rail. When Live TV is
 enabled, keep a separate Live TV playback section and reset.
@@ -2351,7 +2359,9 @@ updates and the `AccountLocalData` cleanup registration. Follow phone
 `TvSearchScreen.kt`/`TvSearchKeyboardSettings.kt`/`TvCatalogGrid.kt`, and
 `RequestSearchPreferencesTest`. Preserve server request gating, media filters,
 library-duplicate suppression, each section's relevance order and TV focus
-navigation for both on/off choices.
+navigation for both on/off choices. Only Movies and Series narrow the
+request query. Check that Audiobooks and Reading still filter library results
+without sending an unsupported request type.
 
 With library-first ordering, keep **Jump to requests** in the phone result
 count row and beside the TV filters when a settled search has request results
@@ -2514,7 +2524,8 @@ Watching; series ID for Next Up), whole-show removal for episodes and
 single-item removal for movies/books. The page removes cards immediately and
 restores them on refusal only if the same load still owns the list. Retain the
 pending-request guard, captured auth scope and profile-scoped Home notification
-and refresh. Reuse upstream's equivalent if it supplies this behavior.
+and refresh. Verify that pulling to refresh during a dismissal waits for the
+reply before reading the row again. Reuse upstream's equivalent if it supplies this behavior.
 
 `SectionBrowseHomeRemovalTest` covers menu eligibility and anchor selection.
 `SectionBrowseHomeRemovalIntegrationTest` covers the real catalog/dismissal
@@ -2591,7 +2602,10 @@ boolean. The inherited boolean maps true to automatic skipping and false to
 the manual action.
 
 Follow `CreditsSkipMode.kt`, `CreditsAutoSkipController.kt`, `MarkerSkipTarget.kt`,
-and the phone and TV player observers. Automatic mode seeks to each marked
+and the phone and TV player observers. Keep `observeSegmentPill` responsible
+for the manual credits action and automatic recaps. Check that only one
+controller seeks over credits and that closing credits do not start a second
+countdown ahead of the chosen Up Next trigger. Automatic mode seeks to each marked
 segment's end once per playback and defers during pauses, loading, scrubbing,
 and handoffs. In Watch Party, keep the room-gated manual action for automatic
 mode. Use `CreditsAutoSkipControllerTest`, `MarkerSkipTargetTest`, and the credits
@@ -2653,7 +2667,8 @@ migrating the Android Gradle plugin. Compile the phone with and without
 - Check the one-time standalone updater notice, the opt-in system notification
   after an automatic install, and per-build `What Changed` delivery in
   `SiloraUpdates.kt`. Preserve the shared release highlights asset and the
-  phone's picture-in-picture dialog suppression. Read every bullet and omit
+  phone's picture-in-picture dialog suppression. Check both the Live TV flag
+  in `MainActivity.kt` and the solo window in `PlayerActivity.kt`. Read every bullet and omit
   the extended file marker and origin labels on both clients. Keep
   `ReleaseHighlights.kt` and `ReleaseHighlightsTest.kt` in `android-shared`.
   Both clients render section headings in bold above their first bullet. In
@@ -2871,7 +2886,9 @@ for contrast on bright artwork. Default and Silo use the stock neutral fill.
 Movie and series details blend their artwork into the chosen palette in
 `DetailPageSurface.kt` and `TvItemDetailScreen.kt`. Preserve the artwork
 fade, including the expanded phone hero, and apply the same palette to
-playback actions and season and episode selection. See `DetailSharedComponents.kt`,
+playback actions and season and episode selection. Check the pinned Play
+button in `DetailTopChrome.kt` and the TV rating action in `TvRatingActionButton.kt`
+alongside the other detail controls. See `DetailSharedComponents.kt`,
 `EpisodeParts.kt`, `TvSquaredButtons.kt`, `TvSeasonPicker.kt` and `TvEpisodeGapCard.kt`.
 Expand and fold a run of missing seasons. Check the missing and upcoming marks
 beside the selected fill and TV focus outline. In Spotlight, a gap should
@@ -2887,8 +2904,10 @@ Play or Resume, and season and episode selection. Switch back to Default and
 Silo to check the stock appearance.
 
 
-The phone and TV video routes in `AppNavigation.kt` and `TvAppNavigation.kt`
-provide their palette to the OSD. On TV, follow the Play/Pause call in
+On phone, `PlayerActivity.kt` reads the active profile's style for solo video.
+`PlayerDestination.kt` supplies `ProvidePlayerChrome` to that window and to
+Watch Party playback inside `AppNavigation.kt`. Check both routes. On TV,
+follow the palette from `TvAppNavigation.kt` and the Play/Pause call in
 `TvPlayerTransportCluster.kt` to its focus styling. Keep the shared
 roles in `PlayerOsdColors.kt` and the client-specific surfaces in
 `PlayerChrome.kt` and `TvPlayerChrome.kt`. Check Play/Pause over a bright

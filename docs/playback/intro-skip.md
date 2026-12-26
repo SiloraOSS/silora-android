@@ -77,6 +77,18 @@ counts as a skip pill for the buffering pill. Callers tell the two forms apart
 with `isTimed`: only the timed pill takes root Select and Back, so with
 `Returned` up Back does what it does without a pill.
 
+**Skip Recap and Skip Credits.** The segment controller handles automatic
+recap skips and the manual credits pill. In Silora, `CreditsAutoSkipController`
+handles automatic credits skips. **Use profile setting** reads
+`playback.auto_skip_credits` as automatic when enabled and Ask when disabled.
+The local Never, Ask and Automatic choices take precedence.
+
+Both automatic actions seek to the end of each marked segment once, so scenes
+between credits play and rewinding lets the viewer watch a skipped segment.
+The [Up Next trigger](up-next.md) still controls when the next episode appears,
+including when credits run to the end of the file. A Watch Party disables
+automatic skips and offers a manual skip to viewers with permission to seek.
+
 **Recap and credits.** Back resolves the timed pill on phone and TV (TV: Back,
 not Menu, which still opens the menu). Back is not claimed while the TV menu or
 Up Next is open, where the pills are not drawn. On TV, OK with the controls

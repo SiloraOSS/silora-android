@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">此个人资料在所有设备上的Silo菜单和按钮语言。音频、字幕和元数据语言是单独的设置项。</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">未找到Silo电视</string>
-    <string name="silora_cast_picker_noneFoundHint">此网络中在前台运行Silo的电视会显示在这里。</string>
-    <string name="silora_cast_picker_playOnSiloTv">在Silo电视上播放</string>
+    <string name="silora_cast_picker_noneFound">未找到电视</string>
+    <string name="silora_cast_picker_noneFoundHint">此网络中的电视打开Silo后会显示在这里。</string>
+    <string name="silora_cast_picker_playOnSiloTv">选择设备</string>
     <string name="silora_cast_picker_searching">正在搜索Silo电视……</string>
     <string name="silora_cast_picker_updateTv">更新此电视上的Silo以使用你的个人资料</string>
     <string name="silora_cast_remote_error_accountUnavailable">当前的Silo账户不可用。</string>
-    <string name="silora_cast_remote_error_updateBoth">请在两台设备上更新Silo以使用远程控制。</string>
+    <string name="silora_cast_remote_error_updateBoth">请在两台设备上更新Silo以使用Silo Control。</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="other">报告包含Silo应用的版本和构建号、Android版本、设备型号、崩溃详情以及你查看过的诊断日志。假名化安装凭据不会与你自托管服务器上的账户关联。报告不包含用户名、电子邮件、个人资料、服务器地址和播放会话ID。报告绝不会自动发送，最多可能保留%1$d天。</item>
     </plurals>
@@ -25,7 +25,7 @@
     <string name="silora_notifications_push_otherBody">打开Silo查看。</string>
     <string name="silora_pairing_failure_updateRequired">%1$s或%2$s上的Silo应用需要先更新。</string>
     <string name="silora_profiles_rememberOffer_body">Silo在这台电视上启动时，可以跳过“谁在观看”并直接打开此个人资料。你之后可以在设置 &gt; 通用 &gt; 个人资料选择中更改。</string>
-    <string name="silora_remote_battery_message">允许Silo在不受电池限制的情况下运行，这样你离开应用后遥控仍能保持连接。在“电池优化”中，选择Silo并将其设为“不优化”。</string>
+    <string name="silora_remote_battery_message">允许Silo在不受电池限制的情况下运行，这样你离开应用后Silo Control仍能保持连接。在“电池优化”中，选择Silo并将其设为“不优化”。</string>
     <string name="silora_search_initial">搜索Silo</string>
     <string name="silora_search_voicePrompt">搜索Silo</string>
     <string name="silora_servers_remove_failedToast">Silo无法移除已保存的服务器。请重试。</string>

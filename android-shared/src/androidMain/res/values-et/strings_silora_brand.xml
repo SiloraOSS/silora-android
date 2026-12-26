@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Silora menüüde ja nuppude keel selle profiili jaoks kõigis seadmetes. Heli, subtiitrite ja metaandmete keel on eraldi seadistused.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Silora telereid ei leitud</string>
-    <string name="silora_cast_picker_noneFoundHint">Siin kuvatakse selle võrgu telerid, kus Silora on esiplaanil avatud.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Esita Silora teleris</string>
+    <string name="silora_cast_picker_noneFound">Telereid ei leitud</string>
+    <string name="silora_cast_picker_noneFoundHint">Selle võrgu telerid kuvatakse siin, kui neis on Silora avatud.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Vali seade</string>
     <string name="silora_cast_picker_searching">Silora telerite otsimine…</string>
     <string name="silora_cast_picker_updateTv">Värskendage selles teleris Silora, et kasutada oma profiili</string>
     <string name="silora_cast_remote_error_accountUnavailable">Aktiivne Silora konto pole saadaval.</string>
-    <string name="silora_cast_remote_error_updateBoth">Kaugjuhtimise kasutamiseks värskendage Silora mõlemas seadmes.</string>
+    <string name="silora_cast_remote_error_updateBoth">Silora Controli kasutamiseks värskendage Silora mõlemas seadmes.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Aruanded sisaldavad Silora rakenduse versiooni ja järku, Androidi versiooni, seadme mudelit, kokkujooksmise üksikasju ja diagnostikalogisid, mille te üle vaatate. Pseudonüümne installimandaat ei ole seotud teie isehostitud serveri ühegi kontoga. Kasutajanimi, e-post, profiil, serveri aadress ja esitusseansside ID-d jäetakse välja. Aruandeid ei saadeta kunagi automaatselt ja neid võidakse säilitada kuni %1$d päev.</item>
         <item quantity="other">Aruanded sisaldavad Silora rakenduse versiooni ja järku, Androidi versiooni, seadme mudelit, kokkujooksmise üksikasju ja diagnostikalogisid, mille te üle vaatate. Pseudonüümne installimandaat ei ole seotud teie isehostitud serveri ühegi kontoga. Kasutajanimi, e-post, profiil, serveri aadress ja esitusseansside ID-d jäetakse välja. Aruandeid ei saadeta kunagi automaatselt ja neid võidakse säilitada kuni %1$d päeva.</item>
@@ -27,7 +27,7 @@
     <string name="silora_notifications_push_otherBody">Selle vaatamiseks avage Silora.</string>
     <string name="silora_pairing_failure_updateRequired">Server %1$s või teleri %2$s Silora rakendus vajab esmalt värskendamist.</string>
     <string name="silora_profiles_rememberOffer_body">Silora saab ekraani „Kes vaatab?“ vahele jätta ja selle profiili avada, kui rakendus selles teleris käivitub. Saate seda hiljem muuta jaotises Seaded &gt; Üldine &gt; Profiili valik.</string>
-    <string name="silora_remote_battery_message">Lubage Silol töötada ilma akupiiranguteta, et kaugjuhtimine püsiks ühendatud ka pärast rakendusest lahkumist. Valige jaotises „Aku optimeerimine“ Silora ja määrake selle väärtuseks „Pole optimeeritud“.</string>
+    <string name="silora_remote_battery_message">Lubage Silol töötada ilma akupiiranguteta, et Silora Control püsiks ühendatud ka pärast rakendusest lahkumist. Valige jaotises „Aku optimeerimine“ Silora ja määrake selle väärtuseks „Pole optimeeritud“.</string>
     <string name="silora_search_initial">Otsi Silost</string>
     <string name="silora_search_voicePrompt">Otsi Silost</string>
     <string name="silora_servers_remove_failedToast">Silora ei saanud salvestatud serverit eemaldada. Proovige uuesti.</string>

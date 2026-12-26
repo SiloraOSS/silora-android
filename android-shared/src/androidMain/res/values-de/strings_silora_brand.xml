@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Die Sprache der Menüs und Schaltflächen von Silora für dieses Profil, auf allen Geräten. Audio-, Untertitel- und Metadatensprache sind eigene Einstellungen.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Keine Silora-Fernseher gefunden</string>
-    <string name="silora_cast_picker_noneFoundHint">Fernseher in diesem Netzwerk, auf denen Silora geöffnet ist, werden hier angezeigt.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Auf Silora TV abspielen</string>
+    <string name="silora_cast_picker_noneFound">Keine Fernseher gefunden</string>
+    <string name="silora_cast_picker_noneFoundHint">Fernseher in diesem Netzwerk werden hier angezeigt, solange Silora auf ihnen geöffnet ist.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Gerät wählen</string>
     <string name="silora_cast_picker_searching">Suche nach Silora-Fernsehern…</string>
     <string name="silora_cast_picker_updateTv">Aktualisiere Silora auf diesem Fernseher, um dein Profil zu verwenden</string>
     <string name="silora_cast_remote_error_accountUnavailable">Das aktive Silora-Konto ist nicht verfügbar.</string>
-    <string name="silora_cast_remote_error_updateBoth">Aktualisiere Silora auf beiden Geräten, um die Fernbedienung zu verwenden.</string>
+    <string name="silora_cast_remote_error_updateBoth">Aktualisiere Silora auf beiden Geräten, um Silora Control zu verwenden.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Berichte enthalten Version und Build der Silora-App, die Android-Version, das Gerätemodell, Absturzdetails und die Diagnoseprotokolle, die du prüfst. Eine pseudonyme Installationskennung ist nicht mit einem Konto auf deinem selbst gehosteten Server verknüpft. Benutzername, E-Mail-Adresse, Profil, Serveradresse und Wiedergabe-Sitzungs-IDs werden ausgelassen. Berichte werden nie automatisch gesendet und können bis zu %1$d Tag aufbewahrt werden.</item>
         <item quantity="other">Berichte enthalten Version und Build der Silora-App, die Android-Version, das Gerätemodell, Absturzdetails und die Diagnoseprotokolle, die du prüfst. Eine pseudonyme Installationskennung ist nicht mit einem Konto auf deinem selbst gehosteten Server verknüpft. Benutzername, E-Mail-Adresse, Profil, Serveradresse und Wiedergabe-Sitzungs-IDs werden ausgelassen. Berichte werden nie automatisch gesendet und können bis zu %1$d Tage aufbewahrt werden.</item>
@@ -27,7 +27,7 @@
     <string name="silora_notifications_push_otherBody">Öffne Silora, um sie anzuzeigen.</string>
     <string name="silora_pairing_failure_updateRequired">%1$s oder die Silora-App auf %2$s muss zuerst aktualisiert werden.</string>
     <string name="silora_profiles_rememberOffer_body">Silora kann „Wer schaut?“ überspringen und dieses Profil öffnen, wenn die App auf diesem Fernseher startet. Du kannst das später unter Einstellungen &gt; Allgemein &gt; Profilauswahl ändern.</string>
-    <string name="silora_remote_battery_message">Erlaube Silora, ohne Akkubeschränkungen zu laufen, damit die Fernbedienung verbunden bleibt, nachdem du die App verlassen hast. Wähle unter „Akku-Optimierung“ Silora aus und stelle es auf „Nicht optimiert“.</string>
+    <string name="silora_remote_battery_message">Erlaube Silora, ohne Akkubeschränkungen zu laufen, damit Silora Control verbunden bleibt, nachdem du die App verlassen hast. Wähle unter „Akku-Optimierung“ Silora aus und stelle es auf „Nicht optimiert“.</string>
     <string name="silora_search_initial">Silora durchsuchen</string>
     <string name="silora_search_voicePrompt">Silora durchsuchen</string>
     <string name="silora_servers_remove_failedToast">Silora konnte den gespeicherten Server nicht entfernen. Versuche es erneut.</string>

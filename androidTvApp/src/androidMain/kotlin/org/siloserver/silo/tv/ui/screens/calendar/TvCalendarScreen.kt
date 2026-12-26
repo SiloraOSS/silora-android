@@ -128,6 +128,7 @@ import org.siloserver.silo.tv.ui.theme.FocusedContent
 import org.siloserver.silo.tv.ui.theme.Spacing
 import org.siloserver.silo.tv.ui.theme.TvSmoothBringIntoViewSpec
 import org.siloserver.silo.tv.ui.theme.cardScaled
+import org.siloserver.silo.tv.ui.theme.mirroredEntry
 import org.siloserver.silo.tv.ui.theme.siloCardDefaults
 import org.siloserver.silo.viewmodel.CalendarViewModel
 import org.siloserver.silo.common.i18n.isRightToLeftText
@@ -550,6 +551,7 @@ fun TvCalendarScreen(
                 listState = listState,
                 controls = controls,
                 activeFilterFocusRequester = filterFocusRequesters[state.filter] ?: filterFocusRequester,
+                entersAtFilter = { !returnPending },
                 onControlFocused = { zone ->
                     // The flag this screen's filter claim is observed on. It was
                     // declared and never assigned, so it read false forever: the
@@ -1114,6 +1116,8 @@ private fun CalendarList(
     listState: LazyListState,
     controls: @Composable ((CalendarControlFocusZone) -> Unit) -> Unit,
     activeFilterFocusRequester: FocusRequester,
+    /** False while focus is on its way back to a card, which must not end at the filter. */
+    entersAtFilter: () -> Boolean,
     /**
      * Which control zone holds focus, or null when the controls lose it.
      *
@@ -1259,6 +1263,8 @@ private fun CalendarList(
         modifier = Modifier
             .fillMaxSize()
             .padding(top = TvTopMenuLayout.contentTopInset)
+            // Focus that lands on a day instead ends the filter's own claim.
+            .mirroredEntry(activeFilterFocusRequester, steers = entersAtFilter)
             .focusGroup(),
         contentPadding = PaddingValues(
             top = Spacing.sm,

@@ -10,10 +10,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -22,6 +24,7 @@ import org.siloserver.silo.common.ui.theme.PlayerOsdColors
 import org.siloserver.silo.common.ui.theme.UiStylePalette
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.ui.theme.InterFamily
+import org.siloserver.silo.tv.ui.theme.startTextAlign
 
 private val LocalTvPlayerChrome = staticCompositionLocalOf { TvPlayerColors(null) }
 
@@ -29,7 +32,7 @@ internal val TvPlayerChrome: TvPlayerColors
     @Composable get() = LocalTvPlayerChrome.current
 
 internal val TvPlayerType: TvPlayerTypography
-    @Composable get() = TvPlayerChrome.typography
+    @Composable get() = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TvPlayerChrome.mirroredTypography else TvPlayerChrome.typography
 
 @Composable
 internal fun ProvideTvPlayerChrome(content: @Composable () -> Unit) {
@@ -65,7 +68,8 @@ internal class TvPlayerColors(palette: UiStylePalette?) : PlayerOsdColors(palett
 
     val SideInset = 48.dp
     val BottomInset = 26.dp
-    val typography = TvPlayerTypography(this)
+    val typography = TvPlayerTypography(this, LayoutDirection.Ltr.startTextAlign)
+    val mirroredTypography = TvPlayerTypography(this, LayoutDirection.Rtl.startTextAlign)
 }
 
 /**
@@ -73,12 +77,12 @@ internal class TvPlayerColors(palette: UiStylePalette?) : PlayerOsdColors(palett
  * chrome at tvOS half scale, approved as is: the
  * uppercase eyebrow above titles and sections, and the SDH/FORCED chips.
  */
-internal class TvPlayerTypography(colors: PlayerOsdColors) {
+internal class TvPlayerTypography(colors: PlayerOsdColors, startAlign: TextAlign) {
     private val base = TextStyle(
         fontFamily = InterFamily,
         color = colors.Paper,
         textDirection = TextDirection.Content,
-        textAlign = TextAlign.Left,
+        textAlign = startAlign,
     )
 
     val Eyebrow = base.copy(

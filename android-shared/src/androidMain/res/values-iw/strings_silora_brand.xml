@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">השפה של התפריטים והכפתורים ב-Silora בפרופיל הזה, בכל המכשירים. שפות האודיו, הכתוביות והמטא-נתונים הן הגדרות נפרדות.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">לא נמצאו טלוויזיות עם Silora</string>
-    <string name="silora_cast_picker_noneFoundHint">טלוויזיות ברשת הזו שבהן Silora פתוח יופיעו כאן.</string>
-    <string name="silora_cast_picker_playOnSiloTv">הפעלה ב-Silora TV</string>
+    <string name="silora_cast_picker_noneFound">לא נמצאו טלוויזיות</string>
+    <string name="silora_cast_picker_noneFoundHint">טלוויזיות ברשת הזו יופיעו כאן כש-Silora פתוח בהן.</string>
+    <string name="silora_cast_picker_playOnSiloTv">בחירת מכשיר</string>
     <string name="silora_cast_picker_searching">מתבצע חיפוש טלוויזיות עם Silora…</string>
     <string name="silora_cast_picker_updateTv">יש לעדכן את Silora בטלוויזיה הזו כדי להשתמש בפרופיל שלך</string>
     <string name="silora_cast_remote_error_accountUnavailable">חשבון ה-Silora הפעיל לא זמין.</string>
-    <string name="silora_cast_remote_error_updateBoth">יש לעדכן את Silora בשני המכשירים כדי להשתמש בשלט הרחוק.</string>
+    <string name="silora_cast_remote_error_updateBoth">יש לעדכן את Silora בשני המכשירים כדי להשתמש ב-Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">הדוחות כוללים את הגרסה וה-build של אפליקציית Silora, את גרסת Android, את דגם המכשיר, את פרטי הקריסה ויומני אבחון שבדקת. פרטי זיהוי ההתקנה הפסבדונימיים לא מקושרים לחשבון בשרת שלך באירוח עצמי. שם המשתמש, האימייל, הפרופיל, כתובת השרת ומזהי סשן ההפעלה לא נכללים. הדוחות אף פעם לא נשלחים אוטומטית ועשויים להישמר עד יום אחד.</item>
         <item quantity="two">הדוחות כוללים את הגרסה וה-build של אפליקציית Silora, את גרסת Android, את דגם המכשיר, את פרטי הקריסה ויומני אבחון שבדקת. פרטי זיהוי ההתקנה הפסבדונימיים לא מקושרים לחשבון בשרת שלך באירוח עצמי. שם המשתמש, האימייל, הפרופיל, כתובת השרת ומזהי סשן ההפעלה לא נכללים. הדוחות אף פעם לא נשלחים אוטומטית ועשויים להישמר עד יומיים.</item>
@@ -29,7 +29,7 @@
     <string name="silora_notifications_push_otherBody">אפשר לפתוח את Silora כדי לראות אותה.</string>
     <string name="silora_pairing_failure_updateRequired">נדרש קודם עדכון לשרת %1$s או לאפליקציית Silora בטלוויזיה %2$s.</string>
     <string name="silora_profiles_rememberOffer_body">כש-Silora מופעל בטלוויזיה הזו, הוא יכול לדלג על המסך ”מי צופה?” ולפתוח את הפרופיל הזה. אפשר לשנות את זה בהמשך בהגדרות ← כללי ← בחירת פרופיל.</string>
-    <string name="silora_remote_battery_message">יש לאפשר ל-Silora לפעול ללא הגבלות סוללה כדי שהשלט הרחוק יישאר מחובר גם אחרי היציאה מהאפליקציה. בהגדרה ”אופטימיזציה של הסוללה” יש לבחור ב-Silora ולהגדיר ”ללא אופטימיזציה”.</string>
+    <string name="silora_remote_battery_message">יש לאפשר ל-Silora לפעול ללא הגבלות סוללה כדי ש-Silora Control יישאר מחובר גם אחרי היציאה מהאפליקציה. בהגדרה ”אופטימיזציה של הסוללה” יש לבחור ב-Silora ולהגדיר ”ללא אופטימיזציה”.</string>
     <string name="silora_search_initial">חיפוש ב-Silora</string>
     <string name="silora_search_voicePrompt">חיפוש ב-Silora</string>
     <string name="silora_servers_remove_failedToast">לא ניתן היה להסיר את השרת השמור ב-Silora. אפשר לנסות שוב.</string>

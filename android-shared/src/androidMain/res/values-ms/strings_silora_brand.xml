@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Bahasa menu dan butang Silora untuk profil ini, pada setiap peranti. Bahasa audio, sari kata dan metadata ialah tetapan yang berasingan.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Tiada TV Silora ditemui</string>
-    <string name="silora_cast_picker_noneFoundHint">TV pada rangkaian ini yang sedang membuka Silora dipaparkan di sini.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Main di TV Silora</string>
+    <string name="silora_cast_picker_noneFound">Tiada TV ditemui</string>
+    <string name="silora_cast_picker_noneFoundHint">TV pada rangkaian ini dipaparkan di sini semasa Silora dibuka padanya.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Pilih peranti</string>
     <string name="silora_cast_picker_searching">Mencari TV Silora…</string>
     <string name="silora_cast_picker_updateTv">Kemas kini Silora pada TV ini untuk menggunakan profil anda</string>
     <string name="silora_cast_remote_error_accountUnavailable">Akaun Silora yang aktif tidak tersedia.</string>
-    <string name="silora_cast_remote_error_updateBoth">Kemas kini Silora pada kedua-dua peranti untuk menggunakan Kawalan jauh.</string>
+    <string name="silora_cast_remote_error_updateBoth">Kemas kini Silora pada kedua-dua peranti untuk menggunakan Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="other">Laporan merangkumi versi dan binaan apl Silora, versi Android, model peranti, butiran ranap dan log diagnostik yang anda semak. Bukti kelayakan pemasangan bernama samaran tidak dipautkan kepada akaun pada pelayan yang anda hos sendiri. Nama pengguna, e-mel, profil, alamat pelayan dan ID sesi main balik tidak disertakan. Laporan tidak sekali-kali dihantar secara automatik dan boleh disimpan sehingga %1$d hari.</item>
     </plurals>
@@ -25,7 +25,7 @@
     <string name="silora_notifications_push_otherBody">Buka Silora untuk melihatnya.</string>
     <string name="silora_pairing_failure_updateRequired">Pelayan %1$s atau apl Silora di %2$s perlu dikemas kini dahulu.</string>
     <string name="silora_profiles_rememberOffer_body">Silora boleh melangkau skrin Siapa yang menonton dan membuka profil ini apabila dimulakan pada TV ini. Anda boleh menukarnya kemudian dalam Tetapan &gt; Umum &gt; Pemilihan profil.</string>
-    <string name="silora_remote_battery_message">Benarkan Silora berjalan tanpa sekatan bateri supaya Kawalan Jauh kekal bersambung selepas anda meninggalkan apl. Dalam Pengoptimuman bateri, pilih Silora dan tetapkan kepada Tidak dioptimumkan.</string>
+    <string name="silora_remote_battery_message">Benarkan Silora berjalan tanpa sekatan bateri supaya Silora Control kekal bersambung selepas anda meninggalkan apl. Dalam Pengoptimuman bateri, pilih Silora dan tetapkan kepada Tidak dioptimumkan.</string>
     <string name="silora_search_initial">Cari dalam Silora</string>
     <string name="silora_search_voicePrompt">Cari dalam Silora</string>
     <string name="silora_servers_remove_failedToast">Silora tidak dapat mengalih keluar pelayan yang disimpan. Sila cuba lagi.</string>

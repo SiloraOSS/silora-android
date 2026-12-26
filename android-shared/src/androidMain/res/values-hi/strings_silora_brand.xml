@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">इस प्रोफ़ाइल के लिए, हर डिवाइस पर, Silora के मेन्यू और बटन की भाषा। ऑडियो, सबटाइटल और मेटाडेटा की भाषाएँ अलग सेटिंग हैं।</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">कोई Silora टीवी नहीं मिला</string>
+    <string name="silora_cast_picker_noneFound">कोई टीवी नहीं मिला</string>
     <string name="silora_cast_picker_noneFoundHint">इस नेटवर्क पर जिन टीवी पर Silora खुला है, वे यहाँ दिखते हैं।</string>
-    <string name="silora_cast_picker_playOnSiloTv">Silora टीवी पर चलाएँ</string>
+    <string name="silora_cast_picker_playOnSiloTv">कोई डिवाइस चुनें</string>
     <string name="silora_cast_picker_searching">Silora टीवी खोजे जा रहे हैं…</string>
     <string name="silora_cast_picker_updateTv">अपनी प्रोफ़ाइल इस्तेमाल करने के लिए इस टीवी पर Silora अपडेट करें</string>
     <string name="silora_cast_remote_error_accountUnavailable">चालू Silora खाता उपलब्ध नहीं है।</string>
-    <string name="silora_cast_remote_error_updateBoth">रिमोट कंट्रोल इस्तेमाल करने के लिए दोनों डिवाइसों पर Silora अपडेट करें।</string>
+    <string name="silora_cast_remote_error_updateBoth">Silora Control इस्तेमाल करने के लिए दोनों डिवाइसों पर Silora अपडेट करें।</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">रिपोर्ट में Silora ऐप का वर्शन और बिल्ड, Android वर्शन, डिवाइस मॉडल, क्रैश की जानकारी और आपके द्वारा देखे गए डायग्नोस्टिक लॉग शामिल होते हैं। छद्मनाम वाला इंस्टॉलेशन क्रेडेंशियल आपके सेल्फ़-होस्टेड सर्वर के किसी खाते से जुड़ा नहीं होता। उपयोगकर्ता नाम, ईमेल, प्रोफ़ाइल, सर्वर पता और प्लेबैक सेशन ID शामिल नहीं किए जाते। रिपोर्टें कभी अपने-आप नहीं भेजी जातीं और इन्हें %1$d दिन तक रखा जा सकता है।</item>
         <item quantity="other">रिपोर्ट में Silora ऐप का वर्शन और बिल्ड, Android वर्शन, डिवाइस मॉडल, क्रैश की जानकारी और आपके द्वारा देखे गए डायग्नोस्टिक लॉग शामिल होते हैं। छद्मनाम वाला इंस्टॉलेशन क्रेडेंशियल आपके सेल्फ़-होस्टेड सर्वर के किसी खाते से जुड़ा नहीं होता। उपयोगकर्ता नाम, ईमेल, प्रोफ़ाइल, सर्वर पता और प्लेबैक सेशन ID शामिल नहीं किए जाते। रिपोर्टें कभी अपने-आप नहीं भेजी जातीं और इन्हें %1$d दिन तक रखा जा सकता है।</item>
@@ -27,7 +27,7 @@
     <string name="silora_notifications_push_otherBody">इसे देखने के लिए Silora खोलें।</string>
     <string name="silora_pairing_failure_updateRequired">पहले सर्वर %1$s या %2$s पर Silora ऐप को अपडेट करना होगा।</string>
     <string name="silora_profiles_rememberOffer_body">इस टीवी पर शुरू होने पर Silora “कौन देख रहा है?” स्क्रीन छोड़कर सीधे यह प्रोफ़ाइल खोल सकता है। इसे बाद में सेटिंग &gt; सामान्य &gt; प्रोफ़ाइल चयन में बदला जा सकता है।</string>
-    <string name="silora_remote_battery_message">Silora को बैटरी की पाबंदियों के बिना चलने की अनुमति दें, ताकि ऐप से बाहर जाने के बाद भी रिमोट कंट्रोल कनेक्ट रहे। बैटरी ऑप्टिमाइज़ेशन में Silora चुनें और उसे “ऑप्टिमाइज़ नहीं किया गया” पर सेट करें।</string>
+    <string name="silora_remote_battery_message">Silora को बैटरी की पाबंदियों के बिना चलने की अनुमति दें, ताकि ऐप से बाहर जाने के बाद भी Silora Control कनेक्ट रहे। बैटरी ऑप्टिमाइज़ेशन में Silora चुनें और उसे “ऑप्टिमाइज़ नहीं किया गया” पर सेट करें।</string>
     <string name="silora_search_initial">Silora में खोजें</string>
     <string name="silora_search_voicePrompt">Silora में खोजें</string>
     <string name="silora_servers_remove_failedToast">Silora सेव किया गया सर्वर नहीं हटा सका। कृपया फिर से कोशिश करें।</string>

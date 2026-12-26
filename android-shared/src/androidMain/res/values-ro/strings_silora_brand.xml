@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Limba meniurilor și a butoanelor aplicației Silora pentru acest profil, pe toate dispozitivele. Limbile pentru audio, subtitrări și metadate sunt setări separate.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Nu s-au găsit televizoare Silora</string>
-    <string name="silora_cast_picker_noneFoundHint">Televizoarele din această rețea pe care Silora este deschis apar aici.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Redați pe Silora TV</string>
+    <string name="silora_cast_picker_noneFound">Nu s-au găsit televizoare</string>
+    <string name="silora_cast_picker_noneFoundHint">Televizoarele din această rețea apar aici cât timp aplicația Silora este deschisă pe acestea.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Alegeți un dispozitiv</string>
     <string name="silora_cast_picker_searching">Se caută televizoare Silora…</string>
     <string name="silora_cast_picker_updateTv">Actualizați aplicația Silora pe acest televizor pentru a folosi profilul dvs.</string>
     <string name="silora_cast_remote_error_accountUnavailable">Contul Silora activ nu este disponibil.</string>
-    <string name="silora_cast_remote_error_updateBoth">Actualizați aplicația Silora pe ambele dispozitive pentru a folosi funcția Control de la distanță.</string>
+    <string name="silora_cast_remote_error_updateBoth">Actualizați aplicația Silora pe ambele dispozitive pentru a folosi Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Rapoartele includ versiunea și buildul aplicației Silora, versiunea Android, modelul dispozitivului, detaliile blocării și jurnalele de diagnosticare pe care le examinați. O credențială pseudonimă de instalare nu este asociată cu un cont de pe serverul dvs. auto-găzduit. Numele de utilizator, adresa de e-mail, profilul, adresa serverului și ID-urile sesiunilor de redare sunt omise. Rapoartele nu sunt trimise niciodată automat și pot fi păstrate până la %1$d zi.</item>
         <item quantity="few">Rapoartele includ versiunea și buildul aplicației Silora, versiunea Android, modelul dispozitivului, detaliile blocării și jurnalele de diagnosticare pe care le examinați. O credențială pseudonimă de instalare nu este asociată cu un cont de pe serverul dvs. auto-găzduit. Numele de utilizator, adresa de e-mail, profilul, adresa serverului și ID-urile sesiunilor de redare sunt omise. Rapoartele nu sunt trimise niciodată automat și pot fi păstrate până la %1$d zile.</item>
@@ -29,7 +29,7 @@
     <string name="silora_notifications_push_otherBody">Deschideți Silora pentru a o vedea.</string>
     <string name="silora_pairing_failure_updateRequired">Mai întâi este necesară o actualizare a serverului %1$s sau a aplicației Silora de pe televizorul %2$s.</string>
     <string name="silora_profiles_rememberOffer_body">Silora poate omite ecranul „Cine vizionează?” și poate deschide acest profil la pornirea pe acest televizor. Puteți modifica opțiunea mai târziu în Setări &gt; General &gt; Selectare profil.</string>
-    <string name="silora_remote_battery_message">Permiteți aplicației Silora să ruleze fără restricții de baterie, ca controlul de la distanță să rămână conectat după ce ieșiți din aplicație. În Optimizarea bateriei, alegeți Silora și setați opțiunea Neoptimizată.</string>
+    <string name="silora_remote_battery_message">Permiteți aplicației Silora să ruleze fără restricții de baterie, ca funcția Silora Control să rămână conectată după ce ieșiți din aplicație. În Optimizarea bateriei, alegeți Silora și setați opțiunea Neoptimizată.</string>
     <string name="silora_search_initial">Căutați în Silora</string>
     <string name="silora_search_voicePrompt">Căutați în Silora</string>
     <string name="silora_servers_remove_failedToast">Silora nu a putut elimina serverul salvat. Încercați din nou.</string>

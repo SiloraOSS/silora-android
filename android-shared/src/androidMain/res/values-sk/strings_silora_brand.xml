@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Jazyk ponúk a tlačidiel aplikácie Silora pre tento profil vo všetkých zariadeniach. Jazyky zvuku, titulkov a metadát sa nastavujú samostatne.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Nenašli sa žiadne televízory s aplikáciou Silora</string>
-    <string name="silora_cast_picker_noneFoundHint">Tu sa zobrazia televízory v tejto sieti, na ktorých je otvorená aplikácia Silora.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Prehrať na televízore s aplikáciou Silora</string>
+    <string name="silora_cast_picker_noneFound">Nenašli sa žiadne televízory</string>
+    <string name="silora_cast_picker_noneFoundHint">Televízory v tejto sieti sa tu zobrazia, kým je na nich otvorená aplikácia Silora.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Vybrať zariadenie</string>
     <string name="silora_cast_picker_searching">Hľadajú sa televízory s aplikáciou Silora…</string>
     <string name="silora_cast_picker_updateTv">Aktualizujte aplikáciu Silora na tomto televízore, aby ste mohli použiť svoj profil</string>
     <string name="silora_cast_remote_error_accountUnavailable">Aktívny účet Silora nie je dostupný.</string>
-    <string name="silora_cast_remote_error_updateBoth">Aktualizujte aplikáciu Silora na oboch zariadeniach, aby ste mohli používať diaľkové ovládanie.</string>
+    <string name="silora_cast_remote_error_updateBoth">Aktualizujte aplikáciu Silora na oboch zariadeniach, aby ste mohli používať funkciu Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Hlásenia obsahujú verziu a zostavu aplikácie Silora, verziu systému Android, model zariadenia, podrobnosti o zlyhaní a diagnostické denníky, ktoré si prezriete. Pseudonymné poverenie inštalácie nie je prepojené s účtom na vašom vlastnom serveri. Používateľské meno, e-mail, profil, adresa servera a ID relácií prehrávania sa vynechávajú. Hlásenia sa nikdy neodosielajú automaticky a môžu sa uchovávať najviac %1$d deň.</item>
         <item quantity="few">Hlásenia obsahujú verziu a zostavu aplikácie Silora, verziu systému Android, model zariadenia, podrobnosti o zlyhaní a diagnostické denníky, ktoré si prezriete. Pseudonymné poverenie inštalácie nie je prepojené s účtom na vašom vlastnom serveri. Používateľské meno, e-mail, profil, adresa servera a ID relácií prehrávania sa vynechávajú. Hlásenia sa nikdy neodosielajú automaticky a môžu sa uchovávať najviac %1$d dni.</item>
@@ -31,7 +31,7 @@
     <string name="silora_notifications_push_otherBody">Zobrazíte ho v aplikácii Silora.</string>
     <string name="silora_pairing_failure_updateRequired">Server %1$s alebo aplikáciu Silora v televízore %2$s treba najprv aktualizovať.</string>
     <string name="silora_profiles_rememberOffer_body">Silora môže preskočiť obrazovku Kto sa pozerá a pri spustení na tomto televízore otvoriť tento profil. Neskôr to môžete zmeniť v časti Nastavenia &gt; Všeobecné &gt; Výber profilu.</string>
-    <string name="silora_remote_battery_message">Povoľte aplikácii Silora bežať bez obmedzení batérie, aby Diaľkové ovládanie zostalo pripojené aj po opustení aplikácie. V časti Optimalizácia batérie vyberte Silora a nastavte možnosť Neoptimalizované.</string>
+    <string name="silora_remote_battery_message">Povoľte aplikácii Silora bežať bez obmedzení batérie, aby funkcia Silora Control zostala pripojená aj po opustení aplikácie. V časti Optimalizácia batérie vyberte Silora a nastavte možnosť Neoptimalizované.</string>
     <string name="silora_search_initial">Hľadať v aplikácii Silora</string>
     <string name="silora_search_voicePrompt">Hľadať v aplikácii Silora</string>
     <string name="silora_servers_remove_failedToast">Aplikácii Silora sa nepodarilo odstrániť uložený server. Skúste to znova.</string>

@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">A Silora menüinek és gombjainak nyelve ennél a profilnál, minden eszközön. A hang, a felirat és a metaadatok nyelve külön beállítás.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Nem található Silora TV</string>
-    <string name="silora_cast_picker_noneFoundHint">Az ezen a hálózaton lévő, előtérben futó Silora TV-k itt jelennek meg.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Lejátszás Silora TV-n</string>
+    <string name="silora_cast_picker_noneFound">Nem található TV</string>
+    <string name="silora_cast_picker_noneFoundHint">Az ezen a hálózaton lévő TV-k itt jelennek meg, amíg a Silora meg van nyitva rajtuk.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Eszköz kiválasztása</string>
     <string name="silora_cast_picker_searching">Silora TV-k keresése…</string>
     <string name="silora_cast_picker_updateTv">Frissítse a Silót ezen a TV-n, hogy használhassa a profilját</string>
     <string name="silora_cast_remote_error_accountUnavailable">Az aktív Silora-fiók nem érhető el.</string>
-    <string name="silora_cast_remote_error_updateBoth">A Távvezérlés használatához frissítse a Silót mindkét eszközön.</string>
+    <string name="silora_cast_remote_error_updateBoth">A Silora Control használatához frissítse a Silót mindkét eszközön.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">A jelentések tartalmazzák a Silora alkalmazás verzióját és buildszámát, az Android-verziót, az eszköz típusát, az összeomlás részleteit és az Ön által áttekintett diagnosztikai naplókat. Az álnevesített telepítési hitelesítő adat nem kapcsolódik az Ön saját üzemeltetésű szerverén lévő fiókhoz. A felhasználónév, az e-mail-cím, a profil, a szervercím és a lejátszási munkamenet-azonosítók kimaradnak. A Silora soha nem küldi el automatikusan a jelentéseket, és legfeljebb %1$d napig tárolhatók.</item>
         <item quantity="other">A jelentések tartalmazzák a Silora alkalmazás verzióját és buildszámát, az Android-verziót, az eszköz típusát, az összeomlás részleteit és az Ön által áttekintett diagnosztikai naplókat. Az álnevesített telepítési hitelesítő adat nem kapcsolódik az Ön saját üzemeltetésű szerverén lévő fiókhoz. A felhasználónév, az e-mail-cím, a profil, a szervercím és a lejátszási munkamenet-azonosítók kimaradnak. A Silora soha nem küldi el automatikusan a jelentéseket, és legfeljebb %1$d napig tárolhatók.</item>
@@ -27,7 +27,7 @@
     <string name="silora_notifications_push_otherBody">A megtekintéshez nyissa meg a Silót.</string>
     <string name="silora_pairing_failure_updateRequired">A(z) %1$s szervert vagy a(z) %2$s TV-n lévő Silora alkalmazást előbb frissíteni kell.</string>
     <string name="silora_profiles_rememberOffer_body">A Silora kihagyhatja a „Ki néz?” képernyőt, és megnyithatja ezt a profilt, amikor ezen a TV-n elindul. Ezt később itt módosíthatja: Beállítások &gt; Általános &gt; Profilválasztás.</string>
-    <string name="silora_remote_battery_message">Engedélyezze, hogy a Silora akkumulátorkorlátozások nélkül fusson, így a Távvezérlés az alkalmazásból való kilépés után is csatlakozva maradhat. Az „Akkumulátor-optimalizálás” részben válassza a Silót, és állítsa „Nincs optimalizálva” értékre.</string>
+    <string name="silora_remote_battery_message">Engedélyezze, hogy a Silora akkumulátorkorlátozások nélkül fusson, így a Silora Control az alkalmazásból való kilépés után is csatlakozva maradhat. Az „Akkumulátor-optimalizálás” részben válassza a Silót, és állítsa „Nincs optimalizálva” értékre.</string>
     <string name="silora_search_initial">Keresés a Silóban</string>
     <string name="silora_search_voicePrompt">Keresés a Silóban</string>
     <string name="silora_servers_remove_failedToast">A Silora nem tudta eltávolítani a mentett szervert. Próbálja újra.</string>

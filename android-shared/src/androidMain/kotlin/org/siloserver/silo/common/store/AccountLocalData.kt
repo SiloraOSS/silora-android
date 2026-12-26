@@ -15,6 +15,7 @@ import org.siloserver.silo.common.admin.AdminMenuPreferences
 import org.siloserver.silo.common.search.RecentSearchesStore
 import org.siloserver.silo.common.profiles.ProfileLaunchPreferences
 import org.siloserver.silo.common.settings.AccountDeviceSettings
+import org.siloserver.silo.common.settings.SharedPreferencesSettingsWriteJournal
 import org.siloserver.silo.common.settings.UiStyleStore
 import org.siloserver.silo.model.server.ServerEntry
 import org.siloserver.silo.network.ServerRegistry
@@ -94,6 +95,7 @@ class AccountLocalData(
         purgeDataStoreFiles(live)
         jsonState.deleteAccountsExcept(live)
         launchPreferences?.retainAccounts(live)
+        SharedPreferencesSettingsWriteJournal.retainAccounts(live)
         if (dropSettledLegacy && nothingLeftToAdopt()) dropLegacy()
     }
 
@@ -263,6 +265,7 @@ class AccountLocalData(
             RequestSearchPreferences.PREFS_NAME,
             RecentSearchesStore.PREFS_NAME,
             UiStyleStore.PREFS_NAME,
+            SharedPreferencesSettingsWriteJournal.PREFS_NAME,
         ) + HASHED_CACHE_PREFS
 
         /**

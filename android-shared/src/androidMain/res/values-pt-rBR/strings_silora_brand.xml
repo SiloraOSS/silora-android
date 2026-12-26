@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">O idioma dos menus e botões do Silora para este perfil, em todos os dispositivos. Os idiomas de áudio, legendas e metadados são configurações separadas.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Nenhuma TV com Silora encontrada</string>
-    <string name="silora_cast_picker_noneFoundHint">As TVs desta rede com o Silora aberto aparecem aqui.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Reproduzir na Silora TV</string>
+    <string name="silora_cast_picker_noneFound">Nenhuma TV encontrada</string>
+    <string name="silora_cast_picker_noneFoundHint">As TVs desta rede aparecem aqui enquanto o Silora estiver aberto nelas.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Escolher um dispositivo</string>
     <string name="silora_cast_picker_searching">Procurando TVs com Silora…</string>
     <string name="silora_cast_picker_updateTv">Atualize o Silora nesta TV para usar seu perfil</string>
     <string name="silora_cast_remote_error_accountUnavailable">A conta ativa do Silora não está disponível.</string>
-    <string name="silora_cast_remote_error_updateBoth">Atualize o Silora nos dois dispositivos para usar o controle remoto.</string>
+    <string name="silora_cast_remote_error_updateBoth">Atualize o Silora nos dois dispositivos para usar o Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Os relatórios incluem a versão e o build do app Silora, a versão do Android, o modelo do dispositivo, detalhes da falha e os logs de diagnóstico que você revisar. Uma credencial pseudônima da instalação não é vinculada a uma conta no seu servidor auto-hospedado. Nome de usuário, e-mail, perfil, endereço do servidor e IDs de sessão de reprodução são omitidos. Os relatórios nunca são enviados automaticamente e podem ser mantidos por até %1$d dia.</item>
         <item quantity="many">Os relatórios incluem a versão e o build do app Silora, a versão do Android, o modelo do dispositivo, detalhes da falha e os logs de diagnóstico que você revisar. Uma credencial pseudônima da instalação não é vinculada a uma conta no seu servidor auto-hospedado. Nome de usuário, e-mail, perfil, endereço do servidor e IDs de sessão de reprodução são omitidos. Os relatórios nunca são enviados automaticamente e podem ser mantidos por até %1$d de dias.</item>
@@ -29,7 +29,7 @@
     <string name="silora_notifications_push_otherBody">Abra o Silora para ver.</string>
     <string name="silora_pairing_failure_updateRequired">%1$s ou o app Silora em %2$s precisa ser atualizado primeiro.</string>
     <string name="silora_profiles_rememberOffer_body">O Silora pode pular a tela “Quem está assistindo?” e abrir este perfil ao iniciar nesta TV. Você pode mudar isso depois em Configurações &gt; Geral &gt; Seleção de perfil.</string>
-    <string name="silora_remote_battery_message">Permita que o Silora seja executado sem restrições de bateria para que o Controle remoto continue conectado depois que você sair do app. Em Otimização de bateria, escolha Silora e defina como Não otimizado.</string>
+    <string name="silora_remote_battery_message">Permita que o Silora seja executado sem restrições de bateria para que o Silora Control continue conectado depois que você sair do app. Em Otimização de bateria, escolha Silora e defina como Não otimizado.</string>
     <string name="silora_search_initial">Buscar no Silora</string>
     <string name="silora_search_voicePrompt">Buscar no Silora</string>
     <string name="silora_servers_remove_failedToast">O Silora não conseguiu remover o servidor salvo. Tente novamente.</string>

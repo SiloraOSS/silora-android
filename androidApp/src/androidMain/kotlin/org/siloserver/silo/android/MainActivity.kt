@@ -1,6 +1,8 @@
 package org.siloserver.silo.android
 
 import android.Manifest
+import android.app.ActivityManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -22,6 +24,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,7 +37,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.lifecycleScope
 import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.settings.UiStyleStore
-import org.siloserver.silo.common.diagnostics.DiagnosticsLifecycleLogger
 import org.siloserver.silo.android.downloads.LEGACY_PUBLIC_DOWNLOAD_PERMISSION
 import org.siloserver.silo.android.downloads.hasLegacyPublicDownloadPermission
 import org.siloserver.silo.android.auth.ActiveProfileReset
@@ -43,10 +46,14 @@ import org.siloserver.silo.android.profiles.launchOnlyProfileId
 import org.siloserver.silo.android.profiles.profileLaunchAction
 import org.siloserver.silo.android.push.PushNotificationPresenter
 import org.siloserver.silo.android.ui.navigation.AppNavigation
+import org.siloserver.silo.android.ui.screens.livetv.LocalLivePictureInPicture
 import org.siloserver.silo.android.ui.screens.settings.PhoneUpdates
+import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
+import org.siloserver.silo.common.pip.SiloPictureInPictureSurface
 import org.siloserver.silo.android.ui.navigation.ExternalRouteRequest
 import org.siloserver.silo.android.ui.navigation.ExternalRouteRequestFactory
 import org.siloserver.silo.android.ui.navigation.Route
+import org.siloserver.silo.android.ui.navigation.SoloPlayer
 import org.siloserver.silo.android.ui.navigation.clearConsumedExternalRouteRequest
 import org.siloserver.silo.android.ui.navigation.contentDeepLinkRouteOrNull
 import org.siloserver.silo.android.ui.navigation.ExternalRouteScope
@@ -68,13 +75,11 @@ import org.siloserver.silo.common.watchparty.WatchPartyExperiment
 import org.siloserver.silo.android.ui.screens.onboarding.OnboardingTourLocalCache
 import org.siloserver.silo.android.ui.theme.SiloTheme
 import org.siloserver.silo.common.network.ServerReachabilityMonitor
-import org.siloserver.silo.common.pip.SiloPictureInPictureCoordinator
 import org.siloserver.silo.common.profiles.ProfileAwayTracker
 import org.siloserver.silo.common.profiles.ProfileLaunchBehavior
 import org.siloserver.silo.common.profiles.ProfileLaunchPreferences
 import org.siloserver.silo.common.profiles.ProfileSelectionPrompt
 import org.siloserver.silo.common.profiles.profileSelectionPrompt
-import org.siloserver.silo.common.pip.SiloPictureInPictureSurface
 import org.siloserver.silo.common.settings.PlayerSettingsStore
 import org.siloserver.silo.common.settings.ServerDrivenConfigRefresher
 import org.siloserver.silo.common.startup.StartupArtworkPlan
@@ -89,6 +94,8 @@ import org.siloserver.silo.repository.AuthRepository
 import org.siloserver.silo.repository.PersonalDataRepository
 import org.siloserver.silo.repository.ProfileCommitResult
 import org.siloserver.silo.repository.ProfileRepository
+import org.siloserver.silo.repository.SavedServerCheck
+import org.siloserver.silo.repository.SavedServerValidator
 import org.siloserver.silo.repository.SectionRepository
 import org.siloserver.silo.repository.port.HomeCachePort
 import kotlinx.coroutines.CancellationException
@@ -101,6 +108,8 @@ import kotlinx.coroutines.launch
 import org.koin.java.KoinJavaComponent.get
 
 class MainActivity : ComponentActivity() {
+    // Solo video now has its own window. Only Live TV can shrink this activity.
+    private val livePictureInPicture = SiloPictureInPictureCoordinator()
     private var updateLaunch by mutableStateOf(0)
 
     companion object {
@@ -116,6 +125,13 @@ class MainActivity : ComponentActivity() {
         // follows the return rule instead. Mirrors MainTvActivity.
         @Volatile
         private var hasResolvedLaunchProfile = false
+
+        // Whether that launch asked who's watching. Until a profile is picked
+        // the question stands, also after the page for an unusable server.
+        @Volatile
+        private var launchAskedForProfile = false
+
+        private const val EXTRA_HANDED_ON = "org.siloserver.silo.HANDED_ON"
 
         // Saved accounts migrated from one-account-per-server lack their
         // server user id and username; fill them in once per process.
@@ -149,6 +165,10 @@ class MainActivity : ComponentActivity() {
          * playing meanwhile.
          */
         private const val LAUNCH_PROFILE_LIST_TIMEOUT_MS = 3_000L
+
+        /** Start routes that open the active server; Change Account and Downloads don't need it. */
+        private val serverStartRoutes =
+            setOf(Route.Home.route, Route.OnboardingTour.route, Route.ProfileSelection.route, Route.Login.route)
     }
 
     private val externalRouteRequestFactory = ExternalRouteRequestFactory()
@@ -175,6 +195,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (yieldToFirstCopy()) return
+        if (savedInstanceState == null) keepVideoSmallFor(intent)
         consumedExternalRoute = savedInstanceState?.getString(STATE_CONSUMED_EXTERNAL_ROUTE)
         enableEdgeToEdge()
         maybeRequestNotificationPermission()
@@ -196,6 +218,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) PhoneUpdates.onLaunch(this)
         setContent {
             var startRoute by remember { mutableStateOf<String?>(null) }
+            var serverCheck by remember { mutableStateOf<SavedServerCheck?>(null) }
             val pendingExternalRoute by pendingExternalRouteRequests.collectAsState()
             var splashPlaybackComplete by remember { mutableStateOf(hasShownColdSplash) }
             // Profile Selection: from the moment Silo returns and the setting
@@ -205,6 +228,9 @@ class MainActivity : ComponentActivity() {
             val profileCoverVisible by profileAwayTracker.selectionRequired.collectAsState()
 
             LaunchedEffect(Unit) {
+                // Also after Back closed Silo while its process stayed, which
+                // plays no splash. Not when Android recreates this screen.
+                val opened = !splashPlaybackComplete || savedInstanceState == null
                 val route = resolveStartDestination()
                 startRoute = route
                 // Capture unconditionally: a notification tapped while the
@@ -219,6 +245,24 @@ class MainActivity : ComponentActivity() {
                 }
                 launchAuthenticatedStartupWarmup(route)
                 launchAccountBackfill()
+                // While the splash plays, ask whether the server can still be
+                // used (silo-apple `checkInitialState`). The launch never
+                // waits for this: an answer after the splash replaces the
+                // saved route only while its first screen still shows.
+                if (opened && route in serverStartRoutes) {
+                    val check = get<SavedServerValidator>(SavedServerValidator::class.java).check()
+                    val sessionEnded = get<TokenManager>(TokenManager::class.java).getAccessToken().isNullOrBlank()
+                    when {
+                        // AppNavigation shows a late problem, and hears by
+                        // itself of a session that ends from now on.
+                        splashPlaybackComplete -> Unit
+                        check is SavedServerCheck.Recovery -> startRoute = Route.ServerRecovery(check).route
+                        sessionEnded -> startRoute = routeWithoutSession()
+                    }
+                    serverCheck = check
+                } else if (opened) {
+                    serverCheck = SavedServerCheck.Undecided
+                }
             }
 
             val uiStyleStore = remember { get<UiStyleStore>(UiStyleStore::class.java) }
@@ -253,59 +297,52 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            AppNavigation(
-                                startDestination = resolvedRoute,
-                                pendingExternalRoute = pendingExternalRoute,
-                                onRequeueExternalRoute = { route ->
-                                    // A fresh request: clear the consumed marker so
-                                    // this re-delivery is not mistaken for the
-                                    // already-followed original.
-                                    consumedExternalRoute = null
-                                    intent?.removeExtra(EXTRA_EXTERNAL_ROUTE_CONSUMED)
-                                    pendingExternalRouteRequests.value =
-                                        externalRouteRequestFactory.create(route)
-                                },
-                                onExternalRouteConsumed = { consumedRequest ->
-                                    // Record the delivery in two places. The Intent
-                                    // extra covers in-process Activity recreation,
-                                    // which re-parses the retained Intent in
-                                    // onCreate and would otherwise yank the user
-                                    // back to a link they already followed. It is
-                                    // process-local, so the saved-state route below
-                                    // is what covers process death.
-                                    intent?.putExtra(EXTRA_EXTERNAL_ROUTE_CONSUMED, true)
-                                    consumedExternalRoute = consumedRequest.route
-                                    pendingExternalRouteRequests.update { pendingRequest ->
-                                        clearConsumedExternalRouteRequest(
-                                            pendingRequest = pendingRequest,
-                                            consumedRequest = consumedRequest,
-                                        )
-                                    }
-                                },
-                            )
+                            CompositionLocalProvider(LocalLivePictureInPicture provides livePictureInPicture) {
+                                AppNavigation(
+                                    startDestination = resolvedRoute,
+                                    serverCheck = serverCheck,
+                                    resolveLaunchRoute = ::resolveStartDestination,
+                                    pendingExternalRoute = pendingExternalRoute,
+                                    onRequeueExternalRoute = { route ->
+                                        // A fresh request: clear the consumed marker so
+                                        // this re-delivery is not mistaken for the
+                                        // already-followed original.
+                                        consumedExternalRoute = null
+                                        intent?.removeExtra(EXTRA_EXTERNAL_ROUTE_CONSUMED)
+                                        pendingExternalRouteRequests.value =
+                                            externalRouteRequestFactory.create(route)
+                                    },
+                                    onExternalRouteConsumed = { consumedRequest ->
+                                        // Record the delivery in two places. The Intent
+                                        // extra covers in-process Activity recreation,
+                                        // which re-parses the retained Intent in
+                                        // onCreate and would otherwise yank the user
+                                        // back to a link they already followed. It is
+                                        // process-local, so the saved-state route below
+                                        // is what covers process death.
+                                        intent?.putExtra(EXTRA_EXTERNAL_ROUTE_CONSUMED, true)
+                                        consumedExternalRoute = consumedRequest.route
+                                        pendingExternalRouteRequests.update { pendingRequest ->
+                                            clearConsumedExternalRouteRequest(
+                                                pendingRequest = pendingRequest,
+                                                consumedRequest = consumedRequest,
+                                            )
+                                        }
+                                    },
+                                )
+                            }
                             if (PhoneUpdates.available) {
                                 val pipCoordinator = remember {
                                     get<SiloPictureInPictureCoordinator>(SiloPictureInPictureCoordinator::class.java)
                                 }
                                 val inPictureInPicture by pipCoordinator.isInPictureInPictureMode.collectAsState()
-                                PhoneUpdates.Dialogs(ready = !profileCoverVisible && !inPictureInPicture, launch = updateLaunch)
-                            }
-                            if (profileCoverVisible) {
-                                // Swallows touches too, so nothing on the previous
-                                // profile's screens can be tapped meanwhile.
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Black)
-                                        .pointerInput(Unit) {
-                                            awaitPointerEventScope {
-                                                while (true) {
-                                                    awaitPointerEvent().changes.forEach { it.consume() }
-                                                }
-                                            }
-                                        },
+                                val liveInPip by livePictureInPicture.isInPictureInPictureMode.collectAsState()
+                                PhoneUpdates.Dialogs(
+                                    ready = !profileCoverVisible && !inPictureInPicture && !liveInPip,
+                                    launch = updateLaunch,
                                 )
                             }
+                            if (profileCoverVisible) ProfileCover()
                         }
                     }
                 }
@@ -313,13 +350,42 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Opening Silo while the video player covers it can start a second copy of
+     * this activity on top of both. A link goes to the first copy instead,
+     * which closes the player above it. Anything else, such as Silo's icon,
+     * names no page, so it only uncovers what was showing. A copy in another
+     * app's task stays there, and a link is handed on once, so two copies never
+     * pass it back and forth.
+     */
+    private fun yieldToFirstCopy(): Boolean {
+        if (isTaskRoot || intent.getBooleanExtra(EXTRA_HANDED_ON, false)) return false
+        if (taskBaseActivity() != componentName) return false
+        // Finish first, or Android gives the link back to this copy.
+        finish()
+        if (intent.data != null || intent.hasExtra(PushNotificationPresenter.EXTRA_NAV_ROUTE)) {
+            startActivity(
+                Intent(intent)
+                    .setClass(this, MainActivity::class.java)
+                    .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(EXTRA_HANDED_ON, true),
+            )
+        }
+        return true
+    }
+
+    /** The first activity of this one's task, also when Android has yet to restore it. */
+    @Suppress("DEPRECATION") // TaskInfo.taskId needs Android 10.
+    private fun taskBaseActivity(): ComponentName? =
+        getSystemService(ActivityManager::class.java).appTasks
+            // Another task, such as the small video window's, can close while this reads it.
+            .firstNotNullOfOrNull { task -> runCatching { task.taskInfo }.getOrNull()?.takeIf { it.id == taskId } }
+            ?.baseActivity
+
     override fun onStart() {
         super.onStart()
-        DiagnosticsLifecycleLogger.state("foreground")
-        get<ProfileAwayTracker>(ProfileAwayTracker::class.java).onForeground()
+        get<SiloPresence>(SiloPresence::class.java).onStart()
         val refresher = get<ServerDrivenConfigRefresher>(ServerDrivenConfigRefresher::class.java)
-        val monitor = get<ServerReachabilityMonitor>(ServerReachabilityMonitor::class.java)
-        monitor.startForeground()
         lifecycleScope.launch(Dispatchers.IO) { refresher.refreshIfStale() }
         // A return to Silo: the open account's profiles and profile limit
         // may have changed elsewhere, and the profile switcher reads both.
@@ -337,12 +403,12 @@ class MainActivity : ComponentActivity() {
     }
 
     // `locale|layoutDirection` are handled in place, so a language chosen in
-    // system settings while this stays started (picture-in-picture, split
+    // system settings while this stays started (beside picture-in-picture, split
     // screen) arrives here rather than as a recreation.
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         // attachBaseContext fixed this activity's locale; a change it can't take in place
-        // recreates it, though not in picture-in-picture: leaving it brings another change.
+        // recreates it after Live TV leaves Picture in Picture.
         if (!isInPictureInPictureMode && AppLocales.needsRecreate(this)) return recreate()
         get<AppLanguageStore>(AppLanguageStore::class.java).check(this)
     }
@@ -363,7 +429,25 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(EXTRA_EXTERNAL_ROUTE_CONSUMED)
         consumedExternalRoute = null
         setIntent(intent)
+        keepVideoSmallFor(intent)
         lifecycleScope.launch { queueExternalRouteFrom(intent) }
+    }
+
+    /** A link, notification or shortcut opens something else than the video. Silo's icon doesn't. */
+    private fun keepVideoSmallFor(intent: Intent) {
+        if (intent.action != Intent.ACTION_MAIN) get<SoloPlayer>(SoloPlayer::class.java).keepSmall()
+    }
+
+    // As on iPhone: back in Silo, a video that went small as the viewer left fills the screen again.
+    override fun onResume() {
+        super.onResume()
+        get<SiloPresence>(SiloPresence::class.java).onResume(SiloWindow.App)
+        get<SoloPlayer>(SoloPlayer::class.java).returnToVideo(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        get<SiloPresence>(SiloPresence::class.java).onPause()
     }
 
     /**
@@ -374,31 +458,20 @@ class MainActivity : ComponentActivity() {
      * the write.
      */
     override fun onStop() {
-        DiagnosticsLifecycleLogger.state("background")
         super.onStop()
-        // A configuration-change recreation is not leaving Silo.
-        if (!isChangingConfigurations) {
-            get<ProfileAwayTracker>(ProfileAwayTracker::class.java).onBackground()
-        }
-        val monitor = get<ServerReachabilityMonitor>(ServerReachabilityMonitor::class.java)
-        monitor.stopForeground()
+        get<SiloPresence>(SiloPresence::class.java).onStop(isChangingConfigurations)
         val store = get<PlayerSettingsStore>(PlayerSettingsStore::class.java)
         lifecycleScope.launch { store.flushPendingDeviceSettings() }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        get<SiloPictureInPictureCoordinator>(SiloPictureInPictureCoordinator::class.java)
-            .enterPictureInPictureIfEligible(this, SiloPictureInPictureSurface.Mobile)
+        livePictureInPicture.enterPictureInPictureIfEligible(this, SiloPictureInPictureSurface.Mobile)
     }
 
-    override fun onPictureInPictureModeChanged(
-        isInPictureInPictureMode: Boolean,
-        newConfig: Configuration,
-    ) {
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        get<SiloPictureInPictureCoordinator>(SiloPictureInPictureCoordinator::class.java)
-            .setInPictureInPictureMode(isInPictureInPictureMode)
+        livePictureInPicture.setInPictureInPictureMode(isInPictureInPictureMode)
     }
 
     private fun maybeRequestNotificationPermission() {
@@ -543,6 +616,10 @@ class MainActivity : ComponentActivity() {
     private fun String.isAuthenticatedStartRoute(): Boolean =
         this == Route.Home.route || this == Route.Downloads.route
 
+    /** The start route while the active account has no session. */
+    private fun routeWithoutSession(): String =
+        if (get<ServerRegistry>(ServerRegistry::class.java).hasOtherSession()) Route.ChangeAccount.ROUTE else Route.Login.route
+
     /**
      * Decides which auth-flow screen to land on.
      *
@@ -578,14 +655,12 @@ class MainActivity : ComponentActivity() {
 
         // Automatic reopens the last tile (multi-account spec §4.2), whichever
         // server and account it is on. The registry normally still has that
-        // account active; it differs only when a sign-in for another account
-        // was left unfinished. A tile that is gone falls through to the picker.
+        // account active; it differs when another account was opened, or its
+        // sign-in left unfinished, before a profile was chosen there. A tile
+        // that is gone falls through to the picker.
         if (processStart && launchPreferences.state.value.behavior == ProfileLaunchBehavior.Automatic) {
-            val tile = launchPreferences.restorableTile(registry.accounts.value)
-            if (tile != null &&
-                (tile.serverId != registry.activeServerId.value || tile.accountId != registry.activeAccountId.value)
-            ) {
-                authRepository.switchToAccount(tile.serverId, tile.accountId)
+            launchPreferences.tileElsewhere(registry.accounts.value, registry.activeAccountId.value)?.let { (tile, opensProfile) ->
+                authRepository.switchToAccount(tile.serverId, tile.accountId, keepsProfile = opensProfile)
             }
         }
 
@@ -620,7 +695,7 @@ class MainActivity : ComponentActivity() {
         // account's username filled in).
         val accessToken = tokenManager.getAccessToken()
         if (accessToken.isNullOrBlank()) {
-            return if (registry.hasOtherSession()) Route.ChangeAccount.ROUTE else Route.Login.route
+            return routeWithoutSession()
         }
 
         // Profile Selection (silo-apple `ProfileLaunchState.resolution`). A
@@ -633,9 +708,14 @@ class MainActivity : ComponentActivity() {
             // A process the playback service started (Android's media
             // resumption) can already be playing this profile's audiobook;
             // that is use of the profile, as on a return.
-            launchPreferences.requiresSelectionAtLaunch() && !profileAwayTracker.keepsProfileActive()
+            (launchPreferences.requiresSelectionAtLaunch() && !profileAwayTracker.keepsProfileActive())
+                .also { launchAskedForProfile = it }
         } else {
-            profileAwayTracker.selectionRequired.value
+            // Also an interval still recorded with no request up: one that
+            // ended while the page for an unusable server was showing.
+            profileAwayTracker.selectionRequired.value ||
+                (launchAskedForProfile && tokenManager.getProfileId().isNullOrBlank()) ||
+                (launchPreferences.requiresSelectionAfterBackground() && !profileAwayTracker.keepsProfileActive())
         }
         val savedAccounts = registry.accounts.value.size
 
@@ -851,4 +931,24 @@ class MainActivity : ComponentActivity() {
         )
         return hasLocalDownloadsForScope(storage, serverId, accountId, profileId)
     }
+}
+
+/**
+ * Hides one profile's screens while Silo decides whether to ask who is
+ * watching. Swallows touches too, so nothing under it can be tapped meanwhile.
+ */
+@Composable
+internal fun ProfileCover() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            },
+    )
 }

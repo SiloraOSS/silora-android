@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">„Silora“ meniu ir mygtukų kalba šiam profiliui visuose įrenginiuose. Garso, subtitrų ir metaduomenų kalbos nustatomos atskirai.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">„Silora“ televizorių nerasta</string>
+    <string name="silora_cast_picker_noneFound">Televizorių nerasta</string>
     <string name="silora_cast_picker_noneFoundHint">Čia rodomi šiame tinkle esantys televizoriai, kuriuose atidaryta „Silora“.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Leisti „Silora“ televizoriuje</string>
+    <string name="silora_cast_picker_playOnSiloTv">Pasirinkti įrenginį</string>
     <string name="silora_cast_picker_searching">Ieškoma „Silora“ televizorių…</string>
     <string name="silora_cast_picker_updateTv">Atnaujinkite „Silora“ šiame televizoriuje, kad galėtumėte naudoti savo profilį</string>
     <string name="silora_cast_remote_error_accountUnavailable">Aktyvi „Silora“ paskyra nepasiekiama.</string>
-    <string name="silora_cast_remote_error_updateBoth">Atnaujinkite „Silora“ abiejuose įrenginiuose, kad galėtumėte naudoti nuotolinį valdymą.</string>
+    <string name="silora_cast_remote_error_updateBoth">Atnaujinkite „Silora“ abiejuose įrenginiuose, kad galėtumėte naudoti „Silora Control“.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Pranešimuose pateikiama „Silora“ programos versija ir komponavimo numeris, „Android“ versija, įrenginio modelis, strigties informacija ir jūsų peržiūrėti diagnostikos žurnalai. Pseudoniminis diegimo kredencialas nesusietas su paskyra jūsų savarankiškai talpinamame serveryje. Naudotojo vardas, el. paštas, profilis, serverio adresas ir atkūrimo seansų ID nepateikiami. Pranešimai niekada nesiunčiami automatiškai ir gali būti saugomi iki %1$d dienos.</item>
         <item quantity="few">Pranešimuose pateikiama „Silora“ programos versija ir komponavimo numeris, „Android“ versija, įrenginio modelis, strigties informacija ir jūsų peržiūrėti diagnostikos žurnalai. Pseudoniminis diegimo kredencialas nesusietas su paskyra jūsų savarankiškai talpinamame serveryje. Naudotojo vardas, el. paštas, profilis, serverio adresas ir atkūrimo seansų ID nepateikiami. Pranešimai niekada nesiunčiami automatiškai ir gali būti saugomi iki %1$d dienų.</item>
@@ -31,7 +31,7 @@
     <string name="silora_notifications_push_otherBody">Atidarykite „Silora“, kad jį peržiūrėtumėte.</string>
     <string name="silora_pairing_failure_updateRequired">Pirmiausia reikia atnaujinti serverį %1$s arba „Silora“ programą televizoriuje „%2$s“.</string>
     <string name="silora_profiles_rememberOffer_body">„Silora“ gali praleisti ekraną „Kas žiūri?“ ir atidaryti šį profilį, kai programa paleidžiama šiame televizoriuje. Tai vėliau galėsite pakeisti skiltyje „Nustatymai &gt; Bendra &gt; Profilio pasirinkimas“.</string>
-    <string name="silora_remote_battery_message">Leiskite „Silora“ veikti be akumuliatoriaus apribojimų, kad nuotolinis valdymas liktų prijungtas, kai išeinate iš programos. Skiltyje „Akumuliatoriaus optimizavimas“ pasirinkite „Silora“ ir nustatykite „Neoptimizuota“.</string>
+    <string name="silora_remote_battery_message">Leiskite „Silora“ veikti be akumuliatoriaus apribojimų, kad „Silora Control“ liktų prijungtas, kai išeinate iš programos. Skiltyje „Akumuliatoriaus optimizavimas“ pasirinkite „Silora“ ir nustatykite „Neoptimizuota“.</string>
     <string name="silora_search_initial">Paieška „Silora“</string>
     <string name="silora_search_voicePrompt">Paieška „Silora“</string>
     <string name="silora_servers_remove_failedToast">„Silora“ nepavyko pašalinti išsaugoto serverio. Bandykite dar kartą.</string>

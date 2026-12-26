@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">لغة قوائم Silora وأزراره لهذا الملف الشخصي على كل الأجهزة. لغات الصوت والترجمة والبيانات الوصفية إعدادات منفصلة.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">لم يتم العثور على أجهزة Silora TV</string>
-    <string name="silora_cast_picker_noneFoundHint">تظهر هنا أجهزة التلفزيون على هذه الشبكة التي يكون Silora مفتوحًا عليها.</string>
-    <string name="silora_cast_picker_playOnSiloTv">التشغيل على Silora TV</string>
+    <string name="silora_cast_picker_noneFound">لم يتم العثور على أجهزة تلفزيون</string>
+    <string name="silora_cast_picker_noneFoundHint">تظهر هنا أجهزة التلفزيون الموجودة على هذه الشبكة عندما يكون Silora مفتوحًا عليها.</string>
+    <string name="silora_cast_picker_playOnSiloTv">اختيار جهاز</string>
     <string name="silora_cast_picker_searching">جارٍ البحث عن أجهزة Silora TV…</string>
     <string name="silora_cast_picker_updateTv">حدّث Silora على هذا التلفزيون لاستخدام ملفك الشخصي</string>
     <string name="silora_cast_remote_error_accountUnavailable">حساب Silora النشط غير متاح.</string>
-    <string name="silora_cast_remote_error_updateBoth">حدّث Silora على كلا الجهازين لاستخدام التحكم عن بُعد.</string>
+    <string name="silora_cast_remote_error_updateBoth">حدّث Silora على كلا الجهازين لاستخدام Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="zero">تتضمن التقارير إصدار تطبيق Silora ورقم بنائه، وإصدار Android، وطراز الجهاز، وتفاصيل العطل، وسجلات التشخيص التي تراجعها. بيانات اعتماد التثبيت المستعارة غير مرتبطة بأي حساب على خادمك المستضاف ذاتيًا. يُستبعد اسم المستخدم والبريد الإلكتروني والملف الشخصي وعنوان الخادم ومعرّفات جلسات التشغيل. لا تُرسل التقارير تلقائيًا أبدًا، وقد يُحتفظ بها لمدة تصل إلى %1$d يوم.</item>
         <item quantity="one">تتضمن التقارير إصدار تطبيق Silora ورقم بنائه، وإصدار Android، وطراز الجهاز، وتفاصيل العطل، وسجلات التشخيص التي تراجعها. بيانات اعتماد التثبيت المستعارة غير مرتبطة بأي حساب على خادمك المستضاف ذاتيًا. يُستبعد اسم المستخدم والبريد الإلكتروني والملف الشخصي وعنوان الخادم ومعرّفات جلسات التشغيل. لا تُرسل التقارير تلقائيًا أبدًا، وقد يُحتفظ بها لمدة تصل إلى يوم واحد.</item>
@@ -35,7 +35,7 @@
     <string name="silora_notifications_push_otherBody">افتح Silora لعرضه.</string>
     <string name="silora_pairing_failure_updateRequired">يحتاج %1$s أو تطبيق Silora على %2$s إلى تحديث أولًا.</string>
     <string name="silora_profiles_rememberOffer_body">يمكن لـ Silora تخطي «من يشاهد؟» وفتح هذا الملف الشخصي عند بدء تشغيله على هذا التلفزيون. يمكنك تغيير ذلك لاحقًا في الإعدادات ← عام ← اختيار الملف الشخصي.</string>
-    <string name="silora_remote_battery_message">اسمح لتطبيق Silora بالعمل دون قيود البطارية حتى يظل التحكم عن بُعد متصلًا بعد مغادرة التطبيق. في «تحسين البطارية»، اختر Silora واضبطه على «غير محسَّن».</string>
+    <string name="silora_remote_battery_message">اسمح لتطبيق Silora بالعمل دون قيود البطارية حتى يظل Silora Control متصلًا بعد مغادرة التطبيق. في «تحسين البطارية»، اختر Silora واضبطه على «غير محسَّن».</string>
     <string name="silora_search_initial">البحث في Silora</string>
     <string name="silora_search_voicePrompt">ابحث في Silora</string>
     <string name="silora_servers_remove_failedToast">تعذّر على Silora إزالة الخادم المحفوظ. حاول مرة أخرى.</string>

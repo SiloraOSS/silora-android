@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">ภาษาของเมนูและปุ่มใน Silora สำหรับโปรไฟล์นี้ในทุกอุปกรณ์ ภาษาเสียง คำบรรยาย และข้อมูลเมตาเป็นการตั้งค่าแยกกัน</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">ไม่พบ Silora TV</string>
-    <string name="silora_cast_picker_noneFoundHint">ทีวีในเครือข่ายนี้ที่เปิด Silora อยู่บนหน้าจอจะแสดงที่นี่</string>
-    <string name="silora_cast_picker_playOnSiloTv">เล่นบน Silora TV</string>
+    <string name="silora_cast_picker_noneFound">ไม่พบทีวี</string>
+    <string name="silora_cast_picker_noneFoundHint">ทีวีในเครือข่ายนี้จะแสดงที่นี่ขณะที่เปิด Silora อยู่</string>
+    <string name="silora_cast_picker_playOnSiloTv">เลือกอุปกรณ์</string>
     <string name="silora_cast_picker_searching">กำลังค้นหา Silora TV…</string>
     <string name="silora_cast_picker_updateTv">อัปเดต Silora บนทีวีเครื่องนี้เพื่อใช้โปรไฟล์ของคุณ</string>
     <string name="silora_cast_remote_error_accountUnavailable">บัญชี Silora ที่ใช้งานอยู่ไม่พร้อมใช้งาน</string>
-    <string name="silora_cast_remote_error_updateBoth">อัปเดต Silora บนอุปกรณ์ทั้งสองเครื่องเพื่อใช้รีโมตคอนโทรล</string>
+    <string name="silora_cast_remote_error_updateBoth">อัปเดต Silora บนอุปกรณ์ทั้งสองเครื่องเพื่อใช้ Silora Control</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="other">รายงานประกอบด้วยเวอร์ชันและบิลด์ของแอป Silora เวอร์ชัน Android รุ่นอุปกรณ์ รายละเอียดข้อขัดข้อง และล็อกการวินิจฉัยที่คุณตรวจดู ข้อมูลรับรองการติดตั้งแบบนามแฝงไม่ได้เชื่อมโยงกับบัญชีในเซิร์ฟเวอร์ที่คุณโฮสต์เอง ระบบจะละเว้นชื่อผู้ใช้ อีเมล โปรไฟล์ ที่อยู่เซิร์ฟเวอร์ และ ID เซสชันการเล่น ระบบไม่ส่งรายงานโดยอัตโนมัติ และอาจเก็บรายงานไว้นานสุด %1$d วัน</item>
     </plurals>
@@ -25,7 +25,7 @@
     <string name="silora_notifications_push_otherBody">เปิด Silora เพื่อดู</string>
     <string name="silora_pairing_failure_updateRequired">ต้องอัปเดตเซิร์ฟเวอร์ %1$s หรือแอป Silora ในทีวี %2$s ก่อน</string>
     <string name="silora_profiles_rememberOffer_body">Silora ข้ามหน้าจอ “ใครกำลังดู” และเปิดโปรไฟล์นี้เมื่อเริ่มต้นบนทีวีเครื่องนี้ได้ คุณเปลี่ยนได้ภายหลังในการตั้งค่า &gt; ทั่วไป &gt; การเลือกโปรไฟล์</string>
-    <string name="silora_remote_battery_message">อนุญาตให้ Silora ทำงานโดยไม่จำกัดการใช้แบตเตอรี่ เพื่อให้การควบคุมระยะไกลยังเชื่อมต่ออยู่หลังจากที่คุณออกจากแอป ใน “การเพิ่มประสิทธิภาพแบตเตอรี่” ให้เลือก Silora แล้วตั้งค่าเป็น “ไม่ได้เพิ่มประสิทธิภาพ”</string>
+    <string name="silora_remote_battery_message">อนุญาตให้ Silora ทำงานโดยไม่จำกัดการใช้แบตเตอรี่ เพื่อให้ Silora Control ยังเชื่อมต่ออยู่หลังจากที่คุณออกจากแอป ใน “การเพิ่มประสิทธิภาพแบตเตอรี่” ให้เลือก Silora แล้วตั้งค่าเป็น “ไม่ได้เพิ่มประสิทธิภาพ”</string>
     <string name="silora_search_initial">ค้นหาใน Silora</string>
     <string name="silora_search_voicePrompt">ค้นหาใน Silora</string>
     <string name="silora_servers_remove_failedToast">Silora นำเซิร์ฟเวอร์ที่บันทึกไว้ออกไม่ได้ โปรดลองอีกครั้ง</string>

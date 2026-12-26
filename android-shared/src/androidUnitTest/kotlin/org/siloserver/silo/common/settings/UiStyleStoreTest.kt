@@ -86,6 +86,10 @@ class UiStyleStoreTest {
 
         registry.switchToAccount(firstServer, firstAccount)
         runCurrent()
+        // Switching accounts closes the last profile until the viewer selects it again.
+        assertEquals(UiStyle.Default, observed.last())
+        registry.setProfileId(firstServer, "shared-id")
+        runCurrent()
         assertEquals(UiStyle.Sigma, observed.last())
 
         registry.setProfileId(firstServer, "second-profile")

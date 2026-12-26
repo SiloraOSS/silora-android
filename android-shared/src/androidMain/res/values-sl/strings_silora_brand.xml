@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Jezik menijev in gumbov aplikacije Silora za ta profil v vseh napravah. Jeziki zvoka, podnapisov in metapodatkov so ločene nastavitve.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Ni najdenih televizorjev z aplikacijo Silora</string>
+    <string name="silora_cast_picker_noneFound">Ni najdenih televizorjev</string>
     <string name="silora_cast_picker_noneFoundHint">Tukaj so prikazani televizorji v tem omrežju, na katerih je odprta aplikacija Silora.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Predvajaj na Silora TV</string>
+    <string name="silora_cast_picker_playOnSiloTv">Izberite napravo</string>
     <string name="silora_cast_picker_searching">Iskanje televizorjev z aplikacijo Silora …</string>
     <string name="silora_cast_picker_updateTv">Posodobite Silora na tem televizorju, da boste lahko uporabili svoj profil</string>
     <string name="silora_cast_remote_error_accountUnavailable">Aktivni račun Silora ni na voljo.</string>
-    <string name="silora_cast_remote_error_updateBoth">Za uporabo daljinskega upravljanja posodobite Silora v obeh napravah.</string>
+    <string name="silora_cast_remote_error_updateBoth">Za uporabo funkcije Silora Control posodobite Silora v obeh napravah.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Poročila vključujejo različico in številko gradnje aplikacije Silora, različico Androida, model naprave, podrobnosti o zrušitvi in diagnostične dnevnike, ki jih pregledate. Psevdonimna poverilnica namestitve ni povezana z računom na strežniku, ki ga gostite sami. Uporabniško ime, e-pošta, profil, naslov strežnika in ID-ji sej predvajanja so izpuščeni. Poročila se nikoli ne pošljejo samodejno in se lahko hranijo največ %1$d dan.</item>
         <item quantity="two">Poročila vključujejo različico in številko gradnje aplikacije Silora, različico Androida, model naprave, podrobnosti o zrušitvi in diagnostične dnevnike, ki jih pregledate. Psevdonimna poverilnica namestitve ni povezana z računom na strežniku, ki ga gostite sami. Uporabniško ime, e-pošta, profil, naslov strežnika in ID-ji sej predvajanja so izpuščeni. Poročila se nikoli ne pošljejo samodejno in se lahko hranijo največ %1$d dneva.</item>
@@ -31,7 +31,7 @@
     <string name="silora_notifications_push_otherBody">Za ogled odprite aplikacijo Silora.</string>
     <string name="silora_pairing_failure_updateRequired">Strežnik %1$s ali aplikacija Silora na televizorju %2$s najprej potrebuje posodobitev.</string>
     <string name="silora_profiles_rememberOffer_body">Silora lahko preskoči zaslon „Kdo gleda“ in ob zagonu na tem televizorju odpre ta profil. To lahko pozneje spremenite v razdelku Nastavitve &gt; Splošno &gt; Izbira profila.</string>
-    <string name="silora_remote_battery_message">Aplikaciji Silora dovolite delovanje brez omejitev baterije, da daljinsko upravljanje ostane povezano tudi, ko zapustite aplikacijo. V razdelku Optimizacija baterije izberite Silora in jo nastavite na Ni optimizirano.</string>
+    <string name="silora_remote_battery_message">Aplikaciji Silora dovolite delovanje brez omejitev baterije, da povezava Silora Control ostane vzpostavljena tudi, ko zapustite aplikacijo. V razdelku „Optimizacija baterije“ izberite Silora in nastavite možnost „Ni optimizirano“.</string>
     <string name="silora_search_initial">Iskanje v aplikaciji Silora</string>
     <string name="silora_search_voicePrompt">Iskanje v aplikaciji Silora</string>
     <string name="silora_servers_remove_failedToast">Aplikacija Silora ni mogla odstraniti shranjenega strežnika. Poskusite znova.</string>

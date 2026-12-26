@@ -3,6 +3,7 @@ package org.siloserver.silo.android.ui.screens.settings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,8 +11,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,11 +31,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -60,6 +66,7 @@ import org.siloserver.silo.common.settings.UseProfileSettingsCopy
 import org.siloserver.silo.model.settings.PlaybackSettingsKeys
 import org.siloserver.silo.common.settings.effectiveSubtitleBrightness
 import org.siloserver.silo.common.settings.profileLaunchDescription
+import org.siloserver.silo.common.settings.SettingsPage
 import org.siloserver.silo.common.settings.profileLaunchTitle
 import org.siloserver.silo.common.settings.UiStyle
 import org.siloserver.silo.common.settings.UiStyleStore
@@ -122,20 +129,15 @@ internal fun SettingsPageScaffold(
                                 top = 4.dp,
                                 bottom = 10.dp,
                             ),
+                        contentAlignment = Alignment.TopCenter,
                     ) {
-                        stickyHeader()
+                        Box(Modifier.widthIn(max = SettingsDimens.pageMaxWidth)) { stickyHeader() }
                     }
                 }
-                LazyColumn(
+                SettingsPageColumn(
                     state = rememberDetailListState(),
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(
-                        start = SettingsDimens.pageGutter,
-                        end = SettingsDimens.pageGutter,
-                        top = if (stickyHeader != null) 4.dp else SettingsDimens.pageTopPadding,
-                        bottom = SettingsDimens.pageBottomSpacer,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(SettingsDimens.sectionGap),
+                    topPadding = if (stickyHeader != null) 4.dp else SettingsDimens.pageTopPadding,
                     content = content,
                 )
             }
@@ -199,6 +201,7 @@ private fun SettingsGeneralHost(
     val body: LazyListScope.() -> Unit = {
         // Startup
         item(key = "startup") {
+            UnsavedSettingsCard(SettingsPage.General, state, viewModel)
             val behaviors = ProfileLaunchBehavior.entries
             SettingsSection(
                 title = stringResource(CommonR.string.settings_section_startup),
@@ -399,6 +402,7 @@ private fun SettingsAppearanceHost(
         }
         // Home
         item(key = "home") {
+            UnsavedSettingsCard(SettingsPage.Appearance, state, viewModel)
             SettingsSection(title = stringResource(CommonR.string.settings_section_home)) {
                 SettingsNavigationRow(
                     label = stringResource(CommonR.string.settings_homeSections_title),
@@ -412,6 +416,7 @@ private fun SettingsAppearanceHost(
         item(key = "cards") {
             MediaCardsSettings(
                 state = state.cardPresentation,
+                saveFailed = state.cardSaveFailed,
                 onPosterSizeSelected = viewModel::setCardPosterSize,
             )
         }
@@ -533,6 +538,7 @@ private fun SettingsPlaybackHost(
 
     val body: LazyListScope.() -> Unit = {
         item(key = "video-quality") {
+            UnsavedSettingsCard(SettingsPage.Playback, state, viewModel)
             PlaybackVideoQualitySection(
                 qualityResolution = state.qualityResolution,
                 maxBitrateKbps = state.maxBitrateKbps,
@@ -665,6 +671,7 @@ internal fun SettingsPlaybackAdvancedPane(viewModel: SettingsViewModel) {
 
 private fun LazyListScope.playbackAdvancedItems(state: SettingsUiState, viewModel: SettingsViewModel) {
     item(key = "advanced") {
+        UnsavedSettingsCard(SettingsPage.Playback, state, viewModel)
         PlaybackAdvancedSection(
             hdrEnabled = state.hdrEnabled,
             dolbyVisionEnabled = state.dolbyVisionEnabled,
@@ -734,6 +741,7 @@ private fun SettingsSubtitlesHost(
     val body: LazyListScope.() -> Unit = {
         if (!pinPreview) item(key = "preview") { stickyPreview() }
         item(key = "tracks") {
+            UnsavedSettingsCard(SettingsPage.Subtitles, state, viewModel)
             SubtitleTracksSection(
                 subtitleLanguage = state.subtitleLanguage,
                 subtitleLanguageSuggestions = state.subtitleLanguageSuggestions,
@@ -768,8 +776,9 @@ private fun SettingsSubtitlesHost(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = SettingsDimens.pageGutter, vertical = 8.dp),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                stickyPreview()
+                Box(Modifier.widthIn(max = SettingsDimens.pageMaxWidth)) { stickyPreview() }
             }
             SettingsSplitDetailLazyColumn(
                 modifier = Modifier.weight(1f),
@@ -826,6 +835,7 @@ private fun SettingsDownloadsHost(
 ) {
     val state by viewModel.uiState.collectAsState()
     val downloadsState by downloadsViewModel.uiState.collectAsState()
+    val canMonitorSeries by koinInject<org.siloserver.silo.common.downloads.SeriesMonitors>().canMonitor.collectAsState(initial = false)
     var showRemoveAllDownloadsConfirm by rememberSaveable { mutableStateOf(false) }
     val storage: DownloadStorage = koinInject()
     // The space shown beside the limit includes other profiles. Deletion stays scoped.
@@ -860,6 +870,14 @@ private fun SettingsDownloadsHost(
                     checked = !state.keepWatchedDownloads,
                     onCheckedChange = { suggestRemoving -> viewModel.setKeepWatchedDownloads(!suggestRemoving) },
                 )
+                if (canMonitorSeries) {
+                    SettingsSwitchRow(
+                        label = stringResource(CommonR.string.downloads_settings_deleteWatched),
+                        description = stringResource(CommonR.string.settings_downloads_autoDeleteNewSubscriptionsCaption),
+                        checked = state.deleteWatchedForNewMonitors,
+                        onCheckedChange = viewModel::setDeleteWatchedForNewMonitors,
+                    )
+                }
             }
         }
         item(key = "storage") {
@@ -1304,17 +1322,39 @@ internal fun SettingsSplitDetailLazyColumn(
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
-    LazyColumn(
+    SettingsPageColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = SettingsDimens.pageGutter,
-            end = SettingsDimens.pageGutter,
-            top = SettingsDimens.pageTopPadding,
-            bottom = SettingsDimens.pageBottomSpacer,
-        ),
-        verticalArrangement = Arrangement.spacedBy(SettingsDimens.sectionGap),
+        topPadding = SettingsDimens.pageTopPadding,
         content = content,
     )
+}
+
+/**
+ * The scrolling column of a settings page. Its content stops at
+ * [SettingsDimens.pageMaxWidth] and stays centred, while the whole width scrolls.
+ */
+@Composable
+internal fun SettingsPageColumn(
+    topPadding: Dp,
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    content: LazyListScope.() -> Unit,
+) {
+    BoxWithConstraints(modifier) {
+        val sidePadding = maxOf(SettingsDimens.pageGutter, (maxWidth - SettingsDimens.pageMaxWidth) / 2)
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = sidePadding,
+                end = sidePadding,
+                top = topPadding,
+                bottom = SettingsDimens.pageBottomSpacer,
+            ),
+            verticalArrangement = Arrangement.spacedBy(SettingsDimens.sectionGap),
+            content = content,
+        )
+    }
 }
 
 internal fun serverHostForSettings(serverUrl: String): String? {

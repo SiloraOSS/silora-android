@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">De taal van Silora’s menu’s en knoppen voor dit profiel, op elk apparaat. Audio-, ondertitel- en metadatatalen zijn aparte instellingen.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Geen Silora-tv’s gevonden</string>
-    <string name="silora_cast_picker_noneFoundHint">Tv’s op dit netwerk waarop Silora geopend is, verschijnen hier.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Afspelen op Silora TV</string>
+    <string name="silora_cast_picker_noneFound">Geen tv’s gevonden</string>
+    <string name="silora_cast_picker_noneFoundHint">Tv’s in dit netwerk verschijnen hier zolang Silora erop geopend is.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Apparaat kiezen</string>
     <string name="silora_cast_picker_searching">Zoeken naar Silora-tv’s…</string>
     <string name="silora_cast_picker_updateTv">Werk Silora op deze tv bij om je profiel te gebruiken</string>
     <string name="silora_cast_remote_error_accountUnavailable">Het actieve Silora-account is niet beschikbaar.</string>
-    <string name="silora_cast_remote_error_updateBoth">Werk Silora op beide apparaten bij om de afstandsbediening te gebruiken.</string>
+    <string name="silora_cast_remote_error_updateBoth">Werk Silora op beide apparaten bij om Silora Control te gebruiken.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Rapporten bevatten de versie en build van de Silora-app, de Android-versie, het apparaatmodel, crashgegevens en diagnostische logs die je controleert. Een pseudonieme installatiereferentie is niet gekoppeld aan een account op je zelfgehoste server. Gebruikersnaam, e-mailadres, profiel, serveradres en afspeelsessie-ID’s worden weggelaten. Rapporten worden nooit automatisch verzonden en kunnen maximaal %1$d dag worden bewaard.</item>
         <item quantity="other">Rapporten bevatten de versie en build van de Silora-app, de Android-versie, het apparaatmodel, crashgegevens en diagnostische logs die je controleert. Een pseudonieme installatiereferentie is niet gekoppeld aan een account op je zelfgehoste server. Gebruikersnaam, e-mailadres, profiel, serveradres en afspeelsessie-ID’s worden weggelaten. Rapporten worden nooit automatisch verzonden en kunnen maximaal %1$d dagen worden bewaard.</item>
@@ -27,7 +27,7 @@
     <string name="silora_notifications_push_otherBody">Open Silora om het te bekijken.</string>
     <string name="silora_pairing_failure_updateRequired">%1$s of de Silora-app op %2$s moet eerst worden bijgewerkt.</string>
     <string name="silora_profiles_rememberOffer_body">Silora kan “Wie kijkt er?” overslaan en dit profiel openen wanneer de app op deze tv start. Je kunt dit later wijzigen in Instellingen &gt; Algemeen &gt; Profielselectie.</string>
-    <string name="silora_remote_battery_message">Laat Silora werken zonder batterijbeperkingen, zodat de afstandsbediening verbonden blijft nadat je de app verlaat. Kies bij Batterijoptimalisatie Silora en stel het in op Niet geoptimaliseerd.</string>
+    <string name="silora_remote_battery_message">Laat Silora werken zonder batterijbeperkingen, zodat Silora Control verbonden blijft nadat je de app verlaat. Kies bij Batterijoptimalisatie Silora en stel het in op Niet geoptimaliseerd.</string>
     <string name="silora_search_initial">Zoeken in Silora</string>
     <string name="silora_search_voicePrompt">Zoeken in Silora</string>
     <string name="silora_servers_remove_failedToast">Silora kan de opgeslagen server niet verwijderen. Probeer het opnieuw.</string>

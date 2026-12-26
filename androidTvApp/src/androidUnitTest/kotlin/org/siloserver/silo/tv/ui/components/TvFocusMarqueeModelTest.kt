@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.siloserver.silo.common.i18n.LocaleFormat
 import org.siloserver.silo.common.i18n.text
 
 @RunWith(RobolectricTestRunner::class)
@@ -407,6 +408,8 @@ class TvFocusMarqueeModelTest {
             is TvHeroFactToken.UiTextToken -> token.text.text(resources)
             is TvHeroFactToken.NumberToken -> token.value.value.toString()
             is TvHeroFactToken.ExternalRating -> "${token.rating.name} ${token.rating.display}"
+            is TvHeroFactToken.OwnRating ->
+                LocaleFormat.decimal(token.score.stars, maxFractionDigits = 1, locale = java.util.Locale.US)
             is TvHeroFactToken.Rating -> token.value
             is TvHeroFactToken.Chip -> token.value
             is TvHeroFactToken.EpisodeCount -> token.count.toString()

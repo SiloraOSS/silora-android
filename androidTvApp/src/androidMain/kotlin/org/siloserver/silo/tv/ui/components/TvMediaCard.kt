@@ -49,7 +49,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -288,7 +287,6 @@ fun TvMediaCard(
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -303,7 +301,6 @@ fun TvMediaCard(
                     color = if (club && isFocused) VideoClubInk else Color.White.copy(alpha = 0.70f),
                     maxLines = if (caption != null) captionMaxLines else Int.MAX_VALUE,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Start,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

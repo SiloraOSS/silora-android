@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Η γλώσσα των μενού και των κουμπιών του Silora για αυτό το προφίλ, σε όλες τις συσκευές. Οι γλώσσες ήχου, υποτίτλων και μεταδεδομένων είναι ξεχωριστές ρυθμίσεις.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Δεν βρέθηκαν τηλεοράσεις με Silora</string>
-    <string name="silora_cast_picker_noneFoundHint">Εδώ εμφανίζονται οι τηλεοράσεις αυτού του δικτύου που έχουν ανοιχτό το Silora.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Αναπαραγωγή σε Silora TV</string>
+    <string name="silora_cast_picker_noneFound">Δεν βρέθηκαν τηλεοράσεις</string>
+    <string name="silora_cast_picker_noneFoundHint">Οι τηλεοράσεις αυτού του δικτύου εμφανίζονται εδώ όσο το Silora είναι ανοιχτό σε αυτές.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Επιλογή συσκευής</string>
     <string name="silora_cast_picker_searching">Αναζήτηση τηλεοράσεων με Silora…</string>
     <string name="silora_cast_picker_updateTv">Ενημερώστε το Silora σε αυτήν την τηλεόραση για να χρησιμοποιήσετε το προφίλ σας</string>
     <string name="silora_cast_remote_error_accountUnavailable">Ο ενεργός λογαριασμός Silora δεν είναι διαθέσιμος.</string>
-    <string name="silora_cast_remote_error_updateBoth">Ενημερώστε το Silora και στις δύο συσκευές για να χρησιμοποιήσετε τον τηλεχειρισμό.</string>
+    <string name="silora_cast_remote_error_updateBoth">Ενημερώστε το Silora και στις δύο συσκευές για να χρησιμοποιήσετε το Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Οι αναφορές περιλαμβάνουν την έκδοση και το build της εφαρμογής Silora, την έκδοση Android, το μοντέλο της συσκευής, λεπτομέρειες της κατάρρευσης και αρχεία καταγραφής διαγνωστικών που ελέγχετε. Ένα ψευδώνυμο διαπιστευτήριο εγκατάστασης δεν συνδέεται με λογαριασμό στον αυτοφιλοξενούμενο διακομιστή σας. Το όνομα χρήστη, το email, το προφίλ, η διεύθυνση του διακομιστή και τα αναγνωριστικά συνεδριών αναπαραγωγής παραλείπονται. Οι αναφορές δεν αποστέλλονται ποτέ αυτόματα και ενδέχεται να διατηρούνται έως %1$d ημέρα.</item>
         <item quantity="other">Οι αναφορές περιλαμβάνουν την έκδοση και το build της εφαρμογής Silora, την έκδοση Android, το μοντέλο της συσκευής, λεπτομέρειες της κατάρρευσης και αρχεία καταγραφής διαγνωστικών που ελέγχετε. Ένα ψευδώνυμο διαπιστευτήριο εγκατάστασης δεν συνδέεται με λογαριασμό στον αυτοφιλοξενούμενο διακομιστή σας. Το όνομα χρήστη, το email, το προφίλ, η διεύθυνση του διακομιστή και τα αναγνωριστικά συνεδριών αναπαραγωγής παραλείπονται. Οι αναφορές δεν αποστέλλονται ποτέ αυτόματα και ενδέχεται να διατηρούνται έως %1$d ημέρες.</item>
@@ -27,7 +27,7 @@
     <string name="silora_notifications_push_otherBody">Ανοίξτε το Silora για να τη δείτε.</string>
     <string name="silora_pairing_failure_updateRequired">Ο διακομιστής %1$s ή η εφαρμογή Silora στην τηλεόραση %2$s χρειάζεται πρώτα ενημέρωση.</string>
     <string name="silora_profiles_rememberOffer_body">Το Silora μπορεί να παραλείπει την οθόνη «Ποιος βλέπει;» και να ανοίγει αυτό το προφίλ κατά την εκκίνηση σε αυτή την τηλεόραση. Μπορείτε να το αλλάξετε αργότερα στις Ρυθμίσεις &gt; Γενικά &gt; Επιλογή προφίλ.</string>
-    <string name="silora_remote_battery_message">Επιτρέψτε στο Silora να εκτελείται χωρίς περιορισμούς μπαταρίας, ώστε ο τηλεχειρισμός να παραμένει συνδεδεμένος αφού βγείτε από την εφαρμογή. Στη «Βελτιστοποίηση μπαταρίας», επιλέξτε το Silora και ορίστε το σε «Χωρίς βελτιστοποίηση».</string>
+    <string name="silora_remote_battery_message">Επιτρέψτε στο Silora να εκτελείται χωρίς περιορισμούς μπαταρίας, ώστε το Silora Control να παραμένει συνδεδεμένο αφού βγείτε από την εφαρμογή. Στην ενότητα «Βελτιστοποίηση μπαταρίας», επιλέξτε το Silora και ορίστε το σε «Χωρίς βελτιστοποίηση».</string>
     <string name="silora_search_initial">Αναζήτηση στο Silora</string>
     <string name="silora_search_voicePrompt">Αναζήτηση στο Silora</string>
     <string name="silora_servers_remove_failedToast">Το Silora δεν μπόρεσε να αφαιρέσει τον αποθηκευμένο διακομιστή. Δοκιμάστε ξανά.</string>

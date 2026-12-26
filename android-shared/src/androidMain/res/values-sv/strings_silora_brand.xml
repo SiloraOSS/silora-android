@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Språket i Silos menyer och knappar för den här profilen, på alla enheter. Ljud-, undertext- och metadataspråk är separata inställningar.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Inga tv-apparater med Silora hittades</string>
-    <string name="silora_cast_picker_noneFoundHint">Tv-apparater i det här nätverket som har Silora öppet visas här.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Spela upp på Silora TV</string>
+    <string name="silora_cast_picker_noneFound">Inga tv-apparater hittades</string>
+    <string name="silora_cast_picker_noneFoundHint">Tv-apparater i det här nätverket visas här när Silora är öppet på dem.</string>
+    <string name="silora_cast_picker_playOnSiloTv">Välj en enhet</string>
     <string name="silora_cast_picker_searching">Söker efter tv-apparater med Silora…</string>
     <string name="silora_cast_picker_updateTv">Uppdatera Silora på den här tv:n för att använda din profil</string>
     <string name="silora_cast_remote_error_accountUnavailable">Det aktiva Silora-kontot är inte tillgängligt.</string>
-    <string name="silora_cast_remote_error_updateBoth">Uppdatera Silora på båda enheterna för att använda fjärrstyrning.</string>
+    <string name="silora_cast_remote_error_updateBoth">Uppdatera Silora på båda enheterna för att använda Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Rapporterna innehåller Silora-appens version och build, Android-version, enhetsmodell, kraschdetaljer och diagnostikloggar som du granskar. En pseudonym installationsnyckel kopplas inte till något konto på din egen server. Användarnamn, e-postadress, profil, serveradress och ID:n för uppspelningssessioner utelämnas. Rapporter skickas aldrig automatiskt och kan sparas i upp till %1$d dag.</item>
         <item quantity="other">Rapporterna innehåller Silora-appens version och build, Android-version, enhetsmodell, kraschdetaljer och diagnostikloggar som du granskar. En pseudonym installationsnyckel kopplas inte till något konto på din egen server. Användarnamn, e-postadress, profil, serveradress och ID:n för uppspelningssessioner utelämnas. Rapporter skickas aldrig automatiskt och kan sparas i upp till %1$d dagar.</item>
@@ -27,7 +27,7 @@
     <string name="silora_notifications_push_otherBody">Öppna Silora för att visa den.</string>
     <string name="silora_pairing_failure_updateRequired">%1$s eller Silora-appen på %2$s måste uppdateras först.</string>
     <string name="silora_profiles_rememberOffer_body">Silora kan hoppa över ”Vem tittar?” och öppna den här profilen när appen startar på den här tv:n. Du kan ändra detta senare under Inställningar &gt; Allmänt &gt; Profilval.</string>
-    <string name="silora_remote_battery_message">Låt Silora köras utan batteribegränsningar så att fjärrstyrningen kan hålla anslutningen när du lämnar appen. Välj Silora under ”Batterioptimering” och ställ in den på ”Inte optimerad”.</string>
+    <string name="silora_remote_battery_message">Låt Silora köras utan batteribegränsningar så att Silora Control kan hålla anslutningen när du lämnar appen. Välj Silora under ”Batterioptimering” och ställ in den på ”Inte optimerad”.</string>
     <string name="silora_search_initial">Sök i Silora</string>
     <string name="silora_search_voicePrompt">Sök i Silora</string>
     <string name="silora_servers_remove_failedToast">Silora kunde inte ta bort den sparade servern. Försök igen.</string>

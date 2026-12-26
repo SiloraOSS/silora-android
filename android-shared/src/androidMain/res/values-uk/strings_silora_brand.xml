@@ -3,13 +3,13 @@
 <resources>
     <string name="silora_android_settings_appLanguageFooter">Мова меню й кнопок Silora для цього профілю на всіх пристроях. Мови аудіо, субтитрів і метаданих – окремі налаштування.</string>
     <string name="silora_app_name">Silora</string>
-    <string name="silora_cast_picker_noneFound">Телевізорів Silora не знайдено</string>
+    <string name="silora_cast_picker_noneFound">Телевізорів не знайдено</string>
     <string name="silora_cast_picker_noneFoundHint">Тут з’являються телевізори в цій мережі, на яких відкрито Silora.</string>
-    <string name="silora_cast_picker_playOnSiloTv">Відтворити на телевізорі Silora</string>
+    <string name="silora_cast_picker_playOnSiloTv">Виберіть пристрій</string>
     <string name="silora_cast_picker_searching">Пошук телевізорів Silora…</string>
     <string name="silora_cast_picker_updateTv">Оновіть Silora на цьому телевізорі, щоб використовувати свій профіль</string>
     <string name="silora_cast_remote_error_accountUnavailable">Активний обліковий запис Silora недоступний.</string>
-    <string name="silora_cast_remote_error_updateBoth">Оновіть Silora на обох пристроях, щоб використовувати дистанційне керування.</string>
+    <string name="silora_cast_remote_error_updateBoth">Оновіть Silora на обох пристроях, щоб використовувати Silora Control.</string>
     <plurals name="silora_diagnostics_capture_hostedFooter">
         <item quantity="one">Звіти містять версію й збірку застосунку Silora, версію Android, модель пристрою, відомості про збій і діагностичні логи, які ви переглядаєте. Псевдонімні облікові дані встановлення не пов’язані з обліковим записом на вашому власному сервері. Ім’я користувача, електронна пошта, профіль, адреса сервера та ідентифікатори сеансів відтворення не додаються. Звіти ніколи не надсилаються автоматично й можуть зберігатися до %1$d дня.</item>
         <item quantity="few">Звіти містять версію й збірку застосунку Silora, версію Android, модель пристрою, відомості про збій і діагностичні логи, які ви переглядаєте. Псевдонімні облікові дані встановлення не пов’язані з обліковим записом на вашому власному сервері. Ім’я користувача, електронна пошта, профіль, адреса сервера та ідентифікатори сеансів відтворення не додаються. Звіти ніколи не надсилаються автоматично й можуть зберігатися до %1$d днів.</item>
@@ -31,7 +31,7 @@
     <string name="silora_notifications_push_otherBody">Відкрийте Silora, щоб переглянути.</string>
     <string name="silora_pairing_failure_updateRequired">Спершу потрібно оновити сервер %1$s або застосунок Silora на телевізорі %2$s.</string>
     <string name="silora_profiles_rememberOffer_body">Silora може пропускати екран «Хто дивиться?» і відкривати цей профіль під час запуску на цьому телевізорі. Це можна змінити пізніше в розділі Налаштування &gt; Загальні &gt; Вибір профілю.</string>
-    <string name="silora_remote_battery_message">Дозвольте Silora працювати без обмежень батареї, щоб дистанційне керування залишалося під’єднаним після виходу із застосунку. У розділі «Оптимізація батареї» виберіть Silora і встановіть «Не оптимізовано».</string>
+    <string name="silora_remote_battery_message">Дозвольте Silora працювати без обмежень батареї, щоб з’єднання Silora Control не розривалося після виходу із застосунку. У розділі «Оптимізація батареї» виберіть Silora і встановіть «Не оптимізовано».</string>
     <string name="silora_search_initial">Пошук у Silora</string>
     <string name="silora_search_voicePrompt">Пошук у Silora</string>
     <string name="silora_servers_remove_failedToast">Silora не вдалося вилучити збережений сервер. Спробуйте ще раз.</string>
