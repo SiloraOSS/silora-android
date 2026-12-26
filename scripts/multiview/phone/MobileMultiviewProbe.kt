@@ -131,7 +131,7 @@ class MobileMultiviewProbe : ComponentActivity() {
                     if (groups) for (reader in catalog.readers.values) reader.ObserveUpdates()
                     SiloTheme {
                         Surface {
-                            ProvidePhoneChannelLogos(catalog) {
+                            ProvidePhoneChannelData(catalog) {
                                 if (intent.getBooleanExtra("pair", false)) {
                                     PairCheck(catalog, guide, channels, options)
                                 } else {
