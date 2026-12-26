@@ -2169,6 +2169,28 @@ outside the visible time range. Read
 `stream_icon` from the Xtream lineup and reuse it for favorites by stream ID.
 `LiveTvStoreTest` covers account-scoped logo caching. Phone support is deferred.
 
+## TV standby recording trial (`tv-dvr-standby`)
+
+Keep the DVR1A components and permissions in `androidTvApp/src/debug`.
+Check the merged release manifest for accidental exposure. The explicit
+`DvrTestReceiver` requires `android.permission.DUMP`. Keep `DvrAlarmReceiver`
+and `DvrRecordingService` private. A persisted one-shot wake alarm prepares
+the writer 15 seconds before the scheduled start. Boot and grant changes
+can rearm a pending alarm without opening an activity. Keep startup and
+playback independent. See `tv-startup` and `tv-iptv`.
+
+Use a disposable TV debug application ID and
+`python3 scripts/dvr-standby-feed.py --bind LAN_IP` on a trusted network.
+Send an explicit shell broadcast to
+`$PACKAGE/org.siloserver.silo.tv.dvr.DvrTestReceiver` with
+`--es command schedule --es host LAN_IP`. Defaults are 300 seconds until
+start and 300 seconds of video. Use `status`, `restore` or `cancel` for
+pending timers. Verify denial of exact alarm access, stale delivery, cold
+process start, both wake settings and offline playback of `files/<id>.ts`.
+Compare timestamps, request count, HDMI events, power history and cleanup.
+The separate Live TV plan owns qualification and overnight requirements.
+Retire the shell-only fixture path when a supported recorder covers them.
+
 ## TV startup routing (`tv-startup`)
 
 Keep `MainTvActivity`, `TvStartup`, `TvAppNavigation` and `TvMainShell`
