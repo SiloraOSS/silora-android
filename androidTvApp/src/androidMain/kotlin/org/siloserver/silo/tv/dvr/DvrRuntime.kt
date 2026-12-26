@@ -45,7 +45,15 @@ internal class DvrRuntime private constructor(val context: Application, koin: Ko
         }
     }
 
-    fun attach(store: LiveTvStore): DvrOwner? = sessions.attach(store)
+    suspend fun attach(store: LiveTvStore): DvrOwner? = sessions.attach(store)
+
+    fun profileSelected() {
+        if (!sessions.enabled) return
+        val generation = sessions.generation
+        launch {
+            if (context.noBackupFilesDir.resolve("tv-dvr.db").exists()) sessions.selected(generation)
+        }
+    }
 
     // A USB provider can take seconds to open or sync a probe. Grant operations
     // must never hold the lock used by alarms, stop requests or sign-out.
@@ -68,17 +76,26 @@ internal class DvrRuntime private constructor(val context: Application, koin: Ko
 
     fun guide(store: LiveTvStore) = DvrGuide(store, context.cacheDir, refreshes)
 
+    /** Internal schedule snapshots for account-wide guide updates and
+     * conflict checks. The viewer still observes only their own library. */
+    suspend fun recordingLibraries(): Map<DvrOwner, DvrLibrary> = withContext(Dispatchers.IO) {
+        if (!context.noBackupFilesDir.resolve("tv-dvr.db").exists()) return@withContext emptyMap()
+        sessions.forDispatch(repository.owners()).filter(sessions::canRecord).associateWith(repository::read)
+    }
+
+    suspend fun otherLibraries(owner: DvrOwner) = (recordingLibraries() - owner).values
+
     suspend fun reconcileGuide(owner: DvrOwner, refresh: Boolean, passive: Boolean = false) = guideUpdates.withLock {
-        val store = sessions.open(owner) ?: return@withLock
-        val now = dvrNow()
         val library = repository.read(owner)
+        val store = sessions.openForRecording(owner) ?: return@withLock
+        val now = dvrNow()
         if (library.rules.none { !it.suspended } && library.airings.none { it.canArm }) {
             if (library.settings.destination != null) DvrGuideWork.cancel(context, owner)
             return@withLock
         }
         val snapshot = guide(store).load(library, now, refresh)
         serialize {
-            if (!store.identityCurrent || !sessions.current(owner)) return@serialize
+            if (!store.identityCurrent || !sessions.canRecord(owner)) return@serialize
             val result = repository.change(owner) { current ->
                 snapshot.apply(current, now)
             }

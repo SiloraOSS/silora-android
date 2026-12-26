@@ -1,8 +1,8 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
-import org.siloserver.silo.tv.dvr.DvrAiring
 import org.siloserver.silo.tv.dvr.DvrPage
 import org.siloserver.silo.tv.dvr.DvrRuntime
+import org.siloserver.silo.tv.dvr.DvrTicket
 import org.siloserver.silo.tv.dvr.DvrViewing
 
 import android.os.SystemClock
@@ -180,13 +180,15 @@ internal fun LiveChannelPlayer(
     wake: LiveWakeSession? = null,
     onClearRecents: (() -> Unit)? = null,
     recordingChannel: LiveChannel = channel,
-    onRecordingRelease: (DvrAiring) -> Unit = {},
+    onRecordingRelease: (DvrTicket?) -> Unit = {},
     onDelayedPlayback: (Boolean) -> Unit = {},
     hideSportsScores: Boolean = false,
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
     val dvr by rememberUpdatedState(LocalDvr.current)
+    fun viewerOwner() = if (profileSelectionRequired?.value == true || wake?.awaitingDestination() == true) null
+        else dvr?.controls?.takeIf { it.current }?.owner
     val connections = DvrRuntime.current?.connections
     val isFull by rememberUpdatedState(fullscreen)
     val recordingRelease by rememberUpdatedState(onRecordingRelease)
@@ -244,6 +246,15 @@ internal fun LiveChannelPlayer(
         onPauseOrDispose { preloader.cancel("exit") }
     }
     var resumeAttempt by remember { mutableIntStateOf(0) }
+    // The first tune can reach admission before the profile's DVR controller
+    // attaches. Recheck once we know whose local recording it would be.
+    var waitingForOwner by remember(channel.key, replay) { mutableStateOf(false) }
+    LaunchedEffect(dvr, waitingForOwner) {
+        if (waitingForOwner && viewerOwner() != null) {
+            waitingForOwner = false
+            resumeAttempt++
+        }
+    }
     // An active writer makes the provider count relevant to a new tune. Fetch it off the
     // main thread, then admit the viewer atomically with the current local reservations.
     var freshCounts by remember(provider, channel.key, replay, liveSession) { mutableStateOf<XtreamConnections?>(null) }
@@ -290,7 +301,10 @@ internal fun LiveChannelPlayer(
             }
             return@LifecycleResumeEffect onPauseOrDispose { request.cancel() }
         }
-        if (promoted == null && connections?.canTune(channel.key, provider, verified, live = replay == null, counts = counts) == false) {
+        val requestingOwner = viewerOwner()
+        if (promoted == null && connections?.canTune(channel.key, provider, verified, live = replay == null,
+                counts = counts, owner = requestingOwner) == false) {
+            waitingForOwner = requestingOwner == null
             status = R.string.dvr_connection_busy
             return@LifecycleResumeEffect onPauseOrDispose { }
         }
@@ -648,7 +662,7 @@ internal fun LiveChannelPlayer(
                 open = open@{ other, failed ->
                     val target = if (other.playlist == channel.playlist) provider
                         else sources?.provider(other.playlist) ?: return@open null
-                    if (connections?.canTune(other.key, target, sources?.cap(other.playlist), addingTile = true,
+                    if (connections?.canTune(other.key, target, sources?.cap(other.playlist), addingTile = true, owner = viewerOwner(),
                             counts = multiview.slots.firstOrNull { it.channel.key == other.key }?.admission) == false) {
                         failed(MultiviewProblem.Full)
                         return@open null
@@ -712,12 +726,12 @@ internal fun LiveChannelPlayer(
         // admissions. Media3 and the reservation table share the main thread.
         val viewer = connections?.track {
             buildList {
-                val owner = dvr?.controls?.owner
+                val owner = viewerOwner()
                 val limit = listOfNotNull(verified, provider.knownLimit, sources?.cap(channel.playlist)).minOrNull()
                 if (!isUnavailable()) {
                     val kind = if (isFull) DvrViewing.Kind.Primary else DvrViewing.Kind.Preview
-                    add(DvrViewing(owner, channel.key, provider, limit, kind, live = replay == null, name = channel.name) { row ->
-                        if (!split.releaseForRecording(channel, channel.key, recall)) recordingRelease(row)
+                    add(DvrViewing(owner, channel.key, provider, limit, kind, live = replay == null, name = channel.name) { ticket ->
+                        if (!split.releaseForRecording(channel, channel.key, recall)) recordingRelease(ticket)
                     })
                 }
                 if (preloader?.hasPending == true) {
@@ -810,7 +824,7 @@ internal fun LiveChannelPlayer(
     // and offer the owner's local copy instead of opening a second live reader.
     LaunchedEffect(fullscreen, channel.key, replay, status == R.string.dvr_connection_busy) {
         if (!fullscreen || status != R.string.dvr_connection_busy) return@LaunchedEffect
-        val active = dvr?.controls?.library?.value?.airings?.firstOrNull {
+        val active = dvr?.controls?.takeIf { it.current }?.library?.value?.airings?.firstOrNull {
             it.active && it.program.channel.id == channel.id && it.program.channel.playlist == channel.playlist
         }
         if (active != null && replay == null) dvr?.page = DvrPage.Details(active.id)
@@ -936,7 +950,8 @@ internal fun LiveChannelPlayer(
             if (player !== engine || activeReplay !== session || reconnectReplay !== offered ||
                 profileSelectionRequired?.value == true || wake?.awaitingDestination() == true) return@launch
             if (!connections.hasWriter(channel.key, provider) ||
-                counts != null && connections.canTune(channel.key, provider, verified, live = false, counts = counts)) {
+                counts != null && connections.canTune(channel.key, provider, verified, live = false, counts = counts,
+                    owner = viewerOwner())) {
                 action()
             } else dvr?.blocked = true
         }

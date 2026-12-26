@@ -142,6 +142,8 @@ internal fun DvrReviewPanel(
     }
 
     val applySettings = program == null
+    val profileChange = applySettings && controls.pinProtected &&
+        current.settings.recordWhileLocked != settings.recordWhileLocked
     val immediate = airing?.immediate == true && !airing.active
     val extending = airing?.active == true
     val needsAlarm = !immediate && !extending && !applySettings && !alarm
@@ -153,7 +155,7 @@ internal fun DvrReviewPanel(
         followsGuide && effective?.issue == DvrIssue.GuideChange -> DvrIssue.GuideChange
         else -> DvrIssue.None
     }
-    val overlap = snapshot.overlaps.isNotEmpty()
+    val overlap = snapshot.overlaps.isNotEmpty() || snapshot.otherProfileConflict
     val blocked = snapshot.token == null || immediate && issue == DvrIssue.Conflict && !snapshot.willSwitch ||
         issue !in setOf(DvrIssue.None, DvrIssue.GuideStale, DvrIssue.Conflict, DvrIssue.GuideChange)
     val destination = airing?.destination ?: settings.destination
@@ -180,8 +182,15 @@ internal fun DvrReviewPanel(
                 }
                 if (rule != null) DvrHint(dvrDays(rule.weekdays))
                 if (applySettings) {
-                    DvrHint(pluralStringResource(R.plurals.dvr_affected, snapshot.changed, snapshot.changed))
-                    DvrHint(stringResource(R.string.dvr_existing_kept))
+                    if (profileChange) {
+                        Text(stringResource(R.string.dvr_record_while_locked),
+                            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        DvrHint(dvrLockedProfileDetail(settings.recordWhileLocked))
+                    }
+                    if (!profileChange || snapshot.changed > 0) {
+                        DvrHint(pluralStringResource(R.plurals.dvr_affected, snapshot.changed, snapshot.changed))
+                        DvrHint(stringResource(R.string.dvr_existing_kept))
+                    }
                 } else if (effective != null) {
                     Text(dvrWindow(effective.start, effective.end, separateDates = true), style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface)
@@ -191,8 +200,10 @@ internal fun DvrReviewPanel(
                 }
                 if (destination != null) DvrHint(destination.label())
                 if (!applySettings && !immediate && !extending && alarm) DvrHint(stringResource(R.string.dvr_alarm_ready))
-                DvrHint(snapshot.available?.let { stringResource(R.string.dvr_available, dvrBytes(it)) }
-                    ?: stringResource(R.string.dvr_unknown_space))
+                if (!applySettings || !settings.onlyRevokesPermission(current.settings)) {
+                    DvrHint(snapshot.available?.let { stringResource(R.string.dvr_available, dvrBytes(it)) }
+                        ?: stringResource(R.string.dvr_unknown_space))
+                }
                 if (!applySettings || snapshot.changed > 0) DvrHint(when {
                     snapshot.bytes != null -> stringResource(R.string.dvr_estimate, dvrBytes(snapshot.bytes))
                     snapshot.minimumBytes > 0L -> stringResource(R.string.dvr_minimum_size, dvrBytes(snapshot.minimumBytes))
@@ -202,6 +213,7 @@ internal fun DvrReviewPanel(
                     tooLong -> DvrNotice(stringResource(R.string.dvr_maximum, dvrDuration(dvrMaxSeconds * 1000)))
                     late -> DvrNotice(stringResource(R.string.dvr_clock_expired))
                     issue != DvrIssue.None -> DvrNotice(dvrIssueText(issue))
+                    snapshot.otherProfileConflict -> DvrNotice(stringResource(R.string.dvr_shared_conflict))
                     overlap -> DvrNotice(stringResource(R.string.dvr_overlap_hint))
                 }
                 if (!applySettings && !extending && !blocked && !tooLong) {
@@ -233,7 +245,12 @@ internal fun DvrReviewPanel(
                     }
                 }
             }
-            if (overlap) {
+            if (profileChange) {
+                DvrHint(stringResource(R.string.dvr_profile_privacy))
+            } else if (!applySettings && !immediate && !extending && controls.pinProtected && !settings.recordWhileLocked) {
+                DvrNotice(stringResource(R.string.dvr_profile_required))
+            }
+            if (snapshot.overlaps.isNotEmpty()) {
                 DvrRow(overlapTitle, icon = Icons.Filled.Warning,
                     detail = dvrWindow(snapshot.overlaps.first().start, snapshot.overlaps.first().end)) {
                     list = R.string.dvr_overlaps to snapshot.overlaps

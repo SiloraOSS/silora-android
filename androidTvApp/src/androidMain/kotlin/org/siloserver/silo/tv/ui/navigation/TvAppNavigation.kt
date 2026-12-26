@@ -1523,6 +1523,7 @@ internal fun TvAppNavigation(
                     // A chosen profile ends any away interval (silo-apple
                     // `remember`), which lets Watch Next and held links through.
                     profileLaunchPreferences.clearBackgroundedAt()
+                    org.siloserver.silo.tv.dvr.DvrRuntime.current?.profileSelected()
                     navController.navigate(TvRoute.Main.route) {
                         popUpTo(TvRoute.ProfileSelection.route) { inclusive = true }
                     }

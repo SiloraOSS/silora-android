@@ -24,6 +24,7 @@ import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.player.ActivePlayerHolder
 import org.siloserver.silo.common.profiles.ProfileAwayTracker
+import org.siloserver.silo.common.profiles.ProfileLaunchBehavior
 import org.siloserver.silo.common.profiles.ProfileLaunchPreferences
 import org.siloserver.silo.model.server.CachedProfile
 import org.siloserver.silo.network.AccountSignIn
@@ -45,7 +46,8 @@ class DvrSessionsTest {
     private val accounts = AndroidServerRegistry(prefs, barrier)
     private val tokens = EncryptedTokenManagerImpl(prefs, accounts, barrier)
     private val live = LiveTvExperiment(prefs).apply { setEnabled(true) }
-    private val away = ProfileAwayTracker(ProfileLaunchPreferences(prefs), ActivePlayerHolder())
+    private val launchPrefs = ProfileLaunchPreferences(prefs)
+    private val away = ProfileAwayTracker(launchPrefs, ActivePlayerHolder())
     private val repo = DvrRepository(context)
     private val app = koinApplication {
         modules(module {
@@ -55,6 +57,7 @@ class DvrSessionsTest {
             single<TokenManager> { tokens }
             single { live }
             single { away }
+            single { launchPrefs }
         })
     }
     private val sessions = DvrSessions(app.koin, context, repo)
@@ -80,6 +83,19 @@ class DvrSessionsTest {
         LiveTvStore.open(prefs, context.filesDir, active, tokens, barrier, barrier.generation.value),
     )
 
+    private suspend fun select(target: String?, proof: String? = null) {
+        barrier.changing(IdentityTransitionKind.PROFILE_SWITCH) {
+            tokens.setProfileIdentity(target, proof)
+            accounts.setProfileId(active.serverId, target)
+        }
+    }
+
+    private suspend fun withGuest(protected: Boolean = false) {
+        accounts.setCachedProfiles(active.localAccountId, listOf(
+            CachedProfile(profile, "Viewer", hasPin = protected), CachedProfile("guest", "Guest")))
+        launchPrefs.setBehavior(ProfileLaunchBehavior.EveryTime)
+    }
+
     @Test fun unprotectedColdStartNeedsTheCurrentAccountAndDoesNotReadTheDvrDatabase() = runBlocking {
         signIn("first")
         val owner = DvrOwner.of(active, profile)
@@ -98,22 +114,153 @@ class DvrSessionsTest {
         assertNull(sessions.open(owner))
     }
 
-    @Test fun aKnownInactiveProfileDoesNotSpendAnIdleWakeAheadOfTheCurrentOne() = runBlocking {
-        signIn("first")
+    @Test fun aLockedProfileWithoutPermissionDoesNotSpendAnIdleWakeAheadOfTheCurrentOne() = runBlocking {
+        signIn("first", protected = true)
         val owner = DvrOwner.of(active, profile)
         val guest = DvrOwner.of(active, "guest")
         val other = DvrOwner.of(active.copy(serverId = "elsewhere"), profile)
         val all = listOf(other, guest, owner)
+        assertTrue(sessions.forDispatch(all).isEmpty())
+        assertEquals(owner, sessions.attach(foreground()))
         assertEquals(listOf(owner), sessions.forDispatch(all))
-        accounts.setCachedProfiles(active.localAccountId, listOf(CachedProfile(profile, "Viewer"),
-            CachedProfile("guest", "Guest", hasPin = true)))
-        accounts.setProfileId(active.serverId, "guest")
+        withGuest(protected = true)
+        assertEquals(listOf(guest, owner), sessions.forDispatch(all))
+        launchPrefs.markBackgrounded()
+        assertEquals(profile, active.profileId)
         assertEquals(listOf(guest), sessions.forDispatch(all))
         // The choice of alarm never grants the right to open the source.
         assertFalse(sessions.current(guest))
         assertNull(sessions.open(owner))
-        accounts.setProfileId(active.serverId, profile)
-        assertEquals(listOf(owner), sessions.forDispatch(all))
+        assertNull(sessions.openForRecording(owner))
+        launchPrefs.clearBackgroundedAt()
+        select("guest")
+        assertEquals(listOf(guest), sessions.forDispatch(all))
+        select(profile, "fixture-proof")
+        assertEquals(listOf(guest), sessions.forDispatch(all))
+        assertEquals(owner, sessions.attach(foreground()))
+        assertEquals(listOf(guest, owner), sessions.forDispatch(all))
+    }
+
+    @Test fun recordingSurvivesThePickerAndGuestSelectionWithoutChangingTheViewer() = runBlocking {
+        signIn("first")
+        withGuest()
+        val owner = assertNotNull(sessions.attach(foreground()))
+        val guest = DvrOwner.of(active, "guest")
+        val both = listOf(guest, owner)
+        away.requestSelection()
+        select(null)
+        assertFalse(sessions.current(owner))
+        assertTrue(sessions.canRecord(owner))
+        val picker = assertNotNull(sessions.openForRecording(owner))
+        assertNull(sessions.attach(picker))
+        assertNull(tokens.getProfileId())
+        select("guest")
+        away.onSelectionHandled()
+        assertFalse(picker.identityCurrent)
+        val viewer = foreground()
+        assertEquals(guest, sessions.attach(viewer))
+        launchPrefs.markBackgrounded()
+        assertEquals(both, sessions.forDispatch(both))
+        val background = assertNotNull(sessions.openForRecording(owner))
+        assertNull(sessions.attach(background))
+        assertNull(sessions.resolve(background))
+        assertNull(sessions.open(owner))
+        assertFalse(sessions.current(owner))
+        assertTrue(viewer.identityCurrent)
+        assertEquals("guest", tokens.getProfileId())
+        assertEquals("guest", active.profileId)
+        assertTrue(launchPrefs.requiresSelectionAfterBackground())
+        withGuest(protected = true)
+        assertFalse(sessions.canRecord(owner))
+        assertEquals(listOf(guest), sessions.forDispatch(both))
+        assertNull(sessions.openForRecording(owner))
+        accounts.setCachedProfiles(active.localAccountId, listOf(CachedProfile("guest", "Guest")))
+        assertNull(sessions.openForRecording(owner))
+    }
+
+    @Test fun lockedRecordingRequiresProofToEnableAndDoesNotGrantBrowsingEvenAfterRestart() = runBlocking {
+        signIn("first", protected = true)
+        withGuest(protected = true)
+        val owner = DvrOwner.of(active, profile)
+        assertFalse(sessions.canEnableLockedRecording(owner))
+        assertNull(sessions.openForRecording(owner))
+        assertEquals(owner, sessions.attach(foreground()))
+        assertTrue(sessions.canEnableLockedRecording(owner))
+        launchPrefs.markBackgrounded()
+        assertFalse(sessions.canEnableLockedRecording(owner))
+        assertNull(sessions.openForRecording(owner))
+        launchPrefs.clearBackgroundedAt()
+        select(profile)
+        assertNull(sessions.attach(foreground()))
+        assertFalse(sessions.current(owner))
+        assertFalse(sessions.canRecord(owner))
+        assertNull(sessions.openForRecording(owner))
+        assertFalse(sessions.canEnableLockedRecording(owner))
+        select(profile, "fixture-proof")
+        assertEquals(owner, sessions.attach(foreground()))
+        assertTrue(sessions.canEnableLockedRecording(owner))
+        repo.change(owner) { it.copy(settings = DvrSettings(DvrDestination(), recordWhileLocked = true)) }
+        select("guest")
+        launchPrefs.markBackgrounded()
+        assertFalse(sessions.current(owner))
+        assertTrue(sessions.canRecord(owner))
+        assertFalse(sessions.canEnableLockedRecording(owner))
+        DvrRepository(context).use { restored ->
+            val cold = DvrSessions(app.koin, context, restored)
+            assertNotNull(cold.openForRecording(owner))
+            assertEquals(listOf(owner), cold.forDispatch(restored.owners()))
+            assertNull(cold.open(owner))
+            assertFalse(cold.current(owner))
+            assertEquals("guest", tokens.getProfileId())
+            assertEquals("guest", active.profileId)
+        }
+        repo.change(owner) { it.copy(settings = it.settings.copy(recordWhileLocked = false)) }
+        assertNull(sessions.openForRecording(owner))
+        assertTrue(sessions.forDispatch(repo.owners()).isEmpty())
+        repo.change(owner) { it.copy(settings = it.settings.copy(recordWhileLocked = true)) }
+        tokens.signOutCurrentServer()
+        assertFalse(sessions.canRecord(owner))
+        assertNull(sessions.openForRecording(owner))
+    }
+
+    @Test fun addedPinInvalidatesAnUnprotectedVisitWithoutAProfileSwitch() = runBlocking {
+        signIn("first")
+        val owner = assertNotNull(sessions.attach(foreground()))
+        assertTrue(sessions.canRecord(owner))
+        withGuest(protected = true)
+        assertFalse(sessions.current(owner))
+        assertFalse(sessions.canRecord(owner))
+        assertNull(sessions.attach(foreground()))
+        assertFalse(sessions.canEnableLockedRecording(owner))
+        assertTrue(sessions.forDispatch(listOf(owner)).isEmpty())
+    }
+
+    @Test fun successfulPickerSelectionRearmsOnHomeButAStaleCallbackCannot() = runBlocking {
+        signIn("first", protected = true)
+        withGuest(protected = true)
+        val owner = DvrOwner.of(active, profile)
+        repo.change(owner) { it.copy(settings = DvrSettings(DvrDestination())) }
+        val earlier = sessions.generation
+        select(profile, "fixture-proof")
+        sessions.selected(earlier)
+        assertFalse(sessions.canRecord(owner))
+        away.requestSelection()
+        sessions.selected(sessions.generation)
+        assertFalse(sessions.canRecord(owner))
+        away.onSelectionHandled()
+        sessions.selected(sessions.generation)
+        assertTrue(sessions.canRecord(owner))
+        assertEquals(listOf(owner), sessions.forDispatch(repo.owners()))
+        launchPrefs.setBehavior(ProfileLaunchBehavior.AfterOneHour)
+        launchPrefs.markBackgrounded()
+        assertTrue(sessions.canWakeAt(owner, dvrNow() + 60))
+        assertFalse(sessions.canWakeAt(owner, dvrNow() + 3601))
+        assertTrue(sessions.canWakeAt(DvrOwner.of(active, "guest"), dvrNow() + 3601))
+        launchPrefs.setBehavior(ProfileLaunchBehavior.EveryTime)
+        launchPrefs.markBackgrounded()
+        sessions.selected(sessions.generation)
+        assertFalse(sessions.canRecord(owner))
+        assertTrue(sessions.forDispatch(repo.owners()).isEmpty())
     }
 
     @Test fun protectedIdentityNeedsForegroundProofAfterSelectionAndEveryTransition() = runBlocking {

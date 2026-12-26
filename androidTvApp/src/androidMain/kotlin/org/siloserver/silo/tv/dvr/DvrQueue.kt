@@ -63,8 +63,11 @@ internal fun DvrRuntime.reschedule(force: Boolean = false) {
             job.cancel(DvrIssue.Interrupted)
         }
     }
-    val head = eligible.flatMap { queue.getValue(it) }.filter { it.needsWakeup(now) && it.id !in jobs }
-        .minWithOrNull(dvrPriority)
+    val head = eligible.flatMap { owner ->
+        queue.getValue(owner).filter {
+            it.needsWakeup(now) && it.id !in jobs && sessions.canWakeAt(owner, it.start)
+        }
+    }.minWithOrNull(dvrPriority)
     val ready = alarms.arm(head, force)
     for (owner in owners) {
         repository.change(owner) { library ->
@@ -75,7 +78,7 @@ internal fun DvrRuntime.reschedule(force: Boolean = false) {
                         row.issue.takeUnless { it == DvrIssue.None } ?:
                             if (owner in eligible) DvrIssue.Late else DvrIssue.Authorization, false)
                     !row.canArm || row.immediate -> row
-                    owner !in eligible -> row.copy(status = DvrStatus.Pending)
+                    owner !in eligible || !sessions.canWakeAt(owner, row.start) -> row.copy(status = DvrStatus.Pending)
                     !ready -> row.copy(status = DvrStatus.Attention, issue = DvrIssue.Alarm)
                     row.issue == DvrIssue.GuideChange -> row.copy(status = DvrStatus.Attention)
                     else -> row.copy(status = DvrStatus.Scheduled,
@@ -86,7 +89,7 @@ internal fun DvrRuntime.reschedule(force: Boolean = false) {
     }
     scope.launch(Dispatchers.Main.immediate) {
         val warning = connections.warning.value ?: return@launch
-        val ticket = warning.airing.ticket
+        val ticket = warning.ticket
         if (warning.owner !in eligible || byId[ticket.id]?.let { ticket.matches(it) && it.canArm } != true) {
             connections.clear(ticket)
         }
@@ -238,7 +241,7 @@ internal suspend fun DvrRuntime.verifyOwners() {
     val authorized = serialize {
         // Stop unauthorized sockets even when the account index is unavailable or
         // a later disk write or WorkManager cancellation fails.
-        jobs.values.filter { it.claimed && !sessions.current(it.owner) }.forEach { it.cancel(DvrIssue.Authorization) }
+        jobs.values.filter { it.claimed && !sessions.canRecord(it.owner) }.forEach { it.cancel(DvrIssue.Authorization) }
         if (!context.noBackupFilesDir.resolve("tv-dvr.db").exists() || sessions.registry.stateLoadFailed) return@serialize emptyList<DvrOwner>()
         val accounts = sessions.registry.accounts.value
         repository.bindAccounts(accounts)
@@ -249,23 +252,29 @@ internal suspend fun DvrRuntime.verifyOwners() {
             if (removed || !sessions.enabled || account.needsSignIn) {
                 suspendOwner(owner, DvrIssue.Authorization, removed = removed)
             }
+            // Do not reuse an earlier grant if this profile later gets another PIN.
+            if (!removed && (account.needsSignIn ||
+                    account.cachedProfiles.singleOrNull { owner.matches(account, it.id) }?.hasPin == false) &&
+                repository.read(owner).settings.recordWhileLocked) {
+                repository.change(owner) { it.copy(settings = it.settings.copy(recordWhileLocked = false)) }
+            }
         }
         reschedule()
         repository.owners().filter { owner ->
-            sessions.current(owner) && repository.read(owner).let { state ->
+            sessions.canRecord(owner) && repository.read(owner).let { state ->
                 state.rules.any { !it.suspended } || state.airings.any { it.canArm && it.program.guide && !it.fixed }
             }
         }
     }
-    // A worker due while a different profile was active cannot use its credentials.
-    // Restore guide coverage on return without replacing a worker already in flight.
+    // Refresh all eligible owners after a selection, including timers that
+    // just regained access. Do not replace a worker already in flight.
     for (owner in authorized) launch { reconcileGuide(owner, refresh = false, passive = true) }
 }
 
 internal class DvrPreflight(val source: DvrSource, val counts: XtreamConnections, val store: LiveTvStore)
 
 internal suspend fun DvrRuntime.sourceFor(store: LiveTvStore, channel: DvrChannel): DvrSource {
-    val playlists = store.playlists()
+    val playlists = store.accountPlaylists()
     val item = playlists.firstOrNull { it.key == channel.playlist && it.enabled } ?: throw DvrFailure(DvrIssue.Source)
     val subscription = store.cachedSubscription(item)
     val source = DvrSource.resolve(playlists, channel, subscription?.limit) ?: throw DvrFailure(DvrIssue.Source)
@@ -281,7 +290,7 @@ internal suspend fun DvrRuntime.preflight(
     serviceRestart: Boolean = false,
     beforeChecks: suspend (DvrSource) -> Unit = {},
 ): DvrPreflight {
-    val store = sessions.open(owner) ?: throw DvrFailure(DvrIssue.Authorization)
+    val store = sessions.openForRecording(owner) ?: throw DvrFailure(DvrIssue.Authorization)
     if (!row.permitsTransfer(alarms.allowed, serviceRestart, dvrNow()))
         throw DvrFailure(if (row.immediate) DvrIssue.Interrupted else DvrIssue.Alarm)
     if (row.restartUntil != null && repository.read(owner).recordings[row.id]?.id != row.id)
@@ -289,14 +298,21 @@ internal suspend fun DvrRuntime.preflight(
     if (row.end - row.start !in 1..dvrMaxSeconds) throw DvrFailure(DvrIssue.Timeout)
     val source = sourceFor(store, row.channel)
     beforeChecks(source)
-    val need = repository.read(owner).estimate(row, dvrNow()).minimum
+    fun checkSession() {
+        if (!store.identityCurrent) throw kotlinx.coroutines.CancellationException("Recording account changed")
+        if (!sessions.canRecord(owner)) throw DvrFailure(DvrIssue.Authorization)
+    }
+    checkSession()
+    val need = repository.read(owner).estimate(row, dvrNow(), otherLibraries(owner)).minimum
     val checked = storage.check(row.destination, need)
     if (checked.issue != DvrIssue.None) throw DvrFailure(checked.issue)
+    checkSession()
     // Get fresh usage after a potentially slow rendition check. The final
     // reservation is still serialized with the current set of local players.
     if (assess && row.channel.hls) {
         val issue = DvrCapture(storage, liveTvHttpClient()).assessHls(source.provider.streamUrl(row.channel.live, true))
         if (issue != DvrIssue.None) throw DvrFailure(issue)
+        checkSession()
     }
     val counts = try {
         source.usage()
@@ -307,6 +323,7 @@ internal suspend fun DvrRuntime.preflight(
             else -> DvrIssue.Network
         })
     }
-    if (!store.identityCurrent || !store.isCurrent(source.playlist)) throw DvrFailure(DvrIssue.Authorization)
+    checkSession()
+    if (!store.isCurrent(source.playlist)) throw DvrFailure(DvrIssue.Authorization)
     return DvrPreflight(source, counts, store)
 }

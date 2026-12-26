@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,6 +43,7 @@ import org.siloserver.silo.tv.dvr.DvrIssue
 import org.siloserver.silo.tv.dvr.DvrPage
 import org.siloserver.silo.tv.dvr.DvrProgram
 import org.siloserver.silo.tv.dvr.DvrStatus
+import org.siloserver.silo.tv.dvr.canArm
 import org.siloserver.silo.tv.dvr.channel
 import org.siloserver.silo.tv.dvr.dvrNow
 import org.siloserver.silo.tv.dvr.preflight
@@ -158,11 +160,11 @@ internal fun DvrHost(store: LiveTvStore, initial: DvrPage? = null, dismiss: () -
         ), message = if (interrupted.issue == DvrIssue.Late) stringResource(R.string.dvr_window_expired)
             else dvrIssueText(interrupted.issue), width = 600.dp, useNavigationActions = true)
     }
-    DvrWarnings(controls)
+    DvrWarnings(controls, library::airing)
 }
 
 @Composable
-private fun DvrWarnings(controls: DvrController) {
+private fun DvrWarnings(controls: DvrController, ownAiring: (String) -> DvrAiring?) {
     val runtime = controls.runtime
     val connections = runtime.connections
     val scope = rememberCoroutineScope()
@@ -171,23 +173,44 @@ private fun DvrWarnings(controls: DvrController) {
     // in standby never starts an activity. A late tune is checked on the next pass.
     LaunchedEffect(controls) {
         while (isActive) {
-            val pending = connections.warnUpcoming(controls.owner, controls.library.value.airings, controls.aliases.value) { next ->
-                try {
-                    val ready = withContext(Dispatchers.IO) { runtime.preflight(controls.owner, next) }
-                    if (controls.current && controls.library.value.airing(next.id) == next) ready.source to ready.counts
-                    else null
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (_: Exception) {
-                    null
+            val pending = try {
+                connections.warnUpcoming(controls.aliases.value, runtime::recordingLibraries) { owner, next ->
+                    try {
+                        val checked = withContext(Dispatchers.IO) {
+                            val ready = runtime.preflight(owner, next)
+                            // Re-read the ticket after slow folder/provider checks. A
+                            // cancellation or edit must not publish a stale warning.
+                            val current = runtime.repository.read(owner).airing(next.id)
+                            if (current != null && current.revision == next.revision && current.canArm)
+                                ready.source to ready.counts else null
+                        }
+                        checked.takeIf { controls.current && runtime.sessions.canRecord(owner) }
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
+            } catch (cancel: CancellationException) {
+                // A provider snapshot can expire while a viewer changes.
+                // Respect disposal, but keep polling on a still-live host.
+                ensureActive()
+                false
+            } catch (_: Exception) {
+                false
             }
             delay(if (pending) 3_000 else 1_000)
         }
     }
     val notice = warning ?: return
-    val row = notice.airing
-    val mine = notice.owner == controls.owner && controls.current
+    fun visible() = !runtime.sessions.selectionRequired.value && controls.current && runtime.sessions.canRecord(notice.owner) &&
+        connections.presentedTo(notice, controls.owner)
+    if (!visible()) return
+    // Resolve private metadata only from the viewing profile. A generic
+    // warning never offers navigation, playback or a timer change.
+    val row = if (connections.canManage(notice, controls.owner))
+        ownAiring(notice.ticket.id)?.takeIf { notice.ticket.matches(it) && it.canArm } ?: return
+    else null
     var confirm by remember(notice) { mutableStateOf(false) }
     var seconds by remember(notice) { mutableLongStateOf((notice.until - dvrNow()).coerceAtLeast(0)) }
     LaunchedEffect(notice) {
@@ -196,15 +219,23 @@ private fun DvrWarnings(controls: DvrController) {
             delay(500)
         }
     }
-    fun keep() = connections.answer(notice)
-    if (confirm && mine) {
+    fun keep() {
+        if (visible()) connections.answer(notice, controls.owner)
+    }
+    if (confirm && row != null) {
         DvrConfirm(stringResource(R.string.dvr_skip_airing), row.program.title, { confirm = false }) {
-            scope.launch { if (connections.warning.value === notice && controls.skip(row.id) == DvrIssue.None) keep() }
+            scope.launch {
+                if (visible() && connections.canManage(notice, controls.owner) &&
+                    controls.library.value.airing(row.id)?.let(notice.ticket::matches) == true &&
+                    controls.skip(row.id) == DvrIssue.None) keep()
+            }
         }
     } else {
         TvDialog(
-            title = if (mine) row.program.title else stringResource(R.string.dvr_recordings),
-            message = if (mine && notice.multiviewChannel != null) {
+            title = row?.program?.title ?: stringResource(R.string.dvr_recordings),
+            message = if (row == null) {
+                pluralStringResource(R.plurals.dvr_other_profile_warning, seconds.toInt(), seconds)
+            } else if (notice.multiviewChannel != null) {
                 pluralStringResource(R.plurals.dvr_multiview_warning, seconds.toInt(),
                     dvrTime(row.start), seconds, notice.multiviewChannel)
             } else {
@@ -212,8 +243,8 @@ private fun DvrWarnings(controls: DvrController) {
             },
             onDismissRequest = ::keep, width = 690.dp, initialFocusIndex = 0, useNavigationActions = true,
             actions = buildList {
-                add(TvDialogAction(stringResource(R.string.dvr_as_planned), ::keep))
-                if (mine) add(TvDialogAction(stringResource(R.string.dvr_keep_watching), { confirm = true }))
+                add(TvDialogAction(stringResource(if (row == null) android.R.string.ok else R.string.dvr_as_planned), ::keep))
+                if (row != null) add(TvDialogAction(stringResource(R.string.dvr_keep_watching), { confirm = true }))
             },
         )
     }

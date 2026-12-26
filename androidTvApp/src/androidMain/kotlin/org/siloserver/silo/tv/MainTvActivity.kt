@@ -656,6 +656,7 @@ class MainTvActivity : ComponentActivity() {
             launchPreferences.clearBackgroundedAt()
         }
 
+        org.siloserver.silo.tv.dvr.DvrRuntime.current?.profileSelected()
         return TvRoute.Main.route
     }
 

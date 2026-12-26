@@ -55,13 +55,13 @@ internal fun LiveTvStore.dvrGuideChanged(playlist: LivePlaylist) {
     if (!playlist.enabled || !identityCurrent) return
     runtime.launch {
         if (!context.noBackupFilesDir.resolve("tv-dvr.db").exists()) return@launch
-        val owner = sessions.resolve(this@dvrGuideChanged) ?: return@launch
-        guideChanged(owner, playlist)
+        if (sessions.resolve(this@dvrGuideChanged) == null) return@launch
+        for (owner in recordingLibraries().keys) guideChanged(owner, playlist)
     }
 }
 
 internal suspend fun DvrRuntime.guideChanged(owner: DvrOwner, playlist: LivePlaylist) {
-    if (!sessions.current(owner) || !context.noBackupFilesDir.resolve("tv-dvr.db").exists()) return
+    if (!sessions.canRecord(owner) || !context.noBackupFilesDir.resolve("tv-dvr.db").exists()) return
     val library = repository.read(owner)
     val needsGuide = library.rules.any { it.series && !it.suspended && it.program.channel.playlist == playlist.key } ||
         library.airings.any {

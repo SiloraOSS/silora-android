@@ -21,6 +21,7 @@ import org.siloserver.silo.tv.dvr.DvrViewing.Kind
 
 class DvrConnectionsTest {
     private val owner = DvrOwner("server", "account", "owner")
+    private val guest = owner.copy(key = "guest")
     private var now = 1_800_000_000L
     private val connections = DvrConnections { now }
     private val login = ProviderLogin("https://fixture.example", "subscriber", "fixture")
@@ -32,6 +33,7 @@ class DvrConnectionsTest {
     private val second = airing(2)
     private var viewers = emptyList<DvrViewing>()
     private val released = mutableListOf<Pair<Kind, ChannelKey>>()
+    private val handedOff = mutableListOf<DvrTicket?>()
 
     private fun source(playlist: LivePlaylist, all: List<LivePlaylist> = listOf(playlist), cap: Int? = null) =
         requireNotNull(DvrSource.resolve(all, DvrChannel(playlist.key, 1, "Station", playlist.name), cap))
@@ -48,9 +50,13 @@ class DvrConnectionsTest {
         cap: Int? = null,
         live: Boolean = true,
         pending: Boolean = false,
+        viewer: DvrOwner? = owner,
     ): DvrViewing {
         val key = ChannelKey(from.playlist.key, id)
-        return DvrViewing(owner, key, from.provider, cap, kind, live, pending, "Station $id") { released.add(kind to key) }
+        return DvrViewing(viewer, key, from.provider, cap, kind, live, pending, "Station $id") {
+            released.add(kind to key)
+            handedOff.add(it)
+        }
     }
 
     private fun watch(vararg streams: DvrViewing) = connections.track { viewers }.also { viewers = streams.toList() }
@@ -60,6 +66,167 @@ class DvrConnectionsTest {
         connections.warn(owner, row, from, counts, now)
     private fun notice() = assertNotNull(connections.warning.value)
     private fun DvrAiring.reconnecting() = copy(status = DvrStatus.Reconnecting, issue = DvrIssue.Network)
+
+    @Test fun emptyViewingLibraryStillGetsAGenericWarningAtSixtySeconds() = runBlocking {
+        val channel = stream(1, viewer = guest)
+        watch(channel)
+        val row = airing(1, start = now + 60)
+        val future = airing(2, start = now + 61)
+        val mine = DvrLibrary(airings = listOf(future, row))
+        val aliases = DvrSource.aliases(listOf(lineup))
+        val foreground = Thread.currentThread()
+        assertTrue(connections.warnUpcoming(aliases, {
+            assertTrue(Thread.currentThread() !== foreground)
+            mapOf(guest to DvrLibrary(), owner to mine)
+        }) { profile, next ->
+            assertEquals(owner, profile)
+            assertEquals(row, next)
+            source to one
+        })
+        val warning = notice()
+        assertEquals(row.start, warning.until)
+        assertEquals(row.ticket, warning.ticket)
+        assertNull(warning.multiviewChannel)
+        assertTrue(connections.presentedTo(warning, guest))
+        assertFalse(connections.canManage(warning, guest))
+        assertFalse(connections.presentedTo(warning, owner))
+        assertFalse(connections.canManage(warning, owner))
+        connections.answer(warning, owner)
+        assertSame(warning, notice())
+        connections.answer(warning, guest)
+        assertNull(connections.warning.value)
+        now = row.start
+        assertEquals(Released, reserve(row))
+        assertEquals(listOf(Kind.Primary to channel.channel), released)
+        assertNull(handedOff.single())
+    }
+
+    @Test fun warningsAcrossOwnersUseOnePriorityOrderAndRetireWhenEligibilityChanges() = runBlocking {
+        watch(stream(3, viewer = guest))
+        val first = airing(1, start = now + 20)
+        val second = airing(2, start = now + 30)
+        val aliases = DvrSource.aliases(listOf(lineup))
+        var libraries = mapOf(guest to DvrLibrary(airings = listOf(second)), owner to DvrLibrary(airings = listOf(first)))
+        suspend fun poll() = connections.warnUpcoming(aliases, { libraries }) { _, _ -> source to one }
+        assertTrue(poll())
+        val initial = notice()
+        assertEquals(first.ticket, initial.ticket)
+        assertFalse(connections.canManage(initial, guest))
+        libraries = libraries - owner
+        assertTrue(poll())
+        val current = notice()
+        assertEquals(second.ticket, current.ticket)
+        assertTrue(connections.canManage(current, guest))
+        connections.answer(initial, guest)
+        assertSame(current, notice())
+        libraries = emptyMap()
+        assertFalse(poll())
+        assertNull(connections.warning.value)
+    }
+
+    @Test fun separateProfilesOnTheSameLiveChannelUseSeparateReadersWhenThereIsRoom() {
+        val viewer = stream(1, viewer = guest)
+        watch(viewer)
+        warn(counts = two)
+        assertNull(connections.warning.value)
+        assertEquals(Acquired, reserve(first, two))
+        assertTrue(connections.suspendForRetry(first.ticket))
+        assertEquals(Full, reserve(first.reconnecting(), two.copy(active = 2), mayRelease = false))
+        assertEquals(Acquired, reserve(first.reconnecting(), two, mayRelease = false))
+        assertTrue(released.isEmpty())
+        viewers = emptyList()
+        assertTrue(connections.canTune(viewer.channel, source.provider, 2, counts = two, owner = guest))
+        assertFalse(connections.canTune(viewer.channel, source.provider, 2, counts = two, owner = owner))
+        assertFalse(connections.canTune(viewer.channel, source.provider, 1, counts = one, owner = guest))
+    }
+
+    @Test fun aLateGenericAcknowledgementCannotCutShortTheWaitOrSwitchAfterCapacityFrees() {
+        watch(stream(1, viewer = guest))
+        assertEquals(Warn, reserve(first))
+        val initial = notice()
+        connections.answer(initial, guest)
+        now = initial.until - 1
+        assertEquals(Warn, reserve(first))
+        now++
+        assertEquals(Acquired, reserve(first, two))
+        assertTrue(released.isEmpty())
+        assertNull(connections.warning.value)
+    }
+
+    @Test fun aProfileChangeInvalidatesTheDialogAndAnEarlierRecordNowSwitchApproval() {
+        watch(stream(1))
+        warn()
+        val former = notice()
+        assertTrue(connections.canManage(former, owner))
+        viewers = listOf(stream(1, viewer = guest))
+        assertFalse(connections.presentedTo(former, owner))
+        assertFalse(connections.canManage(former, guest))
+        connections.answer(former, owner)
+        assertEquals(Warn, reserve(first))
+        val fresh = notice()
+        assertTrue(fresh.sequence > former.sequence)
+        assertTrue(connections.presentedTo(fresh, guest))
+        assertFalse(connections.canManage(fresh, guest))
+        val manual = second.copy(immediate = true, allowSwitch = true)
+        assertEquals(DvrAdmission(false, true), connections.admission(source, one, manual, owner))
+        assertEquals(Declined, reserve(manual))
+        assertTrue(released.isEmpty())
+        now = fresh.until
+        assertEquals(Released, reserve(first))
+        assertNull(handedOff.single())
+    }
+
+    @Test fun pendingTileCreditAndRecordingNavigationBelongToTheViewingSession() {
+        val counts = XtreamConnections(3, 2)
+        assertEquals(Acquired, reserve(first, counts.copy(active = 0)))
+        val pending = stream(3, Kind.Tile, pending = true, viewer = guest)
+        watch(stream(2, viewer = guest), pending)
+        fun admits(profile: DvrOwner?) = connections.canTune(pending.channel, source.provider, 3,
+            addingTile = true, counts = counts, owner = profile)
+        assertTrue(admits(guest))
+        assertFalse(admits(owner))
+        assertFalse(admits(null))
+        connections.relinquish(first.ticket)
+        viewers = listOf(stream(1))
+        assertEquals(Released, reserve(first.copy(immediate = true)))
+        assertEquals(first.ticket, handedOff.single())
+    }
+
+    @Test fun anUnattachedPlayerCannotLoseItsStreamBeforeTheViewerCanSeeAWarning() = runBlocking {
+        watch(stream(1, viewer = null))
+        assertFalse(connections.warnUpcoming(emptyMap(), { error("No attached viewer") }) { _, _ -> error("No probe") })
+        warn()
+        assertNull(connections.warning.value)
+        assertEquals(Full, reserve(first))
+        assertTrue(released.isEmpty())
+        viewers = listOf(stream(1, Kind.Preview, viewer = guest))
+        assertEquals(Warn, reserve(first))
+        val preview = notice()
+        assertTrue(connections.presentedTo(preview, guest))
+        assertFalse(connections.canManage(preview, guest))
+        viewers = listOf(stream(1, viewer = guest))
+        now = preview.until
+        assertEquals(Warn, reserve(first))
+        assertTrue(notice().until > now)
+        assertTrue(released.isEmpty())
+    }
+
+    @Test fun aReplacementLoginCannotActOnAnOldProfilesSameKeyOrReceiveItsFile() {
+        val old = DvrOwner("server", "account", "owner", "old")
+        val replacement = DvrOwner("server", "account", "owner", "new")
+        watch(stream(1, viewer = old))
+        connections.warn(old, first, source, one, now)
+        val original = notice()
+        assertTrue(connections.canManage(original, old))
+        viewers = listOf(stream(1, viewer = replacement))
+        assertFalse(connections.canManage(original, replacement))
+        connections.answer(original, replacement)
+        assertEquals(Full, connections.reserve(old, first, source, one, true))
+        assertNull(connections.warning.value)
+        now = original.until
+        assertEquals(Full, connections.reserve(old, first, source, one, true))
+        assertTrue(handedOff.isEmpty())
+    }
 
     @Test fun aMultiviewWarningIdentifiesOnlyTheAffectedChannelForItsOwner() {
         val other = source(lineup.copy(login = login.copy(username = "separate")))
@@ -87,14 +254,17 @@ class DvrConnectionsTest {
         val conflicting = airing(5, related, now + 30)
         watch(stream(1))
         val checked = mutableListOf<String>()
-        assertTrue(connections.warnUpcoming(owner, listOf(conflicting, unrelated, offline), groups) {
-            checked.add(it.id)
-            if (it == offline) null else related to one
+        val state = DvrLibrary(airings = listOf(conflicting, unrelated, offline))
+        assertTrue(connections.warnUpcoming(groups, { mapOf(owner to state) }) { profile, row ->
+            assertEquals(owner, profile)
+            checked.add(row.id)
+            if (row == offline) null else related to one
         })
         assertEquals(listOf(offline.id, conflicting.id), checked)
-        assertEquals(conflicting, notice().airing)
+        assertEquals(conflicting.ticket, notice().ticket)
         assertEquals(conflicting.start, notice().until)
-        assertFalse(connections.warnUpcoming(owner, listOf(unrelated), groups) { error("Unrelated provider") })
+        val changed = state.copy(airings = listOf(unrelated))
+        assertFalse(connections.warnUpcoming(groups, { mapOf(owner to changed) }) { _, _ -> error("Unrelated provider") })
         assertNull(connections.warning.value)
     }
 
@@ -105,7 +275,7 @@ class DvrConnectionsTest {
         assertEquals(Warn, reserve(hls))
         assertEquals(Warn, reserve(hls))
         assertTrue(released.isEmpty())
-        connections.answer(notice())
+        connections.answer(notice(), owner)
         assertEquals(DvrDecision.CheckHls, reserve(hls))
         assertTrue(released.isEmpty())
         assertEquals(Acquired, connections.reserve(owner, hls, source, two, mayRelease = true, hlsChecked = true))
@@ -368,7 +538,8 @@ class DvrConnectionsTest {
         val primary = stream(2)
         val next = stream(3, Kind.Tile, pending = true)
         watch(primary, next)
-        assertTrue(connections.canTune(next.channel, source.provider, 3, addingTile = true, counts = cap.copy(active = 2)))
+        assertTrue(connections.canTune(next.channel, source.provider, 3, addingTile = true, counts = cap.copy(active = 2),
+            owner = owner))
         assertFalse(connections.canTune(primary.channel, source.provider, 3, addingTile = true))
         assertFalse(connections.canTune(primary.channel, source.provider, 3, live = false))
         viewers = listOf(primary, stream(3, Kind.Tile))
@@ -399,7 +570,7 @@ class DvrConnectionsTest {
         assertEquals(Acquired, reserve(first, two))
         val full = two.copy(active = 2)
         warn(second, full)
-        connections.answer(notice())
+        connections.answer(notice(), owner)
         assertEquals(Released, reserve(second, full))
         viewers = emptyList()
         assertEquals(Full, reserve(second, full, mayRelease = false))
@@ -444,21 +615,21 @@ class DvrConnectionsTest {
         watch(old)
         warn()
         val previous = notice()
-        connections.answer(previous)
+        connections.answer(previous, owner)
         assertNull(connections.warning.value)
         warn()
         assertNull(connections.warning.value)
         viewers = listOf(next)
         assertEquals(Warn, reserve(first))
         val changed = notice()
-        connections.answer(previous)
+        connections.answer(previous, owner)
         assertSame(changed, notice())
         viewers = listOf(old)
         assertEquals(Warn, reserve(first))
         val latest = notice()
-        connections.answer(changed)
+        connections.answer(changed, owner)
         assertSame(latest, notice())
-        connections.answer(latest)
+        connections.answer(latest, owner)
         assertEquals(Released, reserve(first))
         assertEquals(listOf(Kind.Primary to old.channel), released)
     }
@@ -491,7 +662,7 @@ class DvrConnectionsTest {
         now = old.until
         assertEquals(Warn, reserve(second))
         val next = notice()
-        connections.answer(old)
+        connections.answer(old, owner)
         assertSame(next, notice())
         connections.clear(first.ticket)
         assertSame(next, notice())
@@ -506,7 +677,7 @@ class DvrConnectionsTest {
         connections.clear(first.ticket)
         assertNull(connections.warning.value)
         warn()
-        connections.answer(old)
+        connections.answer(old, owner)
         assertNotNull(connections.warning.value)
         warn(counts = two)
         assertNull(connections.warning.value)
@@ -529,7 +700,7 @@ class DvrConnectionsTest {
         assertNull(connections.warning.value)
         warn(edited)
         val latest = notice()
-        connections.answer(previous)
+        connections.answer(previous, owner)
         assertEquals(Declined, reserve(first))
         assertSame(latest, notice())
         assertEquals(Declined, reserve(edited.copy(status = DvrStatus.Skipped)))
@@ -551,7 +722,7 @@ class DvrConnectionsTest {
         assertEquals(Released, reserve(first, full()))
         viewers = viewers - preview
         warn(counts = full())
-        connections.answer(notice())
+        connections.answer(notice(), owner)
         assertEquals(Released, reserve(first, full()))
         assertEquals(listOf(Kind.Preload, Kind.Preview, Kind.Tile), released.map { it.first })
     }
@@ -568,17 +739,17 @@ class DvrConnectionsTest {
 
     @Test fun reviewOffersOnlyARealLocalSwitchAndNeverEvictsWhileChecking() {
         val row = first.copy(immediate = true)
-        assertEquals(DvrAdmission(false, true), connections.admission(source, one, row))
+        assertEquals(DvrAdmission(false, true), connections.admission(source, one, row, owner))
         watch(stream(3))
-        assertTrue(connections.conflicts(source, one, row))
-        assertEquals(DvrAdmission(true, false), connections.admission(source, one, row))
-        assertEquals(DvrAdmission(false, false), connections.admission(source, two, row))
+        assertTrue(connections.conflicts(source, one, row, owner))
+        assertEquals(DvrAdmission(true, false), connections.admission(source, one, row, owner))
+        assertEquals(DvrAdmission(false, false), connections.admission(source, two, row, owner))
         viewers = listOf(stream(3, Kind.Preview))
-        assertEquals(DvrAdmission(false, false), connections.admission(source, one, row))
+        assertEquals(DvrAdmission(false, false), connections.admission(source, one, row, owner))
         viewers = listOf(stream(1))
-        assertEquals(DvrAdmission(false, false), connections.admission(source, one, row))
+        assertEquals(DvrAdmission(false, false), connections.admission(source, one, row, owner))
         viewers = listOf(stream(1, live = false))
-        assertEquals(DvrAdmission(true, false), connections.admission(source, one, row))
+        assertEquals(DvrAdmission(true, false), connections.admission(source, one, row, owner))
         assertNull(connections.warning.value)
         assertTrue(released.isEmpty())
     }

@@ -4,6 +4,10 @@
     <string name="dvr_connection_busy">A recording is using this connection</string>
     <string name="dvr_tune_retry">A recording blocked playback. Press OK to retry or Back to return to the guide.</string>
     <string name="dvr_return_channel">Return to channel</string>
+    <plurals name="dvr_other_profile_warning">
+        <item quantity="one">A recording needs this connection. The affected stream will stop in %1$d second.</item>
+        <item quantity="other">A recording needs this connection. The affected stream will stop in %1$d seconds.</item>
+    </plurals>
     <plurals name="dvr_multiview_warning">
         <item quantity="one">Recording starts at %1$s. Multiview will close %3$s in %2$d second.</item>
         <item quantity="other">Recording starts at %1$s. Multiview will close %3$s in %2$d seconds.</item>

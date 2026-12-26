@@ -1367,19 +1367,21 @@ private fun LiveBrowser(
             val recent = history.filterNot { it.key == channel.key || it.key in hiddenChannels }.map(::playerLabel)
             val activeReplay = replay
             LiveChannelPlayer(
-                onRecordingRelease = { row ->
+                onRecordingRelease = { ticket ->
                     val previous = tuned
                     val wasFull = fullscreen
                     if (wasFull) reopenGuide()
                     fullscreen = false
                     tuned = null
                     clearReplay()
-                    if (dvr != null && wasFull && !searching && !sportsOpen) {
-                        if (dvr.controls.library.value.airing(row.id) != null) {
+                    // A different profile's timer can need the connection,
+                    // but never supplies a recording or a navigation target.
+                    if (ticket != null && dvr != null && dvr.controls.current && wasFull && !searching && !sportsOpen) {
+                        if (dvr.controls.library.value.airing(ticket.id)?.let(ticket::matches) == true) {
                             // Record now already has its own editor stack. The released
                             // slot still belongs to this attempt if opening the feed fails.
-                            dvr.returnToChannel = row.id to { tuned = previous; openFullscreen() }
-                            if (dvr.page == null) dvr.page = DvrPage.Details(row.id)
+                            dvr.returnToChannel = ticket.id to { tuned = previous; openFullscreen() }
+                            if (dvr.page == null) dvr.page = DvrPage.Details(ticket.id)
                         } else dvr.blocked = true
                     }
                 },

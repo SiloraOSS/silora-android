@@ -2303,10 +2303,33 @@ window in 12-hour and 24-hour locales. DvrNavigationTest covers the date
 break. Retain the storage setup hint about closely spaced starts. Even a
 successful exact alarm request can be deferred while the device sleeps.
 
-Test DvrSessions.forDispatch when the inactive profile has the earlier
-timer. DvrQueue, RecordingReceiver and RecordingService must agree on
-which profile is eligible. Never treat the chosen alarm as proof of PIN
-access. DvrSessionsTest covers the profile change and return. On API 31+
+On a verified return to Home or selection in TvAppNavigation and
+MainTvActivity, call DvrRuntime.profileSelected for the same generation.
+Never mint this permission on a headless alarm. A retained profile id
+without a token cannot unlock a PIN owner. Test a cancelled prompt, a
+timed away interval and Every Time while the previously selected profile
+is still cached. Keep that profile from consuming the next idle wake
+unless recording is authorized. DvrProfileImpactTest checks that only a
+generic warning and the viewer’s own storage estimate reach reviews.
+DvrPolicy uses eligible timers from the other profiles in admission.
+
+Verify DvrSessions.forDispatch, canRecord and openForRecording across
+Every Time, a cold process, an open picker and a switch from A to B. Only
+the same signed-in account and a known profile can record in the background.
+Require an unlocked profile and its verified profile token to opt in for a
+PIN owner. Check DvrStorageSettings, DvrReviewPanel and DvrController.
+Revoking this local permission alone must work with a disconnected drive.
+Keep the PIN and tokens out of DVR storage. Test removal and sign-out.
+Check DvrSessionsTest, DvrRepositoryTest and shared LiveTvStoreTest.
+Use accountPlaylists for background work without changing viewer preferences.
+DvrQueue, RecordingReceiver, RecordingService, DvrJob and DvrGuideWork must
+recheck eligibility. A generation change requires a fresh preflight.
+Test a generic last-slot warning in DvrHost with no title, link or skip
+action for another profile. DvrConnectionsTest covers distinct readers,
+session changes, retries, aliases, pending tiles and warning priority.
+Never hand another profile the recording as its live player.
+
+On API 31+
 with alarm access denied, a manual capture already claimed may resume
 only on a promoted START_STICKY null-intent delivery with an intact
 checkpoint, verified source and a free connection. Keep DvrJob admission

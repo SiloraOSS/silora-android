@@ -41,7 +41,12 @@ internal data class DvrPadding(val early: Int = 0, val late: Int = 0)
 internal data class DvrSettings(
     val destination: DvrDestination? = null,
     val padding: DvrPadding = DvrPadding(),
-)
+    // Explicit permission for the recorder only. Never unlocks a profile or its library.
+    val recordWhileLocked: Boolean = false,
+) {
+    fun onlyRevokesPermission(previous: DvrSettings) = previous.recordWhileLocked && !recordWhileLocked &&
+        this == previous.copy(recordWhileLocked = false)
+}
 
 @Serializable
 internal enum class DvrStatus {

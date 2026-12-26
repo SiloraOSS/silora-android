@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Usb
@@ -88,6 +89,9 @@ internal fun DvrSettingsScreen(
     val initial = remember { settings }
     var destination by remember { mutableStateOf(initial.destination ?: DvrDestination()) }
     var draft by remember { mutableStateOf(initial.padding) }
+    val pinProtected = controls.pinProtected
+    var lockedChoice by remember(pinProtected) { mutableStateOf<Boolean?>(null) }
+    val recordWhileLocked = pinProtected && (lockedChoice ?: settings.recordWhileLocked)
     var attempt by remember { mutableIntStateOf(0) }
     var space by remember(destination, attempt) { mutableStateOf<DvrSpace?>(null) }
     var reviewing by remember { mutableStateOf(false) }
@@ -105,7 +109,7 @@ internal fun DvrSettingsScreen(
     LaunchedEffect(destination, attempt) {
         space = controls.space(destination)
     }
-    val target = DvrSettings(destination, draft)
+    val target = settings.copy(destination = destination, padding = draft, recordWhileLocked = recordWhileLocked)
     fun save(token: DvrReviewToken? = null) = operation.run(onSuccess = {
         choice.saved()
         onSaved()
@@ -137,6 +141,7 @@ internal fun DvrSettingsScreen(
                 }
             }
             if (!pickerAvailable) DvrNotice(stringResource(R.string.dvr_usb_unavailable))
+            if (pinProtected) DvrHint(stringResource(R.string.dvr_profile_privacy))
         }) { first ->
             DvrRow(stringResource(R.string.dvr_internal), icon = Icons.Filled.Storage, selected = !destination.usb,
                 first = first.takeUnless { initial.destination?.usb == true && pickerAvailable }) {
@@ -163,10 +168,18 @@ internal fun DvrSettingsScreen(
                 attempt++
             }
             DvrPaddingRows(draft, onChange = { draft = it })
+            if (pinProtected) {
+                DvrRow(stringResource(R.string.dvr_record_while_locked), icon = Icons.Filled.Lock,
+                    selected = recordWhileLocked, detail = dvrLockedProfileDetail(recordWhileLocked)) {
+                    lockedChoice = !recordWhileLocked
+                }
+            }
             DvrRow(stringResource(R.string.dvr_save), icon = Icons.Filled.Check) {
                 val current = controls.library.value.settings
                 when {
+                    target.onlyRevokesPermission(current) -> reviewing = true
                     space?.issue != DvrIssue.None -> attempt++
+                    pinProtected && current.recordWhileLocked != recordWhileLocked -> reviewing = true
                     current.destination != null && current != target -> reviewing = true
                     else -> save()
                 }
@@ -175,6 +188,10 @@ internal fun DvrSettingsScreen(
         }
     }
 }
+
+@Composable
+internal fun dvrLockedProfileDetail(enabled: Boolean) =
+    stringResource(if (enabled) R.string.dvr_record_while_locked_on else R.string.dvr_record_while_locked_off)
 
 @Composable
 internal fun DvrPaddingRows(padding: DvrPadding, onChange: (DvrPadding) -> Unit) {

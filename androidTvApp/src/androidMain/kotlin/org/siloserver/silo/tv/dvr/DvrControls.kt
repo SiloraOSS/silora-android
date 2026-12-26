@@ -33,6 +33,7 @@ internal data class DvrReview(
     val changed: Int = 0,
     val minimumBytes: Long = 0,
     val token: DvrReviewToken? = null,
+    val otherProfileConflict: Boolean = false,
 )
 
 // Keep the existing immutable lists. Growing media indexes and playback
@@ -96,6 +97,7 @@ private val noAliases = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
 
 internal interface DvrControls {
     val library: StateFlow<DvrLibrary>
+    val pinProtected: Boolean get() = false
     val aliases: StateFlow<Map<String, Set<String>>> get() = noAliases
     fun guideVersion(channel: DvrChannel): Flow<Long> = flowOf(0L)
     val alarmAccess: Boolean

@@ -113,6 +113,10 @@ internal class DvrRepository(context: Context) : Closeable {
     // for a large payload transaction just to check a viewer's identity.
     fun identity(owner: DvrOwner) = identities[owner.key] ?: owner
 
+    // Only the scheduler loads a cold library. Playback and admission checks
+    // on the main thread must never open SQLite to read a grant.
+    fun permitsLockedRecording(owner: DvrOwner) = cache[owner]?.value?.settings?.recordWhileLocked == true
+
     // A retired key may still be held by an old observer in this process.
     private fun libraries() = identities.entries.mapNotNull { (key, owner) -> owner.takeIf { it.key == key } }
 

@@ -145,7 +145,7 @@ internal class DvrGuide(
         if (targets.isEmpty()) return@withContext DvrGuideSnapshot(emptyList(), null)
         val rows = mutableListOf<DvrGuideRow>()
         var next: Long? = null
-        for (playlist in store.playlists()) {
+        for (playlist in store.accountPlaylists()) {
             if (!playlist.enabled) continue
             val channels = targets[playlist.key] ?: continue
             val check = series.any { it.playlist == playlist.key }

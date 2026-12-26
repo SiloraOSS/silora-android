@@ -5,7 +5,9 @@ import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -105,7 +107,7 @@ internal class DvrJob(
             result = withContext(Dispatchers.IO) {
                 val deadlineJob = launch {
                     while (isActive && ready) {
-                        if (claimed && !runtime.sessions.current(owner)) {
+                        if (claimed && !runtime.sessions.canRecord(owner)) {
                             this@DvrJob.cancel(DvrIssue.Authorization)
                             break
                         }
@@ -146,12 +148,12 @@ internal class DvrJob(
         var checkHls = false
         var checkedClosingSocket = false
         var conflicts = 0
-        var reserved = false
         // Give a cold process time to initialize and validate its destination before airtime.
         waitFor(begin - SystemClock.elapsedRealtime() - 3_000)
         while (ready) {
             val row = current() ?: return DvrIssue.Interrupted
             if (!claimed && !row.canArm) return DvrIssue.Interrupted
+            val generation = runtime.sessions.generation
             val preflight = try {
                 runtime.preflight(owner, row, assess = checkHls, serviceRestart = serviceRestart) { source ->
                     // Resolve aliases first, then wait for higher-priority jobs without polling
@@ -167,7 +169,16 @@ internal class DvrJob(
                     if (!claimed) waitFor(begin - SystemClock.elapsedRealtime())
                     checkClock()
                     if (!ready || current() == null) throw DvrFailure(DvrIssue.Interrupted)
+                }.also {
+                    if (!it.store.isCurrent(it.source.playlist)) return DvrIssue.Source
                 }
+            } catch (cancel: CancellationException) {
+                // A profile change during pre-roll invalidates the account
+                // snapshot. Reopen it only if this owner can still record.
+                currentCoroutineContext().ensureActive()
+                if (generation == runtime.sessions.generation) throw cancel
+                if (!runtime.sessions.canRecord(owner)) return DvrIssue.Authorization
+                continue
             } catch (failure: DvrFailure) {
                 if (failure.issue != DvrIssue.Network) return failure.issue
                 result = failure.issue
@@ -176,80 +187,88 @@ internal class DvrJob(
             }
             checkClock()
             if (!ready || current() == null) break
-            if (!preflight.store.isCurrent(preflight.source.playlist)) return DvrIssue.Source
             if (!claimed && !canBegin(row)) return if (row.immediate) DvrIssue.Interrupted else DvrIssue.Alarm
-            if (!reserved) {
-                // If we are about to displace anyone, verify storage *after* a potentially
-                // slow account request too. A detached drive must leave the viewer alone.
-                if (withContext(Dispatchers.Main.immediate) { runtime.connections.hasViewers() }) {
-                    val issue = runtime.storage.check(row.destination, repository.read(owner).estimate(row, dvrNow()).minimum).issue
-                    if (issue != DvrIssue.None) return issue
-                }
-                var writerReleased: (() -> Boolean)? = null
-                var closingSocket = false
-                val decision = withContext(Dispatchers.Main.immediate) {
-                    if (!ready || !preflight.store.identityCurrent || !runtime.sessions.current(owner) ||
-                        !claimed && !canBegin(row)) DvrDecision.Declined
-                    else runtime.connections.reserve(owner, row, preflight.source, preflight.counts,
-                        row.mayReleaseViewer(released), checkHls).also {
-                        if (it == DvrDecision.Full && !claimed) {
-                            writerReleased = runtime.connections.watchRelease(preflight.source)
-                            closingSocket = runtime.connections.justReleased(preflight.source)
-                        }
+            // If we are about to displace anyone, verify storage *after* a potentially
+            // slow account request too. A detached drive must leave the viewer alone.
+            if (withContext(Dispatchers.Main.immediate) { runtime.connections.hasViewers() }) {
+                val need = repository.read(owner).estimate(row, dvrNow(), runtime.otherLibraries(owner)).minimum
+                val issue = runtime.storage.check(row.destination, need).issue
+                if (issue != DvrIssue.None) return issue
+            }
+            var writerReleased: (() -> Boolean)? = null
+            var closingSocket = false
+            val decision = withContext(Dispatchers.Main.immediate) {
+                if (!preflight.store.identityCurrent) null
+                else if (!ready || !runtime.sessions.canRecord(owner) ||
+                    !claimed && !canBegin(row)) DvrDecision.Declined
+                else runtime.connections.reserve(owner, row, preflight.source, preflight.counts,
+                    row.mayReleaseViewer(released), checkHls).also {
+                    if (it == DvrDecision.Full && !claimed) {
+                        writerReleased = runtime.connections.watchRelease(preflight.source)
+                        closingSocket = runtime.connections.justReleased(preflight.source)
                     }
                 }
-                checkHls = false
-                when (decision) {
-                    DvrDecision.Acquired -> reserved = true
-                    DvrDecision.Declined -> return DvrIssue.Conflict
-                    DvrDecision.CheckHls -> {
-                        // A provider may change its rendition after the timer
-                        // was saved. Check exactly at handoff. A failure must
-                        // never interrupt the viewer, even after a late tune.
-                        checkHls = true
-                        continue
-                    }
-                    DvrDecision.Warn -> {
-                        waitFor(950)
-                        continue
-                    }
-                    DvrDecision.Released -> {
-                        released = true
-                        waitFor(350)
-                        continue
-                    }
-                    DvrDecision.Full -> {
-                        if (claimed || row.restartUntil != null) {
-                            // A closed socket may still count at the provider on either
-                            // kind of recovery. Never wait without a bound.
-                            result = DvrIssue.Conflict
-                            waitFor(retries.nextDelayMs() ?: return result)
-                            continue
-                        }
-                        if (row.immediate && (!released || conflicts >= 3)) return DvrIssue.Conflict
+            } ?: continue
+            checkHls = false
+            when (decision) {
+                DvrDecision.Acquired -> Unit
+                DvrDecision.Declined -> return DvrIssue.Conflict
+                DvrDecision.CheckHls -> {
+                    // A provider may change its rendition after the timer
+                    // was saved. Check exactly at handoff. A failure must
+                    // never interrupt the viewer, even after a late tune.
+                    checkHls = true
+                    continue
+                }
+                DvrDecision.Warn -> {
+                    waitFor(950)
+                    continue
+                }
+                DvrDecision.Released -> {
+                    released = true
+                    waitFor(350)
+                    continue
+                }
+                DvrDecision.Full -> {
+                    if (claimed || row.restartUntil != null) {
+                        // A closed socket may still count at the provider on either
+                        // kind of recovery. Never wait without a bound.
                         result = DvrIssue.Conflict
-                        if ((closingSocket || released) && !checkedClosingSocket) {
-                            // One short drain interval after a viewer or writer closes.
-                            // If still full, use the normal bounded backoff.
-                            checkedClosingSocket = true
-                            waitFor(450)
-                            continue
-                        }
-                        markConflict()
-                        // A local recording ended. Recheck the account promptly, still
-                        // requiring fresh capacity before opening any stream.
-                        waitFor(minOf(30_000L, 2_000L shl minOf(conflicts++, 4)), writerReleased)
-                        if (writerReleased?.invoke() == true) conflicts = 0
+                        waitFor(retries.nextDelayMs() ?: return result)
                         continue
                     }
+                    if (row.immediate && (!released || conflicts >= 3)) return DvrIssue.Conflict
+                    result = DvrIssue.Conflict
+                    if ((closingSocket || released) && !checkedClosingSocket) {
+                        // One short drain interval after a viewer or writer closes.
+                        // If still full, use the normal bounded backoff.
+                        checkedClosingSocket = true
+                        waitFor(450)
+                        continue
+                    }
+                    markConflict()
+                    // A local recording ended. Recheck the account promptly, still
+                    // requiring fresh capacity before opening any stream.
+                    waitFor(minOf(30_000L, 2_000L shl minOf(conflicts++, 4)), writerReleased)
+                    if (writerReleased?.invoke() == true) conflicts = 0
+                    continue
                 }
             }
             if (!ready || !claim()) return DvrIssue.Interrupted
             val stream = DvrCapture(runtime.storage, http)
             capture = stream
-            if (!ready || !preflight.store.identityCurrent || !runtime.sessions.current(owner)) {
+            if (!ready || !runtime.sessions.canRecord(owner)) {
                 stream.cancel()
                 return DvrIssue.Authorization
+            }
+            if (!preflight.store.identityCurrent) {
+                stream.cancel()
+                capture = null
+                // The provider may have filled up between reservation and
+                // claim. Revalidate this closed lease without a new handoff.
+                if (!holdForRetry()) return DvrIssue.Conflict
+                released = true
+                continue
             }
             val source = preflight.source
             val media = repository.read(owner).recordings[row.id] ?: DvrRecording(row.id)
@@ -260,16 +279,18 @@ internal class DvrJob(
             val elapsed = SystemClock.elapsedRealtime() - openedAt
             val saved = repository.read(owner).recordings[row.id] ?: break
             val retryDelay = retries.nextDelayMs(elapsed, saved.durationMs - media.durationMs) ?: break
-            updateStatus(DvrStatus.Reconnecting, result)
-            // Keep a bounded local place while the socket is closed. Fresh provider
-            // usage is still required and a retry cannot displace another viewer.
-            val held = withContext(Dispatchers.Main.immediate) { runtime.connections.suspendForRetry(ticket) }
-            if (!held) return DvrIssue.Conflict
-            reserved = false
+            if (!holdForRetry()) return DvrIssue.Conflict
             released = true
             waitFor(retryDelay)
         }
         return result
+    }
+
+    // A local reservation with no socket must pass fresh admission
+    // before connecting. A retry can never displace another viewer.
+    private suspend fun holdForRetry(): Boolean {
+        updateStatus(DvrStatus.Reconnecting, DvrIssue.Network)
+        return withContext(Dispatchers.Main.immediate) { runtime.connections.suspendForRetry(ticket) }
     }
 
     private suspend fun markConflict() = runtime.serialize {
@@ -281,7 +302,7 @@ internal class DvrJob(
 
     private suspend fun claim(): Boolean = runtime.serialize {
         val row = current() ?: return@serialize false
-        if (jobs[row.id] !== this@DvrJob || !ready || !sessions.current(owner)) return@serialize false
+        if (jobs[row.id] !== this@DvrJob || !ready || !sessions.canRecord(owner)) return@serialize false
         if (if (claimed) !row.active else !row.canArm || !canBegin(row)) return@serialize false
         if (row.restartUntil != null && repository.read(owner).recordings[row.id]?.id != row.id) return@serialize false
         repository.change(owner) { library ->

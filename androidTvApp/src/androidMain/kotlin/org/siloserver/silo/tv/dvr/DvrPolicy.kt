@@ -56,29 +56,125 @@ internal fun DvrLibrary.reviewAirings(
     }.sortedBy { it.start }
 }
 
+private fun DvrAiring.reserves(now: Long) =
+    (active || canArm) && !hidden && !deletionPending && end > maxOf(start, now)
+
+// The reviewed version replaces any old window for that ID. A shared
+// timer, or one already present in the planned library, still has one writer.
+private fun DvrLibrary.contenders(
+    proposedIds: Set<String>,
+    others: Collection<DvrLibrary>,
+    now: Long,
+    visit: (DvrAiring, otherProfile: Boolean) -> Unit,
+) {
+    val seen = proposedIds.toMutableSet()
+    fun read(library: DvrLibrary, otherProfile: Boolean) {
+        for (row in library.airings) {
+            if (row.reserves(now) && seen.add(row.id)) visit(row, otherProfile)
+        }
+    }
+    read(this, false)
+    for (library in others) read(library, true)
+}
+
+private enum class Reservation { Proposed, Existing, OtherProfile }
+private data class CapacityChange(val at: Long, val delta: Int, val kind: Reservation)
+
+/** The only information a review may show about other profiles is whether
+ * a competing reservation could exceed local subscription capacity. */
+internal fun DvrLibrary.otherProfileConflict(
+    proposed: Collection<DvrAiring>,
+    others: Collection<DvrLibrary>,
+    aliases: Map<String, Set<String>>,
+    limits: Map<String, Int?>,
+    now: Long,
+): Boolean {
+    if (proposed.isEmpty() || others.isEmpty()) return false
+    // DvrSource.aliases normally supplies complete groups. Also tolerate
+    // partial and chained mappings without counting a mirror separately.
+    val parent = mutableMapOf<String, String>()
+    fun group(key: String): String {
+        var root = key
+        while (true) root = parent[root] ?: break
+        if (key != root) parent[key] = root
+        return root
+    }
+    for ((key, members) in aliases) {
+        val root = group(key)
+        for (member in members) {
+            val other = group(member)
+            if (other != root) parent[other] = root
+        }
+    }
+    val capacity = mutableMapOf<String, Int>()
+    for ((key, limit) in limits) {
+        if (limit == null || limit <= 0) continue
+        val root = group(key)
+        capacity[root] = minOf(capacity[root] ?: limit, limit)
+    }
+    val changes = mutableMapOf<String, MutableList<CapacityChange>>()
+    fun add(row: DvrAiring, kind: Reservation) {
+        val root = group(row.channel.playlist)
+        if (kind != Reservation.Proposed && root !in changes) return
+        val group = changes.getOrPut(root) { mutableListOf() }
+        group.add(CapacityChange(maxOf(row.start, now), 1, kind))
+        group.add(CapacityChange(row.end, -1, kind))
+    }
+    val reviewed = proposed.associateBy { it.id }
+    for (row in reviewed.values) if (row.reserves(now)) add(row, Reservation.Proposed)
+    if (changes.isEmpty()) return false
+    contenders(reviewed.keys, others, now) { row, other ->
+        add(row, if (other) Reservation.OtherProfile else Reservation.Existing)
+    }
+    for ((root, events) in changes) {
+        if (events.none { it.kind == Reservation.OtherProfile }) continue
+        val limit = capacity[root] ?: 1
+        // End events come first at a shared boundary. Two different timers
+        // overlapping a long proposal need not overlap each other.
+        events.sortWith(compareBy<CapacityChange> { it.at }.thenBy { it.delta })
+        var total = 0
+        var selected = 0
+        var foreign = 0
+        for (event in events) {
+            total += event.delta
+            if (event.kind == Reservation.Proposed) selected += event.delta
+            if (event.kind == Reservation.OtherProfile) foreign += event.delta
+            if (selected > 0 && foreign > 0 && total > limit) return true
+        }
+    }
+    return false
+}
+
 /** Keep the known lower bound even if one simultaneous job has no bitrate sample yet. */
 internal data class DvrEstimate(val minimum: Long, val complete: Boolean) {
     val display get() = minimum.takeIf { complete }
 }
 
-internal fun DvrLibrary.estimate(airing: DvrAiring, now: Long) = estimate(listOf(airing), airing.destination, now)
+internal fun DvrLibrary.estimate(airing: DvrAiring, now: Long, others: Collection<DvrLibrary> = emptyList()) =
+    estimate(listOf(airing), airing.destination, now, others)
 
 private val DvrAiring.sampleKey get() = ChannelKey(channel.playlist, channel.id)
 
 /** A rule or destination change reserves every affected occurrence on this
  * volume, including disjoint days. An overlapping writer counts only once,
- * even if it spans two episodes or belongs to another provider. */
-internal fun DvrLibrary.estimate(affected: List<DvrAiring>, destination: DvrDestination, now: Long): DvrEstimate {
-    val selected = affected.filter { !it.finished && it.destination == destination && it.end > now }.associateBy { it.id }
+ * even if it spans two episodes or belongs to another provider. Other
+ * profiles contribute windows for admission only, never sample media. */
+internal fun DvrLibrary.estimate(
+    affected: List<DvrAiring>,
+    destination: DvrDestination,
+    now: Long,
+    others: Collection<DvrLibrary> = emptyList(),
+): DvrEstimate {
+    val reviewed = affected.associateBy { it.id }
+    val selected = reviewed.values.filter { !it.finished && it.destination == destination && it.end > maxOf(now, it.start) }
     if (selected.isEmpty()) return DvrEstimate(0, true)
-    val reservations = selected.toMutableMap()
-    for (row in airings) {
-        if (row.id !in reservations && (row.active || row.canArm) && row.destination == destination && row.end > now &&
-            selected.values.any(row::overlaps)) reservations[row.id] = row
+    val reservations = selected.toMutableList()
+    contenders(reviewed.keys, others, now) { row, _ ->
+        if (row.destination == destination && selected.any(row::overlaps)) reservations.add(row)
     }
     // Read the newest usable sample once per relevant channel, without
     // walking other recordings' potentially hours-long extent lists.
-    val needed = reservations.values.mapTo(hashSetOf()) { it.sampleKey }
+    val needed = reservations.mapTo(hashSetOf()) { it.sampleKey }
     val rates = mutableMapOf<ChannelKey, Double>()
     val history = airings.filter { it.id in recordings && it.sampleKey in needed }.sortedByDescending { it.start }
     for (row in history) {
@@ -93,7 +189,7 @@ internal fun DvrLibrary.estimate(affected: List<DvrAiring>, destination: DvrDest
     }
     var total = 0L
     var complete = true
-    for (row in reservations.values) {
+    for (row in reservations) {
         val rate = rates[row.sampleKey]
         val seconds = row.end - maxOf(row.start, now)
         if (rate == null) complete = false

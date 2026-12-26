@@ -71,6 +71,7 @@ internal class DvrController private constructor(
     }.flowOn(Dispatchers.IO)
 
     override val alarmAccess get() = runtime.alarms.allowed
+    override val pinProtected get() = runtime.sessions.pinProtected(owner)
     override val pickerAvailable get() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         .resolveActivity(context.packageManager)?.packageName?.let { it != "com.android.tv.frameworkpackagestubs" } == true
 
@@ -162,15 +163,25 @@ internal class DvrController private constructor(
         val destination = requireNotNull(settings.destination)
         if (token == null && before.settings.destination != null && settings != before.settings)
             return@change DvrIssue.ReviewChanged
+        // A disconnected USB drive cannot veto a privacy change. Never move
+        // timers, retry a failed airing or change the folder on this path.
+        if (token != null && settings.onlyRevokesPermission(before.settings)) {
+            return@change edit(refresh = false) { state ->
+                token.checked(state, aliases.value, null) { it.copy(settings = settings) }
+            }
+        }
         val now = dvrNow()
         val planned = DvrSchedule.settings(before, settings, now)
         // Direct first-run setup cannot silently move an existing timer.
         if (token == null && planned.airings != before.airings) return@change DvrIssue.ReviewChanged
-        val estimate = planned.estimate(planned.reviewAirings(before), destination, now)
+        val estimate = planned.estimate(planned.reviewAirings(before), destination, now, runtime.otherLibraries(owner))
         val checked = runtime.storage.check(destination, estimate.minimum)
         if (checked.issue != DvrIssue.None) return@change checked.issue
         val guard = confirmation(token, before, planned)
+        val enabling = settings.recordWhileLocked && !before.settings.recordWhileLocked
+        if (enabling && !runtime.sessions.canEnableLockedRecording(owner)) return@change DvrIssue.Authorization
         val result = edit { state ->
+            if (enabling && !runtime.sessions.unlockedPin(owner)) throw DvrFailure(DvrIssue.Authorization)
             guard.checked(state, aliases.value, null) { DvrSchedule.settings(it, settings, dvrNow()) }
         }
         if (result == DvrIssue.None) runtime.withGrants { release(destination.tree) }
@@ -212,12 +223,21 @@ internal class DvrController private constructor(
                     it.id != row.id && row.sharesConnection(it, groups)
                 }
             }.sortedBy { it.start }
+            // Only the current profile's rows and estimates can leave this
+            // controller. Other profiles can affect admission and one hint.
+            val others = if (proposed.isEmpty()) emptyList() else runtime.otherLibraries(owner)
             val estimate = updated.estimate(proposed, destination, now)
-            val checked = runtime.storage.check(destination, estimate.minimum)
+            val minimum = if (others.isEmpty()) estimate.minimum
+                else updated.estimate(proposed, destination, now, others).minimum
+            val limits = playlists.associate { it.key to it.verifiedConnections }
+            val conflict = updated.otherProfileConflict(proposed, others, groups, limits, now)
+            val checked = runtime.storage.check(destination, minimum)
             val immediate = candidate?.takeIf { it.immediate && !it.active }
             val admission = if (source != null && immediate != null && checked.issue == DvrIssue.None) {
                 val usage = source.usage()
-                withContext(Dispatchers.Main.immediate) { runtime.connections.admission(source, usage, immediate) }
+                withContext(Dispatchers.Main.immediate) {
+                    runtime.connections.admission(source, usage, immediate, owner = owner)
+                }
             } else null
             val effective = updated.rules.firstOrNull { it.id == rule?.id }
             val automatic = source != null && store.updatePolicy(source.playlist).guideHours > 0
@@ -228,7 +248,7 @@ internal class DvrController private constructor(
             DvrReview(proposed, overlaps, estimate.display.takeIf { proposed.isNotEmpty() }, checked.available,
                 if (admission?.blocked == true) DvrIssue.Conflict else checked.issue, admission?.willSwitch == true,
                 autoGuide = automatic, through = effective?.through, changed = proposed.size,
-                minimumBytes = estimate.minimum, token = token)
+                minimumBytes = estimate.minimum, token = token, otherProfileConflict = conflict)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: DvrFailure) {
@@ -260,7 +280,14 @@ internal class DvrController private constructor(
         DvrSchedule.saveRule(it, rule, if (rule.series) guide.programs(rule.program.channel, dvrNow()) else emptyList(), dvrNow())
     }
 
-    override suspend fun review(settings: DvrSettings) = preview { DvrSchedule.settings(it, settings, dvrNow()) }
+    override suspend fun review(settings: DvrSettings): DvrReview {
+        val before = library.value
+        if (settings.onlyRevokesPermission(before.settings)) {
+            if (!current) return DvrReview(issue = DvrIssue.Authorization)
+            return DvrReview(token = DvrReviewToken(before, before.copy(settings = settings), aliases.value))
+        }
+        return preview { DvrSchedule.settings(it, settings, dvrNow()) }
+    }
 
     override suspend fun save(airing: DvrAiring, token: DvrReviewToken?) = change {
         if (!airing.immediate && !alarmAccess) return@change DvrIssue.Alarm
@@ -275,13 +302,13 @@ internal class DvrController private constructor(
         val source = if (airing.immediate) {
             val ready = runtime.preflight(owner, row, assess = true)
             val admission = withContext(Dispatchers.Main.immediate) {
-                runtime.connections.admission(ready.source, ready.counts, row)
+                runtime.connections.admission(ready.source, ready.counts, row, owner = owner)
             }
             if (admission.blocked || admission.willSwitch && !airing.allowSwitch) return@change DvrIssue.Conflict
             ready.source
         } else {
             val checkedSource = assess(row.channel)
-            val checked = runtime.storage.check(row.destination, planned.estimate(row, dvrNow()).minimum)
+            val checked = runtime.storage.check(row.destination, planned.estimate(row, dvrNow(), runtime.otherLibraries(owner)).minimum)
             if (checked.issue != DvrIssue.None) return@change checked.issue
             checkedSource
         }
@@ -317,7 +344,7 @@ internal class DvrController private constructor(
         val programs = if (rule.series) guide.programs(rule.program.channel, dvrNow()) else emptyList()
         val now = dvrNow()
         val planned = DvrSchedule.saveRule(before, rule, programs, now)
-        val estimate = planned.estimate(planned.reviewAirings(before, rule = rule), destination, now)
+        val estimate = planned.estimate(planned.reviewAirings(before, rule = rule), destination, now, runtime.otherLibraries(owner))
         val checked = runtime.storage.check(destination, estimate.minimum)
         if (checked.issue != DvrIssue.None) return@change checked.issue
         val guard = confirmation(token, before, planned, playlist)
@@ -336,7 +363,7 @@ internal class DvrController private constructor(
         val original = requireNotNull(before.airing(id))
         require(original.active && end > original.end && end - original.start <= dvrMaxSeconds)
         val extended = original.copy(end = end)
-        val checked = runtime.storage.check(original.destination, before.estimate(extended, dvrNow()).minimum)
+        val checked = runtime.storage.check(original.destination, before.estimate(extended, dvrNow(), runtime.otherLibraries(owner)).minimum)
         if (checked.issue != DvrIssue.None) return@change checked.issue
         val guard = confirmation(token, before, before.replace(extended))
         runtime.serialize {
