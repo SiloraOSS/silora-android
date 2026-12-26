@@ -69,6 +69,34 @@ class SportsFuzzyDiscoveryTest {
         }
     }
 
+    @Test fun womensCollegeSuffixesAreExactOnlyForTheWomensGame() {
+        val women = SportsEvent("w", "WNCAAB", kickoff, "Wyoming vs Boise",
+            SportsParticipant("Wyoming"), SportsParticipant("Boise"))
+        val men = women.copy(id = "m", league = "NCAAB")
+        val pair = "Wyoming Women vs Boise Women"
+        val channel = "WNCAAB 03: Wyoming Women's vs Boise Women’s 13:00 ET"
+        for (level in SportsMatching.entries) {
+            val rows = scan(level, listOf(men, women)) {
+                add(1, "Network", guide(pair))
+                add(2, channel)
+                add(3, channel, guide(pair))
+                add(4, "Network", guide("WBB: Wyoming vs Boise"))
+                add(5, "Network", guide("College Basketball", desc = "Boise Womens at Wyoming"))
+                add(6, "Network", guide("MBB: Wyoming vs Boise"))
+                add(7, "Network", guide("Wyoming vs Boise"))
+                add(8, channel, guide("Local News"))
+                add(9, "Network", guide("Wyoming Women vs Boise State Women"))
+                add(10, "Network", guide(pair, kickoff + 901))
+            }
+            val listing = rows.single { it.event == women }
+            assertEquals((1L..5L).toList(), listing.ids().sorted(), level.name)
+            assertTrue(listing.feeds.none { it.fuzzy }, level.name)
+            assertEquals(channel, listing.feeds.single { it.channel.id == 2L }.channel.providerName)
+            assertEquals(listOf(6L), rows.single { it.event == men }.ids(), level.name)
+            assertEquals(2, rows.size, level.name)
+        }
+    }
+
     @Test fun broadcastDecorationsLeaveBothTeamsIntact() {
         val titles = listOf(
             "On-Field with Pat McAfee Patriots vs Chiefs",

@@ -308,6 +308,22 @@ class SportsDiscoveryTest {
         assertEquals(listOf(7L), rows.single { it.event.id == abbreviated.id }.ids())
     }
 
+    @Test fun womensSchoolVariantsKeepOneGameWithOrWithoutASchedule() {
+        val women = game("WNCAAB", "Wyoming Women", "Boise State Women")
+        for (slate in listOf(listOf(women), emptyList())) {
+            val rows = sportsDay(*slate.toTypedArray()) {
+                add(1, "Network", guide("WBB: Wyoming Women's vs Boise State Women’s"))
+                add(2, "WNCAAB: Wyoming Women vs Boise St. Women")
+                add(3, "Network", guide("WBB: Wyoming vs Boise St."))
+                add(4, "Network", guide("WBB: Women's Wyoming vs Boise State"))
+                add(5, "NCAAM: Wyoming Women vs Boise State Women")
+            }
+            val listing = rows.single()
+            assertEquals(slate.isEmpty(), listing.event.local)
+            assertEquals(listOf(1L, 2L, 3L, 4L), listing.ids().sorted())
+        }
+    }
+
     @Test fun collegeBasketballHeadingsKeepSameOpponentGamesAndCampusesSeparate() {
         val men = game("NCAAB", "Boston College", "Florida State")
         val women = game("WNCAAB", "Boston College Women", "Florida State Women")

@@ -52,6 +52,9 @@ internal fun clubNames(league: String, name: String): Set<String> {
 }
 
 internal val schoolLeagues = setOf("NCAAF", "NCAAB", "WNCAAB")
+internal fun String.withoutWomensQualifier() =
+    removePrefix("women ").removePrefix("womens ").removeSuffix(" women").removeSuffix(" womens")
+
 internal val collegeSuffix = Regex(
     """ (?:fighting irish|blue devils|golden eagles|crimson tide|tar heels|nittany lions|red raiders|""" +
         """wolverines|trojans|wildcats|huskies|bulldogs|tigers|buckeyes|bruins|gators|longhorns|bears|jayhawks|cyclones|""" +
@@ -87,6 +90,7 @@ internal fun SportsParticipant.asTeam(league: String): SportsTeam {
             if (full.startsWith("los angeles ")) variants.add("la $short")
             if (full.startsWith("new york ")) variants.add("ny $short")
         }
+        league == "WNCAAB" -> variants.addSchool(full.withoutWomensQualifier())
         league in schoolLeagues -> variants.addSchool(full.removeSuffix(" women").removeSuffix(" men"))
         league == "UFC" || league == "BOXING" -> {
             val surname = full.removeSuffix(" jr").removeSuffix(" sr").substringAfterLast(" ")

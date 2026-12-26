@@ -419,7 +419,7 @@ internal fun SportsChannels(
                 }
             }
         } else key(card.id, sort) {
-            if (card.upcoming) Text(stringResource(CommonR.string.sports_early), color = colors.onSurfaceVariant,
+            if (card.warnEarlyTune) Text(stringResource(CommonR.string.sports_early), color = colors.onSurfaceVariant,
                 style = type.bodySmall)
             val sections = remember { SportsChannelSections() }
             var reveal by remember { mutableStateOf<String?>(null) }
@@ -459,7 +459,8 @@ internal fun SportsChannels(
                     Column(Modifier.weight(1f)) {
                         Text(feed.name, color = ink.text, style = type.titleSmall, maxLines = 2,
                             overflow = TextOverflow.Ellipsis)
-                        val subtitle = if (blocked == null) feed.subtitle else "${stringResource(blocked)}  ·  ${feed.source}"
+                        val subtitle = if (blocked == null) feed.subtitle else
+                            listOfNotNull(stringResource(blocked), feed.coverage, feed.source).joinToString("  ·  ")
                         Text(subtitle, color = ink.secondary(.78f),
                             style = type.bodySmall, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }

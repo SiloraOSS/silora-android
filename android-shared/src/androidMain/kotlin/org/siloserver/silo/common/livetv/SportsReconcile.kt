@@ -12,8 +12,15 @@ internal fun distinctFixture(first: Long, second: Long) =
 private fun SportsEvent.sameOpponentPair(other: SportsEvent): Boolean {
     val a = asGame() ?: return false
     val b = other.asGame() ?: return false
-    return a.first.matches(b.first) && a.second.matches(b.second) ||
-        a.first.matches(b.second) && a.second.matches(b.first)
+    fun same(team: SportsTeam, opponent: SportsTeam): Boolean {
+        if (league != "WNCAAB") return team.matches(opponent)
+        // Use the same school variants as the channel matcher when two
+        // local sources spell the qualifier or campus differently.
+        return sportsWords(opponent.name) in team.matchNames(league) ||
+            sportsWords(team.name) in opponent.matchNames(league)
+    }
+    return same(a.first, b.first) && same(a.second, b.second) ||
+        same(a.first, b.second) && same(a.second, b.first)
 }
 
 private fun SportsEvent.sameCard(other: SportsEvent): Boolean {
@@ -27,6 +34,7 @@ private fun SportsEvent.sameCard(other: SportsEvent): Boolean {
 internal fun equivalentSportsEvent(a: SportsEvent, b: SportsEvent): Boolean {
     if (a.league != b.league) return false
     if (!a.local && !b.local && a.id != b.id) return false
+    if (a.race != null || b.race != null) return a.sameRace(b)
     val sameBroadcast = a.isFight && (a.segments.isNotEmpty() || b.segments.isNotEmpty() ||
         fightLabel(a.title, a.league)?.number != null || fightLabel(b.title, b.league)?.number != null)
     val tolerance = if (sameBroadcast) FIGHT_WINDOW else SPORTS_START_SLOP
@@ -45,7 +53,9 @@ private fun SportsEvent.identityHints(): Set<String> = buildSet {
         if (team == null) return
         for (name in team.asTeam(league).aliases + team.name) add("$league:${sportsWords(name)}")
     }
-    if (league == "AEW") {
+    if (race != null) {
+        add(raceHint())
+    } else if (league == "AEW") {
         aewShow(title)?.let { add("AEW:" + it.name) }
     } else if (isFight) {
         val label = fightLabel(title, league)
@@ -139,6 +149,7 @@ internal suspend fun reconcileSportsEvents(
 }
 
 private fun SportsEvent.suppresses(candidate: SportsEvent): Boolean {
+    if (race != null) return sameRace(candidate, suppress = true)
     // The same weekly show runs again on delayed feeds. Do not turn those
     // showings (or an outdated episode number) into additional live events.
     if (league == "AEW") return candidate.start == 0L || abs(start - candidate.start) < 24 * 3600

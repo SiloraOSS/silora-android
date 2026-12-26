@@ -152,6 +152,7 @@ internal fun SportsEvent.sameBroadcastAs(other: SportsEvent): Boolean {
     }
     return id == other.id && league == other.league && start == other.start &&
         (league != "AEW" || title == other.title) &&
+        race == other.race && (race == null || title == other.title && status == other.status) &&
         home?.identity() == other.home?.identity() && away?.identity() == other.away?.identity() &&
         (!isFight || title == other.title && segments == other.segments && lineup() == other.lineup()) &&
         other.status !in setOf(SportsStatus.POSTPONED, SportsStatus.CANCELED, SportsStatus.FINAL)
@@ -171,6 +172,19 @@ internal fun sportsPlaylistLabels(sources: Collection<PlaylistGuide>): Map<Strin
 internal fun SportsSchedule.replacementFor(event: SportsEvent): SportsListing? =
     listings.firstOrNull { it.event.id == event.id }
         ?: listings.singleOrNull { equivalentSportsEvent(it.event, event) }
+
+/** Only follow an existing selection when its advertised date resolves
+ * to a different local day inside the visible seven-day schedule. */
+internal fun SportsEvent.confirmedDay(
+    events: List<SportsEvent>, today: LocalDate, zone: ZoneId,
+): LocalDate? {
+    if (!dateOnlyRace) return null
+    val replacement = events.singleOrNull {
+        it.id == id && it.league == league && it.race != null && it.start > 0
+    } ?: return null
+    val resolved = replacement.raceDay(zone)
+    return resolved.takeIf { it != raceDay(zone) && it >= today && it < today.plusDays(7) }
+}
 
 /** Rebuild the selected matchup from its own row when possible. Team-only
  * channels and fight segments can depend on other stations' listings. */
@@ -462,8 +476,10 @@ class SportsGuideState(private val session: Session = Session()) {
 
         var scanning by remember(this, day) { mutableStateOf(true) }
         var fetching by remember(this, day) { mutableStateOf(true) }
+        var movedMetadata by remember(this, service) { mutableStateOf<Pair<LocalDate, SportsMetadata>?>(null) }
         var metadata by remember(this, day, service) {
-            mutableStateOf(if (scannedDay == day) scannedMetadata else SportsMetadata())
+            mutableStateOf(if (scannedDay == day) scannedMetadata
+                else movedMetadata?.takeIf { it.first == day }?.second ?: SportsMetadata())
         }
         // The matching effect must survive score, period and result changes,
         // including a response arriving partway through a slow XMLTV scan.
@@ -472,6 +488,7 @@ class SportsGuideState(private val session: Session = Session()) {
         var lastRequest by remember(this) { mutableIntStateOf(refreshRequest) }
         LaunchedEffect(service, from, until, active, refreshRequest) {
             if (!active) return@LaunchedEffect
+            movedMetadata = null
             while (true) {
                 val force = lastRequest != refreshRequest
                 lastRequest = refreshRequest
@@ -482,6 +499,20 @@ class SportsGuideState(private val session: Session = Session()) {
                 // Sample again before publishing so a fresh reply never
                 // looks like a clock rollback and hides Live now.
                 now = clockSeconds()
+                // Keep the selected ID when a TBD event moves across midnight.
+                // Seed the new scan so an offline pass cannot clear its focus.
+                if (scannedDay == day && anchor != null && !received.stale) {
+                    val selected = schedule.listings.find { it.event.id == anchor }?.event
+                    val resolved = selected?.confirmedDay(received.events, today, zone)
+                    if (resolved != null) {
+                        pending = null
+                        filters = filters.copy(day = resolved)
+                        scannedDay = null
+                        lastRead = null
+                        movedMetadata = resolved to received
+                        return@LaunchedEffect
+                    }
+                }
                 metadata = received
                 if (!fixtures.sameSlate(received.events)) fixtures = received.events
                 metadataCheckedAt = service.checkedAt
@@ -537,7 +568,9 @@ class SportsGuideState(private val session: Session = Session()) {
                         confirmedLive = confirmedLive, matching = matching)
                     // A level change already has today's rows. A quick name-only
                     // pass would temporarily drop every existing guide match.
-                    if (scannedDay != day && playlists.any { it.index != null && (it.catalog?.size ?: 0) >= 5_000 }) {
+                    // An automatically moved race may have XMLTV-only feeds.
+                    // Keep its anchor until the full scan can confirm them.
+                    if (scannedDay != day && anchor == null && playlists.any { it.index != null && (it.catalog?.size ?: 0) >= 5_000 }) {
                         firstSportsMatches(events, playlists, from, until, at, confirmedLive, matching)?.let { first ->
                             val text = first.prepare(inputs)
                             if (current()) show(first, text)
@@ -603,10 +636,12 @@ class SportsGuideState(private val session: Session = Session()) {
                 rejectSelection()
                 return@LaunchedEffect
             }
-            if (fresh == null || hiddenAffiliate || matching != channelMatching || fresh.fuzzy && !request.feed.fuzzy ||
+            if (fresh == null || request.feed.coverageStart != fresh.coverageStart || hiddenAffiliate ||
+                matching != channelMatching || fresh.fuzzy && !request.feed.fuzzy ||
                 !check.current(latestInputs, metadata.events, from, until, checkedNow) || changedEvent || lostConfirmation ||
                 current == null || !request.event.sameBroadcastAs(current.event) ||
-                current.feeds.none { it.channel.key == channel.key && it.segment == request.feed.segment }) {
+                current.feeds.none { it.channel.key == channel.key && it.segment == request.feed.segment &&
+                    it.coverageStart == fresh.coverageStart }) {
                 rejectSelection()
                 lastRead = null
                 refreshRequest++

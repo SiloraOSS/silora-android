@@ -7,6 +7,24 @@ import kotlin.math.abs
 /** Supply full names and curated aliases (never a city alone) for a schedule window. */
 data class SportsTeam(val name: String, val aliases: Set<String> = emptySet())
 
+// Index Women and Women's only for women's teams. Removing the qualifier
+// from a listing could also match a men's game between the same schools.
+internal fun SportsTeam.matchNames(league: String) = buildSet {
+    for (raw in aliases + name) {
+        val label = sportsWords(raw)
+        if (label.isEmpty()) continue
+        add(label)
+        if (league == "WNCAAB") {
+            val school = label.withoutWomensQualifier()
+            add(school)
+            add("$school women")
+            add("$school womens")
+            add("women $school")
+            add("womens $school")
+        }
+    }
+}
+
 /** Start is UTC in Unix seconds, as in GuideProgram. The caller supplies the
  * competition code (NFL, NBA, etc.) and omits games outside the requested slate. */
 data class SportsGame(
@@ -109,12 +127,13 @@ internal fun sportsCompetition(text: String): String? {
     return when {
         name == "aew" || name == "all elite wrestling" -> "AEW"
         name.endsWith("wbb") -> if (men.containsMatchIn(text)) "unsupported" else "WNCAAB"
-        name.endsWith("mbb") -> if (women.containsMatchIn(text)) "unsupported" else "NCAAB"
+        name.endsWith("mbb") || name == "ncaam" -> if (women.containsMatchIn(text)) "unsupported" else "NCAAB"
         "night football" in name -> "NFL"
         women.containsMatchIn(text) && name != "ufc" && name != "boxing" && !name.startsWith("ncaa") && !name.startsWith("wncaa") &&
             "basketball" !in name && name != "march madness" -> "unsupported"
         "football" in name || name == "fcs" || name == "fbs" || name == "cfp" -> "NCAAF"
         "basketball" in name || name == "march madness" || name == "ncaab" -> when {
+            women.containsMatchIn(text) && (men.containsMatchIn(text) || "ncaam" in name) -> "unsupported"
             women.containsMatchIn(text) || "wncaa" in name || "ncaaw" in name || "ncaa w " in name -> "WNCAAB"
             men.containsMatchIn(text) || "ncaam" in name || "ncaab" in name -> "NCAAB"
             else -> "college basketball"
@@ -123,7 +142,6 @@ internal fun sportsCompetition(text: String): String? {
         "champions league" in name -> "UCL"
         "major league soccer" in name -> "MLS"
         name == "ncaaw" -> "WNCAAB"
-        name == "ncaam" -> "NCAAB"
         else -> name.replace(" ", "").uppercase()
     }
 }
@@ -205,7 +223,10 @@ private fun allowsShortName(text: String, full: String, label: String): Boolean 
 // admits extra work to the exact matcher. Non-ASCII names and apostrophes
 // need its full folding rules, so don't reject those here. The literal
 // English tags and separators can be checked without folding names.
-internal class SportsWordFilter(private val literal: Boolean = false) {
+internal class SportsWordFilter(
+    private val literal: Boolean = false,
+    private val digits: Boolean = !literal,
+) {
     private val bits = BooleanArray(8_192)
 
     fun add(word: String) { bits[word.hashCode() and bits.lastIndex] = true }
@@ -224,7 +245,7 @@ internal class SportsWordFilter(private val literal: Boolean = false) {
             if (literal && c.code > 127 && c.uppercaseChar().lowercaseChar().code <= 127) return true
             if (!literal && (c == '\'' || c.code > 127 && c != '•' && c != '·' && c != '–' && c != '—')) return true
             // A number can directly follow a promotion, as in UFC324.
-            if (c in 'a'..'z' || c in 'A'..'Z' || !literal && c in '0'..'9') {
+            if (c in 'a'..'z' || c in 'A'..'Z' || digits && c in '0'..'9') {
                 code = code * 31 + c.lowercaseChar().code
                 word = true
             } else if (word) {
@@ -262,8 +283,7 @@ internal class SportsMatcher(
                 if (full.isEmpty()) continue
                 val key = game.league.lowercase() + " " + full
                 teamChannels.getOrPut(key) { mutableListOf() }.add(game)
-                for (name in (team.aliases + team.name).map(::sportsWords).distinct()) {
-                    if (name.isEmpty()) continue
+                for (name in team.matchNames(game.league)) {
                     val token = name.substringBefore(' ')
                     if (initials.add(token)) terms.add(token)
                     names.getOrPut(name) { mutableListOf() }.add(Side(game, team))

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.SportsFootball
 import androidx.compose.material.icons.filled.SportsHockey
 import androidx.compose.material.icons.filled.SportsKabaddi
 import androidx.compose.material.icons.filled.SportsMma
+import androidx.compose.material.icons.filled.SportsMotorsports
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -331,7 +332,7 @@ private fun SportsSection(label: String, live: Boolean) {
     }
 }
 
-private fun SportsCard.icon() = when (code) {
+private fun SportsCard.icon() = if (isMotorsport) Icons.Filled.SportsMotorsports else when (code) {
     "NFL", "NCAAF" -> Icons.Filled.SportsFootball
     "NBA", "NCAAB", "WNCAAB" -> Icons.Filled.SportsBasketball
     "MLB" -> Icons.Filled.SportsBaseball

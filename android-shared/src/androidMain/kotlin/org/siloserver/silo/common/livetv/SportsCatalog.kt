@@ -16,6 +16,7 @@ internal suspend fun scanSportsCatalog(
     rangeNow: Long = now,
     selectedOnly: Boolean = false,
     schedule: SportsMatcher? = null,
+    includeGroup: (LiveChannel) -> Boolean = { false },
     visit: (LiveChannel, List<GuideProgram>) -> Unit,
 ): Boolean = withContext(Dispatchers.IO) {
     var complete = true
@@ -89,7 +90,8 @@ internal suspend fun scanSportsCatalog(
                     EpgRow(order, mapOf(provider to XmlGuideRow(titles)))
                 }
                 index != null && order.isNotEmpty() && guideId != null &&
-                    (selectedOnly || guideId in candidates || api.isNotEmpty() || plausibleTitle(channel.providerName)) -> {
+                    (selectedOnly || guideId in candidates || api.isNotEmpty() ||
+                        plausibleTitle(channel.providerName) || includeGroup(channel)) -> {
                     val prior = shared?.let(windows::get)
                     if (prior != null) {
                         visit(channel, prior)

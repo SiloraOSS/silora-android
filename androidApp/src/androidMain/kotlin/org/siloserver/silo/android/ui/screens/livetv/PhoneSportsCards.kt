@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.SportsFootball
 import androidx.compose.material.icons.rounded.SportsHockey
 import androidx.compose.material.icons.rounded.SportsKabaddi
 import androidx.compose.material.icons.rounded.SportsMma
+import androidx.compose.material.icons.rounded.SportsMotorsports
 import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -167,7 +168,7 @@ private fun SportsEventCard(card: SportsCard, active: Boolean, hideScores: Boole
             .padding(horizontal = 14.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        val icon = when (card.code) {
+        val icon = if (card.isMotorsport) Icons.Rounded.SportsMotorsports else when (card.code) {
             "NFL", "NCAAF" -> Icons.Rounded.SportsFootball
             "NBA", "NCAAB", "WNCAAB" -> Icons.Rounded.SportsBasketball
             "NHL" -> Icons.Rounded.SportsHockey
@@ -315,7 +316,7 @@ internal fun PhoneSportsDetails(
                     fontSize = 19.sp, lineHeight = 24.sp)
             }
             if (card.time != card.status) Text(card.time, color = muted, fontSize = 14.sp)
-            if (card.upcoming && card.feeds.isNotEmpty()) Text(stringResource(CommonR.string.sports_early),
+            if (card.warnEarlyTune && card.feeds.isNotEmpty()) Text(stringResource(CommonR.string.sports_early),
                 color = muted, fontSize = 14.sp)
             when {
                 checking -> Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,

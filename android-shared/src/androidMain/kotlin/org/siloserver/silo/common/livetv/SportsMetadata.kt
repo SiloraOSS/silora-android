@@ -92,6 +92,10 @@ internal fun decodeSportsPage(body: String, day: LocalDate): SportsMetadata {
         try {
             val event = sportsJson.decodeFromJsonElement<SportsEvent>(item)
             require(event.id.isNotBlank() && event.id.length <= 128 && event.title.length in 1..320)
+            if (event.league in raceLeagues || event.race != null) {
+                require(event.validRace(day))
+                return@mapNotNull event
+            }
             require(event.league in sportsLeagues && event.start in start until start + 86_400L)
             require(event.end == null || event.end > event.start)
             require(event.bouts.size <= 100 && event.segments.size <= 30)
@@ -115,11 +119,13 @@ internal fun decodeSportsPage(body: String, day: LocalDate): SportsMetadata {
     return SportsMetadata(events, page.updatedAt, partial, page.stale)
 }
 
-private suspend fun fetchSportsPage(origin: HttpUrl, day: LocalDate, iptvTest: Boolean): SportsMetadata? =
+private data class SportsReply(val data: SportsMetadata, val supportsRacing: Boolean)
+
+private suspend fun fetchSportsPage(origin: HttpUrl, day: LocalDate, iptvTest: Boolean, format: Int): SportsReply? =
     suspendCancellableCoroutine { continuation ->
         val url = origin.newBuilder().addPathSegments("v1/events").addQueryParameter("date", day.toString()).build()
         // Both formats support AEW. Only the test package can opt into simulated listings.
-        val version = if (iptvTest) "2-iptvtest" else "2"
+        val version = if (iptvTest) "$format-iptvtest" else format.toString()
         val call = sportsHttp.newCall(Request.Builder().url(url).header("X-Silora-Sports", version).build())
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -131,7 +137,7 @@ private suspend fun fetchSportsPage(origin: HttpUrl, day: LocalDate, iptvTest: B
                         val source = it.body?.source()
                         if (!iptvTest && it.header("X-Silora-Diagnostics") == "1") null
                         else if (!it.isSuccessful || source == null || source.request(MAX_PAGE_BYTES + 1)) null
-                        else decodeSportsPage(source.readUtf8(), day)
+                        else SportsReply(decodeSportsPage(source.readUtf8(), day), it.header("X-Silora-Sports") == "3")
                     }
                 } catch (_: IOException) {
                     null
@@ -147,10 +153,22 @@ private suspend fun fetchSportsPage(origin: HttpUrl, day: LocalDate, iptvTest: B
 internal class SportsCalendar(
     private val origin: HttpUrl?,
     packageName: String = "",
-    private val fetch: suspend (HttpUrl, LocalDate) -> SportsMetadata? = { url, day ->
-        fetchSportsPage(url, day, packageName == IPTV_TEST_PACKAGE)
-    },
+    private val fetch: (suspend (HttpUrl, LocalDate) -> SportsMetadata?)? = null,
 ) {
+    private val testClient = packageName == IPTV_TEST_PACKAGE
+    private var retryRacingAt = 0L
+
+    private suspend fun load(url: HttpUrl, day: LocalDate, now: Long): SportsMetadata? {
+        if (fetch != null) return fetch.invoke(url, day)
+        // Older gateways silently return their pre-AEW lineup for an unknown
+        // marker. Only retry a valid unversioned reply, never a network error.
+        if (now < retryRacingAt) return fetchSportsPage(url, day, testClient, 2)?.data
+        val reply = fetchSportsPage(url, day, testClient, 3) ?: return null
+        if (reply.supportsRacing) return reply.data
+        retryRacingAt = now + 15 * 60
+        return fetchSportsPage(url, day, testClient, 2)?.data ?: reply.data.copy(partial = true)
+    }
+
     private data class Saved(
         val page: SportsMetadata?,
         val fetched: Long,
@@ -165,7 +183,7 @@ internal class SportsCalendar(
     private suspend fun page(day: LocalDate, now: Long, force: Boolean): SportsMetadata? {
         val old = pages[day]?.takeIf { now >= it.fetched && now - it.fetched < RETAIN_SECONDS }
         if (!force && old != null && now < old.retryAfter) return old.page
-        val result = fetch(origin ?: return null, day)
+        val result = load(origin ?: return null, day, now)
         val saved = if (result != null) {
             // A final-only page cannot need live scores. A manual refresh can
             // still pick up corrections or a later addition to the schedule.

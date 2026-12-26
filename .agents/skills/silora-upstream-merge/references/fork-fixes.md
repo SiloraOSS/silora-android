@@ -115,10 +115,11 @@ and playback behavior. Verify the following after upstream changes.
   configuration keeps discovery local. Keep requests independent of
   Silo, IPTV, account headers and viewing data. Only the IPTV test package
   may use the fixed loopback HTTP origin. Keep a date-only query and
-  the `X-Silora-Sports` header for AEW. In `SportsGuideState.kt` and
+  the `X-Silora-Sports` header for AEW and racing. In `SportsGuideState.kt` and
   `SportsMetadata.kt`, use the runtime package name on phone and TV.
-  Send `2-iptvtest` only for `org.silora.app.iptvtest` and `2` for all
-  other packages. Reject responses marked `X-Silora-Diagnostics: 1`
+  Send `3-iptvtest` only for `org.silora.app.iptvtest` and `3` for all
+  other packages. If a readable response omits the v3 acknowledgment,
+  retry the corresponding v2 format for 15 minutes to preserve AEW. Reject responses marked `X-Silora-Diagnostics: 1`
   outside the test package. Check `SportsMetadataTest` and the service's
   `diagnostics_test.go` with `SPORTS_DIAGNOSTICS` both on and off.
   Verify that the gateway forwards the existing header unchanged, that
@@ -151,6 +152,22 @@ and playback behavior. Verify the following after upstream changes.
   only the schedule IDs. Require the original league, teams in order, start
   and ID. Ignore stale details and never infer a live game from kickoff alone.
   Keep these lookups off the Android clients.
+- **Motorsports.** Keep the date and season in `RaceSession` separate
+  from feed coverage in `SportsFeed`. Check `SportsRaceSessionTest` for
+  local midnight, unconfirmed starts, testing days, numbered sessions,
+  Fast Friday and sprint qualifying. A race has no opponents or team scores.
+  Keep `SportsRaceNames.kt` and `SportsRacing.kt` shared by the shortlist,
+  XMLTV, original slot and group scans. Run `SportsRacingTest` and
+  `SportsCatalogTest` with legacy NASCAR names, an Xfinity-sponsored Cup
+  race, F1 FP2, MotoGP Q1, overlapping IndyCar sessions, no service and
+  a reused qualifying slot. Check local-to-scheduled selection, canceled
+  events, midnight date changes and coverage conflicts at tune time.
+  In `SportsPresentation.kt`, `SportsPrivacy.kt` and `SportsMotorPresentationTest`
+  check the six series, session-first titles, aliases, hide-scores protection
+  and per-feed coverage. In `TvSportsGuide`, `TvSportsDialogs`, `PhoneSportsCards`
+  and both Multiview pickers, verify the helmet, grouped feeds, early warning,
+  hidden channels and disabled choices. Keep Time TBD out of Live now and
+  Starting soon. A changed coverage time must invalidate the pending choice.
 - **Wrestling.** Keep AEW shows separate from team games and UFC or
   boxing cards. Check `SportsWrestling`, `SportsDiscovery`, `SportsReconcile`
   and `SportsGuideState` for matching and revalidation by title, episode
@@ -172,6 +189,16 @@ and playback behavior. Verify the following after upstream changes.
   and `PhoneSportsPreferences`, including both Multiview pickers. Verify ≈
   and its accessibility description in the normal channel rows on TV and
   in `PhoneSportsCards`. Exact results stay unmarked at every level.
+- **NCAA basketball.** In `SportsMatcher` and `SportsLocal`, treat “Women”
+  and “Women’s” as team qualifiers only for `WNCAAB`. Keep them out of
+  generic broadcast labels. Run `SportsMatcherTest`, `SportsDiscoveryTest`
+  and `SportsFuzzyDiscoveryTest` with channel names and EPG listings alone
+  and together. Check same-school men's fixtures, campus names, ambiguous
+  listings and offline duplicates. In `../silora-sports-service/catalog.go`,
+  `liveProgress` converts `Q1` and `Q2` to `1H` and `2H` only for `NCAAB`
+  (4607). Check `progress_test.go` and `SportsPreferencesTest` for both
+  halves, halftime and overtime with the game clock on and off. Preserve
+  quarters for `WNCAAB` (5789) and the NBA.
 - **Discovery.** `SportsCatalog` uses `XmlGuideIndex.scanTitles`, PM4 order,
   gap filling, assignments and cached provider rows. Share successful XML
   windows only inside one playlist scan. Match original names and

@@ -139,6 +139,59 @@ class SportsCatalogTest {
         }
     }
 
+    @Test fun groupAloneCanIdentifyASeasonMissingFromMetadata() = runBlocking {
+        val station = source("racing", lineup.copy(channels = listOf(LiveChannel(1, "03", groupId = "r"))))
+        station.groups = listOf(LiveGroup("r", "NASCAR Xfinity Series"))
+        xml("""<programme channel="one" start="20261220180000" stop="20261220200000">
+            <title>United Rentals 300</title></programme>""").use { reader ->
+            val playlists = listOf(station.snapshot(provider.id to reader))
+            val local = discoverSportsEvents(emptyList(), playlists, now, now + 8 * 3600, now).listings.single()
+            assertEquals("NASCAR_OREILLY", local.event.league)
+            assertEquals(listOf(1L), local.ids())
+            station.groups = listOf(LiveGroup("r", "NASCAR O'Reilly Auto Parts Series"))
+            val channel = local.feeds.single().channel.key
+            assertEquals(local.feeds.single(), local.event.recheckFeed(channel, null, emptyList(), playlists,
+                now, now + 8 * 3600, now))
+        }
+    }
+
+    @Test fun raceShortlistAndFullScanAgreeAndReusedSlotCannotTune() = runBlocking {
+        val session = RaceSession("2026-12-20", "2026")
+        val fp = SportsEvent("fp", "F1", now, "Chinese Grand Prix Practice 2", race = session)
+        val q1 = SportsEvent("q", "MOTOGP", now, "Spain Qualifying 1", race = session)
+        val event = SportsEvent("o", "NASCAR_OREILLY", now, "United Rentals 300", race = session)
+        val events = listOf(fp, q1, event)
+        val slots = listOf("F1 FP2", "MotoGP Q1", "NASCAR Xfinity Series: United Rentals 300")
+            .mapIndexed { i, title -> LiveChannel(i + 1L, "$title 18:00 UTC") }
+        val large = List(25_000) { LiveChannel(it + 10L, "Local ${it + 1}") } + slots
+        val catalog = GuideLineup(mapOf(1L to "one", 2L to "two", 3L to "three"), emptyMap(), large)
+        val station = source("race", catalog)
+        val until = now + 3 * 3600
+        val listing = listOf("one" to "F1 FP2", "two" to "MotoGP Q1", "three" to "Xfinity Series: United Rentals 300")
+            .joinToString("") { (id, label) ->
+                """<programme channel="$id" start="20261220180000" stop="20261220200000"><title>$label</title></programme>"""
+            }
+        xml(listing, catalog.guideIds).use { reader ->
+            val playlists = listOf(station.snapshot(provider.id to reader))
+            val first = firstSportsMatches(events, playlists, now, until, now)
+            val result = discoverSportsEvents(events, playlists, now, until, now)
+            assertEquals(listOf(1L, 2L, 3L), result.listings.flatMap { it.ids() })
+            assertEquals(result.listings, first?.listings)
+            val feed = result.listings.last().feeds.single()
+            suspend fun recheck(guide: XmlGuideIndex, slate: List<SportsEvent> = events) =
+                event.recheckFeed(feed.channel.key, null, slate, listOf(station.snapshot(provider.id to guide)),
+                    now, until, now)
+            assertNull(recheck(reader, listOf(event.copy(status = SportsStatus.CANCELED))))
+            assertNull(recheck(reader, listOf(event.copy(start = now + 60))))
+            xml(listing.replace("Xfinity Series", "O’Reilly Series"), catalog.guideIds).use { renamed ->
+                assertEquals(feed, recheck(renamed))
+            }
+            xml(listing.replace("Rentals 300", "Rentals 300 Qualifying"), catalog.guideIds).use { changed ->
+                assertNull(recheck(changed))
+            }
+        }
+    }
+
     @Test fun wrestlingFindsXmlAndEventFeedsAndRechecksTheSelectedShow() = runBlocking {
         val station = source("network")
         val named = source("ppv", lineup.copy(channels = listOf(LiveChannel(1, "AEW Dynamite 1PM ET"))))
