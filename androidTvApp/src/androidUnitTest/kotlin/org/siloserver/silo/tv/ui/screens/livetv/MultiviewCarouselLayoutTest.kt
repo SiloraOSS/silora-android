@@ -1,7 +1,9 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.app.Application
+import android.graphics.Rect
 import android.provider.Settings
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +47,22 @@ class MultiviewCarouselLayoutTest {
     private fun views() = ui.runOnIdle { ui.activity.window.decorView.allViews.filterIsInstance<PlayerView>().toList() }
     private fun label(name: String) = ui.onNodeWithText(name).fetchSemanticsNode().boundsInRoot
     private fun arrow(key: String) = ui.onNodeWithContentDescription("Press $key to watch and listen")
+
+    // The label alone cannot tell us whether a native surface has moved
+    // or whether the decoder has a real, attached view for its first frame.
+    private fun View.windowBounds(): Rect {
+        val location = IntArray(2)
+        getLocationInWindow(location)
+        return Rect(location[0], location[1], location[0] + width, location[1] + height)
+    }
+
+    private fun playerBounds() = ui.runOnIdle {
+        ui.activity.window.decorView.allViews.filterIsInstance<PlayerView>().associateWith { view ->
+            val bounds = view.windowBounds()
+            assertTrue(view.isAttachedToWindow && !bounds.isEmpty, "Expected an attached player at $bounds")
+            bounds
+        }
+    }
 
     // With auto-advance off, post the state change before stepping the first
     // frame, and allow Android to measure the native views between frames.
@@ -163,6 +181,53 @@ class MultiviewCarouselLayoutTest {
             val restored = sampleTwo(6) { lineup.value = four }
             assertTrue(restored.all { it == top }, "Center moved from $top during reflow, sampled $restored")
             assertTrue(views().containsAll(initial.drop(1)))
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun aSlowThirdPictureStartsAtBottomRightUntilItsFirstFrame() = checkDelayedAddition(3)
+
+    @Test fun aSlowFourthPictureStartsAtBottomCenterUntilItsFirstFrame() = checkDelayedAddition(4)
+
+    private fun checkDelayedAddition(count: Int) {
+        val original = pictures(count - 1, center = 1)
+        val lineup = mutableStateOf(original)
+        ui.setContent {
+            MultiviewLayout(lineup.value, pip = false, carousel = lineup.value.size >= 3,
+                hideScores = false, idle = false)
+        }
+        val before = playerBounds()
+        val screen = ui.runOnIdle { checkNotNull(ui.activity.findViewById<View>(android.R.id.content)).windowBounds() }
+        val next = pictures(count, center = count - 1)
+        ui.runOnIdle { lineup.value = original + next.last().copy(selected = false, loading = true) }
+        val loading = playerBounds()
+        assertEquals(count, loading.size)
+        assertTrue(loading.keys.containsAll(before.keys), "An original view was replaced, $before became $loading")
+        val added = loading.keys.single { it !in before }
+        val center = loading.getValue(before.keys.elementAt(1))
+        val lower = loading.getValue(added)
+        assertTrue(center.width() > screen.width() / 2, "Expected Two in the large cell, got $loading")
+        assertTrue(screen.contains(lower) && lower.top >= center.bottom &&
+            lower.width() > screen.width() / 4 && lower.height() > screen.height() / 4,
+            "Expected a full lower cell in $screen, got $loading")
+        if (count == 3) assertTrue(lower.left >= center.centerX(), "Expected $lower to the right of $center")
+        else assertEquals(center.centerX(), lower.centerX(), "Expected $lower below $center")
+
+        ui.mainClock.autoAdvance = false
+        try {
+            ui.mainClock.advanceTimeBy(500)
+            assertEquals(loading, playerBounds(), "A slow channel moved before its first frame")
+            ui.onNodeWithContentDescription("Two, center picture, 2 of $count, sound on").assertExists()
+            val glide = sampleTwo(6) { lineup.value = next }
+            val moving = playerBounds().getValue(added)
+            assertTrue(moving.top > center.top && moving.top < lower.top, "Expected $lower moving up, got $moving")
+            ui.mainClock.advanceTimeBy(204)
+            val ready = playerBounds()
+            assertEquals(loading.keys, ready.keys, "First frame replaced a player view")
+            assertEquals(center, ready.getValue(added), "Expected the new picture in the large cell after $glide")
+            val name = next.last().channel.name
+            ui.onNodeWithContentDescription("$name, center picture, $count of $count, sound on").assertExists()
         } finally {
             ui.mainClock.autoAdvance = true
         }

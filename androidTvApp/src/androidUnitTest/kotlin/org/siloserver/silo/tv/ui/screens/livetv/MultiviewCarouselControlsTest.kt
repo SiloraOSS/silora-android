@@ -9,7 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.media3.common.C
@@ -210,6 +210,28 @@ class MultiviewCarouselControlsTest {
         ui.runOnIdle { playback.runCurrent() }
         ui.waitForIdle()
         expect("Four")
+    }
+
+    @Test fun directionOnTheFirstFrameOverridesTheAutomaticCenter() {
+        renderOnOpen = false
+        requestFourth()
+        ui.runOnIdle {
+            playback.runCurrent()
+            val loading = checkNotNull(session.slots.last().tile)
+            val before = controls.pictures(owner, primary, null)
+            assertTrue(before.last().loading)
+            assertEquals("One", before.single { it.selected }.channel.name)
+            // Press Right from Four before the new lineup's effect can run.
+            // One was already audible. Four must never take the audio track.
+            loading.onRenderedFirstFrame()
+            assertEquals("Four", controls.pictures(owner, primary, null).single { it.selected }.channel.name)
+            assertTrue(controls.handle(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT), primary, onTune))
+            assertTrue(controls.handle(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT), primary, onTune))
+            assertEquals("One", controls.pictures(owner, primary, null).single { it.selected }.channel.name)
+        }
+        ui.mainClock.advanceTimeBy(300)
+        expect("One")
+        ui.runOnIdle { expectOnlyAudio("One") }
     }
 
     @Test fun losingTheOriginalKeepsAnAdmittedAdditionUntilItsFirstFrame() {

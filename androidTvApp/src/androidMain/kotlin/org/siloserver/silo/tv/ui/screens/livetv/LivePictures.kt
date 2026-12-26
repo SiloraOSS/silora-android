@@ -257,7 +257,9 @@ private fun BoxScope.Picture(
                         // the previous frame at the wrong size for a refresh.
                         // Move the viewport while keeping a stable video buffer.
                         val holder = (view.videoSurfaceView as? SurfaceView)?.holder
-                        if (position != null && window.width > 1 && window.height > 1) {
+                        // Let Android create a layout-sized surface first.
+                        // Fix its buffer only once the tile has rendered.
+                        if (position != null && !picture.loading && window.width > 1 && window.height > 1) {
                             holder?.setFixedSize(window.width * 2 / 3, window.height * 2 / 3)
                         } else holder?.setSizeFromLayout()
                         if (view.player !== picture.engine) view.player = picture.engine

@@ -124,7 +124,9 @@ internal class MultiviewControls(
         // which a survivor takes ownership, before the next tune starts.
         replacement != null -> session.slots.isNotEmpty()
         selectNew?.replacing == true -> session.slots.size >= 2
-        else -> session.slots.count { it.tile?.ready == true } >= 2
+        // Only admitted players get a slot on screen. Leave the old center
+        // audible while the new picture tunes in its real lower slot.
+        else -> session.slots.count { it.tile != null } >= 2
     }
     // Don't rearrange the existing pictures just to check provider capacity.
     val checkingAddition get() = preferCarousel == true && selectNew?.replacing == false &&
@@ -181,6 +183,8 @@ internal class MultiviewControls(
 
     private fun selected(primary: LiveChannel): LiveChannel {
         if (incoming?.channel?.key == primary.key) return primary
+        // Use the new center on the first frame, before Panels commits sound.
+        if (incoming == null && carousel) selectNew?.key?.let(::tile)?.takeIf { it.ready }?.let { return it.channel }
         pendingSound?.let { key ->
             if (key == primary.key) return primary
             tile(key)?.let { return it.channel }
@@ -318,8 +322,12 @@ internal class MultiviewControls(
                     val next = if (carousel) carouselNeighbor(items.size, index, key.keyCode)
                         else multiviewNeighbor(items.size, index, key.keyCode, pip)
                     if (next != index) {
-                        if (carousel) pendingSound = items[next].key
-                        else listen(primary, items[next].key)
+                        if (carousel) {
+                            // A direction on the new tile's first frame wins
+                            // over its still-pending automatic sound change.
+                            selectNew = null
+                            pendingSound = items[next].key
+                        } else listen(primary, items[next].key)
                     }
                 }
             }
