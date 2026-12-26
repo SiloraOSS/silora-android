@@ -69,6 +69,7 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
     private class Notice(val target: Target, val warning: DvrWarning, var answered: Boolean = false)
 
     private val writers = mutableMapOf<String, Lease>()
+    private val recentReleases = mutableMapOf<String, Long>()
     private val viewers = mutableMapOf<Long, () -> List<DvrViewing>>()
     private val notices = mutableMapOf<DvrTicket, Notice>()
     private val alert = MutableStateFlow<DvrWarning?>(null)
@@ -104,6 +105,14 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
         val held = related(source).map { it.retired }
         if (held.isEmpty()) return null
         return { held.any { it.get() } }
+    }
+
+    // A provider can still count the closing socket after the local lease
+    // disappeared. This is a hint to recheck, never credit toward capacity.
+    @MainThread
+    fun justReleased(source: DvrSource): Boolean {
+        val now = clock()
+        return source.aliases.any { key -> recentReleases[key]?.let { now - it in 0..1 } == true }
     }
 
     private fun List<Lease>.includes(stream: DvrViewing) =
@@ -372,5 +381,11 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
         if (writers[ticket.id]?.ticket == ticket) relinquish(ticket.id)
     }
 
-    fun relinquish(id: String) { writers.remove(id)?.retired?.set(true) }
+    fun relinquish(id: String) {
+        val writer = writers.remove(id) ?: return
+        writer.retired.set(true)
+        val now = clock()
+        recentReleases.entries.removeAll { now - it.value !in 0..1 }
+        for (key in writer.aliases) recentReleases[key] = now
+    }
 }

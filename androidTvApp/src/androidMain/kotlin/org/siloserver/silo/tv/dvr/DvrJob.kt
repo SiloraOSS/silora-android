@@ -113,6 +113,7 @@ internal class DvrJob(
         var result = DvrIssue.Late
         var released = false
         var checkHls = false
+        var checkedClosingSocket = false
         var conflicts = 0
         var reserved = false
         // Give a cold process time to initialize and validate its destination before airtime.
@@ -154,11 +155,15 @@ internal class DvrJob(
                     if (issue != DvrIssue.None) return issue
                 }
                 var writerReleased: (() -> Boolean)? = null
+                var closingSocket = false
                 val decision = withContext(Dispatchers.Main.immediate) {
                     if (!ready || !preflight.store.identityCurrent || !runtime.sessions.current(owner) ||
                         !claimed && !row.immediate && !runtime.alarms.allowed) DvrDecision.Declined
                     else runtime.connections.reserve(owner, row, preflight.source, preflight.counts, !released, checkHls).also {
-                        if (it == DvrDecision.Full && !claimed) writerReleased = runtime.connections.watchRelease(preflight.source)
+                        if (it == DvrDecision.Full && !claimed) {
+                            writerReleased = runtime.connections.watchRelease(preflight.source)
+                            closingSocket = runtime.connections.justReleased(preflight.source)
+                        }
                     }
                 }
                 checkHls = false
@@ -192,6 +197,13 @@ internal class DvrJob(
                         }
                         if (row.immediate && (!released || conflicts >= 3)) return DvrIssue.Conflict
                         result = DvrIssue.Conflict
+                        if (closingSocket && !checkedClosingSocket) {
+                            // One short drain interval for adjacent timers.
+                            // If still full, use the normal bounded backoff.
+                            checkedClosingSocket = true
+                            waitFor(450)
+                            continue
+                        }
                         markConflict()
                         // A local recording ended. Recheck the account promptly, still
                         // requiring fresh capacity before opening any stream.

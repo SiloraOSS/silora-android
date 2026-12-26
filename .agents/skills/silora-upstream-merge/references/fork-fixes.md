@@ -2278,6 +2278,11 @@ both activation orders of a paused clock and series. Keep the reviewed
 transport on the writer. Check DvrTimerEditor and DvrReviewPanel show that
 format before saving. See DvrNavigationTest.
 
+Run adjacent timers in standby on a one-slot fixture that counts a
+socket briefly after close. DvrConnections.justReleased is only a hint
+to shorten the first delay in DvrJob, never permission to admit a writer.
+The account must still report actual capacity before any new reader starts.
+
 ## TV standby recording trial (`tv-dvr-standby`)
 
 Keep the DVR1A fixture components in `androidTvApp/src/debug`. The TV main

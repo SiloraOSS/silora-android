@@ -122,6 +122,11 @@ class DvrConnectionsTest {
         assertFalse(released())
         connections.relinquish(first.ticket)
         assertTrue(released())
+        val mirror = source(alias.playlist, listOf(alias.playlist, lineup))
+        assertTrue(connections.justReleased(mirror))
+        assertEquals(Full, reserve(second, one))
+        now += 2
+        assertFalse(connections.justReleased(mirror))
         assertEquals(Full, reserve(second, one))
         assertEquals(Acquired, reserve(second, empty))
     }

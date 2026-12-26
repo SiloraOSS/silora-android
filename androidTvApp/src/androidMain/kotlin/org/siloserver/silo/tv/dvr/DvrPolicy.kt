@@ -120,7 +120,7 @@ internal fun DvrAiring.outcome(recording: DvrRecording?, reason: DvrIssue, stopp
     val issue = when {
         result == DvrStatus.Stopped || result == DvrStatus.Completed -> DvrIssue.None
         reason != DvrIssue.None -> reason
-        recording?.firstWrite != null && recording.firstWrite > start + 2 -> DvrIssue.Late
+        recording?.firstWrite != null && recording.firstWrite >= start + 2 && recording.gaps.isEmpty() -> DvrIssue.Late
         else -> DvrIssue.Interrupted
     }
     return copy(status = result, issue = issue)
