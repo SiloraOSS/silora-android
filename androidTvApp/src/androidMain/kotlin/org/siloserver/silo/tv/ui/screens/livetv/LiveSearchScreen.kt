@@ -112,7 +112,9 @@ internal fun LiveSearchScreen(
     sources: Map<String, PlaylistGuide>,
     previewSpace: Dp,
     showLogos: Boolean,
-    hiddenChannels: Set<ChannelKey> = emptySet(),
+    hiddenChannels: Set<ChannelKey>,
+    includeHidden: Boolean,
+    onToggleHidden: () -> Unit,
     play: (LiveChannel, GuideProgram?) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -125,7 +127,6 @@ internal fun LiveSearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf<String?>(null) }
-    var includeHidden by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     val all = stringResource(R.string.live_tv_all_playlists)
     val context = LocalContext.current
@@ -190,7 +191,7 @@ internal fun LiveSearchScreen(
                 }
                 if (hiddenChannels.isNotEmpty()) {
                     SearchButton(button.widthIn(max = 260.dp), active = includeHidden, checkable = true,
-                        click = { includeHidden = !includeHidden }) { ink ->
+                        click = onToggleHidden) { ink ->
                         Icon(if (includeHidden) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                             null, Modifier.size(18.dp), tint = ink)
                         Text(stringResource(R.string.live_tv_include_hidden_channels), color = ink,

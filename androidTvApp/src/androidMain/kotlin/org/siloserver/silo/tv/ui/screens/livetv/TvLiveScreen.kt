@@ -104,10 +104,15 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelGroupLayout
@@ -512,6 +517,33 @@ private fun LiveBrowser(
     LaunchedEffect(categoriesOpen) { if (!categoriesOpen) manager.returnTo = null }
     val scope = rememberCoroutineScope()
     var saveFailed by remember { mutableStateOf(false) }
+    var includeHiddenInSearch by remember(store) { mutableStateOf<Boolean?>(null) }
+    val searchWrites = remember(store) { Mutex() }
+    if (hiddenChannels.isNotEmpty() && includeHiddenInSearch == null) {
+        LaunchedEffect(store) {
+            includeHiddenInSearch = try {
+                store.searchIncludesHiddenChannels()
+            } catch (_: LiveTvStorageFailure) {
+                saveFailed = true
+                false
+            }
+        }
+    }
+    fun toggleSearchHidden() {
+        val next = !(includeHiddenInSearch ?: return)
+        includeHiddenInSearch = next
+        // Save changes in order even if the viewer immediately backs out of Live TV.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                try {
+                    searchWrites.withLock { store.saveSearchIncludesHiddenChannels(next) }
+                } catch (_: LiveTvStorageFailure) {
+                    saveFailed = true
+                }
+            }
+        }
+    }
+
     // A quick hold of Back can follow a group selection while its write is still in flight.
     // Write in order and keep only the latest pending destination.
     val categorySaves = remember(store) { Channel<String>(Channel.CONFLATED) }
@@ -1071,7 +1103,8 @@ private fun LiveBrowser(
         true
     }) {
         if (searching) {
-            LiveSearchScreen(sources, if (fullscreen) 0.dp else previewSpace, guide.showLogos, hiddenChannels) { channel, program ->
+            LiveSearchScreen(sources, if (fullscreen) 0.dp else previewSpace, guide.showLogos,
+                hiddenChannels, includeHiddenInSearch == true, ::toggleSearchHidden) { channel, program ->
                 searching = false
                 playSelection(channel, program)
             }

@@ -1392,9 +1392,12 @@ In `LiveSearchScreen` and `LiveSearch`, exclude hidden rows before program
 limits and replay checks. In `SportsGuideState` and `SportsPresentation`,
 filter counts, affiliate rows and selectable feeds including Multiview.
 Check a game with only hidden matches under **Only events with channels**.
-**Include hidden channels** is independent in each screen. Search resets
-on exit and Sports Guide follows the visit and Reset filters. Verify the
-crossed eye, explicit tuning and returning to a visible guide row. Run
+Keep **Include hidden channels** off by default and independent per screen
+and profile. `TvLiveScreen` saves Search through `LiveTvStore`. Sports Guide
+uses `SportsPreferences` for both display and tune checks. Verify opposite
+choices on two profiles after closing Search, resetting filters, leaving Live TV
+and restarting the app. Toggle each off and check again. Verify the crossed
+eye, explicit tuning and returning to a visible guide row. Run
 `LiveSearchTest`, `SportsPreferencesTest` and `TvSportsPreferencesTest`.
 Backups with hidden streams use payload 5 and an independent restore choice
 in `LiveTvBackupSettings`. Keep exporting payload 4 without hidden streams.

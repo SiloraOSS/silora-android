@@ -47,7 +47,10 @@ internal data class SportsPreferences(
     val channelSort: SportsChannelSort = SportsChannelSort.Default,
     val showGameClock: Boolean = false,
     val channelMatching: SportsMatching = SportsMatching.Strict,
+    val includeHiddenChannels: Boolean = false,
 ) {
+    fun excludes(key: ChannelKey, hidden: Set<ChannelKey>) = !includeHiddenChannels && key in hidden
+
     fun toggle(person: SportsFavorite): SportsPreferences {
         val others = favorites.filterNot { it.key == person.key }
         return copy(favorites = if (others.size != favorites.size) others else favorites + person)

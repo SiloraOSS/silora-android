@@ -279,7 +279,7 @@ class SportsGuideState(private val session: Session = Session()) {
         else R.string.sports_game_clock_hint
     val favorites get() = preferences.favorites
     val favoritesOnly get() = filters.favoritesOnly
-    val includeHiddenChannels get() = filters.includeHiddenChannels
+    val includeHiddenChannels get() = preferences.includeHiddenChannels
 
     fun protectScores(delayed: Boolean) { scoresProtected = delayed }
 
@@ -311,7 +311,10 @@ class SportsGuideState(private val session: Session = Session()) {
 
     fun toggleFavoritesOnly() = update(filters.copy(favoritesOnly = !favoritesOnly))
 
-    fun toggleHiddenChannels() = update(filters.copy(includeHiddenChannels = !includeHiddenChannels))
+    fun toggleHiddenChannels() {
+        changePreferences { it.copy(includeHiddenChannels = !it.includeHiddenChannels) }
+        update(filters)
+    }
 
     fun search(value: String) = update(filters.copy(query = value.take(100)))
 
@@ -595,7 +598,7 @@ class SportsGuideState(private val session: Session = Session()) {
             val checkedNow = clockSeconds()
             val lostConfirmation = request.event.id in check.confirmedLive &&
                 request.event.id !in metadata.confirmedLiveGames(metadataCheckedAt, checkedNow)
-            if (filters.excludes(channel.key, latestHiddenChannels)) {
+            if (preferences.excludes(channel.key, latestHiddenChannels)) {
                 rejectSelection()
                 return@LaunchedEffect
             }

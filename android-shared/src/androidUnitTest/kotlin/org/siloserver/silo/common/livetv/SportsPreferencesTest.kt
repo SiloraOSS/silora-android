@@ -91,6 +91,7 @@ class SportsPreferencesTest {
         assertEquals(SportsChannelSort.Default, old.channelSort)
         assertEquals(SportsMatching.Strict, old.channelMatching)
         assertEquals(SportsMatching.Strict, SportsGuideState().channelMatching)
+        assertFalse(old.includeHiddenChannels)
         assertFalse(old.showGameClock)
         assertFalse(old.hideScores)
         assertFalse(old.channelsOnly)
@@ -118,7 +119,26 @@ class SportsPreferencesTest {
         }
     }
 
-    @Test fun hiddenFeedsRespectPlaylistIdentityAndOnlyReappearForTheCurrentVisit() {
+    @Test fun hiddenChannelChoicesAreIndependentAcrossScreensAndProfiles() = runBlocking {
+        val original = store()
+        assertFalse(original.searchIncludesHiddenChannels())
+        original.saveSearchIncludesHiddenChannels(true)
+        assertTrue(store().searchIncludesHiddenChannels())
+        assertFalse(store().readSports().includeHiddenChannels)
+        original.saveSports(SportsPreferences(includeHiddenChannels = true))
+        for (other in listOf(store(profile = "second"), store(account = "two"), store(server = "work"))) {
+            assertFalse(other.searchIncludesHiddenChannels())
+            assertFalse(other.readSports().includeHiddenChannels)
+        }
+        original.saveSearchIncludesHiddenChannels(false)
+        assertFalse(store().searchIncludesHiddenChannels())
+        assertTrue(store().readSports().includeHiddenChannels)
+        transitions.changing(IdentityTransitionKind.SIGN_OUT) { prefs.edit().clear().commit() }
+        assertFailsWith<CancellationException> { original.saveSearchIncludesHiddenChannels(true) }
+        assertFalse(store().searchIncludesHiddenChannels())
+    }
+
+    @Test fun hiddenFeedsRespectPlaylistIdentityAndSurviveFilterResetUntilDisabled() = runBlocking {
         fun feed(playlist: String, id: Long, name: String) = SportsFeed(
             LiveChannel(id, name, playlist = playlist), SportsEvidence.GuideTitle, SportsTiming.GuideStart,
         )
@@ -129,9 +149,11 @@ class SportsPreferencesTest {
         val hidden = setOf(a.channel.key, local.channel.key)
         val visit = SportsGuideState.Session()
         val state = SportsGuideState(visit)
-        fun render(): SportsCard {
+        val original = store()
+        original.sports.load()
+        suspend fun render(): SportsCard {
             val view = SportsPresentation(context, now, LocalDate.now(), mapOf("a" to "First", "b" to "Second"),
-                visit.filters.value, hiddenChannels = hidden)
+                visit.filters.value, store().readSports(), hiddenChannels = hidden)
             val card = view.card(row)
             val summary = view.cards(listOf(row)).single()
             assertEquals(card.count, summary.count)
@@ -142,16 +164,14 @@ class SportsPreferencesTest {
         assertEquals(0, render().groupedAffiliates)
         state.choose(SportsFilter.PLAYLIST, "a")
         assertFalse(render().hasChannels)
-        state.toggleHiddenChannels()
+        coroutineScope { original.sports.change(this) { it.copy(includeHiddenChannels = true) } }
         val included = render()
         assertEquals(listOf(a.channel.key, local.channel.key), included.feeds.map { it.key })
         assertEquals(1, included.groupedAffiliates)
         assertEquals("2 channels", included.count)
-        assertFalse(SportsGuideState().includeHiddenChannels)
-        val returned = SportsGuideState(visit)
-        assertTrue(returned.includeHiddenChannels)
-        returned.clearFilters()
-        assertFalse(returned.includeHiddenChannels)
+        state.clearFilters()
+        assertEquals(setOf(a.channel.key, b.channel.key, local.channel.key), render().feeds.map { it.key }.toSet())
+        coroutineScope { original.sports.change(this) { it.copy(includeHiddenChannels = false) } }
         assertEquals(b.channel.key, render().feeds.single().key)
     }
 

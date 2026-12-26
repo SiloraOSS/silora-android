@@ -142,6 +142,8 @@ class TvSportsPreferencesTest {
         ui.onNodeWithText("Include hidden channels").assertIsOff()
         press("Include hidden channels")
         ui.onNodeWithText("Include hidden channels").assertIsOn()
+        ui.runOnIdle { state.clearFilters() }
+        ui.onNodeWithText("Include hidden channels").assertIsOn()
         press("Include hidden channels", Key.DirectionDown)
         press("Local affiliates")
         ui.onNode(hasText("Collapsed") and isSelected()).assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
