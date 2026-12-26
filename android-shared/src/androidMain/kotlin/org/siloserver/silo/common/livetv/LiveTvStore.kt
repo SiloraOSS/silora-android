@@ -155,7 +155,9 @@ class LiveTvStore(
     suspend fun tvMultiviewCarousel() = access { preferences.getBoolean(tvCarouselKey, false) }
 
     suspend fun saveTvMultiviewCarousel(enabled: Boolean) = access {
-        if (!preferences.edit().putBoolean(tvCarouselKey, enabled).commit()) throw LiveTvStorageFailure()
+        // Report a failed disk write before the next cold launch.
+        val edit = preferences.edit().putBoolean(tvCarouselKey, enabled)
+        if (!edit.commit()) throw LiveTvStorageFailure()
     }
 
     suspend fun searchIncludesHiddenChannels() = access { preferences.getBoolean(searchHiddenKey, false) }
