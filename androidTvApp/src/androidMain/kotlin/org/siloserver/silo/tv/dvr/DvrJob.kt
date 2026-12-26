@@ -57,9 +57,9 @@ internal class DvrJob(
 
     private fun current(): DvrAiring? = repository.read(owner).airing(ticket.id)?.takeIf(ticket::matches)
 
-    private suspend fun waitFor(ms: Long) {
+    private suspend fun waitFor(ms: Long, released: (() -> Boolean)? = null) {
         val until = SystemClock.elapsedRealtime() + ms
-        while (ready) {
+        while (ready && released?.invoke() != true) {
             val delayMs = minOf(remaining, until - SystemClock.elapsedRealtime(), 500L)
             if (delayMs <= 0) break
             delay(delayMs)
@@ -120,7 +120,11 @@ internal class DvrJob(
             val row = current() ?: return DvrIssue.Interrupted
             if (!claimed && !row.canArm) return DvrIssue.Interrupted
             val preflight = try {
-                runtime.preflight(owner, row) { source ->
+                // A provider may change its rendition after the timer was saved.
+                // Validate the manifests again before displacing a local viewer.
+                val assess = row.channel.hls && !claimed && !released &&
+                    withContext(Dispatchers.Main.immediate) { runtime.connections.hasViewers() }
+                runtime.preflight(owner, row, assess = assess) { source ->
                     // Resolve aliases first, then wait for higher-priority jobs without polling
                     // the provider or writing fresh probes every time through this loop.
                     while (ready && !claimed && runtime.serialize {
@@ -152,10 +156,13 @@ internal class DvrJob(
                     val issue = runtime.storage.check(row.destination, repository.read(owner).estimate(row, dvrNow()).minimum).issue
                     if (issue != DvrIssue.None) return issue
                 }
+                var writerReleased: (() -> Boolean)? = null
                 val decision = withContext(Dispatchers.Main.immediate) {
                     if (!ready || !preflight.store.identityCurrent || !runtime.sessions.current(owner) ||
                         !claimed && !row.immediate && !runtime.alarms.allowed) DvrDecision.Declined
-                    else runtime.connections.reserve(owner, row, preflight.source, preflight.counts, !released)
+                    else runtime.connections.reserve(owner, row, preflight.source, preflight.counts, !released).also {
+                        if (it == DvrDecision.Full && !claimed) writerReleased = runtime.connections.watchRelease(preflight.source)
+                    }
                 }
                 when (decision) {
                     DvrDecision.Acquired -> reserved = true
@@ -181,7 +188,10 @@ internal class DvrJob(
                         if (row.immediate && (!released || conflicts >= 3)) return DvrIssue.Conflict
                         result = DvrIssue.Conflict
                         markConflict()
-                        waitFor(minOf(30_000L, 2_000L shl minOf(conflicts++, 4)))
+                        // A local recording ended. Recheck the account promptly, still
+                        // requiring fresh capacity before opening any stream.
+                        waitFor(minOf(30_000L, 2_000L shl minOf(conflicts++, 4)), writerReleased)
+                        if (writerReleased?.invoke() == true) conflicts = 0
                         continue
                     }
                 }

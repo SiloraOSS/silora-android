@@ -2214,7 +2214,11 @@ player from a recording alarm. The wake listener remains opt-in.
   bounded retries and finalization. Preserve `DvrPolicy` estimates,
   `DvrConnections` admission and local reconnect holds. Recheck both
   source and storage before releasing a viewer. Do not evict another
-  device or automatically retry an unauthorized recording.
+  device or automatically retry an unauthorized recording. Preserve the
+  release signal across reconnects and use it to shorten the backoff of
+  a waiting timer on the same subscription. Verify that `DvrJob` rechecks
+  manifests before switching a viewer and `DvrQueue` schedules a single
+  passive guide restore per eligible owner.
 
 Run the TV `DvrRepositoryTest`, `DvrSessionsTest`, `DvrDispatchTest`,
 `DvrScheduleTest`, `DvrGuideTest`, `DvrConnectionsTest` and shared

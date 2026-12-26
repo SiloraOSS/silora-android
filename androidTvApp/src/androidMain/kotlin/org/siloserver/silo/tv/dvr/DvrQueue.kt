@@ -110,9 +110,9 @@ internal suspend fun DvrRuntime.restore() = withContext(Dispatchers.IO) {
         }
         serialize { repository.change(owner) { DvrSchedule.expand(it, dvrNow()) } }
     }
+    // Owner verification also restores background guide work for eligible rules.
     verifyOwners()
     serialize { reschedule(force = true) }
-    for (owner in owners) launch { reconcileGuide(owner, refresh = false, passive = true) }
 }
 
 internal data class DvrImpact(val pending: Int, val active: Int, val rules: Int) {

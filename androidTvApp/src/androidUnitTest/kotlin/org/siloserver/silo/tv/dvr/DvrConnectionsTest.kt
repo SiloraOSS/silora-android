@@ -60,6 +60,29 @@ class DvrConnectionsTest {
     private fun notice() = assertNotNull(connections.warning.value)
     private fun DvrAiring.reconnecting() = copy(status = DvrStatus.Reconnecting, issue = DvrIssue.Network)
 
+    @Test fun onlyRelatedFinalReleasesShortenTheWaitAndNeverGrantCapacity() {
+        val empty = one.copy(active = 0)
+        val alias = source(lineup.copy(login = login.copy(address = "https://mirror.example")))
+        val other = source(lineup.copy(login = login.copy(username = "other")))
+        assertNull(connections.watchRelease(source))
+        assertEquals(Acquired, reserve(first, empty))
+        assertEquals(Full, reserve(second, one))
+        val released = assertNotNull(connections.watchRelease(alias))
+        assertNull(connections.watchRelease(other))
+        val independent = airing(2, other)
+        assertEquals(Acquired, reserve(independent, empty, other))
+        connections.relinquish(independent.ticket)
+        assertFalse(released())
+        assertTrue(connections.suspendForRetry(first.ticket))
+        assertEquals(Acquired, reserve(first.reconnecting(), empty, mayRelease = false))
+        connections.relinquish(first.ticket.copy(revision = first.revision + 1))
+        assertFalse(released())
+        connections.relinquish(first.ticket)
+        assertTrue(released())
+        assertEquals(Full, reserve(second, one))
+        assertEquals(Acquired, reserve(second, empty))
+    }
+
     @Test fun networkBackoffProtectsTheLastLocalSlotUntilCompletionOrCancellation() {
         val empty = one.copy(active = 0)
         assertEquals(Acquired, reserve(first, empty))

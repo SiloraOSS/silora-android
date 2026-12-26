@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.dvr
 
 import androidx.annotation.MainThread
 import java.io.Closeable
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.siloserver.silo.common.livetv.ChannelKey
@@ -42,6 +43,7 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
         var ceiling: Int,
         var limit: Int,
         var external: Int,
+        val retired: AtomicBoolean,
     ) {
         // The recorder still owns its local slot during bounded network
         // backoff. Its closed socket cannot explain a provider connection.
@@ -93,6 +95,15 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
     // current one. Compare both connected sets as well as the actual logins.
     private fun related(source: DvrSource) = writers.values.filter {
         it.aliases.any(source.aliases::contains) || source.provider.sharesSubscription(it.source.provider)
+    }
+
+    // Snapshot only the release flags, never expose a mutable lease to the IO thread.
+    // An interrupted socket retains its place. Only a final release can shorten backoff.
+    @MainThread
+    fun watchRelease(source: DvrSource): (() -> Boolean)? {
+        val held = related(source).map { it.retired }
+        if (held.isEmpty()) return null
+        return { held.any { it.get() } }
     }
 
     private fun List<Lease>.includes(stream: DvrViewing) =
@@ -300,7 +311,7 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
             // Renew the external usage floor too. A stale total on another
             // retry cannot consume the same physical slot twice.
             writers[airing.id] = Lease(owner, ticket, source, airing.channel, now,
-                usage.aliases, usage.ceiling, capacity.limit, usage.outside)
+                usage.aliases, usage.ceiling, capacity.limit, usage.outside, existing?.retired ?: AtomicBoolean())
             clear(ticket)
             return DvrDecision.Acquired
         }
@@ -319,8 +330,8 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
     }
 
     fun relinquish(ticket: DvrTicket) {
-        if (writers[ticket.id]?.ticket == ticket) writers.remove(ticket.id)
+        if (writers[ticket.id]?.ticket == ticket) relinquish(ticket.id)
     }
 
-    fun relinquish(id: String) { writers.remove(id) }
+    fun relinquish(id: String) { writers.remove(id)?.retired?.set(true) }
 }
