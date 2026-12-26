@@ -1,7 +1,19 @@
 <resources>
     <string name="live_mv_add">Add channel</string>
     <string name="live_mv_pip">Picture in picture</string>
+    <string name="live_mv_move_inset">Move small picture</string>
+    <string name="live_mv_top_right">Top right</string>
+    <string name="live_mv_top_left">Top left</string>
+    <string name="live_mv_bottom_right">Bottom right</string>
+    <string name="live_mv_bottom_left">Bottom left</string>
     <string name="live_mv_side_by_side">Side by side</string>
+    <string name="live_mv_carousel">Carousel mode</string>
+    <string name="live_mv_standard">Standard layout</string>
+    <string name="live_mv_switch_picture">Switch picture</string>
+    <string name="live_mv_center">%1$s, center picture, %2$d of %3$d, sound on</string>
+    <string name="live_mv_left">Press Left to watch and listen</string>
+    <string name="live_mv_down">Press Down to watch and listen</string>
+    <string name="live_mv_right">Press Right to watch and listen</string>
     <string name="live_mv_swap">Swap positions</string>
     <string name="live_mv_swap_with">Swap %1$s with</string>
     <string name="live_mv_change">Change channel</string>
@@ -34,7 +46,7 @@
     <string name="live_mv_full">All connections for this playlist are in use. Stop a stream on another device or wait a moment, then try again.</string>
     <string name="live_mv_account">Silora could not check available connections with your provider. Try again later.</string>
     <string name="live_mv_resources">This TV does not have enough memory or video decoding capacity available for another channel.</string>
-    <string name="live_mv_playback">The additional channel could not play. Try another channel.</string>
+    <string name="live_mv_playback">A channel could not play. Try another channel.</string>
     <string name="live_mv_save_error">Silora could not save this connection limit. Try again.</string>
     <string name="live_mv_sound">Switch sound</string>
     <string name="live_mv_options">Options</string>

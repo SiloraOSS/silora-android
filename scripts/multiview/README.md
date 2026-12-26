@@ -77,7 +77,7 @@ Change the simulated account with `curl --noproxy '*' http://127.0.0.1:18761/sce
 
 ## MV3 viewer controls
 
-Use the isolated APK, reverse mapping and cleanup steps above. The third activity opens the production TV guide on a loopback-only playlist with four channels. It resets its own fixture preferences on each launch. Channel 1 starts selected. Channels 2, 3 and 4 are favorites and appear in Recents. For clean visual captures, start the host with `python3 scripts/multiview/feeds.py --showcase` to use the included generated scenery. The standard test patterns are better for checking motion.
+Use the isolated APK, reverse mapping and cleanup steps above. The third activity opens the production TV guide on a loopback-only playlist with four channels. By default it resets its own fixture preferences on each launch. Channel 1 starts selected. Channels 2, 3 and 4 are favorites and appear in Recents. For clean visual captures, start the host with `python3 scripts/multiview/feeds.py --showcase` to use the included generated scenery. The standard test patterns are better for checking motion.
 
 ```sh
 adb shell am start -W -S -n org.silora.app.mv1/org.siloserver.silo.tv.ui.screens.livetv.MultiviewControlsProbe --ez preview true --ez rewind true --ez adaptive true
@@ -110,10 +110,82 @@ adb shell am start -W -S -n org.silora.app.mv1/org.siloserver.silo.tv.ui.screens
 
 Horizons and Harbor reuse all four channel IDs. Both call the first channel Trail Sports. In the four-slot scenario Horizons reports its actual open media count including its mirror. Harbor always reports its own count, even when changing the Horizons scenario. C and D use 720p30, separate tones and the codec chosen by `--b`.
 
-- Start with Horizons 1 and 2. Switch between side by side and picture in picture. Swap the positions. Check the speaker, focus and host request count. No new requests should open.
+- Start with Horizons 1 and 2 on a fresh profile. In **Side by side**, tap OK and choose **Picture in picture**. The first inset starts at the top right.
+- Tap OK on either picture and choose **Move small picture**. Press Down, Left, Up and Right. Check all four corners, including the main label staying clear of the inset. While moving, both players and video views should stay the same, sound should stay on the same channel and the host should see no new requests.
+- Move to the bottom left and press OK. Open **Move small picture** again, move up, then press Back. The small picture should return to the bottom left. With the controls closed, Left or Down should select its sound and Right or Up should select the large picture. Swap positions and switch to side by side and back. Verify that the same corner and sound are retained. Exit Multiview and start another pair. It should open in PiP at the bottom left.
+- For cold launches, use the [Carousel command](#carousel-on-tv) with `--ez persist true` each time. Add a third channel, select Carousel, then remove one channel. Check the saved PiP corner. Relaunch as profile 2, verify Side by side, then choose PiP and confirm a different corner. Relaunch profile 1 and check the original corner. Choose Side by side and relaunch profile 1 again. Confirm Side by side opens, PiP still uses the bottom left and the third channel still brings back Carousel.
 - Where the TV allows, add Harbor 1 for three pictures, then Harbor 2 for a grid with all four scenes. Move between neighbors, swap positions and remove the selected picture. Expand a Harbor picture and return to its guide row. Check that only its original request survives with preview enabled.
 - Verify the same stream on Horizons Mirror is disabled while playing Horizons. Run `curl --noproxy '*' http://127.0.0.1:18761/scenario/single` before reopening the guide to limit both aliases together. A second Horizons channel must stay blocked, while Harbor remains independently available.
 - Use `/drop-a`, `/drop-b`, `/drop-c` or `/drop-d` on the same host to disconnect a feed by letter across playlists. After Home, check zero open requests and follow the cleanup steps above.
+
+## Carousel on TV
+
+Use the four-channel scenario above with moving clocks. Start once without
+`persist` to reset this probe, then use these flags for cold launches.
+
+```sh
+component=org.silora.app.mv1/org.siloserver.silo.tv.ui.screens.livetv.MultiviewControlsProbe
+adb -s "$ANDROID_SERIAL" shell am start -W -S -n "$component" --ez persist true --ei profile 1 --ez metrics true
+adb -s "$ANDROID_SERIAL" logcat -b main --pid="$(adb -s "$ANDROID_SERIAL" shell pidof org.silora.app.mv1)" -v monotonic -s SiloraMV3:I
+```
+
+1. In Standard, swap positions and listen to a different picture. At three or
+   four pictures, tap OK and choose **Carousel mode**. Confirm the same channel
+   has sound in the large picture. Use the D-pad to promote each lower picture
+   in one press. Check Right then Left, Down twice with four pictures, held
+   keys and rapid reversals. Switch back to **Standard layout** and check the
+   original order and current sound.
+2. Select Carousel again. Drop to two, exit and press Home. Relaunch with
+   `-S` as above and add the third channel. Carousel should return. Repeat
+   with `--ei profile 2` for Standard, then revisit profile 1 and explicitly
+   select Standard. Verify that choice survives another cold launch. Both
+   profiles share the same test account and playlist. Keep the same `mixed`
+   and `alias` flags for all launches. Restart the log capture for each PID.
+3. Wait for a sample of all players before measuring. With `--ez metrics true`
+   the probe samples player and video view IDs, on-screen bounds in pixels,
+   view visibility, surface validity, decoder counters, queued time, speed
+   and audio format presence every second and at roughly
+   50 ms intervals for 300 ms after each fresh direction with three or more
+   pictures. Compare `ms` from key-down to the matching `sound` callback for
+   first and repeat selections. Compare `aheadMs` (buffered duration) at audio
+   enablement, track creation, buffering, readiness and advancing audio.
+   `output-created` and `output-released` mark Android audio track events.
+   Compare the output encoding and channel count when switching to and
+   from AC-3. An old track can finish releasing asynchronously. Check for
+   `output-error` and `underrun` events. During an addition, check that the
+   new surface becomes valid and renders a frame. A view can have nonzero
+   dimensions even if it has no video surface. Check that IDs stay stable,
+   frames advance, only the final target gains sound and the server opens
+   no new requests.
+   Verify zero open feeds after Home. Use SurfaceFlinger or a recording to
+   check actual presentation. These samples cannot establish speaker output,
+   lip sync or whether a frame flashed blank.
+
+For comparable timing runs, add A through C in order, start on C and press
+`← ← ← → → → ← →`. Add D and start on D for
+`→ → → → ← ← ← ← ↓ ↓ → ↓ ↓ ← ← →`. This covers every change of
+center in one press. Leave about four seconds between presses. Compare each
+first visit with the later ones. Run rapid taps and screen recordings
+separately so the recorder's load does not affect the timing samples.
+
+### Sports Guide entry
+
+Build the isolated probe with `-PsiloraSportsOrigin=` to disable remote
+sports metadata. Start the local server before the probe first loads its
+guide. Use a fresh isolated install if it has cached the regular schedule.
+
+```sh
+python3 -B scripts/multiview/feeds.py --scenario four --sports
+```
+
+The synthetic current hour on Horizons and its mirror includes one NFL
+listing on Sky Weather and one NBA listing on Coast Travel. Harbor keeps its
+usual schedule. With Carousel saved and the first two channels playing, open
+**Add channel → Live events**. Choose the NFL game and its channel. The third
+picture should take center and sound. Open Live events again and verify that
+the same listing is locked as already playing. Add the NBA game for four
+pictures. Check Back in each picker and confirm the selected feed stays live
+when switching layouts. Never use provider credentials for this check.
 
 ## MV5 stalled playback
 
@@ -187,11 +259,13 @@ opt-out, and `--ez metrics true` for player identities, frame counters,
 audio format presence, speed and playback progress once a second. These
 options belong only to the loopback probe. F1 through F4 simulate Media3
 decoder reclamation on a visible player in view-tree order. Match the
-logged player identity before and after a handoff. F5 and F6 request and
-release transient audio focus. F10 takes permanent focus. After F6 the
-group should remain paused until you choose Play. Test that the same
-channels and speaker resume. F7 attempts manual PiP. Confirm that both
-F7 and Home are blocked from entering PiP during an add or a split.
+logged player identity before and after a handoff. With a group playing,
+press F5 to take transient audio focus. All pictures should pause and
+resume automatically when F6 releases focus. Repeat with F10 for permanent
+focus loss. After F6 the group should stay paused until you choose Play.
+In both cases verify the same players, requests and speaker selection.
+F7 attempts manual PiP. Confirm that both F7 and Home are blocked from
+entering PiP during an add or a split.
 Home must close every request. Back, Remove or Expand to one playing
 channel should restore single-channel PiP with the saved preference intact.
 

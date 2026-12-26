@@ -86,6 +86,56 @@ class LiveMultiviewAudioTest {
         assertEquals(original, primary.trackSelectionParameters)
     }
 
+    @Test fun delayedSelectionPreparesOnlyTheFinalOwnerImmediatelyBeforeEnablingIt() = withPlayers { primary, second ->
+        withPlayers { third, _ ->
+            val group = LiveMultiviewAudio(primary)
+            group.attach(second)
+            group.attach(third)
+            val prepared = mutableListOf<ExoPlayer>()
+            group.select(second) { prepared.add(second) }
+            group.select(third) {
+                assertFalse(primary.hasAudio || second.hasAudio || third.hasAudio)
+                prepared.add(third)
+            }
+            assertTrue(prepared.isEmpty())
+            primary.finishHandoff()
+            assertEquals(listOf(third), prepared)
+            assertTrue(third.hasAudio)
+            group.select(second) { prepared.add(second) }
+            group.select(null)
+            third.finishHandoff()
+            assertTrue(primary.hasAudio)
+            assertEquals(listOf(third), prepared)
+            group.select(second) { prepared.add(second) }
+            second.release()
+            group.remove(second)
+            primary.finishHandoff()
+            assertTrue(primary.hasAudio)
+            assertEquals(listOf(third), prepared)
+            third.release()
+            group.remove(third)
+        }
+    }
+
+    @Test fun pauseOrPromotionCancelsPreparationDuringHandoff() = withPlayers { primary, second ->
+        val group = LiveMultiviewAudio(primary).also { it.attach(second) }
+        var prepares = 0
+        group.select(second) { prepares++ }
+        primary.pause()
+        primary.play()
+        primary.finishHandoff()
+        assertTrue(second.hasAudio)
+        assertEquals(0, prepares)
+        group.select(null)
+        second.finishHandoff()
+        group.select(second) { prepares++ }
+        group.preparePromotion(second)
+        primary.release()
+        group.promote(second)
+        assertTrue(second.hasAudio)
+        assertEquals(0, prepares)
+    }
+
     @Test fun promotionLeavesTheOriginalSilentAndReleasesItsFocusListener() = withPlayers { primary, secondary ->
         val sound = LiveMultiviewAudio(primary).also { it.attach(secondary) }
         sound.select(secondary)
@@ -116,9 +166,12 @@ class LiveMultiviewAudioTest {
             assertFalse(primary.hasAudio)
 
             // A pending callback on the old owner can be lost on release.
-            sound.select(second)
+            var prepares = 0
+            sound.select(second) { prepares++ }
             third.release()
             sound.remove(third)
+            shadowOf(primary.applicationLooper).idle()
+            assertEquals(1, prepares)
             assertTrue(second.hasAudio)
             assertFalse(primary.hasAudio)
             second.release()

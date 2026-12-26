@@ -608,8 +608,9 @@ private fun LiveBrowser(
     val guideInteraction = remember { mutableIntStateOf(0) }
     val pageHold = remember { GuidePageHold() }
     val showLogos by rememberUpdatedState(guide.showLogos)
-    val split = remember(sources) {
-        MultiviewControls(LiveMultiview(scope), store, delayed = { sports.scoresProtected }, showLogos = { showLogos })
+    val split = remember(sources, store) {
+        MultiviewControls(LiveMultiview(scope), store, delayed = { sports.scoresProtected },
+            showLogos = { showLogos }, onStorageFailure = { saveFailed = true })
     }
     var pickerSource by remember(sources) { mutableStateOf<String?>(null) }
     val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
@@ -988,6 +989,35 @@ private fun LiveBrowser(
         !exitPrompt && !saveFailed && editor == null && !manager.open && !updating
     ) GuideInactivityTimer(guide.inactivityTimeout.durationMs, guideInteraction, ::expandPreview) else null
 
+    val group = tuned?.takeIf { it.category != null }?.lineup ?: lineup
+    val multiviewSources = remember(sources, group, favorites, history, hiddenChannels) {
+        MultiviewSources(sources, store::saveConnectionLimit, group.orEmpty(),
+            favorites.orEmpty(), history, ALL_CHANNELS_LIMIT, hiddenChannels = hiddenChannels) { pickerSource = it }
+    }
+    fun recall(target: LiveChannel) {
+        // A tile can come from a group the guide hasn't visited.
+        val picked = split.origin(target.key)?.let { origin ->
+            val category = origin.group?.let { Category.Group(target.playlist, it) } ?: Category.All(target.playlist)
+            origin.channels.tuneFor(target.key, category)
+        }
+        // Keep an explicit lineup (including Favorites or All Channels) when it fits.
+        val source = picked
+            ?: tuned?.takeIf { it.category != null }?.let { it.lineup.tuneFor(target.key, it.category) }
+            ?: lineup?.tuneFor(target.key, selected)
+            ?: history.tuneFor(target.key, null)?.let { tuneInProviderGroup(target.key) ?: it }
+        clearReplay()
+        val next = source ?: run {
+            // A promoted picture can belong to a playlist outside the current
+            // guide group. Keep its own lineup for surfing and returning to the guide.
+            val rows = multiviewSources.lineup(target.playlist)
+            val favorite = target.key in favorites.orEmpty()
+            val list = if (favorite) rows.favorites else rows.group
+            val category = if (favorite) Category.Favorites(target.playlist) else Category.All(target.playlist)
+            list.tuneFor(target.key, category) ?: LiveTune(listOf(target), 0, null)
+        }
+        tuned = next.copy(fromSports = split.session.promotingSport == target.key)
+    }
+
     fun back(shortPress: Boolean = true) {
         pageHold.cancel()
         if (exitPrompt) {
@@ -1007,7 +1037,7 @@ private fun LiveBrowser(
         editor?.let { return finishEdit(it) }
         when {
             fullscreen && split.modal -> split.back()
-            fullscreen && split.active -> if (!split.idle.wake()) split.exit()
+            fullscreen && split.active -> if (!split.idle.wake()) split.leave(::recall)
             fullscreen && banner.panel != LiveBanner.Hidden -> banner.back()
             fullscreen -> {
                 reopenGuide()
@@ -1281,11 +1311,6 @@ private fun LiveBrowser(
                 .width(guide.previewWidth).aspectRatio(16f / 9f)
                 .shadow(6.dp, RoundedCornerShape(8.dp), clip = true)
             val playing = sources.getValue(channel.playlist)
-            val group = tuned?.takeIf { it.category != null }?.lineup ?: lineup
-            val multiviewSources = remember(sources, group, favorites, history, hiddenChannels) {
-                MultiviewSources(sources, store::saveConnectionLimit, group.orEmpty(),
-                    favorites.orEmpty(), history, ALL_CHANNELS_LIMIT, hiddenChannels = hiddenChannels) { pickerSource = it }
-            }
             // Only decorate the player labels. Persist the original name so renames take effect.
             val fromSports = tuned?.fromSports == true
             val hideOutcomes = multiviewSources.hideSportsScores(
@@ -1312,29 +1337,7 @@ private fun LiveBrowser(
                 onClearRecents = {
                     historyChanges.trySend(HistoryChange.Clear(recent.mapTo(mutableSetOf()) { it.key }))
                 },
-                onRecall = { target ->
-                    // A tile can come from a group the guide hasn't visited.
-                    val picked = split.origin(target.key)?.let { origin ->
-                        val category = origin.group?.let { Category.Group(target.playlist, it) } ?: Category.All(target.playlist)
-                        origin.channels.tuneFor(target.key, category)
-                    }
-                    // Keep an explicit lineup (including Favorites or All Channels) when it fits.
-                    val source = picked
-                        ?: tuned?.takeIf { it.category != null }?.let { it.lineup.tuneFor(target.key, it.category) }
-                        ?: lineup?.tuneFor(target.key, selected)
-                        ?: history.tuneFor(target.key, null)?.let { tuneInProviderGroup(target.key) ?: it }
-                    clearReplay()
-                    val next = source ?: run {
-                        // A promoted picture can belong to a playlist outside the current
-                        // guide group. Keep its own lineup for surfing and returning to the guide.
-                        val rows = multiviewSources.lineup(target.playlist)
-                        val favorite = target.key in favorites.orEmpty()
-                        val list = if (favorite) rows.favorites else rows.group
-                        val category = if (favorite) Category.Favorites(target.playlist) else Category.All(target.playlist)
-                        list.tuneFor(target.key, category) ?: LiveTune(listOf(target), 0, null)
-                    }
-                    tuned = next.copy(fromSports = split.session.promotingSport == target.key)
-                },
+                onRecall = ::recall,
                 provider = playing.provider,
                 verifiedConnections = playing.verifiedConnections,
                 multiview = split.session,

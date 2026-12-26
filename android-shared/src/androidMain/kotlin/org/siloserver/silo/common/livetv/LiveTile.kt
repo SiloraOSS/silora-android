@@ -11,6 +11,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -79,6 +80,14 @@ class LiveTile private constructor(
         if (playbackState == Player.STATE_ENDED) report(MultiviewProblem.Playback)
     }
 
+    override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) {
+        if (C.TRACK_TYPE_AUDIO in parameters.disabledTrackTypes) reservation.loadControl.requestCarouselAudio(false)
+    }
+
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (!playWhenReady) reservation.loadControl.requestCarouselAudio(false)
+    }
+
     override fun onPlayerError(error: PlaybackException) {
         report(when (error.errorCode) {
             PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED,
@@ -93,13 +102,23 @@ class LiveTile private constructor(
         if (!closed) main.post { if (!closed) failed(reason) }
     }
 
-    fun select(secondary: Boolean) {
-        if (!closed) sound.select(if (secondary) player else null)
+    fun select(secondary: Boolean, carousel: Boolean = false) {
+        if (closed) return
+        if (carousel && secondary && ready && !selected && player.isPlaying) {
+            sound.select(player) {
+                val muted = !closed && C.TRACK_TYPE_AUDIO in player.trackSelectionParameters.disabledTrackTypes
+                reservation.loadControl.requestCarouselAudio(muted && player.isPlaying)
+            }
+        } else {
+            reservation.loadControl.requestCarouselAudio(false)
+            sound.select(if (secondary) player else null)
+        }
     }
 
     // No second prepare. The full-screen listener takes over the existing
     // decoder, transport and load control after the old primary is released.
     fun detach() {
+        reservation.loadControl.requestCarouselAudio(false)
         sound.preparePromotion(player)
         main.removeCallbacksAndMessages(null)
         player.removeListener(this)
@@ -115,6 +134,7 @@ class LiveTile private constructor(
     override fun close() {
         if (closed) return
         closed = true
+        reservation.loadControl.requestCarouselAudio(false)
         main.removeCallbacksAndMessages(null)
         player.removeListener(this)
         transport.cancel()

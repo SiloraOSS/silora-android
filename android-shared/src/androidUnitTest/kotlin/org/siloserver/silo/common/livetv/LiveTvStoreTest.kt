@@ -881,6 +881,61 @@ class LiveTvStoreTest {
         assertEquals(emptyMap(), reopened.favorites(sources))
     }
 
+    @Test fun tvCarouselDefaultsToStandardAndRemembersOnlyThisProfilesChoice() = runBlocking {
+        val first = store("a", "1", "first")
+        assertFalse(first.tvMultiviewCarousel())
+        first.saveTvMultiviewCarousel(true)
+        assertTrue(store("a", "1", "first").tvMultiviewCarousel())
+        assertFalse(store("a", "1", "second").tvMultiviewCarousel())
+        assertFalse(store("a", "2", "first").tvMultiviewCarousel())
+        assertFalse(store("b", "1", "first").tvMultiviewCarousel())
+
+        store("a", "1", "second").saveTvMultiviewCarousel(true)
+        first.saveTvMultiviewCarousel(false)
+        assertFalse(store("a", "1", "first").tvMultiviewCarousel())
+        assertTrue(store("a", "1", "second").tvMultiviewCarousel())
+    }
+
+    @Test fun tvPairRemembersEveryCornerEvenWhenSwitchingToSideBySide() = runBlocking {
+        val first = store("a", "1", "first")
+        assertEquals(TvMultiviewPair(pip = false, corner = InsetCorner.TopRight), first.tvMultiviewPair())
+        for (corner in InsetCorner.entries) {
+            val pip = TvMultiviewPair(pip = true, corner = corner)
+            first.saveTvMultiviewPair(pip)
+            assertEquals(pip, store("a", "1", "first").tvMultiviewPair())
+            val sideBySide = pip.copy(pip = false)
+            first.saveTvMultiviewPair(sideBySide)
+            assertEquals(sideBySide, store("a", "1", "first").tvMultiviewPair())
+        }
+    }
+
+    @Test fun tvPairIsScopedToTheProfileAndIndependentOfCarousel() = runBlocking {
+        val first = store("a", "1", "first")
+        val second = store("a", "1", "second")
+        val pip = TvMultiviewPair(pip = true, corner = InsetCorner.BottomLeft)
+        first.saveTvMultiviewCarousel(true)
+        first.saveTvMultiviewPair(pip)
+        assertTrue(first.tvMultiviewCarousel())
+        assertEquals(TvMultiviewPair(), second.tvMultiviewPair())
+        assertEquals(TvMultiviewPair(), store("a", "2", "first").tvMultiviewPair())
+        assertEquals(TvMultiviewPair(), store("b", "1", "first").tvMultiviewPair())
+
+        val sideBySide = TvMultiviewPair(pip = false, corner = InsetCorner.TopLeft)
+        second.saveTvMultiviewPair(sideBySide)
+        first.saveTvMultiviewCarousel(false)
+        assertEquals(pip, store("a", "1", "first").tvMultiviewPair())
+        assertEquals(sideBySide, store("a", "1", "second").tvMultiviewPair())
+    }
+
+    @Test fun tvPairFallsBackToTopRightWithoutLosingPipForAnUnknownCorner() = runBlocking {
+        val first = store("a", "1", "first")
+        first.saveTvMultiviewPair(TvMultiviewPair(pip = true, corner = InsetCorner.BottomRight))
+        val key = AndroidServerRegistry.accountScopedKey("a", "1", "live_tv.v1.tv_multiview_corner.first")
+        assertEquals("bottom_right", prefs.getString(key, null))
+        prefs.edit().putString(key, "unknown").commit()
+        assertEquals(TvMultiviewPair(pip = true, corner = InsetCorner.TopRight), first.tvMultiviewPair())
+    }
+
     @Test fun signingOutOneSavedAccountPreservesTheOtherOnTheSameServer() = runBlocking {
         val registry = AndroidServerRegistry(prefs, transitions)
         val tokens = EncryptedTokenManagerImpl(prefs, registry, transitions)
@@ -953,6 +1008,9 @@ class LiveTvStoreTest {
         first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
         first.recordChannel(news)
         first.toggle(news)
+        first.saveTvMultiviewCarousel(true)
+        val pair = TvMultiviewPair(pip = true, corner = InsetCorner.BottomLeft)
+        first.saveTvMultiviewPair(pair)
         store(server, account, "second").toggle(news)
         val group = LiveGroup("20", "Local")
         first.cacheGroups(login, listOf(group))
@@ -967,6 +1025,12 @@ class LiveTvStoreTest {
         assertFailsWith<CancellationException> { first.savePlaylists(emptyList(), listOf(LivePlaylist(login))) }
         assertFailsWith<CancellationException> { first.toggle(news) }
         assertFailsWith<CancellationException> { first.recordChannel(news) }
+        assertFailsWith<CancellationException> { first.tvMultiviewCarousel() }
+        assertFailsWith<CancellationException> { first.saveTvMultiviewCarousel(true) }
+        assertFalse(store(server, account, "first").tvMultiviewCarousel())
+        assertFailsWith<CancellationException> { first.tvMultiviewPair() }
+        assertFailsWith<CancellationException> { first.saveTvMultiviewPair(pair) }
+        assertEquals(TvMultiviewPair(), store(server, account, "first").tvMultiviewPair())
         assertEquals(emptyList(), store(server, account, "first").recentChannels(sources))
         assertNull(store(server, account, "first").playlists().firstOrNull()?.login)
         for (profile in listOf("first", "second")) {

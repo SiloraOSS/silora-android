@@ -31,6 +31,15 @@ private const val GUIDE_SPACE_RESERVE = 64L * 1024 * 1024
 
 data class EpgAssignment(val streamId: Long, val guideId: String?, val name: String)
 
+enum class InsetCorner(internal val storageId: String) {
+    TopRight("top_right"),
+    TopLeft("top_left"),
+    BottomRight("bottom_right"),
+    BottomLeft("bottom_left"),
+}
+
+data class TvMultiviewPair(val pip: Boolean = false, val corner: InsetCorner = InsetCorner.TopRight)
+
 /** Uses the encrypted account slot that the Silo registry erases on sign-out or server removal. */
 class LiveTvStore(
     private val preferences: SharedPreferences,
@@ -150,6 +159,32 @@ class LiveTvStore(
     // Guide controls are shared across subscriptions for this profile on this device.
     private val helpKey = prefix + "guide_help." + profileId
     private val searchHiddenKey = prefix + "search_include_hidden." + profileId
+    private val tvCarouselKey = prefix + "tv_multiview_carousel." + profileId
+    private val tvPipKey = prefix + "tv_multiview_pip." + profileId
+    private val tvCornerKey = prefix + "tv_multiview_corner." + profileId
+
+    suspend fun tvMultiviewCarousel() = access { preferences.getBoolean(tvCarouselKey, false) }
+
+    suspend fun saveTvMultiviewCarousel(enabled: Boolean) = access {
+        // Report a failed disk write before the next cold launch.
+        val edit = preferences.edit().putBoolean(tvCarouselKey, enabled)
+        if (!edit.commit()) throw LiveTvStorageFailure()
+    }
+
+    suspend fun tvMultiviewPair(): TvMultiviewPair = access {
+        val savedCorner = preferences.getString(tvCornerKey, null)
+        TvMultiviewPair(
+            pip = preferences.getBoolean(tvPipKey, false),
+            corner = InsetCorner.entries.firstOrNull { it.storageId == savedCorner } ?: InsetCorner.TopRight,
+        )
+    }
+
+    suspend fun saveTvMultiviewPair(value: TvMultiviewPair) = access {
+        val edit = preferences.edit()
+            .putBoolean(tvPipKey, value.pip)
+            .putString(tvCornerKey, value.corner.storageId)
+        if (!edit.commit()) throw LiveTvStorageFailure()
+    }
 
     suspend fun searchIncludesHiddenChannels() = access { preferences.getBoolean(searchHiddenKey, false) }
 

@@ -111,6 +111,7 @@ class LiveMultiview<T : AutoCloseable>(
         afterPromotion: Boolean = false,
         replaceKey: ChannelKey? = null,
         fromSports: Boolean = false,
+        beforeReplace: (() -> Unit)? = null,
         stillCurrent: (() -> Boolean)? = null,
     ) {
         val owner = primary
@@ -134,7 +135,12 @@ class LiveMultiview<T : AutoCloseable>(
         if (account == null || problem != null) return
 
         // Close the old transport first. Only one addition can be pending.
-        if (old != null) release(old)
+        if (old != null) {
+            // Only an accepted replacement may move sound off the outgoing
+            // tile. A rejected request keeps its picture and sound intact.
+            beforeReplace?.invoke()
+            release(old)
+        }
         val request = Slot<T>(channel, fromSports)
         slots = slots + request
         fun fail(reason: MultiviewProblem) {

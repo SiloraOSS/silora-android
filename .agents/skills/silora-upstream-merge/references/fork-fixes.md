@@ -934,12 +934,76 @@ on independent accounts and the lowest limit across mirrors. Count local
 reservations even when active_cons is zero. Keep provider checks off the
 browsing path and wait for transport release before reusing a slot.
 
+Keep Carousel TV-only under `tv-iptv`. Standard is the default for three
+pictures and the grid. Save explicit changes with `LiveTvStore` per account
+and profile. In `MultiviewControls` and `MultiviewPanels`, offer Carousel
+above Swap positions and offer Standard in Carousel. Verify the same manual
+order and sound after switching back. Leave both two-picture layouts
+independent of the Carousel preference.
+
+In TV picture-in-picture, keep **Move small picture** separate from **Swap
+positions**. `LivePictures` maps `InsetCorner` to physical edges even in RTL.
+`MultiviewControls` previews the corner without changing channels or sound.
+Confirm with OK and cancel with Back. Store the two-picture layout and last
+confirmed corner together via `LiveTvStore.saveTvMultiviewPair`. Load with
+`tvMultiviewPair` when opening the picker. Default to Side by side and put
+the first inset at the top right. Retain the corner across swaps and layout
+changes. Verify cold launches with two profiles, return from three pictures,
+a refused third channel and sign-out cleanup with `LiveTvStoreTest` and
+the controls tests below. Keep the main label clear of the inset.
+During playback, check that arrows
+toward the inset select its sound on either axis. Test all corners, player
+and surface continuity, and losing the inset while moving it with
+`MultiviewNavigationTest`, `MultiviewCarouselControlsTest`,
+`MultiviewCarouselLayoutTest` and the [MV4 probe](../../../../scripts/multiview/README.md#mv4-layouts-and-mixed-playlists).
+
+Use `MultiviewCarousel` for movement and the right-hand survivor on loss.
+`LivePictures` keeps the surfaces on the same channels during rotations.
+Preserve fixed video buffers, reduced motion, the center announcement and
+score hiding. During a glide, use the animated bounds for the labels too.
+In particular, check Down on both TVs. The arrows and names should return
+as the pictures settle, without crossing onto a different channel.
+Test Left and Right from every position, Down twice at four,
+rapid reversals and held keys. Keep focus immediate and give sound only to
+the final destination. Rotation and layout changes must never check provider
+capacity or start a transport. On loss, cancellation or replacement, check
+the original and the active picture independently. Preserve the
+`LiveMultiview.add` handoff before releasing an accepted replacement.
+Guard a pending primary transfer until `LiveChannelPlayer` claims it.
+Keep the lineup unchanged while checking admission. Give an admitted
+player a visible lower slot and select it on its first frame. A direction
+on that frame takes priority. Verify a real surface on both TVs. Hidden
+surfaces can leave a playing tile without any frames. On primary loss,
+cancel unstarted account checks but keep already admitted players, even
+if awaiting a frame. Test an unrelated loss during replacement, Back
+after replacing the original and Home during a handoff.
+
+`LiveTile.select` opts into the short `LiveLoadControl` audio handoff only
+on a Carousel rotation to a playing secondary. `LiveMultiviewAudio.finishHandoff`
+starts the timer just before enabling the new track, after the previous
+renderer has stopped. Only the last selection can start it. Cancel a pending
+request on pause, removal of its target or promotion. Require a fresh audio
+and video selection at normal speed, one immediate rebuffer and at least the
+normal startup reserve before resuming. Preserve ordinary recovery for
+underfilled queues, later stalls, Standard, the primary and phone. Run
+`LiveLoadControlTest` and `LiveMultiviewAudioTest`. Compare first and later
+sound switches on both TVs with the MV5B findings.
+
+Run `MultiviewCarouselTest`, `MultiviewCarouselControlsTest`,
+`MultiviewCarouselLayoutTest`, `LiveTvStoreTest` and `LiveMultiviewTest`.
+Use the [isolated Carousel checks](../../../../scripts/multiview/README.md#carousel-on-tv)
+for cold launches of two profiles, stream and player identity, motion and
+audio timing. Recheck a stalled center, a lost lower channel and promotion
+without retrying the old primary. Keep the fixtures out of the regular app.
+
 Keep `MultiviewIdle` shared by the guide's Back handler and the player.
 With no dialog open, wait 30 seconds and check that only the audio outline
 remains. In `LivePictures`, reduce its RGB values to 85% and opacity to 16%
 while idle. Video brightness, position and playback stay unchanged.
-Directions wake and switch audio immediately. Consume OK and Back through
-release on wake, including repeats. Check normal actions on the second press.
+A direction wakes and acts in one press. In Carousel, restart the short
+audio delay on each move, even when two presses between frames return to
+the same picture. Consume OK and Back through release on wake, including
+repeats. Check normal actions on the second press.
 
 When removing a secondary picture, keep transport cancellation in
 `LiveTile.close` and dispatch the idle source close in `TileTimeshift.release`
