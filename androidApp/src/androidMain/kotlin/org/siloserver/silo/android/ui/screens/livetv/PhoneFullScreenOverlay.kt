@@ -94,25 +94,30 @@ internal fun PhoneFullScreenOverlay(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp), verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f)) {
-                    if (program.show != null) Text(
-                        program.show.title.sportsDisplayText(hideScores).ifBlank {
-                            stringResource(R.string.phone_live_schedule_untitled)
-                        },
-                        Modifier.padding(end = 8.dp), style = PlayerType.PanelTitle,
-                        fontSize = if (compact) 19.sp else 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+            Column(Modifier.fillMaxWidth().padding(horizontal = 9.dp)) {
+                if (program.show != null) Text(
+                    program.show.title.sportsDisplayText(hideScores).ifBlank {
+                        stringResource(R.string.phone_live_schedule_untitled)
+                    },
+                    style = PlayerType.PanelTitle,
+                    fontSize = if (compact) 19.sp else 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
                     val next = program.next
                     if (next != null && roomForNext) {
                         Text(stringResource(R.string.phone_live_next_label, clockLabel(next.start),
                             if (hideScores) programTitle(next, true) else next.title),
+                            Modifier.weight(1f),
                             style = PlayerType.RowTitle, color = PlayerChrome.Graphite,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                }
-                if (!narrow && tune != null) {
-                    PhoneFormatBadges(tune.engine, tune.tracks, tune.fps, Modifier.widthIn(max = badgeWidth))
+                    if (!narrow && tune != null) {
+                        PhoneFormatBadges(tune.engine, tune.tracks, tune.fps, Modifier.widthIn(max = badgeWidth))
+                    }
                 }
             }
             if (narrow && tune != null) PhoneFormatBadges(tune.engine, tune.tracks, tune.fps, Modifier.padding(9.dp))

@@ -499,10 +499,14 @@ guide refresh or sheet visibility. Account exit and leaving the player release
 the active transport. Keep the shared player controls and black fades, the
 explicit full-screen action, the icon-only restart with its accessible name,
 and no brightness gesture. In full screen, keep `PhoneLivePill` immediately
-left of Info, or next to Exit when there is no listing. Check that tapping LIVE
-while behind returns to live playback. On very narrow screens, verify audio
-and subtitle options remain accessible through `PhonePlayerMenu` when the
-buttons no longer fit. Preserve the embedded player's layout.
+left of Info, or next to Exit when there is no listing. Give the current
+program title the full content width in `PhoneFullScreenOverlay`. On wider
+layouts, keep the format badges to the right of Up next above the timeline.
+The title should keep its width during tuning and after the badges load.
+Check that tapping LIVE while behind returns to live playback. On very narrow
+screens, verify audio and subtitle options remain accessible through
+`PhonePlayerMenu` when the buttons no longer fit. Preserve the embedded
+player's layout.
 Limit Cast and pairing overlay suppression to the
 open Live TV player. Check `PhonePlayerTools`, `PhonePlayerStatistics`,
 `PhonePlaybackSettings` and `PhoneLivePreferences` for track overrides, missing
