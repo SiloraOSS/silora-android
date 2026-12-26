@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -98,7 +99,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonColors
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
@@ -149,6 +149,7 @@ import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
+import org.siloserver.silo.tv.ui.components.TvNavigationSurface
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeButton
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeButtonKind
@@ -1791,8 +1792,6 @@ private fun CategoryList(
     // Restore the exact group after a trip to navigation. From the pinned name,
     // keep restoration off until Up or Down has actually focused the new row.
     val restoreGroup = if (selectorFocused) Modifier else Modifier.focusRestorer()
-    val selectedColors = sidebarButtonColors(selected = true)
-    val unselectedColors = sidebarButtonColors(selected = false)
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxWidth().then(panelKeys).then(restoreGroup),
@@ -1809,8 +1808,10 @@ private fun CategoryList(
             } else Modifier
             val itemKey = item.key()
             val activeRow = itemKey == activeKey
-            val boundary = Modifier.semantics { selected = activeRow }
-                .atEnds(first = header == null && i == 0, last = i == categories.lastIndex)
+            val boundary = Modifier.semantics {
+                selected = activeRow
+                role = Role.Button
+            }.atEnds(first = header == null && i == 0, last = i == categories.lastIndex)
             val isGroup = item is Category.Group || item is Category.All || item is Category.Favorites
             val selectRow: () -> Unit = {
                 val enterGuide = isGroup && confirmedGroup == itemKey
@@ -1832,11 +1833,11 @@ private fun CategoryList(
                     if (focused) onGroupFocus(item)
                 }
             }
-            Button(
+            TvNavigationSurface(
+                selected = activeRow,
+                focused = focused,
                 onClick = selectRow,
                 onLongClick = actions,
-                colors = if (activeRow) selectedColors else unselectedColors,
-                scale = ButtonDefaults.scale(focusedScale = 1f),
                 modifier = Modifier.fillMaxWidth().padding(start = if (indent) 14.dp else 0.dp)
                     .then(description).then(boundary).then(rowKeys)
                     .then(if (initial == i) Modifier.focusRequester(focus) else Modifier)
@@ -1849,27 +1850,32 @@ private fun CategoryList(
                         else if (confirmedGroup == itemKey) confirmedGroup = null
                     },
             ) {
-                if (item is Category.Header) {
-                    Icon(
-                        if (item.expanded) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = stringResource(if (item.expanded) R.string.live_tv_collapse else R.string.live_tv_expand),
-                        modifier = Modifier.padding(end = 6.dp).width(20.dp),
-                    )
-                    if (item.failed) Icon(Icons.Filled.Warning, null, Modifier.padding(end = 6.dp).width(16.dp))
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(ButtonDefaults.ContentPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (item is Category.Header) {
+                        Icon(
+                            if (item.expanded) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(if (item.expanded) R.string.live_tv_collapse else R.string.live_tv_expand),
+                            modifier = Modifier.padding(end = 6.dp).width(20.dp),
+                        )
+                        if (item.failed) Icon(Icons.Filled.Warning, null, Modifier.padding(end = 6.dp).width(16.dp))
+                    }
+                    if (item is Category.Favorites || item is Category.All || item == Category.Playlists) {
+                        Icon(
+                            when (item) {
+                                is Category.Favorites -> Icons.Filled.Favorite
+                                Category.Playlists -> Icons.Filled.Settings
+                                else -> Icons.AutoMirrored.Filled.List
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 8.dp).width(18.dp),
+                        )
+                    }
+                    Text(label, modifier = Modifier.weight(1f).guideNameMarquee(scrollGroupNames && isGroup && focused),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (item is Category.Favorites || item is Category.All || item == Category.Playlists) {
-                    Icon(
-                        when (item) {
-                            is Category.Favorites -> Icons.Filled.Favorite
-                            Category.Playlists -> Icons.Filled.Settings
-                            else -> Icons.AutoMirrored.Filled.List
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.padding(end = 8.dp).width(18.dp),
-                    )
-                }
-                Text(label, modifier = Modifier.weight(1f).guideNameMarquee(scrollGroupNames && isGroup && focused),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (i == initial && needsFocus) LaunchedEffect(open, navigationOpen) {
                 focus.requestFocus()
@@ -1877,17 +1883,6 @@ private fun CategoryList(
             }
         }
     }
-}
-
-@Composable
-private fun sidebarButtonColors(selected: Boolean): ButtonColors {
-    val colors = MaterialTheme.colorScheme
-    return ButtonDefaults.colors(
-        containerColor = colors.liveSidebarRowBackground(selected, focused = false),
-        contentColor = colors.liveSidebarRowForeground(focused = false),
-        focusedContainerColor = colors.liveSidebarRowBackground(selected, focused = true),
-        focusedContentColor = colors.liveSidebarRowForeground(focused = true),
-    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
@@ -36,12 +36,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.layout
@@ -56,11 +54,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.ColorScheme
 import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.ui.components.TvNavigationSurface
 import org.siloserver.silo.tv.ui.shell.TvLibraryTabType
 import org.siloserver.silo.tv.ui.shell.TvProfileAvatar
 import org.siloserver.silo.tv.ui.shell.TvRootDestination
@@ -170,51 +169,47 @@ private fun Shortcut(
     avatar: (@Composable () -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    val background = colors.liveSidebarRowBackground(active, focused)
-    val foreground = colors.liveSidebarRowForeground(focused)
-    Row(
-        modifier.fillMaxWidth().height(42.dp)
-            .clip(RoundedCornerShape(21.dp))
-            .background(background)
+    TvNavigationSurface(
+        selected = active,
+        focused = focused,
+        modifier = modifier.fillMaxWidth().height(42.dp)
             .semantics {
                 contentDescription = label
                 selected = active
             }
             .onFocusChanged { focused = it.isFocused }
-            .clickable(enabled = expanded, role = Role.Button, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
+            .clickable(
+                enabled = expanded,
+                role = Role.Button,
+                interactionSource = null,
+                indication = null,
+                onClick = onClick,
+            ),
     ) {
-        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
-            if (icon != null) {
-                Icon(icon, null, Modifier.size(21.dp), tint = foreground)
-            } else {
-                avatar?.invoke()
+        val style = LocalTextStyle.current
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+                if (icon != null) {
+                    Icon(icon, null, Modifier.size(21.dp), tint = style.color)
+                } else {
+                    avatar?.invoke()
+                }
             }
-        }
-        // Size the label once while the icons are showing. Only the reveal changes
-        // width during the slide, so auto-size never searches again for each frame.
-        Box(
-            Modifier.clipToBounds()
-                .wrapContentWidth(Alignment.Start, unbounded = true)
-                .width(LiveNavigationWidth - LiveIconWidth)
-                .then(if (expanded) Modifier else Modifier.clearAndSetSemantics {}),
-        ) {
-            BasicText(
-                label, Modifier.padding(end = 7.dp),
-                style = MaterialTheme.typography.labelLarge.copy(color = foreground),
-                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 18.sp),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            // Size the label once while the icons are showing. Only the reveal changes
+            // width during the slide, so auto-size never searches again for each frame.
+            Box(
+                Modifier.clipToBounds()
+                    .wrapContentWidth(Alignment.Start, unbounded = true)
+                    .width(LiveNavigationWidth - LiveIconWidth)
+                    .then(if (expanded) Modifier else Modifier.clearAndSetSemantics {}),
+            ) {
+                BasicText(
+                    label, Modifier.padding(end = 7.dp),
+                    style = style,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 18.sp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
-
-internal fun ColorScheme.liveSidebarRowBackground(selected: Boolean, focused: Boolean): Color = when {
-    focused -> primary
-    selected -> primary.copy(alpha = 0.16f)
-    else -> Color.Transparent
-}
-
-internal fun ColorScheme.liveSidebarRowForeground(focused: Boolean): Color =
-    if (focused) onPrimary else onSurfaceVariant

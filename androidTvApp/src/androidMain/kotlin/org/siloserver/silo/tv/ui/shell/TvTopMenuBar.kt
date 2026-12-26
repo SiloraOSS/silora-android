@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
@@ -81,8 +80,7 @@ import org.siloserver.silo.tv.R
 import org.siloserver.silo.common.ui.components.ProfileAvatarRef
 import org.siloserver.silo.common.ui.components.profileAvatarDisplayText
 import org.siloserver.silo.common.ui.components.rememberProfileAvatarImage
-import org.siloserver.silo.tv.ui.theme.ChromeSelectedBorder
-import org.siloserver.silo.tv.ui.theme.ChromeSelectedFill
+import org.siloserver.silo.tv.ui.components.TvNavigationSurface
 import org.siloserver.silo.tv.ui.theme.FocusedContainer
 import org.siloserver.silo.tv.ui.theme.FocusedContent
 import org.siloserver.silo.tv.ui.theme.SiloOnSurface
@@ -179,10 +177,8 @@ private sealed class TvTopMenuFocus {
  *   the tab group stays screen-centered (tvOS `tabCluster` parity).
  * - Trailing: the profile avatar (with unread badge).
  *
- * Tab chrome (§5.1): a focused tab inverts to a solid white capsule with
- * background-colored text; a selected-but-unfocused tab carries a low-alpha
- * chrome fill; a resting tab is a bare label. The default TV focus scale/halo
- * is disabled so the capsule is the only focus cue.
+ * [TvNavigationSurface] gives focus priority over selection, with the current
+ * style's fill, outline and optional glow. Idle tabs show only their labels.
  *
  * Focus model:
  * - `isMenuFocused` is updated as soon as any button gains/loses focus so the
@@ -757,16 +753,6 @@ private fun TvSiloWordmark() {
 /** Brand lockup height inside the 32dp bar; the Silora drawable is 1200:400. */
 private val TvSiloWordmarkHeight = 26.dp
 
-/**
- * A center-cluster type tab with inverted-capsule chrome (§5.1):
- * - focused → a filled capsule with contrasting text;
- * - selected (not focused) → low-alpha [ChromeSelectedFill] capsule;
- * - resting → bare label at reduced opacity.
- *
- * The TV surface's own focus scale/halo is disabled (`focusedScale = 1f`, no
- * focused border) so the capsule inversion is the sole focus affordance.
- */
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun TvTopMenuTab(
     horizontalPadding: Dp,
@@ -783,51 +769,11 @@ private fun TvTopMenuTab(
     val isInteractionFocused by interactionSource.collectIsFocusedAsState()
     LaunchedEffect(isInteractionFocused) { onFocusChanged(isInteractionFocused) }
 
-    val shape = uiStyleButtonShape(RoundedCornerShape(percent = 50))
-    val palette = LocalUiStyle.current.palette
-    val containerColor = when {
-        isFocused -> FocusedContainer
-        isSelected -> ChromeSelectedFill
-        else -> Color.Transparent
-    }
-    val borderColor = when {
-        isFocused -> Color.Transparent
-        isSelected -> ChromeSelectedBorder
-        else -> Color.Transparent
-    }
-    val textColor = when {
-        isFocused -> FocusedContent
-        isSelected -> palette?.text ?: SiloOnSurface
-        else -> palette?.mutedText ?: SiloOnSurface.copy(alpha = 0.62f)
-    }
-
-    Surface(
+    TvNavigationSurface(
+        selected = isSelected,
+        focused = isFocused,
         onClick = onClick,
         interactionSource = interactionSource,
-        shape = ClickableSurfaceDefaults.shape(shape = shape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = containerColor,
-            contentColor = textColor,
-            // Keep the inverted look while focused/pressed; the capsule is the
-            // only focus cue, so the focused container matches our own fill.
-            focusedContainerColor = FocusedContainer,
-            focusedContentColor = FocusedContent,
-            pressedContainerColor = FocusedContainer,
-            pressedContentColor = FocusedContent,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(border = BorderStroke(1.dp, borderColor), shape = shape),
-            focusedBorder = Border(
-                border = BorderStroke(1.dp, palette?.focusOutline ?: Color.Transparent),
-                shape = shape,
-            ),
-        ),
-        glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = palette?.takeIf { it.hasFocusGlow }?.let {
-                Glow(it.focusOutline.copy(alpha = 0.12f), 6.dp)
-            } ?: Glow.None,
-        ),
         modifier = modifier
             .focusProperties { this.canFocus = canFocus }
             .focusRequester(focusRequester)
@@ -835,7 +781,6 @@ private fun TvTopMenuTab(
     ) {
         Box(
             modifier = Modifier
-                .amberGlassControl(shape, visible = isFocused || isSelected)
                 .padding(
                     horizontal = horizontalPadding,
                     vertical = TvSkyline.tabPaddingVertical,
@@ -845,10 +790,7 @@ private fun TvTopMenuTab(
         ) {
             Text(
                 text = label,
-                style = navRailLabel,
                 fontSize = TvSkyline.tabLabelSize,
-                fontWeight = if (isSelected || isFocused) FontWeight.SemiBold else FontWeight.Medium,
-                color = textColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
