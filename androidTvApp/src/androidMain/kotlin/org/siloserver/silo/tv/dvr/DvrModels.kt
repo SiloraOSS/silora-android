@@ -101,6 +101,8 @@ internal data class DvrAiring(
     val original: DvrProgram? = null,
     val ownPadding: DvrPadding? = null,
     val hidden: Boolean = false,
+    // Retain the original file list until an explicitly confirmed deletion finishes.
+    val deletionPending: Boolean = false,
 ) {
     val pending get() = status in setOf(DvrStatus.Pending, DvrStatus.Scheduled, DvrStatus.Attention)
     val active get() = status in setOf(DvrStatus.Starting, DvrStatus.Recording, DvrStatus.Reconnecting, DvrStatus.Finishing)

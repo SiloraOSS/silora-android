@@ -1,0 +1,326 @@
+package org.siloserver.silo.tv.dvr
+
+import androidx.annotation.MainThread
+import java.io.Closeable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.XtreamConnections
+import org.siloserver.silo.common.livetv.XtreamProvider
+
+/** A viewer can give up its own preview or tile. No operation targets an external session. */
+internal class DvrViewing(
+    val owner: DvrOwner?,
+    val channel: ChannelKey,
+    val provider: XtreamProvider,
+    val cap: Int?,
+    val kind: Kind,
+    val live: Boolean = true,
+    val pending: Boolean = false,
+    val release: (DvrAiring) -> Unit,
+) {
+    enum class Kind { Preload, Preview, Tile, Primary }
+}
+
+internal data class DvrWarning(val owner: DvrOwner, val airing: DvrAiring, val until: Long, val sequence: Long = 0)
+internal data class DvrAdmission(val willSwitch: Boolean, val blocked: Boolean)
+internal enum class DvrDecision { Acquired, Full, Released, Warn, Declined }
+
+private const val LATE_WARNING_SECONDS = 7L
+private const val PROVIDER_SETTLE_SECONDS = 15L
+
+/** Player effects, tile admission and reservation changes all run on the application thread.
+ * Provider requests happen outside this class. Re-count live owners after every suspension. */
+internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
+    private class Lease(
+        val owner: DvrOwner,
+        val ticket: DvrTicket,
+        val source: DvrSource,
+        val channel: DvrChannel,
+        val acquired: Long,
+        var aliases: Set<String>,
+        var ceiling: Int,
+        var limit: Int,
+        var external: Int,
+    ) {
+        // The recorder still owns its local slot during bounded network
+        // backoff. Its closed socket cannot explain a provider connection.
+        var retrying = false
+        // Only outside usage inferred at admission needs protection from
+        // racing reservations. A later high count may be a closing player.
+        var reservedOutside = external
+        fun matches(channel: ChannelKey, provider: XtreamProvider) =
+            channel.playlist in aliases || source.provider.sharesSubscription(provider)
+    }
+
+    // A callback is rebuilt on each player snapshot. Identify a target by its
+    // registration and role, so an answer never follows a retune or a new player.
+    private data class Target(
+        val token: Long, val owner: DvrOwner?, val channel: ChannelKey, val kind: DvrViewing.Kind, val live: Boolean,
+    )
+    private class Viewer(token: Long, val stream: DvrViewing) {
+        val target = Target(token, stream.owner, stream.channel, stream.kind, stream.live)
+        val needsWarning get() = !stream.pending && stream.kind > DvrViewing.Kind.Preview
+        fun same(channel: DvrChannel) = stream.live && stream.kind != DvrViewing.Kind.Preload &&
+            stream.channel.playlist == channel.playlist && stream.channel.id == channel.id
+    }
+    private class Notice(val target: Target, val warning: DvrWarning, var answered: Boolean = false)
+
+    private val writers = mutableMapOf<String, Lease>()
+    private val viewers = mutableMapOf<Long, () -> List<DvrViewing>>()
+    private val notices = mutableMapOf<DvrTicket, Notice>()
+    private val alert = MutableStateFlow<DvrWarning?>(null)
+    val warning = alert.asStateFlow()
+    private var sequence = 0L
+
+    @MainThread
+    fun track(streams: () -> List<DvrViewing>): Closeable {
+        val token = ++sequence
+        viewers[token] = streams
+        return Closeable {
+            viewers.remove(token)
+            notices.filterValues { it.target.token == token }.keys.forEach(::clear)
+        }
+    }
+
+    fun hasViewers() = viewers.values.any { it().isNotEmpty() }
+
+    private fun viewing(matches: (DvrViewing) -> Boolean) = viewers.flatMap { (token, streams) ->
+        streams().filter(matches).map { Viewer(token, it) }
+    }
+
+    // An alias may be visible only in the lease's original profile or in the
+    // current one. Compare both connected sets as well as the actual logins.
+    private fun related(source: DvrSource) = writers.values.filter {
+        it.aliases.any(source.aliases::contains) || source.provider.sharesSubscription(it.source.provider)
+    }
+
+    private fun List<Lease>.includes(stream: DvrViewing) =
+        any { it.matches(stream.channel, stream.provider) }
+
+    private fun List<Viewer>.strictestLimit() = minOfOrNull {
+        minOf(it.stream.cap ?: Int.MAX_VALUE, it.stream.provider.knownLimit ?: Int.MAX_VALUE)
+    } ?: Int.MAX_VALUE
+
+    fun hasWriter(channel: ChannelKey, provider: XtreamProvider) =
+        writers.values.any { it.matches(channel, provider) }
+
+    fun canTune(channel: ChannelKey, provider: XtreamProvider, limit: Int?, addingTile: Boolean = false,
+        live: Boolean = true, counts: XtreamConnections? = null): Boolean {
+        val active = writers.values.filter { it.matches(channel, provider) }
+        if (active.isEmpty()) return true
+        if (live && active.any { it.channel.playlist == channel.playlist && it.channel.id == channel.id }) return false
+        val local = viewing { active.includes(it) }
+        if (counts != null) usage(active.first().source, counts, clock(), active, local)
+        val maximum = minOf(limit ?: Int.MAX_VALUE, provider.knownLimit ?: Int.MAX_VALUE,
+            active.minOf { it.limit }, local.strictestLimit())
+        // LiveMultiview reserves its new tile before invoking open(). Never
+        // subtract a primary, preload or another viewer of the same channel.
+        val pending = addingTile && local.any {
+            it.stream.kind == DvrViewing.Kind.Tile && it.stream.pending && it.stream.channel == channel
+        }
+        val occupied = active.size.toLong() + local.size + active.maxOf { it.external } - if (pending) 1 else 0
+        return occupied < maximum
+    }
+
+    private class Usage(
+        val capacity: DvrCapacity, val viewers: List<Viewer>, val aliases: Set<String>, val ceiling: Int,
+        val outside: Int, val canRetry: Boolean,
+    )
+
+    private fun usage(
+        source: DvrSource,
+        counts: XtreamConnections,
+        now: Long,
+        active: List<Lease> = related(source),
+        streams: List<Viewer> = viewing { source.matches(it.channel.playlist, it.provider) || active.includes(it) },
+    ): Usage {
+        // Keep verified and live limits across aliases. A saved subscription
+        // estimate or single-slot fallback applies to this check only, so a
+        // fresh response can replace it during recovery.
+        val ceiling = listOfNotNull(source.verified, source.provider.knownLimit, counts.limit,
+            streams.strictestLimit(), active.minOfOrNull { it.ceiling }).min()
+        val limit = minOf(source.limit(counts), ceiling)
+        val aliases = active.flatMapTo(source.aliases.toMutableSet()) { it.aliases }
+        val local = streams.size + active.size
+        // The provider reports a total, including any local sockets it has
+        // seen. A new writer cannot erase the outside viewers that were
+        // present before it acquired its slot. Keep that lower bound while
+        // starts race or the count has not even caught up with local usage.
+        val reported = counts.active
+        val retrying = active.count { it.retrying }
+        val opened = local - retrying - streams.count { it.stream.pending }
+        val settled = reported != null && reported >= opened && active.all { now - it.acquired >= PROVIDER_SETTLE_SECONDS }
+        val outside = maxOf(0, (reported ?: 0) - opened, when {
+            settled -> 0
+            reported == null || reported < opened -> active.maxOfOrNull { it.external } ?: 0
+            else -> active.maxOfOrNull { it.reservedOutside } ?: 0
+        })
+        for (lease in active) {
+            if (settled) lease.reservedOutside = 0
+            lease.aliases = aliases
+            lease.ceiling = ceiling
+            lease.limit = limit
+            lease.external = outside
+        }
+        val occupied = local.toLong() + outside
+        val capacity = DvrCapacity(limit, occupied.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), streams.size, active.size)
+        // New admissions count every hold. An existing recorder can use a
+        // physically free connection even if several recorders lost their
+        // sockets together. A pending tile still needs admission on this same
+        // thread. Each successful retry counts as open immediately.
+        return Usage(capacity, streams, aliases, ceiling, outside, opened.toLong() + outside < limit)
+    }
+
+    fun conflicts(source: DvrSource, counts: XtreamConnections): Boolean =
+        !usage(source, counts, clock()).capacity.free
+
+    fun conflicts(source: DvrSource, counts: XtreamConnections, row: DvrAiring): Boolean =
+        admission(source, counts, row).willSwitch
+
+    /** Record now can only ask to switch a real, local viewer. An account
+     * occupied by other devices or writers is a conflict with no such option. */
+    fun admission(source: DvrSource, counts: XtreamConnections, row: DvrAiring): DvrAdmission {
+        val snapshot = usage(source, counts, clock())
+        val victim = snapshot.target(row)
+        return DvrAdmission(
+            willSwitch = victim != null && victim.needsWarning && !victim.same(row.channel),
+            blocked = victim == null && !snapshot.capacity.free,
+        )
+    }
+
+    // Both advance notice and final dispatch use this selection. A live
+    // handoff takes precedence over an unrelated idle reader. Catch-up and
+    // preloading are distinct from the live feed even on the same channel.
+    private fun Usage.target(airing: DvrAiring): Viewer? {
+        if (!capacity.free && !capacity.canReleaseLocal) return null
+        return viewers.minWithOrNull(compareByDescending<Viewer> { it.same(airing.channel) }
+            .thenByDescending { it.stream.pending }
+            .thenBy { it.stream.kind.ordinal }.thenBy { it.target.token }
+            .thenBy { it.stream.channel.playlist }.thenBy { it.stream.channel.id })
+            ?.takeIf { !capacity.free || it.same(airing.channel) }
+    }
+
+    fun warn(owner: DvrOwner, airing: DvrAiring, source: DvrSource, counts: XtreamConnections, now: Long) {
+        if (!current(airing.ticket, now)) return
+        val target = usage(source, counts, now).target(airing)
+        if (target == null || !target.needsWarning || !airing.canArm ||
+            airing.immediate || airing.end <= now || airing.id in writers) {
+            clear(airing.ticket)
+            return
+        }
+        waiting(owner, airing, target.target, now)
+    }
+
+    // A retime can resolve the conflict, in which case no new warning will
+    // replace the old one. Discard the superseded ticket even on a free slot.
+    private fun current(ticket: DvrTicket, now: Long): Boolean {
+        notices.filter { (key, notice) ->
+            notice.warning.airing.end <= now || key.id == ticket.id && key.revision < ticket.revision
+        }.keys.forEach(::clear)
+        return notices.keys.none { it.id == ticket.id && it.revision > ticket.revision }
+    }
+
+    // Only time actually presented to this viewer counts. A new target gets
+    // its own countdown even if the previous viewer already answered.
+    private fun waiting(owner: DvrOwner, airing: DvrAiring, target: Target, now: Long): Boolean {
+        val ticket = airing.ticket
+        val saved = notices[ticket]
+        if (saved != null) {
+            if (saved.target == target && saved.warning.owner == owner) return !saved.answered && now < saved.warning.until
+            clear(ticket)
+        }
+        val visible = alert.value
+        if (visible != null && visible.until > now) {
+            if (dvrPriority.compare(airing, visible.airing) >= 0) return true
+            clear(visible.airing.ticket)
+        }
+        val warning = DvrWarning(owner, airing, maxOf(airing.start, now + LATE_WARNING_SECONDS), ++sequence)
+        notices[ticket] = Notice(target, warning)
+        alert.value = warning
+        return true
+    }
+
+    fun answer(warning: DvrWarning) {
+        if (alert.value !== warning) return
+        val notice = notices[warning.airing.ticket] ?: return
+        notice.answered = true
+        alert.value = null
+    }
+
+    fun answer(ticket: DvrTicket) {
+        alert.value?.takeIf { it.airing.ticket == ticket }?.let(::answer)
+    }
+
+    fun clear(ticket: DvrTicket) {
+        if (alert.value?.airing?.ticket == ticket) alert.value = null
+        notices.remove(ticket)
+    }
+
+    /** Called after the failed reader closed. The job releases its exact
+     * ticket in finally, including cancellation or exhausted retries. */
+    @MainThread
+    fun suspendForRetry(ticket: DvrTicket): Boolean {
+        val lease = writers[ticket.id]?.takeIf { it.ticket == ticket } ?: return false
+        lease.retrying = true
+        return true
+    }
+
+    /** Must run only after storage and identity have been rechecked. A release never grants a
+     * reservation by itself. The caller waits for closure and requests fresh provider counts. */
+    @MainThread
+    fun reserve(owner: DvrOwner, airing: DvrAiring, source: DvrSource, counts: XtreamConnections,
+        mayRelease: Boolean): DvrDecision {
+        val ticket = airing.ticket
+        val existing = writers[airing.id]
+        if (existing != null) {
+            if (existing.ticket != ticket || existing.owner != owner || existing.owner.supersededBy(owner) ||
+                !existing.channel.same(airing.channel) || existing.channel.hls != airing.channel.hls ||
+                existing.source.playlist.key != source.playlist.key ||
+                !existing.source.provider.sharesSubscription(source.provider)) return DvrDecision.Declined
+            if (!existing.retrying) {
+                return if (airing.canArm || airing.status == DvrStatus.Recording && airing.issue == DvrIssue.None)
+                    DvrDecision.Acquired else DvrDecision.Declined
+            }
+            if (mayRelease || airing.status != DvrStatus.Reconnecting || airing.issue != DvrIssue.Network)
+                return DvrDecision.Declined
+        }
+        val now = clock()
+        if (!current(ticket, now)) return DvrDecision.Declined
+        if (existing == null && !airing.canArm) {
+            clear(ticket)
+            return DvrDecision.Declined
+        }
+        val usage = usage(source, counts, now)
+        val capacity = usage.capacity
+        val victim = if (existing == null) usage.target(airing) else null
+        val available = if (existing == null) capacity.free && victim == null else
+            usage.canRetry && usage.viewers.none { !it.stream.pending && it.same(airing.channel) }
+        if (available) {
+            // Renew the external usage floor too. A stale total on another
+            // retry cannot consume the same physical slot twice.
+            writers[airing.id] = Lease(owner, ticket, source, airing.channel, now,
+                usage.aliases, usage.ceiling, capacity.limit, usage.outside)
+            clear(ticket)
+            return DvrDecision.Acquired
+        }
+        if (!mayRelease || victim == null) {
+            clear(ticket)
+            return DvrDecision.Full
+        }
+        if (victim.needsWarning) {
+            if (airing.immediate) {
+                if (!victim.same(airing.channel) && !airing.allowSwitch) return DvrDecision.Declined
+            } else if (waiting(owner, airing, victim.target, now)) return DvrDecision.Warn
+        }
+        clear(ticket)
+        victim.stream.release(airing)
+        return DvrDecision.Released
+    }
+
+    fun relinquish(ticket: DvrTicket) {
+        if (writers[ticket.id]?.ticket == ticket) writers.remove(ticket.id)
+    }
+
+    fun relinquish(id: String) { writers.remove(id) }
+}

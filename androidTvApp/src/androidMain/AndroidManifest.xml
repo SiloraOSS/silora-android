@@ -44,6 +44,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
     <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
 
@@ -115,6 +117,19 @@
                 <action android:name="org.siloserver.silo.debug.CAST_TARGET" />
             </intent-filter>
         </receiver>
+
+        <!-- A recording never opens the launcher, player, or optional wake listener. -->
+        <receiver android:name=".dvr.RecordingReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".dvr.RecordingService" android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Enabled per device only after the viewer opts in. Normal boot
              delivery waits for unlock and access to the user's settings. -->

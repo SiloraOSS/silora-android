@@ -1,0 +1,510 @@
+package org.siloserver.silo.tv.dvr
+
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import org.junit.Test
+import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.LivePlaylist
+import org.siloserver.silo.common.livetv.ProviderLogin
+import org.siloserver.silo.common.livetv.XtreamConnections
+import org.siloserver.silo.tv.dvr.DvrDecision.Acquired
+import org.siloserver.silo.tv.dvr.DvrDecision.Declined
+import org.siloserver.silo.tv.dvr.DvrDecision.Full
+import org.siloserver.silo.tv.dvr.DvrDecision.Released
+import org.siloserver.silo.tv.dvr.DvrDecision.Warn
+import org.siloserver.silo.tv.dvr.DvrViewing.Kind
+
+class DvrConnectionsTest {
+    private val owner = DvrOwner("server", "account", "owner")
+    private var now = 1_800_000_000L
+    private val connections = DvrConnections { now }
+    private val login = ProviderLogin("https://fixture.example", "subscriber", "fixture")
+    private val lineup = LivePlaylist(login, "Lineup")
+    private val source = source(lineup)
+    private val one = XtreamConnections(1, 1)
+    private val two = XtreamConnections(2, 1)
+    private val first = airing(1)
+    private val second = airing(2)
+    private var viewers = emptyList<DvrViewing>()
+    private val released = mutableListOf<Pair<Kind, ChannelKey>>()
+
+    private fun source(playlist: LivePlaylist, all: List<LivePlaylist> = listOf(playlist), cap: Int? = null) =
+        requireNotNull(DvrSource.resolve(all, DvrChannel(playlist.key, 1, "Station", playlist.name), cap))
+
+    private fun airing(id: Long, from: DvrSource = source, start: Long = now): DvrAiring {
+        val channel = DvrChannel(from.playlist.key, id, "Station", from.playlist.name)
+        return DvrAiring(DvrProgram(channel, start, start + 600, "Show"), DvrDestination(), now)
+    }
+
+    private fun stream(
+        id: Long,
+        kind: Kind = Kind.Primary,
+        from: DvrSource = source,
+        cap: Int? = null,
+        live: Boolean = true,
+        pending: Boolean = false,
+    ): DvrViewing {
+        val key = ChannelKey(from.playlist.key, id)
+        return DvrViewing(owner, key, from.provider, cap, kind, live, pending) { released.add(kind to key) }
+    }
+
+    private fun watch(vararg streams: DvrViewing) = connections.track { viewers }.also { viewers = streams.toList() }
+    private fun reserve(row: DvrAiring, counts: XtreamConnections = one, from: DvrSource = source,
+        mayRelease: Boolean = true) = connections.reserve(owner, row, from, counts, mayRelease)
+    private fun warn(row: DvrAiring = first, counts: XtreamConnections = one, from: DvrSource = source) =
+        connections.warn(owner, row, from, counts, now)
+    private fun notice() = assertNotNull(connections.warning.value)
+    private fun DvrAiring.reconnecting() = copy(status = DvrStatus.Reconnecting, issue = DvrIssue.Network)
+
+    @Test fun networkBackoffProtectsTheLastLocalSlotUntilCompletionOrCancellation() {
+        val empty = one.copy(active = 0)
+        assertEquals(Acquired, reserve(first, empty))
+        assertTrue(connections.suspendForRetry(first.ticket))
+        val next = stream(3, kind = Kind.Tile, pending = true)
+        assertTrue(connections.hasWriter(next.channel, source.provider))
+        assertFalse(connections.canTune(next.channel, source.provider, 1, counts = empty))
+        assertFalse(connections.canTune(next.channel, source.provider, 1, live = false, counts = empty))
+        watch(next)
+        assertFalse(connections.canTune(next.channel, source.provider, 1, addingTile = true, counts = empty))
+        viewers = emptyList()
+        warn(second, empty)
+        assertNull(connections.warning.value)
+        assertEquals(Full, reserve(second, empty))
+        viewers = listOf(next)
+        assertEquals(Acquired, reserve(first.reconnecting(), empty, mayRelease = false))
+        assertFalse(connections.canTune(next.channel, source.provider, 1, addingTile = true, counts = empty))
+        viewers = emptyList()
+        assertEquals(Full, reserve(second, empty))
+        assertTrue(connections.suspendForRetry(first.ticket))
+        connections.relinquish(first.ticket)
+        assertFalse(connections.hasWriter(next.channel, source.provider))
+        assertEquals(Acquired, reserve(second, empty))
+        assertTrue(released.isEmpty())
+    }
+
+    @Test fun freshRetryCountsReplaceDisplayFallbackButStillRespectVerifiedLimits() {
+        val missing = XtreamConnections(null, null)
+        val old = source(lineup, cap = 1)
+        assertEquals(Acquired, reserve(first, missing, old))
+        assertTrue(connections.suspendForRetry(first.ticket))
+        assertEquals(Acquired, reserve(first.reconnecting(), two, old, mayRelease = false))
+        connections.relinquish(first.ticket)
+        val verified = source(lineup.copy(verifiedConnections = 1), cap = 2)
+        assertEquals(Acquired, reserve(first, missing, verified))
+        assertTrue(connections.suspendForRetry(first.ticket))
+        assertEquals(Full, reserve(first.reconnecting(), two, verified, mayRelease = false))
+        assertEquals(Acquired, reserve(first.reconnecting(), two.copy(active = 0), verified, mayRelease = false))
+    }
+
+    @Test fun retryNeverCountsAClosedSocketAsOpenOrInterruptsAReaderToResume() {
+        assertEquals(Acquired, reserve(first, two.copy(active = 0)))
+        assertTrue(connections.suspendForRetry(first.ticket))
+        val retry = first.reconnecting()
+        watch(stream(3))
+        // The local viewer accounts for one reported socket. The other may
+        // be an external device or the provider's lagging closure count.
+        assertEquals(Full, reserve(retry, two.copy(active = 2), mayRelease = false))
+        assertEquals(Full, reserve(retry, XtreamConnections(null, null), mayRelease = false))
+        viewers = listOf(stream(1))
+        assertEquals(Full, reserve(retry, two, mayRelease = false))
+        viewers = listOf(stream(3))
+        assertEquals(Acquired, reserve(retry, two, mayRelease = false))
+        assertNull(connections.warning.value)
+        assertTrue(released.isEmpty())
+    }
+
+    @Test fun retriesShareARealSpareSlotAcrossAliasesWithoutGivingUpTheirOwn() {
+        val mirror = source(lineup.copy(login = login.copy(address = "https://mirror.example")))
+        val other = source(lineup.copy(login = login.copy(username = "other")))
+        val empty = two.copy(active = 0)
+        val viewer = stream(3, from = mirror)
+        assertEquals(Acquired, reserve(first, empty))
+        assertTrue(connections.suspendForRetry(first.ticket))
+        assertTrue(connections.hasWriter(viewer.channel, mirror.provider))
+        assertFalse(connections.canTune(viewer.channel, mirror.provider, 2, counts = two))
+        assertTrue(connections.canTune(viewer.channel, mirror.provider, 2, counts = empty))
+        assertEquals(Acquired, reserve(airing(2, mirror), empty, mirror))
+        assertEquals(Full, reserve(airing(3, mirror), two, mirror))
+        assertFalse(connections.canTune(viewer.channel, mirror.provider, 2, counts = two))
+        assertEquals(Acquired, reserve(airing(4, other), one.copy(active = 0), other))
+        assertEquals(Acquired, reserve(first.reconnecting(), two, mayRelease = false))
+    }
+
+    @Test fun simultaneousDisconnectsUseTheFirstFreeSocketOnlyOnceWhenAnExternalViewerJoins() {
+        assertEquals(Acquired, reserve(first, two.copy(active = 0)))
+        assertEquals(Acquired, reserve(second, two))
+        assertTrue(connections.suspendForRetry(first.ticket))
+        assertTrue(connections.suspendForRetry(second.ticket))
+        now += 30
+        assertEquals(Acquired, reserve(first.reconnecting(), two, mayRelease = false))
+        assertEquals(Full, reserve(second.reconnecting(), two, mayRelease = false))
+        assertEquals(Full, reserve(second.reconnecting(), two.copy(active = 2), mayRelease = false))
+        assertEquals(Full, reserve(airing(3), two))
+        now += 30
+        assertEquals(Acquired, reserve(second.reconnecting(), two, mayRelease = false))
+    }
+
+    @Test fun onlyTheExactSuspendedNetworkWriterCanReopenItsLease() {
+        val empty = one.copy(active = 0)
+        val retry = first.reconnecting()
+        val revised = retry.copy(revision = retry.revision + 1)
+        val other = source(lineup.copy(login = login.copy(username = "other")))
+        assertEquals(Acquired, reserve(first, empty))
+        assertFalse(connections.suspendForRetry(revised.ticket))
+        assertTrue(connections.suspendForRetry(first.ticket))
+        connections.relinquish(revised.ticket)
+        assertEquals(Declined, reserve(retry, empty, mayRelease = true))
+        assertEquals(Declined, connections.reserve(owner.copy(key = "other"), retry, source, empty, false))
+        assertEquals(Declined, reserve(retry, empty, other, mayRelease = false))
+        for (stale in listOf(first, revised, retry.copy(program = second.program),
+            retry.copy(issue = DvrIssue.Source), retry.copy(status = DvrStatus.Finishing))) {
+            assertEquals(Declined, reserve(stale, empty, mayRelease = false))
+        }
+        assertEquals(Full, reserve(second, empty))
+        assertEquals(Full, reserve(retry, one, mayRelease = false))
+        connections.relinquish(first.ticket)
+        assertFalse(connections.suspendForRetry(first.ticket))
+        assertEquals(Declined, reserve(retry, empty, mayRelease = false))
+        assertEquals(Acquired, reserve(second, empty))
+        assertTrue(released.isEmpty())
+    }
+
+    @Test fun staleCountDoesNotEraseTheOutsideViewerOnAConcurrentStart() {
+        assertEquals(Acquired, reserve(first, two))
+        assertTrue(connections.conflicts(source, two))
+        assertEquals(Full, reserve(second, two))
+        assertEquals(Full, reserve(second, two.copy(active = 0)))
+        assertEquals(Full, reserve(second, two.copy(active = 2)))
+        val key = stream(3).channel
+        assertFalse(connections.canTune(key, source.provider, 2, counts = two))
+        now += 30
+        assertFalse(connections.canTune(key, source.provider, 2, counts = two.copy(active = 2)))
+        // A contradictory total below even the local writer still cannot
+        // prove that the outside device has disconnected.
+        assertFalse(connections.canTune(key, source.provider, 2, counts = two.copy(active = 0)))
+        assertTrue(connections.canTune(key, source.provider, 2, counts = two))
+        assertEquals(Acquired, reserve(second, two))
+        assertFalse(connections.canTune(key, source.provider, 2))
+    }
+
+    @Test fun localReservationsCountOnceAcrossZeroLaggedAndUpToDateTotals() {
+        assertEquals(Acquired, reserve(first, two.copy(active = 0)))
+        assertFalse(connections.conflicts(source, two))
+        assertEquals(Acquired, reserve(second, two))
+        assertEquals(Full, reserve(airing(3), two.copy(active = 0)))
+        assertEquals(Full, reserve(airing(3), two.copy(active = 2)))
+        connections.relinquish(first.ticket)
+        assertEquals(Acquired, reserve(airing(3), two))
+    }
+
+    @Test fun missingCountsRequireVerificationAndTransientMissingCountsCanRecover() {
+        val missing = XtreamConnections(null, null)
+        assertEquals(Acquired, reserve(first, missing))
+        assertEquals(Full, reserve(second, missing))
+        assertEquals(Full, reserve(second, two.copy(active = null)))
+        assertEquals(Acquired, reserve(second, two))
+        connections.relinquish(first.ticket)
+        connections.relinquish(second.ticket)
+        val cached = source(lineup, cap = 3)
+        assertEquals(Full, reserve(first, XtreamConnections(null, 1), cached))
+        val verified = source(lineup.copy(verifiedConnections = 2))
+        assertEquals(Acquired, reserve(first, missing, verified))
+        assertEquals(Acquired, reserve(second, missing, verified))
+        assertEquals(Full, reserve(airing(3), missing, verified))
+    }
+
+    @Test fun currentCapacitySupersedesHistoricalSubscriptionDetailsButKeepsVerifiedCaps() {
+        val old = source(lineup, cap = 1)
+        val busy = XtreamConnections(2, 2)
+        watch(stream(3, from = old))
+        connections.warn(owner, first, old, busy, now)
+        notice()
+        connections.warn(owner, first, old, two, now)
+        assertNull(connections.warning.value)
+        assertEquals(Acquired, reserve(first, two, old))
+        assertTrue(released.isEmpty())
+        connections.relinquish(first.ticket)
+        val verified = source(lineup.copy(verifiedConnections = 1), cap = 2)
+        assertEquals(Warn, reserve(first, two, verified))
+        assertTrue(released.isEmpty())
+        assertEquals(1, old.limit(XtreamConnections(null, 1)))
+    }
+
+    @Test fun aliasChainUsesLowestCapEvenWhenTheMirrorAndOriginalDoNotMatchDirectly() {
+        val bridge = lineup.copy(login = login.copy(password = "rotated"))
+        // Different hosts, same new login as the bridge. Password-only
+        // rotations keep a lineup key, so use a second port for the bridge.
+        val mirror = lineup.copy(login = bridge.login.copy(address = "https://mirror.example"), verifiedConnections = 2)
+        val aliases = listOf(lineup.copy(verifiedConnections = 5),
+            bridge.copy(login = bridge.login.copy(address = "http://fixture.example:8080")), mirror)
+        val original = source(lineup, aliases)
+        val mirrorOnly = source(mirror)
+        val other = source(lineup.copy(login = login.copy(username = "another")))
+        assertFalse(original.provider.sharesSubscription(mirrorOnly.provider))
+        assertEquals(2, original.verified)
+        val high = XtreamConnections(6, 0)
+        assertEquals(Acquired, reserve(first, high, original))
+        assertTrue(connections.hasWriter(stream(4, from = mirrorOnly).channel, mirrorOnly.provider))
+        assertFalse(connections.hasWriter(stream(4, from = other).channel, other.provider))
+        assertEquals(Acquired, reserve(airing(2, mirrorOnly), high, mirrorOnly))
+        assertEquals(Full, reserve(airing(3, mirrorOnly), high, mirrorOnly))
+        val backOnOriginal = stream(3).channel
+        assertFalse(connections.canTune(backOnOriginal, original.provider, 6, counts = high))
+        connections.relinquish(first.ticket)
+        assertTrue(connections.hasWriter(backOnOriginal, original.provider))
+        assertTrue(connections.canTune(backOnOriginal, original.provider, 6, counts = high))
+        assertEquals(Acquired, reserve(airing(1, other), one.copy(active = 0), other))
+        assertTrue(released.isEmpty())
+    }
+
+    @Test fun leasesAndWarningsAreScopedToTheExactTicket() {
+        val changed = first.copy(revision = 2)
+        val empty = one.copy(active = 0)
+        assertEquals(Acquired, reserve(first, empty))
+        assertEquals(Acquired, reserve(first, one))
+        assertEquals(Declined, reserve(changed, one))
+        assertEquals(Declined, connections.reserve(owner.copy(key = "other"), first, source, one, true))
+        connections.relinquish(first.ticket)
+        assertEquals(Acquired, reserve(changed, empty))
+        connections.relinquish(first.ticket)
+        assertEquals(Full, reserve(second, empty))
+        connections.relinquish(changed.ticket)
+        assertEquals(Acquired, reserve(second, empty))
+    }
+
+    @Test fun aPrecountedPendingTileGetsExactlyOneCreditAndPreloadingIsAdditional() {
+        val cap = XtreamConnections(3, 0)
+        assertEquals(Acquired, reserve(first, cap))
+        val primary = stream(2)
+        val next = stream(3, Kind.Tile, pending = true)
+        watch(primary, next)
+        assertTrue(connections.canTune(next.channel, source.provider, 3, addingTile = true, counts = cap.copy(active = 2)))
+        assertFalse(connections.canTune(primary.channel, source.provider, 3, addingTile = true))
+        assertFalse(connections.canTune(primary.channel, source.provider, 3, live = false))
+        viewers = listOf(primary, stream(3, Kind.Tile))
+        assertFalse(connections.canTune(next.channel, source.provider, 3, addingTile = true))
+        viewers = listOf(primary)
+        assertTrue(connections.canTune(primary.channel, source.provider, 3, live = false))
+        assertFalse(connections.canTune(primary.channel, source.provider, 2, live = false))
+        assertFalse(connections.canTune(stream(1).channel, source.provider, 3))
+        assertTrue(connections.canTune(stream(1).channel, source.provider, 3, live = false))
+    }
+
+    @Test fun pendingTileCannotHideAnExternalViewerOrDisplacePrimary() {
+        val primary = stream(2)
+        val pending = stream(3, Kind.Tile, pending = true)
+        watch(primary, pending)
+        val full = XtreamConnections(3, 2)
+        assertEquals(Released, reserve(first, full))
+        assertEquals(listOf(Kind.Tile to pending.channel), released)
+        assertNull(connections.warning.value)
+        viewers = listOf(primary)
+        assertEquals(Acquired, reserve(first, full, mayRelease = false))
+        assertFalse(connections.canTune(stream(4).channel, source.provider, 3))
+    }
+
+    @Test fun aLaggedCountAfterTileClosureDoesNotPoisonAnExistingWriter() {
+        val tile = stream(3, Kind.Tile)
+        watch(tile)
+        assertEquals(Acquired, reserve(first, two))
+        val full = two.copy(active = 2)
+        warn(second, full)
+        connections.answer(notice())
+        assertEquals(Released, reserve(second, full))
+        viewers = emptyList()
+        assertEquals(Full, reserve(second, full, mayRelease = false))
+        now++
+        assertEquals(Acquired, reserve(second, two, mayRelease = false))
+        assertEquals(listOf(Kind.Tile to tile.channel), released)
+    }
+
+    @Test fun warningAndReleaseAgreeOnExactLiveEvenWithAnIdleReaderAndSpareCapacity() {
+        val row = airing(1, start = now + 60)
+        val primary = stream(1)
+        watch(stream(3, Kind.Preview), stream(4, Kind.Tile), primary)
+        val spare = XtreamConnections(4, 3)
+        warn(row, spare)
+        val warning = notice()
+        assertEquals(row.start, warning.until)
+        now += 30
+        warn(row, spare)
+        assertSame(warning, notice())
+        now = row.start
+        assertEquals(Released, reserve(row, spare))
+        assertEquals(listOf(Kind.Primary to primary.channel), released)
+        assertNull(connections.warning.value)
+        assertEquals(Full, reserve(row, spare, mayRelease = false))
+        viewers = viewers - primary
+        assertEquals(Acquired, reserve(row, spare.copy(active = 2), mayRelease = false))
+    }
+
+    @Test fun catchUpOrNumericIdOnAnotherPlaylistIsNotALiveHandoff() {
+        val mirror = source(lineup.copy(login = login.copy(address = "https://mirror.example")))
+        watch(stream(1, live = false), stream(1, from = mirror))
+        val spare = XtreamConnections(3, 2)
+        warn(first, spare)
+        assertNull(connections.warning.value)
+        assertEquals(Acquired, reserve(first, spare))
+        assertTrue(released.isEmpty())
+    }
+
+    @Test fun answerIsForThePresentedTargetOnlyEvenAfterSwitchingBack() {
+        val old = stream(2)
+        val next = stream(3)
+        watch(old)
+        warn()
+        val previous = notice()
+        connections.answer(previous)
+        assertNull(connections.warning.value)
+        warn()
+        assertNull(connections.warning.value)
+        viewers = listOf(next)
+        assertEquals(Warn, reserve(first))
+        val changed = notice()
+        connections.answer(previous)
+        assertSame(changed, notice())
+        viewers = listOf(old)
+        assertEquals(Warn, reserve(first))
+        val latest = notice()
+        connections.answer(changed)
+        assertSame(latest, notice())
+        connections.answer(latest)
+        assertEquals(Released, reserve(first))
+        assertEquals(listOf(Kind.Primary to old.channel), released)
+    }
+
+    @Test fun lateRetuneGetsItsOwnActionableCountdownAndTimesOutOnce() {
+        watch(stream(2))
+        assertEquals(Warn, reserve(first))
+        val old = notice()
+        now = old.until
+        val replacement = stream(3)
+        viewers = listOf(replacement)
+        assertEquals(Warn, reserve(first))
+        val next = notice()
+        assertTrue(next.until > now)
+        now = next.until - 1
+        assertEquals(Warn, reserve(first))
+        now++
+        assertEquals(Released, reserve(first))
+        assertEquals(listOf(Kind.Primary to replacement.channel), released)
+        // Stale provider usage after local closure cannot justify another release.
+        viewers = emptyList()
+        assertEquals(Full, reserve(first, one, mayRelease = false))
+        assertEquals(Acquired, reserve(first, one.copy(active = 0), mayRelease = false))
+    }
+
+    @Test fun expiredPreviousAlertCannotBlockTheNextTimerOrAcceptItsAnswer() {
+        watch(stream(4))
+        warn()
+        val old = notice()
+        now = old.until
+        assertEquals(Warn, reserve(second))
+        val next = notice()
+        connections.answer(old)
+        assertSame(next, notice())
+        connections.clear(first.ticket)
+        assertSame(next, notice())
+        now = next.until
+        assertEquals(Released, reserve(second))
+    }
+
+    @Test fun cancellingOrResolvingConflictRetiresTheNotice() {
+        val registration = watch(stream(3))
+        warn()
+        val old = notice()
+        connections.clear(first.ticket)
+        assertNull(connections.warning.value)
+        warn()
+        connections.answer(old)
+        assertNotNull(connections.warning.value)
+        warn(counts = two)
+        assertNull(connections.warning.value)
+        assertEquals(Acquired, reserve(first, two))
+        assertTrue(released.isEmpty())
+        connections.relinquish(first.ticket)
+        warn()
+        assertNotNull(connections.warning.value)
+        registration.close()
+        assertNull(connections.warning.value)
+        assertFalse(connections.hasViewers())
+    }
+
+    @Test fun revisedTimeRetiresPreviousCountdownEvenIfTheNewSlotIsFree() {
+        watch(stream(3))
+        warn()
+        val previous = notice()
+        val edited = first.copy(revision = 2, start = first.start + 60)
+        warn(edited, two)
+        assertNull(connections.warning.value)
+        warn(edited)
+        val latest = notice()
+        connections.answer(previous)
+        assertEquals(Declined, reserve(first))
+        assertSame(latest, notice())
+        assertEquals(Declined, reserve(edited.copy(status = DvrStatus.Skipped)))
+        assertNull(connections.warning.value)
+        assertTrue(released.isEmpty())
+    }
+
+    @Test fun idlePreviewAndPreloadGoBeforeSecondaryTilesAndPrimary() {
+        val primary = stream(2)
+        val preview = stream(3, Kind.Preview)
+        val preload = stream(4, Kind.Preload)
+        val tile = stream(5, Kind.Tile)
+        watch(primary, tile, preview, preload)
+        fun full() = XtreamConnections(viewers.size, viewers.size)
+        warn(counts = full())
+        assertNull(connections.warning.value)
+        assertEquals(Released, reserve(first, full()))
+        viewers = viewers - preload
+        assertEquals(Released, reserve(first, full()))
+        viewers = viewers - preview
+        warn(counts = full())
+        connections.answer(notice())
+        assertEquals(Released, reserve(first, full()))
+        assertEquals(listOf(Kind.Preload, Kind.Preview, Kind.Tile), released.map { it.first })
+    }
+
+    @Test fun recordNowOnDifferentChannelNeedsConsentAndARetryCannotInterruptViewing() {
+        val immediate = first.copy(immediate = true)
+        watch(stream(3))
+        assertEquals(Declined, reserve(immediate))
+        assertEquals(Full, reserve(first, mayRelease = false))
+        assertTrue(released.isEmpty())
+        assertEquals(Released, reserve(immediate.copy(allowSwitch = true)))
+        assertEquals(1, released.size)
+    }
+
+    @Test fun reviewOffersOnlyARealLocalSwitchAndNeverEvictsWhileChecking() {
+        val row = first.copy(immediate = true)
+        assertEquals(DvrAdmission(false, true), connections.admission(source, one, row))
+        watch(stream(3))
+        assertTrue(connections.conflicts(source, one, row))
+        assertEquals(DvrAdmission(true, false), connections.admission(source, one, row))
+        assertEquals(DvrAdmission(false, false), connections.admission(source, two, row))
+        viewers = listOf(stream(3, Kind.Preview))
+        assertEquals(DvrAdmission(false, false), connections.admission(source, one, row))
+        viewers = listOf(stream(1))
+        assertEquals(DvrAdmission(false, false), connections.admission(source, one, row))
+        viewers = listOf(stream(1, live = false))
+        assertEquals(DvrAdmission(true, false), connections.admission(source, one, row))
+        assertNull(connections.warning.value)
+        assertTrue(released.isEmpty())
+    }
+
+    @Test fun lowerViewerCapAndOverfullProviderPreventUnnecessaryRelease() {
+        watch(stream(3, cap = 1))
+        assertTrue(connections.conflicts(source, two))
+        warn(counts = two)
+        assertNotNull(connections.warning.value)
+        val over = two.copy(active = 2)
+        assertEquals(Full, reserve(first, over))
+        assertNull(connections.warning.value)
+        assertTrue(released.isEmpty())
+    }
+}

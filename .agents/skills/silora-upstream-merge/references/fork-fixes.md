@@ -2191,9 +2191,43 @@ boundary, files over 4 GiB, growing playback through finalization, missing
 HLS segments, HTTP/1.0 master and rendition refresh, rejected transports, low space, revoked grants and unrelated
 files on the destination. Keep the working fixtures and captured media local.
 
+The production recording path is independent of the debug trial. Preserve
+`SiloTvApplication` initialization after Koin, the two non-exported components
+in `androidTvApp/src/androidMain/AndroidManifest.xml`, `SCHEDULE_EXACT_ALARM`
+and the `dataSync` foreground service type and permission. Keep the DVR1A
+shell receiver and trial service out of release. Never start an activity or
+player from a recording alarm. The wake listener remains opt-in.
+
+- `DvrRepository`, `DvrSessions`, `DvrRuntime`, `DvrControls` and
+  `DvrController` bind a private no-backup database to the authorized
+  server/account/profile and login generation. Verify PIN and sign-out,
+  pairing identity backfill, returning users, storage retry, earlier media
+  and safe handling of access changes.
+- `DvrSchedule`, `DvrRules`, `DvrGuide` and `DvrGuideWork` keep independent
+  timers, rule matches, exceptions and files distinct. TV shares in-flight
+  `PlaylistRefreshes` work with the foreground. A closed-app guide update
+  must honor the source interval and never consume a foreground startup
+  check. Test DST, guide corrections, shortened coverage and new episodes.
+- `DvrAlarms`, `DvrQueue`, `RecordingService` and `DvrJob` validate the
+  ticket, reserve capacity, release locks and protect the updater across
+  bounded retries and finalization. Preserve `DvrPolicy` estimates,
+  `DvrConnections` admission and local reconnect holds. Recheck both
+  source and storage before releasing a viewer. Do not evict another
+  device or automatically retry an unauthorized recording.
+
+Run the TV `DvrRepositoryTest`, `DvrSessionsTest`, `DvrDispatchTest`,
+`DvrScheduleTest`, `DvrGuideTest`, `DvrConnectionsTest` and shared
+`PlaylistRefreshesTest`. Check one durable alarm after reboot and package
+replacement, zero readers for a cancelled timer, idle dispatch without
+a screen wake, delayed counts and playback protection through retries.
+While capture is running, check that adjacent timers dispatch even if
+Android defers a second idle alarm. Keep the alarm as a backup for a
+process exit and never wait for a future timer in an idle service.
+
 ## TV standby recording trial (`tv-dvr-standby`)
 
-Keep the DVR1A components and permissions in `androidTvApp/src/debug`.
+Keep the DVR1A fixture components in `androidTvApp/src/debug`. The TV main
+manifest declares the exact alarm and dataSync permissions for `tv-dvr`.
 Check the merged release manifest for accidental exposure. The explicit
 `DvrTestReceiver` requires `android.permission.DUMP`. Keep `DvrAlarmReceiver`
 and `DvrRecordingService` private. A persisted one-shot wake alarm prepares

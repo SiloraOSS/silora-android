@@ -37,6 +37,14 @@ data class PlaylistUpdateReport(
 // Settings and Live TV have separate navigation entries. Share the work, never a
 // player or an open guide descriptor. Each consumer owns its reader and its focus.
 class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis) : ViewModel() {
+    // A TV coordinator can outlive a foreground session while DVR keeps
+    // downloading. Keep the accounts visited by a session with its owner.
+    class Session {
+        private val accounts = mutableSetOf<String>()
+
+        @Synchronized internal fun first(store: LiveTvStore) = accounts.add(store.updateAccount)
+    }
+
     private class Flight(val task: Deferred<Unit>, var readers: Int = 0)
     private class Retry {
         var after = 0L
@@ -55,20 +63,30 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
         var sourcesRevision by mutableLongStateOf(0L)
         var retry = Retry()
         val retries = mutableMapOf<String, Retry>()
-        var startupPending = false
+        var startupPending: Any? = null
         var flight: Flight? = null
     }
 
-    private val visits = mutableSetOf<String>()
+    private class Check(val state: Update) {
+        val revision = state.revision
+        val startup = state.startupPending
+    }
+
+    private val localSession = Session()
     private val updates = mutableMapOf<Pair<String, PlaylistUpdate>, Update>()
     private val xmlSlots = Semaphore(2)
 
-    @Synchronized fun beginVisit(store: LiveTvStore, playlists: Collection<LivePlaylist> = emptyList()): Boolean {
-        if (!visits.add(store.updateAccount)) return false
+    @Synchronized fun beginVisit(
+        store: LiveTvStore,
+        playlists: Collection<LivePlaylist> = emptyList(),
+        session: Session = localSession,
+    ): Boolean {
+        if (!session.first(store)) return false
         // A trip to Settings or putting the TV to sleep can interrupt the
         // first check. Resume just the unfinished parts on the next visit.
+        val trigger = Any()
         for (playlist in playlists) for (kind in PlaylistUpdate.entries) {
-            update(store, playlist, kind).startupPending = true
+            update(store, playlist, kind).startupPending = trigger
         }
         return true
     }
@@ -119,14 +137,18 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
         initialGroups: List<LiveGroup>? = null,
     ) {
         if (!playlist.enabled) return
-        val channelRevision = revision(store, playlist, PlaylistUpdate.Channels)
-        val guideRevision = revision(store, playlist, PlaylistUpdate.Guide)
+        // Snapshot both before any suspension. A new session may begin while
+        // channels are loading, before this check even reaches its guide step.
+        val (channelCheck, guideCheck) = synchronized(this) {
+            Check(update(store, playlist, PlaylistUpdate.Channels)) to
+                Check(update(store, playlist, PlaylistUpdate.Guide))
+        }
         val policy = store.updatePolicy(playlist)
         val times = store.fullUpdateTimes(playlist)
         val channels = times?.channelsMillis?.takeUnless { missingCatalog }
-        suspend fun runDue(kind: PlaylistUpdate, last: Long?, revision: Long) {
-            val state = update(store, playlist, kind)
-            val starting = synchronized(this) { startup || state.startupPending }
+        suspend fun runDue(kind: PlaylistUpdate, last: Long?, check: Check) {
+            val state = check.state
+            val starting = startup || check.startup != null
             val due = if (kind == PlaylistUpdate.Guide) {
                 store.guideTimes(playlist, forUpdate = policy.guideHours != 0).filter { (source, time) ->
                     val retryAt = synchronized(this) { state.retries[source.id]?.after ?: 0L }
@@ -135,7 +157,7 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
             } else null
             if (due?.isNotEmpty() ?: policy.due(kind, last, now(), starting)) {
                 try {
-                    request(store, playlist, directory, kind, provider, revision, initialGroups, due)
+                    request(store, playlist, directory, kind, provider, check.revision, initialGroups, due)
                 } catch (_: CancellationException) {
                     // Changing source priority can cancel a shared download
                     // without cancelling the resumed guide itself.
@@ -145,13 +167,15 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
                     // The failed update keeps its last successful data and timer.
                 }
             }
-            synchronized(this) { state.startupPending = false }
+            synchronized(this) {
+                if (state.startupPending === check.startup) state.startupPending = null
+            }
         }
         // If both are due, use the new mappings for this download. If the
         // channel call fails the EPG can still use the previous full catalog.
-        runDue(PlaylistUpdate.Channels, channels, channelRevision)
+        runDue(PlaylistUpdate.Channels, channels, channelCheck)
         if (channels == null && status(store, playlist, PlaylistUpdate.Channels) != PlaylistUpdateStatus.Updated) return
-        runDue(PlaylistUpdate.Guide, null, guideRevision)
+        runDue(PlaylistUpdate.Guide, null, guideCheck)
     }
 
     suspend fun refresh(
@@ -165,6 +189,30 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
         request(store, playlist, directory, kind, provider)
     }
 
+    // A TV series may need more guide coverage without an open Live TV screen.
+    // Share any in-flight request, but never count this as a visit, use startup
+    // settings, bootstrap a missing channel catalog or override an Off interval.
+    suspend fun refreshDueGuide(
+        store: LiveTvStore,
+        playlist: LivePlaylist,
+        directory: File,
+        provider: XtreamProvider,
+    ) {
+        if (!playlist.enabled || !store.isCurrent(playlist)) return
+        val kind = PlaylistUpdate.Guide
+        val state = update(store, playlist, kind)
+        val revision = state.revision
+        val policy = store.updatePolicy(playlist)
+        if (policy.guideHours == 0) return
+        val due = store.guideTimes(playlist, forUpdate = true).filter { (source, time) ->
+            val retryAt = synchronized(this) { state.retries[source.id]?.after ?: 0L }
+            now() >= retryAt && policy.due(kind, time, now(), startup = false)
+        }.keys
+        if (due.isNotEmpty() && policy == store.updatePolicy(playlist)) {
+            request(store, playlist, directory, kind, provider, revision, due = due, allowSetup = false)
+        }
+    }
+
     private suspend fun request(
         store: LiveTvStore,
         playlist: LivePlaylist,
@@ -174,6 +222,7 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
         scheduledRevision: Long? = null,
         initialGroups: List<LiveGroup>? = null,
         due: Set<EpgSource>? = null,
+        allowSetup: Boolean = true,
     ) {
         val state = update(store, playlist, kind)
         val flight = synchronized(this) {
@@ -184,7 +233,7 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
                 execute(store, playlist, state) {
                     when (kind) {
                         PlaylistUpdate.Channels -> loadChannels(store, playlist, provider, initialGroups, state)
-                        PlaylistUpdate.Guide -> loadGuide(store, playlist, directory, provider, state, due)
+                        PlaylistUpdate.Guide -> loadGuide(store, playlist, directory, provider, state, due, allowSetup)
                     }
                 }
             }).also {
@@ -268,6 +317,7 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
         provider: XtreamProvider,
         state: Update,
         due: Set<EpgSource>?,
+        allowSetup: Boolean,
     ) {
         val sources = store.epgSources(playlist).filter { it.enabled && (due == null || it in due) }
         if (sources.isEmpty()) return
@@ -278,6 +328,7 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
             state.report = state.report.copy(sources = sources.size)
         }
         var saved = store.cachedCatalog(playlist)
+        if (!allowSetup && saved == null) throw LiveTvStorageFailure()
         if (saved == null) {
             // First manual EPG update immediately after adding the playlist.
             refresh(store, playlist, directory, PlaylistUpdate.Channels, provider)

@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- DVR1A is a local-feed standby experiment. No release components or grants. -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-
+    <!-- The original shell-controlled standby trial remains debug-only. -->
     <application>
         <receiver
             android:name=".dvr.DvrTestReceiver"
