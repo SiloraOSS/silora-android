@@ -82,7 +82,7 @@ class TvSportsPreferencesTest {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.15f)) {
                 Box(Modifier.fillMaxSize()) {
                     SportsButton(Modifier, { opened = true }) { ink ->
-                        Text("Select event", color = ink)
+                        Text("Select event", color = ink.text)
                     }
                     if (!opened) return@Box
                     if (settings) {

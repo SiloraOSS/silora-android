@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -61,6 +62,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -90,9 +92,13 @@ import org.siloserver.silo.common.livetv.SportsFavorite
 import org.siloserver.silo.common.livetv.SportsFilter
 import org.siloserver.silo.common.livetv.SportsGuideState
 import org.siloserver.silo.common.livetv.SportsMenu
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
+import org.siloserver.silo.tv.ui.theme.FocusedContainer
+import org.siloserver.silo.tv.ui.theme.FocusedContent
 
 @Composable
 internal fun TvSportsGuide(
@@ -162,7 +168,8 @@ internal fun TvSportsGuide(
                 }.focusGroup(),
         )
         board.notice?.let { notice ->
-            Text(notice, Modifier.padding(vertical = 4.dp), color = colors.onBackground.copy(alpha = .8f),
+            Text(notice, Modifier.padding(vertical = 4.dp),
+                color = LocalUiStyle.current.palette?.mutedText ?: colors.onBackground.copy(alpha = .8f),
                 style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (board.cards.isEmpty()) {
@@ -176,12 +183,12 @@ internal fun TvSportsGuide(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val action = Modifier.onFocusChanged { if (it.isFocused) inResults = true }
                         if (board.canShowAll) SportsButton(action.focusRequester(showAll), state::toggleChannels) { ink ->
-                            Text(stringResource(CommonR.string.sports_show_all), color = ink,
+                            Text(stringResource(CommonR.string.sports_show_all), color = ink.text,
                                 style = MaterialTheme.typography.labelMedium)
                         }
                         if (state.favoritesOnly) {
                             SportsButton(action.focusRequester(clearFavorites), state::toggleFavoritesOnly) { ink ->
-                                Text(stringResource(R.string.tv_sports_all_participants), color = ink,
+                                Text(stringResource(R.string.tv_sports_all_participants), color = ink.text,
                                     style = MaterialTheme.typography.labelMedium)
                             }
                         }
@@ -258,18 +265,18 @@ private fun SportsHeader(
                 state::toggleFavoritesOnly, role = Role.Checkbox,
             ) { ink ->
                 Icon(if (state.favoritesOnly) Icons.Filled.Star else Icons.Filled.StarBorder,
-                    null, Modifier.size(18.dp), tint = ink)
-                Text(stringResource(R.string.tv_sports_favorites), color = ink, style = type.labelMedium,
+                    null, Modifier.size(18.dp), tint = if (state.favoritesOnly) ink.accent else ink.text)
+                Text(stringResource(R.string.tv_sports_favorites), color = ink.text, style = type.labelMedium,
                     fontSize = 14.sp, maxLines = 1)
             }
             SportsButton(Modifier.size(40.dp), state::clearFilters) { ink ->
-                Icon(Icons.Filled.FilterAltOff, stringResource(CommonR.string.sports_reset), Modifier.size(20.dp), tint = ink)
+                Icon(Icons.Filled.FilterAltOff, stringResource(CommonR.string.sports_reset), Modifier.size(20.dp), tint = ink.text)
             }
             SportsButton(Modifier.size(40.dp), state::refresh) { ink ->
-                Icon(Icons.Filled.Refresh, stringResource(CommonR.string.sports_refresh), Modifier.size(20.dp), tint = ink)
+                Icon(Icons.Filled.Refresh, stringResource(CommonR.string.sports_refresh), Modifier.size(20.dp), tint = ink.text)
             }
             SportsButton(Modifier.size(40.dp), settings) { ink ->
-                Icon(Icons.Filled.MoreVert, stringResource(R.string.tv_sports_options), Modifier.size(20.dp), tint = ink)
+                Icon(Icons.Filled.MoreVert, stringResource(R.string.tv_sports_options), Modifier.size(20.dp), tint = ink.text)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -277,6 +284,7 @@ private fun SportsHeader(
                 TvSelectToShowImeHost {
                     TvMarqueeField(
                         state.query, state::search, Icons.Filled.Search, stringResource(CommonR.string.sports_search),
+                        stylePalette = LocalUiStyle.current.palette,
                         imeAction = ImeAction.Search,
                         onImeAction = {
                             keyboard?.hide()
@@ -290,8 +298,8 @@ private fun SportsHeader(
                 state::toggleChannels,
             ) { ink ->
                 Icon(if (state.channelsOnly) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                    null, Modifier.size(18.dp), tint = ink)
-                Text(stringResource(CommonR.string.sports_channels_only), color = ink, style = type.labelMedium,
+                    null, Modifier.size(18.dp), tint = if (state.channelsOnly) ink.accent else ink.text)
+                Text(stringResource(CommonR.string.sports_channels_only), color = ink.text, style = type.labelMedium,
                     fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -299,9 +307,9 @@ private fun SportsHeader(
             board.menus.forEach { menu ->
                 val target = if (menu.filter == SportsFilter.DAY) Modifier.focusRequester(day) else Modifier
                 SportsButton(target.weight(1f), { select(menu) }) { ink ->
-                    Text(menu.current.label, Modifier.weight(1f), color = ink, style = type.labelMedium,
+                    Text(menu.current.label, Modifier.weight(1f), color = ink.text, style = type.labelMedium,
                         fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(Icons.Filled.ArrowDropDown, menu.title, Modifier.size(16.dp), tint = ink)
+                    Icon(Icons.Filled.ArrowDropDown, menu.title, Modifier.size(16.dp), tint = ink.text)
                 }
             }
         }
@@ -311,13 +319,15 @@ private fun SportsHeader(
 @Composable
 private fun SportsSection(label: String, live: Boolean) {
     val colors = MaterialTheme.colorScheme
+    val palette = LocalUiStyle.current.palette
     Row(
         Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        if (live) Box(Modifier.size(8.dp).background(colors.error, CircleShape))
+        if (live) Box(Modifier.size(8.dp).background(palette?.accent ?: colors.error, CircleShape))
         Text(label, color = colors.onBackground, style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.weight(1f).height(1.dp).background(colors.onBackground.copy(alpha = .14f)))
+        Spacer(Modifier.weight(1f).height(1.dp)
+            .background(palette?.border ?: colors.onBackground.copy(alpha = .14f)))
     }
 }
 
@@ -359,34 +369,48 @@ private fun SportsEventRow(
     onClick: () -> Unit,
 ) {
     val type = MaterialTheme.typography
-    SportsButton(modifier.fillMaxWidth().heightIn(min = 62.dp), onClick) { ink ->
-        Box(Modifier.size(40.dp).background(ink.copy(alpha = .09f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(card.icon(), null, Modifier.size(23.dp), tint = ink)
+    SportsButton(modifier.fillMaxWidth().heightIn(min = 62.dp), onClick,
+        container = LocalUiStyle.current.palette?.surface) { ink ->
+        Box(Modifier.size(40.dp).background(ink.accent.copy(alpha = .09f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(card.icon(), null, Modifier.size(23.dp), tint = ink.accent)
         }
         Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (card.favorite) Icon(Icons.Filled.Star, stringResource(R.string.tv_sports_includes_favorite),
-                    Modifier.size(18.dp), tint = ink)
-                Text(card.title, color = ink, style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Modifier.size(18.dp), tint = ink.accent)
+                Text(card.title, color = ink.text, style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(if (card.time == card.status) card.league else "${card.league}  ·  ${card.time}",
-                color = ink.copy(alpha = .76f), style = type.bodySmall, fontSize = 14.sp,
+                color = ink.secondary(.76f), style = type.bodySmall, fontSize = 14.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (!hideScores) card.score?.let { score ->
             Column(Modifier.widthIn(min = columns.score, max = 178.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(score, color = ink, style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(score, color = ink.text, style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 card.progress?.let {
-                    Text(it, color = ink.copy(alpha = .76f), style = type.bodySmall, fontSize = 14.sp, maxLines = 1)
+                    Text(it, color = ink.secondary(.76f), style = type.bodySmall, fontSize = 14.sp, maxLines = 1)
                 }
             }
         }
-        Text(card.status, color = ink, style = type.labelMedium, maxLines = 1)
-        Text(card.count, Modifier.background(ink.copy(alpha = .09f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp).width(columns.count), color = ink,
+        Text(card.status, color = ink.text, style = type.labelMedium, maxLines = 1)
+        val countColor = if (card.hasChannels) ink.accent else ink.text
+        Text(card.count, Modifier.background(countColor.copy(alpha = .09f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp).width(columns.count), color = countColor,
             style = type.labelSmall, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1)
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(21.dp), tint = ink)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(21.dp), tint = ink.text)
     }
+}
+
+internal class SportsInk(val text: Color, val accent: Color, private val muted: Color?) {
+    fun secondary(alpha: Float) = muted ?: text.copy(alpha = alpha)
+}
+
+@Composable
+internal fun Modifier.sportsSurface(focused: Boolean, shape: Shape, rest: Color): Modifier {
+    if (!focused) return background(rest, shape)
+    val outline = LocalUiStyle.current.palette?.focusOutline
+    val fill = background(FocusedContainer, shape)
+    return if (outline == null) fill else fill.border(2.dp, outline, shape)
 }
 
 @Composable
@@ -396,13 +420,17 @@ internal fun SportsButton(
     role: Role = Role.Button,
     enabled: Boolean = true,
     readOnly: Boolean = false,
-    content: @Composable RowScope.(Color) -> Unit,
+    container: Color? = null,
+    content: @Composable RowScope.(SportsInk) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    val palette = LocalUiStyle.current.palette
+    val shape = RoundedCornerShape(11.dp)
+    val rest = container ?: palette?.raised ?: colors.onBackground.copy(alpha = .09f)
     Row(
-        modifier.heightIn(min = 39.dp).clip(RoundedCornerShape(11.dp))
-            .background(if (focused) colors.secondary else colors.onBackground.copy(alpha = .09f))
+        modifier.heightIn(min = 39.dp).clip(shape)
+            .sportsSurface(focused, shape, rest)
             .onFocusChanged { focused = it.isFocused }
             // Unavailable feeds remain readable and scrollable by D-pad,
             // including when every choice is already playing.
@@ -412,6 +440,9 @@ internal fun SportsButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
     ) {
-        content(if (focused) colors.onSecondary else colors.onBackground)
+        // A bright focus fill can require dark text, including on icons and badges.
+        val text = if (focused) FocusedContent else colors.onBackground
+        val idle = palette.takeUnless { focused }
+        content(SportsInk(text, idle?.link ?: text, idle?.mutedText))
     }
 }

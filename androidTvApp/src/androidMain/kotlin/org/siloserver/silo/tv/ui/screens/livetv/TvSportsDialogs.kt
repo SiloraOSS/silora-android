@@ -83,6 +83,7 @@ import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialogDefaults
 import org.siloserver.silo.tv.ui.components.tvDialogSurface
+import org.siloserver.silo.tv.ui.theme.FocusedContent
 
 @Composable
 private fun SportsDialog(width: Dp, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -174,12 +175,12 @@ private fun SportsOptionDialog(
             val active = current == index
             SportsButton(modifier.semantics { selected = active }, { choose(index) }) { ink ->
                 Column(Modifier.weight(1f)) {
-                    Text(label(index), color = ink, style = type.labelMedium,
+                    Text(label(index), color = ink.text, style = type.labelMedium,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (description != null) Text(description(index), color = ink.copy(alpha = .8f),
+                    if (description != null) Text(description(index), color = ink.secondary(.8f),
                         style = type.bodySmall, fontSize = 14.sp)
                 }
-                if (active) Icon(Icons.Filled.Check, null, Modifier.size(20.dp), tint = ink)
+                if (active) Icon(Icons.Filled.Check, null, Modifier.size(20.dp), tint = ink.accent)
             }
         }
     }
@@ -207,8 +208,8 @@ internal fun SportsPreferencesDialog(
             state::toggleScores, role = Role.Switch, enabled = !locked,
         ) { ink ->
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.tv_sports_hide_scores), color = ink, style = type.labelMedium)
-                if (locked) Text(stringResource(R.string.tv_sports_delayed), color = ink.copy(alpha = .8f),
+                Text(stringResource(R.string.tv_sports_hide_scores), color = ink.text, style = type.labelMedium)
+                if (locked) Text(stringResource(R.string.tv_sports_delayed), color = ink.secondary(.8f),
                     style = type.bodySmall, fontSize = 14.sp)
             }
             val icon = when {
@@ -216,24 +217,24 @@ internal fun SportsPreferencesDialog(
                 hidden -> Icons.Filled.CheckCircle
                 else -> Icons.Filled.RadioButtonUnchecked
             }
-            Icon(icon, null, Modifier.size(20.dp), tint = ink)
+            Icon(icon, null, Modifier.size(20.dp), tint = if (hidden && !locked) ink.accent else ink.text)
         }
         SportsButton(
             Modifier.fillMaxWidth().semantics { toggleableState = ToggleableState(state.showGameClock) },
             state::toggleGameClock, role = Role.Switch, enabled = !hidden,
         ) { ink ->
-            val color = if (hidden) ink.copy(alpha = .55f) else ink
+            val color = if (hidden) ink.text.copy(alpha = .55f) else ink.text
             Column(Modifier.weight(1f)) {
                 Text(stringResource(CommonR.string.sports_show_game_clock), color = color, style = type.labelMedium)
-                Text(stringResource(state.gameClockHint), color = if (hidden) color else ink.copy(alpha = .8f),
+                Text(stringResource(state.gameClockHint), color = if (hidden) color else ink.secondary(.8f),
                     style = type.bodySmall, fontSize = 14.sp)
             }
             Icon(if (state.showGameClock) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                null, Modifier.size(20.dp), tint = color)
+                null, Modifier.size(20.dp), tint = if (state.showGameClock && !hidden) ink.accent else color)
         }
         SportsButton(Modifier.fillMaxWidth().focusRequester(favorites), manage) { ink ->
-            Text(stringResource(R.string.tv_sports_manage), Modifier.weight(1f), color = ink, style = type.labelMedium)
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink)
+            Text(stringResource(R.string.tv_sports_manage), Modifier.weight(1f), color = ink.text, style = type.labelMedium)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink.text)
         }
         if (hasHiddenChannels) {
             val include = state.includeHiddenChannels
@@ -242,21 +243,21 @@ internal fun SportsPreferencesDialog(
                 state::toggleHiddenChannels, role = Role.Switch,
             ) { ink ->
                 Text(stringResource(R.string.live_tv_include_hidden_channels), Modifier.weight(1f),
-                    color = ink, style = type.labelMedium)
+                    color = ink.text, style = type.labelMedium)
                 Icon(if (include) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                    null, Modifier.size(20.dp), tint = ink)
+                    null, Modifier.size(20.dp), tint = if (include) ink.accent else ink.text)
             }
         }
         SportsButton(Modifier.fillMaxWidth(), { choosingAffiliates = true }) { ink ->
-            Text(stringResource(CommonR.string.sports_affiliates), Modifier.weight(1f), color = ink, style = type.labelMedium)
-            Text(stringResource(state.localAffiliates.label), color = ink.copy(alpha = .8f), style = type.labelMedium)
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink)
+            Text(stringResource(CommonR.string.sports_affiliates), Modifier.weight(1f), color = ink.text, style = type.labelMedium)
+            Text(stringResource(state.localAffiliates.label), color = ink.secondary(.8f), style = type.labelMedium)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink.text)
         }
         SportsButton(Modifier.fillMaxWidth(), { choosingMatching = true }) { ink ->
             Text(stringResource(CommonR.string.sports_channel_matching), Modifier.weight(1f),
-                color = ink, style = type.labelMedium)
-            Text(stringResource(state.channelMatching.label), color = ink.copy(alpha = .8f), style = type.labelMedium)
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink)
+                color = ink.text, style = type.labelMedium)
+            Text(stringResource(state.channelMatching.label), color = ink.secondary(.8f), style = type.labelMedium)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink.text)
         }
         LaunchedEffect(locked) { if (locked) favorites.requestFocus() else scores.requestFocus() }
     }
@@ -301,7 +302,7 @@ internal fun SportsFavoritesDialog(state: SportsGuideState, people: List<SportsF
             Text(stringResource(favoritesTitle(people)), Modifier.weight(1f), color = colors.onSurface,
                 style = type.headlineSmall)
             SportsButton(Modifier.focusRequester(done), onBack) { ink ->
-                Text(stringResource(CommonR.string.common_done), color = ink, style = type.labelMedium)
+                Text(stringResource(CommonR.string.common_done), color = ink.text, style = type.labelMedium)
             }
         }
         if (people.isEmpty()) {
@@ -314,10 +315,11 @@ internal fun SportsFavoritesDialog(state: SportsGuideState, people: List<SportsF
                 modifier.semantics { toggleableState = ToggleableState(active) },
                 { state.toggleFavorite(person) }, role = Role.Checkbox,
             ) { ink ->
-                Icon(if (active) Icons.Filled.Star else Icons.Filled.StarBorder, null, Modifier.size(21.dp), tint = ink)
-                Text(person.name, Modifier.weight(1f), color = ink, style = type.labelMedium,
+                Icon(if (active) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    null, Modifier.size(21.dp), tint = if (active) ink.accent else ink.text)
+                Text(person.name, Modifier.weight(1f), color = ink.text, style = type.labelMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(person.category, color = ink.copy(alpha = .78f), style = type.bodySmall, fontSize = 14.sp,
+                Text(person.category, color = ink.secondary(.78f), style = type.bodySmall, fontSize = 14.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -361,7 +363,7 @@ internal fun SportsChannels(
                     overflow = TextOverflow.Ellipsis)
             }
             SportsButton(Modifier.size(40.dp).focusRequester(close), onBack) { ink ->
-                Icon(Icons.Filled.Close, stringResource(CommonR.string.player_menu_close), Modifier.size(20.dp), tint = ink)
+                Icon(Icons.Filled.Close, stringResource(CommonR.string.player_menu_close), Modifier.size(20.dp), tint = ink.text)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -376,24 +378,24 @@ internal fun SportsChannels(
             if (canSort) {
                 val selection = stringResource(sort.label)
                 SportsButton(Modifier.semantics { stateDescription = selection }, { sorting = true }) { ink ->
-                    Icon(Icons.AutoMirrored.Filled.Sort, null, Modifier.size(18.dp), tint = ink)
-                    Text(stringResource(CommonR.string.sports_sort), color = ink, style = type.labelMedium,
+                    Icon(Icons.AutoMirrored.Filled.Sort, null, Modifier.size(18.dp), tint = ink.text)
+                    Text(stringResource(CommonR.string.sports_sort), color = ink.text, style = type.labelMedium,
                         fontSize = 14.sp, maxLines = 1)
                 }
             }
             if (card.participants.isNotEmpty() && !checking) {
                 SportsButton(Modifier.focusRequester(people), favorite) { ink ->
                     Icon(if (card.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
-                        null, Modifier.size(18.dp), tint = ink)
-                    Text(stringResource(favoritesTitle(card.participants)), color = ink, style = type.labelMedium,
+                        null, Modifier.size(18.dp), tint = if (card.favorite) ink.accent else ink.text)
+                    Text(stringResource(favoritesTitle(card.participants)), color = ink.text, style = type.labelMedium,
                         fontSize = 14.sp, maxLines = 1)
                 }
             }
             if (card.bouts.isNotEmpty() && !checking) {
                 SportsButton(Modifier.focusRequester(bouts), { lineup = !lineup }) { ink ->
-                    Icon(Icons.AutoMirrored.Filled.FormatListBulleted, null, Modifier.size(19.dp), tint = ink)
+                    Icon(Icons.AutoMirrored.Filled.FormatListBulleted, null, Modifier.size(19.dp), tint = ink.text)
                     Text(stringResource(if (lineup) CommonR.string.sports_channels_title else CommonR.string.sports_lineup),
-                        color = ink, style = type.labelMedium)
+                        color = ink.text, style = type.labelMedium)
                 }
             }
         }
@@ -402,9 +404,9 @@ internal fun SportsChannels(
                 var focused by remember { mutableStateOf(false) }
                 Text(
                     card.bouts[index], modifier.onFocusChanged { focused = it.isFocused }.focusable()
-                        .background(if (focused) colors.secondary else Color.Transparent, RoundedCornerShape(8.dp))
+                        .sportsSurface(focused, RoundedCornerShape(8.dp), Color.Transparent)
                         .padding(10.dp),
-                    color = if (focused) colors.onSecondary else colors.onSurface, style = type.bodySmall,
+                    color = if (focused) FocusedContent else colors.onSurface, style = type.bodySmall,
                 )
             }
         } else if (card.feeds.isEmpty()) {
@@ -439,8 +441,8 @@ internal fun SportsChannels(
                         reveal = if (expanded) null else feed.key
                     }, readOnly = checking) { ink ->
                         Icon(if (expanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            null, Modifier.size(21.dp), tint = ink)
-                        Text(title, Modifier.weight(1f), color = ink, style = type.titleSmall,
+                            null, Modifier.size(21.dp), tint = ink.text)
+                        Text(title, Modifier.weight(1f), color = ink.text, style = type.titleSmall,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     return@SportsChoices
@@ -452,27 +454,27 @@ internal fun SportsChannels(
                     if (logo != null) LiveChannelLogo(logo, Modifier.size(42.dp, 30.dp))
                     if (feed.channel.key in hiddenChannels) {
                         Icon(Icons.Outlined.VisibilityOff, stringResource(R.string.live_tv_group_hidden),
-                            Modifier.size(20.dp), tint = ink)
+                            Modifier.size(20.dp), tint = ink.text)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(feed.name, color = ink, style = type.titleSmall, maxLines = 2,
+                        Text(feed.name, color = ink.text, style = type.titleSmall, maxLines = 2,
                             overflow = TextOverflow.Ellipsis)
                         val subtitle = if (blocked == null) feed.subtitle else "${stringResource(blocked)}  ·  ${feed.source}"
-                        Text(subtitle, color = ink.copy(alpha = .78f),
+                        Text(subtitle, color = ink.secondary(.78f),
                             style = type.bodySmall, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     feed.segment?.let { segment ->
-                        Text(segment, Modifier.background(ink.copy(alpha = .09f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 9.dp, vertical = 4.dp), color = ink, style = type.labelSmall,
+                        Text(segment, Modifier.background(ink.text.copy(alpha = .09f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 9.dp, vertical = 4.dp), color = ink.text, style = type.labelSmall,
                             fontSize = 14.sp, maxLines = 1)
                     }
                     if (feed.fuzzy) {
                         val match = stringResource(CommonR.string.sports_matching_approximate)
                         Text("≈", Modifier.clearAndSetSemantics { stateDescription = match },
-                            color = ink.copy(alpha = .78f), style = type.labelMedium, fontSize = 17.sp)
+                            color = ink.secondary(.78f), style = type.labelMedium, fontSize = 17.sp)
                     }
                     Icon(if (blocked == null) Icons.Filled.PlayArrow else Icons.Filled.Lock,
-                        null, Modifier.size(21.dp), tint = ink)
+                        null, Modifier.size(21.dp), tint = if (blocked == null) ink.accent else ink.text)
                 }
             }
         }

@@ -89,6 +89,8 @@ import org.siloserver.silo.common.livetv.SportsFavorite
 import org.siloserver.silo.common.livetv.SportsFilter
 import org.siloserver.silo.common.livetv.SportsGroupRow
 import org.siloserver.silo.common.livetv.SportsPlaylistGroup
+import org.siloserver.silo.common.ui.theme.LocalUiStyle
+import org.siloserver.silo.common.ui.theme.palette
 
 @Composable
 internal fun PhoneSportsEvents(
@@ -205,8 +207,9 @@ private fun SportsIdentity(card: SportsCard, showFavorite: Boolean = false) {
             Modifier.size(16.dp), liveAccent)
         Text(card.league, Modifier.weight(1f), fontSize = 13.sp, color = colors.onSurfaceVariant,
             maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-        if (card.live) Box(Modifier.size(7.dp).background(colors.error, CircleShape))
-        Text(card.status, fontSize = 13.sp, color = if (card.live) colors.error else colors.onSurface,
+        val statusColor = if (card.live) LocalUiStyle.current.palette?.link ?: colors.error else colors.onSurface
+        if (card.live) Box(Modifier.size(7.dp).background(statusColor, CircleShape))
+        Text(card.status, fontSize = 13.sp, color = statusColor,
             fontWeight = FontWeight.SemiBold)
     }
 }

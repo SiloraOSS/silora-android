@@ -53,11 +53,12 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import org.siloserver.silo.common.ui.marquee.MarqueeColors
 import org.siloserver.silo.common.ui.marquee.rememberReduceMotion
+import org.siloserver.silo.common.ui.theme.UiStylePalette
 import org.siloserver.silo.tv.ui.components.tvShowImeOnSelect
 
 /**
- * TV text field in the first-run look: glass at rest, white with black ink
- * when focused. SELECT opens the keyboard ([tvShowImeOnSelect]), so focus
+ * TV text field with first-run colors unless a screen supplies its own palette.
+ * SELECT opens the keyboard ([tvShowImeOnSelect]), so focus
  * moving through the form never raises it by itself.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -77,6 +78,7 @@ fun TvMarqueeField(
     isError: Boolean = false,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
+    stylePalette: UiStylePalette? = null,
     onFocusChange: (Boolean) -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -88,7 +90,10 @@ fun TvMarqueeField(
     val reduceMotion = rememberReduceMotion()
     val scale by animateFloatAsState(if (focused && !reduceMotion) 1.04f else 1f, label = "tvMarqueeFieldScale")
     val shape = RoundedCornerShape(TvMarqueeMetrics.FieldCorner)
-    val ink = if (focused) Color.Black else MarqueeColors.Ink
+    val ink = if (focused) stylePalette?.onFocusedSurface ?: Color.Black else stylePalette?.text ?: MarqueeColors.Ink
+    val fill = if (focused) stylePalette?.focusedSurface ?: MarqueeColors.Ink
+        else stylePalette?.surface ?: Color.White.copy(alpha = if (isError) 0.06f else 0.08f)
+    val hint = stylePalette?.let { if (focused) it.onFocusedSurface.copy(alpha = .85f) else it.mutedText }
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -100,7 +105,7 @@ fun TvMarqueeField(
             textDirection = TextDirection.Content,
             textAlign = TextAlign.Left,
         ),
-        cursorBrush = SolidColor(if (focused) Color.Black else MarqueeColors.Ink),
+        cursorBrush = SolidColor(ink),
         visualTransformation = if (isSecure && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
             keyboardType = if (isSecure) KeyboardType.Password else keyboardType,
@@ -113,13 +118,17 @@ fun TvMarqueeField(
             .fillMaxWidth()
             .height(TvMarqueeMetrics.FieldHeight)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .background(if (focused) MarqueeColors.Ink else Color.White.copy(alpha = if (isError) 0.06f else 0.08f), shape)
+            .background(fill, shape)
             .border(
-                width = if (isError) 1.5.dp else 1.dp,
+                width = when {
+                    isError -> 1.5.dp
+                    focused && stylePalette != null -> 2.dp
+                    else -> 1.dp
+                },
                 color = when {
                     isError -> MarqueeColors.Error.copy(alpha = 0.75f)
-                    focused -> Color.Transparent
-                    else -> Color.White.copy(alpha = 0.12f)
+                    focused -> stylePalette?.focusOutline ?: Color.Transparent
+                    else -> stylePalette?.border ?: Color.White.copy(alpha = 0.12f)
                 },
                 shape = shape,
             )
@@ -148,14 +157,14 @@ fun TvMarqueeField(
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = if (focused) Color.Black.copy(alpha = 0.45f) else MarqueeColors.InkTertiary,
+                    tint = hint ?: if (focused) Color.Black.copy(alpha = 0.45f) else MarqueeColors.InkTertiary,
                     modifier = Modifier.size(16.dp),
                 )
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) {
                         Text(
                             placeholder,
-                            color = if (focused) Color.Black.copy(alpha = 0.4f) else MarqueeColors.InkTertiary,
+                            color = hint ?: if (focused) Color.Black.copy(alpha = 0.4f) else MarqueeColors.InkTertiary,
                             fontSize = TvMarqueeMetrics.FieldFont,
                             maxLines = 1,
                         )

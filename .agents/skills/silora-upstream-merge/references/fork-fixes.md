@@ -212,6 +212,14 @@ and playback behavior. Verify the following after upstream changes.
   and trailing separators from isolated offline cards and named segments.
   Keep UFC Freedom, Fight Night and regular UFC numbers separate even
   when station labels repeat the promotion before the full title.
+- **UI style.** In `TvSportsGuide` and `TvSportsDialogs`, check the active
+  palette on event rows, the channel picker, options, favorites, filters
+  and bout lists. Keep the focus outline and matching text on dark and
+  bright focused surfaces, including unavailable Multiview feeds. Pass
+  the palette to `TvMarqueeField` for sports search only. In
+  `PhoneSportsCards`, check live status contrast in the list and details.
+  Compare Amber with Default and Silo. Run `TvSportsPreferencesTest`,
+  `TvMultiviewSportsTest`, `PhoneSportsGuideTest` and `PhoneMultiviewSportsTest`.
 - **Channel choices.** In `SportsChannelOrder`, rank already matched feeds
   across playlists by matching league event, other event, team, national,
   regional sports and local affiliate. Preserve ties and classify from
