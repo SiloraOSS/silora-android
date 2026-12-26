@@ -311,6 +311,149 @@ class DvrScheduleTest {
         assertNull(removed.airings.firstOrNull())
     }
 
+    private fun DvrRule.onHls() = copy(program = program.copy(channel = program.channel.copy(hls = true)))
+    private fun DvrLibrary.paused() = suspendSchedules(DvrIssue.Source, channel.playlist, removed = false)
+
+    @Test fun reviewedTransportSurvivesMissingCoverageCorrectionsAndLateExpansions() {
+        val later = program.shift(7200)
+        val scheduled = DvrSchedule.saveRule(library, series, listOf(program, later), now).paused()
+        val hls = series.onHls()
+        for (guide in listOf(emptyList(), listOf(hls.program))) {
+            val restarted = DvrSchedule.saveRule(scheduled, hls, guide, now)
+            assertEquals(scheduled.airings.map { it.id }, restarted.airings.map { it.id })
+            for (old in scheduled.airings) {
+                val row = restarted.airing(old.id)!!
+                assertTrue(row.canArm && row.revision > old.revision)
+                assertEquals(old.program.copy(channel = hls.program.channel), row.program)
+            }
+            // This snapshot started before the TS -> HLS switch.
+            val listings = listOf(program.shift(300), later, later.shift(7200))
+            val refreshed = restarted.refresh(*listings.toTypedArray())
+            assertEquals(listings.map { it.copy(channel = hls.program.channel) }, refreshed.airings.map { it.program })
+            assertEquals(restarted.airings.first().id, refreshed.airings.first().id)
+            val back = DvrSchedule.saveRule(refreshed.paused(), series, emptyList(), now)
+            assertEquals(listings, back.airings.map { it.program })
+            assertTrue(back.airings.all { it.canArm })
+        }
+    }
+
+    @Test fun restartingSharedSeriesKeepsTheIndependentClockWhenItSplitsAndRejoins() {
+        val manual = program.copy(guide = false, title = "My time slot")
+        val independent = DvrSchedule.save(library, request.copy(program = manual, padding = DvrPadding(3, 1)), now)
+        val first = DvrSchedule.saveRule(independent, series, listOf(program), now)
+        val other = series.copy(id = dvrId(), padding = DvrPadding(1, 2))
+        val both = DvrSchedule.saveRule(first, other, listOf(program), now).paused()
+        val hls = series.onHls()
+        val restarted = DvrSchedule.saveRule(both, hls, listOf(hls.program), now)
+        val clock = restarted.airings.single()
+        assertTrue(clock.independent && clock.canArm)
+        assertEquals(manual.copy(channel = hls.program.channel), clock.program)
+        assertEquals(DvrPadding(3, 1), clock.ownPadding)
+        assertEquals(clock.ownPadding, clock.padding)
+        assertEquals(setOf(other.id, series.id), clock.ruleIds)
+        assertTrue(restarted.rules.single { it.id == other.id }.suspended)
+        val split = restarted.refresh(program.shift(600))
+        assertEquals(setOf(other.id), split.airing(request.id)?.ruleIds)
+        assertEquals(hls.program.shift(600), split.airings.single { !it.independent }.program)
+        val together = split.refresh(program).airings.single()
+        assertEquals(clock.id, together.id)
+        assertEquals(clock.ruleIds, together.ruleIds)
+        assertEquals(clock.program, together.program)
+    }
+
+    @Test fun correctionOntoASuspendedOneOffKeepsTheReviewedSharedFallback() {
+        val manual = program.copy(guide = false, title = "Fixed window")
+        val shared = DvrSchedule.saveRule(schedule(manual), series, listOf(program), now)
+        val moved = program.shift(600)
+        val other = DvrAiring(moved.copy(title = "Separate timer"), disk, now)
+        val paused = DvrSchedule.save(shared, other, now).paused()
+        val restarted = DvrSchedule.saveRule(paused, series.onHls(), emptyList(), now)
+        val corrected = restarted.refresh(moved)
+        assertEquals(paused.airing(other.id), corrected.airing(other.id))
+        val fallback = corrected.airings.single { it.canArm }
+        assertTrue(fallback.channel.hls && fallback.independent)
+        assertEquals(request.id, fallback.id)
+        assertEquals(setOf(series.id), fallback.ruleIds)
+        assertEquals(DvrIssue.GuideChange, fallback.issue)
+        assertEquals(DvrIssue.None, corrected.refresh(program).airing(request.id)?.issue)
+    }
+
+    @Test fun reactivatingManualAndSeriesRulesOnlyUpdatesSameChannelExceptions() {
+        for (guide in listOf(false, true)) {
+            val rule = series.copy(program = program.copy(guide = guide))
+            val scheduled = DvrSchedule.saveRule(library, rule, listOf(program), now)
+            val first = scheduled.airings.first()
+            val pinned = program.shift(900).copy(guide = !guide, title = "My exception")
+            val edit = first.copy(program = pinned, padding = DvrPadding(2, 5))
+            val paused = DvrSchedule.save(scheduled, edit, now).paused()
+            val hls = rule.onHls()
+            val restarted = DvrSchedule.saveRule(paused, hls, listOf(program), now).refresh(program)
+            assertEquals(scheduled.airings.size, restarted.airings.size)
+            val kept = restarted.airing(first.id)!!
+            assertTrue(kept.canArm && kept.fixed && kept.independent)
+            assertEquals(pinned.copy(channel = hls.program.channel), kept.program)
+            assertEquals(first.program, kept.original)
+            assertEquals(edit.padding, kept.padding)
+            assertTrue(restarted.airings.all { it.channel.hls })
+
+            val other = edit.copy(program = pinned.copy(channel = channel.copy(playlist = "other")))
+            val blocked = DvrSchedule.save(scheduled, other, now)
+                .suspendSchedules(DvrIssue.Authorization, null, removed = false)
+            val confirmed = DvrSchedule.saveRule(blocked, hls, listOf(program), now)
+            assertEquals(blocked.airing(first.id), confirmed.airing(first.id))
+            assertFalse(confirmed.airing(first.id)!!.canArm)
+            assertEquals(scheduled.airings.size, confirmed.airings.size)
+        }
+    }
+
+    @Test fun onlyTheRestartedReasonCanRecordAfterASharedClockAndSeriesSeparate() {
+        val clock = series.copy(id = dvrId(), program = program.copy(guide = false))
+        val padded = series.copy(padding = DvrPadding(late = 30))
+        val guideFirst = DvrSchedule.saveRule(library, padded, listOf(program), now)
+        val shared = DvrSchedule.saveRule(guideFirst, clock, emptyList(), now).paused()
+        val clocks = DvrSchedule.saveRule(shared, clock.onHls(), emptyList(), now)
+        assertTrue(clocks.airings.all { it.canArm && it.channel.hls })
+        assertEquals(program.end, clocks.airings.first().end)
+        assertEquals(padded.padding, clocks.rules.single { it.suspended }.padding)
+        assertEquals(clocks, clocks.refresh(program.shift(600)))
+        val both = DvrSchedule.saveRule(clocks, padded.onHls(), listOf(program), now)
+        assertEquals(program.end + 1800, both.airings.first().end)
+        assertTrue(both.airings.all { it.channel.hls && it.canArm })
+        val left = DvrSchedule.stopRule(clocks, clock.id).airings.single()
+        assertEquals(setOf(series.id), left.ruleIds)
+        assertFalse(left.canArm)
+
+        val clockFirst = DvrSchedule.saveRule(library, clock, emptyList(), now)
+        val sharedClock = DvrSchedule.saveRule(clockFirst, series, listOf(program), now).paused()
+        val shows = DvrSchedule.saveRule(sharedClock, series.onHls(), emptyList(), now)
+        val shifted = shows.refresh(program.shift(600))
+        assertEquals(series.onHls().program.shift(600), shifted.airings.single { it.canArm }.program)
+        assertTrue(shifted.airings.filter { clock.id in it.ruleIds }.all { !it.canArm })
+        val restored = shifted.refresh(program)
+        val together = restored.airings.single { it.canArm }
+        assertEquals(series.onHls().program, together.program)
+        assertEquals(setOf(clock.id, series.id), together.ruleIds)
+        assertTrue(restored.rules.single { it.id == clock.id }.suspended)
+        assertEquals(restored, restored.refresh(program))
+    }
+
+    @Test fun reactivationLeavesSkipsFilesAndRecoveryOnTheirOriginalTransport() {
+        val shows = (0L..4L).map { program.shift(it * 7200) }
+        val scheduled = DvrSchedule.saveRule(library, series, shows, now)
+        val (skipped, completed, recovering, active, pending) = scheduled.airings
+        val media = listOf(completed, recovering, active).associate { it.id to DvrRecording(it.id) }
+        val paused = DvrSchedule.skip(scheduled, skipped.id)
+            .replace(completed.copy(status = DvrStatus.Completed))
+            .replace(recovering.copy(fixed = true, issue = DvrIssue.Interrupted))
+            .replace(active.copy(status = DvrStatus.Recording))
+            .copy(recordings = media).paused()
+        val restarted = DvrSchedule.saveRule(paused, series.onHls(), shows, now)
+        assertEquals(media, restarted.recordings)
+        assertEquals(shows.size, restarted.airings.size)
+        assertEquals(pending.id, restarted.airings.single { it.canArm && it.channel.hls }.id)
+        for (row in paused.airings.filter { it.id != pending.id }) assertEquals(row, restarted.airing(row.id))
+    }
+
     @Test fun oneOffFromNowUsesExactlyTheReviewedEnd() {
         val current = program.shift(-4400)
         val airing = request.copy(program = current, immediate = true, end = now + 600)

@@ -2272,6 +2272,12 @@ DvrStorageSettings cancel a blocked picker call as the profile changes,
 then check cold cleanup preserves all grants referenced by other owners,
 old recordings or Timeshift. See DvrConnectionsTest and DvrNavigationTest.
 
+DvrScheduleTest covers a TS to HLS change, a missing guide, independent
+requests on the same airing, edited exceptions, old refresh callbacks and
+both activation orders of a paused clock and series. Keep the reviewed
+transport on the writer. Check DvrTimerEditor and DvrReviewPanel show that
+format before saving. See DvrNavigationTest.
+
 ## TV standby recording trial (`tv-dvr-standby`)
 
 Keep the DVR1A fixture components in `androidTvApp/src/debug`. The TV main

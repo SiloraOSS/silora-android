@@ -76,9 +76,9 @@ internal fun DvrTimerEditor(
         else -> R.string.dvr_manual
     }
 
-    fun review() {
+    fun reviewProgram(selected: DvrProgram) {
         val now = clockSeconds()
-        val show = program.copy(title = program.title.trim())
+        val show = selected.copy(title = selected.title.trim())
         problem = when {
             show.title.isBlank() -> R.string.dvr_title_required
             show.end <= show.start -> R.string.dvr_valid_window
@@ -98,6 +98,17 @@ internal fun DvrTimerEditor(
             val basis = airing ?: DvrAiring(show, target, now)
             DvrDraft(airing = basis.copy(program = show, fixed = fixed, padding = padding))
         }
+    }
+
+    fun review() {
+        if (rule?.suspended == true || airing?.issue == DvrIssue.Source) {
+            val selected = program
+            var current = selected.channel
+            operation.run(onSuccess = { reviewProgram(selected.copy(channel = current)) }) {
+                current = controls.currentTransport(selected.channel)
+                DvrIssue.None
+            }
+        } else reviewProgram(program)
     }
 
     if (draft != null && existingRule == null) {

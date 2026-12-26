@@ -55,6 +55,7 @@
     <string name="dvr_date_time">%1$s · %2$s</string>
     <string name="dvr_window">%1$s – %2$s</string>
     <string name="dvr_source">%1$s · %2$s</string>
+    <string name="dvr_review_source">%1$s · %2$s · %3$s</string>
     <string name="dvr_no_days">Choose at least one day.</string>
     <string name="dvr_daily">Every day</string>
 

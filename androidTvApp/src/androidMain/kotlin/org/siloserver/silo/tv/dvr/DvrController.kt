@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.livetv.LivePlaylist
+import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.tv.ui.screens.livetv.liveTvHttpClient
@@ -109,6 +110,12 @@ internal class DvrController private constructor(
     }
 
     override suspend fun channels() = guide.channels()
+    override suspend fun currentTransport(channel: DvrChannel) = withContext(Dispatchers.IO) {
+        val source = reloadPlaylists().firstOrNull { it.enabled && it.key == channel.playlist }
+        // Only change the format of this exact subscription. The review
+        // must still find the channel and check the rendition before save.
+        if (source == null) channel else channel.copy(hls = source.transport == LiveTransport.Hls)
+    }
     override suspend fun search(query: String) = guide.search(query, dvrNow())
     override suspend fun updateGuide(playlist: String) = change {
         val issue = guide.update(playlist)

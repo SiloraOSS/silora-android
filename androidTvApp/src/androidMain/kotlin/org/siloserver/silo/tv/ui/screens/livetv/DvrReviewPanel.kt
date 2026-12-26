@@ -173,7 +173,11 @@ internal fun DvrReviewPanel(
             stringResource(if (applySettings) R.string.dvr_review_settings else R.string.dvr_review),
             operation,
             summary = {
-                if (program != null) DvrHint(stringResource(R.string.dvr_source, program.channel.name, program.channel.source))
+                if (program != null) {
+                    val format = stringResource(if (program.channel.hls) R.string.live_tv_transport_hls
+                        else R.string.live_tv_transport_mpeg_ts)
+                    DvrHint(stringResource(R.string.dvr_review_source, program.channel.name, program.channel.source, format))
+                }
                 if (rule != null) DvrHint(dvrDays(rule.weekdays))
                 if (applySettings) {
                     DvrHint(pluralStringResource(R.plurals.dvr_affected, snapshot.changed, snapshot.changed))

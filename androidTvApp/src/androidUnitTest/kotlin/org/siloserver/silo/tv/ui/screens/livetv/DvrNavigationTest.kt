@@ -115,6 +115,8 @@ class DvrNavigationTest {
         var conflicts = listOf<DvrAiring>()
         var selectable: List<DvrChannel>? = null
         var recorded: DvrAiring? = null
+        var transport: Boolean? = null
+        override suspend fun currentTransport(channel: DvrChannel) = channel.copy(hls = transport ?: channel.hls)
         var deleted: String? = null
         var skipped: String? = null
         var reads = 0
@@ -221,6 +223,18 @@ class DvrNavigationTest {
             assertEquals(internal, job.destination)
             assertFalse(closed || played)
         }
+    }
+
+    @Test fun pausedTimerShowsTheNewTransportBeforeSavingTheSameChannel() {
+        val row = DvrAiring(program, internal, now, issue = DvrIssue.Source, status = DvrStatus.Attention)
+        val controls = Controls(library.replace(row)).apply { transport = true }
+        launch(controls, DvrPage.Details(row.id))
+        send("Edit this airing")
+        send("Review recording")
+        ui.onNodeWithText("HLS (experimental)", substring = true).assertExists()
+        ui.runOnIdle { assertEquals(null, controls.recorded) }
+        send("Save schedule")
+        ui.runOnIdle { assertEquals(channel.copy(hls = true), controls.recorded?.program?.channel) }
     }
 
     @Test fun timerWithNoAlarmAccessNeverLooksReady() {

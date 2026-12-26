@@ -101,6 +101,7 @@ internal interface DvrControls {
     fun abandon(uri: Uri)
     suspend fun settings(settings: DvrSettings, token: DvrReviewToken? = null): DvrIssue
     suspend fun channels(): List<DvrChannel>
+    suspend fun currentTransport(channel: DvrChannel): DvrChannel = channel
     suspend fun search(query: String): List<DvrProgram>
     suspend fun review(airing: DvrAiring): DvrReview
     suspend fun review(rule: DvrRule): DvrReview

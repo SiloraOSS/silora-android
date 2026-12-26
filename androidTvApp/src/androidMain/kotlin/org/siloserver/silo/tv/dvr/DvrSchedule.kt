@@ -23,6 +23,20 @@ private val DvrProgram.slot get() = Slot(channel.playlist, channel.id, start, en
 private val DvrAiring.anchor get() = original ?: program
 private val DvrAiring.exception get() = fixed && original != null
 private val DvrAiring.blocked get() = pending && !canArm && issue != DvrIssue.Timeout
+private val suspensionIssues = setOf(DvrIssue.Source, DvrIssue.Channel, DvrIssue.Authorization)
+
+// A guide row may have been read before the viewer changed transport.
+// Only the reviewed timer or rule supplies the writer's transport.
+private fun DvrProgram.withTransport(reviewed: DvrChannel) =
+    if (channel.hls == reviewed.hls || !channel.same(reviewed)) this
+    else copy(channel = channel.copy(hls = reviewed.hls))
+
+// A split can leave a suspended clock at the series' original slot. It
+// neither consumes the corrected episode nor prevents the two rejoining.
+private fun DvrLibrary.pausedClock(row: DvrAiring, original: DvrProgram) =
+    row.pending && row.issue in suspensionIssues && !row.independent && !row.program.guide &&
+        !row.immediate && !row.exception && !hasStarted(row) && row.program.sameSlot(original) &&
+        row.ruleIds.isNotEmpty() && row.ruleIds.all { id -> rules.any { it.id == id && !it.series && it.suspended } }
 
 private fun DvrLibrary.liveSlot(program: DvrProgram) =
     airings.firstOrNull { !it.finished && it.program.sameSlot(program) }
@@ -134,13 +148,16 @@ internal object DvrSchedule {
             val keep = old.exception || matching != null ||
                 updated.series && (updated.matches(old.program) || updated.matches(anchor))
             if (!keep) return@mapNotNull changed.detach(old, updated.id)
-            val renamed = if (matching != null && !old.independent && old.ruleIds.size == 1)
-                old.copy(program = matching) else old
+            val retained = if (matching != null && !old.independent && old.ruleIds.size == 1)
+                matching else old.program
             // Saving the reactivation preview is the explicit opt-in. An
             // ordinary background refresh never changes a suspension.
             val restart = previous?.suspended == true && old.program.channel.same(updated.program.channel) &&
-                old.issue in setOf(DvrIssue.Source, DvrIssue.Channel, DvrIssue.Authorization)
-            val request = if (restart) renamed.copy(issue = DvrIssue.None) else renamed
+                old.issue in suspensionIssues
+            val request = old.copy(
+                program = if (restart || !old.blocked) retained.withTransport(updated.program.channel) else old.program,
+                issue = if (restart) DvrIssue.None else old.issue,
+            )
             changed.revise(old, request, explicit = true)
         }
         val draft = changed.copy(airings = revised)
@@ -251,6 +268,7 @@ internal object DvrSchedule {
         val rejoined = mutableSetOf<String>()
         val occupied = airings.associateByTo(mutableMapOf()) { it.program.slot }
         val series = rules.filter { it.series }.mapTo(hashSetOf()) { it.id }
+        val runningSeries = rules.filter { it.series && !it.suspended }.mapTo(hashSetOf()) { it.id }
         val corrected = airings.mapNotNull { old ->
             val previous = old.program
             if (!old.pending || old.blocked || old.exception || old.immediate || hasStarted(old) || old.end <= now ||
@@ -266,9 +284,12 @@ internal object DvrSchedule {
                     val anchor = previous.copy(title = rule.program.title, guide = true)
                     val candidates = programs.filter(anchor::couldBeCorrection)
                     if (candidates.any(previous::sameSlot)) continue
-                    if (candidates.size == 1) {
+                    // A suspended destination cannot accept a transfer.
+                    // Keep the reviewed fallback until the conflict clears.
+                    val match = candidates.singleOrNull()
+                    if (match != null && occupied[match.slot]?.blocked != true) {
                         moving.add(rule.id)
-                        transfers.add(Transfer(rule, anchor, candidates.single()))
+                        transfers.add(Transfer(rule, anchor, match))
                     } else if (candidates.isNotEmpty() || programs.covers(previous)) ambiguous = true
                 }
                 val issue = when {
@@ -278,7 +299,9 @@ internal object DvrSchedule {
                 }
                 return@mapNotNull revise(old, old.copy(ruleIds = old.ruleIds - moving, issue = issue))
             }
-            if (old.fixed) return@mapNotNull old
+            // Restarting only the clock sharing a series slot must not let
+            // the next guide correction spin off a suspended series writer.
+            if (old.fixed || !old.independent && old.ruleIds.none(runningSeries::contains)) return@mapNotNull old
             val candidates = programs.filter { old.anchor.couldBeCorrection(it) }
             val exact = candidates.firstOrNull { previous.sameSlot(it) }
             val match = exact ?: candidates.singleOrNull()
@@ -289,6 +312,7 @@ internal object DvrSchedule {
                 !it.program.guide && it.pending && !it.blocked && !it.exception && !it.immediate && !hasStarted(it)
             }
             val clockOnly = clock?.takeIf { !it.independent && it.ruleIds.none(series::contains) }
+                ?: collision?.takeIf { it.channel.hls == previous.channel.hls && pausedClock(it, old.anchor) }
             if (match != null && clock != null && clockOnly == null && !old.independent && old.ruleIds.isNotEmpty()) {
                 val moving = rules.filter { it.series && !it.suspended && it.id in old.ruleIds }
                 if (moving.size == old.ruleIds.size) {
@@ -305,7 +329,7 @@ internal object DvrSchedule {
                 val moved = !previous.sameSlot(match)
                 if (clockOnly != null) rejoined.add(clockOnly.id)
                 val aligned = old.copy(
-                    program = match,
+                    program = match.withTransport(previous.channel),
                     original = if (moved) old.anchor else old.original,
                     previous = if (moved) previous else old.previous,
                     issue = if (old.issue == DvrIssue.GuideChange) DvrIssue.None else old.issue,
@@ -344,18 +368,23 @@ internal object DvrSchedule {
             val old = bySlot[program.slot]
             if (old != null) {
                 if (!old.pending || old.blocked || old.exception || old.immediate || hasStarted(old) || rule.id in old.ruleIds) continue
-                byId[old.id] = revise(old, old.copy(ruleIds = old.ruleIds + rule.id), explicit)
+                val shared = old.copy(
+                    program = if (explicit) old.program.withTransport(rule.program.channel) else old.program,
+                    ruleIds = old.ruleIds + rule.id,
+                )
+                byId[old.id] = revise(old, shared, explicit)
             } else {
                 // Edits, skips and completed recordings consume their old as
                 // well as their corrected guide slot. Distinct reruns survive.
                 if (protected.any {
+                    if (movedFrom != null && pausedClock(it, movedFrom)) return@any false
                     val anchor = if (!it.anchor.guide && rule.id in it.ruleIds) it.anchor.copy(title = rule.program.title)
                         else it.anchor
                     anchor.sameSlot(program) || program.guide && (anchor.couldBeCorrection(program) ||
                         it.program.couldBeCorrection(program))
                 }) continue
                 val added = DvrAiring(
-                    program = program, destination = destination, created = rule.created,
+                    program = program.withTransport(rule.program.channel), destination = destination, created = rule.created,
                     ruleIds = setOf(rule.id), independent = false,
                     original = movedFrom, previous = movedFrom,
                 )
@@ -369,10 +398,12 @@ internal object DvrSchedule {
     // Multiple reasons share one writer. Union the requested padding, then
     // recompute when a reason disappears. An explicit one-off edit wins.
     private fun DvrLibrary.revise(old: DvrAiring?, request: DvrAiring, explicit: Boolean = false): DvrAiring {
+        val owners = rules.filter { it.id in request.ruleIds }
+        val activeOwners = owners.filterNot { it.suspended }
         val offsets = buildList {
             if (request.independent) add(request.ownPadding ?: settings.padding)
             if (!request.exception) {
-                for (rule in rules) if (rule.id in request.ruleIds) add(rule.padding ?: settings.padding)
+                for (rule in activeOwners) add(rule.padding ?: settings.padding)
             }
         }
         val padding = if (request.exception || request.ruleIds.isEmpty()) request.ownPadding else DvrPadding(
@@ -385,17 +416,21 @@ internal object DvrSchedule {
             padding = padding,
         )
         if (timed == old) return old
+        // A split or removal can leave the former shared slot with only
+        // suspended reasons. It must wait for its own explicit reactivation.
+        val paused = if (!timed.independent && activeOwners.isEmpty()) owners.firstOrNull() else null
         val tooLong = timed.end - timed.start !in 1..dvrMaxSeconds
         require(!explicit || !tooLong)
         val issue = when {
             timed.blocked -> timed.issue
+            paused != null -> paused.issue.takeIf { it in suspensionIssues } ?: DvrIssue.Source
             tooLong -> DvrIssue.Timeout
             timed.issue == DvrIssue.Timeout -> DvrIssue.None
             else -> timed.issue
         }
         return timed.copy(
             revision = if (old == null) 1 else old.revision + 1,
-            status = if (timed.blocked || tooLong) DvrStatus.Attention else DvrStatus.Pending,
+            status = if (timed.blocked || paused != null || tooLong) DvrStatus.Attention else DvrStatus.Pending,
             issue = issue,
         )
     }
