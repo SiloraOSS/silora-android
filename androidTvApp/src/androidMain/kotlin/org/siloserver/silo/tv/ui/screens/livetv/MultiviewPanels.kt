@@ -13,21 +13,25 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ChangeCircle
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VerticalSplit
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -64,6 +68,13 @@ import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 import org.siloserver.silo.tv.ui.screens.player.playerFocusBorder
 
+// These directions refer to physical D-pad buttons, even in right-to-left locales.
+internal enum class CarouselButton(val angle: Float, val description: Int) {
+    Left(90f, R.string.live_mv_left),
+    Down(0f, R.string.live_mv_down),
+    Right(-90f, R.string.live_mv_right),
+}
+
 @Composable
 internal fun MultiviewTileLabel(
     channel: LiveChannel,
@@ -72,6 +83,7 @@ internal fun MultiviewTileLabel(
     source: String? = null,
     compact: Boolean = false,
     hideScores: Boolean = false,
+    button: CarouselButton? = null,
 ) {
     val chrome = TvPlayerChrome
     val style = if (compact) Modifier.height(30.dp).background(Color.Black.copy(alpha = .75f), RoundedCornerShape(6.dp))
@@ -81,6 +93,11 @@ internal fun MultiviewTileLabel(
         horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (button != null) {
+            Icon(Icons.Rounded.ArrowDownward, stringResource(button.description),
+                Modifier.size(22.dp).background(chrome.FocusFill, RoundedCornerShape(5.dp))
+                    .padding(2.dp).rotate(button.angle), tint = chrome.Ink)
+        }
         channel.logo?.let { LiveChannelLogo(it, Modifier.size(34.dp, 22.dp)) }
         val display = channel.displayName.sportsDisplayText(hideScores, stringResource(CommonR.string.sports_channel_fallback))
         val name = if (source == null) display else display.removeSuffix(" · $source")
@@ -420,6 +437,8 @@ internal fun MultiviewActions(
     onAdd: (() -> Unit)? = null,
     onTogglePip: (() -> Unit)? = null,
     pip: Boolean = false,
+    carousel: Boolean = false,
+    onToggleCarousel: (() -> Unit)? = null,
     onSwap: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
@@ -435,7 +454,11 @@ internal fun MultiviewActions(
                 if (pip) ActionRow(R.string.live_mv_side_by_side, Icons.Rounded.VerticalSplit, onTogglePip)
                 else ActionRow(R.string.live_mv_pip, Icons.Rounded.PictureInPictureAlt, onTogglePip)
             }
-            ActionRow(R.string.live_mv_swap, Icons.Rounded.SwapHoriz, onSwap)
+            if (onToggleCarousel != null) {
+                if (carousel) ActionRow(R.string.live_mv_standard, Icons.Rounded.GridView, onToggleCarousel)
+                else ActionRow(R.string.live_mv_carousel, Icons.Rounded.ViewCarousel, onToggleCarousel)
+            }
+            if (!carousel) ActionRow(R.string.live_mv_swap, Icons.Rounded.SwapHoriz, onSwap)
         }
         LaunchedEffect(Unit) { first.requestFocus() }
     }

@@ -215,6 +215,9 @@ internal fun LiveChannelPlayer(
     val canSplit by rememberUpdatedState(fullscreen && !searchOpen && replay == null && !requestHls)
     val verified by rememberUpdatedState(verifiedConnections)
     val sources by rememberUpdatedState(multiviewSources)
+    // Extra players can survive promotion of a different primary.
+    val currentChannel by rememberUpdatedState(channel)
+    val recall by rememberUpdatedState(onRecall)
     LifecycleResumeEffect(split) {
         onPauseOrDispose { split.dispose() }
     }
@@ -426,6 +429,7 @@ internal fun LiveChannelPlayer(
 
         fun recoverLive(temporary: Boolean, problem: MultiviewProblem? = null) {
             if (tune.transport == null) return
+            if (split.losingPrimary(channel, recall, problem)) return
             updateBufferSpeed(false)
             adaptive = null
             val waitMs = tune.recover(temporary, problem, SystemClock.elapsedRealtime(), releaseSource = { failed ->
@@ -606,7 +610,10 @@ internal fun LiveChannelPlayer(
                     updateBufferSpeed(false)
                     LiveTile.open(context, liveHttp, target, other, loadControl, engine, capacity > 0, useAdaptive,
                         preferSurroundSound,
-                        ChannelTrace.create(true, debugLogging, collectStats), failed)
+                        ChannelTrace.create(true, debugLogging, collectStats)) { problem ->
+                        split.losingExtra(currentChannel, other.key)
+                        failed(problem)
+                    }
                 },
             )
         }
@@ -983,9 +990,12 @@ internal fun LiveChannelPlayer(
         if (!it.hasFocus) shortcutPresses.cancelPending()
     }.focusable() else Modifier
     Box(modifier.background(Color.Black).then(remote)) {
-        LivePictures(player, channel, if (multiviewSources != null && canSplit) split else null, multiviewSources)
+        // The new primary already has a decoded picture. Its lifecycle effect
+        // takes ownership after this composition, so use its player immediately.
+        val incoming = split.incomingPlayer(channel.key)
+        LivePictures(incoming ?: player, channel, if (multiviewSources != null && canSplit) split else null, multiviewSources)
         // A decoded frame may arrive while the tune timer is still running.
-        if (tuningLive) Box(Modifier.fillMaxSize().background(Color.Black))
+        if (tuningLive && incoming == null) Box(Modifier.fillMaxSize().background(Color.Black))
         if (!fullscreen) {
             val caption = when (status) {
                 R.string.live_tv_unavailable, R.string.live_tv_replay_ended ->
@@ -1022,6 +1032,7 @@ internal fun LiveChannelPlayer(
             }
             // Buffering can start and stop during a seek. Keep it independent of the banner's layout and focus.
             val message = when {
+                incoming != null -> null
                 !unavailable -> status
                 banner == LiveBanner.Hidden || banner.showingTools -> null
                 reconnectReplay != null -> R.string.live_tv_replay_interrupted

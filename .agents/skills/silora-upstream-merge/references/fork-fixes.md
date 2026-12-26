@@ -907,6 +907,31 @@ on independent accounts and the lowest limit across mirrors. Count local
 reservations even when active_cons is zero. Keep provider checks off the
 browsing path and wait for transport release before reusing a slot.
 
+Keep Carousel TV-only under `tv-iptv`. Standard is the default for three
+pictures and the grid. Save explicit changes with `LiveTvStore` per account
+and profile. In `MultiviewControls` and `MultiviewPanels`, offer Carousel
+above Swap positions and offer Standard in Carousel. Verify the same manual
+order and sound after switching back. Leave both two-picture layouts alone.
+
+Use `MultiviewCarousel` for movement and the right-hand survivor on loss.
+`LivePictures` keeps the surfaces on the same channels during rotations.
+Preserve fixed video buffers, reduced motion, the center announcement and
+score hiding. Test Left and Right from every position, Down twice at four,
+rapid reversals and held keys. Keep focus immediate and give sound only to
+the final destination. Rotation and layout changes must never check provider
+capacity or start a transport. On loss, cancellation or replacement, check
+the original and the active picture independently. Preserve the
+`LiveMultiview.add` handoff before releasing an accepted replacement.
+Guard a pending primary transfer until `LiveChannelPlayer` claims it.
+Verify Back after replacing the original and Home during a handoff.
+
+Run `MultiviewCarouselTest`, `MultiviewCarouselControlsTest`,
+`MultiviewCarouselLayoutTest`, `LiveTvStoreTest` and `LiveMultiviewTest`.
+Use the [isolated Carousel checks](../../../../scripts/multiview/README.md#carousel-on-tv)
+for cold launches of two profiles, stream and player identity, motion and
+audio timing. Recheck a stalled center, a lost lower channel and promotion
+without retrying the old primary. Keep the fixtures out of the regular app.
+
 Keep `MultiviewIdle` shared by the guide's Back handler and the player.
 With no dialog open, wait 30 seconds and check that only the audio outline
 remains. In `LivePictures`, reduce its RGB values to 85% and opacity to 16%

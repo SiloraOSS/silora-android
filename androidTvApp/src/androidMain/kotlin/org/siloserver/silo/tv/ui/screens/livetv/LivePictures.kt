@@ -4,18 +4,31 @@ import android.view.KeyEvent
 import android.view.SurfaceView
 import android.view.ViewGroup
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateRectAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -23,9 +36,15 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import kotlin.math.roundToInt
+import org.siloserver.silo.common.R as CommonR
+import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.MultiviewSources
+import org.siloserver.silo.common.livetv.displayName
 import org.siloserver.silo.common.livetv.hideSportsScores
+import org.siloserver.silo.common.livetv.sportsDisplayText
+import org.siloserver.silo.common.ui.marquee.rememberReduceMotion
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.screens.player.ProvideTvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
@@ -82,7 +101,6 @@ internal fun LivePictures(
         ?: listOf(MultiviewPicture(primary, channel, selected = true, loading = false, source = null))
     val count = pictures.size
     val pip = count == 2 && split?.pip == true
-    val hints = count in 2..3 && !pip
     // Keep the optional preference effect in its own composition group.
     // Short-circuiting the composable call here can recreate the primary
     // PlayerView when the picture count crosses one.
@@ -90,12 +108,51 @@ internal fun LivePictures(
         sources?.hideSportsScores() != false || split?.scoresProtected == true
     } else true
     val idle = count > 1 && split?.idle?.dimmed == true && !split.modal
+    MultiviewLayout(pictures, pip, split?.carousel == true, hideScores, idle)
+    if (split?.checkingAddition == true) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.live_tv_tuning), color = Color.White, style = TvPlayerType.Row,
+                modifier = Modifier.background(Color.Black.copy(alpha = .75f), RoundedCornerShape(6.dp)).padding(10.dp))
+        }
+    }
+}
+
+@UnstableApi
+@Composable
+internal fun MultiviewLayout(
+    pictures: List<MultiviewPicture>,
+    pip: Boolean,
+    carousel: Boolean,
+    hideScores: Boolean,
+    idle: Boolean,
+) {
+    val count = pictures.size
+    val surfaces = pictureSurfaces(pictures.map { it.channel.key }, pip)
+    val center = if (carousel && count in 3..4) pictures.indexOfFirst { it.selected } else -1
+    val hints = count in 2..3 && !pip && center < 0
     val chrome by animateFloatAsState(
         if (idle) 0f else 1f, tween(if (idle) 600 else 100), label = "Multiview controls",
     )
     ProvideTvPlayerChrome {
-        Box(Modifier.fillMaxSize().then(if (hints) Modifier.padding(horizontal = 20.dp) else Modifier)) {
-            if (hints) {
+        val layout = when {
+            center >= 0 -> {
+                val picture = pictures[center]
+                val fallback = stringResource(CommonR.string.sports_channel_fallback)
+                val name = picture.channel.displayName.sportsDisplayText(hideScores, fallback)
+                val label = picture.source?.let { name.removeSuffix(" · $it") + " · $it" } ?: name
+                val announcement = stringResource(R.string.live_mv_center, label, center + 1, count)
+                Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = announcement
+                }
+            }
+            hints -> Modifier.padding(horizontal = 20.dp)
+            else -> Modifier
+        }
+        Box(Modifier.fillMaxSize().then(layout)) {
+            if (center >= 0) {
+                CarouselHints(count, chrome)
+            } else if (hints) {
                 Text(stringResource(R.string.live_tv_multiview), style = TvPlayerType.DialogTitle,
                     color = TvPlayerChrome.Paper, modifier = Modifier.alpha(chrome).padding(start = 6.dp, top = 24.dp))
                 Row(Modifier.align(Alignment.BottomCenter).alpha(chrome).padding(bottom = 26.dp),
@@ -106,25 +163,60 @@ internal fun LivePictures(
                     RemoteHint(stringResource(R.string.live_mv_back), R.string.live_mv_exit)
                 }
             }
-            // Keep each physical surface mounted across swaps and layout changes.
-            // Slot zero is also the original preview and full-screen surface.
             pictures.forEachIndexed { index, picture ->
-                Picture(picture, index, count, pip, chrome, hideScores)
+                val position = if (center >= 0) carouselPosition(count, center, index) else null
+                val surface = surfaces.getValue(picture.channel.key)
+                key(surface) {
+                    Picture(picture, index, count, pip, chrome, hideScores, position, surface)
+                }
             }
         }
     }
 }
 
+// A screen position may change when an earlier picture drops. Rebinding
+// every later PlayerView would hide live frames behind its shutter. Keep
+// each surviving surface and give just the free slots to new channels.
+// Inset mode needs the second surface above the first before attachment.
+@Composable
+private fun pictureSurfaces(channels: List<ChannelKey>, pip: Boolean): Map<ChannelKey, Int> {
+    val previous = remember { mutableMapOf<ChannelKey, Int>() }
+    val slots = remember(channels, pip) {
+        val next = previous.filterKeys { !pip && it in channels }.toMutableMap()
+        for (channel in channels) {
+            if (channel !in next) next[channel] = (0..3).first { it !in next.values }
+        }
+        next
+    }
+    SideEffect {
+        previous.clear()
+        previous.putAll(slots)
+    }
+    return slots
+}
+
 @UnstableApi
 @Composable
-private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, pip: Boolean, chrome: Float, hideScores: Boolean) {
-    val overlay = pip || count == 4
+private fun BoxScope.Picture(
+    picture: MultiviewPicture,
+    index: Int,
+    count: Int,
+    pip: Boolean,
+    chrome: Float,
+    hideScores: Boolean,
+    position: Int?,
+    surface: Int,
+) {
+    val overlay = pip || count == 4 || position != null
     val alignment = when {
         count == 3 && index == 1 -> Alignment.BottomCenter
         count == 3 && index == 2 -> Alignment.TopCenter
         else -> Alignment.Center
     }
     val cell = when {
+        // Animate only a rotation. On lineup changes, a channel must not
+        // inherit another channel's moving bounds at this physical view.
+        position != null -> key(picture.channel.key, count) { Modifier.carouselCell(count, position) }
         pip && index == 1 -> Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 20.dp)
             .fillMaxWidth(.32f).aspectRatio(16f / 9f)
         pip || count == 1 -> Modifier.fillMaxSize()
@@ -144,6 +236,7 @@ private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, 
         Column(Modifier.fillMaxWidth()) {
             val frame = if (count == 1 || overlay) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
             Box(frame, contentAlignment = Alignment.Center) {
+                val window = LocalWindowInfo.current.containerSize
                 AndroidView(
                     factory = {
                         PlayerView(it).apply {
@@ -156,10 +249,19 @@ private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, 
                             setEnableComposeSurfaceSyncWorkaround(true)
                             // SurfaceView order is independent of Compose order. The
                             // second surface must be above the first before attachment.
-                            if (index == 1) (videoSurfaceView as? SurfaceView)?.setZOrderMediaOverlay(true)
+                            if (surface == 1) (videoSurfaceView as? SurfaceView)?.setZOrderMediaOverlay(true)
                         }
                     },
-                    update = { view -> if (view.player !== picture.engine) view.player = picture.engine },
+                    update = { view ->
+                        // Reallocating the backing surface during a glide can leave
+                        // the previous frame at the wrong size for a refresh.
+                        // Move the viewport while keeping a stable video buffer.
+                        val holder = (view.videoSurfaceView as? SurfaceView)?.holder
+                        if (position != null && window.width > 1 && window.height > 1) {
+                            holder?.setFixedSize(window.width * 2 / 3, window.height * 2 / 3)
+                        } else holder?.setSizeFromLayout()
+                        if (view.player !== picture.engine) view.player = picture.engine
+                    },
                     onRelease = { it.player = null },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -175,8 +277,17 @@ private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, 
                         )
                     } else border.copy(alpha = border.alpha * chrome)
                     Box(Modifier.matchParentSize().border(3.dp, outline))
-                    if (overlay) MultiviewTileLabel(picture.channel, picture.selected,
-                        Modifier.align(Alignment.BottomStart).alpha(chrome).padding(10.dp), picture.source, compact = true, hideScores = hideScores)
+                    if (overlay) {
+                        val button = when (position) {
+                            null, 0 -> null
+                            1 -> CarouselButton.Left
+                            count - 1 -> CarouselButton.Right
+                            else -> CarouselButton.Down
+                        }
+                        MultiviewTileLabel(picture.channel, picture.selected,
+                            Modifier.align(Alignment.BottomStart).alpha(chrome).padding(10.dp), picture.source,
+                            compact = true, hideScores = hideScores, button = button)
+                    }
                     if (picture.loading) Text(stringResource(R.string.live_tv_tuning), Modifier.alpha(chrome), style = TvPlayerType.Row)
                 }
             }
@@ -186,12 +297,66 @@ private fun BoxScope.Picture(picture: MultiviewPicture, index: Int, count: Int, 
     }
 }
 
+// Work in thirds of the screen. The large picture spans two cells in both
+// dimensions and two bottom pictures have a half-cell margin on either side.
+// Retarget from the current bounds on each press, including a quick reversal.
+@Composable
+private fun Modifier.carouselCell(count: Int, position: Int): Modifier {
+    val target = if (position == 0) Rect(.5f, 0f, 2.5f, 2f) else {
+        val left = position - 1 + if (count == 3) .5f else 0f
+        Rect(left, 2f, left + 1f, 3f)
+    }
+    val motion = if (rememberReduceMotion()) null else animateRectAsState(
+        target, tween(200), label = "Multiview picture",
+    )
+    // Read the animated value only during layout. Keep the native surface,
+    // labels and border together and place by physical D-pad direction.
+    return layout { measurable, constraints ->
+        val cell = motion?.value ?: target
+        val w = constraints.maxWidth / 3f
+        val h = constraints.maxHeight / 3f
+        val content = measurable.measure(Constraints.fixed(
+            (w * cell.width).roundToInt(), (h * cell.height).roundToInt(),
+        ))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            content.place((w * cell.left).roundToInt(), (h * cell.top).roundToInt())
+        }
+    }.padding(2.dp)
+}
+
+@Composable
+private fun BoxScope.CarouselHints(count: Int, chrome: Float) {
+    val side = Modifier.fillMaxWidth(1f / 6f).fillMaxHeight(2f / 3f).padding(horizontal = 8.dp).alpha(chrome)
+    val spacing = Arrangement.spacedBy(22.dp, Alignment.CenterVertically)
+    Column(side.align(Alignment.TopStart), spacing, Alignment.CenterHorizontally) {
+        CarouselHint(if (count == 4) "← ↓ →" else "← →", R.string.live_mv_switch_picture)
+        CarouselHint(stringResource(R.string.live_mv_ok), R.string.live_mv_options)
+    }
+    Column(side.align(Alignment.TopEnd), spacing, Alignment.CenterHorizontally) {
+        CarouselHint(stringResource(R.string.live_mv_hold_ok), R.string.live_mv_expand)
+        CarouselHint(stringResource(R.string.live_mv_back), R.string.live_mv_exit)
+    }
+}
+
+@Composable
+private fun CarouselHint(button: String, action: Int) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        RemoteButton(button)
+        Text(stringResource(action), style = TvPlayerType.RowDetail, textAlign = TextAlign.Center)
+    }
+}
+
 @Composable
 private fun RemoteHint(button: String, action: Int) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(button, style = TvPlayerType.ButtonLabel, color = TvPlayerChrome.Paper,
-            modifier = Modifier.background(TvPlayerChrome.SelectedTab, RoundedCornerShape(5.dp))
-                .padding(horizontal = 8.dp, vertical = 3.dp))
+        RemoteButton(button)
         Text(stringResource(action), style = TvPlayerType.RowDetail)
     }
+}
+
+@Composable
+private fun RemoteButton(button: String) {
+    Text(button, style = TvPlayerType.ButtonLabel, color = TvPlayerChrome.Paper,
+        modifier = Modifier.background(TvPlayerChrome.SelectedTab, RoundedCornerShape(5.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp))
 }

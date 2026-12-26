@@ -6,8 +6,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
@@ -84,6 +89,7 @@ internal class MultiviewControls(
     private val store: LiveTvStore? = null,
     private val delayed: () -> Boolean = { false },
     private val showLogos: () -> Boolean = { true },
+    private val onStorageFailure: () -> Unit = {},
 ) {
     private val ok = GuidePress()
     val idle = MultiviewIdle()
@@ -91,8 +97,15 @@ internal class MultiviewControls(
     private var incoming: LiveTile? = null
     private class Replacement(val channel: LiveChannel, val fromSports: Boolean, val stillCurrent: (() -> Boolean)?)
     private var replacement by mutableStateOf<Replacement?>(null)
-    private var selectNew by mutableStateOf<ChannelKey?>(null)
+    private class Selection(val key: ChannelKey, val replacing: Boolean)
+    private var selectNew by mutableStateOf<Selection?>(null)
     private var order by mutableStateOf(emptyList<ChannelKey>())
+    private var preferCarousel by mutableStateOf<Boolean?>(if (store == null) false else null)
+    private val layoutWrites = Mutex()
+    private var pendingSound by mutableStateOf<ChannelKey?>(null)
+    // Replacing the original promotes a survivor to own playback. The new
+    // channel then occupies the original's position as a secondary player.
+    private var returnReplacement: ChannelKey? = null
     private var playlist by mutableStateOf<String?>(null)
     // Add and Replace share their own filters without moving the main guide.
     private val eventGuide by lazy(LazyThreadSafetyMode.NONE) { SportsGuideState() }
@@ -106,8 +119,18 @@ internal class MultiviewControls(
     fun origin(key: ChannelKey) = origins[key]
     var pip by mutableStateOf(false)
         private set
+    val carousel get() = preferCarousel == true && when {
+        // Reserve the outgoing primary's place across the composition in
+        // which a survivor takes ownership, before the next tune starts.
+        replacement != null -> session.slots.isNotEmpty()
+        selectNew?.replacing == true -> session.slots.size >= 2
+        else -> session.slots.count { it.tile?.ready == true } >= 2
+    }
+    // Don't rearrange the existing pictures just to check provider capacity.
+    val checkingAddition get() = preferCarousel == true && selectNew?.replacing == false &&
+        session.slots.any { it.channel.key == selectNew?.key && it.tile == null }
     val active get() = session.reserved != null || replacement != null
-    val modal get() = panel != null || session.problem != null
+    val modal get() = panel != null || session.problem != null || refused != null
 
     fun open() {
         playlist = null
@@ -133,6 +156,8 @@ internal class MultiviewControls(
     fun exit() {
         dismiss()
         idle.reset()
+        pendingSound = null
+        returnReplacement = null
         session.remove()
         replacement = null
         selectNew = null
@@ -148,23 +173,79 @@ internal class MultiviewControls(
     }
 
     private fun channels(primary: LiveChannel): List<LiveChannel> =
-        (listOf(primary) + session.slots.map { it.channel }).sortedBy {
+        (listOfNotNull(primary, replacement?.channel) + session.slots.map { it.channel }).sortedBy {
             order.indexOf(it.key).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE
         }
 
     private fun tile(key: ChannelKey) = session.slots.find { it.channel.key == key }?.tile
 
-    private fun selected(primary: LiveChannel) =
-        session.slots.firstOrNull { it.tile?.selected == true }?.channel ?: primary
+    private fun selected(primary: LiveChannel): LiveChannel {
+        if (incoming?.channel?.key == primary.key) return primary
+        pendingSound?.let { key ->
+            if (key == primary.key) return primary
+            tile(key)?.let { return it.channel }
+        }
+        return session.slots.firstOrNull { it.tile?.selected == true }?.channel ?: primary
+    }
+
+    private fun listen(primary: LiveChannel, target: ChannelKey) {
+        pendingSound = null
+        if (target == primary.key) session.slots.firstNotNullOfOrNull { it.tile }?.select(false)
+        else tile(target)?.select(true)
+    }
+
+    private fun survivor(primary: LiveChannel, lost: ChannelKey): LiveChannel? {
+        val items = channels(primary)
+        val available = items.filter { channel ->
+            channel.key != lost && (channel.key == primary.key || tile(channel.key)?.usable() == true)
+        }
+        val key = carouselSurvivor(items.map { it.key }, selected(primary).key, available.map { it.key })
+        return available.find { it.key == key }
+    }
+
+    private fun LiveTile.usable() = ready && !player.isReleased && player.playerError == null &&
+        player.playbackState != Player.STATE_ENDED
+
+    // Select a successor before the failed player's audio renderer goes
+    // away. Otherwise the audio owner would briefly return to the primary.
+    fun losingExtra(primary: LiveChannel, key: ChannelKey) {
+        if (carousel && (selected(primary).key == key || pendingSound != null)) {
+            survivor(primary, key)?.let { listen(primary, it.key) }
+        }
+    }
+
+    // Only a terminal player event comes here. Normal buffering must never
+    // rotate a picture, and Standard keeps its bounded reconnect policy.
+    fun losingPrimary(primary: LiveChannel, tune: (LiveChannel) -> Unit, problem: MultiviewProblem?): Boolean {
+        // An ending callback from the outgoing player must not start a
+        // reconnect while a new primary is waiting for its lifecycle effect.
+        if (incoming != null) return true
+        if (!carousel) return false
+        val next = survivor(primary, primary.key) ?: return false
+        // A pending addition still belongs to the failed player's budget.
+        session.slots.filter { it.tile?.ready != true }.forEach { session.removeOne(it.channel.key) }
+        selectNew = null
+        promote(next, tune, keepOthers = true)
+        refused = problem ?: MultiviewProblem.Playback
+        return true
+    }
+
+    fun leave(tune: (LiveChannel) -> Unit) {
+        if (incoming != null) return
+        val replacement = returnReplacement?.let(::tile)
+        if (replacement?.usable() == true) promote(replacement.channel, tune, keepOthers = false)
+        else exit()
+    }
 
     fun pictures(engine: ExoPlayer?, primary: LiveChannel, sources: MultiviewSources?): List<MultiviewPicture> {
         if (!active) return listOf(MultiviewPicture(engine, primary, selected = true, loading = false, source = null))
-        val audible = selected(primary).key
-        return channels(primary).map { channel ->
+        val center = selected(primary).key
+        return channels(primary).mapNotNull { channel ->
             val original = channel.key == primary.key
             val extra = tile(channel.key)
+            if (!original && extra == null && checkingAddition) return@mapNotNull null
             val source = sources?.takeIf { it.keys.size > 1 }?.name(channel.playlist)
-            MultiviewPicture(if (original) engine else extra?.player, channel, channel.key == audible,
+            MultiviewPicture(if (original) engine else extra?.player, channel, channel.key == center,
                 !original && extra?.ready != true, source)
         }
     }
@@ -185,9 +266,14 @@ internal class MultiviewControls(
         keepOthers: Boolean,
         change: Replacement? = null,
     ) {
-        val tile = session.takeExtra(channel.key, keepOthers) ?: return
-        dismiss()
+        if (incoming != null) return
+        val tile = session.takeExtra(channel.key, keepOthers = true) ?: return
+        // Freeze audio ownership before releasing a different audible tile.
+        // Otherwise closing it would re-enable the outgoing primary.
         tile.detach()
+        if (!keepOthers) session.remove()
+        dismiss()
+        pendingSound = null
         incoming = tile
         replacement = change
         tune(tile.channel)
@@ -197,6 +283,9 @@ internal class MultiviewControls(
         val current = selected(primary)
         if (current.key == primary.key) exit() else promote(current, tune, keepOthers = false)
     }
+
+    fun incomingPlayer(key: ChannelKey): ExoPlayer? =
+        incoming?.takeIf { it.channel.key == key && it.usable() }?.player
 
     fun claim(key: ChannelKey): PromotedChannel? {
         val tile = incoming ?: return null
@@ -219,24 +308,27 @@ internal class MultiviewControls(
         if (!active && !modal) return false
         if (active && !modal && idle.consume(key)) return true
         if (key.keyCode == KeyEvent.KEYCODE_BACK) return false
-        if (modal || replacement != null || session.slots.any { it.tile?.ready != true }) return true
+        if (modal || incoming != null || replacement != null || session.slots.any { it.tile?.ready != true }) return true
         when (key.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) {
                     val items = channels(primary)
                     val index = items.indexOfFirst { it.key == selected(primary).key }
-                    val next = multiviewNeighbor(items.size, index, key.keyCode, pip)
+                    val next = if (carousel) carouselNeighbor(items.size, index, key.keyCode)
+                        else multiviewNeighbor(items.size, index, key.keyCode, pip)
                     if (next != index) {
-                        val target = items[next]
-                        if (target.key == primary.key) session.extra?.select(false)
-                        else tile(target.key)?.select(true)
+                        if (carousel) pendingSound = items[next].key
+                        else listen(primary, items[next].key)
                     }
                 }
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A ->
-                ok.handle(key, { panel = Panel.Actions }, { expand(primary, tune) })
+                ok.handle(key, {
+                    pendingSound?.let { listen(primary, it) }
+                    panel = Panel.Actions
+                }, { expand(primary, tune) })
         }
         return true
     }
@@ -245,14 +337,36 @@ internal class MultiviewControls(
     fun Panels(primary: LiveChannel, sources: MultiviewSources, tune: (LiveChannel) -> Unit) {
         val latestSources by rememberUpdatedState(sources)
         val problem = session.problem ?: refused
-        val pending = selectNew?.let(::tile)
+        val pending = selectNew?.key?.let(::tile)
         val slots = session.slots
+        val scope = rememberCoroutineScope()
+        if (active && preferCarousel == null && store != null) {
+            LaunchedEffect(store) {
+                preferCarousel = try {
+                    store.tvMultiviewCarousel()
+                } catch (_: LiveTvStorageFailure) {
+                    onStorageFailure()
+                    false
+                }
+            }
+        }
+        // Focus moves on key-down. Commit only the latest audio destination
+        // during the glide, so a fast reversal never plays the middle feed.
+        val target = pendingSound
+        if (target != null) LaunchedEffect(target, primary.key) {
+            delay(140L)
+            if (pendingSound == target) listen(primary, target)
+        }
         idle.Track(active && !modal)
         LaunchedEffect(slots, pending?.ready, active, problem, replacement) {
-            val remaining = slots.map { it.channel.key } + listOfNotNull(replacement?.channel?.key)
+            // A promotion can finish between composition and this effect.
+            // Read both sides of the handoff from the same snapshot.
+            val remaining = session.slots.map { it.channel.key } + listOfNotNull(replacement?.channel?.key)
             origins.keys.retainAll(remaining)
-            if (slots.size > 1 || !active) pip = false
+            if (returnReplacement !in remaining) returnReplacement = null
+            if (session.slots.count { it.tile?.ready == true } > 1 || !active) pip = false
             if (!active) {
+                pendingSound = null
                 order = emptyList()
                 ok.cancel()
                 if (panel == Panel.Actions || panel == Panel.Change || panel == Panel.Swap) panel = null
@@ -260,7 +374,7 @@ internal class MultiviewControls(
             if (problem != null || panel == null) events = null
             if (problem != null || !active) selectNew = null
             else if (pending?.ready == true) {
-                pending.select(true)
+                listen(primary, pending.channel.key)
                 selectNew = null
             }
         }
@@ -306,9 +420,13 @@ internal class MultiviewControls(
                     },
                     onRemove = {
                         dismiss()
+                        val successor = if (carousel) survivor(primary, current.key) else null
                         order = others.map { it.key }
-                        if (current.key == primary.key) promote(others.first(), tune, keepOthers = true)
-                        else session.removeOne(current.key)
+                        if (current.key == primary.key) promote(successor ?: others.first(), tune, keepOthers = true)
+                        else {
+                            successor?.let { listen(primary, it.key) }
+                            session.removeOne(current.key)
+                        }
                     },
                     onDismiss = ::dismiss,
                     onAdd = if (items.size < 4) ({
@@ -326,6 +444,22 @@ internal class MultiviewControls(
                         dismiss()
                     }) else null,
                     pip = pip,
+                    carousel = carousel,
+                    onToggleCarousel = if (items.size in 3..4 && preferCarousel != null) ({
+                        val enabled = !carousel
+                        preferCarousel = enabled
+                        dismiss()
+                        // Preserve ordering even on immediate exit or a rapid second toggle.
+                        if (store != null) scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            withContext(NonCancellable) {
+                                try {
+                                    layoutWrites.withLock { store.saveTvMultiviewCarousel(enabled) }
+                                } catch (_: LiveTvStorageFailure) {
+                                    onStorageFailure()
+                                }
+                            }
+                        }
+                    }) else null,
                     onSwap = { if (items.size == 2) swap(items, 0, 1) else panel = Panel.Swap },
                 )
             }
@@ -342,14 +476,26 @@ internal class MultiviewControls(
                     val check = if (fromSports) sources.sportsCheck(next) { latestSources } else null
                     dismiss()
                     if (changing) {
-                        order = items.map { if (it.key == current.key) next.key else it.key }
-                        selectNew = next.key
+                        val successor = if (carousel) survivor(primary, current.key) else null
+                        fun replacePosition() {
+                            if (current.key == returnReplacement ||
+                                (carousel && returnReplacement == null && current.key == primary.key)) {
+                                returnReplacement = next.key
+                            }
+                            order = items.map { if (it.key == current.key) next.key else it.key }
+                            selectNew = Selection(next.key, replacing = true)
+                        }
                         if (current.key == primary.key) {
-                            promote(others.first(), tune, keepOthers = true, change = Replacement(next, fromSports, check))
-                        } else session.add(next, replaceKey = current.key, fromSports = fromSports, stillCurrent = check)
+                            replacePosition()
+                            promote(successor ?: others.first(), tune, keepOthers = true, change = Replacement(next, fromSports, check))
+                        } else session.add(next, replaceKey = current.key, fromSports = fromSports,
+                            beforeReplace = {
+                                replacePosition()
+                                successor?.let { listen(primary, it.key) }
+                            }, stillCurrent = check)
                     } else {
                         order = items.map { it.key } + next.key
-                        if (active) selectNew = next.key
+                        if (active) selectNew = Selection(next.key, replacing = false)
                         session.add(next, fromSports = fromSports, stillCurrent = check)
                     }
                     if (origin != null && (replacement?.channel?.key == next.key ||
