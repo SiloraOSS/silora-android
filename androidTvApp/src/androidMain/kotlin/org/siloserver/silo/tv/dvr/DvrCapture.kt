@@ -113,7 +113,10 @@ internal class DvrCapture(private val storage: DvrStorage, http: OkHttpClient) {
                 } else {
                     fetch(streamClient, url) { response ->
                         if (!response.isSuccessful) throw IOException()
-                        captureTs(response.body.byteStream(), index)
+                        val source = response.body.source()
+                        if (source.exhausted() || source.buffer[0].toInt() == DVR_SYNC &&
+                            !source.request(DVR_PACKET.toLong())) throw IOException()
+                        captureTs(source.inputStream(), index)
                     }
                 }
             }
@@ -195,6 +198,10 @@ internal class DvrCapture(private val storage: DvrStorage, http: OkHttpClient) {
                             return@fetch
                         }
                         if (!response.isSuccessful) throw IOException()
+                        if (response.body.source().exhausted()) {
+                            index.missing(segment.durationMs, segment.sequence)
+                            return@fetch
+                        }
                         // A clear TS playlist may rely on a keyframe in a preceding
                         // segment, except at the start, after a hole or at a discontinuity.
                         val continues = index.continuous && !segment.discontinuity
@@ -214,6 +221,12 @@ internal class DvrCapture(private val storage: DvrStorage, http: OkHttpClient) {
                             // service retries this sequence, so discard the incomplete copy.
                             if (cancelled || failure is DvrFailure && failure.issue == DvrIssue.NoSpace) {
                                 index.commit(ts, segment, interrupted = true)
+                            } else if (failure is DvrFailure && failure.issue == DvrIssue.Network) {
+                                // The segment body itself is damaged. Keep the surrounding
+                                // segments and advance once, just as for a missing sequence.
+                                index.discard()
+                                index.missing(segment.durationMs, segment.sequence)
+                                return@fetch
                             } else if (failure !is DvrFailure || failure.issue == DvrIssue.Unsupported) {
                                 index.discard()
                             }

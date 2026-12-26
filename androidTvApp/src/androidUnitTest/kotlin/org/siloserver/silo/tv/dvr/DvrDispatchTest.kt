@@ -36,6 +36,25 @@ class DvrDispatchTest {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
     }
 
+    @Test fun separateOutagesDoNotExhaustTheWholeShowsRetries() {
+        val backoff = DvrRetryBackoff()
+        repeat(12) {
+            assertEquals(2_000L, backoff.nextDelayMs(elapsedMs = 35_000, recordedMs = 30_000))
+            assertEquals(4_000L, backoff.nextDelayMs())
+            assertEquals(8_000L, backoff.nextDelayMs())
+        }
+        assertNull(backoff.nextDelayMs())
+    }
+
+    @Test fun stallsShortLivedReadersAndBurstDownloadsDoNotRenewTheBudget() {
+        val backoff = DvrRetryBackoff()
+        assertEquals(2_000L, backoff.nextDelayMs())
+        assertEquals(4_000L, backoff.nextDelayMs(elapsedMs = 51_000, recordedMs = 29_999))
+        assertEquals(8_000L, backoff.nextDelayMs(elapsedMs = 2_000, recordedMs = 52_000))
+        assertNull(backoff.nextDelayMs(elapsedMs = 120_000, recordedMs = 0))
+        assertNull(backoff.nextDelayMs())
+    }
+
     @Test fun denialRegrantRevisionReplacementAndCancellationUseOneExactWakeup() {
         val alarms = DvrAlarms(context)
         val manager = shadowOf(checkNotNull(context.getSystemService(AlarmManager::class.java)))

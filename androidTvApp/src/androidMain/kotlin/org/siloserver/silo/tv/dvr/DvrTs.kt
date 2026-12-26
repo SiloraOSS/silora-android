@@ -15,14 +15,17 @@ private fun ByteArray.u(index: Int) = this[index].toInt() and 255
 private fun ByteArray.pid(index: Int) = ((u(index) and 31) shl 8) or u(index + 1)
 private fun ByteArray.offset(): Int {
     val flags = u(3)
-    if (u(1) and 0x80 != 0 || flags and 0xc0 != 0 || flags and 0x30 == 0) throw DvrFailure(DvrIssue.Unsupported)
+    if (flags and 0xc0 != 0) throw DvrFailure(DvrIssue.Unsupported)
+    // The transport error bit or a damaged packet after sync can be local
+    // to this response. Never write it into the last playable extent.
+    if (u(1) and 0x80 != 0 || flags and 0x30 == 0) throw DvrFailure(DvrIssue.Network)
     if (flags and 0x10 == 0) return DVR_PACKET
     return if (flags and 0x20 == 0) 4 else 5 + u(4)
 }
 
 private fun ByteArray.timestamp(offset: Int): Long {
     if (u(offset) and 1 == 0 || u(offset + 2) and 1 == 0 || u(offset + 4) and 1 == 0) {
-        throw DvrFailure(DvrIssue.Unsupported)
+        throw DvrFailure(DvrIssue.Network)
     }
     return ((u(offset).toLong() and 14) shl 29) or
         (u(offset + 1).toLong() shl 22) or ((u(offset + 2).toLong() ushr 1) shl 15) or
@@ -128,7 +131,7 @@ internal class DvrTs(continuation: Boolean = false, previous: DvrTs? = null) {
                 } catch (_: EOFException) {
                     return
                 }
-                if (packet.u(0) != DVR_SYNC) throw DvrFailure(DvrIssue.Unsupported)
+                if (packet.u(0) != DVR_SYNC) throw DvrFailure(DvrIssue.Network)
                 write(packet)
             }
         }
@@ -152,7 +155,7 @@ internal class DvrTs(continuation: Boolean = false, previous: DvrTs? = null) {
         if (bytes > MAX_EXTENT || (!playable && bytes > 16L * 1024 * 1024)) throw DvrFailure(DvrIssue.Unsupported)
         val pid = packet.pid(1)
         val at = packet.offset()
-        if (at > DVR_PACKET) throw DvrFailure(DvrIssue.Unsupported)
+        if (at > DVR_PACKET) throw DvrFailure(DvrIssue.Network)
         if (at < DVR_PACKET) trackPayload(packet, pid, at)
         if (packet.u(1) and 0x40 != 0 && at < DVR_PACKET) {
             if (pid == 0 || pid == pmt) {
@@ -183,7 +186,7 @@ internal class DvrTs(continuation: Boolean = false, previous: DvrTs? = null) {
 
     private fun trackPayload(packet: ByteArray, pid: Int, at: Int) {
         if (packet.u(1) and 0x40 != 0) {
-            if (remaining[pid] > 0) throw DvrFailure(DvrIssue.Unsupported)
+            if (remaining[pid] > 0) throw DvrFailure(DvrIssue.Network)
             if (remaining[pid] == UNBOUNDED) {
                 remaining[pid] = 0
                 pending--

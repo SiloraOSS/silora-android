@@ -278,6 +278,8 @@ class DvrMediaTest {
             .run(timer, DvrRecording(timer.id), url) { error("No frames") }
         assertEquals(DvrIssue.Login, attempt(403, ByteArray(0)))
         assertEquals(DvrIssue.Network, attempt(503, ByteArray(0)))
+        assertEquals(DvrIssue.Network, attempt(200, ByteArray(0)))
+        assertEquals(DvrIssue.Network, attempt(200, dvrPackets().copyOf(90)))
         assertEquals(DvrIssue.Unsupported, attempt(200, "<html>".toByteArray()))
         val scrambled = dvrPackets().apply { this[2 * DVR_PACKET + 3] = 0xb0.toByte() }
         assertEquals(DvrIssue.Unsupported, attempt(200, scrambled))
@@ -361,6 +363,48 @@ class DvrMediaTest {
             assertEquals(listOf("/live.ts", "/master.m3u8", "/mux/index.m3u8", "/master.m3u8", "/mux/index.m3u8",
                 "/mux/7.ts", "/mux/index.m3u8", "/mux/8.ts"), requests.get(3, TimeUnit.SECONDS))
         }
+    }
+
+    @Test fun transportDamageKeepsTheValidPrefixAndAllowsADirectRetry() {
+        val good = dvrPackets()
+        for (damaged in listOf(
+            dvrPackets().apply { this[0] = 0 },
+            dvrPackets().apply { this[1] = 0xc0.toByte() },
+        )) {
+            val row = timer.copy(id = dvrId())
+            var saved = DvrRecording(row.id)
+            val probe = capture { 200 to good + damaged }
+            assertEquals(DvrIssue.Network, probe.run(row, saved, url) { saved = it })
+            assertEquals(good.size.toLong(), saved.bytes)
+            assertEquals(1_000L, saved.durationMs)
+            assertEquals(DvrIssue.None, storage.validate(internal, saved))
+        }
+    }
+
+    @Test fun aCorruptOrEmptyHlsSegmentDoesNotHideTheNextPlayableOne() {
+        val manifest = "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:7\n" +
+            (7..10).joinToString("\n") { "#EXTINF:1,\n$it.ts" }
+        val requests = mutableListOf<String>()
+        val probe = capture { path ->
+            requests.add(path)
+            200 to when (path) {
+                "/master.m3u8" -> manifest.toByteArray()
+                "/7.ts", "/10.ts" -> dvrPackets()
+                "/8.ts" -> dvrPackets().apply { this[4 * DVR_PACKET] = 0 }
+                "/9.ts" -> ByteArray(0)
+                else -> error("Unexpected segment")
+            }
+        }
+        var result = DvrRecording(hls.id, sequence = 6)
+        assertEquals(DvrIssue.None, probe.run(hls, result, url) {
+            result = it
+            if (it.sequence == 10L) probe.cancel()
+        })
+        assertEquals(listOf("/master.m3u8", "/7.ts", "/8.ts", "/9.ts", "/10.ts"), requests)
+        assertEquals(2_000L, result.durationMs)
+        assertEquals(2L, result.gaps.single().let { it.end - it.start })
+        assertTrue(result.parts.last().discontinuity)
+        assertEquals(DvrIssue.None, storage.validate(internal, result))
     }
 
     @Test fun acceptsInBandAudioAndContiguousDependentSegments() {

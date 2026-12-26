@@ -15,6 +15,19 @@ import org.siloserver.silo.tv.ui.screens.livetv.liveTvHttpClient
 // a genuinely free connection, even if someone is now on the same channel.
 internal fun DvrAiring.mayReleaseViewer(alreadyReleased: Boolean) = !alreadyReleased && restartUntil == null
 
+/** Count successive failures, not outages over the lifetime of a show. A
+ * new socket, a blocked read or a fast download of old HLS segments do not
+ * establish recovery on their own. Each attempt must earn a fresh budget. */
+internal class DvrRetryBackoff {
+    private var failures = 0
+
+    fun nextDelayMs(elapsedMs: Long = 0, recordedMs: Long = 0): Long? {
+        if (elapsedMs >= 30_000 && recordedMs >= 30_000) failures = 0
+        if (failures >= 3) return null
+        return 2_000L shl failures++
+    }
+}
+
 /** Exactly one service-owned job for each accepted ticket. No callbacks from a retired writer
  * may update a newer attempt. Wall-clock changes cannot extend a running transfer. */
 internal class DvrJob(
@@ -117,7 +130,7 @@ internal class DvrJob(
     }
 
     private suspend fun record(): DvrIssue {
-        var retries = 0
+        val retries = DvrRetryBackoff()
         var result = DvrIssue.Late
         var released = false
         var checkHls = false
@@ -146,9 +159,9 @@ internal class DvrJob(
                     if (!ready || current() == null) throw DvrFailure(DvrIssue.Interrupted)
                 }
             } catch (failure: DvrFailure) {
-                if (failure.issue != DvrIssue.Network || retries >= 3) return failure.issue
+                if (failure.issue != DvrIssue.Network) return failure.issue
                 result = failure.issue
-                waitFor(2_000L shl retries++)
+                waitFor(retries.nextDelayMs() ?: return result)
                 continue
             }
             checkClock()
@@ -199,9 +212,8 @@ internal class DvrJob(
                         if (claimed || row.restartUntil != null) {
                             // A closed socket may still count at the provider on either
                             // kind of recovery. Never wait without a bound.
-                            if (retries >= 3) return DvrIssue.Conflict
                             result = DvrIssue.Conflict
-                            waitFor(2_000L shl retries++)
+                            waitFor(retries.nextDelayMs() ?: return result)
                             continue
                         }
                         if (row.immediate && (!released || conflicts >= 3)) return DvrIssue.Conflict
@@ -231,9 +243,13 @@ internal class DvrJob(
             }
             val source = preflight.source
             val media = repository.read(owner).recordings[row.id] ?: DvrRecording(row.id)
+            val openedAt = SystemClock.elapsedRealtime()
             result = stream.run(row, media, source.provider.streamUrl(row.channel.live, row.channel.hls), ::publish)
             capture = null
-            if (!ready || result != DvrIssue.Network || retries >= 3) break
+            if (!ready || result != DvrIssue.Network) break
+            val elapsed = SystemClock.elapsedRealtime() - openedAt
+            val saved = repository.read(owner).recordings[row.id] ?: break
+            val retryDelay = retries.nextDelayMs(elapsed, saved.durationMs - media.durationMs) ?: break
             updateStatus(DvrStatus.Reconnecting, result)
             // Keep a bounded local place while the socket is closed. Fresh provider
             // usage is still required and a retry cannot displace another viewer.
@@ -241,7 +257,7 @@ internal class DvrJob(
             if (!held) return DvrIssue.Conflict
             reserved = false
             released = true
-            waitFor(2_000L shl retries++)
+            waitFor(retryDelay)
         }
         return result
     }
