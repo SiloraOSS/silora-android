@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -36,6 +37,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
@@ -213,10 +215,16 @@ private fun BoxScope.Picture(
         count == 3 && index == 2 -> Alignment.TopCenter
         else -> Alignment.Center
     }
+    // Animate only a rotation. On lineup changes, a channel must not
+    // inherit another channel's moving bounds at this physical view.
+    val target = position?.let { carouselBounds(count, it) }
+    val motion = if (target == null) null else key(picture.channel.key, count) {
+        if (rememberReduceMotion()) null else animateRectAsState(
+            target, tween(200), label = "Multiview picture",
+        )
+    }
     val cell = when {
-        // Animate only a rotation. On lineup changes, a channel must not
-        // inherit another channel's moving bounds at this physical view.
-        position != null -> key(picture.channel.key, count) { Modifier.carouselCell(count, position) }
+        target != null -> Modifier.carouselCell { motion?.value ?: target }
         pip && index == 1 -> Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 20.dp)
             .fillMaxWidth(.32f).aspectRatio(16f / 9f)
         pip || count == 1 -> Modifier.fillMaxSize()
@@ -286,8 +294,11 @@ private fun BoxScope.Picture(
                             count - 1 -> CarouselButton.Right
                             else -> CarouselButton.Down
                         }
+                        val label = Modifier.align(Alignment.BottomStart)
+                        val visibility = if (motion == null || target == null) label.alpha(chrome)
+                            else label.graphicsLayer { alpha = chrome * carouselLabelAlpha(motion.value, target) }
                         MultiviewTileLabel(picture.channel, picture.selected,
-                            Modifier.align(Alignment.BottomStart).alpha(chrome).padding(10.dp), picture.source,
+                            visibility.padding(10.dp), picture.source,
                             compact = true, hideScores = hideScores, button = button)
                     }
                     if (picture.loading) Text(stringResource(R.string.live_tv_tuning), Modifier.alpha(chrome), style = TvPlayerType.Row)
@@ -301,20 +312,24 @@ private fun BoxScope.Picture(
 
 // Work in thirds of the screen. The large picture spans two cells in both
 // dimensions and two bottom pictures have a half-cell margin on either side.
-// Retarget from the current bounds on each press, including a quick reversal.
-@Composable
-private fun Modifier.carouselCell(count: Int, position: Int): Modifier {
-    val target = if (position == 0) Rect(.5f, 0f, 2.5f, 2f) else {
-        val left = position - 1 + if (count == 3) .5f else 0f
-        Rect(left, 2f, left + 1f, 3f)
-    }
-    val motion = if (rememberReduceMotion()) null else animateRectAsState(
-        target, tween(200), label = "Multiview picture",
-    )
-    // Read the animated value only during layout. Keep the native surface,
-    // labels and border together and place by physical D-pad direction.
+internal fun carouselBounds(count: Int, position: Int): Rect {
+    if (position == 0) return Rect(.5f, 0f, 2.5f, 2f)
+    val left = position - 1 + if (count == 3) .5f else 0f
+    return Rect(left, 2f, left + 1f, 3f)
+}
+
+// Native surfaces cross during a move, especially Down. Fade the name
+// and arrow back over the last fifth of a cell, using the same glide.
+internal fun carouselLabelAlpha(cell: Rect, target: Rect): Float {
+    val remaining = maxOf(abs(cell.left - target.left), abs(cell.top - target.top))
+    return (1f - remaining / .2f).coerceIn(0f, 1f)
+}
+
+// Read the moving bounds only during layout and drawing. Keep physical
+// D-pad directions even when the app's layout direction is right to left.
+private fun Modifier.carouselCell(bounds: () -> Rect): Modifier {
     return layout { measurable, constraints ->
-        val cell = motion?.value ?: target
+        val cell = bounds()
         val w = constraints.maxWidth / 3f
         val h = constraints.maxHeight / 3f
         val content = measurable.measure(Constraints.fixed(

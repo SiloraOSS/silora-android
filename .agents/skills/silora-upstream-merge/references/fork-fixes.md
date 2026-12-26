@@ -916,7 +916,10 @@ order and sound after switching back. Leave both two-picture layouts alone.
 Use `MultiviewCarousel` for movement and the right-hand survivor on loss.
 `LivePictures` keeps the surfaces on the same channels during rotations.
 Preserve fixed video buffers, reduced motion, the center announcement and
-score hiding. Test Left and Right from every position, Down twice at four,
+score hiding. During a glide, use the animated bounds for the labels too.
+In particular, check Down on both TVs. The arrows and names should return
+as the pictures settle, without crossing onto a different channel.
+Test Left and Right from every position, Down twice at four,
 rapid reversals and held keys. Keep focus immediate and give sound only to
 the final destination. Rotation and layout changes must never check provider
 capacity or start a transport. On loss, cancellation or replacement, check

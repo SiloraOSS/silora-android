@@ -4,7 +4,9 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.geometry.lerp
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.Test
 import org.siloserver.silo.common.livetv.ChannelKey
 
@@ -41,6 +43,18 @@ class MultiviewCarouselTest {
             press(KEYCODE_DPAD_DOWN)
             press(KEYCODE_DPAD_DOWN)
             assertEquals(start, current)
+        }
+    }
+
+    @Test fun movingArrowsStayHiddenWhilePicturesCrossAndReturnAtTheirDestination() {
+        for (count in 3..4) for (a in 0 until count) for (b in 0 until count) {
+            if (a == b) continue
+            val start = carouselBounds(count, a)
+            val target = carouselBounds(count, b)
+            assertEquals(0f, carouselLabelAlpha(lerp(start, target, .5f), target))
+            val near = carouselLabelAlpha(lerp(start, target, .95f), target)
+            assertTrue(near > 0f && near < 1f)
+            assertEquals(1f, carouselLabelAlpha(target, target))
         }
     }
 
