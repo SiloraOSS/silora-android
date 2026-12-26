@@ -881,6 +881,21 @@ class LiveTvStoreTest {
         assertEquals(emptyMap(), reopened.favorites(sources))
     }
 
+    @Test fun tvCarouselDefaultsToStandardAndRemembersOnlyThisProfilesChoice() = runBlocking {
+        val first = store("a", "1", "first")
+        assertFalse(first.tvMultiviewCarousel())
+        first.saveTvMultiviewCarousel(true)
+        assertTrue(store("a", "1", "first").tvMultiviewCarousel())
+        assertFalse(store("a", "1", "second").tvMultiviewCarousel())
+        assertFalse(store("a", "2", "first").tvMultiviewCarousel())
+        assertFalse(store("b", "1", "first").tvMultiviewCarousel())
+
+        store("a", "1", "second").saveTvMultiviewCarousel(true)
+        first.saveTvMultiviewCarousel(false)
+        assertFalse(store("a", "1", "first").tvMultiviewCarousel())
+        assertTrue(store("a", "1", "second").tvMultiviewCarousel())
+    }
+
     @Test fun signingOutOneSavedAccountPreservesTheOtherOnTheSameServer() = runBlocking {
         val registry = AndroidServerRegistry(prefs, transitions)
         val tokens = EncryptedTokenManagerImpl(prefs, registry, transitions)
@@ -953,6 +968,7 @@ class LiveTvStoreTest {
         first.savePlaylists(emptyList(), listOf(LivePlaylist(login)))
         first.recordChannel(news)
         first.toggle(news)
+        first.saveTvMultiviewCarousel(true)
         store(server, account, "second").toggle(news)
         val group = LiveGroup("20", "Local")
         first.cacheGroups(login, listOf(group))
@@ -967,6 +983,9 @@ class LiveTvStoreTest {
         assertFailsWith<CancellationException> { first.savePlaylists(emptyList(), listOf(LivePlaylist(login))) }
         assertFailsWith<CancellationException> { first.toggle(news) }
         assertFailsWith<CancellationException> { first.recordChannel(news) }
+        assertFailsWith<CancellationException> { first.tvMultiviewCarousel() }
+        assertFailsWith<CancellationException> { first.saveTvMultiviewCarousel(true) }
+        assertFalse(store(server, account, "first").tvMultiviewCarousel())
         assertEquals(emptyList(), store(server, account, "first").recentChannels(sources))
         assertNull(store(server, account, "first").playlists().firstOrNull()?.login)
         for (profile in listOf("first", "second")) {

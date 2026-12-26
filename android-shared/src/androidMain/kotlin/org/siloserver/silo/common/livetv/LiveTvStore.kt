@@ -150,6 +150,13 @@ class LiveTvStore(
     // Guide controls are shared across subscriptions for this profile on this device.
     private val helpKey = prefix + "guide_help." + profileId
     private val searchHiddenKey = prefix + "search_include_hidden." + profileId
+    private val tvCarouselKey = prefix + "tv_multiview_carousel." + profileId
+
+    suspend fun tvMultiviewCarousel() = access { preferences.getBoolean(tvCarouselKey, false) }
+
+    suspend fun saveTvMultiviewCarousel(enabled: Boolean) = access {
+        if (!preferences.edit().putBoolean(tvCarouselKey, enabled).commit()) throw LiveTvStorageFailure()
+    }
 
     suspend fun searchIncludesHiddenChannels() = access { preferences.getBoolean(searchHiddenKey, false) }
 
