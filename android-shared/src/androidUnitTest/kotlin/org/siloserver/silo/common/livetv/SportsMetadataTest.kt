@@ -27,6 +27,41 @@ class SportsMetadataTest {
 
     private fun page(vararg items: String) = """{"updatedAt":$utc,"events":[${items.joinToString()}]}"""
 
+    private fun v3() = MockResponse().setHeader("X-Silora-Sports", "3")
+
+    @Test fun racingRowsCannotInjectTeamFieldsOrUseAnUnconfirmedStartForLive() {
+        val race = """{"id":"r","league":"F1","start":0,"title":"Japan GP","race":{"season":"2026","date":"$day"}}"""
+        val data = decodeSportsPage(page(
+            race, game, race.replace("F1", "NFL"), race.replace(day.toString(), "2026-12-21"),
+            race.dropLast(1) + ""","status":"live"}""", race.dropLast(1) + ""","homeScore":1}""",
+            race.replace("F1", "unknown"), game.replace("NHL", "F1"),
+        ), day)
+        assertTrue(data.partial)
+        assertEquals(listOf("r", "3"), data.events.map { it.id })
+        assertTrue(data.events.first().dateOnlyRace)
+    }
+
+    @Test fun unversionedGatewayKeepsAewWithBoundedV2Fallback() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val from = utc + 8 * 3600
+            val show = """{"id":"6","league":"AEW","start":$utc,"title":"AEW Collision"}"""
+            for (test in listOf(false, true)) {
+                val calendar = SportsCalendar(server.url("/"), if (test) "org.silora.app.iptvtest" else "org.silora.app")
+                server.enqueue(MockResponse().setBody(page()))
+                repeat(2) { server.enqueue(MockResponse().setBody(page(show))) }
+                server.enqueue(v3().setBody(page(show)))
+                for (seconds in listOf(0, 120, 901)) {
+                    assertEquals("AEW", calendar.read(from, from + 60, utc + seconds, force = true).events.single().league)
+                }
+                val suffix = if (test) "-iptvtest" else ""
+                for (version in listOf(3, 2, 2, 3)) {
+                    assertEquals("$version$suffix", server.takeRequest().getHeader("X-Silora-Sports"))
+                }
+            }
+        }
+    }
+
     @Test fun explicitRoutingAndPackageAreBothRequiredForLoopback() {
         val test = "org.silora.app.iptvtest"
         val prod = "org.silora.app"
@@ -95,10 +130,10 @@ class SportsMetadataTest {
                 val test = pkg == "org.silora.app.iptvtest"
                 val calendar = SportsCalendar(server.url("/"), pkg)
                 val from = utc + 8 * 3600
-                server.enqueue(MockResponse().setBody(page(game)))
+                server.enqueue(v3().setBody(page(game)))
                 val normal = calendar.read(from, from + 100, utc)
                 assertEquals("3", normal.events.single().id)
-                server.enqueue(MockResponse().setHeader("X-Silora-Diagnostics", "1")
+                server.enqueue(v3().setHeader("X-Silora-Diagnostics", "1")
                     .setBody(page(game.replace("\"3\"", "\"diagnostic-NHL\""))))
                 val next = calendar.read(from, from + 100, utc + 1, force = true)
                 assertEquals(if (test) "diagnostic-NHL" else "3", next.events.single().id)
@@ -106,7 +141,7 @@ class SportsMetadataTest {
                 repeat(2) {
                     val request = server.takeRequest()
                     assertEquals("/v1/events?date=$day", request.path)
-                    assertEquals(if (test) "2-iptvtest" else "2", request.getHeader("X-Silora-Sports"))
+                    assertEquals(if (test) "3-iptvtest" else "3", request.getHeader("X-Silora-Sports"))
                     assertNull(request.getHeader("X-Silora-Diagnostics"))
                     assertFalse(request.headers.toString().contains(pkg))
                 }
@@ -116,12 +151,12 @@ class SportsMetadataTest {
 
     @Test fun metadataRequestsOnlyCarryDateAndIgnoreRedirectsAndMalformedData() = runBlocking {
         MockWebServer().use { server ->
-            server.enqueue(MockResponse().setBody(page(game)))
+            server.enqueue(v3().setBody(page(game)))
             server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "/feed"))
-            server.enqueue(MockResponse().setBody("not JSON"))
-            server.enqueue(MockResponse().setBody(page("{}", "null")))
-            server.enqueue(MockResponse().setBody("x".repeat(4 * 1024 * 1024 + 1)))
-            server.enqueue(MockResponse().setBody(page()))
+            server.enqueue(v3().setBody("not JSON"))
+            server.enqueue(v3().setBody(page("{}", "null")))
+            server.enqueue(v3().setBody("x".repeat(4 * 1024 * 1024 + 1)))
+            server.enqueue(v3().setBody(page()))
             server.start()
             val calendar = SportsCalendar(server.url("/"))
             val from = utc + 8 * 3600
@@ -141,7 +176,7 @@ class SportsMetadataTest {
                 val request = server.takeRequest()
                 assertEquals("GET", request.method)
                 assertEquals("/v1/events?date=2026-12-20", request.path)
-                assertEquals("2", request.getHeader("X-Silora-Sports"))
+                assertEquals("3", request.getHeader("X-Silora-Sports"))
                 assertEquals(0L, request.bodySize)
                 for (header in listOf("Authorization", "Cookie", "X-API-KEY", "X-Silo-Client")) {
                     assertNull(request.getHeader(header))
@@ -159,7 +194,7 @@ class SportsMetadataTest {
                 // Like an idle timeout, a successful reply can be followed by
                 // a socket close without a Connection: close header.
                 val body = page(game.replace("\"homeScore\":0", "\"homeScore\":$poll"))
-                server.enqueue(MockResponse().setBody(body).setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
+                server.enqueue(v3().setBody(body).setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
                 val result = calendar.read(from, from + 100, utc + poll * SPORTS_REFRESH_SECONDS)
                 assertFalse(result.stale, "Stale data on poll $poll")
                 assertEquals(poll, result.events.single().homeScore)
@@ -170,7 +205,7 @@ class SportsMetadataTest {
 
     @Test fun scopeCancellationClosesInFlightRequests() = runBlocking {
         MockWebServer().use { server ->
-            server.enqueue(MockResponse().setBody(page(game)).setBodyDelay(3, TimeUnit.SECONDS))
+            server.enqueue(v3().setBody(page(game)).setBodyDelay(3, TimeUnit.SECONDS))
             server.start()
             val calendar = SportsCalendar(server.url("/"))
             val request = async { calendar.read(utc + 40_000L, utc + 50_000L, utc) }

@@ -1,8 +1,6 @@
 package org.siloserver.silo.common.livetv
 
-import java.time.Instant
 import java.time.ZoneId
-import java.time.ZoneOffset
 import kotlin.math.abs
 
 // Both weekly shows can have the same start and special subtitle. Identify the
@@ -20,13 +18,6 @@ private val specialName = Regex(specials.keys.joinToString("|", """\b(?:""", """
 private val leadIn = Regex("""\b(zero hour|buy in)\b""")
 private val preShow = Regex("""(?i)\bpre[ -]?show\b""")
 private val notBroadcast = Regex("""(?i)\b(?:offline|replays?|reruns?|review|podcast|after show|media scrum|24\s*/\s*7)\b""")
-private val editionYear = Regex("""\b20\d\d\b""")
-private val withSeconds = Regex("""\b(\d{1,2}:\d\d):[0-5]\d\b""")
-private val wholeHour = Regex("""(?i)(?<!:)\b(\d{1,2})\s*(am|pm)\b""")
-
-// Normalize only the time used for matching. Keep the original provider name for display.
-internal fun String.aewTimeLabel() = replace(withSeconds, "$1").replace(wholeHour, "$1:00 $2")
-
 internal data class AewShow(val name: String, val episode: String?) {
     fun matches(other: AewShow) = name == other.name &&
         (episode == null || other.episode == null || episode == other.episode)
@@ -66,14 +57,6 @@ internal fun aewShow(text: String, description: String = ""): AewShow? {
     return AewShow(name + suffix, series?.groupValues?.get(2)?.ifEmpty { null })
 }
 
-internal fun String.matchesAewYear(start: Long): Boolean {
-    val year = editionYear.find(this)?.value?.toInt() ?: return true
-    // A Dec 31 evening feed can start on Jan 1 UTC. The shared clock
-    // matcher still checks any explicit calendar date in the feed's zone.
-    val instant = Instant.ofEpochSecond(start)
-    return year in instant.atOffset(ZoneOffset.ofHours(-12)).year..instant.atOffset(ZoneOffset.ofHours(14)).year
-}
-
 internal class AewMatcher(events: List<SportsEvent>, private val now: Long) {
     private val shows = events.filter { it.league == "AEW" }.mapNotNull { event ->
         aewShow(event.title)?.let { event to it }
@@ -83,7 +66,7 @@ internal class AewMatcher(events: List<SportsEvent>, private val now: Long) {
         if (shows.isEmpty()) return null
         val show = aewShow(program.title, program.description) ?: return null
         return shows.singleOrNull { (event, scheduled) ->
-            show.matches(scheduled) && program.title.matchesAewYear(event.start) &&
+            show.matches(scheduled) && program.title.matchesSportsYear(event.start) &&
                 abs(event.start - program.start) <= SPORTS_START_SLOP && event.start < program.end &&
                 (program.start <= event.start || programs.none { event.start in it.start until it.end })
         }?.first
@@ -92,9 +75,9 @@ internal class AewMatcher(events: List<SportsEvent>, private val now: Long) {
     fun channel(raw: String, programs: List<GuideProgram>, zone: ZoneId?): Pair<SportsEvent, SportsTiming>? {
         if (shows.isEmpty()) return null
         val show = aewShow(raw) ?: return null
-        val label = raw.aewTimeLabel()
+        val label = raw.sportsTimeLabel()
         return shows.mapNotNull { (event, scheduled) ->
-            if (!show.matches(scheduled) || !raw.matchesAewYear(event.start.takeIf { it > 0 } ?: now) ||
+            if (!show.matches(scheduled) || !raw.matchesSportsYear(event.start.takeIf { it > 0 } ?: now) ||
                 programs.claimsSlot(event.start) ||
                 event.start <= now && programs.any { now in it.start until it.end }) return@mapNotNull null
             val timing = if (event.start == 0L) SportsTiming.Unverified else

@@ -29,6 +29,14 @@ class SportsRaceSessionTest {
         assertEquals(day, daytona.copy(start = Instant.parse("2027-02-21T19:00:00Z").epochSecond).raceDay(pacific))
     }
 
+    @Test fun aSelectedDaytonaFollowsItsIdWhenTheTimeArrives() {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val confirmed = daytona.copy(start = day.atStartOfDay(ZoneOffset.UTC).toEpochSecond())
+        assertEquals(day.minusDays(1), daytona.confirmedDay(listOf(confirmed), day.minusDays(2), zone))
+        assertEquals(null, daytona.confirmedDay(listOf(confirmed), day, zone))
+        assertEquals(null, daytona.confirmedDay(listOf(confirmed.copy(id = "other")), day.minusDays(2), zone))
+    }
+
     @Test fun calendarRequestsDateOnlyPageEvenAcrossExtremeOffsets() = runBlocking {
         for (zone in listOf(ZoneOffset.ofHours(14), ZoneOffset.ofHours(-12), ZoneId.of("America/Los_Angeles"))) {
             val from = day.atStartOfDay(zone).toEpochSecond()

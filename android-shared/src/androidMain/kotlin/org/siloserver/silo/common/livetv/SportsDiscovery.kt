@@ -25,16 +25,20 @@ internal suspend fun firstSportsMatches(
 ): SportsSchedule? = withContext(Dispatchers.Default) {
     if (events.isEmpty()) return@withContext null
     val matcher = SportsMatcher(events.mapNotNull { it.asGame() }, now)
-    if (!matcher.hasNames) return@withContext null
+    val racing = if (events.any { it.race != null }) RaceWords(events) else null
+    if (!matcher.hasNames && racing == null) return@withContext null
     val fuzzy = if (matching == SportsMatching.Strict) null else SportsFuzzyMatcher(events, matching)
     val shortlist = playlists.mapNotNull { playlist ->
         if (!playlist.source.playlist.enabled || playlist.failed) return@mapNotNull null
+        val groups = playlist.source.groups.orEmpty().associate { it.id to it.name }
         val rows = playlist.catalog?.filter { row ->
             ensureActive()
             val name = row.providerName
             (matcher.possiblePair(name) && explicitPair.containsMatchIn(name) &&
                 matcher.match(row, emptyList(), null).isNotEmpty()) ||
-                (fuzzy != null && feedClock.containsMatchIn(name) && fuzzy.possible(name))
+                (fuzzy != null && feedClock.containsMatchIn(name) && fuzzy.possible(name)) ||
+                (racing != null && (racing.possible(name) || racing.possible(groups[row.groupId].orEmpty())) &&
+                    feedClock.containsMatchIn(name.sportsTimeLabel()))
         }.orEmpty()
         if (rows.isEmpty()) null else playlist.copy(catalog = rows)
     }
@@ -69,14 +73,17 @@ internal suspend fun discoverSportsEvents(
     checkedOffsets: Map<String, ZoneOffset> = emptyMap(),
 ): SportsSchedule = withContext(Dispatchers.Default) {
     require(until > from)
-    val discovery = SportsDiscovery(events, from, until, now, confirmedLive, matching)
+    val groups = playlists.associate { playlist ->
+        playlist.source.key to playlist.source.groups.orEmpty().associate { it.id to it.name }
+    }
+    val discovery = SportsDiscovery(events, from, until, now, confirmedLive, matching, groups)
     // A game that crosses local midnight can still need yesterday's kickoff
     // row. Keep the visible day and the service's eight-hour lookback intact.
     val scanFrom = if (now in from until until) events.fold(from) { first, event ->
         if (event.id in confirmedLive) minOf(first, event.start.coerceAtLeast(from - 8 * 3600)) else first
     } else from
     val complete = scanSportsCatalog(playlists, scanFrom, until, discovery::plausible, now, selectedOnly,
-        schedule = discovery.existing) { channel, programs ->
+        schedule = discovery.existing, includeGroup = discovery::raceGroup) { channel, programs ->
         discovery.visit(channel, programs, providerZones[channel.playlist])
     }
     val slate = evidence ?: discovery.reconcile()
@@ -100,6 +107,7 @@ internal class SportsDiscovery(
     private val now: Long,
     private val confirmedLive: Set<String> = emptySet(),
     matching: SportsMatching = SportsMatching.Strict,
+    groups: Map<String, Map<String, String>> = emptyMap(),
 ) {
     private val today = now in from until until
     private val day = Instant.ofEpochSecond(from).atZone(ZoneId.systemDefault()).toLocalDate().toString()
@@ -109,6 +117,11 @@ internal class SportsDiscovery(
     private val slate = events.filter {
         it.inWindow() || it.start > 0 && (!distinctFixture(it.start, from) || !distinctFixture(it.start, until))
     }
+    private val racing = RacingScan(slate, from, until, now, groups)
+    private val raceGroups = groups.mapValues { (_, byId) -> byId.filterValues(racing::plausible).keys }
+    fun raceGroup(channel: LiveChannel) = channel.groupId != null &&
+        raceGroups[channel.playlist]?.contains(channel.groupId) == true
+
     val existing = SportsMatcher(slate.mapNotNull { it.asGame() })
     private val clockSamples = mutableMapOf<String, SportsClockSamples>()
     private val scheduled = slate.filter {
@@ -163,12 +176,12 @@ internal class SportsDiscovery(
     fun plausible(title: String): Boolean {
         titleMemo[title]?.let { return it }
         // One station may have only the bare pair, another the league and full names.
-        val candidate = when (screen(title, existing)) {
+        val candidate = (racing.plausible(title) || when (screen(title, existing)) {
             Signal.NONE -> false
             Signal.PAIR -> barePair.containsMatchIn(title) && !news.containsMatchIn(title)
             Signal.CHECK -> existing.plausibleTitle(title) || fuzzy?.possible(title) == true || possibleEvent(title) &&
                 (fightTag.containsMatchIn(title) || barePair.containsMatchIn(title) && !news.containsMatchIn(title))
-        } && !sportsPlaceholder(title)
+        }) && !sportsPlaceholder(title)
         if (title.length <= 180) titleMemo[title] = candidate
         return candidate
     }
@@ -178,12 +191,13 @@ internal class SportsDiscovery(
         // Continuous replay feeds often reuse the live broadcast's exact
         // title. Their XMLTV times are showings, not event times.
         if ('/' in raw && continuousReplay.containsMatchIn(raw)) return
+        racing.visit(channel, programs, zone)
         val key = if (plausible(raw)) raw to zone else null
         if (programs.isEmpty() && key == null) return
         val known = key?.let(slots::get)
         val slot = known ?: key?.let {
             val league = sportsCompetition(raw)
-            val timed = if (league == "AEW") raw.aewTimeLabel() else raw
+            val timed = if (league == "AEW") raw.sportsTimeLabel() else raw
             Slot(league, localFeedStart(timed, zone, from, until, now))
         }
         val channelLeague = slot?.league
@@ -197,7 +211,7 @@ internal class SportsDiscovery(
             if (hint == "AEW") {
                 if (seenPrograms.size < 2_048) seenPrograms.add(program)
                 val show = aewShow(program.title, program.description) ?: continue
-                if (!program.title.matchesAewYear(program.start)) continue
+                if (!program.title.matchesSportsYear(program.start)) continue
                 val event = show.localEvent(program.start, program.end)
                 if (event.inWindow()) candidates.add(event)
                 continue
@@ -240,8 +254,8 @@ internal class SportsDiscovery(
         if (channelLeague == "AEW") {
             // Bare 24/7 channel names cannot establish a new airing. A scheduled
             // show can still match a dedicated feed that has no clock of its own.
-            if (known == null && slot.stamp != null && raw.matchesAewYear(slot.stamp.takeIf { it > 0 } ?: now) &&
-                feedClock.containsMatchIn(raw.aewTimeLabel())) discover(raw, slot.stamp, null, "AEW")
+            if (known == null && slot.stamp != null && raw.matchesSportsYear(slot.stamp.takeIf { it > 0 } ?: now) &&
+                feedClock.containsMatchIn(raw.sportsTimeLabel())) discover(raw, slot.stamp, null, "AEW")
         } else if (slot?.stamp != null && !numberedSlots.collect(channel, slot.stamp) &&
             known == null && possibleEvent(raw) && !sportsExcluded.containsMatchIn(raw)) {
             discover(raw, slot.stamp, null, null)
@@ -279,7 +293,7 @@ internal class SportsDiscovery(
         return status == SportsStatus.LIVE || end == null || end > now
     }
 
-    suspend fun reconcile() = reconcileSportsEvents(slate, candidates + numberedSlots.isolatedCards())
+    suspend fun reconcile() = reconcileSportsEvents(slate, candidates + numberedSlots.isolatedCards() + racing.candidates)
 
     suspend fun listings(): List<SportsListing> = listings(reconcile())
 
@@ -302,6 +316,10 @@ internal class SportsDiscovery(
         val wrestling = AewMatcher(active, now)
         val regional = RegionalBroadcasts(active)
         val feeds = mutableMapOf<String, MutableMap<ChannelKey, SportsFeed>>()
+        boundary(racing.nextChange)
+        racing.match(reconciled) { id, feed ->
+            if (id in available) feeds.getOrPut(id) { linkedMapOf() }.putIfAbsent(feed.channel.key, feed)
+        }
         for ((channel, programs, relevant, zone, feedStart) in rows) {
             currentCoroutineContext().ensureActive()
             val raw = channel.providerName

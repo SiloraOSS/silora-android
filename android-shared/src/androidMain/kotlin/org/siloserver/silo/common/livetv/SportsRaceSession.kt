@@ -3,7 +3,6 @@ package org.siloserver.silo.common.livetv
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import kotlinx.serialization.Serializable
 
 /**
@@ -36,7 +35,7 @@ internal fun SportsEvent.validRace(day: LocalDate): Boolean {
         title.isNotBlank() && home == null && away == null && homeScore == null && awayScore == null &&
         period == null && clock == null && result == null && bouts.isEmpty() && segments.isEmpty() &&
         if (dateOnlyRace) end == null && status != SportsStatus.LIVE
-        else start > 0 && raceDay(ZoneOffset.UTC) == day
+        else start > 0 && start / 86_400 == day.toEpochDay() && (end == null || end > start)
 }
 
 // Longest phrases first. In particular, Sprint Qualifying isn't a sprint or

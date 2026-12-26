@@ -7,6 +7,21 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.math.abs
 
+private val editionYear = Regex("""\b20\d\d\b""")
+private val withSeconds = Regex("""\b(\d{1,2}:\d\d):[0-5]\d\b""")
+private val wholeHour = Regex("""(?i)(?<!:)\b(\d{1,2})\s*(am|pm)\b""")
+
+// Normalize only the time used for matching. Keep the original provider name for display.
+internal fun String.sportsTimeLabel() = replace(withSeconds, "$1").replace(wholeHour, "$1:00 $2")
+
+internal fun String.matchesSportsYear(start: Long): Boolean {
+    val year = editionYear.find(this)?.value?.toInt() ?: return true
+    // A Dec 31 evening feed can start on Jan 1 UTC. The shared clock
+    // matcher still checks any explicit calendar date in the feed's zone.
+    val instant = Instant.ofEpochSecond(start)
+    return year in instant.atOffset(ZoneOffset.ofHours(-12)).year..instant.atOffset(ZoneOffset.ofHours(14)).year
+}
+
 // A network's coverage may start before tipoff. Never slide a match into a
 // different listing just because the two start times are close.
 internal const val SPORTS_START_SLOP = 15 * 60L

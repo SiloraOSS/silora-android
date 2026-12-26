@@ -223,7 +223,10 @@ private fun allowsShortName(text: String, full: String, label: String): Boolean 
 // admits extra work to the exact matcher. Non-ASCII names and apostrophes
 // need its full folding rules, so don't reject those here. The literal
 // English tags and separators can be checked without folding names.
-internal class SportsWordFilter(private val literal: Boolean = false) {
+internal class SportsWordFilter(
+    private val literal: Boolean = false,
+    private val digits: Boolean = !literal,
+) {
     private val bits = BooleanArray(8_192)
 
     fun add(word: String) { bits[word.hashCode() and bits.lastIndex] = true }
@@ -242,7 +245,7 @@ internal class SportsWordFilter(private val literal: Boolean = false) {
             if (literal && c.code > 127 && c.uppercaseChar().lowercaseChar().code <= 127) return true
             if (!literal && (c == '\'' || c.code > 127 && c != '•' && c != '·' && c != '–' && c != '—')) return true
             // A number can directly follow a promotion, as in UFC324.
-            if (c in 'a'..'z' || c in 'A'..'Z' || !literal && c in '0'..'9') {
+            if (c in 'a'..'z' || c in 'A'..'Z' || digits && c in '0'..'9') {
                 code = code * 31 + c.lowercaseChar().code
                 word = true
             } else if (word) {

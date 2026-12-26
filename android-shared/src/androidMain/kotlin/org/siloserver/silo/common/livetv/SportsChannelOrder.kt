@@ -57,6 +57,16 @@ private fun SportsEvent.leagueSlot(name: String, category: String, slot: String?
 internal fun SportsFeed.channelType(event: SportsEvent, group: String?): SportsChannelType {
     val name = sportsWords(epgSearchName(channel.providerName))
     val category = group?.let(::sportsWords).orEmpty()
+    if (event.race != null && !broadcasterPrefix.containsMatchIn(name) &&
+        !regionalNetwork.containsMatchIn(name) && !localStation.containsMatchIn(name)) {
+        val label = raceWords(name)
+        val groupWords = raceWords(category)
+        val series = raceSeries(label, groupWords) ?: raceSeries(groupWords, label)
+        if (series == event.league && (evidence == SportsEvidence.EventChannel ||
+                raceSeries(label, groupWords) == series || slotNumber.containsMatchIn(label))) {
+            return SportsChannelType.LeagueEvent
+        }
+    }
     val slot = sportsEventSlot.find(name)?.value
     val type = when {
         slot != null -> SportsChannelType.Event
