@@ -11,6 +11,7 @@ import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.system.Os
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import java.io.FileInputStream
 import java.io.IOException
@@ -60,6 +61,7 @@ internal class DvrStorageUsb(private val context: Context) {
             if (result == DvrIssue.None && acquired != 0) {
                 val key = tree.toString()
                 val flags = grants.getInt(key, 0) or acquired
+                // The KTX helper drops commit's result. Roll back the new grant on failure.
                 if (!grants.edit().putInt(key, flags).commit()) throw IOException()
             }
             issue = result
@@ -84,7 +86,7 @@ internal class DvrStorageUsb(private val context: Context) {
             try {
                 val tree = key.toUri()
                 if (permission(tree) != null) resolver.releasePersistableUriPermission(tree, flags and ACCESS)
-                grants.edit().remove(key).apply()
+                grants.edit { remove(key) }
             } catch (_: Exception) {
                 // Retry a denied or unavailable provider on the next cleanup.
             }

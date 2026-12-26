@@ -107,7 +107,7 @@ internal class DvrCapture(private val storage: DvrStorage, http: OkHttpClient) {
             storage.authorize(airing.destination, recording)
             val playlist = airing.program.channel.hls
             val writer = storage.Writer(airing.destination, recording.id, playlist)
-            CaptureIndex(recording, writer, publish).use { index ->
+            CaptureIndex(recording, writer, publish, hls = playlist).use { index ->
                 if (playlist) {
                     captureHls(url, index)
                 } else {
@@ -248,20 +248,22 @@ private class CaptureIndex(
     recording: DvrRecording,
     private val writer: DvrStorage.Writer,
     private val publish: (DvrRecording) -> Unit,
+    hls: Boolean,
 ) : Closeable {
     var current = recording
         private set
     private var discontinuity = recording.playable
     val continuous get() = !discontinuity && current.parts.isNotEmpty()
     private var last = 0L
-    private var first = true
+    // A delayed HLS download can still supply every sample. Sequence numbers,
+    // missing media and TS timestamps establish its gaps independently of wall time.
+    private var previousWrite = if (hls) null else recording.lastWrite
 
     fun append(packet: ByteArray) {
         last = System.currentTimeMillis() / 1000
-        if (first) {
-            first = false
-            val previous = current.lastWrite
-            if (previous != null && last > previous + 1) addGap(previous, last)
+        previousWrite?.let { previous ->
+            previousWrite = null
+            if (last > previous + 1) addGap(previous, last)
         }
         writer.append(packet, last)
     }

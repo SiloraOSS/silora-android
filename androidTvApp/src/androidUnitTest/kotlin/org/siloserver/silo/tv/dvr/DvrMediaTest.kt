@@ -324,7 +324,9 @@ class DvrMediaTest {
                         socket.soTimeout = 3_000
                         val reader = socket.getInputStream().bufferedReader()
                         val path = reader.readLine().split(' ')[1]
-                        while (!reader.readLine().isNullOrEmpty()) Unit
+                        while (!reader.readLine().isNullOrEmpty()) {
+                            // Consume request headers through the blank line.
+                        }
                         val status = if (body == null) "408 Request Timeout" else "200 OK"
                         val header = "HTTP/1.0 $status\r\nContent-Length: ${body?.size ?: 0}\r\n\r\n"
                         socket.getOutputStream().apply {
@@ -491,6 +493,34 @@ class DvrMediaTest {
         assertEquals(2_000L, result.durationMs)
         assertEquals(2L, result.gaps.single().let { it.end - it.start })
         assertEquals(2, requests)
+    }
+
+    @Test fun hlsReconnectUsesMissingMediaRatherThanElapsedTimeBetweenDownloads() {
+        fun resume(previous: DvrRecording, sequence: Long, bytes: ByteArray): DvrRecording {
+            val manifest = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:$sequence\n#EXTINF:10,\nlive.ts"
+            val probe = capture {
+                when (it) {
+                    "/master.m3u8" -> 200 to manifest.toByteArray()
+                    "/live.ts" -> 200 to bytes
+                    else -> error("Unexpected request")
+                }
+            }
+            var saved = previous
+            assertEquals(DvrIssue.None, probe.run(hls, previous, url) {
+                saved = it
+                if (it.sequence == sequence) probe.cancel()
+            })
+            return saved
+        }
+        val first = resume(DvrRecording(hls.id), 7, dvrPackets(100))
+        val delayed = first.copy(lastWrite = System.currentTimeMillis() / 1000 - 12)
+        val continuous = resume(delayed, 8, dvrPackets(100, 900_000))
+        assertEquals(20_000L, continuous.durationMs)
+        assertTrue(continuous.gaps.isEmpty())
+        val skipped = resume(delayed, 9, dvrPackets(100, 1_800_000))
+        assertEquals(10L, skipped.gaps.single().let { it.end - it.start })
+        val damaged = resume(delayed, 8, dvrPackets(50) + dvrPackets(50, 8 * 90_000L))
+        assertEquals(3L, damaged.gaps.single().let { it.end - it.start })
     }
 
     @Test fun recoveredTailIsIdempotentAndNeverAdoptsAFilename() {

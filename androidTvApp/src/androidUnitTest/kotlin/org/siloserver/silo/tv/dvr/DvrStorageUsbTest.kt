@@ -33,6 +33,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.shadows.ShadowStatFs
 import org.robolectric.shadows.StorageVolumeBuilder
 
 private const val HOST = "com.android.externalstorage.documents"
@@ -48,7 +49,7 @@ class DvrStorageUsbTest {
     private val tree = DocumentsContract.buildTreeDocumentUri(HOST, TREE)
     private val usb = DvrDestination(tree.toString())
 
-    private fun mount() {
+    private fun mount(): DvrTestDocuments {
         val manager = checkNotNull(app.getSystemService(StorageManager::class.java))
         shadowOf(manager).resetStorageVolumeList()
         shadowOf(manager).addStorageVolume(
@@ -64,6 +65,96 @@ class DvrStorageUsbTest {
             writePermission = "android.permission.MANAGE_DOCUMENTS"
         })
         ShadowContentResolver.registerProviderInternal(HOST, provider)
+        return provider
+    }
+
+    private fun recording(storage: DvrStorage, destination: DvrDestination): DvrRecording {
+        val id = dvrId()
+        val parts = List(2) {
+            storage.Writer(destination, id, false).use { writer ->
+                DvrTs.packets(dvrPackets().inputStream(), { false }) { packet -> writer.append(packet, 1) }
+                writer.commit(1000, false)
+            }
+        }
+        return DvrRecording(id, parts)
+    }
+
+    @Test fun aCrashAfterReceiptCleanupCanRepeatDeletionBeforeLibraryDismissal() {
+        mount()
+        ShadowStatFs.registerStats(app.noBackupFilesDir, 1_000_000, 900_000, 800_000)
+        val storage = DvrStorage(app)
+        assertEquals(DvrIssue.None, storage.persist(tree))
+        for (destination in listOf(DvrDestination(), usb)) {
+            val media = recording(storage, destination)
+            assertTrue(storage.delete(destination, media))
+            assertTrue(DvrStorage(app).delete(destination, media))
+            if (destination.usb) {
+                app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                assertFalse(DvrStorage(app).delete(destination, media))
+            }
+        }
+    }
+
+    @Test fun internalReserveUsesOnlyCurrentlyAvailableBlocks() {
+        val storage = DvrStorage(app)
+        val destination = DvrDestination()
+        val reserve = 512L shl 20
+        val blocks = (reserve / ShadowStatFs.BLOCK_SIZE).toInt()
+        ShadowStatFs.registerStats(app.noBackupFilesDir, 1_000_000, 900_000, blocks)
+        assertEquals(DvrSpace(reserve, DvrIssue.NoSpace), storage.check(destination))
+        val media = DvrRecording(dvrId())
+        assertEquals(DvrIssue.NoSpace, assertFailsWith<DvrFailure> { storage.authorize(destination, media) }.issue)
+        ShadowStatFs.registerStats(app.noBackupFilesDir, 1_000_000, 900_000, 2 * blocks)
+        assertEquals(DvrSpace(2 * reserve), storage.check(destination, reserve))
+        storage.authorize(destination, media)
+    }
+
+    @Test fun missingReceiptIsSafeOnlyWhenTheDocumentIsAlsoAbsent() {
+        mount()
+        val storage = DvrStorage(app)
+        assertEquals(DvrIssue.None, storage.persist(tree))
+        val media = recording(storage, usb)
+        val folder = disk.root.resolve("Silora-${media.id}")
+        val unrelated = folder.resolve("other.ts").apply { writeText("unrelated") }
+        val first = media.parts.first().location
+        val previous = folder.resolve("$first.ts")
+        val remaining = folder.resolve("${media.parts.last().location}.ts")
+        val receipt = app.noBackupFilesDir.resolve("recordings/index/${media.id}/$first")
+        assertTrue(previous.delete())
+        assertTrue(receipt.delete())
+        // A matching name and even the same bytes are insufficient without the private receipt.
+        previous.writeBytes(dvrPackets())
+        assertFalse(DvrStorage(app).delete(usb, media))
+        assertTrue(previous.exists())
+        assertTrue(remaining.exists())
+        assertTrue(previous.delete())
+        // The other receipt still belongs to this exact USB grant even if internal storage is empty.
+        assertFalse(DvrStorage(app).delete(DvrDestination(), media))
+        assertTrue(DvrStorage(app).delete(usb, media))
+        assertFalse(remaining.exists())
+        assertEquals("unrelated", unrelated.readText())
+    }
+
+    @Test fun anUnconfirmedProviderDeletionKeepsOwnershipForASafeRetry() {
+        val provider = mount()
+        val storage = DvrStorage(app)
+        assertEquals(DvrIssue.None, storage.persist(tree))
+        val media = recording(storage, usb)
+        val folder = disk.root.resolve("Silora-${media.id}")
+        val removed = folder.resolve("${media.parts.first().location}.ts")
+        val remaining = folder.resolve("${media.parts.last().location}.ts")
+        provider.keepDespiteDelete = remaining.name
+        assertFalse(storage.delete(usb, media))
+        assertFalse(removed.exists())
+        assertTrue(remaining.exists())
+        provider.keepDespiteDelete = null
+        val original = remaining.readBytes()
+        remaining.writeBytes(dvrPackets(start = 90_000))
+        assertFalse(DvrStorage(app).delete(usb, media))
+        assertTrue(remaining.exists())
+        remaining.writeBytes(original)
+        assertTrue(DvrStorage(app).delete(usb, media))
+        assertFalse(remaining.exists())
     }
 
     @Test fun unplugWhileWritingRetainsTheIndexAndCanRecoverOnlyOnTheOriginalDrive() {
@@ -170,6 +261,7 @@ class DvrStorageUsbTest {
 }
 
 private class DvrTestDocuments(private val directory: File) : DocumentsProvider() {
+    var keepDespiteDelete: String? = null
     private fun file(id: String): File {
         if (id == TREE) return directory
         if (!isChildDocument(TREE, id) || ".." in id) throw FileNotFoundException()
@@ -194,7 +286,9 @@ private class DvrTestDocuments(private val directory: File) : DocumentsProvider(
         check(if (mime == Document.MIME_TYPE_DIR) file(id).mkdir() else file(id).createNewFile())
         return id
     }
-    override fun deleteDocument(id: String) { check(file(id).delete()) }
+    override fun deleteDocument(id: String) {
+        if (file(id).name != keepDespiteDelete) check(file(id).delete())
+    }
 }
 
 @Implements(Os::class)

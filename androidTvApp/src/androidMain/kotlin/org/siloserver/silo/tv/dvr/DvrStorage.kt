@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.dvr
 
 import android.content.Context
 import android.net.Uri
+import android.os.StatFs
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -40,7 +41,7 @@ private class InternalFolder(private val directory: File) : DvrFolder {
     override fun create(name: String): DvrOutput {
         val file = directory.child(name)
         if (!file.createNewFile()) throw IOException()
-        return DvrOutput(FileOutputStream(file, true)) { directory.usableSpace }
+        return DvrOutput(FileOutputStream(file, true)) { directory.availableToApp() }
     }
     override fun read(name: String) = directory.child(name).inputStream()
     override fun remove(name: String) = directory.child(name).delete()
@@ -58,6 +59,9 @@ private val opaqueId = Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a
 private fun File.directory() = apply {
     if (!isDirectory && !mkdirs() && !isDirectory) throw IOException()
 }
+
+// Count only blocks available to this app now. Recording must not rely on reclaiming caches.
+private fun File.availableToApp() = StatFs(absolutePath).availableBytes
 
 // Match each individual component so a replaced directory, receipt or media symlink
 // cannot make a valid opaque ID refer to data outside the app's recording hierarchy.
@@ -212,7 +216,7 @@ internal class DvrStorage private constructor(
             usb?.verify(destination.tree) ?: throw DvrFailure(DvrIssue.Drive)
         } else {
             val media = base.child("media").directory()
-            val free = if (spaceOverride == null) media.usableSpace else spaceOverride.invoke()
+            val free = if (spaceOverride == null) media.availableToApp() else spaceOverride.invoke()
             if (!enough(free, SPACE_CHECK)) throw DvrFailure(DvrIssue.NoSpace)
         }
     }
@@ -277,10 +281,13 @@ internal class DvrStorage private constructor(
         val paths = locations(recording)
         if (paths.isNotEmpty()) {
             val directory = folder(destination, recording.id)
-            val owned = paths.associateWith { receipt(destination, recording.id, it) }
-            val present = directory.existing(paths.mapTo(mutableSetOf()) { "$it.ts" })
-            // A replaced or inaccessible part must fail the entire ownership check before
-            // removing the first file. Missing parts are allowed when retrying an I/O failure.
+            val names = paths.mapTo(mutableSetOf()) { "$it.ts" }
+            val present = directory.existing(names)
+            // Process death can leave a library row after both media and receipts
+            // have gone. Skip only pairs confirmed absent. A surviving receipt must
+            // still match this destination, and a surviving file must have proof.
+            val owned = paths.filter { "$it.ts" in present || receipt(recording.id, it).exists() }
+                .associateWith { receipt(destination, recording.id, it) }
             for ((location, metadata) in owned) {
                 if ("$location.ts" in present) open(directory, location, metadata).close()
             }
@@ -289,12 +296,15 @@ internal class DvrStorage private constructor(
                 if (destination.usb) open(directory, location, metadata).close()
                 if (!directory.remove("$location.ts")) throw IOException()
             }
+            // Keep the receipts if the provider acknowledged a delete but a file
+            // remains, or if the drive vanished before we could verify removal.
+            if (directory.existing(names).isNotEmpty()) throw IOException()
             directory.removeIfEmpty()
             if (destination.tree != null) checkNotNull(usb).verify(destination.tree)
-        }
-        for (location in paths) {
-            val note = receipt(recording.id, location)
-            if (note.exists() && !note.delete()) throw IOException()
+            for (location in owned.keys) {
+                val note = receipt(recording.id, location)
+                if (note.exists() && !note.delete()) throw IOException()
+            }
         }
         index(recording.id).delete()
         true

@@ -2178,7 +2178,11 @@ version lock. `DvrCapture.kt`, `DvrTs.kt` and `DvrHls.kt` retain complete transp
 units and handle bounded cancellation, playlist rollover and missing media.
 `DvrStorage.kt` and `DvrStorageUsb.kt` probe the selected destination, reserve
 headroom and retain private receipts for files this app wrote. Preserve
-non-recursive cleanup. Never fall back to another volume. `DvrMedia.kt`
+non-recursive cleanup. Require matching ownership receipts for every surviving
+file, allow a confirmed removal to resume after process loss, and never fall
+back to another volume. Count available blocks without reclaiming caches.
+Exercise a delayed but continuous HLS retry as well as an actual missing
+sequence. Only the latter should add a gap. `DvrMedia.kt`
 exposes only committed ranges to Media3 without credentials or a network URL.
 
 Run `DvrMediaTest`, `DvrMediaSourceTest` and `DvrStorageUsbTest` in the TV
