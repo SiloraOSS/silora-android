@@ -82,7 +82,8 @@ internal class MultiviewMetrics(private val activity: ComponentActivity) {
             readings.append(" [id=$id view=${System.identityHashCode(output)}")
                 .append(" xywh=${location[0]},${location[1]},${output.width},${output.height}")
                 .append(" frames=${video?.renderedOutputBufferCount} dropped=${video?.droppedBufferCount}")
-                .append(" playing=${player.isPlaying} audio=${player.audioFormat != null}]")
+                .append(" playing=${player.isPlaying} audio=${player.audioFormat != null}")
+                .append(" aheadMs=${player.totalBufferedDuration} speed=${player.playbackParameters.speed}]")
         }
         if (active != 0 || count != 0) record("views=$active$readings")
         count = active
@@ -90,11 +91,15 @@ internal class MultiviewMetrics(private val activity: ComponentActivity) {
 
     // Keep only the ID. The probe must never keep a player alive.
     private class Events(private val id: Int) : AnalyticsListener {
-        override fun onAudioEnabled(eventTime: EventTime, decoderCounters: DecoderCounters) = record("audio-on id=$id")
+        override fun onAudioEnabled(eventTime: EventTime, decoderCounters: DecoderCounters) =
+            record("audio-on id=$id aheadMs=${eventTime.totalBufferedDurationMs}")
         override fun onAudioDisabled(eventTime: EventTime, decoderCounters: DecoderCounters) = record("audio-off id=$id")
         override fun onAudioPositionAdvancing(eventTime: EventTime, playoutStartSystemTimeMs: Long) =
-            record("sound id=$id")
-        override fun onPlaybackStateChanged(eventTime: EventTime, state: Int) = record("state=$state id=$id")
+            record("sound id=$id aheadMs=${eventTime.totalBufferedDurationMs}")
+        override fun onPlaybackStateChanged(eventTime: EventTime, state: Int) =
+            record("state=$state id=$id aheadMs=${eventTime.totalBufferedDurationMs}")
+        override fun onAudioUnderrun(eventTime: EventTime, bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) =
+            record("underrun id=$id aheadMs=${eventTime.totalBufferedDurationMs}")
         override fun onVideoDecoderInitialized(eventTime: EventTime, decoderName: String,
             initializedTimestampMs: Long, initializationDurationMs: Long) = record("decoder id=$id")
         override fun onPlayerReleased(eventTime: EventTime) = record("released id=$id")
