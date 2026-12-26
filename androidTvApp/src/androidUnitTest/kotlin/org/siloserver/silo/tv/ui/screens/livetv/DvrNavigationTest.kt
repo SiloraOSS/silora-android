@@ -68,6 +68,17 @@ class DvrNavigationTest {
     private var closed = false
     private var played = false
 
+    @Test fun anOvernightReviewKeepsEachDateAndItsFullClockTogether() {
+        val midnight = (now / 86_400 + 1) * 86_400
+        ui.setContent {
+            SiloTvTheme {
+                Text(dvrWindow(midnight - 60, midnight + 60, ZoneId.of("UTC"), separateDates = true))
+            }
+        }
+        ui.onNode(hasText(":59", substring = true) and hasText("\n", substring = true) and
+            hasText(":01", substring = true)).assertExists()
+    }
+
     @Test fun leavingSetupDuringAnInFlightProbeNeverKeepsAnUnsavedGrant() = runBlocking {
         val acquired = CompletableDeferred<Unit>()
         val resume = CompletableDeferred<Unit>()

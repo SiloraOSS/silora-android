@@ -165,7 +165,12 @@ internal fun dvrWhen(seconds: Long, zone: ZoneId = ZoneId.systemDefault()) =
     stringResource(R.string.dvr_date_time, dvrDate(seconds, zone), dvrTime(seconds, zone))
 
 @Composable
-internal fun dvrWindow(start: Long, end: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+internal fun dvrWindow(
+    start: Long,
+    end: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+    separateDates: Boolean = false,
+): String {
     val from = Instant.ofEpochSecond(start).atZone(zone)
     val to = Instant.ofEpochSecond(end).atZone(zone)
     // A short capture can start and stop in the same minute. A fall-back
@@ -175,9 +180,9 @@ internal fun dvrWindow(start: Long, end: Long, zone: ZoneId = ZoneId.systemDefau
     val first = stringResource(R.string.dvr_date_time, dvrDate(start, zone), dvrTime(start, zone, precise, showZone))
     if (start == end) return first
     val stop = dvrTime(end, zone, precise, showZone)
-    val last = if (from.toLocalDate() == to.toLocalDate()) stop
-        else stringResource(R.string.dvr_date_time, dvrDate(end, zone), stop)
-    return stringResource(R.string.dvr_window, first, last)
+    if (from.toLocalDate() == to.toLocalDate()) return stringResource(R.string.dvr_window, first, stop)
+    val last = stringResource(R.string.dvr_date_time, dvrDate(end, zone), stop)
+    return stringResource(if (separateDates) R.string.dvr_window_overnight else R.string.dvr_window, first, last)
 }
 
 @Composable

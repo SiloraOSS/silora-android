@@ -104,7 +104,7 @@ internal fun DvrHost(store: LiveTvStore, initial: DvrPage? = null, dismiss: () -
     if (failure != DvrIssue.None && initial != null) {
         TvDialog(stringResource(R.string.dvr_recordings), dismiss,
             listOf(TvDialogAction(stringResource(R.string.dvr_back), dismiss)),
-            message = dvrIssueText(failure))
+            message = dvrIssueText(failure), useNavigationActions = true)
         return
     }
     if (host == null) return
@@ -121,6 +121,9 @@ internal fun DvrHost(store: LiveTvStore, initial: DvrPage? = null, dismiss: () -
         controls.runtime.launch { restore() }
     }
     fun close() {
+        // A missed-recording dialog can return to Live TV over a saved
+        // episode. Drop the local player before restoring the live tune.
+        host.playback = null
         host.page = null
         host.returnToChannel = null
         if (initial != null) dismiss()
@@ -143,15 +146,17 @@ internal fun DvrHost(store: LiveTvStore, initial: DvrPage? = null, dismiss: () -
     }
     if (host.blocked) {
         TvDialog(stringResource(R.string.dvr_connection_busy), { host.blocked = false },
-            listOf(TvDialogAction(stringResource(R.string.dvr_back), { host.blocked = false })))
+            listOf(TvDialogAction(stringResource(R.string.dvr_back), { host.blocked = false })),
+            useNavigationActions = true)
     }
     val interrupted = host.returnToChannel?.let { library.airing(it.first) }
     val resume = host.returnToChannel?.second
     if (interrupted?.status == DvrStatus.Missed && resume != null) {
-        TvDialog(dvrIssueText(interrupted.issue), { host.returnToChannel = null }, listOf(
+        TvDialog(stringResource(R.string.dvr_missed), { host.returnToChannel = null }, listOf(
             TvDialogAction(stringResource(R.string.dvr_return_channel), { close(); resume() }),
             TvDialogAction(stringResource(R.string.dvr_back), { host.returnToChannel = null }),
-        ))
+        ), message = if (interrupted.issue == DvrIssue.Late) stringResource(R.string.dvr_window_expired)
+            else dvrIssueText(interrupted.issue), width = 600.dp, useNavigationActions = true)
     }
     DvrWarnings(controls)
 }

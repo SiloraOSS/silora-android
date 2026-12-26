@@ -1156,6 +1156,7 @@ internal fun LiveChannelPlayer(
             // Buffering can start and stop during a seek. Keep it independent of the banner's layout and focus.
             val message = when {
                 incoming != null -> null
+                status == R.string.dvr_connection_busy -> R.string.dvr_tune_retry
                 !unavailable -> status
                 banner == LiveBanner.Hidden || banner.showingTools -> null
                 reconnectReplay != null -> R.string.live_tv_replay_interrupted

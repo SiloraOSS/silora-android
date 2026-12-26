@@ -183,7 +183,7 @@ internal fun DvrReviewPanel(
                     DvrHint(pluralStringResource(R.plurals.dvr_affected, snapshot.changed, snapshot.changed))
                     DvrHint(stringResource(R.string.dvr_existing_kept))
                 } else if (effective != null) {
-                    Text(dvrWindow(effective.start, effective.end), style = MaterialTheme.typography.titleSmall,
+                    Text(dvrWindow(effective.start, effective.end, separateDates = true), style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface)
                     if (followsGuide) effective.previous?.let {
                         DvrHint(stringResource(R.string.dvr_previously, dvrWindow(it.start, it.end)))

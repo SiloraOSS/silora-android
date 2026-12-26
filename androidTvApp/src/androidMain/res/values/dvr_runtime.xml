@@ -2,6 +2,7 @@
 <resources>
     <string name="dvr_transfer">Saving a Live TV recording</string>
     <string name="dvr_connection_busy">A recording is using this connection</string>
+    <string name="dvr_tune_retry">A recording blocked playback. Press OK to retry or Back to return to the guide.</string>
     <string name="dvr_return_channel">Return to channel</string>
     <plurals name="dvr_multiview_warning">
         <item quantity="one">Recording starts at %1$s. Multiview will close %3$s in %2$d second.</item>

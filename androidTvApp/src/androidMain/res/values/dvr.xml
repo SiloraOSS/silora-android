@@ -54,13 +54,14 @@
     <string name="dvr_hours_minutes">%1$d h %2$d min</string>
     <string name="dvr_date_time">%1$s · %2$s</string>
     <string name="dvr_window">%1$s – %2$s</string>
+    <string name="dvr_window_overnight">%1$s –\n%2$s</string>
     <string name="dvr_source">%1$s · %2$s</string>
     <string name="dvr_review_source">%1$s · %2$s · %3$s</string>
     <string name="dvr_no_days">Choose at least one day.</string>
     <string name="dvr_daily">Every day</string>
 
     <string name="dvr_destination">Recording destination</string>
-    <string name="dvr_local_hint">This TV records and stores your programs. Leave it powered on or in standby.</string>
+    <string name="dvr_local_hint">Leave this TV powered on or in standby to record. In deep sleep, Android may delay recordings scheduled close together.</string>
     <string name="dvr_internal">Internal storage</string>
     <string name="dvr_usb">USB folder</string>
     <string name="dvr_internal_hint">Only Silora can access these files. Clearing app data or uninstalling Silora removes them.</string>

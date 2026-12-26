@@ -2296,6 +2296,13 @@ index and refresh after a failed delete. Restore the file and verify full
 playback and resume. See DvrRepositoryTest, DvrDispatchTest, DvrMediaTest,
 DvrStorageUsbTest and DvrNavigationTest.
 
+Verify DvrHost uses navigation styles for blocked playback, failed
+handoffs and library errors. Return to channel must clear any nested
+DvrPlayback first. Check DvrReviewPanel and DvrRows with an overnight
+window in 12-hour and 24-hour locales. DvrNavigationTest covers the date
+break. Retain the storage setup hint about closely spaced starts. Even a
+successful exact alarm request can be deferred while the device sleeps.
+
 ## TV standby recording trial (`tv-dvr-standby`)
 
 Keep the DVR1A fixture components in `androidTvApp/src/debug`. The TV main
