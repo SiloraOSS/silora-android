@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -96,6 +97,7 @@ import org.siloserver.silo.common.livetv.liveNamesFor
 import org.siloserver.silo.common.livetv.programs
 import org.siloserver.silo.common.livetv.searchHistory
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.ui.components.TvNavigationGlowRadius
 import org.siloserver.silo.tv.ui.components.TvNavigationSurface
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
@@ -222,7 +224,8 @@ internal fun LiveSearchScreen(
         val initial = remember { FocusRequester() }
         val state = rememberLazyListState(options.indexOf(filter).coerceAtLeast(0))
         LazyColumn(
-            Modifier.width(360.dp).heightIn(max = 380.dp).background(colors.surface, RoundedCornerShape(18.dp)).padding(18.dp),
+            Modifier.width(360.dp).heightIn(max = 380.dp).background(colors.surface, RoundedCornerShape(18.dp)),
+            contentPadding = PaddingValues(18.dp),
             state = state, verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items(options) { id ->
@@ -364,7 +367,11 @@ private fun SearchResults(
         status?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.bodySmall) }
     }
     key(section) {
-        LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        LazyColumn(
+            Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(vertical = TvNavigationGlowRadius),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
             itemsIndexed(current.hits, key = { _, hit -> "${hit.channel.playlist}:${hit.channel.id}:${hit.program?.start}" }) { index, hit ->
                 val channel = hit.channel
                 val source = sources.getValue(channel.playlist)

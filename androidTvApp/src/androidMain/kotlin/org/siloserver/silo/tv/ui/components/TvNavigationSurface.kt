@@ -29,6 +29,9 @@ import org.siloserver.silo.tv.ui.theme.FocusedContent
 import org.siloserver.silo.tv.ui.theme.SiloOnSurface
 import org.siloserver.silo.tv.ui.theme.navRailLabel
 
+// Leave this much space inside scrolling lists for the first and last row's glow.
+internal val TvNavigationGlowRadius = 6.dp
+
 /** Top menu tabs and Live TV rows share focus and selection, independently of their layout. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -53,16 +56,18 @@ internal fun TvNavigationSurface(
         selected -> palette?.text ?: SiloOnSurface
         else -> palette?.mutedText ?: SiloOnSurface.copy(alpha = 0.62f)
     }
-    val border = Border(
-        border = BorderStroke(1.dp, if (selected && !focused) ChromeSelectedBorder else Color.Transparent),
+    // TV Material centers its stroke on the edge. Keep both states fully inside
+    // the row, including when scrolling puts a row flush against the viewport.
+    val stroke = 1.dp
+    fun outline(color: Color) = Border(
+        border = BorderStroke(stroke, color),
         shape = shape,
+        inset = -stroke / 2,
     )
-    val focusBorder = Border(
-        border = BorderStroke(1.dp, palette?.focusOutline ?: Color.Transparent),
-        shape = shape,
-    )
+    val border = outline(if (selected && !focused) ChromeSelectedBorder else Color.Transparent)
+    val focusBorder = outline(palette?.focusOutline ?: Color.Transparent)
     val focusGlow = palette?.takeIf { it.hasFocusGlow }?.let {
-        Glow(it.focusOutline.copy(alpha = 0.12f), 6.dp)
+        Glow(it.focusOutline.copy(alpha = 0.12f), TvNavigationGlowRadius)
     } ?: Glow.None
     val body: @Composable BoxScope.() -> Unit = {
         if (focused || selected) Box(Modifier.matchParentSize().amberGlassControl(shape))

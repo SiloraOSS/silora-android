@@ -149,6 +149,7 @@ import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 import org.siloserver.silo.tv.ui.components.TvDialog
 import org.siloserver.silo.tv.ui.components.TvDialogAction
+import org.siloserver.silo.tv.ui.components.TvNavigationGlowRadius
 import org.siloserver.silo.tv.ui.components.TvNavigationSurface
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeButton
@@ -1798,7 +1799,7 @@ private fun CategoryList(
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxWidth().then(panelKeys).then(restoreGroup),
-        contentPadding = PaddingValues(vertical = if (header == null) 0.dp else 3.dp),
+        contentPadding = PaddingValues(vertical = TvNavigationGlowRadius),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         itemsIndexed(categories, key = { _, item -> item.key() }) { i, item ->

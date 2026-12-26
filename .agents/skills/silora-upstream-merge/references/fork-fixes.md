@@ -2868,6 +2868,15 @@ Check Blueprint’s 4dp corners without glow and the light focus fill
 with dark text in Default and Silo. Verify both search fields have one
 D-pad target each and neither changes the setup or login fields.
 
+Keep the 1dp stroke in `TvNavigationSurface` inset by half its width for
+both focus and selection. Give the glow space inside the scrolling area
+with `contentPadding` in `LiveSearchScreen`, `SportsChoices` and
+`CategoryList`. Check the first and last playlist in Search and Sports
+Guide, both channel group layouts and the Search and profile shortcuts in
+`LiveNavigationSidebar`. At 320dpi the straight top and bottom edges of
+the Midnight Cinema outline should each span two pixels. Move focus away
+and check the retained selection as well.
+
 The signed-in phone and TV headers use themed Silora prism and lettering colors
 for Silora Purple, both Batman presets, Joker, Silora Red, Silora Amber, Pokémon, Seahawks
 (green prism with silver lettering), Midnight Cinema (ivory), Aurora (mint),

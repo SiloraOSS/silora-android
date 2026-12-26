@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -83,6 +84,7 @@ import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialogDefaults
+import org.siloserver.silo.tv.ui.components.TvNavigationGlowRadius
 import org.siloserver.silo.tv.ui.components.TvNavigationSurface
 import org.siloserver.silo.tv.ui.components.tvDialogSurface
 
@@ -134,7 +136,11 @@ private fun SportsChoices(
             if (index >= 0) list.animateScrollToItem(index)
         }
     }
-    LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    LazyColumn(
+        state = list,
+        contentPadding = PaddingValues(vertical = TvNavigationGlowRadius),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
         items(keys.size, key = { keys[it] }) { index ->
             val target = remember { FocusRequester() }
             if (opening && keys[index] == anchor) LaunchedEffect(Unit) {

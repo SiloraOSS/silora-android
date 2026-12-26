@@ -196,7 +196,8 @@ the prominent fill and the style’s focus treatment together. The current choic
 a quieter fill and border until OK changes it. This also applies to the Sports Guide
 picker in Multiview. Midnight Cinema uses warm charcoal with an ivory outline.
 Silora Amber adds glass to focused and selected items. Blueprint uses 4dp corners
-without a glow.
+without a glow. Focus and selection outlines keep their full thickness at the top
+and bottom of a list, including the first and last options in a playlist picker.
 
 On TV Search, all styles slide and fade the top menu with the results grid, starting on the
 first row. Back from results returns to the query, while Back from details restores the
