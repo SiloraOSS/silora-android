@@ -172,6 +172,16 @@ and playback behavior. Verify the following after upstream changes.
   and `PhoneSportsPreferences`, including both Multiview pickers. Verify ≈
   and its accessibility description in the normal channel rows on TV and
   in `PhoneSportsCards`. Exact results stay unmarked at every level.
+- **NCAA basketball.** In `SportsMatcher` and `SportsLocal`, treat “Women”
+  and “Women’s” as team qualifiers only for `WNCAAB`. Keep them out of
+  generic broadcast labels. Run `SportsMatcherTest`, `SportsDiscoveryTest`
+  and `SportsFuzzyDiscoveryTest` with channel names and EPG listings alone
+  and together. Check same-school men's fixtures, campus names, ambiguous
+  listings and offline duplicates. In `../silora-sports-service/catalog.go`,
+  `liveProgress` converts `Q1` and `Q2` to `1H` and `2H` only for `NCAAB`
+  (4607). Check `progress_test.go` and `SportsPreferencesTest` for both
+  halves, halftime and overtime with the game clock on and off. Preserve
+  quarters for `WNCAAB` (5789) and the NBA.
 - **Discovery.** `SportsCatalog` uses `XmlGuideIndex.scanTitles`, PM4 order,
   gap filling, assignments and cached provider rows. Share successful XML
   windows only inside one playlist scan. Match original names and

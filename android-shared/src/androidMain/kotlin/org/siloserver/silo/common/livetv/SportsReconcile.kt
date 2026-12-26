@@ -12,8 +12,15 @@ internal fun distinctFixture(first: Long, second: Long) =
 private fun SportsEvent.sameOpponentPair(other: SportsEvent): Boolean {
     val a = asGame() ?: return false
     val b = other.asGame() ?: return false
-    return a.first.matches(b.first) && a.second.matches(b.second) ||
-        a.first.matches(b.second) && a.second.matches(b.first)
+    fun same(team: SportsTeam, opponent: SportsTeam): Boolean {
+        if (league != "WNCAAB") return team.matches(opponent)
+        // Use the same school variants as the channel matcher when two
+        // local sources spell the qualifier or campus differently.
+        return sportsWords(opponent.name) in team.matchNames(league) ||
+            sportsWords(team.name) in opponent.matchNames(league)
+    }
+    return same(a.first, b.first) && same(a.second, b.second) ||
+        same(a.first, b.second) && same(a.second, b.first)
 }
 
 private fun SportsEvent.sameCard(other: SportsEvent): Boolean {

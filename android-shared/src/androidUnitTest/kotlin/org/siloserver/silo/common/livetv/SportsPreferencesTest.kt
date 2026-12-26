@@ -530,6 +530,22 @@ class SportsPreferencesTest {
         assertEquals("Last known · 10 – 1", show(stale = true, results = results).card(row).scoreLine)
     }
 
+    @Test fun collegeBasketballPeriodsAreIndependentOfTheGameClock() {
+        for (clock in listOf(false, true)) {
+            val view = show(SportsPreferences(showGameClock = clock))
+            fun line(league: String, period: String): String? {
+                val event = game.copy(league = league, period = period)
+                return view.card(SportsRowText(SportsListing(event, emptyList()))).scoreLine
+            }
+            assertEquals("3 – 1 · 1H", line("NCAAB", "1H"))
+            assertEquals("3 – 1 · Halftime", line("NCAAB", "HT"))
+            assertEquals("3 – 1 · 2H", line("NCAAB", "2H"))
+            assertEquals("3 – 1 · OT", line("NCAAB", "OT"))
+            assertEquals("3 – 1 · Q2", line("WNCAAB", "Q2"))
+            assertEquals("3 – 1 · Q2", line("NBA", "Q2"))
+        }
+    }
+
     @Test fun onlyVerifiedFootballQuarterClocksAreShownWhenEnabled() {
         val view = show(SportsPreferences(showGameClock = true))
         fun line(league: String, period: String?, clock: String? = "0:30"): String? {
