@@ -1077,7 +1077,8 @@ internal fun LiveChannelPlayer(
                 )
             }
             AnimatedVisibility(
-                visible = banner.showingTools,
+                // Only statistics opened from Player tools need the row kept alive to restore focus.
+                visible = banner.showingTools && banner != LiveBanner.ShortcutStatistics,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 enter = fadeIn() + slideInVertically { it },
                 exit = fadeOut() + slideOutVertically { it },

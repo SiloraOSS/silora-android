@@ -496,16 +496,33 @@ class LiveRecoveryPlayerTest {
             val restart = hasContentDescription(context.getString(R.string.live_tv_restart))
             // The shortcut is independent of the Player tools button and debug logging.
             val stats = ui.onNodeWithText(context.getString(R.string.live_tv_stats_ahead))
+            val tools = ui.onNodeWithText(context.getString(R.string.live_tv_tools))
+            val channelName = ui.onNodeWithText("Test")
+            fun dismissShortcutStatistics() {
+                stats.assertExists()
+                channelName.assertDoesNotExist()
+                ui.mainClock.autoAdvance = false
+                try {
+                    ui.runOnIdle {
+                        assertEquals(LiveBanner.ShortcutStatistics, banner.panel)
+                        banner.back()
+                        assertEquals(LiveBanner.Hidden, banner.panel)
+                    }
+                    // The tools row can flash during the exit even when the final state is Hidden.
+                    repeat(6) {
+                        ui.mainClock.advanceTimeByFrame()
+                        tools.assertDoesNotExist()
+                    }
+                } finally {
+                    ui.mainClock.autoAdvance = true
+                }
+                stats.assertDoesNotExist()
+            }
             press(select, held = true)
             stats.assertExists()
             press(up)
-            ui.runOnIdle {
-                assertEquals(LiveBanner.ShortcutStatistics, banner.panel)
-                assertTrue(steps.isEmpty())
-                banner.back()
-                assertEquals(LiveBanner.Hidden, banner.panel)
-            }
-            stats.assertDoesNotExist()
+            ui.runOnIdle { assertTrue(steps.isEmpty()) }
+            dismissShortcutStatistics()
             press(left, held = true)
             ui.runOnIdle { assertEquals(LiveBanner.Info, banner.panel) }
             ui.onNode(restart).assertDoesNotExist()
@@ -522,7 +539,6 @@ class LiveRecoveryPlayerTest {
                 assertEquals(LiveBanner.Info, banner.panel)
             }
             ui.onNode(restart).assertDoesNotExist()
-            val channelName = ui.onNodeWithText("Test")
             val compactTop = channelName.fetchSemanticsNode().boundsInRoot.top
             ui.mainClock.autoAdvance = false
             val transitionTops = try {
@@ -610,13 +626,7 @@ class LiveRecoveryPlayerTest {
             ui.onNodeWithText("Replay").assertExists()
             ui.onNode(restart).assertDoesNotExist()
             press(select, held = true)
-            stats.assertExists()
-            ui.runOnIdle {
-                assertEquals(LiveBanner.ShortcutStatistics, banner.panel)
-                banner.back()
-                assertEquals(LiveBanner.Hidden, banner.panel)
-            }
-            stats.assertDoesNotExist()
+            dismissShortcutStatistics()
             press(left, held = true)
             ui.runOnIdle { assertEquals(LiveBanner.ReplayInfo, banner.panel) }
             press(up)

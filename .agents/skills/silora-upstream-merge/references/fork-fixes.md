@@ -2218,9 +2218,11 @@ and holding Right on a focused seekbar should scrub. With controls hidden,
 Hold Right defaults to tuning the previous channel live.
 Check that the settings labels follow `LiveTvShortcutAction.resolve`.
 Assign `nerd_statistics` and check direct open and Back with both statistics
-and debug switches off in `LiveRecoveryPlayerTest`. Keep counters available
-on live channels, recordings and preloaded next programs.
-Preserve the separate Player tools return path described under `tv-iptv`.
+and debug switches off in `LiveRecoveryPlayerTest`. In `LiveChannelPlayer`,
+keep `ShortcutStatistics` out of the Player tools animation. Check the row
+stays absent during dismissal on live and catch-up. Opening statistics from
+Player tools must still restore focus to its button on Back (see `tv-iptv`).
+Keep counters available on live channels, recordings and preloaded next programs.
 Verify one action per hold, ordinary taps, visible OSD navigation, and
 profile and reset isolation in `TvProfileInputPreferencesTest`.
 
