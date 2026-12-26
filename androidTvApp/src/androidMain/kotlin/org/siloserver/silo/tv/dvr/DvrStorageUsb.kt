@@ -104,12 +104,22 @@ internal class DvrStorageUsb(private val context: Context) {
         val root = UsbFolder(resolver, selected.toUri(), verify(selected))
         return if (subfolder == null) root else root.directory(subfolder, create)
     }
+
+    /** Confirm both the grant and provider independently of a failed media read. */
+    fun accessible(selected: String, subfolder: String): Boolean = try {
+        val root = UsbFolder(resolver, selected.toUri(), verify(selected))
+        root.directory(subfolder, false).listedChildren()
+        true
+    } catch (_: Exception) {
+        false
+    }
 }
 
 private class UsbFolder(
     private val resolver: ContentResolver,
     private val tree: Uri,
     private val id: String,
+    private val root: UsbFolder? = null,
 ) : DvrFolder {
     private val parent = DocumentsContract.buildDocumentUriUsingTree(tree, id)
 
@@ -143,7 +153,7 @@ private class UsbFolder(
     }
 
     fun directory(name: String, create: Boolean): UsbFolder {
-        val folder = UsbFolder(resolver, tree, child(name))
+        val folder = UsbFolder(resolver, tree, child(name), this)
         if (create && child(name) !in children()) make(name, Document.MIME_TYPE_DIR)
         return folder
     }
@@ -173,8 +183,22 @@ private class UsbFolder(
 
     override fun remove(name: String) = DocumentsContract.deleteDocument(resolver, document(name))
 
+    // An inaccessible tree is never evidence that a document was removed. Only a
+    // complete listing of the selected parent can establish a missing subfolder.
+    fun listedChildren(): Set<String> {
+        val absent = root != null && id !in root.children()
+        val contents = try {
+            children()
+        } catch (failure: Exception) {
+            if (!absent) throw failure
+            return emptySet()
+        }
+        if (absent && contents.isNotEmpty()) throw IOException()
+        return contents
+    }
+
     override fun existing(names: Set<String>): Set<String> {
-        val ids = children()
+        val ids = listedChildren()
         return names.filterTo(mutableSetOf()) { child(it) in ids }
     }
 

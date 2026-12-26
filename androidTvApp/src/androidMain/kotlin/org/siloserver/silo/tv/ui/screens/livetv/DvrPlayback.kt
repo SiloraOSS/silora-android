@@ -50,16 +50,20 @@ import org.siloserver.silo.common.livetv.standardLiveRenderers
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.dvr.DvrController
 import org.siloserver.silo.tv.dvr.DvrMedia
+import org.siloserver.silo.tv.dvr.DvrRecording
 import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import org.siloserver.silo.updates.UpdatePlayback
+
+internal class DvrPlayTarget(val recording: DvrRecording, val growing: Boolean, val damaged: Boolean)
 
 /** Local playback never requests guide, Timeshift or catch-up media. The growing playlist
  * stays on the same timeline when the writer commits its last range. */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-internal fun DvrPlayback(controls: DvrController, id: String, initial: Long, allowed: () -> Boolean, close: () -> Unit) {
+internal fun DvrPlayback(controls: DvrController, target: DvrPlayTarget, initial: Long, allowed: () -> Boolean, close: () -> Unit) {
+    val id = target.recording.id
     val library by controls.library.collectAsStateWithLifecycle()
-    val media = library.recordings[id]
+    val media = library.recordings[id]?.let { if (target.growing) it else target.recording }
     val airing = library.airing(id)
     if (media == null || airing == null || !media.playable || !controls.current) {
         LaunchedEffect(Unit) { close() }
@@ -92,9 +96,21 @@ internal fun DvrPlayback(controls: DvrController, id: String, initial: Long, all
         if (!allowed() || !controls.current) return@LifecycleResumeEffect onPauseOrDispose { }
         val engine = ExoPlayer.Builder(context, standardLiveRenderers(context)).build()
         val handle = UpdatePlayback.track { true }
+        // A growing writer publishes full parts up to its final commit. Its
+        // last immutable index then belongs only to this playback session.
+        val finalized by lazy { controls.runtime.repository.media(controls.owner, id) }
         val source = DvrMedia.source(controls.runtime.storage, airing.destination,
-            snapshot = { if (controls.current) controls.library.value.recordings[id] else null },
-            active = { controls.library.value.airing(id)?.active == true })
+            snapshot = {
+                val item = controls.library.value.recordings[id]
+                when {
+                    !controls.current || item == null -> null
+                    !target.growing -> target.recording
+                    item.summary == null -> item
+                    else -> finalized?.takeIf { controls.current }
+                }
+            },
+            active = { target.growing && controls.library.value.airing(id)?.active == true },
+            recordingId = id)
         val events = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) { failed = true }
             override fun onPlaybackStateChanged(state: Int) {
@@ -114,7 +130,9 @@ internal fun DvrPlayback(controls: DvrController, id: String, initial: Long, all
         player = engine
         onPauseOrDispose {
             if (engine.currentPosition > 0L || !buffering) position = engine.currentPosition.coerceAtLeast(0)
-            controls.resume(id, if (ended) 0 else position)
+            // A shortened playback view must not erase a bookmark beyond a broken part.
+            if (!target.damaged || target.recording.resumeMs < media.durationMs)
+                controls.resume(id, if (ended) 0 else position)
             player = null
             engine.removeListener(events)
             engine.release()
@@ -130,7 +148,7 @@ internal fun DvrPlayback(controls: DvrController, id: String, initial: Long, all
             if (engine.playbackState == Player.STATE_READY || engine.playbackState == Player.STATE_ENDED) {
                 position = engine.currentPosition.coerceAtLeast(0)
                 if (!ended && kotlin.math.abs(position - checkpoint) >= 10_000L) {
-                    controls.resume(id, position)
+                    if (!target.damaged || target.recording.resumeMs < media.durationMs) controls.resume(id, position)
                     checkpoint = position
                 }
             }

@@ -2283,6 +2283,15 @@ socket briefly after close. DvrConnections.justReleased is only a hint
 to shorten the first delay in DvrJob, never permission to admit a writer.
 The account must still report actual capacity before any new reader starts.
 
+Keep DvrRepository's version 2 summaries and lazy migration. A list or
+alarm scan should leave completed extent payloads on disk. Keep unfinished
+checkpoints whole across DvrQueue recovery, including two concurrent
+restores. Recheck a mounted USB folder with one missing segment file.
+Expose intact preceding files without overwriting the full bookmark or
+index and refresh after a failed delete. Restore the file and verify full
+playback and resume. See DvrRepositoryTest, DvrDispatchTest, DvrMediaTest,
+DvrStorageUsbTest and DvrNavigationTest.
+
 ## TV standby recording trial (`tv-dvr-standby`)
 
 Keep the DVR1A fixture components in `androidTvApp/src/debug`. The TV main

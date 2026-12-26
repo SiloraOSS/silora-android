@@ -45,8 +45,11 @@ internal object DvrMedia {
         destination: DvrDestination,
         snapshot: () -> DvrRecording?,
         active: () -> Boolean,
+        recordingId: String? = null,
     ): HlsMediaSource {
-        val id = snapshot()?.id
+        // A growing item can finalize between clicking Play and creating
+        // this source. Only loader threads should open the final index.
+        val id = recordingId ?: snapshot()?.id
         val factory = DataSource.Factory {
             LocalSource(storage, destination, { snapshot()?.takeIf { it.id == id } }, active)
         }

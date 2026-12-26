@@ -365,7 +365,10 @@ internal class DvrController private constructor(
         val before = library.value
         val row = requireNotNull(before.airing(id))
         require(row.finished && !row.hidden)
-        val media = before.recordings[id]
+        // Deletion always checks the entire stored index, including any
+        // damaged suffix which was excluded from the playback view.
+        val media = runtime.repository.media(owner, id)
+        if (media == null && id in before.recordings) return@change DvrIssue.Storage
         if (media != null && !media.playable && runtime.storage.recover(row.destination, media).playable) {
             validate(id)
             return@change DvrIssue.Interrupted
@@ -375,7 +378,8 @@ internal class DvrController private constructor(
             // The folder picker can be revoked mid-delete. Keep the original media index
             // and a durable retry action even when only some files have been removed.
             val marked = edit(false) { state ->
-                require(state.airing(id) == row && state.recordings[id]?.parts == media.parts)
+                val latest = state.recordings[id]
+                require(state.airing(id) == row && latest?.copy(resumeMs = media.resumeMs) == media.compact())
                 state.replace(row.copy(deletionPending = true))
             }
             if (marked != DvrIssue.None) return@change marked
@@ -387,22 +391,35 @@ internal class DvrController private constructor(
         result
     }
 
-    override suspend fun validate(id: String) = change {
-        val state = library.value
-        val row = requireNotNull(state.airing(id))
-        val existing = state.recordings[id] ?: return@change space(row.destination).issue
-        // A storage or permission error can mask an unpublished tail. Never let Dismiss
-        // discard a recovered fragment even if the original index contained zero bytes.
-        val media = if (row.finished && !row.deletionPending && (!existing.playable || row.issue in setOf(DvrIssue.Drive, DvrIssue.Interrupted)))
-            runtime.storage.recover(row.destination, existing) else existing
-        val result = if (!row.active && !media.playable) space(row.destination).issue
-            else runtime.storage.validate(row.destination, media)
-        if (result == DvrIssue.None && media != existing) {
-            edit(false) {
-                if (it.airing(id) == row) it.index(media).replace(row.outcome(media, row.issue, false)) else it
+    override suspend fun inspect(id: String): DvrCheckedMedia {
+        var readable: DvrRecording? = null
+        var damaged = false
+        val result = change {
+            val row = requireNotNull(library.value.airing(id))
+            val existing = runtime.repository.media(owner, id) ?: return@change space(row.destination).issue
+            // A storage or permission error can mask an unpublished tail. Never let Dismiss
+            // discard a recovered fragment even if the original index contained zero bytes.
+            val media = if (row.finished && !row.deletionPending &&
+                (!existing.playable || row.issue in setOf(DvrIssue.Drive, DvrIssue.Interrupted)))
+                runtime.storage.recover(row.destination, existing) else existing
+            if (!row.active && !media.playable) return@change space(row.destination).issue
+            val check = runtime.storage.inspect(row.destination, media)
+            if (check.issue == DvrIssue.None && media != existing) {
+                val saved = edit(false) {
+                    if (it.airing(id) == row) it.index(media).replace(row.outcome(media, row.issue, false)) else it
+                }
+                if (saved != DvrIssue.None) return@change saved
             }
+            if (!current) return@change DvrIssue.Authorization
+            damaged = row.finished && check.issue in setOf(DvrIssue.Storage, DvrIssue.Invalid)
+            readable = when {
+                check.issue == DvrIssue.None -> media
+                damaged && check.readableParts > 0 -> media.copy(parts = media.parts.take(check.readableParts))
+                else -> null
+            }
+            check.issue
         }
-        result
+        return DvrCheckedMedia(result, readable, damaged)
     }
 
     override suspend fun retry(id: String) = change {
@@ -437,6 +454,9 @@ internal class DvrController private constructor(
             val runtime = DvrRuntime.current ?: return@withContext null
             val owner = runtime.attach(store) ?: return@withContext null
             val library = runtime.repository.observe(owner)
+            if (library.value.recordings.values.any { it.summary?.partCount == -1 }) {
+                runtime.launch { repository.backfill(owner) }
+            }
             if (!store.identityCurrent) return@withContext null
             val aliases = try {
                 DvrSource.aliases(store.playlists())

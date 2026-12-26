@@ -80,7 +80,7 @@ internal class DvrOperation(private val scope: CoroutineScope) {
 internal fun DvrScreen(
     controls: DvrControls,
     page: DvrPage,
-    onPlay: (id: String, positionMs: Long) -> Unit,
+    onPlay: (target: DvrPlayTarget, positionMs: Long) -> Unit,
     onClose: () -> Unit,
     playbackShowing: Boolean = false,
 ) = key(controls, page) {

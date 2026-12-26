@@ -14,6 +14,13 @@ internal sealed interface DvrPage {
     data class Schedule(val program: DvrProgram, val series: Boolean = false) : DvrPage
 }
 
+/** A playable view is never written back over the full recording index. */
+internal data class DvrCheckedMedia(
+    val issue: DvrIssue,
+    val recording: DvrRecording? = null,
+    val damaged: Boolean = false,
+)
+
 internal data class DvrReview(
     val airings: List<DvrAiring> = emptyList(),
     val overlaps: List<DvrAiring> = emptyList(),
@@ -113,7 +120,8 @@ internal interface DvrControls {
     suspend fun extend(id: String, end: Long, token: DvrReviewToken? = null): DvrIssue
     suspend fun stop(id: String): DvrIssue
     suspend fun delete(id: String): DvrIssue
-    suspend fun validate(id: String): DvrIssue
+    suspend fun inspect(id: String): DvrCheckedMedia
+    suspend fun validate(id: String): DvrIssue = inspect(id).issue
     suspend fun retry(id: String): DvrIssue
     suspend fun updateGuide(playlist: String): DvrIssue
 }

@@ -44,6 +44,7 @@ import org.siloserver.silo.common.ui.theme.LocalUiStyle
 import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.dvr.DvrAiring
+import org.siloserver.silo.tv.dvr.DvrCheckedMedia
 import org.siloserver.silo.tv.dvr.DvrControls
 import org.siloserver.silo.tv.dvr.DvrIssue
 import org.siloserver.silo.tv.dvr.DvrLibrary
@@ -64,7 +65,7 @@ internal fun DvrDetails(
     airing: DvrAiring,
     operation: DvrOperation,
     playbackShowing: Boolean,
-    onPlay: (String, Long) -> Unit,
+    onPlay: (DvrPlayTarget, Long) -> Unit,
     onExtend: () -> Unit,
     onEdit: () -> Unit,
     onRule: (String) -> Unit,
@@ -72,7 +73,7 @@ internal fun DvrDetails(
     onBack: () -> Unit,
 ) {
     val id = airing.id
-    val media = library.recordings[id]
+    val stored = library.recordings[id]
     val program = airing.program
     val recovering = airing.pending && library.hasStarted(airing)
     var confirm by remember(airing.revision, airing.pending, airing.active, recovering) { mutableStateOf<Confirm?>(null) }
@@ -80,30 +81,41 @@ internal fun DvrDetails(
     var showOverlaps by remember { mutableStateOf(false) }
     val overlaps = library.overlapsFor(airing, controls::overlap).sortedBy { it.start }.toList()
     var attempt by remember { mutableIntStateOf(0) }
-    val playable = media?.playable == true
+    val playable = stored?.playable == true
     val checkDrive = (airing.finished || recovering) && airing.destination.usb
-    var validation by remember(id, playable, airing.finished, checkDrive, attempt, playbackShowing) {
-        mutableStateOf<DvrIssue?>(null)
+    val inspect = playable || checkDrive || airing.finished && stored != null
+    // A delete may have removed some files before it failed. Never reuse
+    // the previous successful playback check for the remaining files.
+    val deletion = if (airing.deletionPending) operation.rejected else null
+    var checked by remember(id, inspect, playable, airing.finished, attempt, playbackShowing, deletion) {
+        mutableStateOf<DvrCheckedMedia?>(null)
     }
     var restorePlaybackFocus by remember(id) { mutableStateOf(false) }
-    val canPlay = playable && validation == DvrIssue.None
+    val validation = checked?.issue
+    val damaged = checked?.damaged == true
+    val readable = checked?.recording
+    val media = if (airing.active) stored else readable ?: stored
+    val canPlay = readable?.playable == true && (validation == DvrIssue.None || damaged)
     // A reachable but full volume still allows an empty failure to be dismissed.
-    val fullAndEmpty = validation == DvrIssue.NoSpace && media?.parts.isNullOrEmpty()
-    val disconnected = checkDrive && validation != DvrIssue.None && !fullAndEmpty
+    val fullAndEmpty = validation == DvrIssue.NoSpace && stored?.hasParts != true
+    val disconnected = checkDrive && validation != DvrIssue.None && !fullAndEmpty && !damaged
+    val hasFiles = stored?.hasParts == true || stored?.summary?.partCount == -1 || airing.deletionPending
     var alarm by remember { mutableStateOf(controls.alarmAccess) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         alarm = controls.alarmAccess
         if (airing.destination.usb) attempt++
     }
-    LaunchedEffect(id, playable, airing.finished, checkDrive, attempt, playbackShowing) {
+    LaunchedEffect(id, inspect, playable, airing.finished, attempt, playbackShowing, deletion) {
         if (playbackShowing) restorePlaybackFocus = true
-        else if (playable || checkDrive) validation = controls.validate(id)
+        else if (inspect) checked = controls.inspect(id)
     }
     val broken = validation?.takeIf { it != DvrIssue.None && !fullAndEmpty }
     key(airing.pending, airing.active, recovering, canPlay, broken, alarm, disconnected, airing.deletionPending) {
-        DvrPanel(program.title, airing.status.label(), operation, summary = {
+        val status = if (damaged && canPlay) DvrStatus.Partial else airing.status
+        DvrPanel(program.title, status.label(), operation, summary = {
             DvrHint(stringResource(R.string.dvr_source, program.channel.name, program.channel.source))
             DvrNotice(when {
+                damaged && airing.issue in setOf(DvrIssue.Drive, DvrIssue.Storage, DvrIssue.Invalid) -> ""
                 airing.issue == DvrIssue.Drive && validation == DvrIssue.None && airing.finished ->
                     stringResource(R.string.dvr_drive_unavailable_during_capture)
                 airing.issue == DvrIssue.Late && airing.status == DvrStatus.Missed ->
@@ -112,12 +124,15 @@ internal fun DvrDetails(
                     stringResource(R.string.dvr_connection_unavailable)
                 else -> dvrIssueText(airing.issue)
             })
-            if (broken != null && broken != airing.issue) DvrNotice(dvrIssueText(broken))
+            if (damaged) {
+                DvrNotice(stringResource(if (canPlay) R.string.dvr_damaged_partial else R.string.dvr_damaged))
+            } else if (broken != null && broken != airing.issue) DvrNotice(dvrIssueText(broken))
             if (recovering) DvrHint(stringResource(R.string.dvr_interrupted_timer))
             DvrRecordingInfo(airing, media)
-            if ((playable || checkDrive) && validation == null) DvrHint(stringResource(R.string.dvr_check_media))
+            if (inspect && validation == null) DvrHint(stringResource(R.string.dvr_check_media))
             if (airing.active && !playable) DvrHint(stringResource(R.string.dvr_wait_media))
-            if (airing.finished && !playable && !disconnected) DvrHint(stringResource(R.string.dvr_no_media))
+            if (airing.finished && !playable && !disconnected && !damaged && (!inspect || validation != null))
+                DvrHint(stringResource(R.string.dvr_no_media))
             if (program.description.isNotBlank()) DvrHint(program.description)
         }) { first ->
             // The writer can finalize and replace the action list under the player.
@@ -134,21 +149,22 @@ internal fun DvrDetails(
             }
             if (canPlay) {
                 // Keep this focus target stable when the player's last resume write arrives.
-                val resume = media.resumeMs.takeIf { it > 0 && it < media.durationMs } ?: 0L
+                val resume = (stored?.resumeMs ?: readable.resumeMs).takeIf { it > 0 && it < readable.durationMs } ?: 0L
+                val target = DvrPlayTarget(readable, airing.active, damaged)
                 val label = when {
                     resume > 0 -> stringResource(R.string.dvr_resume, DateUtils.formatElapsedTime(resume / 1000))
                     airing.active -> stringResource(R.string.dvr_watch_from_start)
                     else -> stringResource(R.string.dvr_play)
                 }
-                DvrRow(label, first = first, icon = Icons.Filled.PlayArrow) { onPlay(id, resume) }
-                if (resume > 0) DvrRow(stringResource(R.string.dvr_start_over)) { onPlay(id, 0L) }
+                DvrRow(label, first = first, icon = Icons.Filled.PlayArrow) { onPlay(target, resume) }
+                if (resume > 0) DvrRow(stringResource(R.string.dvr_start_over)) { onPlay(target, 0L) }
             }
             if (broken != null) {
-                DvrRow(stringResource(R.string.dvr_retry), first = first) {
+                DvrRow(stringResource(R.string.dvr_retry), first = first.takeUnless { canPlay }) {
                     operation.issue = DvrIssue.None
                     attempt++
                 }
-                val tree = airing.destination.tree
+                val tree = airing.destination.tree.takeUnless { damaged }
                 if (tree != null && controls.pickerAvailable) {
                     DvrReconnect(controls, tree, operation) { attempt++ }
                 } else if (tree != null) {
@@ -188,7 +204,7 @@ internal fun DvrDetails(
                     DvrRow(stringResource(R.string.dvr_skip_airing)) { confirm = Confirm.Skip }
                 }
                 airing.finished && (!disconnected || airing.deletionPending) -> {
-                    if (playable || airing.deletionPending || media?.parts?.isNotEmpty() == true) {
+                    if (hasFiles) {
                         val label = if (airing.deletionPending || operation.issue == DvrIssue.Delete) R.string.dvr_retry_delete
                             else R.string.dvr_delete_recording
                         DvrRow(stringResource(label), icon = Icons.Filled.DeleteOutline) { confirm = Confirm.Delete }
@@ -211,7 +227,7 @@ internal fun DvrDetails(
             }
             DvrRow(stringResource(R.string.dvr_back),
                 first = next.takeIf { airing.status == DvrStatus.Finishing || airing.finished &&
-                    (playable || disconnected || airing.deletionPending || media?.parts?.isNotEmpty() == true) }, onClick = onBack)
+                    (hasFiles || disconnected) }, onClick = onBack)
         }
     }
     val date = dvrWhen(airing.start)

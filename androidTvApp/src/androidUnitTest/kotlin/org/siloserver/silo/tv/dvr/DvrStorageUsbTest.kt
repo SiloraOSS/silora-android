@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FileNotFoundException
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -68,15 +69,93 @@ class DvrStorageUsbTest {
         return provider
     }
 
-    private fun recording(storage: DvrStorage, destination: DvrDestination): DvrRecording {
+    private fun recording(storage: DvrStorage, destination: DvrDestination, files: Int = 2): DvrRecording {
         val id = dvrId()
-        val parts = List(2) {
+        val parts = List(files) {
             storage.Writer(destination, id, false).use { writer ->
                 DvrTs.packets(dvrPackets().inputStream(), { false }) { packet -> writer.append(packet, 1) }
                 writer.commit(1000, false)
             }
         }
         return DvrRecording(id, parts)
+    }
+
+    @Test fun lostMiddleFileHidesTheTailUntilTheOriginalIsRestored() {
+        val provider = mount()
+        val storage = DvrStorage(app)
+        assertEquals(DvrIssue.None, storage.persist(tree))
+        val media = recording(storage, usb, files = 3).copy(resumeMs = 2500)
+        val folder = disk.root.resolve("Silora-${media.id}")
+        val unrelated = folder.resolve("other.ts").apply { writeText("unrelated") }
+        val missing = folder.resolve("${media.parts[1].location}.ts")
+        val original = missing.readBytes()
+        assertTrue(missing.delete())
+        val reopened = DvrStorage(app)
+        assertEquals(DvrInspection(DvrIssue.Storage, 1), reopened.inspect(usb, media))
+        assertEquals(media, reopened.recover(usb, media))
+        assertContentEquals(dvrPackets(), reopened.open(usb, media.id, media.parts.first()).use { it.readBytes() })
+        for (folderId in listOf(TREE, "$TREE/${folder.name}")) {
+            provider.inaccessible = folderId
+            assertEquals(DvrInspection(DvrIssue.Drive, 0), reopened.inspect(usb, media))
+            assertFalse(reopened.delete(usb, media))
+        }
+        provider.inaccessible = null
+        app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        assertEquals(DvrInspection(DvrIssue.Drive, 0), reopened.inspect(usb, media))
+        assertEquals(DvrIssue.None, reopened.persist(tree))
+        missing.writeBytes(original)
+        assertEquals(DvrInspection(DvrIssue.None, 3), reopened.inspect(usb, media))
+        assertEquals(2500, media.resumeMs)
+
+        val replacement = dvrPackets(start = 90_000)
+        missing.writeBytes(replacement)
+        assertEquals(DvrInspection(DvrIssue.Storage, 1), reopened.inspect(usb, media))
+        assertFalse(reopened.delete(usb, media))
+        assertContentEquals(replacement, missing.readBytes())
+        assertTrue(missing.delete())
+        assertTrue(reopened.delete(usb, media))
+        assertEquals("unrelated", unrelated.readText())
+        assertEquals(listOf(unrelated), disk.root.walk().filter(File::isFile).toList())
+    }
+
+    @Test fun missingOrShortSecondFileKeepsOnlyTheFirstFileWithoutLosingAnyReceipts() {
+        mount()
+        val storage = DvrStorage(app)
+        assertEquals(DvrIssue.None, storage.persist(tree))
+        val media = recording(storage, usb)
+        val folder = disk.root.resolve("Silora-${media.id}")
+        val file = folder.resolve("${media.parts.last().location}.ts")
+        val original = file.readBytes()
+        assertTrue(file.delete())
+        assertEquals(DvrInspection(DvrIssue.Storage, 1), storage.inspect(usb, media))
+        file.writeBytes(original.copyOf(DVR_PACKET))
+        assertEquals(DvrInspection(DvrIssue.Storage, 1), storage.inspect(usb, media))
+        // Even a truncated file needs a matching receipt before any deletion.
+        assertFalse(storage.delete(usb, media))
+        file.writeBytes(original)
+        assertEquals(DvrInspection(DvrIssue.None, 2), storage.inspect(usb, media))
+        assertTrue(storage.delete(usb, media))
+    }
+
+    @Test fun anAbsentRecordingDirectoryCanBeRetiredOnlyAfterCheckingItsSelectedParent() {
+        val provider = mount()
+        val storage = DvrStorage(app)
+        assertEquals(DvrIssue.None, storage.persist(tree))
+        val media = recording(storage, usb)
+        val folder = disk.root.resolve("Silora-${media.id}")
+        val notes = app.noBackupFilesDir.resolve("recordings/index/${media.id}")
+        val unrelated = disk.newFile("unrelated.ts").apply { writeText("kept") }
+        media.parts.forEach { assertTrue(folder.resolve("${it.location}.ts").delete()) }
+        assertTrue(folder.delete())
+        provider.inaccessible = TREE
+        assertEquals(DvrInspection(DvrIssue.Drive, 0), storage.inspect(usb, media))
+        assertFalse(storage.delete(usb, media))
+        assertEquals(2, notes.list()?.size)
+        provider.inaccessible = "$TREE/${folder.name}"
+        assertEquals(DvrInspection(DvrIssue.Storage, 0), storage.inspect(usb, media))
+        assertTrue(storage.delete(usb, media))
+        assertFalse(notes.exists())
+        assertEquals("kept", unrelated.readText())
     }
 
     @Test fun aCrashAfterReceiptCleanupCanRepeatDeletionBeforeLibraryDismissal() {
@@ -262,6 +341,7 @@ class DvrStorageUsbTest {
 
 private class DvrTestDocuments(private val directory: File) : DocumentsProvider() {
     var keepDespiteDelete: String? = null
+    var inaccessible: String? = null
     private fun file(id: String): File {
         if (id == TREE) return directory
         if (!isChildDocument(TREE, id) || ".." in id) throw FileNotFoundException()
@@ -277,6 +357,7 @@ private class DvrTestDocuments(private val directory: File) : DocumentsProvider(
     override fun queryChildDocuments(
         parentDocumentId: String, projection: Array<out String>?, sortOrder: String?,
     ): Cursor = MatrixCursor(arrayOf(Document.COLUMN_DOCUMENT_ID)).apply {
+        if (parentDocumentId == inaccessible) throw FileNotFoundException()
         for (file in file(parentDocumentId).listFiles().orEmpty()) addRow(arrayOf("$parentDocumentId/${file.name}"))
     }
     override fun openDocument(id: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =

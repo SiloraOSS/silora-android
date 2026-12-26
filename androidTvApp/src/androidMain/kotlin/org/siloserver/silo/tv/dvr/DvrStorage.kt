@@ -16,6 +16,9 @@ import java.security.MessageDigest
 
 internal data class DvrSpace(val available: Long?, val issue: DvrIssue = DvrIssue.None)
 
+/** Playback may use this many leading extents. Never replace the durable index with this prefix. */
+internal data class DvrInspection(val issue: DvrIssue, val readableParts: Int)
+
 internal class DvrFailure(val issue: DvrIssue) : IOException(issue.name)
 
 internal inline fun <T> DvrDestination.io(block: () -> T): T = try {
@@ -210,6 +213,7 @@ internal class DvrStorage private constructor(
     /** The service probes its selected folder before reserving a connection. Recheck
      * the grant and the identity of any earlier attempt immediately before dispatch. */
     internal fun authorize(destination: DvrDestination, recording: DvrRecording) = destination.io {
+        require(recording.summary == null)
         tails(recording)
         for (location in locations(recording)) receipt(destination, recording.id, location)
         if (destination.tree != null) {
@@ -254,21 +258,52 @@ internal class DvrStorage private constructor(
         }
     }
 
-    fun validate(destination: DvrDestination, recording: DvrRecording): DvrIssue = try {
-        if (!recording.playable) throw DvrFailure(DvrIssue.Invalid)
-        // Check the last committed byte on each physical file, not every seek extent.
-        for (part in tails(recording)) {
-            open(destination, recording.id, part).use { input ->
-                if (input.read() != DVR_SYNC) throw DvrFailure(DvrIssue.Invalid)
-                input.channel.position(part.offset + part.bytes - DVR_PACKET)
-                if (input.read() != DVR_SYNC) throw DvrFailure(DvrIssue.Invalid)
+    fun validate(destination: DvrDestination, recording: DvrRecording) = inspect(destination, recording).issue
+
+    /** A missing or shortened file on an accessible volume is a media problem. Stop at the
+     * first hole, even if a later file exists. Loss of the USB grant or folder invalidates
+     * the entire inspection. A retry always starts with all original extents and receipts. */
+    fun inspect(destination: DvrDestination, recording: DvrRecording): DvrInspection {
+        if (recording.summary != null || !opaqueId.matches(recording.id) || !recording.playable)
+            return DvrInspection(DvrIssue.Invalid, 0)
+        var readable = 0
+        try {
+            val files = tails(recording)
+            val directory = folder(destination, recording.id)
+            for (tail in files) {
+                val proof = receipt(destination, recording.id, tail.location)
+                open(directory, tail.location, proof).use { input ->
+                    val size = input.channel.size()
+                    var end = readable
+                    while (end < recording.parts.size) {
+                        val part = recording.parts[end]
+                        if (part.location != tail.location || part.offset + part.bytes > size) break
+                        end++
+                    }
+                    // Normally two boundary checks per physical file. Only move back
+                    // through the index if the last whole extent itself is damaged.
+                    val complete = end
+                    while (end > readable) {
+                        val part = recording.parts[end - 1]
+                        input.channel.position(part.offset)
+                        if (input.read() == DVR_SYNC) {
+                            input.channel.position(part.offset + part.bytes - DVR_PACKET)
+                            if (input.read() == DVR_SYNC) break
+                        }
+                        end--
+                    }
+                    readable = end
+                    if (end != complete) throw DvrFailure(DvrIssue.Invalid)
+                    if (tail.offset + tail.bytes > size) throw IOException()
+                }
             }
+            return DvrInspection(DvrIssue.None, readable)
+        } catch (failure: Exception) {
+            val issue = (failure as? DvrFailure)?.issue ?: DvrIssue.Storage
+            if (destination.tree != null && usb?.accessible(destination.tree, "Silora-${recording.id}") != true)
+                return DvrInspection(DvrIssue.Drive, 0)
+            return DvrInspection(issue, readable)
         }
-        DvrIssue.None
-    } catch (failure: DvrFailure) {
-        failure.issue
-    } catch (_: IOException) {
-        if (destination.usb) DvrIssue.Drive else DvrIssue.Storage
     }
 
     /** Include interrupted files, but never sweep media based on a directory listing. */
@@ -278,6 +313,7 @@ internal class DvrStorage private constructor(
     }
 
     fun delete(destination: DvrDestination, recording: DvrRecording): Boolean = try {
+        require(recording.summary == null)
         val paths = locations(recording)
         if (paths.isNotEmpty()) {
             val directory = folder(destination, recording.id)
@@ -317,6 +353,7 @@ internal class DvrStorage private constructor(
      * writing. For HLS, trust only complete committed segments so a retry cannot duplicate media.
      */
     fun recover(destination: DvrDestination, recording: DvrRecording): DvrRecording {
+        require(recording.summary == null)
         var result = recording
         try {
             val directory = folder(destination, recording.id)

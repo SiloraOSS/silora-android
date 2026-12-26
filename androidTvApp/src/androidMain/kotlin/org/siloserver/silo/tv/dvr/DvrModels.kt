@@ -65,6 +65,15 @@ internal data class DvrPart(
 @Serializable
 internal data class DvrGap(val start: Long, val end: Long)
 
+/** A negative part count marks a pre-upgrade recording awaiting inspection on IO. */
+@Serializable
+internal data class DvrTotals(
+    val partCount: Int,
+    val durationMs: Long,
+    val bytes: Long,
+    val hasGaps: Boolean,
+)
+
 @Serializable
 internal data class DvrRecording(
     val id: String,
@@ -74,10 +83,22 @@ internal data class DvrRecording(
     val firstWrite: Long? = null,
     val lastWrite: Long? = null,
     val sequence: Long? = null,
+    val summary: DvrTotals? = null,
 ) {
-    val durationMs get() = parts.sumOf { it.durationMs }
-    val bytes get() = parts.sumOf { it.bytes }
-    val playable get() = durationMs > 0 && bytes > 0
+    init {
+        require(summary == null || parts.isEmpty() && gaps.isEmpty())
+    }
+
+    val hasParts get() = (summary?.partCount ?: parts.size) > 0
+    val durationMs get() = summary?.durationMs ?: parts.sumOf { it.durationMs }
+    val bytes get() = summary?.bytes ?: parts.sumOf { it.bytes }
+    val playable get() = hasParts && durationMs > 0 && bytes > 0
+
+    fun compact() = if (summary != null) this else copy(
+        parts = emptyList(),
+        gaps = emptyList(),
+        summary = DvrTotals(parts.size, durationMs, bytes, gaps.isNotEmpty()),
+    )
 }
 
 @Serializable

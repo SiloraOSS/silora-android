@@ -99,6 +99,18 @@ class DvrDispatchTest {
         assertEquals(listOf(item.copy(immediate = true)), due(item.copy(immediate = true), exact = false))
     }
 
+    @Test fun simultaneousRestoresKeepFullCheckpointsWhenAnotherPassFinalizesTheFirstItem() {
+        val first = item.copy(status = DvrStatus.Finishing)
+        val second = item.copy(id = dvrId(), status = DvrStatus.Recording)
+        val saved = DvrRecording(first.id, listOf(DvrPart("one", 188, 500, first.start)))
+        val live = DvrLibrary(airings = listOf(first, second)).index(saved)
+        val inspection = live.orphaned(emptySet(), emptySet())
+        val later = live.replace(first.copy(status = DvrStatus.Stopped)).index(saved.compact())
+        assertEquals(listOf(second to DvrRecording(second.id)), later.orphaned(emptySet(), emptySet()))
+        assertEquals(listOf(first to saved, second to DvrRecording(second.id)), inspection)
+        assertTrue(live.orphaned(setOf(first.id), setOf(second.ticket)).isEmpty())
+    }
+
     @Test fun failedAndSuspendedImmediateHandoffsNeverTurnIntoUnattendedAlarms() {
         val requested = item.copy(immediate = true)
         val failed = requested.handoffFailed()

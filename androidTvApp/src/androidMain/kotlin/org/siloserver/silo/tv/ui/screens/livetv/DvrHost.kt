@@ -54,7 +54,7 @@ internal val LocalDvr = staticCompositionLocalOf<DvrVisit?> { null }
 
 internal class DvrVisit(val controls: DvrController) {
     var page by mutableStateOf<DvrPage?>(null)
-    var playback by mutableStateOf<Pair<String, Long>?>(null)
+    var playback by mutableStateOf<Pair<DvrPlayTarget, Long>?>(null)
     var sources: Map<String, PlaylistGuide> = emptyMap()
     var markers by mutableStateOf<Map<ChannelKey, List<DvrAiring>>>(emptyMap())
     var blocked by mutableStateOf(false)
@@ -134,7 +134,7 @@ internal fun DvrHost(store: LiveTvStore, initial: DvrPage? = null, dismiss: () -
         // player's recording path is independent of both the guide and this window.
         TvNavigationDialog(::close, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
             Box(Modifier.fillMaxSize()) {
-                DvrScreen(controls, page, { id, position -> host.playback = id to position }, ::close, playbackShowing = host.playback != null)
+                DvrScreen(controls, page, { target, position -> host.playback = target to position }, ::close, playbackShowing = host.playback != null)
                 val playing = host.playback
                 if (playing != null) DvrPlayback(controls, playing.first, playing.second,
                     allowed = { !selection.value && wake?.awaitingDestination() != true }) { host.playback = null }

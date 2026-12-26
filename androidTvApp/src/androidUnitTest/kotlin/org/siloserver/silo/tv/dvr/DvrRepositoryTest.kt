@@ -4,12 +4,14 @@ import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -35,6 +37,11 @@ class DvrRepositoryTest {
     private fun database() = SQLiteDatabase.openDatabase(context.noBackupFilesDir.resolve("tv-dvr.db").path,
         null, SQLiteDatabase.OPEN_READWRITE)
 
+    private fun DvrRepository.hydrated(owner: DvrOwner): DvrLibrary {
+        val visible = read(owner)
+        return visible.copy(recordings = visible.recordings.mapValues { (id, _) -> checkNotNull(media(owner, id)) })
+    }
+
     @Test fun existingVerifiedAndLegacyHeaderKeysRemainReadableAndContainOnlyDigests() {
         val owner = DvrOwner.of(verified, profile)
         assertEquals("fad871a7c725f8327b52bce24d24e7f7bff60da8bbbed9aa9f7d65e296d72daf", owner.key)
@@ -46,7 +53,7 @@ class DvrRepositoryTest {
         DvrRepository(context).use { repo ->
             val found = repo.resolve(verified, profile)
             assertEquals(owner, found)
-            assertEquals(library, repo.read(found))
+            assertEquals(library, repo.hydrated(found))
         }
         database().use { db ->
             db.rawQuery("SELECT identity FROM library", null).use { cursor ->
@@ -68,7 +75,8 @@ class DvrRepositoryTest {
             assertSame(flow, repo.observe(owner))
             assertTrue(owner.matches(verified, profile))
             assertFalse(owner.matches(verified.copy(serverUserId = "someone-else"), profile))
-            assertEquals(library, flow.value)
+            assertEquals(library.index(media.compact()), flow.value)
+            assertEquals(library, repo.hydrated(owner))
             repo.change(original) { it.replace(timer.copy(status = DvrStatus.Starting)) }
             repo.bindAccounts(listOf(verified.copy(username = "renamed")))
             assertEquals(DvrStatus.Starting, repo.read(owner).airing(timer.id)?.status)
@@ -79,7 +87,7 @@ class DvrRepositoryTest {
             assertTrue(stored.belongsTo(verified.copy(localAccountId = "new-login")))
             assertFalse(stored.belongsTo(verified.copy(serverUserId = "changed-user")))
             assertEquals(DvrStatus.Starting, repo.read(stored).airing(timer.id)?.status)
-            assertEquals(media, repo.read(stored).recordings[complete.id])
+            assertEquals(media, repo.media(stored, complete.id))
         }
     }
 
@@ -93,7 +101,7 @@ class DvrRepositoryTest {
         DvrRepository(context).use { repo ->
             val stored = repo.owners().single()
             assertTrue(stored.matches(verified.copy(localAccountId = "returning"), profile))
-            assertEquals(library, repo.read(stored))
+            assertEquals(library, repo.hydrated(stored))
         }
     }
 
@@ -121,7 +129,8 @@ class DvrRepositoryTest {
             assertEquals(complete, recovered.airing(complete.id))
             assertEquals(DvrStatus.Partial, recovered.airing(interrupted.id)?.status)
             assertEquals(DvrStatus.Partial, recovered.airing(active.id)?.status)
-            assertEquals(media, recovered.recordings[complete.id])
+            assertEquals(media, repo.media(owner, complete.id))
+            assertTrue(recovered.recordings.values.all { it.summary != null && it.parts.isEmpty() })
             assertEquals(setOf("content://fixture/drive"), repo.retainedTrees())
             val stale = assertFailsWith<DvrFailure> { repo.change(previous) { library } }
             assertEquals(DvrIssue.Authorization, stale.issue)
@@ -154,15 +163,17 @@ class DvrRepositoryTest {
             assertNotEquals(prior, linked)
             assertEquals(listOf(linked), repo.owners())
             assertSame(watch, repo.observe(linked))
-            assertEquals(live.replace(complete).index(media), watch.value)
+            assertEquals(live.replace(complete).index(media.compact()), watch.value)
+            assertEquals(live.replace(complete).index(media), repo.hydrated(linked))
             assertFailsWith<DvrFailure> { repo.change(prior) { earlier } }
             repo.bindAccounts(listOf(confirmed))
-            assertEquals(live.replace(complete).index(media), watch.value)
+            assertEquals(live.replace(complete).index(media.compact()), watch.value)
+            assertEquals(live.replace(complete).index(media), repo.hydrated(linked))
         }
         DvrRepository(context).use { repo ->
             val restored = repo.resolve(confirmed, profile)
             assertEquals(current, restored)
-            assertEquals(live.replace(complete).index(media), repo.read(restored))
+            assertEquals(live.replace(complete).index(media), repo.hydrated(restored))
         }
     }
 
@@ -181,9 +192,115 @@ class DvrRepositoryTest {
                 repo.change(other) { library.index(media.copy(resumeMs = index + 1L)) }
             }
             assertEquals(5, repo.owners().distinct().size)
-            assertEquals(media, repo.read(first).recordings[complete.id])
+            assertEquals(media, repo.media(first, complete.id))
             assertFailsWith<IllegalStateException> { repo.resolve(local, profile) }
-            assertEquals(library, repo.read(first))
+            assertEquals(library, repo.hydrated(first))
+        }
+    }
+
+    @Test fun versionOneUpgradeLoadsInterruptedWorkButDefersHistoryUntilFirstVisit() = runBlocking {
+        val owner = DvrOwner.of(verified, profile)
+        val active = timer.copy(status = DvrStatus.Recording)
+        val growing = media.copy(id = active.id)
+        val saved = media.copy(gaps = listOf(DvrGap(1002, 1003)), resumeMs = 1350, firstWrite = 1000, lastWrite = 1006)
+        val original = library.replace(active).index(saved).index(growing)
+        SQLiteDatabase.openOrCreateDatabase(context.noBackupFilesDir.resolve("tv-dvr.db"), null).use { db ->
+            db.execSQL("CREATE TABLE library(owner TEXT PRIMARY KEY, identity TEXT NOT NULL, schedule BLOB NOT NULL)")
+            db.execSQL("CREATE TABLE media(owner TEXT NOT NULL, id TEXT NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(owner,id))")
+            db.execSQL("INSERT INTO library VALUES(?,?,?)", arrayOf(owner.key, Json.encodeToString(owner),
+                Json.encodeToString(original.copy(recordings = emptyMap())).toByteArray()))
+            for (item in listOf(saved, growing)) {
+                db.execSQL("INSERT INTO media VALUES(?,?,?)", arrayOf(owner.key, item.id, Json.encodeToString(item).toByteArray()))
+            }
+            db.version = 1
+        }
+        val finished = active.copy(status = DvrStatus.Partial)
+        DvrRepository(context).use { repo ->
+            val observed = repo.observe(owner)
+            val legacy = observed.value.recordings.getValue(saved.id)
+            assertEquals(-1, legacy.summary?.partCount)
+            assertFalse(legacy.hasParts)
+            assertFalse(legacy.playable)
+            assertEquals(growing, observed.value.recordings[active.id])
+            assertEquals(active, observed.value.airing(active.id))
+            repo.change(owner) { it.replace(finished) }
+            assertEquals(growing.compact(), observed.value.recordings[active.id])
+        }
+        DvrRepository(context).use { repo ->
+            val observed = repo.observe(owner)
+            assertEquals(-1, observed.value.recordings.getValue(saved.id).summary?.partCount)
+            assertEquals(growing.compact(), observed.value.recordings[active.id])
+            repo.backfill(owner)
+            assertEquals(DvrTotals(1, 5000, 1880, true), observed.value.recordings.getValue(saved.id).summary)
+            assertEquals(original.replace(finished), repo.hydrated(owner))
+        }
+        DvrRepository(context).use { repo ->
+            assertEquals(saved.compact(), repo.read(owner).recordings[saved.id])
+            assertEquals(original.replace(finished), repo.hydrated(owner))
+        }
+    }
+
+    @Test fun aBookmarkOrDamagedPlaybackPrefixCannotRewriteTheOriginalIndex() {
+        val owner = DvrOwner.of(verified, profile)
+        val extra = DvrPart("extra", 188, 1000, 1005)
+        val saved = media.copy(parts = media.parts + extra, firstWrite = 1000, lastWrite = 1006)
+        DvrRepository(context).use { repo ->
+            repo.change(owner) { library.index(saved) }
+            val summary = repo.read(owner).recordings.getValue(saved.id)
+            assertTrue(summary.hasParts && summary.playable)
+            assertEquals(DvrTotals(2, 6000, 2068, false), summary.summary)
+            assertTrue(summary.parts.isEmpty() && summary.gaps.isEmpty())
+            repo.change(owner) { it.index(summary.copy(resumeMs = 2500)) }
+            for (partial in listOf(summary.copy(lastWrite = 1001), saved.copy(parts = media.parts),
+                    saved.copy(parts = saved.parts.reversed()), summary.copy(summary = null))) {
+                assertFailsWith<IllegalArgumentException> {
+                    repo.change(owner) { it.replace(timer.copy(status = DvrStatus.Skipped)).index(partial) }
+                }
+            }
+            assertEquals(saved.copy(resumeMs = 2500), repo.media(owner, complete.id))
+        }
+        database().use { db ->
+            db.rawQuery("SELECT payload FROM media", null).use { row ->
+                assertTrue(row.moveToFirst())
+                assertContentEquals(Json.encodeToString(saved).toByteArray(), row.getBlob(0))
+            }
+        }
+        val recovered = saved.copy(parts = saved.parts + extra.copy(location = "tail", start = 1006), lastWrite = 1007)
+        DvrRepository(context).use { repo ->
+            assertEquals(timer, repo.read(owner).airing(timer.id))
+            assertEquals(saved.copy(resumeMs = 2500), repo.media(owner, complete.id))
+            repo.change(owner) { it.index(recovered) }
+        }
+        DvrRepository(context).use { repo ->
+            assertEquals(recovered.copy(resumeMs = 2500), repo.media(owner, complete.id))
+            repo.change(owner) { DvrSchedule.dismiss(it, complete.id) }
+        }
+        database().use { db ->
+            db.rawQuery("SELECT id FROM media_summary", null).use { assertFalse(it.moveToFirst()) }
+        }
+    }
+
+    @Test fun coldAlarmAndRepeatedLibraryVisitsRetainNoHistoricalExtents() {
+        val owner = DvrOwner.of(verified, profile)
+        val parts = List(1024) { DvrPart("file", 1880, 4000, 1000 + 4L * it, offset = 1880L * it) }
+        val history = List(40) { complete.copy(id = "episode-$it") }
+        val recordings = history.associate { it.id to media.copy(id = it.id, parts = parts) }
+        DvrRepository(context).use { repo ->
+            repo.change(owner) { library.copy(airings = history + timer, recordings = recordings) }
+        }
+        // Reading even one unrelated payload here would break the cold alarm.
+        database().use { db ->
+            db.execSQL("UPDATE media SET payload=? WHERE id=?", arrayOf("bad".toByteArray(), history.first().id))
+        }
+        DvrRepository(context).use { repo ->
+            val observed = repo.observe(owner)
+            assertEquals(timer, observed.value.airing(timer.id))
+            assertEquals(40 * 1024, observed.value.recordings.values.sumOf { checkNotNull(it.summary).partCount })
+            for (row in history.takeLast(3)) assertEquals(recordings[row.id], repo.media(owner, row.id))
+            assertFailsWith<IllegalArgumentException> { repo.media(owner, history.first().id) }
+            assertTrue(observed.value.recordings.values.all { it.parts.isEmpty() && it.playable })
+            repo.change(owner) { it.replace(timer.copy(status = DvrStatus.Scheduled)) }
+            assertEquals(DvrStatus.Scheduled, observed.value.airing(timer.id)?.status)
         }
     }
 
@@ -205,11 +322,12 @@ class DvrRepositoryTest {
             }
         }
         DvrRepository(context).use { repo ->
-            assertEquals(saved, repo.read(owner))
+            assertEquals(saved, repo.hydrated(owner))
+            assertEquals(index.compact(), repo.read(owner).recordings[complete.id])
             repo.change(owner) { it.index(index.copy(resumeMs = 1234)) }
         }
         DvrRepository(context).use { repo ->
-            assertEquals(saved.index(index.copy(resumeMs = 1234)), repo.read(owner))
+            assertEquals(saved.index(index.copy(resumeMs = 1234)), repo.hydrated(owner))
             repo.change(owner) { DvrSchedule.dismiss(it, complete.id) }
         }
         DvrRepository(context).use { repo ->

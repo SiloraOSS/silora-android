@@ -34,6 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.tv.dvr.DvrAiring
+import org.siloserver.silo.tv.dvr.DvrCheckedMedia
 import org.siloserver.silo.tv.dvr.index
 import org.siloserver.silo.tv.dvr.DvrChannel
 import org.siloserver.silo.tv.dvr.DvrControls
@@ -118,6 +119,7 @@ class DvrNavigationTest {
         var transport: Boolean? = null
         override suspend fun currentTransport(channel: DvrChannel) = channel.copy(hls = transport ?: channel.hls)
         var deleted: String? = null
+        var failDelete = false
         var skipped: String? = null
         var reads = 0
         override fun openAlarmSettings() { asked = true }
@@ -165,12 +167,18 @@ class DvrNavigationTest {
         override suspend fun stop(id: String) = error("Unexpected stop")
         override suspend fun delete(id: String): DvrIssue {
             deleted = id
+            if (failDelete) {
+                library.value = library.value.replace(requireNotNull(library.value.airing(id)).copy(deletionPending = true))
+                inspected = DvrCheckedMedia(DvrIssue.Storage, damaged = true)
+                return DvrIssue.Delete
+            }
             library.value = library.value.copy(airings = library.value.airings.filterNot { it.id == id })
             return DvrIssue.None
         }
-        override suspend fun validate(id: String): DvrIssue {
+        var inspected: DvrCheckedMedia? = null
+        override suspend fun inspect(id: String): DvrCheckedMedia {
             reads++
-            return media
+            return inspected ?: DvrCheckedMedia(media, library.value.recordings[id]?.takeIf { media == DvrIssue.None })
         }
         override suspend fun retry(id: String) = DvrIssue.None
         override suspend fun updateGuide(playlist: String) = error("Unexpected guide refresh")
@@ -428,6 +436,36 @@ class DvrNavigationTest {
         ui.runOnIdle { assertTrue(controls.reads >= 2 && controls.deleted == null) }
     }
 
+    @Test fun damagedTailOffersOnlyTheVerifiedPrefixAndKeepsTheOriginalIndex() {
+        val row = DvrAiring(program, DvrDestination("tree"), now, status = DvrStatus.Partial, issue = DvrIssue.Drive)
+        val full = DvrRecording(row.id, listOf(DvrPart("a", 1880, 17_000, now), DvrPart("b", 1880, 20_000, now + 17)),
+            resumeMs = 30_000)
+        val prefix = full.copy(parts = full.parts.take(1))
+        val controls = Controls(library.replace(row).index(full.compact()))
+        controls.inspected = DvrCheckedMedia(DvrIssue.Storage, prefix, damaged = true)
+        var selected: DvrPlayTarget? = null
+        ui.setContent {
+            SiloTvTheme {
+                DvrScreen(controls, DvrPage.Details(row.id), onPlay = { item, at ->
+                    selected = item
+                    assertEquals(0L, at)
+                }, onClose = {})
+            }
+        }
+        action("Play").assertIsFocused()
+        action("Retry").assertExists()
+        action("Delete recording").assertExists()
+        ui.onNodeWithText("Saved 00:17", substring = true).assertExists()
+        ui.onNodeWithText("Reconnect the USB drive", substring = true).assertDoesNotExist()
+        ui.onNodeWithText("missing or damaged", substring = true).assertExists()
+        send("Play")
+        ui.runOnIdle {
+            assertEquals(prefix, selected?.recording)
+            assertTrue(requireNotNull(selected).damaged)
+            assertEquals(full.compact(), controls.library.value.recordings[row.id])
+        }
+    }
+
     @Test fun interruptedDeletionStillHasSafeInitialFocusAndRequiresConfirmation() {
         val row = DvrAiring(program, internal, now, status = DvrStatus.Missed, deletionPending = true)
         val controls = Controls(library.replace(row).index(DvrRecording(row.id)))
@@ -438,6 +476,27 @@ class DvrNavigationTest {
         action("Cancel").assertIsFocused()
         send("Cancel")
         ui.runOnIdle { assertEquals(null, controls.deleted) }
+    }
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun failedDeletionRechecksTheSurvivingFilesWithoutReopeningTheDetails() {
+        val row = DvrAiring(program, DvrDestination("tree"), now, status = DvrStatus.Completed)
+        val media = DvrRecording(row.id, listOf(DvrPart("a", 1880, 17_000, now), DvrPart("b", 1880, 20_000, now + 17)))
+        val controls = Controls(library.replace(row).index(media)).apply { failDelete = true }
+        launch(controls, DvrPage.Details(row.id))
+        send("Play", Key.DirectionDown)
+        send("Delete recording")
+        send("Cancel", Key.DirectionDown)
+        ui.onNode(hasText("Delete recording") and hasClickAction() and hasAnyAncestor(isDialog()))
+            .assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        ui.waitForIdle()
+        action("Play").assertDoesNotExist()
+        action("Retry").assertIsFocused()
+        action("Retry deletion").assertExists()
+        ui.runOnIdle {
+            assertTrue(controls.reads >= 2)
+            assertEquals(media, controls.library.value.recordings[row.id])
+        }
     }
 
     @Test fun partiallyDeletedUsbFilesCanBeRetriedWithoutLosingTheIndex() {

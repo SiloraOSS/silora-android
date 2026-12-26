@@ -568,6 +568,31 @@ class DvrMediaTest {
         assertEquals(DVR_SYNC, storage.open(internal, timer.id, committed).use { it.read() })
     }
 
+    @Test fun shortFileOffersOnlyWholeExtentsAndRestoringItRestoresTheFullTimeline() {
+        val parts = storage.Writer(internal, timer.id, false).use { writer ->
+            List(3) { i ->
+                DvrTs.packets(dvrPackets(start = i * 90_000L).inputStream(), { false }) { writer.append(it, 100 + i.toLong()) }
+                writer.commit(1000, false)
+            }
+        }
+        val media = DvrRecording(timer.id, parts, resumeMs = 2300)
+        val file = temporary.root.resolve("media/Silora-${media.id}/${parts.first().location}.ts")
+        val original = file.readBytes()
+        file.writeBytes(original.copyOf(original.size - 1))
+        assertEquals(DvrInspection(DvrIssue.Storage, 2), storage.inspect(internal, media))
+        assertEquals(media, storage.recover(internal, media))
+        assertEquals(DVR_SYNC, storage.open(internal, media.id, parts[1]).use { it.read() })
+        assertFailsWith<IOException> { storage.open(internal, media.id, parts[2]) }
+        file.writeBytes(original.clone().apply { this[size - DVR_PACKET] = 0 })
+        assertEquals(DvrInspection(DvrIssue.Invalid, 2), storage.inspect(internal, media))
+        file.writeBytes(original)
+        assertEquals(DvrInspection(DvrIssue.None, 3), storage.inspect(internal, media))
+        file.writeBytes(original.copyOf(parts[0].bytes.toInt()))
+        assertEquals(DvrInspection(DvrIssue.Storage, 1), storage.inspect(internal, media))
+        assertTrue(storage.delete(internal, media))
+        assertFalse(file.exists())
+    }
+
     @Test fun aReplacedDocumentIsNeitherPlayedNorRemovedAndDeletionCanBeRetried() {
         val storage = DvrStorage(temporary.root, rotateAfter = 1) { 1L shl 30 }
         val parts = storage.Writer(internal, timer.id, false).use { writer ->
@@ -585,10 +610,14 @@ class DvrMediaTest {
         val replacement = dvrPackets(start = 90_000)
         path.writeBytes(replacement)
         assertEquals(DvrIssue.Storage, storage.validate(internal, recording))
+        assertEquals(DvrInspection(DvrIssue.Storage, 1), storage.inspect(internal, recording))
         assertFalse(storage.delete(internal, recording))
         assertContentEquals(replacement, path.readBytes())
         assertTrue(previous.exists())
+        assertTrue(path.delete())
+        assertEquals(DvrInspection(DvrIssue.Storage, 1), storage.inspect(internal, recording))
         path.writeBytes(bytes)
+        assertEquals(DvrInspection(DvrIssue.None, 2), storage.inspect(internal, recording))
         assertTrue(previous.delete()) // Simulate a previous attempt interrupted after one removal.
         assertTrue(storage.delete(internal, recording))
         assertFalse(path.exists())

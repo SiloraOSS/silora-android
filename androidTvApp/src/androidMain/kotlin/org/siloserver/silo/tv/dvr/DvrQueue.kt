@@ -74,6 +74,13 @@ internal fun DvrAiring.handoffFailed(media: DvrRecording? = null): DvrAiring =
 
 internal fun DvrAiring.recoverable() = active || immediate && pending && issue == DvrIssue.None
 
+// A simultaneous restore may finalize and compact a recording the moment
+// the queue lock is released. Keep each active row and its original full
+// checkpoint together across the potentially slow drive inspection.
+internal fun DvrLibrary.orphaned(running: Set<String>, starting: Set<DvrTicket>) =
+    airings.filter { it.recoverable() && it.id !in running && it.ticket !in starting }
+        .map { it to (recordings[it.id] ?: DvrRecording(it.id)) }
+
 internal suspend fun DvrRuntime.restore() = withContext(Dispatchers.IO) {
     // Recover the tail of a TS extent before classifying it, but never hold the queue lock for a
     // removable drive. An edit or a second restore can supersede this snapshot.
@@ -89,13 +96,12 @@ internal suspend fun DvrRuntime.restore() = withContext(Dispatchers.IO) {
                     else row
                 })
             }
-            snapshot.airings.filter { it.recoverable() && it.id !in jobs && it.ticket !in starting }
+            snapshot.orphaned(jobs.keys, starting)
         }
-        for (row in orphaned) {
-            val before = repository.read(owner).recordings[row.id] ?: DvrRecording(row.id)
+        for ((row, before) in orphaned) {
             val recovered = storage.recover(row.destination, before)
             serialize {
-                if (row.id in jobs) return@serialize
+                if (row.id in jobs || row.ticket in starting) return@serialize
                 repository.change(owner) { state ->
                     if (state.airing(row.id) != row) return@change state
                     val result = if (row.end <= dvrNow() || row.status == DvrStatus.Finishing) {

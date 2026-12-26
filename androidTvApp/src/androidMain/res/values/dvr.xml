@@ -214,6 +214,8 @@
     <string name="dvr_independent">Also scheduled separately</string>
     <string name="dvr_interruptions">Interruptions</string>
     <string name="dvr_check_media">Checking the recording…</string>
+    <string name="dvr_damaged_partial">Part of the recording is missing or damaged. You can play the beginning or restore the files and try again.</string>
+    <string name="dvr_damaged">The recording files are missing or damaged. Restore the files and try again, or delete this recording.</string>
     <string name="dvr_wait_media">Waiting for playable footage…</string>
     <string name="dvr_no_media">No playable footage saved.</string>
     <string name="dvr_saving_to">Saving to %1$s</string>
