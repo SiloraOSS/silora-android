@@ -43,6 +43,8 @@ class DvrDispatchTest {
             assertEquals(4_000L, backoff.nextDelayMs())
             assertEquals(8_000L, backoff.nextDelayMs())
         }
+        assertEquals(15_000L, backoff.nextDelayMs())
+        repeat(3) { assertEquals(30_000L, backoff.nextDelayMs()) }
         assertNull(backoff.nextDelayMs())
     }
 
@@ -51,8 +53,22 @@ class DvrDispatchTest {
         assertEquals(2_000L, backoff.nextDelayMs())
         assertEquals(4_000L, backoff.nextDelayMs(elapsedMs = 51_000, recordedMs = 29_999))
         assertEquals(8_000L, backoff.nextDelayMs(elapsedMs = 2_000, recordedMs = 52_000))
-        assertNull(backoff.nextDelayMs(elapsedMs = 120_000, recordedMs = 0))
+        assertEquals(15_000L, backoff.nextDelayMs(elapsedMs = 120_000, recordedMs = 0))
+        repeat(3) { assertEquals(30_000L, backoff.nextDelayMs(recordedMs = 1)) }
         assertNull(backoff.nextDelayMs())
+    }
+
+    @Test fun onlyRecordingsWithSavedFootageGetTheLongerRecoveryWindow() {
+        val failedTune = DvrRetryBackoff()
+        val resumed = DvrRetryBackoff(hasFootage = true)
+        for (delay in listOf(2_000L, 4_000L, 8_000L)) {
+            assertEquals(delay, failedTune.nextDelayMs(elapsedMs = 60_000))
+            assertEquals(delay, resumed.nextDelayMs())
+        }
+        assertNull(failedTune.nextDelayMs())
+        assertEquals(15_000L, resumed.nextDelayMs())
+        repeat(3) { assertEquals(30_000L, resumed.nextDelayMs()) }
+        assertNull(resumed.nextDelayMs())
     }
 
     @Test fun denialRegrantRevisionReplacementAndCancellationUseOneExactWakeup() {

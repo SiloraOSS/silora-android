@@ -18,13 +18,23 @@ internal fun DvrAiring.mayReleaseViewer(alreadyReleased: Boolean) = !alreadyRele
 /** Count successive failures, not outages over the lifetime of a show. A
  * new socket, a blocked read or a fast download of old HLS segments do not
  * establish recovery on their own. Each attempt must earn a fresh budget. */
-internal class DvrRetryBackoff {
+internal class DvrRetryBackoff(private var hasFootage: Boolean = false) {
     private var failures = 0
 
     fun nextDelayMs(elapsedMs: Long = 0, recordedMs: Long = 0): Long? {
+        if (recordedMs > 0) hasFootage = true
         if (elapsedMs >= 30_000 && recordedMs >= 30_000) failures = 0
-        if (failures >= 3) return null
-        return 2_000L shl failures++
+        // A failed tune should release the slot promptly. Once a show is
+        // underway, allow slower recovery from a longer provider outage.
+        // Every wait is still clipped to the recording deadline by waitFor.
+        if (!hasFootage && failures >= 3) return null
+        val delay = delays.getOrNull(failures) ?: return null
+        failures++
+        return delay
+    }
+
+    private companion object {
+        val delays = longArrayOf(2_000, 4_000, 8_000, 15_000, 30_000, 30_000, 30_000)
     }
 }
 
@@ -130,7 +140,7 @@ internal class DvrJob(
     }
 
     private suspend fun record(): DvrIssue {
-        val retries = DvrRetryBackoff()
+        val retries = DvrRetryBackoff(repository.read(owner).recordings[ticket.id]?.playable == true)
         var result = DvrIssue.Late
         var released = false
         var checkHls = false

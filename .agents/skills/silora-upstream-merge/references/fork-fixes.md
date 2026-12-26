@@ -2314,10 +2314,12 @@ and DvrQueue expiry checks together. DvrDispatchTest covers the bounded
 restart interval, permission changes, stale delivery, timeout, stop and
 missing checkpoint. An ordinary scheduled start still needs alarm access.
 
-DvrJob renews the 2, 4 and 8 second backoff only after the same
-reader has both run and saved at least 30 seconds. A stall or a burst
-of old segments cannot reset it. Exercise repeated disconnects across
-one show in DvrDispatchTest. DvrTs and DvrCapture must preserve the
+DvrJob retries after 2, 4 and 8 seconds. With playable footage, allow
+a further 15 seconds and three 30-second waits. Share this limit across
+preflight and transfer. Stop on cancellation or the original deadline.
+Renew the budget only after the same reader has both run and saved at
+least 30 seconds. A stall or burst of old segments cannot reset it.
+Exercise repeated disconnects across one show in DvrDispatchTest. DvrTs and DvrCapture must preserve the
 good direct prefix when synchronization is lost, skip a corrupt or
 empty HLS segment once and keep rejecting unsupported formats.
 Run DvrMediaTest and check decoded frame counts across reconnects.
