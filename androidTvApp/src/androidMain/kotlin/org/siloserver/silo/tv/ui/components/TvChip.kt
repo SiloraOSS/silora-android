@@ -29,7 +29,6 @@ import org.siloserver.silo.tv.ui.theme.FocusedContainer
 import org.siloserver.silo.tv.ui.theme.FocusedContent
 
 /** The fill marks the active filter. The outline follows D-pad focus. */
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun TvFilterChip(
     text: String,
@@ -38,6 +37,20 @@ fun TvFilterChip(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
     textStyle: TextStyle = MaterialTheme.typography.labelLarge,
+) {
+    TvFilterChip(selected, onClick, modifier, contentPadding) {
+        Text(text = text, style = textStyle)
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun TvFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    contentPadding: PaddingValues,
+    content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(100.dp)
     val palette = LocalUiStyle.current.palette
@@ -88,10 +101,7 @@ fun TvFilterChip(
                 .padding(contentPadding),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = text,
-                style = textStyle,
-            )
+            content()
         }
     }
 }

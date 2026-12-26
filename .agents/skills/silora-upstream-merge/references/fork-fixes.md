@@ -1361,6 +1361,14 @@ field reaches the microphone, then Clear. Without a recognizer, skip the
 microphone. Only OK on the microphone should start recognition. Check a
 nonempty result updates the same query with the playlist filter intact,
 cancellation and empty results keep existing text, and no result auto-tunes.
+
+Keep `PlaylistFilterChip` in `LiveSearchScreen.kt` on the shared `TvFilterChip`
+in `TvChip.kt` (see `ui-style`). Open **All playlists** with two playlists
+enabled. Move Down and check that only the outline moves. OK filters the
+same query and returns focus to the playlist button. Reopen on the selected
+playlist, move to another choice and press Back. The selection and results
+should stay put. Check a long name with **Include hidden channels** visible.
+
 Run shared `LiveSearchTest` and `XmlGuideIndexTest`. Check that search uses the
 uncapped enabled catalogs, follows assigned listings and keeps identically
 numbered streams in different playlists separate. Scan the saved title
@@ -2727,7 +2735,9 @@ palette's focus outline for the remote target. On TV Search, move from All to
 Movies, press OK, then move back to All. The fill should move only on OK.
 Check Sigma's green fill and sage ring, and the dark edge between the pale
 selected fill and white ring in Default and Silo. Library genre and Favorites
-filters share this component.
+filters share this component. In Live TV Search (`tv-iptv`), compare the playlist
+button and the full-width picker rows with main Search. Check the inner edge
+and Amber texture cover the whole chip and the label stays centered.
 
 The signed-in phone and TV headers use themed Silora prism and lettering colors
 for Silora Purple, both Batman presets, Joker, Silora Red, Silora Amber, Pokémon, Seahawks

@@ -9,8 +9,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +61,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -67,6 +70,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -95,6 +99,7 @@ import org.siloserver.silo.common.livetv.liveNamesFor
 import org.siloserver.silo.common.livetv.programs
 import org.siloserver.silo.common.livetv.searchHistory
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.ui.components.TvFilterChip
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 import org.siloserver.silo.tv.ui.screens.search.rememberTvVoiceSearch
@@ -184,11 +189,13 @@ internal fun LiveSearchScreen(
                     up = field
                     if (query.isNotBlank()) down = activeTab
                 }
-                SearchButton(button.weight(1f, fill = false).focusRequester(filterButton), click = { picking = true }) {
-                    Text(sources[filter]?.playlist?.name ?: all, color = it, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Icon(Icons.Filled.ArrowDropDown, stringResource(R.string.live_tv_search_filter), tint = it)
-                }
+                PlaylistFilterChip(
+                    name = sources[filter]?.playlist?.name ?: all,
+                    active = true,
+                    modifier = button.weight(1f, fill = false).focusRequester(filterButton),
+                    showArrow = true,
+                    onClick = { picking = true },
+                )
                 if (hiddenChannels.isNotEmpty()) {
                     SearchButton(button.widthIn(max = 260.dp), active = includeHidden, checkable = true,
                         click = onToggleHidden) { ink ->
@@ -222,15 +229,51 @@ internal fun LiveSearchScreen(
             items(options) { id ->
                 val active = filter == id
                 val modifier = Modifier.fillMaxWidth().height(42.dp)
-                SearchButton(if (active) modifier.focusRequester(initial) else modifier, active, click = {
+                PlaylistFilterChip(
+                    name = sources[id]?.playlist?.name ?: all,
+                    active = active,
+                    modifier = if (active) modifier.focusRequester(initial) else modifier,
+                ) {
                     filter = id
                     picking = false
-                }) {
-                    Text(sources[id]?.playlist?.name ?: all, color = it, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
         LaunchedEffect(Unit) { initial.requestFocus() }
+    }
+}
+
+@Composable
+private fun PlaylistFilterChip(
+    name: String,
+    active: Boolean,
+    modifier: Modifier,
+    showArrow: Boolean = false,
+    onClick: () -> Unit,
+) {
+    TvFilterChip(
+        selected = active,
+        onClick = onClick,
+        modifier = modifier.semantics {
+            role = Role.Button
+            selected = active
+        },
+        contentPadding = PaddingValues(horizontal = 22.dp),
+    ) {
+        Row(
+            modifier = if (showArrow) Modifier.fillMaxHeight() else Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                name,
+                modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (showArrow) Icon(Icons.Filled.ArrowDropDown, stringResource(R.string.live_tv_search_filter))
+        }
     }
 }
 
