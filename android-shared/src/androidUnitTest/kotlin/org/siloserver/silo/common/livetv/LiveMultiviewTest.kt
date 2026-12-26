@@ -255,7 +255,14 @@ class LiveMultiviewTest {
         runCurrent()
         val old = opened.single()
         counts = XtreamConnections(2, 2)
-        view.add(c, replaceKey = view.reserved)
+        view.add(a, replaceKey = view.reserved, beforeReplace = { error("Duplicate must keep sound") })
+        assertEquals(MultiviewProblem.Duplicate, view.problem)
+        var handoffs = 0
+        view.add(c, replaceKey = view.reserved, beforeReplace = {
+            assertEquals(0, old.closes)
+            handoffs++
+        })
+        assertEquals(1, handoffs)
         assertEquals(1, old.closes)
         advanceUntilIdle()
         assertEquals(MultiviewProblem.Full, view.problem)
