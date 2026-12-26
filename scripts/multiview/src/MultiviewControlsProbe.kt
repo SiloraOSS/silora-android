@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.os.Bundle
 import android.util.Log
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
@@ -18,8 +19,16 @@ import org.siloserver.silo.tv.ui.theme.SiloTvTheme
 
 /** Run the actual guide, player and D-pad controls with loopback channels only. */
 class MultiviewControlsProbe : ComponentActivity() {
+    private var metrics: MultiviewMetrics? = null
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        metrics?.key(event)
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra("metrics", false)) metrics = MultiviewMetrics(this)
         val login = ProviderLogin("http://127.0.0.1:18761", "local", "local")
         val verified = intent.getIntExtra("verified", 0).takeIf { it > 0 }
         val playlists = buildList {
@@ -48,26 +57,39 @@ class MultiviewControlsProbe : ComponentActivity() {
             onRoot = { finish() },
         )
         val prefs = getSharedPreferences("controls_fixture", MODE_PRIVATE)
-        val store = LiveTvStore(prefs, filesDir, "mv3", "local", "local", DefaultIdentityTransitionBarrier(), 0)
+        val persist = intent.getBooleanExtra("persist", false)
+        val profile = if (persist && intent.getIntExtra("profile", 1) == 2) "second" else "local"
+        val store = LiveTvStore(prefs, filesDir, "mv3", "local", profile, DefaultIdentityTransitionBarrier(), 0)
         lifecycleScope.launch {
             try {
-                // Reset only this probe's profile. Start on Horizons 1 and seed each
-                // playlist separately so matching stream IDs exercise the real guide.
-                prefs.edit().clear().apply()
-                store.savePlaylists(emptyList(), playlists)
-                store.dismissGuideHelp()
-                store.saveGuideCategory("global:all")
-                val channels = playlists.flatMap { playlist ->
-                    playlist.login.provider().guideLineup().channels.map { it.copy(playlist = playlist.key) }
+                // Keep the same account and preference file for both test profiles.
+                // An ordinary launch resets the fixture just as before.
+                if (!persist) prefs.edit().clear().apply()
+                val saved = store.playlists()
+                if (saved.isEmpty()) {
+                    store.savePlaylists(emptyList(), playlists)
+                } else if (saved.map { it.login } != playlists.map { it.login }) {
+                    Log.e("SiloraMV3", "Unexpected lineup. Relaunch without persist to reset the probe.")
+                    finish()
+                    return@launch
                 }
-                for (channel in channels.drop(1)) store.toggle(channel)
-                for (channel in channels.asReversed()) store.recordChannel(channel)
+                if (!store.guideHelpDismissed()) {
+                    val channels = playlists.flatMap { playlist ->
+                        playlist.login.provider().guideLineup().channels.map { it.copy(playlist = playlist.key) }
+                    }
+                    store.saveGuideCategory("global:all")
+                    val favorites = store.favorites(playlists.mapTo(mutableSetOf()) { it.key })
+                    for (channel in channels.drop(1)) if (channel.key !in favorites) store.toggle(channel)
+                    for (channel in channels.asReversed()) store.recordChannel(channel)
+                    store.dismissGuideHelp()
+                }
+                val limit = (saved.ifEmpty { playlists }).first().verifiedConnections
+                Log.i("SiloraMV3", "Guide ready preview=${guide.showPreview} verified=$limit profile=$profile persist=$persist")
             } catch (failure: IOException) {
                 Log.e("SiloraMV3", "Cannot seed loopback guide. Check feeds.py and adb reverse.", failure)
                 finish()
                 return@launch
             }
-            Log.i("SiloraMV3", "Guide ready preview=${guide.showPreview} verified=$verified")
             setContent {
                 SiloTvTheme {
                     TvLiveScreen(store, navigation, guide, onExit = ::finish)

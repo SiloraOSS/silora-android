@@ -77,7 +77,7 @@ Change the simulated account with `curl --noproxy '*' http://127.0.0.1:18761/sce
 
 ## MV3 viewer controls
 
-Use the isolated APK, reverse mapping and cleanup steps above. The third activity opens the production TV guide on a loopback-only playlist with four channels. It resets its own fixture preferences on each launch. Channel 1 starts selected. Channels 2, 3 and 4 are favorites and appear in Recents. For clean visual captures, start the host with `python3 scripts/multiview/feeds.py --showcase` to use the included generated scenery. The standard test patterns are better for checking motion.
+Use the isolated APK, reverse mapping and cleanup steps above. The third activity opens the production TV guide on a loopback-only playlist with four channels. By default it resets its own fixture preferences on each launch. Channel 1 starts selected. Channels 2, 3 and 4 are favorites and appear in Recents. For clean visual captures, start the host with `python3 scripts/multiview/feeds.py --showcase` to use the included generated scenery. The standard test patterns are better for checking motion.
 
 ```sh
 adb shell am start -W -S -n org.silora.app.mv1/org.siloserver.silo.tv.ui.screens.livetv.MultiviewControlsProbe --ez preview true --ez rewind true --ez adaptive true
@@ -114,6 +114,40 @@ Horizons and Harbor reuse all four channel IDs. Both call the first channel Trai
 - Where the TV allows, add Harbor 1 for three pictures, then Harbor 2 for a grid with all four scenes. Move between neighbors, swap positions and remove the selected picture. Expand a Harbor picture and return to its guide row. Check that only its original request survives with preview enabled.
 - Verify the same stream on Horizons Mirror is disabled while playing Horizons. Run `curl --noproxy '*' http://127.0.0.1:18761/scenario/single` before reopening the guide to limit both aliases together. A second Horizons channel must stay blocked, while Harbor remains independently available.
 - Use `/drop-a`, `/drop-b`, `/drop-c` or `/drop-d` on the same host to disconnect a feed by letter across playlists. After Home, check zero open requests and follow the cleanup steps above.
+
+## Carousel on TV
+
+Use the four-channel scenario above with moving clocks. Start once without
+`persist` to reset this probe, then use these flags for cold launches.
+
+```sh
+component=org.silora.app.mv1/org.siloserver.silo.tv.ui.screens.livetv.MultiviewControlsProbe
+adb -s "$ANDROID_SERIAL" shell am start -W -S -n "$component" --ez persist true --ei profile 1 --ez metrics true
+adb -s "$ANDROID_SERIAL" logcat -b main --pid="$(adb -s "$ANDROID_SERIAL" shell pidof org.silora.app.mv1)" -v monotonic -s SiloraMV3:I
+```
+
+1. In Standard, swap positions and listen to a different picture. At three or
+   four pictures, tap OK and choose **Carousel mode**. Confirm the same channel
+   has sound in the large picture. Use the D-pad to promote each lower picture
+   in one press. Check Right then Left, Down twice with four pictures, held
+   keys and rapid reversals. Switch back to **Standard layout** and check the
+   original order and current sound.
+2. Select Carousel again. Drop to two, exit and press Home. Relaunch with
+   `-S` as above and add the third channel. Carousel should return. Repeat
+   with `--ei profile 2` for Standard, then revisit profile 1 and explicitly
+   select Standard. Verify that choice survives another cold launch. Both
+   profiles share the same test account and playlist. Keep the same `mixed`
+   and `alias` flags for all launches. Restart the log capture for each PID.
+3. Wait for a sample of all players before measuring. With `--ez metrics true`
+   the probe samples player and video view IDs, on-screen bounds in pixels,
+   decoder counters and audio format presence every second and at roughly
+   50 ms intervals for 300 ms after each fresh direction with three or more
+   pictures. Compare `ms` from key-down to the matching `sound` callback for
+   first and repeat selections. Check that IDs stay stable, frames advance,
+   only the final target gains sound and the server opens no new requests.
+   Verify zero open feeds after Home. Use SurfaceFlinger or a recording to
+   check actual presentation. These samples cannot establish speaker output,
+   lip sync or whether a frame flashed blank.
 
 ## MV5 stalled playback
 
