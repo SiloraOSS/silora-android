@@ -60,6 +60,26 @@ class DvrConnectionsTest {
     private fun notice() = assertNotNull(connections.warning.value)
     private fun DvrAiring.reconnecting() = copy(status = DvrStatus.Reconnecting, issue = DvrIssue.Network)
 
+    @Test fun hlsInspectsOnlyAnImminentHandoffAndRechecksCapacityBeforeRelease() {
+        val hls = first.copy(program = first.program.copy(channel = first.channel.copy(hls = true)))
+        assertEquals(Full, reserve(hls))
+        watch(stream(2))
+        assertEquals(Warn, reserve(hls))
+        assertEquals(Warn, reserve(hls))
+        assertTrue(released.isEmpty())
+        connections.answer(notice())
+        assertEquals(DvrDecision.CheckHls, reserve(hls))
+        assertTrue(released.isEmpty())
+        assertEquals(Acquired, connections.reserve(owner, hls, source, two, mayRelease = true, hlsChecked = true))
+        assertTrue(released.isEmpty())
+        connections.relinquish(hls.ticket)
+        viewers = listOf(stream(1, Kind.Preview))
+        assertEquals(DvrDecision.CheckHls, reserve(hls))
+        assertTrue(released.isEmpty())
+        assertEquals(Released, connections.reserve(owner, hls, source, one, mayRelease = true, hlsChecked = true))
+        assertEquals(Kind.Preview, released.single().first)
+    }
+
     @Test fun onlyRelatedFinalReleasesShortenTheWaitAndNeverGrantCapacity() {
         val empty = one.copy(active = 0)
         val alias = source(lineup.copy(login = login.copy(address = "https://mirror.example")))

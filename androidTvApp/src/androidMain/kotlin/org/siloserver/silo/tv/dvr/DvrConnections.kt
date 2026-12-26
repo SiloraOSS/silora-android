@@ -25,7 +25,7 @@ internal class DvrViewing(
 
 internal data class DvrWarning(val owner: DvrOwner, val airing: DvrAiring, val until: Long, val sequence: Long = 0)
 internal data class DvrAdmission(val willSwitch: Boolean, val blocked: Boolean)
-internal enum class DvrDecision { Acquired, Full, Released, Warn, Declined }
+internal enum class DvrDecision { Acquired, Full, Released, Warn, CheckHls, Declined }
 
 private const val LATE_WARNING_SECONDS = 7L
 private const val PROVIDER_SETTLE_SECONDS = 15L
@@ -281,7 +281,7 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
      * reservation by itself. The caller waits for closure and requests fresh provider counts. */
     @MainThread
     fun reserve(owner: DvrOwner, airing: DvrAiring, source: DvrSource, counts: XtreamConnections,
-        mayRelease: Boolean): DvrDecision {
+        mayRelease: Boolean, hlsChecked: Boolean = false): DvrDecision {
         val ticket = airing.ticket
         val existing = writers[airing.id]
         if (existing != null) {
@@ -324,6 +324,9 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
                 if (!victim.same(airing.channel) && !airing.allowSwitch) return DvrDecision.Declined
             } else if (waiting(owner, airing, victim.target, now)) return DvrDecision.Warn
         }
+        // A manifest request can count as a session. Only probe the rendition if
+        // this decision would actually release a reader, then repeat admission.
+        if (airing.channel.hls && !hlsChecked) return DvrDecision.CheckHls
         clear(ticket)
         victim.stream.release(airing)
         return DvrDecision.Released

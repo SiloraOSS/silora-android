@@ -195,7 +195,9 @@ internal class DvrController private constructor(
             val version = revision(guideSource)
             val updated = propose(before)
             val destination = candidate?.destination ?: requireNotNull(updated.settings.destination)
-            val source = channel?.let { assess(it) }
+            // Extending an active recording keeps the same reader. Never
+            // open another manifest session just to review a later stop.
+            val source = channel?.takeUnless { candidate?.active == true }?.let { assess(it) }
             val now = dvrNow()
             val proposed = updated.reviewAirings(before, candidate, rule)
             val overlaps = updated.airings.filter { row ->

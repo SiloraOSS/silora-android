@@ -112,6 +112,7 @@ internal class DvrJob(
         var retries = 0
         var result = DvrIssue.Late
         var released = false
+        var checkHls = false
         var conflicts = 0
         var reserved = false
         // Give a cold process time to initialize and validate its destination before airtime.
@@ -120,11 +121,7 @@ internal class DvrJob(
             val row = current() ?: return DvrIssue.Interrupted
             if (!claimed && !row.canArm) return DvrIssue.Interrupted
             val preflight = try {
-                // A provider may change its rendition after the timer was saved.
-                // Validate the manifests again before displacing a local viewer.
-                val assess = row.channel.hls && !claimed && !released &&
-                    withContext(Dispatchers.Main.immediate) { runtime.connections.hasViewers() }
-                runtime.preflight(owner, row, assess = assess) { source ->
+                runtime.preflight(owner, row, assess = checkHls) { source ->
                     // Resolve aliases first, then wait for higher-priority jobs without polling
                     // the provider or writing fresh probes every time through this loop.
                     while (ready && !claimed && runtime.serialize {
@@ -160,13 +157,21 @@ internal class DvrJob(
                 val decision = withContext(Dispatchers.Main.immediate) {
                     if (!ready || !preflight.store.identityCurrent || !runtime.sessions.current(owner) ||
                         !claimed && !row.immediate && !runtime.alarms.allowed) DvrDecision.Declined
-                    else runtime.connections.reserve(owner, row, preflight.source, preflight.counts, !released).also {
+                    else runtime.connections.reserve(owner, row, preflight.source, preflight.counts, !released, checkHls).also {
                         if (it == DvrDecision.Full && !claimed) writerReleased = runtime.connections.watchRelease(preflight.source)
                     }
                 }
+                checkHls = false
                 when (decision) {
                     DvrDecision.Acquired -> reserved = true
                     DvrDecision.Declined -> return DvrIssue.Conflict
+                    DvrDecision.CheckHls -> {
+                        // A provider may change its rendition after the timer
+                        // was saved. Check exactly at handoff. A failure must
+                        // never interrupt the viewer, even after a late tune.
+                        checkHls = true
+                        continue
+                    }
                     DvrDecision.Warn -> {
                         waitFor(950)
                         continue

@@ -211,6 +211,12 @@ internal suspend fun DvrRuntime.preflight(
     val need = repository.read(owner).estimate(row, dvrNow()).minimum
     val checked = storage.check(row.destination, need)
     if (checked.issue != DvrIssue.None) throw DvrFailure(checked.issue)
+    // Get fresh usage after a potentially slow rendition check. The final
+    // reservation is still serialized with the current set of local players.
+    if (assess && row.channel.hls) {
+        val issue = DvrCapture(storage, liveTvHttpClient()).assessHls(source.provider.streamUrl(row.channel.live, true))
+        if (issue != DvrIssue.None) throw DvrFailure(issue)
+    }
     val counts = try {
         source.usage()
     } catch (failure: ProviderFailure) {
@@ -219,10 +225,6 @@ internal suspend fun DvrRuntime.preflight(
             ProviderProblem.FORMAT -> DvrIssue.Unsupported
             else -> DvrIssue.Network
         })
-    }
-    if (assess && row.channel.hls) {
-        val issue = DvrCapture(storage, liveTvHttpClient()).assessHls(source.provider.streamUrl(row.channel.live, true))
-        if (issue != DvrIssue.None) throw DvrFailure(issue)
     }
     if (!store.identityCurrent || !store.isCurrent(source.playlist)) throw DvrFailure(DvrIssue.Authorization)
     return DvrPreflight(source, counts, store)

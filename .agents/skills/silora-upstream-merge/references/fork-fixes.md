@@ -2258,6 +2258,12 @@ and the return path on the TV with both plain and glowing focus styles.
 A storage warning about a past interruption must not say that a drive
 which has since reconnected is still missing.
 
+Exercise DvrConnectionsTest for the deferred HLS handoff. A pending
+warning or a writer waiting for a slot must not poll the media playlist.
+After the warning, check the master and variant before giving up a viewer.
+Refresh provider counts and recheck the destination before releasing.
+Verify a running HLS writer can extend without another master request.
+
 ## TV standby recording trial (`tv-dvr-standby`)
 
 Keep the DVR1A fixture components in `androidTvApp/src/debug`. The TV main
