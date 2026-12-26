@@ -111,6 +111,36 @@ class TvLiveTvBackupSettingsTest {
         assertTrue(live.guide.value.rewindFolderNeedsSelection)
     }
 
+    @Test fun mobileBackupChangesOnlyPortableSettingsEvenWhenAllCategoriesAreSelected() {
+        val phone = adapter.snapshot().let {
+            it.copy(
+                guide = it.guide.copy(showChannelNumbers = false),
+                playback = it.playback.copy(playbackDelay = 4, preferSurroundSound = true, timeshift = Timeshift.Memory),
+                shortcuts = emptyMap(),
+            )
+        }
+        val destination = LiveGuideOptions(
+            changeGroupsOnFocus = true, reverseGuidePaging = true, showLogos = false,
+            focusStyle = GuideFocusStyle.Solid, bufferSize = LiveBufferSize.ExtraLarge, preloadNextReplay = false,
+            localTimeshift = true, storageRewind = true, rewindMinutes = 30, rewindFolder = "content://local/selected",
+        )
+        live.setGuide(destination)
+        shortcuts.setLiveAction(TvRemoteButton.Left, LiveTvShortcutAction.PreviousChannel)
+        val original = adapter.snapshot()
+        assertTrue(original.includesTvControls)
+        val changes = adapter.prepare(phone, LiveTvBackupCategory.entries.toSet())
+        changes.apply()
+        assertEquals(destination.copy(showChannelNumbers = false, playbackBuffer = LivePlaybackBuffer.Four,
+            preferSurroundSound = true), LiveTvExperiment(local).guide.value)
+        assertEquals(original.shortcuts, adapter.snapshot().shortcuts)
+        changes.rollback()
+        assertEquals(original, adapter.snapshot())
+        live.setGuide(LiveGuideOptions())
+        adapter.prepare(phone, setOf(LiveTvBackupCategory.Playback)).apply()
+        assertTrue(live.guide.value.localTimeshift)
+        assertTrue(live.guide.value.showChannelNumbers)
+    }
+
     @Test fun shortcutsOnlyAffectLiveButtonsOfTheCurrentAccountAndProfile() {
         shortcuts.setAction(TvRemoteButton.Select, TvRemoteShortcutAction.AudioSettings)
         shortcuts.setLiveAction(TvRemoteButton.Left, LiveTvShortcutAction.PreviousChannel)

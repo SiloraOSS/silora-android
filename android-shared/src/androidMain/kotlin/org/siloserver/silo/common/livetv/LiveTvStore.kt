@@ -977,8 +977,8 @@ class LiveTvStore(
         val backup = withContext(Dispatchers.Default) { LiveTvBackup.decode(payload) }
         val incoming = withContext(Dispatchers.Default) { backup.validatedPlaylists() }
         return access {
-            val adapter = device?.takeIf { backup.settings != null }
-            val session = BackupSession(this, backupState(), backup, incoming, adapter, adapter?.snapshot())
+            val before = if (backup.settings != null) device?.snapshot() else null
+            val session = BackupSession(this, backupState(), backup, incoming, device, before)
             // Device playback may enable a second connection or depend on different audio hardware.
             planRestore(session, session.available - LiveTvBackupCategory.Playback)
         }
@@ -986,7 +986,7 @@ class LiveTvStore(
 
     private fun checkSession(session: BackupSession) {
         if (session.owner !== this || session.before != backupState() ||
-            session.device?.snapshot() != session.deviceBefore
+            (session.deviceBefore != null && session.device?.snapshot() != session.deviceBefore)
         ) throw LiveTvStorageFailure()
     }
 
@@ -1077,6 +1077,8 @@ class LiveTvStore(
             changes = changes,
             settingsChange = deviceChange,
             obsoleteGuides = obsolete,
+            changedGuides = if (LiveTvBackupCategory.Schedules in selected || LiveTvBackupCategory.Epg in selected)
+                rows.keys else emptySet(),
         )
     }
 

@@ -391,6 +391,18 @@ before creating the catalog. Preserve account cleanup and the independent
 profile and playlist positions in `LiveTvStore` and `GuideBrowseState`.
 Keep TV controls and layout in the TV module, as described in `tv-iptv`.
 
+Keep **Back up** and **Restore** in `PhoneLiveRoute.kt` beside Playlists.
+`PhoneBackupDocuments.kt` registers Android document pickers above the route
+in `AppNavigation.kt`. After profile selection check server, account, profile
+and the opened store. Only the encrypted export or scoped file reference may
+survive leaving Live TV. In `PhoneBackupPage.kt`, use the protected playlist
+editor and the shared `LiveTvStore` preview before committing. Rebuild affected
+readers in `PhoneLiveCatalog.kt`, including assignments on matching logins.
+Exercise TV → phone → TV, wrong passwords, skipped playlists, profile changes
+during file selection and rollback. Run `PhoneLiveBackupTest` and the
+`tv-iptv` backup tests. Keep phone background audio and statistics local.
+Skip TV storage Timeshift, individual hidden channels and remote shortcuts.
+
 Pass `ProfileAwayTracker.selectionRequired` from `PhoneChannelScreen` to
 `PhonePlaybackLifecycle`. Wait before restoring media and check the keyguard
 again after waiting. With PiP and Background audio off, select Every Time, leave an active
@@ -717,6 +729,15 @@ in `LiveRewindSettings.kt` for restored storage Timeshift. Test both versions,
 skipped playlists, Favorites and order separately, guide priority after refresh,
 and rollback across preference stores. Include `LiveTvBackupEpgTest` and
 `TvLiveTvBackupSettingsTest` alongside the BR1 tests.
+
+For phone interoperability keep the strict JSON fields and encrypted envelope.
+TV exports every remote button, including defaults. `PhoneLivePreferences`
+exports an empty shortcut map, so `LiveTvBackupSettings.includesTvControls`
+is false. In `LiveTvExperiment.restoreChange` apply only channel numbers and
+portable playback values from these files. Preserve focus behavior, guide
+layout, preload, storage rewind and remote mappings. Keep checked preference
+writes and rollback shared in `LiveTvPreferenceChange.kt`. Run
+`TvLiveTvBackupSettingsTest` and `PhoneLiveBackupTest` with the store tests.
 
 Repeat BR3
 on disposable accounts. Keep `BackupTarget.matches` at picker return and

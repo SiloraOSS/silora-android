@@ -1,6 +1,5 @@
 package org.siloserver.silo.tv.data.preferences
 
-import android.content.SharedPreferences
 import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
 import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.LiveBufferSize
@@ -73,8 +72,9 @@ internal class TvLiveTvBackupSettings(
         val device = live.restoreChange(
             settings.guide.takeIf { LiveTvBackupCategory.Guide in categories },
             settings.playback.takeIf { LiveTvBackupCategory.Playback in categories },
+            includeTvControls = settings.includesTvControls,
         )
-        val remote = if (LiveTvBackupCategory.Shortcuts in categories) {
+        val remote = if (settings.includesTvControls && LiveTvBackupCategory.Shortcuts in categories) {
             shortcuts.restoreChange(account, settings.shortcuts)
         } else null
         return object : LiveTvSettingsChange {
@@ -135,47 +135,3 @@ internal fun LiveGuideOptions.withPlayback(settings: Playback) = copy(
     storageRewind = false,
     rewindFolderNeedsSelection = rewindFolderNeedsSelection || settings.timeshift == Timeshift.Storage,
 )
-
-/** Only the locally generated keys of a selected category participate in a checked write or rollback. */
-internal class LiveTvPreferenceChange(
-    private val prefs: SharedPreferences,
-    private val values: Map<String, Any>,
-    private val refresh: () -> Unit = {},
-) : LiveTvSettingsChange {
-    private val before = snapshot()
-    private var attempted = false
-
-    private fun snapshot() = prefs.all.filterKeys { it in values }
-
-    override fun apply() = synchronized(prefs) {
-        if (values.isEmpty()) return@synchronized
-        check(snapshot() == before)
-        attempted = true
-        check(prefs.edit().putLiveValues(values).commit())
-        refresh()
-    }
-
-    override fun rollback() = synchronized(prefs) {
-        if (!attempted) return@synchronized
-        // A failed commit can still change the in-memory preference values.
-        val edit = prefs.edit()
-        for (key in values.keys - before.keys) edit.remove(key)
-        try {
-            check(edit.putLiveValues(before).commit())
-        } finally {
-            refresh()
-        }
-        attempted = false
-    }
-}
-
-internal fun SharedPreferences.Editor.putLiveValues(values: Map<String, *>) = apply {
-    for ((key, value) in values) {
-        when (value) {
-            is String -> putString(key, value)
-            is Boolean -> putBoolean(key, value)
-            is Int -> putInt(key, value)
-            else -> error("Invalid Live TV setting")
-        }
-    }
-}

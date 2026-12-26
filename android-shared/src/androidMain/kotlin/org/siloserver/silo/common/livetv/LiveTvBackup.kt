@@ -34,8 +34,10 @@ internal class BackupSession(
         if (backup.settings != null && device != null) {
             add(LiveTvBackupCategory.Guide)
             add(LiveTvBackupCategory.Playback)
-            add(LiveTvBackupCategory.Shortcuts)
+            if (backup.settings.includesTvControls) add(LiveTvBackupCategory.Shortcuts)
         }
+        // Applies even to older files without a device settings block.
+        if (device != null) removeAll(device.unsupportedCategories)
     }
 }
 
@@ -51,6 +53,8 @@ class LiveTvBackupPreview internal constructor(
     internal val changes: Map<String, Any?>,
     internal val settingsChange: LiveTvSettingsChange?,
     internal val obsoleteGuides: Map<String, List<EpgSource>>,
+    // Matching readers can hold old assignments, source indexes and update timers.
+    val changedGuides: Set<String>,
 ) {
     val available get() = session.available
     val canRestore get() = changes.isNotEmpty() || settingsChange != null

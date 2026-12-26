@@ -1,6 +1,7 @@
 package org.siloserver.silo.android.ui.screens.livetv
 
 import android.content.SharedPreferences
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -53,6 +56,7 @@ import org.siloserver.silo.common.livetv.LiveTile
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.android.ui.navigation.SoloPlayer
 import org.siloserver.silo.android.ui.navigation.closed
+import org.siloserver.silo.model.server.AccountEntry
 import org.siloserver.silo.network.IdentityTransitionBarrier
 import org.siloserver.silo.network.ServerRegistry
 import org.siloserver.silo.network.TokenManager
@@ -62,7 +66,12 @@ internal val LocalOpenLiveTv = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** No provider client is constructed until both the device switch and persistent session pass. */
 @Composable
-internal fun PhoneLiveRoute(preferences: PhoneLivePreferences, onPlayerVisible: (Boolean) -> Unit, onExit: () -> Unit) {
+internal fun PhoneLiveRoute(
+    preferences: PhoneLivePreferences,
+    documents: PhoneBackupDocuments,
+    onPlayerVisible: (Boolean) -> Unit,
+    onExit: () -> Unit,
+) {
     val enabled by preferences.enabled.collectAsState()
     val registry: ServerRegistry = koinInject()
     val tokens: TokenManager = koinInject()
@@ -97,7 +106,7 @@ internal fun PhoneLiveRoute(preferences: PhoneLivePreferences, onPlayerVisible: 
                     failure = false
                 }
                 ready == null -> CircularProgressIndicator()
-                else -> PhoneLiveContent(ready.first, ready.second, preferences, onPlayerVisible)
+                else -> PhoneLiveContent(ready.first, ready.second, preferences, account, documents, onPlayerVisible)
             }
         }
     }
@@ -240,6 +249,8 @@ private fun PhoneLiveContent(
     store: LiveTvStore,
     initial: GuideBrowseState,
     preferences: PhoneLivePreferences,
+    account: AccountEntry,
+    documents: PhoneBackupDocuments,
     onPlayerVisible: (Boolean) -> Unit,
 ) {
     val catalog = rememberPhoneLiveCatalog(store)
@@ -281,6 +292,17 @@ private fun PhoneLiveContent(
     val saveFailure = stringResource(R.string.phone_live_save_error)
     var settings by remember { mutableStateOf(false) }
     var playlists by remember { mutableStateOf<PlaylistPageMode?>(null) }
+    var exporting by remember { mutableStateOf(false) }
+    var restoring by remember { mutableStateOf<Uri?>(null) }
+    val target = PhoneBackupTarget(account.serverId, account.localAccountId, requireNotNull(account.profileId))
+    LaunchedEffect(documents.selected, store) {
+        val request = documents.selected ?: return@LaunchedEffect
+        documents.consume()
+        if (request.target == target && target.matches(store)) {
+            settings = true
+            restoring = request.file
+        }
+    }
     val options by preferences.guide.collectAsState()
     val toggleFavorite: (LiveChannel) -> Unit = { channel ->
         scope.launch {
@@ -317,7 +339,15 @@ private fun PhoneLiveContent(
         Box(Modifier.fillMaxSize().then(insets), contentAlignment = Alignment.Center) {
             when {
                 page != null -> MobilePlaylists(catalog, { playlists = null }, startAdding = page.adding, startAt = page.playlist)
-                settings -> PhoneLiveSettings(preferences, { settings = false }, { playlists = PlaylistPageMode() })
+                exporting || restoring != null -> PhoneBackupPage(
+                    catalog, preferences, account, restoring, documents.save,
+                    onBack = { exporting = false; restoring = null },
+                )
+                settings -> PhoneLiveSettings(
+                    preferences, hasPlaylists = catalog.playlists.isNotEmpty(),
+                    onBack = { settings = false }, onManage = { playlists = PlaylistPageMode() },
+                    onBackup = { exporting = true }, onRestore = { documents.open(target) },
+                )
                 catalog.storageError -> PhoneLiveMessage(R.string.phone_live_storage_error, action = CommonR.string.common_retry) {
                     scope.launch { catalog.reload() }
                 }
@@ -369,7 +399,14 @@ private fun PhoneLiveContent(
 }
 
 @Composable
-private fun PhoneLiveSettings(preferences: PhoneLivePreferences, onBack: () -> Unit, onManage: () -> Unit) {
+private fun PhoneLiveSettings(
+    preferences: PhoneLivePreferences,
+    hasPlaylists: Boolean,
+    onBack: () -> Unit,
+    onManage: () -> Unit,
+    onBackup: () -> Unit,
+    onRestore: () -> Unit,
+) {
     val options by preferences.guide.collectAsState()
     PlaylistPage(R.string.phone_live_settings, onBack) {
         SettingsSection(title = null) {
@@ -377,6 +414,18 @@ private fun PhoneLiveSettings(preferences: PhoneLivePreferences, onBack: () -> U
                 label = stringResource(R.string.phone_live_playlist_title),
                 icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                 onClick = onManage,
+            )
+            SettingsNavigationRow(
+                label = stringResource(R.string.phone_backup),
+                icon = Icons.Rounded.SaveAlt,
+                enabled = hasPlaylists,
+                description = if (hasPlaylists) null else stringResource(R.string.phone_backup_empty),
+                onClick = onBackup,
+            )
+            SettingsNavigationRow(
+                label = stringResource(R.string.phone_restore),
+                icon = Icons.Rounded.Restore,
+                onClick = onRestore,
             )
         }
         PhonePlaybackSettings(preferences)

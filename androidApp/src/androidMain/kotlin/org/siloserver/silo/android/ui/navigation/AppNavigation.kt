@@ -118,6 +118,7 @@ import org.siloserver.silo.android.ui.screens.MainScreen
 import org.siloserver.silo.android.ui.screens.livetv.LocalOpenLiveTv
 import org.siloserver.silo.android.ui.screens.livetv.PhoneLivePreferences
 import org.siloserver.silo.android.ui.screens.livetv.PhoneLiveRoute
+import org.siloserver.silo.android.ui.screens.livetv.rememberPhoneBackupDocuments
 import org.siloserver.silo.android.ui.screens.audiobook.AudiobookPlaybackBridge
 import org.siloserver.silo.android.ui.screens.audiobook.AudiobookPlaybackRequest
 import org.siloserver.silo.android.ui.screens.audiobook.AudiobookSessionViewModel
@@ -1254,6 +1255,9 @@ fun AppNavigation(
     // hydration off the authenticated identity instead of a one-shot at app
     // start, where the user is still on Login and the settings calls 401.
     val currentEntry by navController.currentBackStackEntryAsState()
+    val backupDocuments = rememberPhoneBackupDocuments(
+        serverRegistry, profileAwayTracker, liveEnabled, currentEntry?.destination?.route, openLiveTv,
+    )
     LaunchedEffect(shownRoute) {
         shownRoute.distinctUntilChanged().collect(DiagnosticsLifecycleLogger::route)
     }
@@ -2190,7 +2194,7 @@ fun AppNavigation(
             }
         }
         composable(Route.LiveTv.route) { entry ->
-            PhoneLiveRoute(livePreferences, onPlayerVisible = { livePlayerVisible = it }) {
+            PhoneLiveRoute(livePreferences, backupDocuments, onPlayerVisible = { livePlayerVisible = it }) {
                 if (navController.currentBackStackEntry == entry) navController.popBackStack()
             }
         }

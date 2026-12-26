@@ -37,6 +37,7 @@ import org.siloserver.silo.common.livetv.LiveGroup
 import org.siloserver.silo.common.livetv.LiveNames
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
+import org.siloserver.silo.common.livetv.LiveTvBackupPreview
 import org.siloserver.silo.common.livetv.LiveTvStorageFailure
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.MultiviewSources
@@ -174,7 +175,19 @@ internal class PhoneLiveCatalog(
         withContext(NonCancellable) { action() }
     }
 
-    suspend fun reload() = writes.withLock {
+    suspend fun restore(preview: LiveTvBackupPreview) = commit {
+        store.restoreBackup(preview)
+        // Even matching logins may now use different sources or schedules.
+        for ((key, reader) in readers) {
+            if (key in preview.changedGuides) refreshes.sourcesChanged(store, reader.guide.playlist)
+        }
+        readers = readers - preview.changedGuides
+        reloadLocked()
+    }
+
+    suspend fun reload() = writes.withLock { reloadLocked() }
+
+    private suspend fun reloadLocked() {
         loading = true
         storageError = false
         try {

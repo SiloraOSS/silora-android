@@ -10,7 +10,9 @@ import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.common.livetv.LiveTvBackupSettings
+import org.siloserver.silo.common.livetv.LiveTvPreferenceChange
 import org.siloserver.silo.common.livetv.RewindHistoryMinutes
+import org.siloserver.silo.common.livetv.putLiveValues
 import org.siloserver.silo.tv.R
 
 internal enum class TvStartupScreen(val label: Int) {
@@ -183,20 +185,25 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         INACTIVITY_MINUTES to inactivityTimeout.minutes,
     )
 
-    private fun LiveGuideOptions.playbackValues() = mapOf(
-        PREFER_SURROUND_SOUND to preferSurroundSound,
-        ADAPTIVE_BUFFERING to adaptiveBuffering,
-        ADAPTIVE_TARGET_MS to adaptiveTarget.milliseconds,
-        ADAPTIVE_SLOWDOWN_PERCENT to adaptiveSpeed.slowdownPercent,
-        PRELOAD_NEXT_REPLAY to preloadNextReplay,
-        TIMESHIFT to localTimeshift,
-        STORAGE_REWIND to storageRewind,
-        REWIND_MINUTES to rewindMinutes,
-        BUFFER_SECONDS to bufferSize.seconds,
-        PLAYBACK_SECONDS to playbackBuffer.savedValue,
-        FORWARD_SKIP_SECONDS to forwardSkip.seconds,
-        REWIND_FOLDER_NEEDS_SELECTION to rewindFolderNeedsSelection,
-    )
+    private fun LiveGuideOptions.playbackValues(
+        includeTvControls: Boolean = true,
+        includeTimeshift: Boolean = true,
+    ) = buildMap<String, Any> {
+        put(PREFER_SURROUND_SOUND, preferSurroundSound)
+        put(ADAPTIVE_BUFFERING, adaptiveBuffering)
+        put(ADAPTIVE_TARGET_MS, adaptiveTarget.milliseconds)
+        put(ADAPTIVE_SLOWDOWN_PERCENT, adaptiveSpeed.slowdownPercent)
+        put(PLAYBACK_SECONDS, playbackBuffer.savedValue)
+        put(FORWARD_SKIP_SECONDS, forwardSkip.seconds)
+        if (includeTimeshift) put(TIMESHIFT, localTimeshift)
+        if (includeTvControls) {
+            put(PRELOAD_NEXT_REPLAY, preloadNextReplay)
+            put(STORAGE_REWIND, storageRewind)
+            put(REWIND_MINUTES, rewindMinutes)
+            put(BUFFER_SECONDS, bufferSize.seconds)
+            put(REWIND_FOLDER_NEEDS_SELECTION, rewindFolderNeedsSelection)
+        }
+    }
 
     fun setGuide(options: LiveGuideOptions) = synchronized(prefs) {
         prefs.edit()
@@ -213,11 +220,22 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
     internal fun restoreChange(
         guide: LiveTvBackupSettings.Guide?,
         playback: LiveTvBackupSettings.Playback?,
+        includeTvControls: Boolean,
     ) = synchronized(prefs) {
         val current = guideState.value
         val values = buildMap {
-            if (guide != null) putAll(current.withGuide(guide).guideValues())
-            if (playback != null) putAll(current.withPlayback(playback).playbackValues())
+            if (guide != null) {
+                if (includeTvControls) putAll(current.withGuide(guide).guideValues())
+                else put(CHANNEL_NUMBERS, guide.showChannelNumbers)
+            }
+            if (playback != null) {
+                // A phone cannot replace an active or pending TV storage mode.
+                val storage = current.storageRewind || current.rewindFolderNeedsSelection
+                putAll(current.withPlayback(playback).playbackValues(
+                    includeTvControls = includeTvControls,
+                    includeTimeshift = includeTvControls || !storage,
+                ))
+            }
         }
         LiveTvPreferenceChange(prefs, values) { guideState.value = readGuide() }
     }

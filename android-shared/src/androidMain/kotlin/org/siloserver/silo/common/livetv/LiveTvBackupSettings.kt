@@ -54,6 +54,10 @@ data class LiveTvBackupSettings(
     @Serializable
     enum class Timeshift { Off, Memory, Storage }
 
+    // TV writes every remote button, including unassigned ones. An empty map means only
+    // portable controls are present. This keeps the strict v2–5 JSON schema unchanged.
+    val includesTvControls get() = shortcuts.isNotEmpty()
+
     val needsRewindFolder get() = playback.timeshift == Timeshift.Storage
 
     fun validate() {
@@ -74,6 +78,7 @@ data class LiveTvBackupSettings(
 
 /** The store calls these on its IO dispatcher while holding the active account's identity barrier. */
 interface LiveTvBackupDevice {
+    val unsupportedCategories: Set<LiveTvBackupCategory> get() = emptySet()
     fun snapshot(): LiveTvBackupSettings
     fun prepare(settings: LiveTvBackupSettings, categories: Set<LiveTvBackupCategory>): LiveTvSettingsChange
 }

@@ -6,8 +6,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
 import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
+import org.siloserver.silo.common.livetv.DEFAULT_REWIND_HISTORY_MINUTES
+import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
+import org.siloserver.silo.common.livetv.LiveTvBackupCategory
+import org.siloserver.silo.common.livetv.LiveTvBackupDevice
+import org.siloserver.silo.common.livetv.LiveTvBackupSettings
+import org.siloserver.silo.common.livetv.LiveTvBackupSettings.Playback
+import org.siloserver.silo.common.livetv.LiveTvBackupSettings.Timeshift
+import org.siloserver.silo.common.livetv.LiveTvPreferenceChange
+import org.siloserver.silo.common.livetv.putLiveValues
 
 internal data class PhoneGuideOptions(val numbers: Boolean = false)
 
@@ -24,15 +33,14 @@ internal data class PhonePlaybackOptions(
 )
 
 /** Device preferences only. All provider and viewing state belongs in LiveTvStore. */
-internal class PhoneLivePreferences(context: Context) {
+internal class PhoneLivePreferences(context: Context) : LiveTvBackupDevice {
     private val prefs = context.getSharedPreferences("silora_phone_live_tv", Context.MODE_PRIVATE)
     private val isEnabled = MutableStateFlow(prefs.getBoolean("enabled", false))
     val enabled = isEnabled.asStateFlow()
     // Keep this read-only until each local account has migrated its existing playlists.
     val legacyGenreColors get() = prefs.getBoolean("genres", false)
-    private val guideOptions = MutableStateFlow(PhoneGuideOptions(
-        numbers = prefs.getBoolean("numbers", false),
-    ))
+    private fun readGuide() = PhoneGuideOptions(numbers = prefs.getBoolean("numbers", false))
+    private val guideOptions = MutableStateFlow(readGuide())
     val guide = guideOptions.asStateFlow()
     private val playbackOptions = MutableStateFlow(readPlayback())
     val playback = playbackOptions.asStateFlow()
@@ -59,17 +67,35 @@ internal class PhoneLivePreferences(context: Context) {
         )
     }
 
-    fun setPlayback(options: PhonePlaybackOptions) {
+    private fun PhonePlaybackOptions.toBackup() = Playback(
+        bufferSeconds = LiveBufferSize.Default.seconds,
+        playbackDelay = buffer.savedValue,
+        adaptiveBuffering = adaptive,
+        adaptiveTargetMs = adaptiveTarget.milliseconds,
+        adaptiveSlowdownPercent = adaptiveSpeed.slowdownPercent,
+        preloadNextReplay = false,
+        forwardSkipSeconds = forward.seconds,
+        preferSurroundSound = preferSurround,
+        timeshift = if (timeshift) Timeshift.Memory else Timeshift.Off,
+        rewindMinutes = DEFAULT_REWIND_HISTORY_MINUTES,
+    )
+
+    private fun Playback.phoneValues() = buildMap<String, Any> {
+        // Smart can have the same deadline as a fixed delay. Preserve its saved value.
+        put("playback_buffer", playbackDelay)
+        put("adaptive", adaptiveBuffering)
+        put("adaptive_target_ms", adaptiveTargetMs)
+        put("adaptive_slowdown_percent", adaptiveSlowdownPercent)
+        put("prefer_surround", preferSurroundSound)
+        put("forward_seconds", forwardSkipSeconds)
+        // Storage rewind has no mobile equivalent. Leave the local memory switch alone.
+        if (timeshift != Timeshift.Storage) put("timeshift", timeshift == Timeshift.Memory)
+    }
+
+    fun setPlayback(options: PhonePlaybackOptions) = synchronized(prefs) {
         prefs.edit {
-            // Save the choice, since Smart can share a deadline with a fixed delay.
-            putInt("playback_buffer", options.buffer.savedValue)
-            putBoolean("adaptive", options.adaptive)
-            putInt("adaptive_target_ms", options.adaptiveTarget.milliseconds)
-            putInt("adaptive_slowdown_percent", options.adaptiveSpeed.slowdownPercent)
-            putBoolean("prefer_surround", options.preferSurround)
-            putInt("forward_seconds", options.forward.seconds)
+            putLiveValues(options.toBackup().phoneValues())
             putBoolean("statistics", options.statistics)
-            putBoolean("timeshift", options.timeshift)
             putBoolean("background_audio", options.backgroundAudio)
         }
         playbackOptions.value = options
@@ -80,8 +106,39 @@ internal class PhoneLivePreferences(context: Context) {
         isEnabled.value = enabled
     }
 
-    fun setGuide(options: PhoneGuideOptions) {
+    fun setGuide(options: PhoneGuideOptions) = synchronized(prefs) {
         prefs.edit { putBoolean("numbers", options.numbers) }
         guideOptions.value = options
+    }
+
+    override val unsupportedCategories = setOf(LiveTvBackupCategory.Shortcuts, LiveTvBackupCategory.HiddenChannels)
+
+    override fun snapshot() = synchronized(prefs) {
+        // Older TV decoders require the complete Guide and Playback records. The empty
+        // button map tells a receiving TV to leave its TV-only controls untouched.
+        LiveTvBackupSettings(
+            guide = LiveTvBackupSettings.Guide(
+                showChannelNumbers = guideOptions.value.numbers,
+                showPreview = true, showCombinedGroups = true, showLogos = true,
+                genreColors = false, genreColorStrength = 25, genreColorDarkness = 20,
+                showCatchUp = true, twoLineNames = false, scrollNames = false, loopChannels = true,
+                confirmExit = true, inactivityMinutes = 10, showAudioCodec = false,
+                onePlaylistAtATime = true, plainOutline = true,
+            ),
+            playback = playbackOptions.value.toBackup(),
+            shortcuts = emptyMap(),
+        )
+    }
+
+    override fun prepare(settings: LiveTvBackupSettings, categories: Set<LiveTvBackupCategory>) = synchronized(prefs) {
+        settings.validate()
+        val values = buildMap {
+            if (LiveTvBackupCategory.Guide in categories) put("numbers", settings.guide.showChannelNumbers)
+            if (LiveTvBackupCategory.Playback in categories) putAll(settings.playback.phoneValues())
+        }
+        LiveTvPreferenceChange(prefs, values) {
+            guideOptions.value = readGuide()
+            playbackOptions.value = readPlayback()
+        }
     }
 }
