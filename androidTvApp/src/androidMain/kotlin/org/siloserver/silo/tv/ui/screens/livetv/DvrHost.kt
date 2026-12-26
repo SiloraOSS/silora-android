@@ -1,0 +1,222 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveTransport
+import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.dvr.DvrAiring
+import org.siloserver.silo.tv.dvr.DvrChannel
+import org.siloserver.silo.tv.dvr.DvrController
+import org.siloserver.silo.tv.dvr.DvrIssue
+import org.siloserver.silo.tv.dvr.DvrPage
+import org.siloserver.silo.tv.dvr.DvrProgram
+import org.siloserver.silo.tv.dvr.DvrStatus
+import org.siloserver.silo.tv.dvr.canArm
+import org.siloserver.silo.tv.dvr.channel
+import org.siloserver.silo.tv.dvr.dvrNow
+import org.siloserver.silo.tv.dvr.dvrPriority
+import org.siloserver.silo.tv.dvr.preflight
+import org.siloserver.silo.tv.dvr.restore
+import org.siloserver.silo.tv.dvr.ticket
+import org.siloserver.silo.tv.ui.components.TvDialog
+import org.siloserver.silo.tv.ui.components.TvDialogAction
+import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
+
+internal val LocalDvr = staticCompositionLocalOf<DvrVisit?> { null }
+
+internal class DvrVisit(val controls: DvrController) {
+    var page by mutableStateOf<DvrPage?>(null)
+    var playback by mutableStateOf<Pair<String, Long>?>(null)
+    var sources: Map<String, PlaylistGuide> = emptyMap()
+    var markers by mutableStateOf<Map<ChannelKey, List<DvrAiring>>>(emptyMap())
+    var blocked by mutableStateOf(false)
+    var returnToChannel by mutableStateOf<Pair<String, () -> Unit>?>(null)
+
+    fun matching(channel: LiveChannel, listing: GuideProgram?): DvrAiring? = markers[channel.key]?.firstOrNull {
+        if (listing == null) it.active
+        else it.program.start == listing.start && it.program.end == listing.end ||
+            it.active && !it.program.guide && dvrNow() in listing.start until listing.end
+    }
+
+    fun open(channel: LiveChannel, listing: GuideProgram?, series: Boolean = false) {
+        val target = sources[channel.playlist]?.playlist ?: return
+        val selected = DvrChannel(channel.playlist, channel.id, channel.name, target.name, target.transport == LiveTransport.Hls)
+        val program = listing?.let { DvrProgram(selected, it.start, it.end, it.title, it.description) }
+        val existing = matching(channel, listing)
+        val now = dvrNow()
+        page = when {
+            program != null && program.end <= now -> return
+            series && program != null -> DvrPage.Schedule(program, true)
+            existing != null -> DvrPage.Details(existing.id)
+            program != null && program.start > now -> DvrPage.Schedule(program)
+            else -> DvrPage.Record(selected, program)
+        }
+    }
+}
+
+@Composable
+internal fun DvrHost(store: LiveTvStore, initial: DvrPage? = null, dismiss: () -> Unit = {}, navigation: LiveNavigation? = null, content: @Composable () -> Unit) {
+    var visit by remember(store) { mutableStateOf<DvrVisit?>(null) }
+    var failed by remember(store) { mutableStateOf(false) }
+    LaunchedEffect(store) {
+        try {
+            val controls = DvrController.open(store)
+            if (controls != null) {
+                visit = DvrVisit(controls).also { it.page = initial }
+                controls.runtime.launch { reconcileGuide(controls.owner, false) }
+            } else failed = true
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    val host = visit
+    CompositionLocalProvider(LocalDvr provides host) { content() }
+    if (failed && initial != null) {
+        TvDialog(stringResource(R.string.dvr_recordings), dismiss,
+            listOf(TvDialogAction(stringResource(R.string.dvr_back), dismiss)),
+            message = dvrIssueText(DvrIssue.Storage))
+        return
+    }
+    if (host == null) return
+    val controls = host.controls
+    val selection = navigation?.profileSelectionRequired ?: controls.runtime.sessions.selectionRequired
+    val selecting by selection.collectAsState()
+    val wake = navigation?.wake
+    val library by controls.library.collectAsStateWithLifecycle()
+    LaunchedEffect(library.airings) {
+        host.markers = library.airings.filter { it.pending || it.active }
+            .groupBy { ChannelKey(it.channel.playlist, it.channel.id) }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        controls.runtime.launch { restore() }
+    }
+    fun close() {
+        host.page = null
+        host.returnToChannel = null
+        if (initial != null) dismiss()
+    }
+    // Dialogs have their own windows. The activity's profile cover cannot obscure them.
+    if (selecting || wake?.awaitingDestination() == true || !controls.current) return
+    val page = host.page
+    if (page != null) {
+        BackHandler { close() }
+        // Keep the guide, its pending D-pad target and its exact focus under the modal. The
+        // player's recording path is independent of both the guide and this window.
+        TvNavigationDialog(::close, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+            Box(Modifier.fillMaxSize()) {
+                DvrScreen(controls, page, { id, position -> host.playback = id to position }, ::close, playbackShowing = host.playback != null)
+                val playing = host.playback
+                if (playing != null) DvrPlayback(controls, playing.first, playing.second,
+                    allowed = { !selection.value && wake?.awaitingDestination() != true }) { host.playback = null }
+            }
+        }
+    }
+    if (host.blocked) {
+        TvDialog(stringResource(R.string.dvr_connection_busy), { host.blocked = false },
+            listOf(TvDialogAction(stringResource(R.string.dvr_back), { host.blocked = false })))
+    }
+    val interrupted = host.returnToChannel?.let { library.airing(it.first) }
+    val resume = host.returnToChannel?.second
+    if (interrupted?.status == DvrStatus.Missed && resume != null) {
+        TvDialog(dvrIssueText(interrupted.issue), { host.returnToChannel = null }, listOf(
+            TvDialogAction(stringResource(R.string.dvr_return_channel), { close(); resume() }),
+            TvDialogAction(stringResource(R.string.dvr_back), { host.returnToChannel = null }),
+        ))
+    }
+    DvrWarnings(controls)
+}
+
+@Composable
+private fun DvrWarnings(controls: DvrController) {
+    val runtime = controls.runtime
+    val connections = runtime.connections
+    val scope = rememberCoroutineScope()
+    val warning by connections.warning.collectAsStateWithLifecycle()
+    // Only a foreground screen with an attached live viewer can receive a warning. A timer
+    // in standby never starts an activity. A late tune is checked on the next pass.
+    LaunchedEffect(controls) {
+        var last: DvrAiring? = null
+        while (isActive) {
+            val now = dvrNow()
+            val next = if (!connections.hasViewers()) null else controls.library.value.airings
+                .filter { it.canArm && !it.immediate && it.start in now + 1..now + 60 && it.end > now }
+                .minWithOrNull(dvrPriority)
+            if (last != null && last.ticket != next?.ticket && last.start > now) connections.clear(last.ticket)
+            last = next
+            if (next != null) {
+                try {
+                    val ready = withContext(Dispatchers.IO) { runtime.preflight(controls.owner, next) }
+                    val latest = controls.library.value.airing(next.id)
+                    if (latest == next && next.start > dvrNow()) {
+                        connections.warn(controls.owner, next, ready.source, ready.counts, dvrNow())
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    connections.clear(next.ticket)
+                }
+            }
+            delay(if (next == null) 1_000 else 3_000)
+        }
+    }
+    val notice = warning ?: return
+    val row = notice.airing
+    val mine = notice.owner == controls.owner && controls.current
+    var confirm by remember(notice) { mutableStateOf(false) }
+    var seconds by remember(notice) { mutableLongStateOf((notice.until - dvrNow()).coerceAtLeast(0)) }
+    LaunchedEffect(notice) {
+        while (true) {
+            seconds = (notice.until - dvrNow()).coerceAtLeast(0)
+            delay(500)
+        }
+    }
+    fun keep() = connections.answer(notice)
+    if (confirm && mine) {
+        DvrConfirm(stringResource(R.string.dvr_skip_airing), row.program.title, { confirm = false }) {
+            scope.launch { if (connections.warning.value === notice && controls.skip(row.id) == DvrIssue.None) keep() }
+        }
+    } else {
+        TvDialog(
+            title = if (mine) row.program.title else stringResource(R.string.dvr_recordings),
+            message = pluralStringResource(R.plurals.dvr_switch_warning, seconds.toInt(), dvrTime(row.start), seconds),
+            onDismissRequest = ::keep, width = 690.dp, initialFocusIndex = 0,
+            actions = buildList {
+                add(TvDialogAction(stringResource(R.string.dvr_as_planned), ::keep))
+                if (mine) add(TvDialogAction(stringResource(R.string.dvr_keep_watching), { confirm = true }))
+            },
+        )
+    }
+}

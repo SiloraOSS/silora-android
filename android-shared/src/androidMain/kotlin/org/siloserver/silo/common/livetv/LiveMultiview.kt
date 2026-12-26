@@ -57,6 +57,10 @@ class LiveMultiview<T : AutoCloseable>(
 
     class Slot<T> internal constructor(val channel: LiveChannel, internal val fromSports: Boolean) {
         internal var check: Job? = null
+        // Reuse this admission's fresh provider response when an app has additional local
+        // users of the subscription. It is valid only inside the synchronous open callback.
+        var admission: XtreamConnections? = null
+            internal set
         var tile by mutableStateOf<T?>(null)
             internal set
     }
@@ -175,7 +179,8 @@ class LiveMultiview<T : AutoCloseable>(
                     // A provider may reuse an event slot during release or the account check.
                     stillCurrent?.invoke() == false -> fail(MultiviewProblem.ListingChanged)
                     else -> {
-                        val tile = owner.open(channel, ::fail)
+                        request.admission = counts
+                        val tile = try { owner.open(channel, ::fail) } finally { request.admission = null }
                         if (request !in slots) tile?.close()
                         else if (tile == null) fail(MultiviewProblem.Resources)
                         else {

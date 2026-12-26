@@ -28,6 +28,7 @@ import org.siloserver.silo.common.livetv.INTERNAL_REWIND_FOLDER
 import org.siloserver.silo.common.livetv.RewindHistoryMinutes
 import org.siloserver.silo.common.livetv.validateRewindFolder
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.dvr.DvrRuntime
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 
@@ -48,8 +49,15 @@ private const val FolderAccess = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent
 
 private fun Context.releaseFolder(folder: String) {
     if (folder == INTERNAL_REWIND_FOLDER) return
-    // Permission can already have been revoked in Android settings.
-    runCatching { contentResolver.releasePersistableUriPermission(folder.toUri(), FolderAccess) }
+    // Persistable grants are app-wide. A recording or a timer can still use this exact tree.
+    val runtime = DvrRuntime.current
+    val resolver = contentResolver
+    fun releaseRewindGrant() {
+        runCatching { resolver.releasePersistableUriPermission(folder.toUri(), FolderAccess) }
+    }
+    if (runtime == null) releaseRewindGrant() else runtime.launch {
+        withGrants { if (sessions.rewindFolder != folder && !retains(folder)) releaseRewindGrant() }
+    }
 }
 
 private suspend fun saveRewindFolder(context: Context, liveTv: LiveTvExperiment, folder: String): Boolean {

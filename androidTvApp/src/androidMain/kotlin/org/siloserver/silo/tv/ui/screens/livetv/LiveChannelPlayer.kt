@@ -1,5 +1,10 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import org.siloserver.silo.tv.dvr.DvrAiring
+import org.siloserver.silo.tv.dvr.DvrPage
+import org.siloserver.silo.tv.dvr.DvrRuntime
+import org.siloserver.silo.tv.dvr.DvrViewing
+
 import android.os.SystemClock
 import android.view.ViewConfiguration
 import android.widget.Toast
@@ -100,6 +105,7 @@ import org.siloserver.silo.common.livetv.ReplayWindow
 import org.siloserver.silo.common.livetv.RewindStorage
 import org.siloserver.silo.common.livetv.TimeshiftBuffer
 import org.siloserver.silo.common.livetv.XtreamProvider
+import org.siloserver.silo.common.livetv.XtreamConnections
 import org.siloserver.silo.common.livetv.awaitContinuation
 import org.siloserver.silo.common.livetv.awaitStart
 import org.siloserver.silo.common.livetv.channelUri
@@ -173,11 +179,17 @@ internal fun LiveChannelPlayer(
     profileSelectionRequired: StateFlow<Boolean>? = null,
     wake: LiveWakeSession? = null,
     onClearRecents: (() -> Unit)? = null,
+    recordingChannel: LiveChannel = channel,
+    onRecordingRelease: (DvrAiring) -> Unit = {},
     onDelayedPlayback: (Boolean) -> Unit = {},
     hideSportsScores: Boolean = false,
     onStep: (Int) -> Unit,
 ) {
     val context = LocalContext.current
+    val dvr by rememberUpdatedState(LocalDvr.current)
+    val connections = DvrRuntime.current?.connections
+    val isFull by rememberUpdatedState(fullscreen)
+    val recordingRelease by rememberUpdatedState(onRecordingRelease)
     val http = remember { liveTvHttpClient() }
     val liveHttp = remember { http.forLivePlayback() }
     val focus = remember { FocusRequester() }
@@ -232,6 +244,9 @@ internal fun LiveChannelPlayer(
         onPauseOrDispose { preloader.cancel("exit") }
     }
     var resumeAttempt by remember { mutableIntStateOf(0) }
+    // An active writer makes the provider count relevant to a new tune. Fetch it off the
+    // main thread, then admit the viewer atomically with the current local reservations.
+    var freshCounts by remember(provider, channel.key, replay, liveSession) { mutableStateOf<XtreamConnections?>(null) }
     LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer,
         adaptiveTarget.takeIf { useAdaptive }, adaptiveSpeed.takeIf { useAdaptive },
         preferSurroundSound, requestHls, preloader, useStorage, rewindFolder, rewindMinutes, multiview,
@@ -253,6 +268,26 @@ internal fun LiveChannelPlayer(
                 liveSession++
             }
             return@LifecycleResumeEffect onPauseOrDispose { waiting.cancel() }
+        }
+        val counts = freshCounts
+        freshCounts = null
+        if (connections?.hasWriter(channel.key, provider) == true && counts == null) {
+            status = R.string.live_tv_tuning
+            val request = scope.launch {
+                try {
+                    freshCounts = provider.connections(verified)
+                    resumeAttempt++
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    status = R.string.dvr_connection_busy
+                }
+            }
+            return@LifecycleResumeEffect onPauseOrDispose { request.cancel() }
+        }
+        if (connections?.canTune(channel.key, provider, verified, live = replay == null, counts = counts) == false) {
+            status = R.string.dvr_connection_busy
+            return@LifecycleResumeEffect onPauseOrDispose { }
         }
         usingHls = requestHls
         nextPositionMs = null
@@ -330,7 +365,9 @@ internal fun LiveChannelPlayer(
             ) { next, now, limit ->
                 val media = ReplayMedia(http, provider, channel, next, ReplayWindow(), now,
                     ChannelTrace.create(false, debugLogging, collectStats), item, limit)
-                loader.prepare(context, media, budget, bufferSize)
+                // The optional catch-up preload can wait for normal admission at handoff.
+                if (connections?.hasWriter(channel.key, provider) == true) media.transport.cancel()
+                else loader.prepare(context, media, budget, bufferSize)
             }
         }
 
@@ -607,6 +644,11 @@ internal fun LiveChannelPlayer(
                 open = open@{ other, failed ->
                     val target = if (other.playlist == channel.playlist) provider
                         else sources?.provider(other.playlist) ?: return@open null
+                    if (connections?.canTune(other.key, target, sources?.cap(other.playlist), addingTile = true,
+                            counts = multiview.slots.firstOrNull { it.channel.key == other.key }?.admission) == false) {
+                        failed(MultiviewProblem.Full)
+                        return@open null
+                    }
                     updateBufferSpeed(false)
                     LiveTile.open(context, liveHttp, target, other, loadControl, engine, capacity > 0, useAdaptive,
                         preferSurroundSound,
@@ -662,6 +704,32 @@ internal fun LiveChannelPlayer(
         }
         // The same owner covers preview, full screen and Multiview, including
         // pauses, startup buffering and backoff between reconnect attempts.
+        // Count the same tune across preview/full screen and include any pending Multiview
+        // admissions. Media3 and the reservation table share the main thread.
+        val viewer = connections?.track {
+            buildList {
+                val owner = dvr?.controls?.owner
+                val limit = listOfNotNull(verified, provider.knownLimit, sources?.cap(channel.playlist)).minOrNull()
+                if (!isUnavailable()) {
+                    val kind = if (isFull) DvrViewing.Kind.Primary else DvrViewing.Kind.Preview
+                    add(DvrViewing(owner, channel.key, provider, limit, kind, live = replay == null) { row ->
+                        if (!split.releaseForRecording(channel, channel.key, recall)) recordingRelease(row)
+                    })
+                }
+                if (preloader?.hasPending == true) {
+                    add(DvrViewing(owner, channel.key, provider, limit, DvrViewing.Kind.Preload, live = false) {
+                        preloader.cancel("recording")
+                    })
+                }
+                for (slot in multiview.slots) {
+                    val key = slot.channel.key
+                    val target = if (key.playlist == channel.playlist) provider else sources?.provider(key.playlist) ?: continue
+                    add(DvrViewing(owner, key, target, sources?.cap(key.playlist), DvrViewing.Kind.Tile, pending = slot.tile == null) {
+                        split.releaseForRecording(channel, key, recall)
+                    })
+                }
+            }
+        }
         val registration = UpdatePlayback.track { !isUnavailable() || multiview.slots.any { it.tile != null } }
         onPauseOrDispose {
             if (!awaitingPlay) {
@@ -669,6 +737,7 @@ internal fun LiveChannelPlayer(
                     if (replay == null) 0L else session?.recoveryPositionMs ?: initialTarget
                 } else null
             }
+            viewer?.close()
             registration.close()
             session?.close()
             startJob?.cancel()
@@ -732,6 +801,16 @@ internal fun LiveChannelPlayer(
     LaunchedEffect(nerdStatistics, banner) {
         if (!nerdStatistics && banner == LiveBanner.Statistics) bannerState.back()
     }
+    // A blocked preview has no engine to promote. Retry admission on promotion
+    // and offer the owner's local copy instead of opening a second live reader.
+    LaunchedEffect(fullscreen, channel.key, replay, status == R.string.dvr_connection_busy) {
+        if (!fullscreen || status != R.string.dvr_connection_busy) return@LaunchedEffect
+        val active = dvr?.controls?.library?.value?.airings?.firstOrNull {
+            it.active && it.program.channel.id == channel.id && it.program.channel.playlist == channel.playlist
+        }
+        if (active != null && replay == null) dvr?.page = DvrPage.Details(active.id)
+        else if (connections?.hasWriter(channel.key, provider) != true) resumeAttempt++
+    }
     val unavailable = isUnavailable()
     // Open controls once per interruption so Back can still dismiss them.
     LaunchedEffect(unavailable, reconnectReplay, fullscreen, searchOpen, bannerState) {
@@ -757,7 +836,7 @@ internal fun LiveChannelPlayer(
     // The D-pad and the banner must use the same schedule, including any EPG assignment.
     val bannerVisible = remember(bannerState) { MutableTransitionState(false) }
     bannerVisible.targetState = fullscreen && !searchOpen && banner != LiveBanner.Hidden && !banner.showingTools
-    val listings = if (bannerVisible.targetState || bannerVisible.currentState) {
+    val listings = if (bannerVisible.targetState || bannerVisible.currentState || banner.showingTools && replay == null && dvr != null) {
         schedules.listings(channel, archiveDays, checkArchiveAt = bannerState.previousArchiveAt)
     } else GuideListings(emptyList(), null)
     val broadcasts = if (schedules.providerOnly && schedules.assignment(channel) == null) listings.api?.programs.orEmpty() else listings.programs
@@ -826,9 +905,42 @@ internal fun LiveChannelPlayer(
         val recorded = window.duration(engine.duration, engine.bufferedPosition)
         return replay?.program?.seekLimit(recorded, clockSeconds(), window.position(engine.currentPosition)) ?: 0L
     }
+    // An interrupted replay no longer counts as an open connection. A recording may
+    // have taken its place while the viewer was deciding whether to reconnect.
+    var validatingReplay by remember(channel.key, replay) { mutableStateOf(false) }
+    fun resumeReplay(action: () -> Unit) {
+        val engine = player ?: return
+        if (!isUnavailable() || connections?.hasWriter(channel.key, provider) != true) {
+            action()
+            return
+        }
+        if (validatingReplay) return
+        validatingReplay = true
+        val session = activeReplay
+        val offered = reconnectReplay
+        scope.launch {
+            val counts = try {
+                provider.connections(verified)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
+            } finally {
+                validatingReplay = false
+            }
+            if (player !== engine || activeReplay !== session || reconnectReplay !== offered ||
+                profileSelectionRequired?.value == true || wake?.awaitingDestination() == true) return@launch
+            if (!connections.hasWriter(channel.key, provider) ||
+                counts != null && connections.canTune(channel.key, provider, verified, live = false, counts = counts)) {
+                action()
+            } else dvr?.blocked = true
+        }
+    }
     fun seekReplay(target: Long) {
-        if (status == R.string.live_tv_recovery_skip) status = R.string.live_tv_tuning
-        activeReplay?.seek(target)
+        resumeReplay {
+            if (status == R.string.live_tv_recovery_skip) status = R.string.live_tv_tuning
+            activeReplay?.seek(target)
+        }
     }
     val windowInfo = LocalWindowInfo.current
     val shortcutEligible by rememberUpdatedState {
@@ -894,6 +1006,11 @@ internal fun LiveChannelPlayer(
     val remote = if (fullscreen && !searchOpen) Modifier.onPreviewKeyEvent { event ->
         val key = event.nativeKeyEvent
         if (multiviewSources != null && split.handle(key, channel, onRecall)) return@onPreviewKeyEvent true
+        if (status == R.string.dvr_connection_busy && (key.keyCode == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
+                key.keyCode == AndroidKeyEvent.KEYCODE_ENTER || key.keyCode == AndroidKeyEvent.KEYCODE_MEDIA_PLAY)) {
+            if (key.action == AndroidKeyEvent.ACTION_UP && !key.isCanceled) resumeAttempt++
+            return@onPreviewKeyEvent true
+        }
         if (shortcutPresses.dispatch(key.keyCode, key.action, key.repeatCount, key.downTime, key.eventTime, key.isCanceled)) {
             return@onPreviewKeyEvent true
         }
@@ -998,6 +1115,7 @@ internal fun LiveChannelPlayer(
         if (tuningLive && incoming == null) Box(Modifier.fillMaxSize().background(Color.Black))
         if (!fullscreen) {
             val caption = when (status) {
+                R.string.dvr_connection_busy -> stringResource(R.string.dvr_connection_busy)
                 R.string.live_tv_unavailable, R.string.live_tv_replay_ended ->
                     stringResource(R.string.live_tv_preview_unavailable, channel.name)
                 R.string.live_tv_tuning, R.string.live_tv_reconnecting ->
@@ -1068,7 +1186,7 @@ internal fun LiveChannelPlayer(
                     programRange = ::programRange,
                     onProgramSeek = ::seekProgram,
                     window = window, onSeek = ::seekReplay, bufferedSeek = { activeReplay?.bufferedSeek(it) == true },
-                    onReconnect = reconnectReplay,
+                    onReconnect = reconnectReplay?.let { reopen -> { resumeReplay(reopen) } },
                     onClearRecents = onClearRecents,
                     hideSportsScores = hideSportsScores,
                     interruptedAtMs = if (reconnectReplay != null) activeReplay?.recoveryPositionMs else null,
@@ -1095,7 +1213,13 @@ internal fun LiveChannelPlayer(
                 exit = fadeOut() + slideOutVertically { it },
             ) {
                 player?.let { engine ->
+                    val host = dvr
                     LivePlayerTools(bannerState, tracks, engine, onSearch, nerdStatistics,
+                        recording = host?.matching(channel, null)?.active == true,
+                        onRecord = if (host == null || replay != null) null else ({
+                            val listing = broadcasts.firstOrNull { clockSeconds() in it.start until it.end }
+                            host.open(recordingChannel, listing)
+                        }),
                         onMultiview = if (canSplit && multiviewSources != null) ({
                             bannerState.hide()
                             split.open()

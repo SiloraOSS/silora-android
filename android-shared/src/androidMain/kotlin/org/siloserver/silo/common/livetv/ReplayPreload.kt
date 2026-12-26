@@ -132,6 +132,7 @@ class ReplayPreloader(private val scope: CoroutineScope, private val preferSurro
     }
 
     private var pending: Pending? = null
+    val hasPending: Boolean get() = pending != null
     private var expiry: Job? = null
 
     fun prepare(context: Context, media: ReplayMedia, budget: Int, size: LiveBufferSize) {

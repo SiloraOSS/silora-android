@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.auth
 
+import org.siloserver.silo.tv.ui.screens.livetv.DvrRemovalCheck
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -139,26 +140,29 @@ fun TvServerRecoveryScreen(
     )
 
     if (confirmsForget && server != null && !state.isDone) {
-        TvOptionDialog(
-            title = stringResource(CommonR.string.setup_recovery_forgetTitle),
-            options = listOf(
-                TvDialogOption(
-                    key = "confirm",
-                    title = stringResource(CommonR.string.setup_recovery_forgetConfirm),
-                    subtitle = stringResourceWithNames(CommonR.string.setup_recovery_forgetBody, name),
-                    onClick = {
-                        confirmsForget = false
-                        viewModel.forget(accounts::onRemoveServer)
-                    },
+        DvrRemovalCheck(server = server.id) { notice ->
+            TvOptionDialog(
+                message = notice,
+                title = stringResource(CommonR.string.setup_recovery_forgetTitle),
+                options = listOf(
+                    TvDialogOption(
+                        key = "confirm",
+                        title = stringResource(CommonR.string.setup_recovery_forgetConfirm),
+                        subtitle = stringResourceWithNames(CommonR.string.setup_recovery_forgetBody, name),
+                        onClick = {
+                            confirmsForget = false
+                            viewModel.forget(accounts::onRemoveServer)
+                        },
+                    ),
+                    TvDialogOption(
+                        key = "cancel",
+                        title = stringResource(CommonR.string.common_cancel),
+                        onClick = { confirmsForget = false },
+                    ),
                 ),
-                TvDialogOption(
-                    key = "cancel",
-                    title = stringResource(CommonR.string.common_cancel),
-                    onClick = { confirmsForget = false },
-                ),
-            ),
-            onDismiss = { confirmsForget = false },
-            initialFocusKey = "cancel",
-        )
+                onDismiss = { confirmsForget = false },
+                initialFocusKey = "cancel",
+            )
+        }
     }
 }

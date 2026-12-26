@@ -15,22 +15,60 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.siloserver.silo.common.livetv.EpgSource
+import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.PlaylistRefreshes
 import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.common.livetv.PlaylistUpdateStatus
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.dvr.DvrOwner
+import org.siloserver.silo.tv.dvr.DvrRuntime
 
 @Composable
 internal fun playlistRefreshes(): PlaylistRefreshes =
-    viewModel(viewModelStoreOwner = LocalActivity.current as ViewModelStoreOwner) { PlaylistRefreshes() }
+    DvrRuntime.current?.refreshes
+        ?: viewModel(viewModelStoreOwner = LocalActivity.current as ViewModelStoreOwner) { PlaylistRefreshes() }
+
+// Keep startup scoped to the activity even when Live TV and background DVR
+// share one process-wide coordinator. Closing the guide keeps this session.
+private class PlaylistVisitModel : ViewModel() {
+    val session = PlaylistRefreshes.Session()
+}
+
+@Composable
+internal fun playlistVisitSession(): PlaylistRefreshes.Session =
+    viewModel(viewModelStoreOwner = LocalActivity.current as ViewModelStoreOwner) { PlaylistVisitModel() }.session
+
+// Settings can change the refresh interval while the guide is closed. Read
+// the new cache and recalculate the next check only for affected timers.
+// A download or a settings edit is never proof of a PIN unlock.
+internal fun LiveTvStore.dvrGuideChanged(playlist: LivePlaylist) {
+    val runtime = DvrRuntime.current ?: return
+    if (!playlist.enabled || !identityCurrent) return
+    runtime.launch {
+        if (!context.noBackupFilesDir.resolve("tv-dvr.db").exists()) return@launch
+        val owner = sessions.resolve(this@dvrGuideChanged) ?: return@launch
+        guideChanged(owner, playlist)
+    }
+}
+
+internal suspend fun DvrRuntime.guideChanged(owner: DvrOwner, playlist: LivePlaylist) {
+    if (!sessions.current(owner) || !context.noBackupFilesDir.resolve("tv-dvr.db").exists()) return
+    val library = repository.read(owner)
+    val needsGuide = library.rules.any { it.series && !it.suspended && it.program.channel.playlist == playlist.key } ||
+        library.airings.any {
+            it.pending && !it.fixed && !it.immediate && it.program.guide && it.program.channel.playlist == playlist.key
+        }
+    if (needsGuide) reconcileGuide(owner, refresh = false)
+}
 
 @Composable
 internal fun PlaylistUpdateMenu(

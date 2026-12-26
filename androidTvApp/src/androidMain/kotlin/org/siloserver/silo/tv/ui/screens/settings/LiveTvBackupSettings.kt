@@ -72,6 +72,7 @@ import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 import org.siloserver.silo.tv.ui.components.tvDialogSurface
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
+import org.siloserver.silo.tv.ui.screens.livetv.dvrGuideChanged
 
 @Composable
 internal fun LiveTvBackupRows() {
@@ -284,6 +285,10 @@ internal fun LiveTvBackupDialog(
         scope.launch {
             try {
                 store.restoreBackup(changes)
+                // Only the EPG inputs and preferences were restored. Timers remain local.
+                org.siloserver.silo.tv.dvr.DvrRuntime.current?.launch {
+                    store.playlists().forEach { store.dvrGuideChanged(it) }
+                }
                 Toast.makeText(context, R.string.live_tv_restore_done, Toast.LENGTH_LONG).show()
             } catch (cancelled: CancellationException) {
                 throw cancelled

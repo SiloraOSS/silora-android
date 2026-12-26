@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+
 import android.view.KeyEvent
 import android.view.ViewConfiguration
 import androidx.compose.animation.core.Animatable
@@ -249,6 +250,7 @@ internal fun LiveGuide(
         forGrid = true,
     )
     val schedule = listings.api
+    val dvr = LocalDvr.current
     val selectedPrograms = listings.programs
     val program = selectedPrograms.firstOrNull { selection.time >= it.start && selection.time < it.end }
     // A lineup refresh can remove the highlighted channel while a dialog is open.
@@ -345,6 +347,8 @@ internal fun LiveGuide(
         else -> null
     }
     val hintHeight = if (editorHint != null && options.showPreview && options.twoLineNames) 20.dp else 0.dp
+    val marked = dvr?.matching(channel, program)
+    val recordingLabel = marked?.let { it.status.label() }
     val pastProgram = program?.takeIf { it.end <= now }
     val showCatchUp = pastProgram?.canRequestArchive(history, now) == true
     val heading = if (pastProgram != null && !showCatchUp) {
@@ -368,6 +372,10 @@ internal fun LiveGuide(
                 Text(channelLabel, labelSpace, style = headerLabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else {
                 GuideGroupHeading(category, channel, source, editor, headerLabelStyle, labelSpace)
+            }
+            if (recordingLabel != null) {
+                Text("● $recordingLabel", style = metadataStyle, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(end = 6.dp), maxLines = 1)
             }
             Box(Modifier.size(16.dp)) {
                 if (favorite) {
@@ -583,6 +591,7 @@ internal fun LiveGuide(
                     val name = if (options.showChannelNumbers) "${index + 1} $displayName" else displayName
                     contentDescription = "$name, $label, ${date(position.time)}, ${time(position.time)}"
                     if (visibilityLabel != null) stateDescription = visibilityLabel
+                    else if (recordingLabel != null) stateDescription = recordingLabel
                     onClick {
                         if (!updating) {
                             if (editor == null) enter() else editor.select()
@@ -740,7 +749,7 @@ internal fun LiveGuide(
                                         )
                                     }
                                 }
-                                GuideTrack(rowListings.programs, window, nowX, options,
+                                GuideTrack(item, rowListings.programs, window, nowX, options,
                                     owner.playlist.genreColors, selection.time.takeIf { selected }, categoriesOpen,
                                     when {
                                         data == null -> loading
@@ -776,8 +785,22 @@ internal fun LiveGuide(
             global -> stringResource(R.string.live_tv_all_playlists)
             else -> source.playlist.name
         }
+        val pinned = remember { channel }
+        val scheduled = dvr?.matching(pinned, listing)
         GuideChannelMenu(
             channel = channelLabel,
+            recording = if (dvr == null || listing != null && listing.end <= now) null else {
+                val action = when {
+                    scheduled?.active == true -> R.string.dvr_recording
+                    scheduled != null -> R.string.dvr_view_schedule
+                    listing != null && listing.start > now -> R.string.dvr_record_airing
+                    else -> R.string.dvr_record_now
+                }
+                action to {
+                    menuOpen = false
+                    dvr.open(pinned, listing)
+                }
+            },
             category = if (playlistLabel != null) "$categoryTitle · $playlistLabel" else categoryTitle,
             favorite = favorite,
             help = {
@@ -863,6 +886,8 @@ internal fun GuideProgramDetails(
     watch: (GuideProgram?) -> Unit,
     closeLabel: Int = R.string.live_tv_guide_close,
 ) {
+    val dvr = LocalDvr.current
+    val saved = dvr?.matching(channel, listing)
     val duration = stringResource(R.string.live_tv_duration_minutes, ((listing.end - listing.start + 59) / 60).coerceAtLeast(1L))
     val scroll = rememberScrollState()
     TvDialog(
@@ -886,6 +911,24 @@ internal fun GuideProgramDetails(
             if (replayable) {
                 val action = if (past) R.string.live_tv_play_catch_up else R.string.live_tv_restart
                 add(TvDialogAction(stringResource(action), onClick = { watch(listing) }))
+            }
+            if (!past && dvr != null) {
+                val action = when {
+                    saved?.active == true -> R.string.dvr_recording
+                    saved != null -> R.string.dvr_view_schedule
+                    listing.start <= clockSeconds() -> R.string.dvr_record_now
+                    else -> R.string.dvr_record_airing
+                }
+                add(TvDialogAction(stringResource(action), onClick = {
+                    dismiss()
+                    dvr.open(channel, listing)
+                }))
+                if (listing.start > clockSeconds() && listing.title.isNotBlank() && saved?.ruleIds.isNullOrEmpty()) {
+                    add(TvDialogAction(stringResource(R.string.dvr_record_series), onClick = {
+                        dismiss()
+                        dvr.open(channel, listing, series = true)
+                    }))
+                }
             }
             add(TvDialogAction(stringResource(closeLabel), onClick = dismiss))
         },
@@ -1093,6 +1136,7 @@ private fun GuideChannelName(name: String, color: Color, twoLines: Boolean, scro
 
 @Composable
 private fun GuideTrack(
+    channel: LiveChannel,
     programs: List<GuideProgram>,
     window: Long,
     nowX: Dp,
@@ -1117,7 +1161,13 @@ private fun GuideTrack(
             val selected = if (solidProgram != null) program === solidProgram
             else selectedTime != null && selectedTime in start until stop
             val title = program?.title?.ifBlank { untitled } ?: fallback
-            GuideCell(x(start), x(stop), nowX, title, options,
+            val marker = LocalDvr.current?.matching(channel, program)
+            val prefix = when {
+                marker == null -> ""
+                marker.active -> "● "
+                else -> "◷ "
+            }
+            GuideCell(x(start), x(stop), nowX, prefix + title, options,
                 genre = if (genreColors) program?.genre else null, gap = program == null,
                 selected = selected, categoriesOpen = categoriesOpen)
         }

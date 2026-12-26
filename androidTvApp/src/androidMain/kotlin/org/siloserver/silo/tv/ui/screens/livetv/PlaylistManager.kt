@@ -69,6 +69,7 @@ internal fun PlaylistManager(
     val scope = rememberCoroutineScope()
     val directory = LocalContext.current.cacheDir
     val refreshes = playlistRefreshes()
+    val recordings = rememberDvrChangeGuard()
     val items = playlists.orEmpty()
     val current = items.getOrNull(selected)
     val busy = operation?.isActive == true
@@ -121,6 +122,7 @@ internal fun PlaylistManager(
         val job = scope.launch {
             try {
                 refreshes.refresh(store, item, directory, kind, openProvider(item.login))
+                if (kind == PlaylistUpdate.Guide) store.dvrGuideChanged(item)
             } catch (_: IOException) {
                 // The shared status reports a failure on the affected row.
             }
@@ -165,6 +167,8 @@ internal fun PlaylistManager(
             val failed = refreshes.failedSources(store, item)
             fun saveItem(updated: LivePlaylist) = runAction {
                 val changed = items.toMutableList()
+                if ((item.enabled && !updated.enabled || item.transport != updated.transport) &&
+                    !recordings.approve(store, item)) return@runAction
                 changed[selected] = updated
                 store.savePlaylists(items, changed)
                 if (item.enabled && !updated.enabled) {
@@ -212,6 +216,7 @@ internal fun PlaylistManager(
                         if (policy?.guideDays != changed.guideDays || policy?.pastDays != changed.pastDays) {
                             refreshes.sourcesChanged(store, item)
                         }
+                        store.dvrGuideChanged(item)
                         policy = changed
                     }
                 },
@@ -235,6 +240,7 @@ internal fun PlaylistManager(
                         runAction {
                             store.saveEpgSources(item, currentSources, changed)
                             refreshes.sourcesChanged(store, item)
+                            store.dvrGuideChanged(item)
                             sources = changed
                             saved()
                         }
@@ -294,6 +300,9 @@ internal fun PlaylistManager(
                                 val setup = if (current?.login != item.login) openProvider(item.login).playlistSetup() else null
                                 val changed = items.toMutableList()
                                 val index = if (current == null) items.size else selected
+                                if (current != null && current.key != item.key && !recordings.approve(store, current)) {
+                                    return@ProviderForm
+                                }
                                 if (current == null) changed.add(item) else changed[index] = item
                                 store.savePlaylists(items, changed)
                                 if (current != null && current.login != item.login) refreshes.invalidate(store, current)
@@ -309,6 +318,7 @@ internal fun PlaylistManager(
                                 PlaylistButton(R.string.live_tv_cancel, first, ::back)
                                 PlaylistButton(R.string.live_tv_remove_playlist) {
                                     runAction {
+                                        if (!recordings.approve(store, item)) return@runAction
                                         val changed = store.removePlaylist(items, item)
                                         refreshes.invalidate(store, item)
                                         update(changed, selected.coerceAtMost(changed.lastIndex))

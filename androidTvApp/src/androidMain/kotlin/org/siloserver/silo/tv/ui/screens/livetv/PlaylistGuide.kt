@@ -25,6 +25,7 @@ import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.PlaylistRefreshes
 import org.siloserver.silo.common.livetv.PlaylistUpdate
+import org.siloserver.silo.common.livetv.PlaylistUpdateStatus
 import org.siloserver.silo.common.livetv.ProviderProblem
 
 @Composable
@@ -44,8 +45,17 @@ internal fun PlaylistGuide.LoadGuide(
     var badGuide by remember(this) { mutableStateOf<Pair<Long, Set<String>>?>(null) }
     val channelRevision = refreshes.revision(store, playlist, channels)
     val guideRevision = refreshes.revision(store, playlist, guide)
+    val guideStatus = refreshes.status(store, playlist, guide)
     val channelFailure = refreshes.problem(store, playlist, channels)
     val guideFailure = refreshes.problem(store, playlist, guide)
+    // A multi-source refresh can publish several revisions. Reconcile only
+    // once the last source finishes, even if this playlist isn't on screen.
+    LaunchedEffect(this, channelRevision, guideRevision, guideStatus) {
+        if (guideStatus != PlaylistUpdateStatus.Updating &&
+            (guideRevision > 0 || channelRevision > 0 || guideStatus == PlaylistUpdateStatus.Failed)) {
+            store.dvrGuideChanged(playlist)
+        }
+    }
     LaunchedEffect(this, channelFailure, guideFailure, schedules.index) {
         catalogProblem = channelFailure
         groupsProblem = channelFailure

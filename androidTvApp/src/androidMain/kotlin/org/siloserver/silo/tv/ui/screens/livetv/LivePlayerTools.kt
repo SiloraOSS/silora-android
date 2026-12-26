@@ -1,5 +1,7 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import androidx.compose.material.icons.rounded.FiberManualRecord
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -92,6 +94,8 @@ internal fun LivePlayerTools(
     onSearch: () -> Unit,
     nerdStatistics: Boolean,
     onMultiview: (() -> Unit)? = null,
+    onRecord: (() -> Unit)? = null,
+    recording: Boolean = false,
     onSettings: () -> Unit,
 ) {
     val chrome = TvPlayerChrome
@@ -101,10 +105,10 @@ internal fun LivePlayerTools(
     val showVideo = video.size > 1
     val fixedVideo = if (showVideo) tracks.fixedVideo(player) else null
     val showMultiview = onMultiview != null
-    val size = when {
-        showMultiview && showVideo && nerdStatistics -> ToolSize.Seven
-        showMultiview && (showVideo || nerdStatistics) -> ToolSize.Six
-        showMultiview || (showVideo && nerdStatistics) -> ToolSize.Compact
+    val size = when (listOf(showMultiview, showVideo, nerdStatistics, onRecord != null).count { it }) {
+        4, 3 -> ToolSize.Seven
+        2 -> ToolSize.Six
+        1 -> ToolSize.Compact
         else -> ToolSize.Regular
     }
     val captionOn = captions.any { it.selected }
@@ -114,6 +118,7 @@ internal fun LivePlayerTools(
     val settingsFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
     val multiviewFocus = remember { FocusRequester() }
+    val recordFocus = remember { FocusRequester() }
     val statsFocus = remember { FocusRequester() }
     var shortcutFocus by remember { mutableStateOf<FocusRequester?>(null) }
     val picking = state.panel == LiveBanner.Picker
@@ -206,7 +211,7 @@ internal fun LivePlayerTools(
             val unavailable = stringResource(R.string.live_tv_unavailable_track)
             val audioValue = if (audio.size > 1) audio.firstOrNull { it.selected }?.label
                 ?: stringResource(R.string.live_tv_select_track) else unavailable
-            // Leave room for track labels and values even when all seven tools are present.
+            // Keep track labels readable as optional shortcuts appear.
             val ccWeight = when {
                 showMultiview -> 13f
                 nerdStatistics || showVideo -> 1.35f
@@ -255,6 +260,11 @@ internal fun LivePlayerTools(
                 if (onMultiview != null) {
                     ToolButton(Modifier.weight(9f), Icons.Rounded.GridView, stringResource(R.string.live_tv_multiview),
                         true, multiviewFocus, size, { shortcutFocus = multiviewFocus }, action = onMultiview)
+                }
+                if (onRecord != null) {
+                    val label = if (recording) R.string.dvr_recording else R.string.dvr_record
+                    ToolButton(Modifier.weight(shortcutWeight), Icons.Rounded.FiberManualRecord, stringResource(label),
+                        true, recordFocus, size, { shortcutFocus = recordFocus }, action = onRecord)
                 }
                 if (nerdStatistics) {
                     ToolButton(Modifier.weight(if (showMultiview) 9f else 1f), Icons.Rounded.BarChart, stringResource(R.string.live_tv_nerd_statistics),

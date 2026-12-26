@@ -74,6 +74,7 @@ import org.siloserver.silo.common.livetv.epgSearchName
 @Composable
 internal fun AssignEpgDialog(channel: LiveChannel, source: PlaylistGuide, dismiss: () -> Unit) {
     val schedules = source.schedules
+    val dvr = LocalDvr.current?.controls
     val assigned = schedules.assignment(channel)
     val ids = schedules.guideIds
     val catalog = source.catalog
@@ -95,6 +96,7 @@ internal fun AssignEpgDialog(channel: LiveChannel, source: PlaylistGuide, dismis
         scope.launch {
             try {
                 schedules.assign(channel.key, item?.let { EpgAssignment(it.id, ids[it.id], it.providerName) })
+                if (dvr?.current == true) dvr.runtime.launch { guideChanged(dvr.owner, source.playlist) }
                 dismiss()
             } catch (_: LiveTvStorageFailure) {
                 failed = true

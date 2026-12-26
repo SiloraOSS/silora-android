@@ -1,5 +1,7 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import androidx.compose.material.icons.filled.VideoLibrary
+
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,6 +79,7 @@ internal fun LiveNavigationSidebar(
     onGuide: () -> Unit,
     onSearch: () -> Unit,
     onSports: () -> Unit,
+    onRecordings: (() -> Unit)? = null,
 ) {
     val liveFocus = remember { FocusRequester() }
     val profileFocus = remember { FocusRequester() }
@@ -132,6 +135,9 @@ internal fun LiveNavigationSidebar(
             active = true,
         )
         Shortcut(stringResource(CommonR.string.sports_guide), Icons.Filled.EmojiEvents, expanded, onSports)
+        if (onRecordings != null) {
+            Shortcut(stringResource(R.string.dvr_recordings), Icons.Filled.VideoLibrary, expanded, onRecordings)
+        }
         for (root in navigation.roots) {
             val (label, icon) = when (root) {
                 TvRootDestination.Home -> CommonR.string.topBar_home to Icons.Filled.Home

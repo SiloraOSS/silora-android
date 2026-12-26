@@ -17,6 +17,9 @@ import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import org.siloserver.silo.tv.startup.TvLaunchTrigger
 import org.siloserver.silo.tv.ui.screens.livetv.GuideGenrePreview
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
+import org.siloserver.silo.tv.ui.screens.livetv.DvrHost
+import org.siloserver.silo.tv.ui.screens.livetv.rememberDvrChangeGuard
+import org.siloserver.silo.tv.dvr.DvrPage
 import org.siloserver.silo.tv.ui.screens.livetv.PlaylistManager
 import org.siloserver.silo.tv.ui.screens.livetv.rememberLiveTvStore
 import android.widget.Toast
@@ -3196,6 +3199,7 @@ private enum class LiveTvSection(@StringRes val title: Int, @StringRes val summa
     General(CommonR.string.settings_general, R.string.live_tv_general_summary),
     Playback(R.string.live_tv_playback, R.string.live_tv_playback_summary),
     Interface(R.string.live_tv_interface_epg, R.string.live_tv_interface_summary),
+    Recording(R.string.dvr_recording_settings, R.string.dvr_settings_summary),
 }
 
 private enum class LiveTvPicker {
@@ -3321,6 +3325,10 @@ private fun LiveTvSettingsPane(
     val guide by liveTv.guide.collectAsState()
     var managing by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<LiveTvPicker?>(null) }
+    var recording by remember { mutableStateOf(false) }
+    if (recording) LiveTvAccount(onExit = { recording = false }) { store ->
+        DvrHost(store, DvrPage.Setup, dismiss = { recording = false }) { }
+    }
     var section by rememberSaveable { mutableStateOf<LiveTvSection?>(null) }
     val menuFocus = remember(firstFocusRequester) {
         LiveTvSection.entries.associateWith {
@@ -3465,7 +3473,7 @@ private fun LiveTvSettingsPane(
                         Column(verticalArrangement = Arrangement.spacedBy(SettingsGroupRowSpacing)) {
                             SettingsActionRow(
                                 label = stringResource(entry.title),
-                                onClick = { showSection(entry) },
+                                onClick = { if (entry == LiveTvSection.Recording) recording = true else showSection(entry) },
                                 focusRequester = menuFocus.getValue(entry),
                                 modifier = Modifier.onFocusChanged { if (it.isFocused) focusedMenuEntry = entry },
                             )
@@ -3479,6 +3487,7 @@ private fun LiveTvSettingsPane(
         item(key = current.name) {
             SettingsGroup(title = stringResource(current.title)) {
                 when (current) {
+                    LiveTvSection.Recording -> Unit // Uses a full-screen editor over the section list.
                     LiveTvSection.General -> LiveTvGeneralRows(
                         guide, liveTv, firstFocusRequester, { managing = true },
                     )
@@ -3762,11 +3771,22 @@ internal fun TvExperimentalSettingsGroup(
 ) {
     val liveTvEnabled by liveTvExperiment.enabled.collectAsState()
     val showTrailerButton by trailerButton.enabled.collectAsState()
+    val guard = rememberDvrChangeGuard()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     SettingsGroup(title = stringResource(CommonR.string.settings_experimental_title)) {
         SettingsToggleRow(
             label = stringResource(R.string.live_tv),
             checked = liveTvEnabled,
-            onCheckedChange = liveTvExperiment::setEnabled,
+            onCheckedChange = { enable ->
+                if (enable) liveTvExperiment.setEnabled(true) else scope.launch {
+                    try {
+                        if (guard.approve()) liveTvExperiment.setEnabled(false)
+                    } catch (_: java.io.IOException) {
+                        android.widget.Toast.makeText(context, R.string.live_tv_storage_error, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
             caption = stringResource(R.string.live_tv_experimental_footer),
         )
         SettingsToggleRow(

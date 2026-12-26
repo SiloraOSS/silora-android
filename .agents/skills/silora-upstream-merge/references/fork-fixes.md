@@ -1044,10 +1044,11 @@ between Stay and Leave in a custom style. In Arabic and Hebrew, verify that
 the TV shell mirrors while the guide, sidebars and Multiview still follow the
 physical D-pad directions. See `LeftToRight` around `LiveTvRoute` in `TvMainShell.kt`.
 
-In `TvSettingsScreen`, keep the three `LiveTvSection` entries in order.
+In `TvSettingsScreen`, keep the four `LiveTvSection` entries in order.
 General contains playlists, startup, exit confirmation and diagnostics.
 Playback owns buffering, preloading, audio selection, skipping and Timeshift.
 Interface & EPG contains guide behavior and appearance plus the audio badge.
+Recording opens the full-screen `tv-dvr` destination and padding editor.
 Check OK on each section and Back from a picker, the last row and the section
 menu. Back from a section must refocus its menu row. Left then Right through
 the rail must restore the same control. Preserve all saved preferences.
@@ -2223,6 +2224,27 @@ a screen wake, delayed counts and playback protection through retries.
 While capture is running, check that adjacent timers dispatch even if
 Android defers a second idle alarm. Keep the alarm as a backup for a
 process exit and never wait for a future timer in an idle service.
+
+Keep TV controls in `ui/screens/livetv`. `DvrHost` gates overlays and player
+access by profile. `DvrScreen`, `DvrLibrary`, `DvrDetails`, `DvrRows` and
+`DvrPlayback` own the library, focus and local playback. Preserve the normal
+tap/hold distinction in `GuideChannelMenu`, `LiveGuide`, `LiveSearchScreen`
+and `LivePlayerTools`, and keep `LiveNavigationSidebar` and `TvLiveScreen`
+accessible with no enabled source. Check `DvrRecordNow`, `DvrTimerEditor`,
+`DvrScheduleSearch`, `DvrTimePicker`, `DvrReviewPanel` and `DvrStorageSettings`
+with one-off, repeated and series times, overlap, missing USB, disabled
+automatic guide updates and denied alarm access. Verify focus and selection
+in both plain and glowing styles, localized times, and Back after deletion.
+
+Keep the `DvrChangeGuard` warnings on settings, playlist changes, restore,
+sign-out and account or server removal. Keep `LiveChannelPlayer` and
+`MultiviewControls` admission and release tied to actual player lifetimes.
+`LiveMultiview` shares its fresh admission only during open. Count
+`ReplayPreload` separately. Phone retains its normal behavior. Preserve
+`PlaylistRefresh` activity visits alongside DVR guide downloads. Run
+`DvrLibraryTest`, `DvrNavigationTest`, `PlaylistRefreshTest` and affected
+TV and shared playback tests. Recheck single-reader local playback, return
+to Live TV after failure, updater waiting, and private DVR2–4 qualification.
 
 ## TV standby recording trial (`tv-dvr-standby`)
 

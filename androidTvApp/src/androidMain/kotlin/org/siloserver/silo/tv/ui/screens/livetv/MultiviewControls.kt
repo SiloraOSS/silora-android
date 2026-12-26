@@ -239,6 +239,20 @@ internal class MultiviewControls(
 
     // Select a successor before the failed player's audio renderer goes
     // away. Otherwise the audio owner would briefly return to the primary.
+    // A scheduled writer takes only the required subscription slot. Promote a surviving
+    // picture, even in Standard layout, when the primary is the only matching channel.
+    fun releaseForRecording(primary: LiveChannel, key: ChannelKey, tune: (LiveChannel) -> Unit): Boolean {
+        if (key == primary.key) {
+            val survivor = survivor(primary, key) ?: return false
+            promote(survivor, tune, keepOthers = true)
+            return true
+        }
+        losingExtra(primary, key)
+        session.removeOne(key)
+        dismiss()
+        return true
+    }
+
     fun losingExtra(primary: LiveChannel, key: ChannelKey) {
         if (carousel && (selected(primary).key == key || pendingSound != null)) {
             survivor(primary, key)?.let { listen(primary, it.key) }

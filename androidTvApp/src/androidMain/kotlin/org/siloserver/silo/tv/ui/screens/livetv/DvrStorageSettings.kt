@@ -1,0 +1,177 @@
+package org.siloserver.silo.tv.ui.screens.livetv
+
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.SdStorage
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Usb
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.dvr.DvrControls
+import org.siloserver.silo.tv.dvr.DvrDestination
+import org.siloserver.silo.tv.dvr.DvrIssue
+import org.siloserver.silo.tv.dvr.DvrPadding
+import org.siloserver.silo.tv.dvr.DvrSettings
+import org.siloserver.silo.tv.dvr.DvrSpace
+import org.siloserver.silo.tv.ui.components.TvTextInputDialog
+
+@Composable
+internal fun DvrSettingsScreen(
+    controls: DvrControls,
+    settings: DvrSettings,
+    operation: DvrOperation,
+    onSaved: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val initial = remember { settings }
+    var destination by remember { mutableStateOf(initial.destination ?: DvrDestination()) }
+    var draft by remember { mutableStateOf(initial.padding) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var space by remember(destination, attempt) { mutableStateOf<DvrSpace?>(null) }
+    var reviewing by remember { mutableStateOf(false) }
+    var pickerAvailable by remember { mutableStateOf(controls.pickerAvailable) }
+    var newGrant by remember { mutableStateOf<Uri?>(null) }
+
+    // The writer, old recordings or Timeshift may still need a previously granted tree.
+    // Only the owner of the storage index may release an unused grant.
+    fun discardChoice() {
+        newGrant?.let(controls::abandon)
+        newGrant = null
+    }
+    DisposableEffect(controls) { onDispose { discardChoice() } }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            operation.run(onSuccess = {
+                if (uri != newGrant) discardChoice()
+                newGrant = uri
+                destination = DvrDestination(uri.toString())
+                attempt++
+            }) { controls.persist(uri) }
+        }
+    }
+    LaunchedEffect(destination, attempt) {
+        space = controls.space(destination)
+    }
+    val target = DvrSettings(destination, draft)
+    fun save() = operation.run(onSuccess = {
+        newGrant = null
+        onSaved()
+    }) { controls.settings(target) }
+
+    if (reviewing) {
+        DvrReviewPanel(controls, operation, target,
+            onCancel = { reviewing = false }, onConfirm = { save() })
+        return
+    }
+
+    key(pickerAvailable) {
+        DvrPanel(stringResource(R.string.dvr_destination), stringResource(R.string.dvr_setup), operation, summary = {
+            DvrHint(stringResource(R.string.dvr_local_hint))
+            DvrHint(stringResource(if (destination.usb) R.string.dvr_usb_hint else R.string.dvr_internal_hint))
+            val result = space
+            when {
+                result == null -> DvrHint(stringResource(R.string.dvr_checking))
+                result.issue != DvrIssue.None -> DvrNotice(dvrIssueText(result.issue))
+                else -> {
+                    DvrHint(stringResource(R.string.dvr_ready))
+                    DvrHint(result.available?.let { stringResource(R.string.dvr_available, dvrBytes(it)) }
+                        ?: stringResource(R.string.dvr_unknown_space))
+                }
+            }
+            if (!pickerAvailable) DvrNotice(stringResource(R.string.dvr_usb_unavailable))
+        }) { first ->
+            DvrRow(stringResource(R.string.dvr_internal), icon = Icons.Filled.Storage, selected = !destination.usb,
+                first = first.takeUnless { initial.destination?.usb == true && pickerAvailable }) {
+                discardChoice()
+                destination = DvrDestination()
+                operation.issue = DvrIssue.None
+                attempt++
+            }
+            if (pickerAvailable) {
+                DvrRow(stringResource(R.string.dvr_usb), icon = Icons.Filled.Usb, selected = destination.usb,
+                    detail = stringResource(R.string.dvr_choose_usb),
+                    first = first.takeIf { initial.destination?.usb == true }) {
+                    try {
+                        picker.launch(destination.tree?.let(Uri::parse))
+                    } catch (_: ActivityNotFoundException) {
+                        pickerAvailable = false
+                    } catch (_: SecurityException) {
+                        operation.issue = DvrIssue.Drive
+                    }
+                }
+            }
+            DvrRow(stringResource(R.string.dvr_check), icon = Icons.Filled.SdStorage) {
+                operation.issue = DvrIssue.None
+                attempt++
+            }
+            DvrPaddingRows(draft, onChange = { draft = it })
+            DvrRow(stringResource(R.string.dvr_save), icon = Icons.Filled.Check) {
+                when {
+                    space?.issue != DvrIssue.None -> attempt++
+                    initial.destination != null && initial != target -> reviewing = true
+                    else -> save()
+                }
+            }
+            DvrRow(stringResource(R.string.dvr_cancel), onClick = onCancel)
+        }
+    }
+}
+
+@Composable
+internal fun DvrPaddingRows(padding: DvrPadding, onChange: (DvrPadding) -> Unit) {
+    DvrOffset(stringResource(R.string.dvr_early), padding.early, listOf(0, 1, 3, 5)) {
+        onChange(padding.copy(early = it))
+    }
+    DvrOffset(stringResource(R.string.dvr_late_minutes), padding.late, listOf(0, 1, 3, 5, 10, 30)) {
+        onChange(padding.copy(late = it))
+    }
+}
+
+@Composable
+private fun DvrOffset(title: String, value: Int, choices: List<Int>, onChange: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var custom by remember { mutableStateOf(false) }
+    @Composable fun label(minutes: Int) = if (minutes == 0) stringResource(R.string.dvr_on_time)
+        else stringResource(R.string.live_tv_duration_minutes, minutes)
+    DvrRow(title, detail = label(value)) { open = true }
+    if (open) DvrDialog(title, { open = false }) { first ->
+        for (minutes in choices) {
+            DvrRow(label(minutes), first = first.takeIf { minutes == value }, selected = minutes == value) {
+                open = false
+                onChange(minutes)
+            }
+        }
+        DvrRow(stringResource(R.string.dvr_custom_minutes), first = first.takeIf { value !in choices },
+            selected = value !in choices) {
+            open = false
+            custom = true
+        }
+    }
+    if (custom) {
+        var invalid by remember { mutableStateOf(false) }
+        TvTextInputDialog(title, stringResource(R.string.dvr_custom_minutes), stringResource(R.string.dvr_save),
+            initialValue = value.toString(), keyboardType = KeyboardType.Number,
+            errorMessage = if (invalid) stringResource(R.string.dvr_minute_range) else null,
+            onDismiss = { custom = false }, onConfirm = { text ->
+                val number = text.toIntOrNull()
+                if (number == null || number !in 0..1440) invalid = true else {
+                    custom = false
+                    onChange(number)
+                }
+            })
+    }
+}
