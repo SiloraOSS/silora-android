@@ -3289,8 +3289,10 @@ yellow progress and red focus ring, and the monochrome controls in stock Silo.
 Subtitle previews and chapter marker bands retain their own colors.
 
 Keep the TV seek bar glow in `TvSeekbarGlow.kt` tied to `FocusOutline` in
-`TvPlayerChrome.kt`. Preserve each bar's original fill. In Midnight Cinema and
-Seahawks, check the played segments in `TvPlayerScrubber.kt`, skip and hold
+`TvPlayerChrome.kt`. Preserve each bar's original fill and the 60% glow strength
+with an 8dp spread. The layers combine to about 32% opacity at the track edge.
+In Midnight Cinema and Seahawks, check the played segments in
+`TvPlayerScrubber.kt`, skip and hold
 feedback in `TvSkipSeekIndicator.kt` and `TvHoldSeekIndicator.kt`, and the
 Live TV, catch-up and recording timeline in `NowPlayingBanner.kt`. Check zero
 and full progress, chapter gaps and both limits of a live seek window. Only

@@ -25,11 +25,18 @@ internal fun Modifier.seekbarGlow(color: Color?, progress: Float, first: Float =
     }
 }
 
-// Approximate the subtle shadow on older TVs without an offscreen blur. The layers
-// combine to about 21% opacity at the track edge and fade to 1% at 6dp.
+private const val GlowStrength = .60f
+private val GlowSpread = 8.dp
+
+// Approximate the preview's shadow on older TVs without an offscreen blur.
+// The overlapping layers give 60% strength about 32% opacity at the track edge.
 private val glowLayers = listOf(
-    6.2.dp to .012f, 5.dp to .012f, 4.dp to .025f,
-    3.dp to .030f, 2.dp to .054f, 1.dp to .090f,
+    GlowSpread to GlowStrength * .032f,
+    GlowSpread * .81f to GlowStrength * .032f,
+    GlowSpread * .65f to GlowStrength * .067f,
+    GlowSpread * .48f to GlowStrength * .081f,
+    GlowSpread * .32f to GlowStrength * .149f,
+    GlowSpread * .16f to GlowStrength * .259f,
 )
 
 /** Expand vertically only so each played segment keeps its own ends and chapter gaps. */
