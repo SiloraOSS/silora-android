@@ -47,10 +47,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,8 +64,10 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -76,10 +80,14 @@ import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import org.siloserver.silo.android.R
 import org.siloserver.silo.android.ui.theme.SiloGroupedCell
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.PlaylistGuide
+import org.siloserver.silo.common.livetv.SportsBoard
 import org.siloserver.silo.common.livetv.SportsCard
 import org.siloserver.silo.common.livetv.SportsChoice
 import org.siloserver.silo.common.livetv.SportsFavorite
@@ -213,7 +221,7 @@ internal fun PhoneSportsGuide(
             return@BoxWithConstraints
         }
         Column(left) {
-            SportsToolbar(visit, picking, ::back) { favorites(guide.favorites) }
+            SportsToolbar(visit, board, picking, ::back) { favorites(guide.favorites) }
             Row(Modifier.fillMaxWidth().horizontalScroll(visit.filters).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 board.menus.forEach { menu ->
@@ -265,11 +273,28 @@ internal fun PhoneSportsGuide(
 }
 
 @Composable
-private fun SportsToolbar(visit: PhoneSportsVisit, picking: Boolean, onBack: () -> Unit, manageFavorites: () -> Unit) {
+private fun SportsToolbar(
+    visit: PhoneSportsVisit,
+    board: SportsBoard,
+    picking: Boolean,
+    onBack: () -> Unit,
+    manageFavorites: () -> Unit,
+) {
     val search = stringResource(CommonR.string.sports_search)
     val focus = LocalFocusManager.current
     val field = remember { FocusRequester() }
     var focusSearch by remember { mutableStateOf(false) }
+    val day = board.menus.first { it.filter == SportsFilter.DAY }.current.id
+    var refreshTap by remember(visit, day) { mutableIntStateOf(0) }
+    val updating by rememberUpdatedState(board.updating)
+    if (refreshTap != 0) {
+        // Give quick replies time to be read. A slower request or local scan can outlast it.
+        LaunchedEffect(refreshTap) {
+            delay(1_000)
+            snapshotFlow { updating }.first { !it }
+            refreshTap = 0
+        }
+    }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 5.dp),
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) {
@@ -294,14 +319,25 @@ private fun SportsToolbar(visit: PhoneSportsVisit, picking: Boolean, onBack: () 
                 focusSearch = false
             }
         } else {
-            Text(stringResource(if (picking) CommonR.string.sports_live_events else CommonR.string.sports_guide),
-                Modifier.weight(1f).semantics { heading() },
+            val title = when {
+                refreshTap != 0 -> R.string.sports_mobile_refreshing
+                picking -> CommonR.string.sports_live_events
+                else -> CommonR.string.sports_guide
+            }
+            Text(stringResource(title),
+                Modifier.weight(1f).semantics {
+                    heading()
+                    if (refreshTap != 0) liveRegion = LiveRegionMode.Polite
+                },
                 fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             IconButton(onClick = { visit.searching = true; focusSearch = true }) {
                 Icon(Icons.Rounded.Search, search)
             }
-            SportsOptionsMenu(visit.guide, manageFavorites)
+            SportsOptionsMenu(visit.guide, onRefresh = {
+                refreshTap++
+                visit.guide.refresh()
+            }, manageFavorites = manageFavorites)
         }
     }
 }

@@ -153,12 +153,19 @@ class PhoneSportsGuideTest {
         ui.onNodeWithText("Football").assertIsDisplayed()
         ui.onNodeWithText("All leagues").assertDoesNotExist()
         ui.onNodeWithText("All playlists").assertDoesNotExist()
-        ui.runOnIdle { visit.guide.refresh() }
+        ui.onNodeWithText("Refreshing...").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Sports Guide options").performClick()
+        ui.onNodeWithText("Refresh").performClick()
+        ui.onNodeWithText("Refreshing...").assertIsDisplayed()
+        ui.onNodeWithText(first).assertIsDisplayed()
         ui.waitUntil(5_000) {
             ui.waitForIdle()
             reads.get() > beforeReopen
         }
         await(first)
+        ui.mainClock.advanceTimeBy(1_100)
+        await("Sports Guide")
+        ui.onNodeWithText("Refreshing...").assertDoesNotExist()
         ui.runOnIdle { browse = PhoneBrowse(GuideBrowseState()).apply { openSports() } }
         await(first)
         ui.onNodeWithText("All sports").assertIsDisplayed()

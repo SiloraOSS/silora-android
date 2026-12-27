@@ -161,12 +161,15 @@ data class SportsBoard(
     val menus: List<SportsMenu>,
     val details: SportsCard?,
     val detailsFor: (String) -> SportsCard?,
-    val loading: Boolean,
+    val updating: Boolean,
     val checking: Boolean,
     val notice: String?,
     val empty: String,
     val canShowAll: Boolean,
-)
+) {
+    // Keep populated guides interactive during a score check or channel scan.
+    val loading: Boolean get() = updating && cards.isEmpty()
+}
 
 internal data class SportsFilters(
     val day: LocalDate? = null,

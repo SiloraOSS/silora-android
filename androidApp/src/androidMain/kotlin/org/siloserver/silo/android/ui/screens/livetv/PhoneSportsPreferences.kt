@@ -77,7 +77,7 @@ internal fun SportsFavoritesFilter(active: Boolean, toggle: () -> Unit) {
 }
 
 @Composable
-internal fun SportsOptionsMenu(guide: SportsGuideState, manageFavorites: () -> Unit) {
+internal fun SportsOptionsMenu(guide: SportsGuideState, onRefresh: () -> Unit, manageFavorites: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     var affiliates by remember { mutableStateOf(false) }
     var matching by remember { mutableStateOf(false) }
@@ -135,7 +135,7 @@ internal fun SportsOptionsMenu(guide: SportsGuideState, manageFavorites: () -> U
             DropdownMenuItem(
                 text = { Text(stringResource(CommonR.string.sports_refresh)) },
                 leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
-                onClick = { open = false; guide.refresh() },
+                onClick = { open = false; onRefresh() },
             )
         }
     }

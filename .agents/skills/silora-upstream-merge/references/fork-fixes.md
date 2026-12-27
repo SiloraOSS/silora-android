@@ -316,6 +316,13 @@ and playback behavior. Verify the following after upstream changes.
   scan continues. Keep playlist-only suggestions separate on mixed boards.
   Run `SportsScanTest`, `SportsCatalogTest`, `XmlGuideIndexTest` and
   `LiveSearchTest`. Verify 239 and 240 seconds and a manual refresh.
+- **Mobile refresh feedback.** In `PhoneSportsPreferences` and `PhoneSportsGuide`,
+  tapping Refresh changes the toolbar title to **Refreshing...** for at least
+  one second and until both the calendar request and channel scan finish.
+  Keep `SportsBoard.updating` in `SportsPresentation` and `SportsGuideState`
+  independent of whether cards are visible. Preserve empty-only loading on TV.
+  Run `PhoneSportsGuideTest` and verify unchanged scores, slow replies and
+  repeated taps in the guide and Multiview. Automatic polls keep the title.
 - **Tuning during a scan.** In `SportsGuideState`, a manual refresh or
   four-minute deadline starts discovery without discarding unchanged
   competitors needed to validate a single selection. Keep

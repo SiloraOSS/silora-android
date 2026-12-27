@@ -1,5 +1,6 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="sports_mobile_options">Sports Guide options</string>
+    <string name="sports_mobile_refreshing" tools:ignore="TypographyEllipsis">Refreshing...</string>
     <string name="sports_mobile_hide_scores">Hide scores</string>
     <string name="sports_mobile_delayed">Scores stay hidden during delayed playback.</string>
     <string name="sports_mobile_favorites">Favorites</string>

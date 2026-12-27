@@ -676,13 +676,13 @@ class SportsGuideState(private val session: Session = Session()) {
             { id: String -> snapshot.firstOrNull { it.event.id == id }?.let { presentation.card(it) } }
         }
         val details = remember(detail, detailsFor) { detail?.let { detailsFor(it.id) } }
-        val waiting = (scanning || fetching) && visible.isEmpty()
+        val updating = scanning || fetching
         return SportsBoard(
             cards = visible,
             menus = presentation.menus(),
             details = details,
             detailsFor = detailsFor,
-            loading = waiting,
+            updating = updating,
             checking = pending != null,
             notice = when {
                 changed -> stringResource(R.string.sports_change)
@@ -694,7 +694,7 @@ class SportsGuideState(private val session: Session = Session()) {
                 else -> presentation.notice(displayed, schedule.complete)
             },
             empty = stringResource(when {
-                waiting -> R.string.sports_checking
+                updating && visible.isEmpty() -> R.string.sports_checking
                 showAll -> R.string.sports_no_matches
                 favoritesOnly && favorites.isEmpty() -> R.string.sports_no_favorites
                 favoritesOnly -> R.string.sports_no_favorite_events
