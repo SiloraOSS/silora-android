@@ -4,7 +4,9 @@ import android.os.PowerManager
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -47,6 +49,7 @@ internal class DvrJob(
     val owner: DvrOwner,
     val airing: DvrAiring,
     private val serviceRestart: Boolean = false,
+    private var startCheck: DvrConnections.StartCheck? = null,
 ) {
     val ticket = airing.ticket
     @Volatile var claimed = false
@@ -54,6 +57,7 @@ internal class DvrJob(
     @Volatile private var deferStart = false
     @Volatile private var cancelled: DvrIssue? = null
     @Volatile private var capture: DvrCapture? = null
+    @Volatile private var accountCheck: Job? = null
     @Volatile private var lock: PowerManager.WakeLock? = null
     private val baseline = SystemClock.elapsedRealtime() - System.currentTimeMillis()
     private val begin = baseline + airing.start * 1000
@@ -66,7 +70,18 @@ internal class DvrJob(
     @Synchronized
     fun cancel(reason: DvrIssue) {
         if (cancelled == null) cancelled = reason
+        accountCheck?.cancel()
         capture?.cancel()
+    }
+
+    private suspend fun usage(source: DvrSource) = coroutineScope {
+        accountCheck = coroutineContext[Job]
+        try {
+            if (!ready) throw DvrFailure(DvrIssue.Interrupted)
+            source.usage()
+        } finally {
+            accountCheck = null
+        }
     }
 
     // An alarm may already have delivered its pre-roll when the user changes the clock.
@@ -113,6 +128,7 @@ internal class DvrJob(
                         }
                         delay(remaining.coerceIn(1L, 1_000L))
                     }
+                    accountCheck?.cancel()
                     capture?.cancel()
                 }
                 try {
@@ -155,7 +171,10 @@ internal class DvrJob(
             if (!claimed && !row.canArm) return DvrIssue.Interrupted
             val generation = runtime.sessions.generation
             val preflight = try {
-                runtime.preflight(owner, row, assess = checkHls, serviceRestart = serviceRestart) { source ->
+                val initial = startCheck
+                startCheck = null
+                runtime.preflight(owner, row, assess = checkHls, serviceRestart = serviceRestart,
+                    startCheck = initial, usage = ::usage) { source ->
                     // Resolve aliases first, then wait for higher-priority jobs without polling
                     // the provider or writing fresh probes every time through this loop.
                     while (ready && !claimed && runtime.serialize {
@@ -176,11 +195,12 @@ internal class DvrJob(
                 // A profile change during pre-roll invalidates the account
                 // snapshot. Reopen it only if this owner can still record.
                 currentCoroutineContext().ensureActive()
+                if (!ready) return cancelled ?: DvrIssue.ProviderCheck
                 if (generation == runtime.sessions.generation) throw cancel
                 if (!runtime.sessions.canRecord(owner)) return DvrIssue.Authorization
                 continue
             } catch (failure: DvrFailure) {
-                if (failure.issue != DvrIssue.Network) return failure.issue
+                if (failure.issue != DvrIssue.Network && failure.issue != DvrIssue.ProviderCheck) return failure.issue
                 result = failure.issue
                 waitFor(retries.nextDelayMs() ?: return result)
                 continue
@@ -198,7 +218,11 @@ internal class DvrJob(
             var writerReleased: (() -> Boolean)? = null
             var closingSocket = false
             val decision = withContext(Dispatchers.Main.immediate) {
-                if (!preflight.store.identityCurrent) null
+                // Slow storage can outlive the confirmation, or a viewer can
+                // retune. Revalidate on the same main-thread turn as reserve.
+                val confirmation = preflight.confirmation
+                if (!preflight.store.identityCurrent ||
+                    confirmation != null && confirmation.forStart(owner, row, preflight.source) == null) null
                 else if (!ready || !runtime.sessions.canRecord(owner) ||
                     !claimed && !canBegin(row)) DvrDecision.Declined
                 else runtime.connections.reserve(owner, row, preflight.source, preflight.counts,

@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.dvr
 
+import android.os.SystemClock
 import androidx.annotation.MainThread
 import java.io.Closeable
 import java.util.concurrent.atomic.AtomicBoolean
@@ -243,6 +244,58 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
 
     fun conflicts(source: DvrSource, counts: XtreamConnections, row: DvrAiring, owner: DvrOwner): Boolean =
         admission(source, counts, row, owner).willSwitch
+
+    // Only query the panel while browsing the review if a local conflict
+    // might need a decision. Confirmation always checks external usage.
+    fun needsReview(source: DvrSource, row: DvrAiring, owner: DvrOwner): Boolean =
+        related(source).isNotEmpty() || viewing { source.matches(it.channel.playlist, it.provider) }
+            .any { it.needsWarning(owner) && !it.handoff(owner, row.channel) }
+
+    // Once Record now is confirmed, this hidden guide preview must close
+    // even if the account has a spare slot. Close it before asking the panel
+    // so the first account response already reflects the released reader.
+    @MainThread
+    fun releaseMatchingPreview(owner: DvrOwner, row: DvrAiring, source: DvrSource): Boolean {
+        if (!row.immediate || !row.pending || row.restartUntil != null || row.channel.hls ||
+            row.channel.playlist != source.playlist.key || related(source).isNotEmpty()) return false
+        val preview = viewing { true }.singleOrNull() ?: return false
+        if (preview.stream.kind != DvrViewing.Kind.Preview || preview.stream.pending ||
+            !preview.handoff(owner, row.channel)) return false
+        preview.stream.release(row.ticket)
+        return true
+    }
+
+    // Carry the just-confirmed check across the service launch for this one
+    // ticket only. Never share a count across requests or after a release.
+    class StartCheck internal constructor(
+        private val owner: DvrOwner,
+        private val ticket: DvrTicket,
+        private val source: DvrSource,
+        private val counts: XtreamConnections,
+        private val checkedAt: Long,
+        private val unchanged: () -> Boolean,
+    ) {
+        @MainThread
+        fun forStart(current: DvrOwner, row: DvrAiring, resolved: DvrSource, now: Long = SystemClock.elapsedRealtime()) =
+            counts.takeIf {
+                row.immediate && row.pending && row.restartUntil == null && ticket.matches(row) &&
+                    now - checkedAt in 0..2_000L && owner.sameSession(current) &&
+                    source.playlist == resolved.playlist && source.aliases == resolved.aliases &&
+                    source.verified == resolved.verified && source.known == resolved.known && unchanged()
+            }
+    }
+
+    @MainThread
+    fun startCheck(owner: DvrOwner, row: DvrAiring, source: DvrSource): ((XtreamConnections, Long) -> StartCheck)? {
+        if (related(source).isNotEmpty()) return null
+        fun targets() = viewing { source.matches(it.channel.playlist, it.provider) }.map { it.target }
+        val before = targets()
+        fun unchanged(): Boolean {
+            val after = targets()
+            return related(source).isEmpty() && before.size == after.size && before.indices.all { before[it].matches(after[it]) }
+        }
+        return { counts, checkedAt -> StartCheck(owner, row.ticket, source, counts, checkedAt, ::unchanged) }
+    }
 
     /** Record now can only ask to switch a real, local viewer. An account
      * occupied by other devices or writers is a conflict with no such option. */

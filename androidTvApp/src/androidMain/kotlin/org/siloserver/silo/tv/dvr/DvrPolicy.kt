@@ -4,6 +4,8 @@ import org.siloserver.silo.common.livetv.ChannelKey
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
+import org.siloserver.silo.common.livetv.ProviderFailure
+import org.siloserver.silo.common.livetv.ProviderProblem
 import org.siloserver.silo.common.livetv.XtreamConnections
 import org.siloserver.silo.common.livetv.XtreamProvider
 import org.siloserver.silo.tv.ui.screens.livetv.provider
@@ -232,7 +234,17 @@ internal class DvrSource(
     val known: Int?,
 ) {
     fun matches(key: String, other: XtreamProvider) = key in aliases || provider.sharesSubscription(other)
-    suspend fun usage() = provider.connections(verified)
+    suspend fun usage(): XtreamConnections = try {
+        provider.connections(verified, timeoutMillis = 20_000L)
+    } catch (failure: ProviderFailure) {
+        throw DvrFailure(when (failure.problem) {
+            ProviderProblem.LOGIN -> DvrIssue.Login
+            ProviderProblem.FORMAT -> DvrIssue.Unsupported
+            ProviderProblem.ADDRESS -> DvrIssue.Source
+            ProviderProblem.PROVIDER -> DvrIssue.ProviderCheck
+        })
+    }
+
     // The subscription details card can outlive a change of plan. A current provider
     // response supersedes that historical maximum. Always honor stricter verified,
     // other live viewer and active writer limits across aliases.

@@ -8,6 +8,7 @@ import androidx.compose.runtime.snapshotFlow
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,7 @@ import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.PlaylistUpdate
+import org.siloserver.silo.common.livetv.XtreamConnections
 import org.siloserver.silo.tv.ui.screens.livetv.liveTvHttpClient
 
 /** One authorized screen visit. The controller can be discarded with the screen. Only the
@@ -233,7 +235,8 @@ internal class DvrController private constructor(
             val conflict = updated.otherProfileConflict(proposed, others, groups, limits, now)
             val checked = runtime.storage.check(destination, minimum)
             val immediate = candidate?.takeIf { it.immediate && !it.active }
-            val admission = if (source != null && immediate != null && checked.issue == DvrIssue.None) {
+            val admission = if (source != null && immediate != null && checked.issue == DvrIssue.None &&
+                withContext(Dispatchers.Main.immediate) { runtime.connections.needsReview(source, immediate, owner) }) {
                 val usage = source.usage()
                 withContext(Dispatchers.Main.immediate) {
                     runtime.connections.admission(source, usage, immediate, owner = owner)
@@ -299,9 +302,38 @@ internal class DvrController private constructor(
             ?: return@change DvrIssue.Invalid
         if (row.finished) return@change DvrIssue.Invalid
         if (row.active || airing.immediate && planned === before) return@change DvrIssue.None
+        var startCheck: DvrConnections.StartCheck? = null
         val source = if (airing.immediate) {
-            val ready = runtime.preflight(owner, row, assess = true)
+            // Snapshot before the account call. A viewer appearing while it
+            // runs cannot safely be subtracted from the returned total.
+            var pending: ((XtreamConnections, Long) -> DvrConnections.StartCheck)? = null
+            val ready = runtime.preflight(owner, row, assess = true, usage = { resolved ->
+                // Storage and source checks have passed. A same-channel preview
+                // would otherwise force two back-to-back account requests.
+                val released = withContext(Dispatchers.Main.immediate) {
+                    if (!current) throw DvrFailure(DvrIssue.Authorization)
+                    if (token != null) {
+                        token.checked(library.value, aliases.value,
+                            revision(resolved.playlist.takeIf { airing.program.guide })) { planned }
+                        runtime.connections.releaseMatchingPreview(owner, row, resolved)
+                    } else false
+                }
+                if (released) delay(350)
+                pending = withContext(Dispatchers.Main.immediate) {
+                    if (!current) throw DvrFailure(DvrIssue.Authorization)
+                    runtime.connections.startCheck(owner, row, resolved)
+                }
+                val counts = resolved.usage()
+                // As with a service handoff, a provider can still count the
+                // closing socket. Never infer a free slot by subtracting it.
+                if (released && (counts.active ?: 0) >= resolved.limit(counts)) {
+                    delay(450)
+                    if (!current || !store.isCurrent(resolved.playlist)) throw DvrFailure(DvrIssue.Authorization)
+                    resolved.usage()
+                } else counts
+            })
             val admission = withContext(Dispatchers.Main.immediate) {
+                startCheck = pending?.invoke(ready.counts, ready.checkedAt)
                 runtime.connections.admission(ready.source, ready.counts, row, owner = owner)
             }
             if (admission.blocked || admission.willSwitch && !airing.allowSwitch) return@change DvrIssue.Conflict
@@ -321,7 +353,8 @@ internal class DvrController private constructor(
                     it.planAiring(airing, guideSnapshot, dvrNow())
                 }
             }.airing(row.id) ?: return@serialize DvrIssue.Invalid
-            if (airing.immediate && saved.pending && starting.add(saved.ticket)) {
+            if (airing.immediate && saved.pending && saved.ticket !in starting) {
+                starting[saved.ticket] = startCheck
                 if (!context.beginRecording(saved.ticket)) {
                     starting.remove(saved.ticket)
                     repository.change(owner) { it.replace(saved.handoffFailed()) }

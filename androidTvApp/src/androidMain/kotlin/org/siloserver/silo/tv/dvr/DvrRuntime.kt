@@ -24,8 +24,9 @@ internal class DvrRuntime private constructor(val context: Application, koin: Ko
     private val dispatch = Mutex()
     // Access only under dispatch. Release recording reservations after the last socket has closed.
     val jobs = mutableMapOf<String, DvrJob>()
-    // Only ids already committed by Record now and awaiting their service callback.
-    val starting = mutableSetOf<DvrTicket>()
+    // Committed Record now tickets awaiting their one service callback. The
+    // connection check stays in memory and never goes in the intent or DB.
+    val starting = mutableMapOf<DvrTicket, DvrConnections.StartCheck?>()
     private val grants = Mutex()
     private val picked = mutableSetOf<String>()
     private val guideUpdates = Mutex()

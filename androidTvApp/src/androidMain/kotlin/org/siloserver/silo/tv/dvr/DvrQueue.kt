@@ -1,12 +1,11 @@
 package org.siloserver.silo.tv.dvr
 
+import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.livetv.LiveTvStore
-import org.siloserver.silo.common.livetv.ProviderFailure
-import org.siloserver.silo.common.livetv.ProviderProblem
 import org.siloserver.silo.common.livetv.XtreamConnections
 import org.siloserver.silo.tv.ui.screens.livetv.liveTvHttpClient
 
@@ -169,11 +168,11 @@ internal suspend fun DvrRuntime.restore() = withContext(Dispatchers.IO) {
     val owners = repository.owners()
     for (owner in owners) {
         val orphaned = serialize {
-            val snapshot = repository.change(owner) { it.cleanHandoffs(jobs.keys, starting, dvrNow()) }
+            val snapshot = repository.change(owner) { it.cleanHandoffs(jobs.keys, starting.keys, dvrNow()) }
             for (row in snapshot.airings) {
                 if (row.pending && row.restartUntil != null && row.id !in jobs) expireRestart(owner, row)
             }
-            snapshot.orphaned(jobs.keys, starting)
+            snapshot.orphaned(jobs.keys, starting.keys)
         }
         for ((row, before) in orphaned) {
             val recovered = storage.recover(row.destination, before)
@@ -271,7 +270,13 @@ internal suspend fun DvrRuntime.verifyOwners() {
     for (owner in authorized) launch { reconcileGuide(owner, refresh = false, passive = true) }
 }
 
-internal class DvrPreflight(val source: DvrSource, val counts: XtreamConnections, val store: LiveTvStore)
+internal class DvrPreflight(
+    val source: DvrSource,
+    val counts: XtreamConnections,
+    val store: LiveTvStore,
+    val checkedAt: Long,
+    val confirmation: DvrConnections.StartCheck?,
+)
 
 internal suspend fun DvrRuntime.sourceFor(store: LiveTvStore, channel: DvrChannel): DvrSource {
     val playlists = store.accountPlaylists()
@@ -288,6 +293,8 @@ internal suspend fun DvrRuntime.preflight(
     row: DvrAiring,
     assess: Boolean = false,
     serviceRestart: Boolean = false,
+    startCheck: DvrConnections.StartCheck? = null,
+    usage: suspend (DvrSource) -> XtreamConnections = DvrSource::usage,
     beforeChecks: suspend (DvrSource) -> Unit = {},
 ): DvrPreflight {
     val store = sessions.openForRecording(owner) ?: throw DvrFailure(DvrIssue.Authorization)
@@ -314,16 +321,12 @@ internal suspend fun DvrRuntime.preflight(
         if (issue != DvrIssue.None) throw DvrFailure(issue)
         checkSession()
     }
-    val counts = try {
-        source.usage()
-    } catch (failure: ProviderFailure) {
-        throw DvrFailure(when (failure.problem) {
-            ProviderProblem.LOGIN -> DvrIssue.Login
-            ProviderProblem.FORMAT -> DvrIssue.Unsupported
-            else -> DvrIssue.Network
-        })
-    }
+    val confirmed = if (startCheck != null && !assess && !serviceRestart) {
+        withContext(Dispatchers.Main.immediate) { startCheck.forStart(owner, row, source) }
+    } else null
+    val counts = confirmed ?: usage(source)
+    val checkedAt = SystemClock.elapsedRealtime()
     checkSession()
     if (!store.isCurrent(source.playlist)) throw DvrFailure(DvrIssue.Authorization)
-    return DvrPreflight(source, counts, store)
+    return DvrPreflight(source, counts, store, checkedAt, startCheck.takeIf { confirmed != null })
 }

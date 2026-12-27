@@ -36,6 +36,8 @@
     <string name="dvr_unsupported">This stream can’t be saved for offline playback. Use MPEG-TS or an unencrypted HLS stream with MPEG-TS segments.</string>
     <string name="dvr_interrupted">Recording interrupted.</string>
     <string name="dvr_network">The stream stopped responding. Check your connection.</string>
+    <string name="dvr_provider_check">Couldn’t check available connections with the TV provider. Try again.</string>
+    <string name="dvr_checking_connections">Checking available connections with the TV provider…</string>
     <string name="dvr_login">The provider rejected the login. Check the playlist details.</string>
     <string name="dvr_channel_missing">Channel unavailable. Check the playlist or choose another channel.</string>
     <string name="dvr_source_missing">Playlist unavailable. Reconnect it and review the schedule.</string>

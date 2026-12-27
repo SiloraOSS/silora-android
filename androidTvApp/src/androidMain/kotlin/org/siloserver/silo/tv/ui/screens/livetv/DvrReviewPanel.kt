@@ -97,6 +97,12 @@ internal fun DvrReviewPanel(
     BackHandler { if (!operation.busy) onCancel() }
     LaunchedEffect(generation, operation.busy) {
         if (operation.busy || guideVersion == null || review != null) return@LaunchedEffect
+        // A rejected save normally triggers a new review. Do not immediately
+        // repeat a timed-out account request while the user waits for the error.
+        if (operation.issue == DvrIssue.ProviderCheck) {
+            review = DvrReview(issue = operation.issue)
+            return@LaunchedEffect
+        }
         suspend fun preview() = try {
             when {
                 airing != null -> controls.review(airing)
@@ -123,7 +129,8 @@ internal fun DvrReviewPanel(
     if (snapshot == null) {
         val focus = remember { FocusRequester() }
         Box(Modifier.fillMaxSize().focusRequester(focus).focusable(), contentAlignment = Alignment.Center) {
-            DvrHint(stringResource(R.string.dvr_working))
+            DvrHint(stringResource(if (airing?.immediate == true && !airing.active)
+                R.string.dvr_checking_connections else R.string.dvr_working))
         }
         LaunchedEffect(focus) { focus.requestFocus() }
         return
@@ -174,6 +181,7 @@ internal fun DvrReviewPanel(
             program?.title ?: stringResource(R.string.dvr_settings_impact),
             stringResource(if (applySettings) R.string.dvr_review_settings else R.string.dvr_review),
             operation,
+            busyMessage = if (immediate) R.string.dvr_checking_connections else R.string.dvr_working,
             summary = {
                 if (program != null) {
                     val format = stringResource(if (program.channel.hls) R.string.live_tv_transport_hls
@@ -212,7 +220,7 @@ internal fun DvrReviewPanel(
                 when {
                     tooLong -> DvrNotice(stringResource(R.string.dvr_maximum, dvrDuration(dvrMaxSeconds * 1000)))
                     late -> DvrNotice(stringResource(R.string.dvr_clock_expired))
-                    issue != DvrIssue.None -> DvrNotice(dvrIssueText(issue))
+                    issue != DvrIssue.None -> if (issue != operation.issue) DvrNotice(dvrIssueText(issue))
                     snapshot.otherProfileConflict -> DvrNotice(stringResource(R.string.dvr_shared_conflict))
                     overlap -> DvrNotice(stringResource(R.string.dvr_overlap_hint))
                 }

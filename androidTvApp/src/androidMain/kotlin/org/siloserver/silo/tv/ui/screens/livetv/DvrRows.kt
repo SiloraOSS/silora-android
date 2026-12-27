@@ -78,6 +78,7 @@ internal fun dvrIssueText(issue: DvrIssue): String {
         DvrIssue.Unsupported -> R.string.dvr_unsupported
         DvrIssue.Interrupted -> R.string.dvr_interrupted
         DvrIssue.Network -> R.string.dvr_network
+        DvrIssue.ProviderCheck -> R.string.dvr_provider_check
         DvrIssue.Login -> R.string.dvr_login
         DvrIssue.Channel -> R.string.dvr_channel_missing
         DvrIssue.Source -> R.string.dvr_source_missing
@@ -253,6 +254,7 @@ internal fun DvrPanel(
     title: String,
     caption: String,
     feedback: DvrOperation,
+    busyMessage: Int = R.string.dvr_working,
     summary: @Composable ColumnScope.() -> Unit,
     actions: @Composable ColumnScope.(FocusRequester) -> Unit,
 ) {
@@ -265,7 +267,7 @@ internal fun DvrPanel(
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(title, color = colors.onBackground, style = MaterialTheme.typography.headlineLarge,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (feedback.busy) DvrHint(stringResource(R.string.dvr_working))
+            if (feedback.busy) DvrHint(stringResource(busyMessage))
             DvrNotice(dvrIssueText(feedback.issue))
             summary()
         }

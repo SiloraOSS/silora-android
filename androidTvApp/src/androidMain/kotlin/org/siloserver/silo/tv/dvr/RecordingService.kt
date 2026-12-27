@@ -124,7 +124,7 @@ class RecordingService : Service() {
             try {
                 if (serviceRestart) withContext(Dispatchers.IO) { runtime.restore() }
                 val batch = runtime.serialize {
-                    ticket?.let(starting::remove)
+                    val startCheck = ticket?.let(starting::remove)
                     if (timedOut) {
                         endRestarts(DvrIssue.Timeout)
                         return@serialize emptyList()
@@ -139,7 +139,8 @@ class RecordingService : Service() {
                         return@serialize emptyList()
                     }
                     for ((owner, row) in due) {
-                        val task = DvrJob(this, owner, row, serviceRestart = serviceRestart && row.restartUntil != null)
+                        val task = DvrJob(this, owner, row, serviceRestart = serviceRestart && row.restartUntil != null,
+                            startCheck = startCheck.takeIf { ticket == row.ticket })
                         jobs[row.id] = task
                         accepted.add(task)
                     }

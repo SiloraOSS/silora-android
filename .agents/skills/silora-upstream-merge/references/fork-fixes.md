@@ -2219,6 +2219,22 @@ player from a recording alarm. The wake listener remains opt-in.
   a waiting timer on the same subscription. Verify that `DvrJob` rechecks
   manifests before switching a viewer and `DvrQueue` schedules a single
   passive guide restore per eligible owner.
+- Keep the 20-second DVR account timeout in `DvrSource.usage` and
+  `XtreamProvider.connections` for both the coroutine and socket read.
+  Other callers keep five seconds. Verify that a slow account check can
+  succeed, a failed check shows a single provider message, and an actual
+  media failure still follows stream recovery. Run `DvrConnectionsTest`
+  and `XtreamProviderTest`. Record now can pass the confirmation count to
+  its first reservation for up to two seconds with the same owner, ticket,
+  login, aliases and viewers and no competing writer. Recheck at reservation
+  and fetch fresh usage after a release, a delay, a restart or a retry.
+  In `DvrController.save`, only the confirmed owner's single matching
+  MPEG-TS guide preview can close before that check. Review and Cancel
+  must leave it playing. Test `DvrConnections.releaseMatchingPreview`
+  with changed profiles, other channels, aliases, HLS, catch-up, timers,
+  Multiview and a competing writer. Never subtract a closing reader from
+  the provider total. Capture first-write timing with the preview active
+  and then absent on the same channel.
 
 Run the TV `DvrRepositoryTest`, `DvrSessionsTest`, `DvrDispatchTest`,
 `DvrScheduleTest`, `DvrGuideTest`, `DvrConnectionsTest` and shared

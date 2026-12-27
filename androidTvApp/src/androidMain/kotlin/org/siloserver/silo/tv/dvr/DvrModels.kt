@@ -58,6 +58,7 @@ internal enum class DvrStatus {
 internal enum class DvrIssue {
     None, NoSpace, Storage, Drive, Unsupported, Interrupted, Network, Login, Channel, Source,
     Authorization, Alarm, Conflict, GuideChange, Timeout, Late, GuideStale, Invalid, Delete, Busy, ReviewChanged,
+    ProviderCheck,
 }
 
 @Serializable
