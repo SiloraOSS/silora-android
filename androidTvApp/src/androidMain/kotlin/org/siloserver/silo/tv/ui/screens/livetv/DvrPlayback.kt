@@ -337,7 +337,7 @@ internal fun DvrPlaybackBanner(
         videoFormat = player?.videoFormat, audioFormat = player?.audioFormat,
         estimatedFps = estimatedFps, showAudioCodec = showAudioCodec,
         timeline = PlaybackTimeline(
-            window, remaining, elapsed, duration, marker ?: elapsed, limit.takeIf { marker != null },
+            window, remaining, elapsed, duration, marker ?: elapsed, seekableRanges = recordedRange(limit),
         ),
         playing = playing, forwardSkip = forwardSkip, actions = actions,
         isRecordingPlayback = true,

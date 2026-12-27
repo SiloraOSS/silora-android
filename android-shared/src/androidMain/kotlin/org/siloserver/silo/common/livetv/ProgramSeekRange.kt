@@ -29,6 +29,16 @@ data class ProgramSeekRange(
     val first = if (archiveEnd >= 0L) 0L else local?.first ?: last
     val canSeek = last > first
 
+    // Go live can jump past the last indexed packet. Only include actual footage
+    // and preserve any gap between the provider's archive and the local buffer.
+    val seekableRanges: List<LongRange>
+        get() = when {
+            archiveEnd < 0L -> listOfNotNull(local)
+            local == null -> listOf(0L..archiveEnd)
+            local.first > archiveEnd + 1L -> listOf(0L..archiveEnd, local)
+            else -> listOf(0L..maxOf(archiveEnd, local.last))
+        }
+
     // The marker and the return seek measure manual delay from the same buffered edge.
     fun markerOffset(behindMs: Long): Long = constrain(elapsed - behindMs, forward = true)
 

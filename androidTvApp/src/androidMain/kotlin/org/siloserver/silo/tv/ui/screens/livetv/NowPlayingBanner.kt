@@ -144,7 +144,7 @@ internal fun NowPlayingBanner(
     onRecord: (() -> Unit)? = null,
 ) = key(channel.key, replay) {
     val (programs, api) = listings
-    var now by remember { mutableLongStateOf(replay?.start ?: clockSeconds()) }
+    var wallTimeMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var videoFormat by remember(player) { mutableStateOf(player?.videoFormat) }
     var audioFormat by remember(player) { mutableStateOf(player?.audioFormat) }
     var positionMs by remember(player) { mutableLongStateOf(0L) }
@@ -163,8 +163,7 @@ internal fun NowPlayingBanner(
             // Keep the last recorded extent on screen until the new timeline arrives.
             player?.let { window.duration(it.duration, it.bufferedPosition) }
                 ?.takeIf { it > 0 }?.let { durationMs = it }
-            now = if (replay == null) (System.currentTimeMillis() - liveDelay.adaptiveMs - manualDelayMs) / 1000
-                else (replay.start + positionMs / 1000).coerceIn(replay.start, replay.end)
+            wallTimeMs = System.currentTimeMillis()
             videoFormat = player?.videoFormat
             audioFormat = player?.audioFormat
             canPause = canPlayPause()
@@ -174,6 +173,9 @@ internal fun NowPlayingBanner(
         }
     }
 
+    // The broadcast keeps advancing while a viewer pauses or watches an earlier minute.
+    val now = if (replay == null) (wallTimeMs - liveDelay.adaptiveMs - manualDelayMs) / 1000
+        else (replay.start + positionMs / 1000).coerceIn(replay.start, replay.end)
     val broadcast = broadcasts.firstOrNull { now in it.start until it.end }
     val current = state.seekProgram ?: replay ?: broadcast ?: programs.firstOrNull { now in it.start until it.end }
     val nextAfter = state.seekProgram?.start ?: replay?.start ?: now
@@ -220,8 +222,10 @@ internal fun NowPlayingBanner(
     val canGoLive = replay != null || behindLive || pending != null
     fun ProgramSeekSource?.canStart() = this == ProgramSeekSource.Local || this == ProgramSeekSource.Archive
     fun canStart(program: GuideProgram) = programRange(program).sourceForJump(0L).canStart()
-    val canRestart = onReconnect != null || (available && (replaySeek ||
-        replay == null && current != null && canStart(current)))
+    val currentRange = if (replay == null && (available || state.seekProgram != null)) {
+        current?.let(programRange)
+    } else null
+    val canRestart = onReconnect != null || replaySeek || (available && currentRange?.sourceForJump(0L).canStart())
     // Prefer native schedule boundaries. Matched XMLTV rows may also supply local-only jumps.
     fun neighbor(forward: Boolean): GuideProgram? = if (!available) null
         else current?.adjacent(broadcasts, forward) ?: current?.adjacent(programs, forward)
@@ -328,19 +332,36 @@ internal fun NowPlayingBanner(
     }
     val timing = timeline?.let { program ->
         val target = state.seekTarget?.takeIf { panel == LiveBanner.Seek }
-        val range = if (target != null) hour ?: state.seekProgram?.let(programRange) else null
+        val range = hour ?: currentRange
+        val wallSeconds = wallTimeMs / 1000L
+        // A growing catch-up snapshot may end well before the broadcast does.
+        val liveEdge = when {
+            range?.airing == true -> range.last
+            replay != null && wallSeconds in program.start until program.end ->
+                program.seekLimit(Long.MAX_VALUE, wallSeconds)
+            else -> null
+        }
         val aimed = pending?.takeIf { it.program == program }?.positionMs
         val elapsed = (timelineNow - program.start).coerceAtLeast(0) * 1000L
-        val playback = if (replay == null) elapsed else positionMs
+        val marker = when {
+            target != null -> range?.let(state::liveMarker) ?: target
+            aimed != null -> aimed
+            replay != null -> positionMs
+            liveEdge != null -> if (behindLive) liveEdge - manualDelayMs else liveEdge
+            else -> elapsed
+        }
         PlaybackTimeline(
             window = "${time(program.start)} – ${time(program.end)}",
             remaining = stringResource(R.string.live_tv_minutes_left, (program.end - timelineNow + 59) / 60),
             elapsedMs = elapsed,
             durationMs = (program.end - program.start) * 1000L,
-            markerMs = range?.let(state::liveMarker) ?: target ?: aimed ?: playback,
-            limit = if (target == null) null else range?.last ?: program.seekLimit(durationMs, clockSeconds(), positionMs),
-            first = range?.first ?: 0L,
-            airing = range?.airing == true,
+            markerMs = marker,
+            liveEdgeMs = liveEdge,
+            seekableRanges = when {
+                range != null -> range.seekableRanges
+                replaySeek -> recordedRange(program.seekLimit(durationMs, wallSeconds, positionMs))
+                else -> emptyList()
+            },
         )
     }
     val positionOverride = when {
@@ -388,15 +409,16 @@ internal fun NowPlayingBanner(
     )
 }
 
+internal fun recordedRange(limitMs: Long) = if (limitMs > 0L) listOf(0L..limitMs) else emptyList()
+
 internal class PlaybackTimeline(
     val window: String,
     val remaining: String,
     val elapsedMs: Long,
     val durationMs: Long,
     val markerMs: Long,
-    val limit: Long?,
-    val first: Long = 0L,
-    val airing: Boolean = false,
+    val liveEdgeMs: Long? = null,
+    val seekableRanges: List<LongRange> = emptyList(),
 ) {
     fun progressAt(positionMs: Long) = (positionMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
 }
@@ -569,7 +591,7 @@ internal fun PlaybackBanner(
                             else MaterialTheme.typography.labelMedium
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (refined) 14.dp else 12.dp)) {
                             Text(timing.window, color = secondary, style = labelStyle)
-                            ProgramProgress(timing, accent, Modifier.weight(1f))
+                            ProgramProgress(timing, accent, panel == LiveBanner.Seek, Modifier.weight(1f))
                             Text(timing.remaining, color = secondary, style = labelStyle)
                         }
                     }
@@ -782,42 +804,47 @@ private fun PlayerDock(
 
 @Composable
 private fun ProgramProgress(
-    timing: PlaybackTimeline, accent: Color, modifier: Modifier,
+    timing: PlaybackTimeline, accent: Color, seeking: Boolean, modifier: Modifier,
 ) {
     val position = timing.markerMs
-    val limit = timing.limit
-    val airing = timing.airing
+    val liveEdge = timing.liveEdgeMs
     val chrome = TvPlayerChrome
     // Keep the same track between the time labels. The thumb and its readout
     // use the space above the controls without resizing the row or the banner.
     BoxWithConstraints(modifier.height(16.dp), contentAlignment = Alignment.CenterStart) {
-        val first = timing.progressAt(timing.first)
-        val last = limit?.let(timing::progressAt) ?: 1f
+        val width = maxWidth
         val progress = timing.progressAt(position)
-        val start = maxWidth * first
-        val end = maxWidth * last
-        val unavailable = maxWidth - end
-        val marker = maxWidth * progress
-        val track = chrome.OverlayText.copy(alpha = .28f)
-        Box(Modifier.fillMaxWidth().height(4.dp)
-            .seekbarGlow(chrome.ProgressGlow, minOf(progress, last), first)
-            .clip(CircleShape)) {
-            Box(Modifier.fillMaxHeight().width(end).background(track))
-            Box(Modifier.fillMaxHeight().width(marker).background(accent))
-            if (start > 0.dp) Box(Modifier.fillMaxHeight().width(start).background(chrome.Scrim.copy(alpha = .65f)))
-            if (unavailable > 0.dp) Box(Modifier.offset(x = end).fillMaxHeight().width(unavailable)
-                .background(chrome.OverlayText.copy(alpha = .14f)))
+        val marker = width * progress
+        // Preserve ordinary program progress on channels without a seek window.
+        val trackAlpha = if (timing.seekableRanges.isEmpty()) .28f else .14f
+        val spans = timing.seekableRanges.ifEmpty { listOf(0L..position) }
+        val track = spans.fold(Modifier.fillMaxWidth().height(4.dp)) { bar, span ->
+            val playedEnd = minOf(progress, timing.progressAt(span.last))
+            bar.seekbarGlow(chrome.ProgressGlow, playedEnd, timing.progressAt(span.first))
         }
-        if (limit == null) return@BoxWithConstraints
-        val atLive = airing && position == limit
+        Box(track.clip(CircleShape).background(chrome.OverlayText.copy(alpha = trackAlpha))) {
+            // Expired history is muted. Only actual footage gets the brighter forward fill.
+            Box(Modifier.fillMaxHeight().width(marker).background(chrome.OverlayText.copy(alpha = .10f)))
+            for (span in spans) {
+                val start = width * timing.progressAt(span.first)
+                val end = width * timing.progressAt(span.last)
+                val segment = Modifier.offset(x = start).fillMaxHeight()
+                Box(segment.width(end - start).background(chrome.OverlayText.copy(alpha = .40f)))
+                val played = minOf(marker, end) - start
+                if (played > 0.dp) Box(segment.width(played).background(accent))
+            }
+        }
         val liveColor = Color(0xfffa5656)
-        if (airing && !atLive) {
+        if (liveEdge != null && position < liveEdge) {
+            val end = width * timing.progressAt(liveEdge)
             Box(Modifier.offset(x = end - 2.dp).size(4.dp, 16.dp).background(liveColor, CircleShape))
         }
+        if (!seeking) return@BoxWithConstraints
+        val atLive = position == liveEdge
         Box(Modifier.offset(x = marker - 8.dp).size(16.dp)
             .background(if (atLive) liveColor else chrome.Highlight, CircleShape))
-        val chipWidth = minOf(84.dp, maxWidth)
-        val chipLeft = (marker - chipWidth / 2).coerceIn(0.dp, maxWidth - chipWidth)
+        val chipWidth = minOf(84.dp, width)
+        val chipLeft = (marker - chipWidth / 2).coerceIn(0.dp, width - chipWidth)
         Box(Modifier.offset(x = chipLeft, y = if (refinedOsd) 21.dp else 24.dp).width(chipWidth).requiredHeight(24.dp)
             .background(chrome.FocusFill, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center) {

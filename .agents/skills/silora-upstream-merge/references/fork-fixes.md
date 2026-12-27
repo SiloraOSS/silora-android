@@ -2291,6 +2291,18 @@ Verify Timeshift off and a scheduled channel in `GuidePositionTest` and
 `LiveRecoveryPlayerTest`, then exercise the controls on a TV.
 Check the progress fill and seek marker on live and catch-up over light and
 dark video, including the stock style and themes with a custom progress fill.
+In both OSD styles, check `NowPlayingBanner.kt` → `ProgramProgress` before
+pressing Up and after canceling a seek. Only the thumb and readout require
+seek focus. With a three-hour show and 20 minutes of manual delay, check
+the themed history, lighter seekable footage ahead and dim future. Keep
+the red tick at the buffered live edge. Verify that adaptive delay alone
+leaves it hidden. Use `ProgramSeekRange.seekableRanges` to keep expired
+history, the archive guard and gaps after the last indexed packet dim.
+For playing catch-up use `GuideProgram.seekLimit` for the fill and the
+broadcast clock for the tick. Check a short snapshot of a growing show,
+a paused replay and a completed program without a tick. Run
+`ProgramSeekRangeTest`, `GuidePositionTest`, `LivePlaybackControlsTest`
+and `LiveRecoveryPlayerTest`.
 In `NowPlayingBanner`, read Play/Pause availability before the first focus
 request. Reserve automatic focus on Go live for unavailable playback. Let the
 controls time out during replay, then open them and press OK to pause.
@@ -2515,6 +2527,10 @@ Run `DvrPlaybackTest`, `LivePlayerToolsTest` and `LiveRecoveryPlayerTest`.
 Check Info, Controls, seek, tracks, statistics, completion and Back on
 saved, partial and growing media. Unavailable actions must be hidden or
 dimmed and inert. Verify Live TV and catch-up shortcuts after any merge.
+In `DvrPlaybackBanner`, pass the committed seek limit to `PlaybackTimeline`
+even with focus on Play/Pause. Check the lighter fill ahead as parts
+arrive and after completion. Use playable duration for partial recordings.
+Never show a broadcast tick or include scheduled but unsaved time.
 
 Keep the `DvrChangeGuard` warnings on settings, playlist changes, restore,
 sign-out and account or server removal. Keep `LiveChannelPlayer` and
