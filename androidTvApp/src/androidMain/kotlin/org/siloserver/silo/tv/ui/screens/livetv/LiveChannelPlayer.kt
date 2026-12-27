@@ -162,6 +162,7 @@ internal fun LiveChannelPlayer(
     guideInactivityTimer: GuideInactivityTimer? = null,
     liveShortcutFor: (TvRemoteButton) -> LiveTvShortcutAction = { LiveTvShortcutAction.Default },
     searchOpen: Boolean = false,
+    inPreview: Boolean = !fullscreen,
     onSearch: () -> Unit = {},
     onSettings: (ReplayRequest?) -> Unit = {},
     verifiedConnections: Int? = null,
@@ -1002,7 +1003,7 @@ internal fun LiveChannelPlayer(
         // A decoded frame may arrive while the tune timer is still running.
         val background = split.expandedKey?.let { it != channel.key } == true
         if (tuningLive && incoming == null && !background) Box(Modifier.fillMaxSize().background(Color.Black))
-        if (!fullscreen) {
+        if (inPreview) {
             val caption = when (status) {
                 R.string.dvr_connection_busy -> stringResource(R.string.dvr_connection_busy)
                 R.string.live_tv_unavailable, R.string.live_tv_replay_ended ->

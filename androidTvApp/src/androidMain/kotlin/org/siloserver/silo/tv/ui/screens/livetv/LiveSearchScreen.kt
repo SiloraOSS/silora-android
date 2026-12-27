@@ -144,7 +144,7 @@ internal fun LiveSearchScreen(
     LaunchedEffect(Unit) { field.requestFocus() }
     Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal = 48.dp, vertical = 20.dp)) {
         Column(
-            Modifier.fillMaxWidth().padding(end = previewSpace).height(if (previewSpace > 0.dp) 184.dp else 160.dp),
+            Modifier.liveGuideHeader(previewSpace).heightIn(min = 160.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(R.string.live_tv_search), color = colors.onBackground,

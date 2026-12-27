@@ -1579,8 +1579,12 @@ menu back to its shortcut. Open Settings with Live TV selected and check
 `LiveGuideVisit` reopens at Now on the tuned channel with the new layout.
 Check preview off, disabling Live TV, and player release on tab changes.
 Check that **Search** above Live TV in `LiveNavigationSidebar` opens
-`LiveSearchScreen` with the full **Live TV Search** title. Preserve the
-playing preview, keyboard and remote focus. Use `rememberTvVoiceSearch` from
+`LiveSearchScreen` with the full **Live TV Search** title. In `TvLiveScreen`,
+use the same tuned player and preview space as Sports Guide for both Search
+entry points. Keep the field and filters beside the picture with
+`liveGuideHeader`, then span the screen with the tabs and results. Check
+both row heights and a full-width header with preview off or no tune.
+Preserve keyboard and remote focus. Use `rememberTvVoiceSearch` from
 `TvVoiceSearch.kt` for both Live TV Search entry points. Verify Right from the
 field reaches the microphone, then Clear. Without a recognizer, skip the
 microphone. Only OK on the microphone should start recognition. Check a
@@ -2317,8 +2321,11 @@ With no history, go directly between controls and tools.
 In `LivePlayerTools`, keep Settings and Search in the row beside CC and Audio.
 Open the existing Live TV Settings category, then verify Back restores the
 full-screen tune through `LiveGuideVisit`, including a paused catch-up position
-and preview disabled. Search overlays the same player and owns remote focus.
-Back reveals playback without another media request. Selecting a result uses
+and preview disabled. Search owns remote focus. Keep `LiveChannelPlayer` in
+the full-screen session while showing the preview, or behind Search with
+preview off. Check tuning and replay captions, then press Back during live
+and paused playback. Verify the same position and play state, with no extra
+media request or history entry. Selecting a result uses
 the normal live or catch-up tune path. Run `LiveTvCacheReturnTest` and check
 both shortcuts with a physical remote on a TV.
 Up shows details for the tuned program. In `NowPlayingBanner`, keep the

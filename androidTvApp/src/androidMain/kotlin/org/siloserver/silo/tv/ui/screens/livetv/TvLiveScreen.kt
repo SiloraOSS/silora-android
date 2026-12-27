@@ -1149,7 +1149,11 @@ private fun LiveBrowser(
         true
     }
     val sideMargin = if (!browsing && (hasGrid || loading)) GuideEdge else LiveSideMargin
-    val previewSpace = if (guide.showPreview && (hasGrid || tunedChannel != null)) guide.previewWidth + 16.dp else 0.dp
+    // Search from Player tools keeps the full-screen session so Back restores the same playback state.
+    val playerInPreview = guide.showPreview && (!fullscreen || searching)
+    val previewSpace = if (playerInPreview && (tunedChannel != null || (!browsing && hasGrid))) {
+        guide.previewWidth + 16.dp
+    } else 0.dp
     val header = Modifier.layout { measurable, constraints ->
         val child = measurable.measure(constraints.offset(horizontal = -slide.value.roundToPx()))
         layout(child.width, child.height) { child.placeRelative(0, 0) }
@@ -1187,20 +1191,20 @@ private fun LiveBrowser(
         true
     }) {
         if (searching) {
-            LiveSearchScreen(sources, if (fullscreen) 0.dp else previewSpace, guide.showLogos,
+            LiveSearchScreen(sources, previewSpace, guide.showLogos,
                 hiddenChannels, includeHiddenInSearch == true, ::toggleSearchHidden) { channel, program ->
                 searching = false
                 playSelection(channel, program)
             }
         } else if (!fullscreen && shelf != null) {
-            dvr.Recordings(shelf, navigation, if (tunedChannel != null) previewSpace else 0.dp)
+            dvr.Recordings(shelf, navigation, previewSpace)
         } else if (!fullscreen && sportsOpen) {
             TvSportsGuide(
                 state = sports,
                 sources = sources,
                 hiddenChannels = hiddenChannels,
                 list = sportsList,
-                previewSpace = if (tunedChannel != null) previewSpace else 0.dp,
+                previewSpace = previewSpace,
                 showLogos = guide.showLogos,
                 onBack = {
                     sports.closeDetails()
@@ -1358,13 +1362,11 @@ private fun LiveBrowser(
             )
         }
         tunedChannel?.takeIf { dvr?.playback == null }?.let { channel ->
-            // Leave the full-screen player composed under Search so Back can
-            // reveal the same stream, even with the guide preview disabled.
-            val video = if (fullscreen) Modifier.fillMaxSize().zIndex(if (searching) -1f else 0f)
-            else Modifier.align(Alignment.TopEnd)
+            val video = if (playerInPreview) Modifier.align(Alignment.TopEnd)
                 .padding(top = if (guide.standardPreview) StandardGuideTop else 24.dp, end = sideMargin)
                 .width(guide.previewWidth).aspectRatio(16f / 9f)
                 .shadow(6.dp, RoundedCornerShape(8.dp), clip = true)
+            else Modifier.fillMaxSize().zIndex(if (searching) -1f else 0f)
             val playing = sources.getValue(channel.playlist)
             // Only decorate the player labels. Persist the original name so renames take effect.
             val fromSports = tuned?.fromSports == true
@@ -1423,6 +1425,7 @@ private fun LiveBrowser(
                 logo = playing.logo(channel),
                 schedules = playing.schedules,
                 fullscreen = fullscreen,
+                inPreview = playerInPreview,
                 bannerState = banner,
                 modifier = video,
                 archiveDays = playing.days(channel),
