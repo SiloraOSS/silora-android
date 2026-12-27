@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -39,10 +40,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Text
@@ -62,15 +65,21 @@ import org.siloserver.silo.tv.ui.screens.player.ProvideTvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerType
 import org.siloserver.silo.tv.ui.theme.TvRailScrollSpec
 import org.siloserver.silo.updates.InstallMethod
+import org.siloserver.silo.updates.PlaybackWarning
 import org.siloserver.silo.updates.ShizukuState
 import org.siloserver.silo.updates.SiloraUpdates
 import org.siloserver.silo.updates.UpdateCheckInterval
 import org.siloserver.silo.updates.UpdatePrompt
+import org.siloserver.silo.updates.UpdateSettings
 import org.siloserver.silo.updates.UpdateState
 import org.siloserver.silo.updates.UpdateStatus
+import org.siloserver.silo.updates.deferralLimitLabel
 import org.siloserver.silo.updates.formatUpdateCheckHour
 import org.siloserver.silo.updates.openInstallPermissionSettings
 import org.siloserver.silo.updates.openUpdateStorageSettings
+import org.siloserver.silo.updates.playbackDeferralStatus
+import org.siloserver.silo.updates.playbackLimitLabel
+import org.siloserver.silo.updates.playbackWarningMessage
 import org.siloserver.silo.updates.R as UpdatesR
 
 @Composable
@@ -81,6 +90,7 @@ internal fun TvUpdatesSettingsPane(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val windowInfo = LocalWindowInfo.current
     val updates = remember(context) { SiloraUpdates.get(context) }
     val state by updates.state.collectAsState()
@@ -241,6 +251,24 @@ internal fun TvUpdatesSettingsPane(
                 SettingsFooterText(text = stringResource(UpdatesR.string.updates_wait_until_playback_stops_description))
             }
         }
+        if (state.settings.automatic && state.settings.waitUntilPlaybackStops) {
+            item(key = "playbackLimitHours") {
+                SettingsValueRow(
+                    label = stringResource(UpdatesR.string.updates_playback_limit),
+                    value = resources.playbackLimitLabel(state.settings.playbackLimitHours),
+                    caption = stringResource(UpdatesR.string.updates_playback_limit_description),
+                    onClick = { picker = UpdatePicker.PlaybackLimit },
+                )
+            }
+            item(key = "maxPlaybackDeferrals") {
+                SettingsValueRow(
+                    label = stringResource(UpdatesR.string.updates_deferral_limit),
+                    value = resources.deferralLimitLabel(state.settings.maxPlaybackDeferrals),
+                    caption = stringResource(UpdatesR.string.updates_deferral_limit_description),
+                    onClick = { picker = UpdatePicker.DeferralLimit },
+                )
+            }
+        }
         item(key = "notifyAfterAutomaticInstall") {
             val automatic = state.settings.automatic
             SettingsToggleRow(
@@ -301,6 +329,26 @@ internal fun TvUpdatesSettingsPane(
             },
             onDismiss = { picker = null },
         )
+        UpdatePicker.PlaybackLimit -> TvSettingsPickerSheet(
+            title = stringResource(UpdatesR.string.updates_playback_limit),
+            options = UpdateSettings.PLAYBACK_HOURS.map { PickerOption(it.toString(), resources.playbackLimitLabel(it)) },
+            selectedId = state.settings.playbackLimitHours.toString(),
+            onSelect = { id ->
+                updates.setSettings(state.settings.copy(playbackLimitHours = id.toInt()))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
+        UpdatePicker.DeferralLimit -> TvSettingsPickerSheet(
+            title = stringResource(UpdatesR.string.updates_deferral_limit),
+            options = UpdateSettings.DEFERRAL_LIMITS.map { PickerOption(it.toString(), resources.deferralLimitLabel(it)) },
+            selectedId = state.settings.maxPlaybackDeferrals.toString(),
+            onSelect = { id ->
+                updates.setSettings(state.settings.copy(maxPlaybackDeferrals = id.toInt()))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
         null -> Unit
     }
 
@@ -320,7 +368,7 @@ internal fun TvUpdatesSettingsPane(
     }
 }
 
-private enum class UpdatePicker { Interval, Hour, Method }
+private enum class UpdatePicker { Interval, Hour, Method, PlaybackLimit, DeferralLimit }
 
 @Composable
 internal fun TvUpdateDialogs(updates: SiloraUpdates, ready: Boolean, launch: Int) {
@@ -332,6 +380,18 @@ internal fun TvUpdateDialogs(updates: SiloraUpdates, ready: Boolean, launch: Int
     val noticePending = state.standaloneUpdaterNoticePending
     val whatChanged = state.whatChanged
     var prompt by remember { mutableStateOf<UpdatePrompt?>(null) }
+    var warningHostActive by remember { mutableStateOf(false) }
+
+    if (ready && LocalActivity.current?.isInPictureInPictureMode == false) {
+        LifecycleResumeEffect(updates) {
+            val host = updates.attachPlaybackWarningHost()
+            warningHostActive = true
+            onPauseOrDispose {
+                warningHostActive = false
+                host.close()
+            }
+        }
+    }
 
     LaunchedEffect(updates, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -362,7 +422,14 @@ internal fun TvUpdateDialogs(updates: SiloraUpdates, ready: Boolean, launch: Int
         }
     }
 
-    if (ready && prompt == UpdatePrompt.UPDATE_AVAILABLE && release != null && !state.busy) {
+    val warning = state.playbackWarning
+    if (ready && warningHostActive && warning != null) {
+        TvPlaybackUpdateWarning(
+            warning = warning,
+            onKeepWatching = { updates.respondToPlaybackWarning(warning.id, defer = true) },
+            onInstall = { updates.respondToPlaybackWarning(warning.id, defer = false) },
+        )
+    } else if (ready && prompt == UpdatePrompt.UPDATE_AVAILABLE && release != null && !state.busy) {
         val dismiss = {
             updates.dismissUpdateOffer(release.versionCode)
             prompt = null
@@ -394,6 +461,31 @@ internal fun TvUpdateDialogs(updates: SiloraUpdates, ready: Boolean, launch: Int
             updates.dismissWhatChanged()
             prompt = null
         }
+    }
+}
+
+@Composable
+private fun TvPlaybackUpdateWarning(
+    warning: PlaybackWarning,
+    onKeepWatching: () -> Unit,
+    onInstall: () -> Unit,
+) {
+    ProvideTvPlayerChrome {
+        TvDialog(
+            title = stringResource(UpdatesR.string.updates_warning_title),
+            message = LocalResources.current.playbackWarningMessage(warning),
+            width = 690.dp,
+            initialFocusIndex = 0,
+            useNavigationActions = true,
+            actions = buildList {
+                if (warning.deferralsRemaining != 0) {
+                    add(TvDialogAction(stringResource(UpdatesR.string.updates_keep_watching), onKeepWatching))
+                }
+                add(TvDialogAction(stringResource(R.string.updates_install_now), onInstall))
+            },
+            // Back leaves the countdown running. Only an explicit choice can spend a deferral.
+            onDismissRequest = {},
+        )
     }
 }
 
@@ -481,7 +573,7 @@ private fun UpdateState.statusText(): String = detail ?: when (status) {
     UpdateStatus.AVAILABLE -> stringResource(R.string.updates_available, release?.versionName.orEmpty())
     UpdateStatus.DOWNLOADING -> stringResource(R.string.updates_downloading)
     UpdateStatus.INSTALLING -> stringResource(R.string.updates_installing)
-    UpdateStatus.WAITING_FOR_PLAYBACK -> stringResource(R.string.updates_waiting)
+    UpdateStatus.WAITING_FOR_PLAYBACK -> LocalResources.current.playbackDeferralStatus(this, R.string.updates_waiting)
     UpdateStatus.NEEDS_CONFIRMATION -> stringResource(R.string.updates_confirmation)
     UpdateStatus.NEEDS_INSTALL_PERMISSION -> stringResource(R.string.updates_permission)
     UpdateStatus.NEEDS_STORAGE -> stringResource(UpdatesR.string.updates_needs_storage)

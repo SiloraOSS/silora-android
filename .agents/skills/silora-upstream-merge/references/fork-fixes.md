@@ -3205,6 +3205,30 @@ migrating the Android Gradle plugin. Compile the phone with and without
 `ShellPackageInstallerTest` cover these paths. When installer device testing
 is in scope, use a signed sideload build.
 
+### Automatic installs during playback
+
+- In `UpdateState.kt`, verify fresh and upgraded devices use 6 hours and 3
+  deferrals. Hide both controls when automatic installs or **Wait until
+  playback stops** is off. Check saved values, Disabled and Unlimited.
+  Keep the deferral count per installed build through restarts and newer
+  offers. An idle early retry may install. A retry of a skipped check cannot
+  spend a second deferral or force a warning after the final skip.
+- In `UpdatePlayback.kt`, check the real service player from both Application
+  classes and the independent Live TV owners. Trace TV retunes and Multiview
+  in `LiveChannelPlayer.kt`, phone changes in `PhonePlayerLifecycle.kt` and
+  background audio. A real exit starts a fresh clock. `RecordingService.kt`
+  registers separately so recording always blocks automatic installation,
+  even with playback protection off or the budget exhausted.
+- In `SiloraUpdates.kt` and `PlaybackInstallGuard.kt`, check both installers
+  before downloading, after verification and immediately before submission.
+  At either limit, show the verified update through `PlaybackWarning.kt`,
+  `TvUpdateDialogs` or the foreground phone window (including `PlayerActivity`).
+  Check 60 seconds, focus on **Keep watching**, one deferral until the next
+  scheduled check, **Install now**, expiry and a final warning with no deferral.
+  Check cancellation, no host, PiP, stale clicks, a new session during the
+  write, unknown playback and recording during the warning. Run
+  `PlaybackInstallGuardTest`, `UpdatePlaybackTest` and `LiveRecoveryPlayerTest`.
+
 ### Updater during episode changes
 
 When upstream changes Up Next timing, shuffle selection, or how the player
@@ -3219,7 +3243,7 @@ video and Live TV. Check `VideoPlaybackActivity.kt`, `PlayerScreen`,
 `TvPlayerScreen`, `LiveChannelPlayer`, `PhonePlayerLifecycle` and both
 `PhoneUpdates` variants. The Play variant must compile without the updater.
 Sample owners before and after the media controller connects. Preserve
-`SiloraUpdates.backgroundInstallBlock` and the final Standard and Shizuku
+`PlaybackInstallGuard.block` and the final Standard and Shizuku
 commit callbacks. Keep the manual installer, opt-out and permissions intact.
 
 Run `UpdatePolicyTest`, `UpdatePlaybackTest`, `AutomaticInstallPlaybackTest`,
@@ -3228,7 +3252,7 @@ Run `UpdatePolicyTest`, `UpdatePlaybackTest`, `AutomaticInstallPlaybackTest`,
 and **Wait until playback stops** enabled, check a signed test update through
 movie pause, episode countdown, delayed shuffle resolution and handoff.
 Also check guide and sports previews, retunes, retries, replay, Timeshift,
-Multiview and phone PiP. Keep offers hidden and automatic installs deferred
+Multiview and phone PiP. Keep ordinary offers hidden and apply playback limits
 during a resumable pause. Verify the next eligible retry after exit, terminal
 failure or EOF with no automatic successor. A stale paused service queue
 without a video owner must not block that retry.

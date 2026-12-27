@@ -32,36 +32,54 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
 import org.siloserver.silo.android.R
+import org.siloserver.silo.android.SiloPresence
+import org.siloserver.silo.android.SiloWindow
 import org.siloserver.silo.common.player.ActivePlayerHolder
 import org.siloserver.silo.common.ui.formatReleaseHighlights
 import org.siloserver.silo.updates.InstallMethod
+import org.siloserver.silo.updates.PlaybackWarning
 import org.siloserver.silo.updates.SiloraUpdates
 import org.siloserver.silo.updates.UpdateCheckInterval
 import org.siloserver.silo.updates.UpdatePlayback
 import org.siloserver.silo.updates.UpdatePrompt
+import org.siloserver.silo.updates.UpdateSettings
 import org.siloserver.silo.updates.UpdateState
 import org.siloserver.silo.updates.UpdateStatus
+import org.siloserver.silo.updates.deferralLimitLabel
 import org.siloserver.silo.updates.formatUpdateCheckHour
 import org.siloserver.silo.updates.openInstallPermissionSettings
 import org.siloserver.silo.updates.openUpdateStorageSettings
+import org.siloserver.silo.updates.playbackDeferralStatus
+import org.siloserver.silo.updates.playbackLimitLabel
+import org.siloserver.silo.updates.playbackWarningMessage
 import org.siloserver.silo.updates.R as UpdatesR
 
 internal object PhoneUpdates {
     const val available = true
 
     fun trackPlayback(active: () -> Boolean) = UpdatePlayback.track(active)
+
+    fun observePlayer(holder: ActivePlayerHolder) = UpdatePlayback.observePlayer(holder.player)
+
+    fun playbackChanged() = UpdatePlayback.playbackChanged()
 
     fun onLaunch(context: Context) {
         SiloraUpdates.get(context).launch()
@@ -187,6 +205,20 @@ internal object PhoneUpdates {
                         enabled = state.settings.automatic,
                         onCheckedChange = updates::setWaitUntilPlaybackStops,
                     )
+                    if (state.settings.automatic && state.settings.waitUntilPlaybackStops) {
+                        SettingsNavigationRow(
+                            label = stringResource(UpdatesR.string.updates_playback_limit),
+                            description = stringResource(UpdatesR.string.updates_playback_limit_description),
+                            value = LocalResources.current.playbackLimitLabel(state.settings.playbackLimitHours),
+                            onClick = { picker = UpdatePicker.PlaybackLimit },
+                        )
+                        SettingsNavigationRow(
+                            label = stringResource(UpdatesR.string.updates_deferral_limit),
+                            description = stringResource(UpdatesR.string.updates_deferral_limit_description),
+                            value = LocalResources.current.deferralLimitLabel(state.settings.maxPlaybackDeferrals),
+                            onClick = { picker = UpdatePicker.DeferralLimit },
+                        )
+                    }
                     SettingsSwitchRow(
                         label = stringResource(UpdatesR.string.updates_notify_on_automatic_install),
                         checked = state.settings.notifyOnAutomaticInstall,
@@ -244,6 +276,28 @@ internal object PhoneUpdates {
                 },
                 onDismiss = { picker = null },
             )
+            UpdatePicker.PlaybackLimit -> UpdatePickerDialog(
+                title = stringResource(UpdatesR.string.updates_playback_limit),
+                options = UpdateSettings.PLAYBACK_HOURS,
+                selection = state.settings.playbackLimitHours,
+                label = { LocalResources.current.playbackLimitLabel(it) },
+                onSelect = {
+                    updates.setSettings(state.settings.copy(playbackLimitHours = it))
+                    picker = null
+                },
+                onDismiss = { picker = null },
+            )
+            UpdatePicker.DeferralLimit -> UpdatePickerDialog(
+                title = stringResource(UpdatesR.string.updates_deferral_limit),
+                options = UpdateSettings.DEFERRAL_LIMITS,
+                selection = state.settings.maxPlaybackDeferrals,
+                label = { LocalResources.current.deferralLimitLabel(it) },
+                onSelect = {
+                    updates.setSettings(state.settings.copy(maxPlaybackDeferrals = it))
+                    picker = null
+                },
+                onDismiss = { picker = null },
+            )
             null -> Unit
         }
 
@@ -270,6 +324,14 @@ internal object PhoneUpdates {
     }
 
     @Composable
+    fun PlayerWarning() {
+        val context = LocalContext.current
+        val updates = remember(context) { SiloraUpdates.get(context) }
+        val state by updates.state.collectAsStateWithLifecycle()
+        PlaybackWarningHost(updates, state.playbackWarning)
+    }
+
+    @Composable
     fun Dialogs(ready: Boolean, launch: Int) {
         val context = LocalContext.current
         val playerHolder = koinInject<ActivePlayerHolder>()
@@ -280,6 +342,10 @@ internal object PhoneUpdates {
         val noticePending = state.standaloneUpdaterNoticePending
         val whatChanged = state.whatChanged
         var prompt by remember { mutableStateOf<UpdatePrompt?>(null) }
+
+        // Solo video has its own activity. Only the front window should host the countdown.
+        val front by koinInject<SiloPresence>().front.collectAsStateWithLifecycle()
+        if (ready && front == SiloWindow.App) PlaybackWarningHost(updates, state.playbackWarning)
 
         LaunchedEffect(updates, lifecycle, ready) {
             if (!ready) return@LaunchedEffect
@@ -310,6 +376,7 @@ internal object PhoneUpdates {
                 }
             }
         }
+        if (state.playbackWarning != null) return
         if (ready && prompt == UpdatePrompt.UPDATE_AVAILABLE && release != null && !state.busy) {
             val dismiss = {
                 updates.dismissUpdateOffer(release.versionCode)
@@ -381,7 +448,47 @@ internal object PhoneUpdates {
     }
 }
 
-private enum class UpdatePicker { Interval, Hour, Method }
+@Composable
+private fun PlaybackWarningHost(updates: SiloraUpdates, warning: PlaybackWarning?) {
+    LifecycleResumeEffect(updates) {
+        val host = updates.attachPlaybackWarningHost()
+        onPauseOrDispose { host.close() }
+    }
+    if (warning == null) return
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    if (lifecycleState != Lifecycle.State.RESUMED) return
+
+    AlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        title = { Text(stringResource(UpdatesR.string.updates_warning_title)) },
+        text = {
+            Text(
+                text = LocalResources.current.playbackWarningMessage(warning),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { updates.respondToPlaybackWarning(warning.id, defer = false) }) {
+                Text(stringResource(R.string.updates_install_now))
+            }
+        },
+        dismissButton = {
+            if (warning.deferralsRemaining != 0) {
+                val keepWatching = remember { FocusRequester() }
+                LaunchedEffect(warning.id) { keepWatching.requestFocus() }
+                TextButton(
+                    onClick = { updates.respondToPlaybackWarning(warning.id, defer = true) },
+                    modifier = Modifier.focusRequester(keepWatching),
+                ) {
+                    Text(stringResource(UpdatesR.string.updates_keep_watching))
+                }
+            }
+        },
+    )
+}
+
+private enum class UpdatePicker { Interval, Hour, Method, PlaybackLimit, DeferralLimit }
 
 @Composable
 private fun <T> UpdatePickerDialog(
@@ -440,7 +547,7 @@ private fun UpdateState.statusText(): String = detail ?: when (status) {
     UpdateStatus.AVAILABLE -> stringResource(R.string.updates_available, release?.versionName.orEmpty())
     UpdateStatus.DOWNLOADING -> stringResource(R.string.updates_downloading)
     UpdateStatus.INSTALLING -> stringResource(R.string.updates_installing)
-    UpdateStatus.WAITING_FOR_PLAYBACK -> stringResource(R.string.updates_waiting)
+    UpdateStatus.WAITING_FOR_PLAYBACK -> LocalResources.current.playbackDeferralStatus(this, R.string.updates_waiting)
     UpdateStatus.NEEDS_CONFIRMATION -> stringResource(R.string.updates_confirmation)
     UpdateStatus.NEEDS_INSTALL_PERMISSION -> stringResource(R.string.updates_permission)
     UpdateStatus.NEEDS_STORAGE -> stringResource(UpdatesR.string.updates_needs_storage)

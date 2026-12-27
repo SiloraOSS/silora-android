@@ -13,6 +13,7 @@ import org.siloserver.silo.android.di.androidModule
 import org.siloserver.silo.android.downloads.AppWorkerFactory
 import org.siloserver.silo.android.notifications.NotificationsForegroundStarter
 import org.siloserver.silo.android.push.AndroidPushRegistrationStarter
+import org.siloserver.silo.android.ui.screens.settings.PhoneUpdates
 import org.siloserver.silo.common.di.playerInfraModule
 import org.siloserver.silo.common.ui.marquee.marqueeModule
 import org.siloserver.silo.common.di.watchPartyModule
@@ -58,6 +59,7 @@ class SiloApplication : Application(), Configuration.Provider, SingletonImageLoa
             modules(sharedModules() + playerModule + playerInfraModule + marqueeModule + watchPartyModule + adminModule + androidModule + diagnosticsModule)
         }
         DiagnosticsStartup.startCoordinator { koinApp.koin.get<DiagnosticsCoordinator>() }
+        if (PhoneUpdates.available) PhoneUpdates.observePlayer(koinApp.koin.get())
         // Account-scoped preferences and local state: adopt pre-account values
         // into the migrated account (synchronously, before any store reads
         // them), purge signed-out accounts, and remember the last tile.

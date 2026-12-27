@@ -1,6 +1,7 @@
 package org.siloserver.silo.updates
 
 import android.content.Context
+import androidx.core.content.edit
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -32,6 +33,8 @@ enum class UpdateCheckInterval(val hours: Int) {
 
 private const val DEFAULT_CHECK_HOUR = 3
 private const val DEFAULT_WAIT_UNTIL_PLAYBACK_STOPS = true
+private const val DEFAULT_PLAYBACK_HOURS = 6
+private const val DEFAULT_MAX_DEFERRALS = 3
 private const val PENDING_INSTALL_NOTIFICATION = "pending-install-notification"
 private const val SNOOZED_VERSION = "later-version"
 private const val SNOOZE_UNTIL = "later-until"
@@ -44,11 +47,21 @@ data class UpdateSettings(
     val notifyOnAutomaticInstall: Boolean = false,
     val showWhatChanged: Boolean = true,
     val waitUntilPlaybackStops: Boolean = DEFAULT_WAIT_UNTIL_PLAYBACK_STOPS,
+    val playbackLimitHours: Int = DEFAULT_PLAYBACK_HOURS,
+    val maxPlaybackDeferrals: Int = DEFAULT_MAX_DEFERRALS,
 ) {
     internal val dailyCheckHour: Int? get() = checkHour.takeIf { interval == UpdateCheckInterval.CUSTOM }
 
-    internal fun normalized(): UpdateSettings =
-        if (!interval.enabled && automatic) copy(automatic = false) else this
+    internal fun normalized(): UpdateSettings = copy(
+        automatic = interval.enabled && automatic,
+        playbackLimitHours = playbackLimitHours.takeIf { it in PLAYBACK_HOURS } ?: DEFAULT_PLAYBACK_HOURS,
+        maxPlaybackDeferrals = maxPlaybackDeferrals.takeIf { it in DEFERRAL_LIMITS } ?: DEFAULT_MAX_DEFERRALS,
+    )
+
+    companion object {
+        val PLAYBACK_HOURS = listOf(0, 2, 4, 6, 8, 12, 24)
+        val DEFERRAL_LIMITS = listOf(1, 2, 3, 4, 5, 0)
+    }
 }
 
 enum class UpdateStatus {
@@ -67,6 +80,8 @@ data class UpdateState(
     val detail: String? = null,
     val standaloneUpdaterNoticePending: Boolean = false,
     val whatChanged: String? = null,
+    val playbackWarning: PlaybackWarning? = null,
+    val playbackDeferrals: Int = 0,
 ) {
     val busy: Boolean
         get() = status in listOf(UpdateStatus.CHECKING, UpdateStatus.DOWNLOADING, UpdateStatus.INSTALLING)
@@ -127,6 +142,8 @@ internal class UpdateStore(context: Context) {
         notifyOnAutomaticInstall = prefs.getBoolean("notify-on-automatic-install", false),
         showWhatChanged = prefs.getBoolean("show-what-changed", true),
         waitUntilPlaybackStops = prefs.getBoolean("wait-until-playback-stops", DEFAULT_WAIT_UNTIL_PLAYBACK_STOPS),
+        playbackLimitHours = prefs.getInt("playback-limit-hours", DEFAULT_PLAYBACK_HOURS),
+        maxPlaybackDeferrals = prefs.getInt("max-playback-deferrals", DEFAULT_MAX_DEFERRALS),
     ).normalized()
 
     fun save(settings: UpdateSettings) {
@@ -140,6 +157,8 @@ internal class UpdateStore(context: Context) {
             .putBoolean("notify-on-automatic-install", settings.notifyOnAutomaticInstall)
             .putBoolean("show-what-changed", settings.showWhatChanged)
             .putBoolean("wait-until-playback-stops", settings.waitUntilPlaybackStops)
+            .putInt("playback-limit-hours", settings.playbackLimitHours)
+            .putInt("max-playback-deferrals", settings.maxPlaybackDeferrals)
             .also { if (!settings.notifyOnAutomaticInstall) it.remove(PENDING_INSTALL_NOTIFICATION) }
             .apply()
     }
@@ -149,6 +168,36 @@ internal class UpdateStore(context: Context) {
     }
 
     fun checkedAt(): Long = prefs.getLong("checked", 0)
+
+    // Tie the budget to the installed build. A newer available release must not
+    // give an always-on TV a fresh budget before it has installed anything.
+    fun playbackDeferrals(installedCode: Long): PlaybackDeferrals {
+        if (prefs.getLong("deferred-from-build", 0) != installedCode) return PlaybackDeferrals()
+        return PlaybackDeferrals(
+            count = prefs.getInt("playback-deferrals", 0),
+            deferredThisCheck = prefs.getBoolean("deferred-this-check", false),
+            keepWatching = prefs.getBoolean("keep-watching", false),
+        )
+    }
+
+    fun startPlaybackCheck(installedCode: Long, retry: Boolean): PlaybackDeferrals {
+        val saved = playbackDeferrals(installedCode)
+        if (retry || !saved.deferredThisCheck) return saved
+        prefs.edit {
+            remove("deferred-this-check")
+            remove("keep-watching")
+        }
+        return PlaybackDeferrals(saved.count)
+    }
+
+    fun recordPlaybackDeferral(installedCode: Long, deferrals: PlaybackDeferrals) {
+        prefs.edit {
+            putLong("deferred-from-build", installedCode)
+            putInt("playback-deferrals", deferrals.count)
+            putBoolean("deferred-this-check", deferrals.deferredThisCheck)
+            putBoolean("keep-watching", deferrals.keepWatching)
+        }
+    }
 
     fun checkAttemptedAt(): Long = prefs.getLong("check-attempted", checkedAt())
 
@@ -203,6 +252,10 @@ internal class UpdateStore(context: Context) {
     fun finish(confirmationVersion: Long = 0, installedVersion: Long = 0, notify: Boolean = false): Boolean =
         prefs.edit().remove("attempt").putLong("confirmation", confirmationVersion)
             .putLong("installed", installedVersion)
+            .also {
+                if (installedVersion > 0) it.remove("deferred-from-build").remove("playback-deferrals")
+                    .remove("deferred-this-check").remove("keep-watching")
+            }
             .also { if (notify) it.putLong(PENDING_INSTALL_NOTIFICATION, installedVersion) }
             .commit()
 

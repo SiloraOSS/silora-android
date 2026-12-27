@@ -204,11 +204,15 @@ internal fun PhonePlaybackLifecycle(
         startIfUnlocked()
         // One owner follows the selected channel through PiP, replay restoration,
         // reconnects and Multiview promotion. An unavailable tune has exhausted retries.
-        val registration = PhoneUpdates.trackPlayback {
-            playback.session?.let { !it.unavailable }
-                ?: (starting?.isActive == true && profileSelectionRequired?.value != true)
-        }
+        fun watching() = playback.multiview.slots.any { it.tile != null } ||
+            (playback.session?.let { !it.unavailable }
+                ?: (starting?.isActive == true && profileSelectionRequired?.value != true))
+        val registration = PhoneUpdates.trackPlayback(::watching)
+        val changes = if (PhoneUpdates.available) scope.launch {
+            snapshotFlow { watching() }.collect { PhoneUpdates.playbackChanged() }
+        } else null
         onStopOrDispose {
+            changes?.cancel()
             registration.close()
             identity.cancel()
             context.unregisterReceiver(receiver)

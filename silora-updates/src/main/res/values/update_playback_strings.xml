@@ -1,5 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="updates_wait_until_playback_stops">Wait until playback stops</string>
-    <string name="updates_wait_until_playback_stops_description">Turning this off may interrupt playback during an automatic update.</string>
+    <string name="updates_wait_until_playback_stops_description">Turning this off can interrupt playback without warning.</string>
+    <string name="updates_playback_deferred">Update deferred during playback (%1$d of %2$d)</string>
+    <string name="updates_playback_limit">Ignore long playback sessions</string>
+    <string name="updates_playback_limit_description">At this limit, Silora gives you 60 seconds before installing. Changing channels keeps the timer running.</string>
+    <string name="updates_deferral_limit">Maximum update deferrals</string>
+    <string name="updates_deferral_limit_description">Skipped installs and Keep watching both count. Once you reach the limit, Silora installs the update after a 60-second warning.</string>
+    <string name="updates_limit_disabled">Disabled</string>
+    <string name="updates_limit_unlimited">Unlimited</string>
+    <plurals name="updates_limit_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <string name="updates_warning_title">Automatic update</string>
+    <plurals name="updates_warning_message">
+        <item quantity="one">Silora will interrupt playback to install an update in %1$d second.</item>
+        <item quantity="other">Silora will interrupt playback to install an update in %1$d seconds.</item>
+    </plurals>
+    <plurals name="updates_deferrals_remaining">
+        <item quantity="one">You have %1$d deferral left.</item>
+        <item quantity="other">You have %1$d deferrals left.</item>
+    </plurals>
+    <string name="updates_warning_final">You’ve used all your deferrals.</string>
+    <string name="updates_keep_watching">Keep watching</string>
 </resources>

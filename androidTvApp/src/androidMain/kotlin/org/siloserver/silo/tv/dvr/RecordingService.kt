@@ -53,7 +53,7 @@ class RecordingService : Service() {
             .build()
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
         ServiceCompat.startForeground(this, 7411, notification, type)
-        if (protection == null) protection = UpdatePlayback.track { true }
+        if (protection == null) protection = UpdatePlayback.trackRecording()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

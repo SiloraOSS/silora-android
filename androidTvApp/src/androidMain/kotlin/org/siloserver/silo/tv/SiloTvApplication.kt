@@ -15,7 +15,9 @@ import org.siloserver.silo.common.direct.SiloDirectStarter
 import org.siloserver.silo.common.diagnostics.DiagnosticsCoordinator
 import org.siloserver.silo.common.diagnostics.DiagnosticsStartup
 import org.siloserver.silo.common.diagnostics.diagnosticsModule
+import org.siloserver.silo.common.player.ActivePlayerHolder
 import org.siloserver.silo.di.sharedModules
+import org.siloserver.silo.updates.UpdatePlayback
 import org.siloserver.silo.tv.di.androidTvModule
 import org.siloserver.silo.tv.watchnext.TvWorkerFactory
 import kotlinx.coroutines.delay
@@ -55,6 +57,7 @@ class SiloTvApplication : Application(), Configuration.Provider, SingletonImageL
             modules(sharedModules() + playerModule + playerInfraModule + marqueeModule + watchPartyModule + adminModule + androidTvModule + diagnosticsModule)
         }
         DiagnosticsStartup.startCoordinator { koinApp.koin.get<DiagnosticsCoordinator>() }
+        UpdatePlayback.observePlayer(koinApp.koin.get<ActivePlayerHolder>().player)
         // Account-scoped preferences and local state: adopt pre-account values
         // into the migrated account (synchronously, before any store reads
         // them), purge signed-out accounts, and remember the last tile.

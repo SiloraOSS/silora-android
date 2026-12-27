@@ -223,8 +223,21 @@ internal fun LiveChannelPlayer(
     // Extra players can survive promotion of a different primary.
     val currentChannel by rememberUpdatedState(channel)
     val recall by rememberUpdatedState(onRecall)
+    // A channel change replaces the engine within the same viewing session.
+    // Keep one owner through retunes, preview, full screen and Multiview.
+    val watching by rememberUpdatedState {
+        (player != null && !isUnavailable()) || multiview.slots.any { it.tile != null }
+    }
     LifecycleResumeEffect(split) {
-        onPauseOrDispose { split.dispose() }
+        val registration = UpdatePlayback.track { watching() }
+        val changes = scope.launch {
+            snapshotFlow { watching() }.collect { UpdatePlayback.playbackChanged() }
+        }
+        onPauseOrDispose {
+            changes.cancel()
+            registration.close()
+            split.dispose()
+        }
     }
     var usingHls by remember(channel.key, requestHls) { mutableStateOf(requestHls) }
     val useAdaptive = replay == null && adaptiveBuffering
@@ -714,8 +727,6 @@ internal fun LiveChannelPlayer(
                 trace.sample("sample", engine)
             }
         }
-        // The same owner covers preview, full screen and Multiview, including
-        // pauses, startup buffering and backoff between reconnect attempts.
         // Count the same tune across preview/full screen and include any pending Multiview
         // admissions. Media3 and the reservation table share the main thread.
         val viewer = connections?.track {
@@ -743,7 +754,6 @@ internal fun LiveChannelPlayer(
                 }
             }
         }
-        val registration = UpdatePlayback.track { !isUnavailable() || multiview.slots.any { it.tile != null } }
         onPauseOrDispose {
             if (!awaitingPlay) {
                 pausedPosition = if (!waitingForStart && !engine.playWhenReady && !isUnavailable()) {
@@ -751,7 +761,6 @@ internal fun LiveChannelPlayer(
                 } else null
             }
             viewer?.close()
-            registration.close()
             session?.close()
             startJob?.cancel()
             pacing?.cancel()

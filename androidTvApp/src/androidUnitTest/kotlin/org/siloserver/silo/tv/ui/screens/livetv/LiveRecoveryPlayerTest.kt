@@ -41,10 +41,12 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,6 +78,7 @@ import org.siloserver.silo.tv.BuildConfig
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
+import org.siloserver.silo.updates.SiloraMediaSession
 import org.siloserver.silo.updates.UpdatePlayback
 
 // Count actual HTTP requests, including any retries hidden inside the media loader.
@@ -541,6 +544,11 @@ class LiveRecoveryPlayerTest {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val store = LiveTvStore(context.getSharedPreferences("update-player", 0), context.filesDir,
                 "server", "test", "profile", DefaultIdentityTransitionBarrier(), 0)
+            val updates = SiloraMediaSession(context)
+            fun activeSession(): Long {
+                assertTrue(UpdatePlayback.isActive())
+                return runBlocking { updates.snapshot().sessionId }
+            }
             val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test", liveTvHttpClient())
             val schedules = GuideSchedules(provider, store)
             val banner = LiveBannerState()
@@ -566,20 +574,21 @@ class LiveRecoveryPlayerTest {
                 assertFalse(UpdatePlayback.isActive())
                 pickingProfile.value = false
             }
-            ui.runOnIdle {
-                assertTrue(UpdatePlayback.isActive())
+            val previewSession = ui.runOnIdle {
+                val id = activeSession()
                 fullscreen = true
+                id
             }
             ui.runOnIdle {
-                assertTrue(UpdatePlayback.isActive())
+                assertEquals(previewSession, activeSession())
                 channel = LiveChannel(2, "Second")
             }
             ui.runOnIdle {
-                assertTrue(UpdatePlayback.isActive())
+                assertEquals(previewSession, activeSession())
                 replay = ReplayRequest(GuideProgram(0, 3600, "Replay", "", "1970-01-01:00-00"), paused = true)
             }
             ui.runOnIdle {
-                assertTrue(UpdatePlayback.isActive())
+                assertEquals(previewSession, activeSession())
             }
             // Waking to Home removes this route before its replay can reopen.
             ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
@@ -589,6 +598,14 @@ class LiveRecoveryPlayerTest {
                 assertFalse(UpdatePlayback.isActive())
                 visible = false
                 waking = false
+            }
+            ui.runOnIdle {
+                assertFalse(UpdatePlayback.isActive())
+                visible = true
+            }
+            ui.runOnIdle {
+                assertNotEquals(previewSession, activeSession())
+                visible = false
             }
             ui.runOnIdle { assertFalse(UpdatePlayback.isActive()) }
         } finally {

@@ -178,6 +178,7 @@ class PlayerActivity : ComponentActivity() {
             val window by soloPlayer.window.collectAsState()
             if (!covered && front == SiloWindow.Player && window == SoloPlayerWindow.FullScreen) {
                 Box(Modifier.fillMaxSize()) { RemoteOverlays(remoteDevices, koinInject(), overVideo = true) }
+                PhoneUpdates.PlayerWarning()
             }
         }
     }

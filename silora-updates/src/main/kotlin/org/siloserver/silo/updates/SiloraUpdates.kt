@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.Closeable
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -58,6 +59,7 @@ class SiloraUpdates private constructor(private val context: Context) {
         currentVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty(),
         release = store.release()?.takeIf { it.versionCode > initialCode },
         checkedAt = store.checkedAt(),
+        playbackDeferrals = store.playbackDeferrals(initialCode).count,
         status = when {
             store.recordedInstall() == initialCode -> UpdateStatus.INSTALLED
             store.release()?.takeIf { it.versionCode > initialCode }?.let(::isBlockedForStorage) == true ->
@@ -67,6 +69,9 @@ class SiloraUpdates private constructor(private val context: Context) {
         },
     ))
     val state = _state.asStateFlow()
+    private val warnings = PlaybackWarningController(publish = { warning ->
+        _state.update { it.copy(playbackWarning = warning) }
+    })
     val shizukuState = shizuku.state
     private val _confirmation = MutableStateFlow<InstallConfirmation?>(null)
     val confirmation = _confirmation.asStateFlow()
@@ -102,6 +107,10 @@ class SiloraUpdates private constructor(private val context: Context) {
     }
 
     fun checkNow(): Boolean = enqueueManualAction { checkRelease(reportError = true) }
+
+    fun attachPlaybackWarningHost(): Closeable = warnings.attach()
+
+    fun respondToPlaybackWarning(id: Long, defer: Boolean) = warnings.respond(id, defer)
 
     @Synchronized
     fun setSettings(settings: UpdateSettings) {
@@ -159,7 +168,9 @@ class SiloraUpdates private constructor(private val context: Context) {
         val current = state.value
         if (!current.canShowForegroundPrompt) return null
 
-        val release = current.releaseForPrompt
+        val release = current.releaseForPrompt?.takeUnless {
+            current.settings.automatic && store.playbackDeferrals(initialCode).keepWatching
+        }
         val prompt = when {
             current.whatChanged != null -> UpdatePrompt.WHAT_CHANGED
             release != null && offerPolicy.visible(
@@ -237,7 +248,7 @@ class SiloraUpdates private constructor(private val context: Context) {
                 if (!shizukuState.value.ready) return true
             }
         }
-        return enqueueManualAction { install(background = false) }
+        return enqueueManualAction { install() }
     }
 
     private fun enqueueManualAction(action: suspend () -> Unit): Boolean {
@@ -284,11 +295,12 @@ class SiloraUpdates private constructor(private val context: Context) {
     internal suspend fun scheduledCheck(runAttemptCount: Int): Boolean = gate.withLock {
         reconcile()
         if (!state.value.settings.interval.enabled) return@withLock true
+        val deferrals = store.startPlaybackCheck(initialCode, retry = runAttemptCount > 0)
         val checked = checkRelease(reportError = true)
         // Persist the next daily run before a self-update can stop this process.
         refreshDailySchedule()?.await()
         val settings = state.value.settings
-        val retryable = !checked || settings.automatic && settings.interval.enabled && install(background = true)
+        val retryable = !checked || settings.automatic && settings.interval.enabled && install(deferrals)
         val latestSettings = state.value.settings
         val retry = runAttemptCount < MAX_UPDATE_RETRIES && retryable &&
             latestSettings.interval.enabled && (!checked || latestSettings.automatic)
@@ -387,19 +399,27 @@ class SiloraUpdates private constructor(private val context: Context) {
         status(UpdateStatus.NEEDS_STORAGE)
     }
 
-    private suspend fun backgroundInstallBlock(method: InstallMethod, version: Long): UpdateStatus? =
-        playback.automaticInstallBlock(
-            method,
-            readSettings = { state.value.settings },
-            canUseStandard = ::canUseStandard,
-            isSnoozed = { store.isSnoozed(version, System.currentTimeMillis()) },
-        )
-
     /** Returns true if a scheduled worker should retry before its next regular run. */
-    private suspend fun install(background: Boolean): Boolean {
+    private suspend fun install(deferrals: PlaybackDeferrals? = null): Boolean {
         val current = state.value
         val release = current.release ?: return false
         if (store.attempt() != null || release.versionCode <= installedCode(context)) return false
+        val background = deferrals != null
+        val guard = deferrals?.let {
+            PlaybackInstallGuard(
+                reader = playback,
+                method = current.settings.method,
+                readSettings = { state.value.settings },
+                canUseStandard = ::canUseStandard,
+                isSnoozed = { store.isSnoozed(release.versionCode, System.currentTimeMillis()) },
+                deferrals = it,
+                recordDeferral = { updated ->
+                    store.recordPlaybackDeferral(initialCode, updated)
+                    _state.update { it.copy(playbackDeferrals = updated.count) }
+                },
+                warnings = warnings,
+            )
+        }
         if (background && isBlockedForStorage(release)) {
             status(UpdateStatus.NEEDS_STORAGE)
             return false
@@ -422,20 +442,16 @@ class SiloraUpdates private constructor(private val context: Context) {
                     return background && state == ShizukuState.NOT_RUNNING
                 }
             }
-            if (background) {
-                backgroundInstallBlock(current.settings.method, release.versionCode)?.let { blocked ->
-                    status(blocked)
-                    return blocked == UpdateStatus.WAITING_FOR_PLAYBACK
-                }
+            guard?.block(InstallStage.BEFORE_DOWNLOAD)?.let { blocked ->
+                status(blocked)
+                return guard.shouldRetry(blocked)
             }
             status(UpdateStatus.DOWNLOADING)
             source.download(release, apk) { directory, bytes -> requireUpdateDownloadSpace(context, directory, bytes) }
             installer.verify(apk, release)
-            if (background) {
-                backgroundInstallBlock(current.settings.method, release.versionCode)?.let { blocked ->
-                    status(blocked)
-                    return blocked == UpdateStatus.WAITING_FOR_PLAYBACK
-                }
+            guard?.block(InstallStage.VERIFIED)?.let { blocked ->
+                status(blocked)
+                return guard.shouldRetry(blocked)
             }
 
             val attempt = InstallAttempt(UUID.randomUUID().toString(), release.versionCode, background, System.currentTimeMillis())
@@ -444,7 +460,7 @@ class SiloraUpdates private constructor(private val context: Context) {
             status(UpdateStatus.INSTALLING)
             val blockedAtCommit = AtomicReference<UpdateStatus?>()
             val canCommit: suspend () -> Boolean = {
-                val blocked = if (background) backgroundInstallBlock(current.settings.method, release.versionCode) else null
+                val blocked = guard?.block(InstallStage.COMMIT)
                 blockedAtCommit.set(blocked)
                 allowedToCommit.set(blocked == null)
                 blocked == null
@@ -466,7 +482,7 @@ class SiloraUpdates private constructor(private val context: Context) {
             finishAttempt()
             val blocked = blockedAtCommit.get() ?: UpdateStatus.AVAILABLE
             status(blocked)
-            return blocked == UpdateStatus.WAITING_FOR_PLAYBACK
+            return guard?.shouldRetry(blocked) == true
         } catch (error: CancellationException) {
             if (!allowedToCommit.get()) {
                 if (store.attempt() != null) finishAttempt()
@@ -565,7 +581,7 @@ class SiloraUpdates private constructor(private val context: Context) {
         if (!attempt.background) store.clearSnooze(attempt.version)
         finishAttempt(installedVersion = installedVersion, notify = notify)
         apk.delete()
-        _state.update { it.copy(release = null, status = UpdateStatus.INSTALLED, detail = null) }
+        _state.update { it.copy(release = null, status = UpdateStatus.INSTALLED, detail = null, playbackDeferrals = 0) }
         postPendingInstallNotification()
     }
 
