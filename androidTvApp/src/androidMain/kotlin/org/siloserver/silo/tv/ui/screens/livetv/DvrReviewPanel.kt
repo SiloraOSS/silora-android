@@ -5,12 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -25,9 +20,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -39,8 +32,6 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.CancellationException
 import org.siloserver.silo.common.livetv.clockSeconds
-import org.siloserver.silo.common.ui.theme.LocalUiStyle
-import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.dvr.DvrAiring
 import org.siloserver.silo.tv.dvr.DvrControls
@@ -54,8 +45,6 @@ import org.siloserver.silo.tv.dvr.dvrMaxSeconds
 import org.siloserver.silo.tv.dvr.hasStarted
 import org.siloserver.silo.tv.dvr.reviewState
 import org.siloserver.silo.tv.ui.components.TvNavigationGlowRadius
-import org.siloserver.silo.tv.ui.components.tvDialogSurface
-import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 
 /** Keep the exact candidate on screen until confirmed. Save revalidates against the live schedule. */
 @Composable
@@ -65,6 +54,7 @@ internal fun DvrReviewPanel(
     settings: DvrSettings,
     airing: DvrAiring? = null,
     rule: DvrRule? = null,
+    liveStart: Long? = null,
     onTrim: (() -> Unit)? = null,
     onCancel: () -> Unit,
     onConfirm: (allowSwitch: Boolean, token: DvrReviewToken?) -> Unit,
@@ -127,12 +117,13 @@ internal fun DvrReviewPanel(
     }
     val snapshot = review
     if (snapshot == null) {
-        val focus = remember { FocusRequester() }
-        Box(Modifier.fillMaxSize().focusRequester(focus).focusable(), contentAlignment = Alignment.Center) {
-            DvrHint(stringResource(if (airing?.immediate == true && !airing.active)
-                R.string.dvr_checking_connections else R.string.dvr_working))
+        val message = stringResource(if (airing?.immediate == true && !airing.active)
+            R.string.dvr_checking_connections else R.string.dvr_working)
+        DvrPanel(program?.title ?: stringResource(R.string.dvr_settings_impact),
+            stringResource(if (program == null) R.string.dvr_review_settings else R.string.dvr_review),
+            summary = { DvrHint(message) }) { first ->
+            Box(Modifier.focusRequester(first).focusable()) { DvrHint(message) }
         }
-        LaunchedEffect(focus) { focus.requestFocus() }
         return
     }
 
@@ -200,7 +191,12 @@ internal fun DvrReviewPanel(
                         DvrHint(stringResource(R.string.dvr_existing_kept))
                     }
                 } else if (effective != null) {
-                    Text(dvrWindow(effective.start, effective.end, separateDates = true), style = MaterialTheme.typography.titleSmall,
+                    // A new Record now starts on confirmation. Keep its clock moving without
+                    // rerunning the provider check or changing an existing recording's start.
+                    val start = if (liveStart != null && !effective.active && current.airing(effective.id)?.immediate != true) {
+                        maxOf(liveStart, effective.start)
+                    } else effective.start
+                    Text(dvrWindow(start, effective.end, separateDates = true), style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface)
                     if (followsGuide) effective.previous?.let {
                         DvrHint(stringResource(R.string.dvr_previously, dvrWindow(it.start, it.end)))
@@ -227,6 +223,12 @@ internal fun DvrReviewPanel(
                 if (!applySettings && !extending && !blocked && !tooLong) {
                     if (switchNow) DvrNotice(stringResource(R.string.dvr_start_switch))
                     else if (!immediate) DvrHint(stringResource(R.string.dvr_scheduled_switch))
+                }
+            },
+            footer = {
+                if (!late && !tooLong) {
+                    if (immediate || applySettings || extending) DvrSaveCancel(onCancel)
+                    else DvrRow(stringResource(R.string.dvr_change_schedule), onClick = onCancel)
                 }
             },
         ) { first ->
@@ -300,10 +302,6 @@ internal fun DvrReviewPanel(
                 }
             }
             if (showBudget && !applySettings) DvrHint(stringResource(R.string.dvr_budget))
-            if (!late && !tooLong) {
-                DvrRow(stringResource(if (immediate || applySettings || extending) R.string.dvr_cancel
-                    else R.string.dvr_change_schedule), onClick = onCancel)
-            }
         }
     }
     if (switch && switchNow) {
@@ -333,18 +331,16 @@ internal fun DvrReviewPanel(
 
 @Composable
 internal fun DvrTimesDialog(title: String, rows: List<DvrAiring>, close: () -> Unit, choose: (DvrAiring) -> Unit) {
-    TvNavigationDialog(onDismissRequest = close) {
-        val first = remember { FocusRequester() }
-        Column(Modifier.width(500.dp).tvDialogSurface(stylePalette = LocalUiStyle.current.palette).padding(18.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-            LazyColumn(Modifier.heightIn(max = 360.dp), contentPadding = PaddingValues(TvNavigationGlowRadius),
-                verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                itemsIndexed(rows) { index, row ->
-                    DvrRow(row.program.title, detail = stringResource(R.string.dvr_source, row.program.channel.name,
-                        dvrWindow(row.start, row.end)), first = first.takeIf { index == 0 }) { choose(row) }
-                }
+    DvrEditorDialog(title, close, scroll = false, footer = {
+        DvrRow(stringResource(R.string.dvr_back), onClick = close)
+    }) { first ->
+        LazyColumn(contentPadding = PaddingValues(TvNavigationGlowRadius),
+            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
+                DvrRow(row.program.title, detail = stringResource(R.string.dvr_source, row.program.channel.name,
+                    dvrWindow(row.start, row.end)), help = row.status.label(),
+                    first = first.takeIf { index == 0 }) { choose(row) }
             }
         }
-        LaunchedEffect(first) { first.requestFocus() }
     }
 }

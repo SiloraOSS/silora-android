@@ -286,7 +286,8 @@ internal fun LiveTvBackupDialog(
             try {
                 store.restoreBackup(changes)
                 // Only the EPG inputs and preferences were restored. Timers remain local.
-                org.siloserver.silo.tv.dvr.DvrRuntime.current?.launch {
+                org.siloserver.silo.tv.dvr.DvrRuntime.current?.launch refreshGuide@{
+                    if (!recordingsEnabled.value) return@refreshGuide
                     store.playlists().forEach { store.dvrGuideChanged(it) }
                 }
                 Toast.makeText(context, R.string.live_tv_restore_done, Toast.LENGTH_LONG).show()

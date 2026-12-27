@@ -1,0 +1,19 @@
+<resources>
+    <string name="dvr_recorded">Recorded</string>
+    <plurals name="dvr_library_recordings">
+        <item quantity="one">%1$d recording</item>
+        <item quantity="other">%1$d recordings</item>
+    </plurals>
+    <plurals name="dvr_library_scheduled">
+        <item quantity="one">%1$d scheduled recording</item>
+        <item quantity="other">%1$d scheduled recordings</item>
+    </plurals>
+    <plurals name="dvr_library_series">
+        <item quantity="one">%1$d series</item>
+        <item quantity="other">%1$d series</item>
+    </plurals>
+    <plurals name="dvr_library_repeating">
+        <item quantity="one">%1$d repeating time</item>
+        <item quantity="other">%1$d repeating times</item>
+    </plurals>
+</resources>

@@ -1339,7 +1339,7 @@ internal fun GuideGenrePreview(options: LiveGuideOptions) {
 }
 
 @Composable
-internal fun LiveChannelLogo(logo: ChannelLogo, modifier: Modifier) {
+internal fun LiveChannelLogo(logo: ChannelLogo, modifier: Modifier, onError: (() -> Unit)? = null) {
     val context = LocalContext.current
     AsyncImage(
         model = remember(logo) {
@@ -1347,6 +1347,7 @@ internal fun LiveChannelLogo(logo: ChannelLogo, modifier: Modifier) {
                 .diskCachePolicy(if (logo.reusable) CachePolicy.ENABLED else CachePolicy.DISABLED)
                 .build()
         }, contentDescription = null, contentScale = ContentScale.Fit,
+        onError = { onError?.invoke() },
         modifier = modifier,
     )
 }

@@ -37,6 +37,37 @@ class DvrDispatchTest {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
     }
 
+    @Test fun disablingStopsWritersAndStickyRestartsButKeepsSchedulesAndMedia() {
+        val running = item.copy(status = DvrStatus.Recording)
+        val handoff = item.copy(id = "handoff", immediate = true)
+        val sticky = item.copy(id = "restart", fixed = true, immediate = true, restartUntil = start + 30,
+            issue = DvrIssue.Interrupted)
+        val next = item.copy(id = "next", status = DvrStatus.Scheduled)
+        val waiting = item.copy(id = "waiting", status = DvrStatus.Attention, issue = DvrIssue.Conflict)
+        val blocked = item.copy(id = "blocked", status = DvrStatus.Attention, issue = DvrIssue.Authorization)
+        val library = DvrLibrary(DvrSettings(item.destination), listOf(running, handoff, sticky, next, waiting, blocked),
+            listOf(DvrRule(item.program, start)), mapOf(item.id to watch, sticky.id to watch.copy(id = sticky.id)))
+        val paused = library.pauseRecordings()
+        assertEquals(library.settings, paused.settings)
+        assertEquals(library.rules, paused.rules)
+        assertEquals(library.recordings, paused.recordings)
+        val finishing = checkNotNull(paused.airing(item.id))
+        assertEquals(DvrStatus.Finishing, finishing.status)
+        val restored = paused.recoverOrphan(finishing, watch, start + 15, exact = true)
+        assertEquals(DvrStatus.Stopped, restored.airing(item.id)?.status)
+        assertEquals(DvrStatus.Stopped, paused.airing(sticky.id)?.status)
+        assertNull(paused.airing(sticky.id)?.restartUntil)
+        assertTrue(paused.airing(handoff.id)!!.finished)
+        assertEquals(next.copy(status = DvrStatus.Pending, revision = next.revision + 1), paused.airing(next.id))
+        assertEquals(waiting.copy(revision = waiting.revision + 1), paused.airing(waiting.id))
+        assertEquals(blocked, paused.airing(blocked.id))
+        for (ticket in listOf(next.ticket, waiting.ticket, handoff.ticket, sticky.ticket)) {
+            assertTrue(dueRecordings(mapOf(owner to paused), emptySet(), ticket, true, start).isEmpty())
+        }
+        // A sticky restart without exact alarm access can only resume the interrupted manual recording.
+        assertTrue(dueRecordings(mapOf(owner to paused), emptySet(), null, false, start, serviceRestart = true).isEmpty())
+    }
+
     @Test fun separateOutagesDoNotExhaustTheWholeShowsRetries() {
         val backoff = DvrRetryBackoff()
         repeat(12) {

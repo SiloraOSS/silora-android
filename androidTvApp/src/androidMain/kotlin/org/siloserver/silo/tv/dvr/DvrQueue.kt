@@ -51,6 +51,7 @@ internal fun dueRecordings(
 /** Called inside DvrRuntime.serialize after a durable schedule edit. A pending timer is visible
  * as scheduled only once Android has accepted the next wake-up for this queue. */
 internal fun DvrRuntime.reschedule(force: Boolean = false) {
+    if (!recordingsEnabled.value) return
     val now = dvrNow()
     val owners = repository.owners()
     val eligible = sessions.forDispatch(owners)
@@ -150,7 +151,7 @@ private fun DvrRuntime.expireRestart(owner: DvrOwner, row: DvrAiring) {
     launch {
         delay((until * 1000 - System.currentTimeMillis()).coerceIn(0, RESTART_GRACE_SECONDS * 1000))
         serialize {
-            if (row.id !in jobs) repository.change(owner) { it.retireRestart(row.ticket, DvrIssue.Interrupted) }
+            if (recordingsEnabled.value && row.id !in jobs) repository.change(owner) { it.retireRestart(row.ticket, DvrIssue.Interrupted) }
         }
     }
 }
@@ -163,11 +164,13 @@ internal fun DvrLibrary.orphaned(running: Set<String>, starting: Set<DvrTicket>)
         .map { it to (recordings[it.id] ?: DvrRecording(it.id)) }
 
 internal suspend fun DvrRuntime.restore() = withContext(Dispatchers.IO) {
+    if (!recordingsEnabled.value) return@withContext
     // Recover the tail of a TS extent before classifying it, but never hold the queue lock for a
     // removable drive. An edit or a second restore can supersede this snapshot.
     val owners = repository.owners()
     for (owner in owners) {
         val orphaned = serialize {
+            if (!recordingsEnabled.value) return@serialize emptyList()
             val snapshot = repository.change(owner) { it.cleanHandoffs(jobs.keys, starting.keys, dvrNow()) }
             for (row in snapshot.airings) {
                 if (row.pending && row.restartUntil != null && row.id !in jobs) expireRestart(owner, row)
@@ -175,14 +178,15 @@ internal suspend fun DvrRuntime.restore() = withContext(Dispatchers.IO) {
             snapshot.orphaned(jobs.keys, starting.keys)
         }
         for ((row, before) in orphaned) {
+            if (!recordingsEnabled.value) return@withContext
             val recovered = storage.recover(row.destination, before)
             serialize {
-                if (row.id in jobs || row.ticket in starting) return@serialize
+                if (!recordingsEnabled.value || row.id in jobs || row.ticket in starting) return@serialize
                 val saved = repository.change(owner) { it.recoverOrphan(row, recovered, dvrNow(), alarms.allowed) }
                 saved.airing(row.id)?.takeIf { it.pending }?.let { expireRestart(owner, it) }
             }
         }
-        serialize { repository.change(owner) { DvrSchedule.expand(it, dvrNow()) } }
+        serialize { if (recordingsEnabled.value) repository.change(owner) { DvrSchedule.expand(it, dvrNow()) } }
     }
     // Owner verification also restores background guide work for eligible rules.
     verifyOwners()
@@ -194,13 +198,31 @@ internal data class DvrImpact(val pending: Int, val active: Int, val rules: Int)
     operator fun plus(other: DvrImpact) = DvrImpact(pending + other.pending, active + other.active, rules + other.rules)
 }
 
-internal fun DvrRuntime.impact(match: (DvrOwner) -> Boolean, playlist: String? = null): DvrImpact =
-    repository.owners().filter(match).fold(DvrImpact(0, 0, 0)) { result, owner ->
+internal fun DvrRuntime.impact(match: (DvrOwner) -> Boolean, playlist: String? = null): DvrImpact {
+    if (!hasDatabase) return DvrImpact(0, 0, 0)
+    return repository.owners().filter(match).fold(DvrImpact(0, 0, 0)) { result, owner ->
         val library = repository.read(owner)
         val rows = library.airings.filter { playlist == null || it.channel.playlist == playlist }
         result + DvrImpact(rows.count { it.pending && (playlist == null || it.canArm) }, rows.count { it.active },
             library.rules.count { !it.suspended && (playlist == null || it.program.channel.playlist == playlist) })
     }
+}
+
+// Keep rules and pending timers intact. A Stop must survive process death during
+// finalization, and neither a Record now handoff nor a sticky restart may resume.
+internal fun DvrLibrary.pauseRecordings() = copy(airings = airings.map { row ->
+    when {
+        row.active && row.status != DvrStatus.Finishing ->
+            row.copy(status = DvrStatus.Finishing, issue = DvrIssue.None)
+        row.pending && (row.immediate || hasStarted(row)) ->
+            row.outcome(recordings[row.id], DvrIssue.Interrupted, stopped = true)
+        // Invalidate stale deliveries and pre-roll jobs, including those waiting
+        // for a connection with a conflict warning. Preserve the warning itself.
+        row.canArm -> row.copy(revision = row.revision + 1,
+            status = if (row.status == DvrStatus.Scheduled) DvrStatus.Pending else row.status)
+        else -> row
+    }
+})
 
 internal fun DvrLibrary.suspendSchedules(issue: DvrIssue, playlist: String?, removed: Boolean): DvrLibrary {
     fun matches(channel: DvrChannel) = playlist == null || channel.playlist == playlist
@@ -232,7 +254,7 @@ internal fun DvrRuntime.suspendOwner(owner: DvrOwner, issue: DvrIssue, playlist:
     fun matches(channel: DvrChannel) = playlist == null || channel.playlist == playlist
     repository.change(owner) { it.suspendSchedules(issue, playlist, removed) }
     jobs.values.filter { it.owner == owner && matches(it.airing.channel) }.forEach { it.cancel(issue) }
-    if (playlist == null) DvrGuideWork.cancel(context, owner)
+    if (playlist == null && recordingsEnabled.value) DvrGuideWork.cancel(context, owner)
     if (removed) launch { withGrants { release() } }
 }
 
@@ -241,7 +263,7 @@ internal suspend fun DvrRuntime.verifyOwners() {
         // Stop unauthorized sockets even when the account index is unavailable or
         // a later disk write or WorkManager cancellation fails.
         jobs.values.filter { it.claimed && !sessions.canRecord(it.owner) }.forEach { it.cancel(DvrIssue.Authorization) }
-        if (!context.noBackupFilesDir.resolve("tv-dvr.db").exists() || sessions.registry.stateLoadFailed) return@serialize emptyList<DvrOwner>()
+        if (!hasDatabase || sessions.registry.stateLoadFailed) return@serialize emptyList<DvrOwner>()
         val accounts = sessions.registry.accounts.value
         repository.bindAccounts(accounts)
         for (owner in repository.owners()) {
@@ -258,6 +280,8 @@ internal suspend fun DvrRuntime.verifyOwners() {
                 repository.change(owner) { it.copy(settings = it.settings.copy(recordWhileLocked = false)) }
             }
         }
+        // Owner and PIN revocation must still take effect while recording is off.
+        if (!recordingsEnabled.value) return@serialize emptyList()
         reschedule()
         repository.owners().filter { owner ->
             sessions.canRecord(owner) && repository.read(owner).let { state ->
@@ -297,6 +321,7 @@ internal suspend fun DvrRuntime.preflight(
     usage: suspend (DvrSource) -> XtreamConnections = DvrSource::usage,
     beforeChecks: suspend (DvrSource) -> Unit = {},
 ): DvrPreflight {
+    if (!recordingsEnabled.value) throw DvrFailure(DvrIssue.Interrupted)
     val store = sessions.openForRecording(owner) ?: throw DvrFailure(DvrIssue.Authorization)
     if (!row.permitsTransfer(alarms.allowed, serviceRestart, dvrNow()))
         throw DvrFailure(if (row.immediate) DvrIssue.Interrupted else DvrIssue.Alarm)
@@ -306,6 +331,7 @@ internal suspend fun DvrRuntime.preflight(
     val source = sourceFor(store, row.channel)
     beforeChecks(source)
     fun checkSession() {
+        if (!recordingsEnabled.value) throw DvrFailure(DvrIssue.Interrupted)
         if (!store.identityCurrent) throw kotlinx.coroutines.CancellationException("Recording account changed")
         if (!sessions.canRecord(owner)) throw DvrFailure(DvrIssue.Authorization)
     }

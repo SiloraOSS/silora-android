@@ -97,6 +97,9 @@ private val noAliases = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
 
 internal interface DvrControls {
     val library: StateFlow<DvrLibrary>
+    val recordingsEnabled: StateFlow<Boolean>
+    suspend fun setRecordingsEnabled(enabled: Boolean): DvrIssue
+    suspend fun hasRecordingPlans(): Boolean
     val pinProtected: Boolean get() = false
     val aliases: StateFlow<Map<String, Set<String>>> get() = noAliases
     fun guideVersion(channel: DvrChannel): Flow<Long> = flowOf(0L)

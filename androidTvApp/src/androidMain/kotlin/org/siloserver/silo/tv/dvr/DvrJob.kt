@@ -63,7 +63,7 @@ internal class DvrJob(
     private val begin = baseline + airing.start * 1000
     @Volatile private var deadline = baseline + airing.end * 1000
     private val remaining get() = deadline - SystemClock.elapsedRealtime()
-    private val ready get() = cancelled == null && remaining > 0
+    private val ready get() = runtime.recordingsEnabled.value && cancelled == null && remaining > 0
     private val repository get() = runtime.repository
     private val http by lazy { liveTvHttpClient() }
 

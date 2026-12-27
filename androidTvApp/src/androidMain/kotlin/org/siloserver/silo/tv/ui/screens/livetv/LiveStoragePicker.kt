@@ -214,13 +214,21 @@ internal fun LiveStoragePicker(
             page = page.copy(returnTo = "access")
             explainAccess = false
         }
-        DvrDialog(stringResource(R.string.live_storage_access), ::close) { first ->
-            DvrHint(stringResource(R.string.live_storage_access_explain), maxLines = 8)
+        val accessLabel = stringResource(R.string.live_storage_access)
+        val message = stringResource(R.string.live_storage_access_explain)
+        @Composable fun buttons(first: FocusRequester) {
             DvrRow(stringResource(R.string.dvr_cancel), first = first, onClick = ::close)
             DvrRow(stringResource(R.string.tv_launch_settings), icon = Icons.Filled.Settings) {
                 close()
                 if (!context.openAllFilesSettings()) error = R.string.live_storage_access_unavailable
             }
+        }
+        if (LocalDvrEditorFlow.current) {
+            DvrEditorDialog(accessLabel, ::close, summary = { DvrHint(message, maxLines = 8) },
+                footer = { buttons(it) }) {}
+        } else DvrDialog(accessLabel, ::close) { first ->
+            DvrHint(message, maxLines = 8)
+            buttons(first)
         }
         return
     }
@@ -239,28 +247,38 @@ internal fun LiveStoragePicker(
             }
             probe?.start()
         }
-        Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim).padding(24.dp), contentAlignment = Alignment.Center) {
-            Column(Modifier.width(492.dp).heightIn(max = 464.dp).tvDialogSurface(stylePalette = LocalUiStyle.current.palette)
-                .padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val recording = use == LiveStorageUse.Recordings
-                Text(stringResource(if (recording) R.string.live_storage_recordings else R.string.live_storage_timeshift),
-                    color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge)
-                key(page, revision, access) {
-                    var listing by remember { mutableStateOf<StorageListing?>(null) }
-                    LaunchedEffect(Unit) {
-                        val request = page
-                        listing = withContext(Dispatchers.IO) { request.load(context) }
-                    }
-                    val loaded = listing
-                    if (loaded == null || probe != null) DvrHint(stringResource(R.string.dvr_checking))
-                    error?.let { DvrNotice(stringResource(it)) }
-                    if (loaded != null) {
-                        StorageActions(page, loaded, current, systemSelected, recording,
-                            onSystemPicker = onSystemPicker?.let { { onDismiss(); it() } },
-                            access = access, denied = error == R.string.live_storage_denied,
-                            onAccess = { explainAccess = true },
-                            onNavigate = { page = it }, onChoose = ::choose, onDismiss = onDismiss, busy = probe != null)
-                    }
+        val recording = use == LiveStorageUse.Recordings
+        val title = stringResource(if (recording) R.string.live_storage_recordings else R.string.live_storage_timeshift)
+        @Composable fun locations() {
+            key(page, revision, access) {
+                var listing by remember { mutableStateOf<StorageListing?>(null) }
+                LaunchedEffect(Unit) {
+                    val request = page
+                    listing = withContext(Dispatchers.IO) { request.load(context) }
+                }
+                val loaded = listing
+                if (loaded == null || probe != null) DvrHint(stringResource(R.string.dvr_checking))
+                error?.let { DvrNotice(stringResource(it)) }
+                if (loaded != null) {
+                    StorageActions(page, loaded, current, systemSelected, recording,
+                        onSystemPicker = onSystemPicker?.let { { onDismiss(); it() } },
+                        access = access, denied = error == R.string.live_storage_denied,
+                        onAccess = { explainAccess = true },
+                        onNavigate = { page = it }, onChoose = ::choose, onDismiss = onDismiss, busy = probe != null)
+                }
+            }
+        }
+        if (LocalDvrEditorFlow.current) {
+            // StorageActions restores the previous drive or folder once the listing arrives.
+            DvrPanel(title, title, scroll = false, requestInitialFocus = false, summary = {
+                DvrHint(stringResource(R.string.dvr_local_hint))
+            }) { locations() }
+        } else {
+            Box(Modifier.fillMaxSize().background(TvDialogDefaults.Scrim).padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(Modifier.width(492.dp).heightIn(max = 464.dp).tvDialogSurface(stylePalette = LocalUiStyle.current.palette)
+                    .padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge)
+                    locations()
                 }
             }
         }

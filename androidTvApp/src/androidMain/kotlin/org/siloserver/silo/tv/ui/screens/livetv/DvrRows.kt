@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +42,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -63,7 +66,6 @@ import org.siloserver.silo.tv.dvr.DvrDestination
 import org.siloserver.silo.tv.dvr.DvrIssue
 import org.siloserver.silo.tv.dvr.DvrStatus
 import org.siloserver.silo.tv.ui.components.TvDialogDefaults
-import org.siloserver.silo.tv.ui.components.TvNavigationGlowRadius
 import org.siloserver.silo.tv.ui.components.TvNavigationSurface
 import org.siloserver.silo.tv.ui.components.tvDialogSurface
 import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
@@ -205,9 +207,15 @@ internal fun DvrRow(
     detail: String? = null,
     selected: Boolean? = null,
     first: FocusRequester? = null,
+    help: String? = null,
+    inline: Boolean = false,
+    opens: Boolean = false,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val report = LocalDvrFocus.current
+    // A focused value can change without a focus transition (clock, weekday, live status).
+    if (focused && report != null) SideEffect { report(DvrFocus(label, detail, help)) }
     TvNavigationSurface(
         selected = selected == true, focused = focused, onClick = onClick,
         modifier = modifier.fillMaxWidth().heightIn(min = 44.dp)
@@ -222,12 +230,20 @@ internal fun DvrRow(
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp).align(Alignment.Center),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (icon != null) Icon(icon, null, Modifier.size(21.dp), tint = ink)
-            Column(Modifier.weight(1f)) {
-                Text(label, color = ink, style = MaterialTheme.typography.titleSmall, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
-                if (!detail.isNullOrBlank()) Text(detail, color = ink, style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (inline && !detail.isNullOrBlank()) {
+                Text(label, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, Modifier.weight(1.2f), color = ink, textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else {
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = ink, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                    if (!detail.isNullOrBlank()) Text(detail, color = ink, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
+            if (opens) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = ink)
             if (selected == true) Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = ink)
         }
     }
@@ -247,36 +263,6 @@ internal fun DvrNotice(text: String) {
         Icon(Icons.Filled.Warning, null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurface)
         Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
     }
-}
-
-@Composable
-internal fun DvrPanel(
-    title: String,
-    caption: String,
-    feedback: DvrOperation,
-    busyMessage: Int = R.string.dvr_working,
-    summary: @Composable ColumnScope.() -> Unit,
-    actions: @Composable ColumnScope.(FocusRequester) -> Unit,
-) {
-    val first = remember { FocusRequester() }
-    val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 26.dp),
-        horizontalArrangement = Arrangement.spacedBy(30.dp)) {
-        Column(Modifier.weight(1f).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(caption, color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(title, color = colors.onBackground, style = MaterialTheme.typography.headlineLarge,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (feedback.busy) DvrHint(stringResource(busyMessage))
-            DvrNotice(dvrIssueText(feedback.issue))
-            summary()
-        }
-        Column(
-            Modifier.weight(1.12f).verticalScroll(rememberScrollState()).padding(TvNavigationGlowRadius),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) { actions(first) }
-    }
-    LaunchedEffect(first) { first.requestFocus() }
 }
 
 @Composable
@@ -301,6 +287,13 @@ internal fun DvrDialog(
 
 @Composable
 internal fun DvrConfirm(label: String, message: String, onDismiss: () -> Unit, approve: () -> Unit) {
+    if (LocalDvrEditorFlow.current) {
+        DvrEditorDialog(label, onDismiss, summary = { DvrNotice(message) }, footer = { first ->
+            DvrRow(stringResource(R.string.dvr_cancel), first = first, onClick = onDismiss)
+            DvrRow(label, onClick = approve)
+        }) {}
+        return
+    }
     DvrDialog(label, onDismiss) { first ->
         DvrHint(message, maxLines = 8)
         DvrRow(stringResource(R.string.dvr_cancel), first = first, onClick = onDismiss)

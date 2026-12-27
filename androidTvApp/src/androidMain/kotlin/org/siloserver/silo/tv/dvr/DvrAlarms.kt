@@ -91,6 +91,10 @@ private object Handoff {
         locks.put(id, context.recordingLock("handoff", 30_000L)).releaseSafely()
     }
     @Synchronized fun finish(id: String?) { locks.remove(id).releaseSafely() }
+    @Synchronized fun finishAll() {
+        locks.values.forEach { it.releaseSafely() }
+        locks.clear()
+    }
 }
 
 internal fun Context.beginRecording(ticket: DvrTicket): Boolean {
@@ -107,11 +111,12 @@ internal fun Context.beginRecording(ticket: DvrTicket): Boolean {
 }
 
 internal fun finishHandoff(ticket: DvrTicket?) = Handoff.finish(ticket?.id)
+internal fun finishHandoffs() = Handoff.finishAll()
 
 class RecordingReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val runtime = DvrRuntime.current ?: return
-        if (!context.noBackupFilesDir.resolve("tv-dvr.db").exists()) return
+        if (!runtime.recordingsEnabled.value || !runtime.hasDatabase) return
         val pending = goAsync()
         val prepare = context.recordingLock("delivery", 15_000L)
         runtime.launch {
@@ -119,6 +124,7 @@ class RecordingReceiver : BroadcastReceiver() {
                 if (intent.action == FIRE) {
                     val ticket = DvrTicket.read(intent) ?: return@launch
                     serialize {
+                        if (!recordingsEnabled.value) return@serialize
                         val entry = repository.owners().firstNotNullOfOrNull { owner ->
                             repository.read(owner).airing(ticket.id)?.let { owner to it }
                         } ?: return@serialize

@@ -14,12 +14,11 @@ import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
+import org.siloserver.silo.tv.dvr.DvrControls
 import org.siloserver.silo.tv.startup.TvLaunchTrigger
 import org.siloserver.silo.tv.ui.screens.livetv.GuideGenrePreview
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
-import org.siloserver.silo.tv.ui.screens.livetv.DvrHost
 import org.siloserver.silo.tv.ui.screens.livetv.rememberDvrChangeGuard
-import org.siloserver.silo.tv.dvr.DvrPage
 import org.siloserver.silo.tv.ui.screens.livetv.PlaylistManager
 import org.siloserver.silo.tv.ui.screens.livetv.rememberLiveTvStore
 import android.widget.Toast
@@ -261,6 +260,7 @@ fun TvSettingsScreen(
     onInitialContentFocus: () -> Unit = {},
     initialManageServersFocus: Boolean = false,
     initialLiveTvFocus: Boolean = false,
+    initialRecordingSettings: Boolean = false,
     onManageServersReturnFocusConsumed: () -> Unit = {},
     viewModel: TvSettingsViewModel = koinViewModel(),
     diagnosticsViewModel: TvDiagnosticsViewModel = koinViewModel(),
@@ -280,12 +280,13 @@ fun TvSettingsScreen(
         mutableStateOf(
             when {
                 initialManageServersFocus -> TvSettingsCategory.AccountServer
-                initialLiveTvFocus && liveTvEnabled -> TvSettingsCategory.LiveTv
+                (initialLiveTvFocus || initialRecordingSettings) && liveTvEnabled -> TvSettingsCategory.LiveTv
                 else -> TvSettingsCategory.General
             },
         )
     }
     var detailHasFocus by remember { mutableStateOf(false) }
+    var openRecordings by remember { mutableStateOf(initialRecordingSettings) }
     var categoryColumnHasFocus by remember { mutableStateOf(false) }
     var detailFocusRequest by remember { mutableStateOf(0) }
     var detailSoundRequest by remember { mutableStateOf<Int?>(null) }
@@ -293,6 +294,8 @@ fun TvSettingsScreen(
 
     fun selectCategory(category: TvSettingsCategory) {
         if (selectedCategory == category) return
+        // Re-entering Live TV from another category always starts at the section list.
+        openRecordings = false
         selectedCategory = category
     }
 
@@ -317,7 +320,7 @@ fun TvSettingsScreen(
                     categoryFocusRequesters.getValue(selectedCategory).requestFocus()
                 }
             },
-            isFocused = { categoryColumnHasFocus || (initialManageServersFocus && detailHasFocus) },
+            isFocused = { categoryColumnHasFocus || ((initialManageServersFocus || openRecordings) && detailHasFocus) },
         ) == TvObservedFocusResult.Focused
         if (initialManageServersFocus && focusRestored) onManageServersReturnFocusConsumed()
         if (focusRestored) onInitialContentFocus()
@@ -380,6 +383,7 @@ fun TvSettingsScreen(
     SettingsSplitLayout(
         state = state,
         liveTvEnabled = liveTvEnabled,
+        initialRecordingSettings = openRecordings,
         diagnosticsState = diagnosticsState,
         diagnosticsViewModel = diagnosticsViewModel,
         selectedCategory = selectedCategory,
@@ -574,6 +578,7 @@ private val DiagnosticsBringIntoViewSpec = object : BringIntoViewSpec {}
 private fun SettingsSplitLayout(
     state: TvSettingsViewModel.UiState,
     liveTvEnabled: Boolean,
+    initialRecordingSettings: Boolean,
     diagnosticsState: org.siloserver.silo.common.diagnostics.DiagnosticsUiState,
     diagnosticsViewModel: TvDiagnosticsViewModel,
     selectedCategory: TvSettingsCategory,
@@ -676,6 +681,7 @@ private fun SettingsSplitLayout(
         )
         SettingsDetailPane(
             liveTvEnabled = liveTvEnabled,
+            initialRecordingSettings = initialRecordingSettings,
             state = state,
             diagnosticsState = diagnosticsState,
             diagnosticsViewModel = diagnosticsViewModel,
@@ -978,6 +984,7 @@ private fun SettingsRailActionRow(
 @Composable
 private fun SettingsDetailPane(
     liveTvEnabled: Boolean,
+    initialRecordingSettings: Boolean,
     state: TvSettingsViewModel.UiState,
     diagnosticsState: org.siloserver.silo.common.diagnostics.DiagnosticsUiState,
     diagnosticsViewModel: TvDiagnosticsViewModel,
@@ -1153,6 +1160,7 @@ private fun SettingsDetailPane(
                     )
                     TvSettingsCategory.LiveTv -> LiveTvSettingsPane(
                         listState, detailFocusRequester, selectedRailFocusRequester, modifier = Modifier,
+                        initialRecordingSettings = initialRecordingSettings,
                     )
                     TvSettingsCategory.Updates -> TvUpdatesSettingsPane(
                         listState = listState,
@@ -3199,7 +3207,7 @@ private enum class LiveTvSection(@StringRes val title: Int, @StringRes val summa
     General(CommonR.string.settings_general, R.string.live_tv_general_summary),
     Playback(R.string.live_tv_playback, R.string.live_tv_playback_summary),
     Interface(R.string.live_tv_interface_epg, R.string.live_tv_interface_summary),
-    Recording(R.string.dvr_recording_settings, R.string.dvr_settings_summary),
+    Recordings(R.string.dvr_recordings, R.string.dvr_settings_summary),
 }
 
 private enum class LiveTvPicker {
@@ -3315,21 +3323,21 @@ private fun GenreColorSlider(
 }
 
 @Composable
-private fun LiveTvSettingsPane(
+internal fun LiveTvSettingsPane(
     listState: LazyListState,
     firstFocusRequester: FocusRequester,
     railFocusRequester: FocusRequester,
     modifier: Modifier,
+    liveTv: LiveTvExperiment = koinInject(),
+    initialRecordingSettings: Boolean = false,
+    recordingController: @Composable (() -> Unit) -> DvrControls? = { rememberRecordingSettingsController(it) },
 ) {
-    val liveTv = koinInject<LiveTvExperiment>()
     val guide by liveTv.guide.collectAsState()
     var managing by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<LiveTvPicker?>(null) }
-    var recording by remember { mutableStateOf(false) }
-    if (recording) LiveTvAccount(onExit = { recording = false }) { store ->
-        DvrHost(store, DvrPage.Setup, dismiss = { recording = false }) { }
+    var section by rememberSaveable {
+        mutableStateOf(if (initialRecordingSettings) LiveTvSection.Recordings else null)
     }
-    var section by rememberSaveable { mutableStateOf<LiveTvSection?>(null) }
     val menuFocus = remember(firstFocusRequester) {
         LiveTvSection.entries.associateWith {
             if (it == LiveTvSection.General) firstFocusRequester else FocusRequester()
@@ -3337,7 +3345,9 @@ private fun LiveTvSettingsPane(
     }
     var paneFocused by remember { mutableStateOf(false) }
     var focusedMenuEntry by remember(section) { mutableStateOf<LiveTvSection?>(null) }
-    var pendingFocus by remember { mutableStateOf<FocusRequester?>(null) }
+    var pendingFocus by remember {
+        mutableStateOf(firstFocusRequester.takeIf { initialRecordingSettings && section == LiveTvSection.Recordings })
+    }
 
     fun showSection(next: LiveTvSection?) {
         // Removing the focused row can send focus to the first category and
@@ -3347,10 +3357,16 @@ private fun LiveTvSettingsPane(
         section = next
     }
 
-    BackHandler(enabled = paneFocused && section != null && picker == null && !managing) {
+    val recordings = if (section == LiveTvSection.Recordings) {
+        recordingController { showSection(null) }
+    } else null
+    val openingRecordings = section == LiveTvSection.Recordings && recordings == null
+    BackHandler(enabled = (paneFocused || openingRecordings) && section != null && picker == null && !managing) {
         showSection(null)
     }
-    LaunchedEffect(pendingFocus) {
+    LaunchedEffect(pendingFocus, openingRecordings) {
+        // Start the normal focus pass only once the profile's rows can be attached.
+        if (openingRecordings) return@LaunchedEffect
         val target = pendingFocus ?: return@LaunchedEffect
         listState.scrollToItem(0)
         requestFocusUntilObserved(
@@ -3473,7 +3489,7 @@ private fun LiveTvSettingsPane(
                         Column(verticalArrangement = Arrangement.spacedBy(SettingsGroupRowSpacing)) {
                             SettingsActionRow(
                                 label = stringResource(entry.title),
-                                onClick = { if (entry == LiveTvSection.Recording) recording = true else showSection(entry) },
+                                onClick = { showSection(entry) },
                                 focusRequester = menuFocus.getValue(entry),
                                 modifier = Modifier.onFocusChanged { if (it.isFocused) focusedMenuEntry = entry },
                             )
@@ -3487,7 +3503,11 @@ private fun LiveTvSettingsPane(
         item(key = current.name) {
             SettingsGroup(title = stringResource(current.title)) {
                 when (current) {
-                    LiveTvSection.Recording -> Unit // Uses a full-screen editor over the section list.
+                    LiveTvSection.Recordings -> if (recordings == null) {
+                        SettingsFooterText(stringResource(R.string.dvr_working))
+                    } else {
+                        RecordingSettingsPane(recordings, firstFocusRequester) { showSection(null) }
+                    }
                     LiveTvSection.General -> LiveTvGeneralRows(
                         guide, liveTv, firstFocusRequester, { managing = true },
                     )

@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 class DvrGuideWork(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork() = withContext(Dispatchers.IO) {
         val runtime = DvrRuntime.current ?: return@withContext Result.retry()
+        if (!runtime.recordingsEnabled.value) return@withContext Result.success()
         try {
             val key = inputData.getString(OWNER)
             val owner = runtime.repository.owners().firstOrNull { it.key == key }
@@ -46,6 +47,11 @@ class DvrGuideWork(context: Context, params: WorkerParameters) : CoroutineWorker
 
         fun cancel(context: Context, owner: DvrOwner) {
             WorkManager.getInstance(context).cancelUniqueWork(name(owner))
+        }
+
+        fun cancelAll(context: Context) {
+            // WorkManager tags every request with its worker class, including pre-switch work.
+            WorkManager.getInstance(context).cancelAllWorkByTag(DvrGuideWork::class.java.name)
         }
     }
 }

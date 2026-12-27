@@ -61,25 +61,29 @@ internal fun DvrTimePicker(
     val minutes = remember(locale) { DateTimeFormatter.ofPattern("mm", locale) }
     var value by remember { mutableStateOf(initial.withSecond(0).withNano(0)) }
     val offsets = zone.rules.getValidOffsets(value)
-    DvrDialog(title, onDismiss) { first ->
+    val valid = timeOnly || offsets.isNotEmpty()
+    DvrEditorDialog(title, onDismiss, summary = {
+        if (!valid) DvrNotice(stringResource(R.string.dvr_invalid_clock))
+        else if (!timeOnly) {
+            DvrHint(dvrWhen(value.toEpochSecond(offsets.first()), zone))
+            DvrHint(stringResource(R.string.dvr_time_zone, zone.id))
+            if (offsets.size > 1) DvrNotice(stringResource(R.string.dvr_repeated_clock))
+        } else {
+            DvrHint(value.format(DateTimeFormatter.ofPattern(if (use24) "HH:mm" else "h:mm a", locale)))
+        }
         DvrHint(stringResource(R.string.dvr_adjust))
+    }, footer = {
+        DvrSaveCancel(onDismiss, save = if (valid) ({ onPick(value) }) else null)
+    }) { first ->
         if (!timeOnly) {
             DvrRow(stringResource(R.string.dvr_date), Modifier.stepWithRemote { value = value.plusDays(it) },
                 first = first, detail = value.format(day)) { value = value.plusDays(1) }
+            DvrDivider()
         }
         DvrRow(stringResource(R.string.dvr_hour), Modifier.stepWithRemote { value = value.plusHours(it) },
-            detail = value.format(hours), first = first.takeIf { timeOnly }) { value = value.plusHours(1) }
+            inline = true, detail = value.format(hours), first = first.takeIf { timeOnly }) { value = value.plusHours(1) }
         DvrRow(stringResource(R.string.dvr_minute), Modifier.stepWithRemote { value = value.plusMinutes(it) },
-            detail = value.format(minutes)) { value = value.plusMinutes(1) }
-        when {
-            !timeOnly && offsets.isEmpty() -> DvrNotice(stringResource(R.string.dvr_invalid_clock))
-            else -> {
-                if (!timeOnly && offsets.size > 1) DvrNotice(stringResource(R.string.dvr_repeated_clock))
-                DvrRow(stringResource(R.string.dvr_select),
-                    detail = if (timeOnly) null else dvrWhen(value.toEpochSecond(offsets.first()), zone)) { onPick(value) }
-            }
-        }
-        DvrRow(stringResource(R.string.dvr_cancel), onClick = onDismiss)
+            inline = true, detail = value.format(minutes)) { value = value.plusMinutes(1) }
     }
 }
 
@@ -87,14 +91,16 @@ internal fun DvrTimePicker(
 internal fun DvrWeekdays(initial: Set<Int>, onDismiss: () -> Unit, onPick: (Set<Int>) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     var chosen by remember { mutableStateOf(initial) }
-    DvrDialog(stringResource(R.string.dvr_selected_days), onDismiss) { first ->
+    DvrEditorDialog(stringResource(R.string.dvr_selected_days), onDismiss, summary = {
+        if (chosen.isEmpty()) DvrNotice(stringResource(R.string.dvr_no_days)) else DvrHint(dvrDays(chosen))
+    }, footer = {
+        DvrSaveCancel(onDismiss, save = if (chosen.isEmpty()) null else ({ onPick(chosen) }))
+    }) { first ->
         for (day in DayOfWeek.entries) {
             val selected = day.value in chosen
             DvrRow(day.getDisplayName(TextStyle.FULL, locale), selected = selected, first = first.takeIf { day.value == 1 }) {
                 chosen = if (selected) chosen - day.value else chosen + day.value
             }
         }
-        if (chosen.isEmpty()) DvrNotice(stringResource(R.string.dvr_no_days))
-        else DvrRow(stringResource(R.string.dvr_save)) { onPick(chosen) }
     }
 }

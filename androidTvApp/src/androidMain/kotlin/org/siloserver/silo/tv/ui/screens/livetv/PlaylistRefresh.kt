@@ -52,16 +52,16 @@ internal fun playlistVisitSession(): PlaylistRefreshes.Session =
 // A download or a settings edit is never proof of a PIN unlock.
 internal fun LiveTvStore.dvrGuideChanged(playlist: LivePlaylist) {
     val runtime = DvrRuntime.current ?: return
-    if (!playlist.enabled || !identityCurrent) return
+    if (!runtime.recordingsEnabled.value || !playlist.enabled || !identityCurrent) return
     runtime.launch {
-        if (!context.noBackupFilesDir.resolve("tv-dvr.db").exists()) return@launch
+        if (!recordingsEnabled.value || !hasDatabase) return@launch
         if (sessions.resolve(this@dvrGuideChanged) == null) return@launch
         for (owner in recordingLibraries().keys) guideChanged(owner, playlist)
     }
 }
 
 internal suspend fun DvrRuntime.guideChanged(owner: DvrOwner, playlist: LivePlaylist) {
-    if (!sessions.canRecord(owner) || !context.noBackupFilesDir.resolve("tv-dvr.db").exists()) return
+    if (!recordingsEnabled.value || !sessions.canRecord(owner) || !hasDatabase) return
     val library = repository.read(owner)
     val needsGuide = library.rules.any { it.series && !it.suspended && it.program.channel.playlist == playlist.key } ||
         library.airings.any {

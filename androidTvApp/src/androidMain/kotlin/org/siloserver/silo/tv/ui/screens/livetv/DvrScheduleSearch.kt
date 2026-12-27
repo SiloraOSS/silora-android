@@ -1,43 +1,32 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.livetv.clockSeconds
-import org.siloserver.silo.common.ui.theme.LocalUiStyle
-import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.dvr.DvrChannel
 import org.siloserver.silo.tv.dvr.DvrControls
@@ -46,12 +35,11 @@ import org.siloserver.silo.tv.dvr.DvrProgram
 import org.siloserver.silo.tv.ui.components.TvNavigationGlowRadius
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
-import org.siloserver.silo.tv.ui.components.tvDialogSurface
-import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 
 @Composable
 internal fun DvrAddSchedule(
     controls: DvrControls,
+    onCancel: () -> Unit,
     onCurrent: (DvrProgram) -> Unit,
     onEdit: (DvrProgram, Boolean) -> Unit,
 ) {
@@ -62,10 +50,11 @@ internal fun DvrAddSchedule(
     val operation = remember { DvrOperation(scope) }
     DvrPanel(stringResource(R.string.dvr_add_schedule), stringResource(R.string.dvr_scheduled), operation, summary = {
         DvrHint(stringResource(R.string.dvr_upcoming_hint))
-    }) { first ->
-        DvrRow(stringResource(R.string.dvr_add_program), icon = Icons.Filled.Search, first = first) { titles = true }
+    }, footer = { DvrSaveCancel(onCancel) }) { first ->
+        DvrRow(stringResource(R.string.dvr_add_program), icon = Icons.Filled.Search, first = first,
+            opens = true, help = stringResource(R.string.dvr_guide_hint)) { titles = true }
         DvrRow(stringResource(R.string.dvr_manual), icon = Icons.Filled.Event,
-            detail = stringResource(R.string.dvr_no_epg)) { channels = true }
+            opens = true, help = stringResource(R.string.dvr_no_epg)) { channels = true }
     }
     if (channels) DvrChannelPicker(controls, { channels = false }) {
         channels = false
@@ -73,15 +62,19 @@ internal fun DvrAddSchedule(
     }
     if (titles) DvrProgramPicker(controls, onDismiss = { titles = false }) { selected = it }
     selected?.let { program ->
-        DvrDialog(stringResource(R.string.dvr_what_record), { selected = null }) { first ->
+        DvrEditorDialog(stringResource(R.string.dvr_what_record), { selected = null }, summary = {
             DvrHint(program.title)
+            DvrHint(stringResource(R.string.dvr_source, program.channel.name, program.channel.source))
             DvrHint(dvrWindow(program.start, program.end))
+            if (program.description.isNotBlank()) DvrHint(program.description)
+        }) { first ->
             val future = program.start > clockSeconds()
-            DvrRow(stringResource(if (future) R.string.dvr_record_airing else R.string.dvr_record_now), first = first) {
+            DvrRow(stringResource(if (future) R.string.dvr_record_airing else R.string.dvr_record_now), first = first,
+                help = stringResource(if (future) R.string.dvr_guide_follow else R.string.dvr_now_hint)) {
                 if (program.start <= clockSeconds()) onCurrent(program) else onEdit(program, false)
             }
-            if (program.title.isNotBlank()) DvrRow(stringResource(R.string.dvr_record_series)) { onEdit(program, true) }
-            DvrRow(stringResource(R.string.dvr_cancel)) { selected = null }
+            if (program.title.isNotBlank()) DvrRow(stringResource(R.string.dvr_record_series),
+                help = stringResource(R.string.dvr_episode_hint)) { onEdit(program, true) }
         }
     }
 }
@@ -116,7 +109,8 @@ internal fun DvrProgramPicker(
         },
         result = { program ->
             DvrRow(program.title, detail = stringResource(R.string.dvr_item_details,
-                program.channel.name, program.channel.source, dvrWindow(program.start, program.end))) { choose(program) }
+                program.channel.name, program.channel.source, dvrWindow(program.start, program.end)),
+                help = program.description.takeIf { it.isNotBlank() }) { choose(program) }
         })
 }
 
@@ -130,51 +124,47 @@ private fun <T> DvrFinder(
     query: suspend (String) -> List<T>,
     result: @Composable (T) -> Unit,
 ) {
-    TvNavigationDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        var input by remember { mutableStateOf(initial) }
-        val field = remember { FocusRequester() }
+    var input by remember { mutableStateOf(initial) }
+    DvrEditorDialog(stringResource(title), onDismiss, scroll = false, summary = {
+        DvrHint(stringResource(if (requireText) R.string.dvr_guide_hint else R.string.dvr_channel_hint))
+    }) { field ->
         val focus = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
-        Column(Modifier.width(650.dp).fillMaxHeight(.9f).tvDialogSurface(stylePalette = LocalUiStyle.current.palette)
-            .padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(title), color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleLarge)
-            TvSelectToShowImeHost {
-                TvMarqueeField(input, { input = it }, Icons.Filled.Search, stringResource(placeholder),
-                    navigationStyle = true, focusRequester = field, imeAction = ImeAction.Search,
-                    onImeAction = {
-                        keyboard?.hide()
-                        focus.moveFocus(FocusDirection.Down)
-                    })
-            }
-            if (requireText && input.isBlank()) {
-                DvrHint(stringResource(R.string.dvr_program_empty))
-            } else key(input.trim()) {
-                var matches by remember { mutableStateOf<List<T>?>(null) }
-                var failed by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) {
-                    if (input.isNotEmpty()) delay(225)
-                    try {
-                        matches = query(input.trim())
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (_: Exception) {
-                        failed = true
-                    }
+        val report = LocalDvrFocus.current
+        TvSelectToShowImeHost {
+            TvMarqueeField(input, { input = it }, Icons.Filled.Search, stringResource(placeholder),
+                navigationStyle = true, focusRequester = field, onFocusChange = { if (it) report?.invoke(null) }, imeAction = ImeAction.Search,
+                onImeAction = {
+                    keyboard?.hide()
+                    focus.moveFocus(FocusDirection.Down)
+                })
+        }
+        if (requireText && input.isBlank()) {
+            DvrHint(stringResource(R.string.dvr_program_empty))
+        } else key(input.trim()) {
+            var matches by remember { mutableStateOf<List<T>?>(null) }
+            var failed by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                if (input.isNotEmpty()) delay(225)
+                try {
+                    matches = query(input.trim())
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    failed = true
                 }
-                val found = matches
-                when {
-                    failed -> DvrNotice(dvrIssueText(DvrIssue.Source))
-                    found == null -> DvrHint(stringResource(R.string.dvr_working))
-                    found.isEmpty() -> DvrHint(stringResource(if (input.isBlank()) R.string.dvr_channel_unavailable
-                        else R.string.dvr_no_results))
-                    else -> LazyColumn(contentPadding = PaddingValues(TvNavigationGlowRadius),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        items(found) { result(it) }
-                    }
+            }
+            val found = matches
+            when {
+                failed -> DvrNotice(dvrIssueText(DvrIssue.Source))
+                found == null -> DvrHint(stringResource(R.string.dvr_working))
+                found.isEmpty() -> DvrHint(stringResource(if (input.isBlank()) R.string.dvr_channel_unavailable
+                    else R.string.dvr_no_results))
+                else -> LazyColumn(contentPadding = PaddingValues(TvNavigationGlowRadius),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    items(found) { result(it) }
                 }
             }
         }
-        LaunchedEffect(field) { field.requestFocus() }
     }
 }

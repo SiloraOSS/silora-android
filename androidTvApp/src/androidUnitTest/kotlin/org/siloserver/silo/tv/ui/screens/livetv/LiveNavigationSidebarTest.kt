@@ -40,7 +40,7 @@ class LiveNavigationSidebarTest {
         "Settings", "Profile",
     )
 
-    private fun openSidebar(style: UiStyle) {
+    private fun openSidebar(style: UiStyle, recordings: Boolean = true) {
         val roots = buildList {
             add(TvRootDestination.Home)
             TvLibraryTabType.entries.forEach { add(TvRootDestination.LibraryType(it)) }
@@ -65,7 +65,7 @@ class LiveNavigationSidebarTest {
                         onGuide = {},
                         onSearch = {},
                         onSports = {},
-                        onRecordings = {},
+                        onRecordings = if (recordings) ({}) else null,
                     )
                 }
             }
@@ -74,6 +74,16 @@ class LiveNavigationSidebarTest {
         ui.onNodeWithContentDescription("Profile").assertHeightIsAtLeast(36.dp)
         ui.runOnIdle { expanded.value = true }
         ui.onNodeWithContentDescription("Live TV").assertIsFocused()
+    }
+
+    @Test fun recordingsOffMovesDirectlyBetweenSportsGuideAndHome() {
+        openSidebar(UiStyle.Default, recordings = false)
+        ui.onNodeWithContentDescription("Recordings").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Live TV").performKeyInput { pressKey(Key.DirectionDown) }
+        val sports = ui.onNodeWithContentDescription("Sports Guide")
+        sports.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        ui.onNodeWithContentDescription("Home").assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        sports.assertIsFocused()
     }
 
     @Test fun allShortcutsFitThroughProfileWithRecordingsAndBothVideoLibraries() {

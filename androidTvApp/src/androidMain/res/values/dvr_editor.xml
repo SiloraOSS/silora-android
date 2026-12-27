@@ -1,0 +1,16 @@
+<resources>
+    <string name="dvr_editor_section">DVR · %1$s</string>
+    <string name="dvr_review_hint">Review the recording times, storage and any conflicts before you confirm.</string>
+    <string name="dvr_name_hint">Choose the name to show in Recordings.</string>
+    <string name="dvr_channel_hint">Choose a channel from the playlists available to this profile.</string>
+    <string name="dvr_start_hint">Set the date and time to begin recording. Changing the date also moves the end time.</string>
+    <string name="dvr_end_hint">Set the date and time to stop recording. For an overnight recording, choose the following day.</string>
+    <string name="dvr_repeat_hint">Record once, every day or on selected days of the week.</string>
+    <string name="dvr_padding_hint">Use the extra minutes in Recording settings or set them here for this schedule.</string>
+    <string name="dvr_early_hint">Start recording before the scheduled time.</string>
+    <string name="dvr_late_hint">Keep recording after the scheduled end time.</string>
+    <string name="dvr_guide_hint">Find a program in the guide to record a single airing or a series.</string>
+    <string name="dvr_watch_hint">Play the recording from the beginning while Silora continues recording.</string>
+    <string name="dvr_extend_hint">Add time to this recording or choose a new end time.</string>
+    <string name="dvr_stop_hint">Stop recording and keep the part already saved.</string>
+</resources>

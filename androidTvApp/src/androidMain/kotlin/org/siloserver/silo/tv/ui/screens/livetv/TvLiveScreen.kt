@@ -334,9 +334,13 @@ private fun LiveTvContent(
         GuideLoading()
         return
     }
+    dvr?.shelf?.let { shelf ->
+        dvr.Recordings(shelf, navigation)
+        return
+    }
     LiveColumn(stringResource(R.string.live_tv)) {
         if (dvr != null) {
-            Button(onClick = { dvr.page = DvrPage.Library }) { Text(stringResource(R.string.dvr_recordings)) }
+            Button(onClick = { dvr.shelf = DvrShelf() }) { Text(stringResource(R.string.dvr_recordings)) }
         }
         when {
             saved == null -> {
@@ -528,6 +532,8 @@ private fun LiveBrowser(
     val sportsVisit = viewModel(key = store.sportsVisitKey) { LiveSportsVisit() }
     val sports = remember(sportsVisit, store) { SportsGuideState(sportsVisit.session) }
     var sportsOpen by remember(store) { mutableStateOf(false) }
+    val shelf = dvr?.shelf
+    val browsing = searching || sportsOpen || shelf != null
     val sportsList = rememberLazyListState()
     val categoriesOpen = panel != GuidePanel.Grid
     val manager = remember(sources) { GroupManagement() }
@@ -624,18 +630,24 @@ private fun LiveBrowser(
         replayReturn = cursor.value.takeIf { replay != null && it.freeScroll && it.time < clockSeconds() }
         fullscreen = true
     }
-    fun clearReplay() {
-        replay = null
-        replayReturn = null
-    }
     // A visit retains the tuned lineup across Settings. Resolve only the current
     // row against the latest display rules, without retuning or remapping a large group.
     val tunedChannel = tuned?.channel?.takeIf { fullscreen || guide.showPreview }
         ?.let { sources.getValue(it.playlist).playlist.channel(it) }
-    // Selecting local media ends viewing, never the independent writer. Do not let the
-    // guide create a new preview when the viewer returns to the library.
+    var banner by remember(fullscreen, tunedChannel?.key) { mutableStateOf(LiveBannerState()) }
+    fun setReplay(request: ReplayRequest?, goLive: Boolean = false) {
+        banner = banner.forPlaybackChange(replay, request, goLive)
+        replay = request
+    }
+    fun clearReplay(goLive: Boolean = false) {
+        setReplay(null, goLive)
+        replayReturn = null
+    }
+    // Local playback removes the live reader below. In the library keep the tune
+    // so Back can resume it through normal provider admission. A recording taking
+    // over the reader explicitly clears the tune in onRecordingRelease instead.
     LaunchedEffect(dvr?.playback) {
-        if (dvr?.playback != null) {
+        if (dvr?.playback != null && shelf == null) {
             fullscreen = false
             tuned = null
             clearReplay()
@@ -649,13 +661,12 @@ private fun LiveBrowser(
             showLogos = { showLogos }, onStorageFailure = { saveFailed = true })
     }
     var pickerSource by remember(sources) { mutableStateOf<String?>(null) }
-    val banner = remember(fullscreen, tunedChannel?.key, replay != null) { LiveBannerState() }
     var history by remember(sources) { mutableStateOf(emptyList<LiveChannel>()) }
     navigation.wake?.let { wake ->
         val matches by rememberUpdatedState<(LiveTvStartup) -> Boolean>({ destination ->
             store.identityCurrent && store.profileVisitKey == destination.profile &&
                 fullscreen == destination.fullscreen && replay == null && !split.active &&
-                !searching && !sportsOpen && !categoriesOpen && !sports.scoresProtected &&
+                !browsing && !categoriesOpen && !sports.scoresProtected &&
                 (fullscreen || !cursor.value.freeScroll) &&
                 tunedChannel != null && tunedChannel.key == history.firstOrNull { it.key !in hiddenChannels }?.key
         })
@@ -838,7 +849,7 @@ private fun LiveBrowser(
             tuneInProviderGroup(channel.key)
         } else null
         tuned = (sportsTune ?: active ?: LiveTune(listOf(channel), 0, null)).copy(fromSports = fromSports)
-        replay = program?.let { ReplayRequest(it) }
+        setReplay(program?.let { ReplayRequest(it) })
         // An explicitly included feed can play without creating a hidden guide cursor.
         if (channel.key !in hiddenChannels) {
             val now = clockSeconds()
@@ -1006,7 +1017,7 @@ private fun LiveBrowser(
     val blockingProblem = problem?.takeUnless { cached }
     val loading = blockingProblem == null && (gridChannels == null || favorites == null)
     val hasGrid = blockingProblem == null && !gridChannels.isNullOrEmpty() && favorites != null
-    val helpOpen = hasGrid && editor == null && !fullscreen && !searching && !sportsOpen && !categoriesOpen &&
+    val helpOpen = hasGrid && editor == null && !fullscreen && !browsing && !categoriesOpen &&
         (helpRequested || helpDismissed == false)
     fun dismissHelp() {
         helpRequested = false
@@ -1024,7 +1035,7 @@ private fun LiveBrowser(
     var exitPrompt by remember { mutableStateOf(false) }
     val inactivityTimer = if (guide.inactivityTimeout.durationMs > 0 && guide.showPreview &&
         !fullscreen && (hasGrid || categoriesOpen) && !navigation.profileOpen &&
-        !searching && !sportsOpen && !helpOpen &&
+        !browsing && !helpOpen &&
         !exitPrompt && !saveFailed && editor == null && !manager.open && !updating
     ) GuideInactivityTimer(guide.inactivityTimeout.durationMs, guideInteraction, ::expandPreview) else null
 
@@ -1134,7 +1145,7 @@ private fun LiveBrowser(
         if (event.action == KeyEvent.ACTION_DOWN) moveGuidePanel(GuidePanel.Categories, FocusDirection.Left)
         true
     }
-    val sideMargin = if (!searching && !sportsOpen && (hasGrid || loading)) GuideEdge else LiveSideMargin
+    val sideMargin = if (!browsing && (hasGrid || loading)) GuideEdge else LiveSideMargin
     val previewSpace = if (guide.showPreview && (hasGrid || tunedChannel != null)) guide.previewWidth + 16.dp else 0.dp
     val header = Modifier.layout { measurable, constraints ->
         val child = measurable.measure(constraints.offset(horizontal = -slide.value.roundToPx()))
@@ -1162,7 +1173,7 @@ private fun LiveBrowser(
             if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) back()
             return@onPreviewKeyEvent true
         }
-        if (sportsOpen && !fullscreen) return@onPreviewKeyEvent false
+        if ((sportsOpen || shelf != null) && !fullscreen) return@onPreviewKeyEvent false
         backPress.handle(key, { back() }) {
             if (!helpOpen && !fullscreen && tuned != null && editor == null && !manager.open && !updating) {
                 expandPreview()
@@ -1178,6 +1189,8 @@ private fun LiveBrowser(
                 searching = false
                 playSelection(channel, program)
             }
+        } else if (!fullscreen && shelf != null) {
+            dvr.Recordings(shelf, navigation, if (tunedChannel != null) previewSpace else 0.dp)
         } else if (!fullscreen && sportsOpen) {
             TvSportsGuide(
                 state = sports,
@@ -1271,7 +1284,7 @@ private fun LiveBrowser(
                             val channel = gridChannels[index]
                             val inPreview = tunedChannel?.key == channel.key && replay?.program == program
                             tuned = LiveTune(gridChannels, index, displayed)
-                            if (!inPreview) replay = program?.let { ReplayRequest(it) }
+                            if (!inPreview) setReplay(program?.let { ReplayRequest(it) })
                             if (!guide.showPreview || inPreview || expand) openFullscreen()
                         },
                         toggle = { channel ->
@@ -1376,7 +1389,7 @@ private fun LiveBrowser(
                     clearReplay()
                     // A different profile's timer can need the connection,
                     // but never supplies a recording or a navigation target.
-                    if (ticket != null && dvr != null && dvr.controls.current && wasFull && !searching && !sportsOpen) {
+                    if (ticket != null && dvr != null && dvr.controls.current && wasFull && !browsing) {
                         if (dvr.controls.library.value.airing(ticket.id)?.let(ticket::matches) == true) {
                             // Record now already has its own editor stack. The released
                             // slot still belongs to this attempt if opening the feed fails.
@@ -1433,11 +1446,11 @@ private fun LiveBrowser(
                     if (tuned?.channel?.key == channel.key && replay === activeReplay) {
                         if (banner.panel == LiveBanner.Seek || banner.panel == LiveBanner.Details ||
                             banner.panel == LiveBanner.Picker) banner.hide()
-                        replay = request
+                        setReplay(request)
                     }
                 },
-                onLive = {
-                    if (tuned?.channel?.key == channel.key && replay === activeReplay) clearReplay()
+                onLive = { goLive ->
+                    if (tuned?.channel?.key == channel.key && replay === activeReplay) clearReplay(goLive)
                 },
                 searchOpen = fullscreen && searching,
                 onSearch = {
@@ -1445,7 +1458,7 @@ private fun LiveBrowser(
                     searching = true
                 },
                 onSettings = { resumeReplay ->
-                    replay = resumeReplay
+                    setReplay(resumeReplay)
                     navigation.onSettings()
                 },
                 liveShortcutFor = liveShortcutFor,
@@ -1466,7 +1479,7 @@ private fun LiveBrowser(
         if (helpOpen) {
             GuideNavigationHelp(guide, ::dismissHelp, Modifier.align(Alignment.BottomCenter))
         }
-        if (!fullscreen && !searching && !sportsOpen) {
+        if (!fullscreen && !browsing) {
             CategorySidebar(
                 slide = slide,
                 panel = panel,
@@ -1489,9 +1502,8 @@ private fun LiveBrowser(
                 },
                 onRecordings = dvr?.let { host ->
                     {
-                        tuned = null
-                        clearReplay()
-                        host.page = DvrPage.Library
+                        panel = GuidePanel.Grid
+                        host.shelf = DvrShelf()
                     }
                 },
                 onSelect = { select(it, enterGuide = false) },

@@ -4,6 +4,10 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -12,8 +16,12 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,6 +29,7 @@ import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.player.ActivePlayerHolder
 import org.siloserver.silo.common.profiles.ProfileAwayTracker
@@ -40,7 +49,7 @@ import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class DvrSessionsTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val context = ApplicationProvider.getApplicationContext<Application>()
     private val prefs = context.getSharedPreferences("dvr-login", Context.MODE_PRIVATE)
     private val barrier = DefaultIdentityTransitionBarrier()
     private val accounts = AndroidServerRegistry(prefs, barrier)
@@ -94,6 +103,81 @@ class DvrSessionsTest {
         accounts.setCachedProfiles(active.localAccountId, listOf(
             CachedProfile(profile, "Viewer", hasPin = protected), CachedProfile("guest", "Guest")))
         launchPrefs.setBehavior(ProfileLaunchBehavior.EveryTime)
+    }
+
+    @Test fun deviceOptInGatesOtherProfilesAndRestoresEligibleTimersAfterRestart() = runBlocking {
+        signIn("first")
+        withGuest()
+        if (runCatching { WorkManager.getInstance(context) }.isFailure) {
+            WorkManager.initialize(context, Configuration.Builder().build())
+        }
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        val runtime = DvrRuntime(context, app.koin)
+        try {
+            assertFalse(runtime.recordingsEnabled.value)
+            runtime.restore()
+            assertFalse(runtime.impact({ true }).any)
+            assertFalse(runtime.hasDatabase)
+            val controller = assertNotNull(DvrController.open(foreground(), runtime))
+            val guest = DvrOwner.of(active, "guest")
+            val now = dvrNow()
+            val program = DvrProgram(DvrChannel("source", 1, "Channel", "Test"), now + 3600, now + 7200, "Show", guide = false)
+            val timer = DvrAiring(program, DvrDestination(), now, fixed = true)
+            val settings = DvrSettings(timer.destination)
+            runtime.repository.change(guest) { DvrLibrary(settings, listOf(timer)) }
+            runtime.restore()
+            runtime.serialize { reschedule(force = true) }
+            assertTrue(runtime.recordingLibraries().isEmpty())
+            assertNull(runtime.alarms.upcoming.value)
+            assertEquals(DvrIssue.Authorization, controller.save(timer))
+            assertEquals(DvrIssue.None, controller.setRecordingsEnabled(true))
+            val wake = withTimeout(5_000) { runtime.alarms.upcoming.filterNotNull().first() }
+            assertEquals(timer.ticket, wake.ticket)
+            assertTrue(controller.hasRecordingPlans())
+            assertTrue(controller.library.value.airings.isEmpty())
+            val defaults = DvrSettings(padding = DvrPadding(early = 1))
+            val review = controller.review(defaults)
+            assertEquals(DvrIssue.None, controller.settings(defaults, assertNotNull(review.token)))
+            assertEquals(defaults, controller.library.value.settings)
+            val work = WorkManager.getInstance(context)
+            fun guideWork() = work.getWorkInfosByTag(DvrGuideWork::class.java.name).get(5, TimeUnit.SECONDS)
+            DvrGuideWork.schedule(context, guest, now + 1200, keepExisting = false)
+            assertEquals(WorkInfo.State.ENQUEUED, guideWork().single().state)
+            assertEquals(DvrIssue.None, controller.setRecordingsEnabled(false))
+            assertTrue(guideWork().none { !it.state.isFinished })
+            assertNull(runtime.alarms.upcoming.value)
+            assertFalse(runtime.recordingsEnabled.value)
+            assertEquals(DvrIssue.Authorization, controller.review(timer).issue)
+            val cold = DvrRuntime(context, app.koin)
+            try {
+                assertFalse(cold.recordingsEnabled.value)
+                cold.restore()
+                cold.verifyOwners()
+                assertNull(cold.alarms.upcoming.value)
+                val saved = cold.repository.read(guest)
+                assertEquals(settings, saved.settings)
+                assertEquals(DvrStatus.Pending, saved.airing(timer.id)?.status)
+                assertFalse(wake.ticket.matches(saved.airing(timer.id)!!))
+                select("guest")
+                assertEquals(DvrIssue.Authorization, controller.setRecordingsEnabled(true))
+                val selected = assertNotNull(DvrController.open(foreground(), cold))
+                assertEquals(DvrIssue.None, selected.setRecordingsEnabled(true))
+                val newWake = withTimeout(5_000) { cold.alarms.upcoming.filterNotNull().first() }
+                assertEquals(saved.airing(timer.id)?.ticket, newWake.ticket)
+                val reopened = DvrRuntime(context, app.koin)
+                assertTrue(reopened.recordingsEnabled.value)
+                reopened.scope.cancel()
+                reopened.repository.close()
+                assertEquals(DvrIssue.None, selected.setRecordingsEnabled(false))
+            } finally {
+                cold.scope.cancel()
+                cold.repository.close()
+            }
+        } finally {
+            ShadowAlarmManager.setCanScheduleExactAlarms(false)
+            runtime.scope.cancel()
+            runtime.repository.close()
+        }
     }
 
     @Test fun unprotectedColdStartNeedsTheCurrentAccountAndDoesNotReadTheDvrDatabase() = runBlocking {

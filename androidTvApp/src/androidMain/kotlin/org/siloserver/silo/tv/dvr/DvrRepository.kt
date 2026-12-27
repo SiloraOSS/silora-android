@@ -329,10 +329,11 @@ internal class DvrRepository(context: Context) : Closeable {
 
     // First library visit after upgrading v1. Release the lock between items,
     // including on cancellation. A damaged old item cannot hide its siblings.
-    suspend fun backfill(owner: DvrOwner) = withContext(Dispatchers.IO) {
+    suspend fun backfill(owner: DvrOwner, active: () -> Boolean = { true }) = withContext(Dispatchers.IO) {
         val ids = read(owner).recordings.filterValues { it.summary?.partCount == -1 }.keys
         for (id in ids) {
             yield()
+            if (!active()) break
             try {
                 synchronized(this@DvrRepository) {
                     if (read(owner).recordings[id]?.summary?.partCount == -1) media(owner, id)

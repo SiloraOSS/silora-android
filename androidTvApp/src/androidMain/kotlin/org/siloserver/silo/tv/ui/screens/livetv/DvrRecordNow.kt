@@ -1,17 +1,23 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 import org.siloserver.silo.common.livetv.clockSeconds
@@ -24,6 +30,10 @@ import org.siloserver.silo.tv.dvr.DvrPage
 import org.siloserver.silo.tv.dvr.DvrProgram
 import org.siloserver.silo.tv.dvr.DvrSettings
 import org.siloserver.silo.tv.dvr.sameSlot
+
+private enum class StopChoice(val minutes: Int = 0) {
+    Program, HalfHour(30), Hour(60), ThreeHours(180), Custom,
+}
 
 @Composable
 internal fun DvrRecordNow(
@@ -49,6 +59,22 @@ internal fun DvrRecordNow(
     var followsEnd by remember { mutableStateOf(false) }
     var custom by remember { mutableStateOf(false) }
     var expired by remember { mutableStateOf(false) }
+    var choice by remember(reliable) {
+        mutableStateOf(if (reliable == null) StopChoice.HalfHour else StopChoice.Program)
+    }
+    var customEnd by remember { mutableLongStateOf(now + 3600) }
+    fun endAt(start: Long) = when (choice) {
+        StopChoice.Program -> (reliable?.end ?: start) + extra
+        StopChoice.Custom -> customEnd
+        else -> start + choice.minutes * 60L
+    }
+
+    fun choose(preset: StopChoice) {
+        choice = preset
+        val start = clockSeconds()
+        expired = endAt(start) <= start
+        draft = null
+    }
 
     fun select(end: Long, untilEnd: Boolean = false) {
         val start = clockSeconds()
@@ -75,7 +101,7 @@ internal fun DvrRecordNow(
                 draft = candidate.copy(end = candidate.program.end, padding = DvrPadding())
             }
         }
-        DvrReviewPanel(controls, operation, settings, airing = candidate, onTrim = trim,
+        DvrReviewPanel(controls, operation, settings, airing = candidate, liveStart = now, onTrim = trim,
             onCancel = { draft = null }, onConfirm = { allowSwitch, token ->
                 val start = clockSeconds()
                 if (candidate.end <= start || candidate.program.end <= start) {
@@ -97,33 +123,47 @@ internal fun DvrRecordNow(
     key(reliable != null) {
         DvrPanel(current?.title ?: channel.name, stringResource(R.string.dvr_record_now), operation, summary = {
             DvrHint(stringResource(R.string.dvr_source, channel.name, channel.source))
-            DvrHint(stringResource(R.string.dvr_start_at, dvrWhen(now)))
-            DvrHint(destination.label())
+            DvrHint(dvrWindow(now, endAt(now), separateDates = true))
+            DvrHint(stringResource(R.string.dvr_saving_to, destination.label()))
             DvrHint(stringResource(R.string.dvr_now_hint))
             if (expired || candidate != null || page.program != null && current == null) {
                 DvrNotice(stringResource(R.string.dvr_clock_expired))
             }
-        }) { first ->
+        }, footer = { first ->
+            DvrSaveCancel(onCancel, first, stringResource(R.string.dvr_review_hint)) {
+                select(endAt(clockSeconds()), untilEnd = choice == StopChoice.Program)
+            }
+        }) {
+            // Record now always captures the live edge. Future starts use Add schedule.
+            Text(stringResource(R.string.dvr_start_at, dvrTime(now)), Modifier.padding(horizontal = 20.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            DvrRow(stringResource(R.string.dvr_end), icon = Icons.Filled.Schedule, opens = true,
+                detail = dvrWhen(endAt(now)), selected = choice == StopChoice.Custom,
+                help = stringResource(R.string.dvr_end_hint)) { custom = true }
+            DvrDivider()
             if (reliable != null) {
-                DvrRow(stringResource(R.string.dvr_until, dvrTime(reliable.end)), icon = Icons.Filled.Schedule,
-                    first = first, detail = stringResource(R.string.dvr_end_at, dvrWhen(reliable.end + extra))) {
-                    select(reliable.end + extra, untilEnd = true)
+                DvrRow(stringResource(R.string.dvr_until, dvrTime(reliable.end)), selected = choice == StopChoice.Program,
+                    help = stringResource(R.string.dvr_end_at, dvrWhen(reliable.end + extra))) { choose(StopChoice.Program) }
+            }
+            for (preset in listOf(StopChoice.HalfHour, StopChoice.Hour, StopChoice.ThreeHours)) {
+                val label = when (preset) {
+                    StopChoice.Hour -> stringResource(R.string.dvr_one_hour)
+                    StopChoice.ThreeHours -> stringResource(R.string.dvr_three_hours)
+                    else -> stringResource(R.string.live_tv_duration_minutes, preset.minutes)
+                }
+                DvrRow(label, inline = true, detail = dvrTime(now + preset.minutes * 60L), selected = choice == preset) {
+                    choose(preset)
                 }
             }
-            DvrRow(stringResource(R.string.live_tv_duration_minutes, 30), first = first.takeIf { reliable == null },
-                detail = dvrWhen(now + 1800)) { select(clockSeconds() + 1800) }
-            DvrRow(stringResource(R.string.dvr_one_hour), detail = dvrWhen(now + 3600)) { select(clockSeconds() + 3600) }
-            DvrRow(stringResource(R.string.dvr_three_hours), detail = dvrWhen(now + 10800)) { select(clockSeconds() + 10800) }
-            DvrRow(stringResource(R.string.dvr_custom_end)) { custom = true }
-            DvrRow(stringResource(R.string.dvr_cancel), onClick = onCancel)
         }
     }
     if (custom) {
         val zone = ZoneId.systemDefault()
-        DvrTimePicker(stringResource(R.string.dvr_custom_end), dvrLocal(now + 3600, zone), zone,
+        DvrTimePicker(stringResource(R.string.dvr_custom_end), dvrLocal(endAt(now), zone), zone,
             onDismiss = { custom = false }) {
             custom = false
-            it.dvrInstant(zone)?.let { end -> select(end) }
+            customEnd = requireNotNull(it.dvrInstant(zone))
+            choose(StopChoice.Custom)
         }
     }
 }
@@ -145,14 +185,13 @@ internal fun DvrExtend(controls: DvrControls, airing: DvrAiring, operation: DvrO
     DvrPanel(airing.program.title, stringResource(R.string.dvr_extend), operation, summary = {
         DvrHint(stringResource(R.string.dvr_end_at, dvrWhen(airing.end)))
         if (invalid) DvrNotice(stringResource(R.string.dvr_end_later))
-    }) { first ->
+    }, footer = { DvrSaveCancel(onBack) }) { first ->
         for (minutes in listOf(15, 30, 60)) {
             val until = airing.end + minutes * 60L
             DvrRow(pluralStringResource(R.plurals.dvr_extend_minutes, minutes, minutes), first = first.takeIf { minutes == 15 },
                 detail = dvrWhen(until)) { selected = until }
         }
-        DvrRow(stringResource(R.string.dvr_custom_end)) { custom = true }
-        DvrRow(stringResource(R.string.dvr_cancel), onClick = onBack)
+        DvrRow(stringResource(R.string.dvr_custom_end), opens = true, help = stringResource(R.string.dvr_end_hint)) { custom = true }
     }
     if (custom) {
         val zone = ZoneId.systemDefault()

@@ -23,7 +23,6 @@ import org.siloserver.silo.tv.dvr.DvrRule
 import org.siloserver.silo.tv.dvr.dvrId
 import org.siloserver.silo.tv.dvr.samePattern
 import org.siloserver.silo.tv.dvr.requestMatch
-import org.siloserver.silo.tv.ui.components.TvTextInputDialog
 
 private enum class EditField { Name, Start, End, Repeat, Days, From, Until, Channel, Program }
 
@@ -162,33 +161,39 @@ internal fun DvrTimerEditor(
         if (repeating) DvrHint(stringResource(R.string.dvr_repeat_zone, zone.id))
         else DvrHint(stringResource(R.string.dvr_time_zone, zone.id))
         DvrHint(stringResource(R.string.dvr_padding_value, effective.early, effective.late))
-    }) { first ->
-        DvrRow(stringResource(R.string.dvr_review), first = first, icon = Icons.Filled.Event, onClick = ::review)
+    }, footer = { first ->
+        DvrSaveCancel(onCancel, first, stringResource(R.string.dvr_review_hint)) { review() }
+    }) {
         if (series) {
             DvrHint(stringResource(R.string.dvr_all_airings))
         }
         // A fresh series may be seeded from the selected listing before its guide is cached.
         // Keep that title intact until the rule exists and can match edits against real rows.
         if (fixed || series && rule != null) {
-            DvrRow(stringResource(if (series) R.string.dvr_match_title else R.string.dvr_title), detail = program.title) {
+            DvrRow(stringResource(if (series) R.string.dvr_match_title else R.string.dvr_title), detail = program.title, opens = true,
+                help = stringResource(if (series) R.string.dvr_episode_hint else R.string.dvr_name_hint)) {
                 pick = EditField.Name
             }
         }
         if (!series && !fixed) {
-            DvrRow(stringResource(R.string.dvr_fixed)) { fixed = true }
+            DvrRow(stringResource(R.string.dvr_fixed), help = stringResource(R.string.dvr_no_epg)) { fixed = true }
         }
         if (airing != null && airing.program.guide) {
-            DvrRow(stringResource(R.string.dvr_change_airing)) { pick = EditField.Program }
+            DvrRow(stringResource(R.string.dvr_change_airing), opens = true, help = stringResource(R.string.dvr_guide_hint)) { pick = EditField.Program }
         }
         if (fixed || rule != null) {
-            DvrRow(stringResource(R.string.dvr_change_channel), detail = program.channel.name) { pick = EditField.Channel }
+            DvrRow(stringResource(R.string.dvr_change_channel), detail = program.channel.name, opens = true,
+                help = stringResource(R.string.dvr_channel_hint)) { pick = EditField.Channel }
         }
         if (!series && fixed) {
-            DvrRow(stringResource(R.string.dvr_start), detail = dvrWhen(program.start, zone)) { pick = EditField.Start }
-            DvrRow(stringResource(R.string.dvr_end), detail = dvrWhen(program.end, zone)) { pick = EditField.End }
+            DvrDivider()
+            DvrRow(stringResource(R.string.dvr_start), detail = dvrWhen(program.start, zone),
+                icon = Icons.Filled.Event, opens = true, help = stringResource(R.string.dvr_start_hint)) { pick = EditField.Start }
+            DvrRow(stringResource(R.string.dvr_end), detail = dvrWhen(program.end, zone),
+                icon = Icons.Filled.Event, opens = true, help = stringResource(R.string.dvr_end_hint)) { pick = EditField.End }
         }
         if (!original.guide && rule == null && airing == null) {
-            DvrRow(stringResource(R.string.dvr_timer_repeat),
+            DvrRow(stringResource(R.string.dvr_timer_repeat), inline = true, help = stringResource(R.string.dvr_repeat_hint),
                 detail = if (repeating) dvrDays(days) else stringResource(R.string.dvr_once)) { pick = EditField.Repeat }
         }
         if (repeating) {
@@ -209,17 +214,16 @@ internal fun DvrTimerEditor(
                 }
             }
         }
-        DvrRow(stringResource(R.string.dvr_padding_default), selected = !override) {
+        DvrDivider()
+        DvrRow(stringResource(R.string.dvr_padding_default), selected = !override, help = stringResource(R.string.dvr_padding_hint)) {
             padding = if (override) null else settings.padding
         }
         DvrPaddingRows(effective) { padding = it.takeIf { value -> value != settings.padding || override } }
-        DvrRow(stringResource(R.string.dvr_cancel), onClick = onCancel)
     }
 
     existingRule?.let { id ->
-        DvrDialog(stringResource(R.string.dvr_already_scheduled), { preview = null }) { first ->
+        DvrEditorDialog(stringResource(R.string.dvr_already_scheduled), { preview = null }, summary = { DvrHint(program.title) }) { first ->
             DvrRow(stringResource(R.string.dvr_view_schedule), first = first) { onSaved(id, true) }
-            DvrRow(stringResource(R.string.dvr_cancel)) { preview = null }
         }
     }
     fun dismiss() { pick = null }
@@ -229,10 +233,8 @@ internal fun DvrTimerEditor(
         dismiss()
     }
     when (val field = pick) {
-        EditField.Name -> TvTextInputDialog(stringResource(title),
-            stringResource(if (series) R.string.dvr_match_title else R.string.dvr_title),
-            stringResource(R.string.dvr_save), initialValue = program.title,
-            onConfirm = { changed(program.copy(title = it.trim())) }, onDismiss = ::dismiss)
+        EditField.Name -> DvrTextEditor(stringResource(if (series) R.string.dvr_match_title else R.string.dvr_title),
+            program.title, ::dismiss) { changed(program.copy(title = it)) }
         EditField.Start, EditField.End -> {
             val start = field == EditField.Start
             val instant = if (start) program.start else program.end
@@ -259,7 +261,8 @@ internal fun DvrTimerEditor(
             changed(program.copy(channel = it, title = name))
         }
         EditField.Program -> DvrProgramPicker(controls, program, ::dismiss, ::changed)
-        EditField.Repeat -> DvrDialog(stringResource(R.string.dvr_timer_repeat), ::dismiss) { first ->
+        EditField.Repeat -> DvrEditorDialog(stringResource(R.string.dvr_timer_repeat), ::dismiss,
+            summary = { DvrHint(stringResource(R.string.dvr_repeat_hint)) }) { first ->
             DvrRow(stringResource(R.string.dvr_once), first = first, selected = !repeating) {
                 repeating = false
                 dismiss()

@@ -2,6 +2,7 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -100,6 +101,12 @@ import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvNavigationSurface
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
+import org.siloserver.silo.tv.ui.theme.ChromeSelectedBorder
+import org.siloserver.silo.tv.ui.theme.ChromeSelectedFill
+
+/** Only the header narrows beside the live preview. Results span the whole screen below it. */
+internal fun Modifier.liveGuideHeader(previewSpace: Dp) =
+    fillMaxWidth().padding(end = previewSpace).heightIn(min = if (previewSpace > 0.dp) 179.dp else 0.dp)
 
 @Composable
 internal fun TvSportsGuide(
@@ -159,8 +166,7 @@ internal fun TvSportsGuide(
     ) {
         SportsHeader(
             state, board, day, { menu = it }, { settings = true }, picking,
-            Modifier.fillMaxWidth().padding(end = previewSpace)
-                .heightIn(min = if (previewSpace > 0.dp) 179.dp else 0.dp)
+            Modifier.liveGuideHeader(previewSpace)
                 .onFocusChanged {
                     if (it.hasFocus) {
                         inResults = false
@@ -198,7 +204,7 @@ internal fun TvSportsGuide(
             val columns = rememberSportsColumns(board.cards)
             LazyColumn(
                 Modifier.fillMaxWidth(), state = list,
-                contentPadding = PaddingValues(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(LiveEventRowGap),
             ) {
                 itemsIndexed(board.cards, key = { _, card -> card.id }) { index, card ->
                     val focusedRow = remember { FocusRequester() }
@@ -313,7 +319,7 @@ private fun SportsHeader(
 }
 
 @Composable
-private fun SportsSection(label: String, live: Boolean) {
+internal fun SportsSection(label: String, live: Boolean) {
     val colors = MaterialTheme.colorScheme
     val palette = LocalUiStyle.current.palette
     Row(
@@ -366,21 +372,16 @@ private fun SportsEventRow(
     onClick: () -> Unit,
 ) {
     val type = MaterialTheme.typography
-    SportsButton(modifier.fillMaxWidth().heightIn(min = 62.dp), onClick,
-        selected = selected, horizontalPadding = 20.dp) { ink ->
-        Box(Modifier.size(40.dp).background(ink.accent.copy(alpha = .09f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(card.icon(), null, Modifier.size(23.dp), tint = ink.accent)
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (card.favorite) Icon(Icons.Filled.Star, stringResource(R.string.tv_sports_includes_favorite),
-                    Modifier.size(18.dp), tint = ink.accent)
-                Text(card.title, color = ink.primary, style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text(if (card.time == card.status) card.league else "${card.league}  ·  ${card.time}",
-                color = ink.secondary(.76f), style = type.bodySmall, fontSize = 14.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+    LiveEventRow(
+        title = card.title,
+        subtitle = if (card.time == card.status) card.league else "${card.league}  ·  ${card.time}",
+        selected = selected, modifier = modifier, onClick = onClick,
+        icon = { ink -> Icon(card.icon(), null, Modifier.size(23.dp), tint = ink.accent) },
+        titlePrefix = { ink ->
+            if (card.favorite) Icon(Icons.Filled.Star, stringResource(R.string.tv_sports_includes_favorite),
+                Modifier.size(18.dp), tint = ink.accent)
+        },
+    ) { ink ->
         if (!hideScores) card.score?.let { score ->
             Column(Modifier.widthIn(min = columns.score, max = 178.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(score, color = ink.primary, style = type.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -389,13 +390,63 @@ private fun SportsEventRow(
                 }
             }
         }
-        Text(card.status, color = ink.primary, style = type.labelMedium, maxLines = 1)
-        val countColor = if (card.hasChannels) ink.accent else ink.text
-        Text(card.count, Modifier.background(countColor.copy(alpha = .09f), uiStyleButtonShape(RoundedCornerShape(8.dp)))
-            .padding(horizontal = 10.dp, vertical = 4.dp).width(columns.count), color = countColor,
-            style = type.labelSmall, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1)
+        LiveEventStatus(card.status, card.count, ink, if (card.hasChannels) ink.accent else ink.text, columns.count)
+    }
+}
+
+internal val LiveEventRowGap = 6.dp
+
+/** One layout for Sports Guide events and recordings, including the active TV style's focus and selection. */
+@Composable
+internal fun LiveEventRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+    icon: @Composable (SportsInk) -> Unit,
+    titlePrefix: @Composable (SportsInk) -> Unit = {},
+    timeLabel: String? = null,
+    trailing: @Composable (SportsInk) -> Unit,
+) {
+    val type = MaterialTheme.typography
+    SportsButton(modifier.fillMaxWidth().heightIn(min = 62.dp), onClick,
+        selected = selected, horizontalPadding = 20.dp) { ink ->
+        Box(Modifier.size(40.dp).background(ink.accent.copy(alpha = .09f), CircleShape), contentAlignment = Alignment.Center) {
+            icon(ink)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                titlePrefix(ink)
+                Text(title, color = ink.primary, style = type.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            // Reserve the time first. Provider channel names often include an entire
+            // fixture title and would otherwise push the recording date off screen.
+            Row {
+                Text(subtitle, Modifier.weight(1f, fill = false), color = ink.secondary(.76f),
+                    style = type.bodySmall, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (timeLabel != null) Text(" · $timeLabel", color = ink.secondary(.76f),
+                    style = type.bodySmall, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        trailing(ink)
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(21.dp), tint = ink.text)
     }
+}
+
+@Composable
+internal fun LiveEventStatus(
+    label: String?,
+    badge: String,
+    ink: SportsInk,
+    badgeColor: Color = ink.accent,
+    badgeWidth: Dp? = null,
+) {
+    val type = MaterialTheme.typography
+    if (label != null) Text(label, color = ink.primary, style = type.labelMedium, maxLines = 1)
+    Text(badge, Modifier.background(badgeColor.copy(alpha = .09f), uiStyleButtonShape(RoundedCornerShape(8.dp)))
+        .padding(horizontal = 10.dp, vertical = 4.dp).then(if (badgeWidth != null) Modifier.width(badgeWidth) else Modifier),
+        color = badgeColor, style = type.labelSmall, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1)
 }
 
 internal class SportsInk(val label: TextStyle, val primary: Color, val accent: Color, private val muted: Color?) {
@@ -424,6 +475,7 @@ internal fun SportsButton(
     readOnly: Boolean = false,
     selected: Boolean = false,
     horizontalPadding: Dp = 16.dp,
+    outlined: Boolean = false,
     content: @Composable RowScope.(SportsInk) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -433,10 +485,19 @@ internal fun SportsButton(
     } else {
         Modifier.clickable(enabled = enabled, role = role, interactionSource = null, indication = null, onClick = onClick)
     }
+    // The DVR tabs and their actions stay visible at rest. Leave focus and selection
+    // entirely to the navigation surface, including styles with a solid focus fill.
+    val idleSurface = if (outlined && !focused && !selected) {
+        val shape = uiStyleButtonShape(CircleShape)
+        val fill = ChromeSelectedFill
+        val border = ChromeSelectedBorder
+        Modifier.background(fill.copy(alpha = fill.alpha * .65f), shape)
+            .border(1.dp, border.copy(alpha = border.alpha * .8f), shape)
+    } else Modifier
     TvNavigationSurface(
         selected = selected,
         focused = focused,
-        modifier = modifier.onFocusChanged { focused = it.isFocused }.then(input),
+        modifier = modifier.onFocusChanged { focused = it.isFocused }.then(input).then(idleSurface),
     ) {
         val style = LocalTextStyle.current
         val label = MaterialTheme.typography.labelMedium.copy(color = style.color, fontWeight = style.fontWeight)

@@ -420,6 +420,12 @@ internal class DvrConnections(private val clock: () -> Long = ::dvrNow) {
         notices.remove(ticket)
     }
 
+    @MainThread
+    fun clearWarnings() {
+        alert.value = null
+        notices.clear()
+    }
+
     /** Called after the failed reader closed. The job releases its exact
      * ticket in finally, including cancellation or exhausted retries. */
     @MainThread

@@ -66,14 +66,19 @@ class RecordingService : Service() {
             return START_NOT_STICKY
         }
         val runtime = DvrRuntime.current
+        if (runtime?.recordingsEnabled?.value != true) {
+            finishHandoff(ticket)
+            stopIfIdle()
+            return START_NOT_STICKY
+        }
         try {
-            checkNotNull(runtime)
             check(!timedOut)
             promote()
         } catch (_: RuntimeException) {
             finishHandoff(ticket)
-            runtime?.launch {
+            runtime.launch {
                 serialize {
+                    if (!recordingsEnabled.value) return@serialize
                     ticket?.let(starting::remove)
                     if (ticket == null) endRestarts(if (timedOut) DvrIssue.Timeout else DvrIssue.Busy)
                     for (owner in repository.owners()) {
@@ -124,6 +129,7 @@ class RecordingService : Service() {
             try {
                 if (serviceRestart) withContext(Dispatchers.IO) { runtime.restore() }
                 val batch = runtime.serialize {
+                    if (!recordingsEnabled.value) return@serialize emptyList()
                     val startCheck = ticket?.let(starting::remove)
                     if (timedOut) {
                         endRestarts(DvrIssue.Timeout)

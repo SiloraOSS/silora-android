@@ -370,6 +370,9 @@
     <string name="live_tv_no_replay">This program is unavailable for catch-up.</string>
     <string name="live_tv_replay_ended">No more catch-up is available. Choose Live or return to the guide.</string>
     <string name="live_tv_restart">Start from beginning</string>
+    <string name="live_tv_player_restart">Restart</string>
+    <string name="live_tv_live_status">LIVE</string>
+    <string name="live_tv_go_live">Go live</string>
     <string name="live_tv_previous_program">Previous program</string>
     <string name="live_tv_next_program">Next program</string>
     <string name="live_tv_reconnect">Reconnect</string>

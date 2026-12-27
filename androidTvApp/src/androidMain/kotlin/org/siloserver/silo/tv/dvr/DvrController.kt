@@ -39,21 +39,33 @@ internal class DvrController private constructor(
     private val context get() = runtime.context
     private val guide = runtime.guide(store)
     val current get() = store.identityCurrent && runtime.sessions.current(owner)
+    override val recordingsEnabled get() = runtime.recordingsEnabled
+    private val available get() = recordingsEnabled.value && current
+
+    override suspend fun hasRecordingPlans() = runtime.serialize {
+        current && recordingsEnabled.value && impact({ true }).any
+    }
+
+    override suspend fun setRecordingsEnabled(enabled: Boolean) = runtime.serialize {
+        if (!current) DvrIssue.Authorization else applyRecordingPreference(enabled)
+    }
+
     private val aliasUpdates = Mutex()
     private val memberships = MutableStateFlow(initialAliases)
     override val aliases = memberships.asStateFlow()
 
     private suspend fun reloadPlaylists() = aliasUpdates.withLock {
+        if (!available) throw DvrFailure(DvrIssue.Authorization)
         val playlists = store.playlists()
         val groups = DvrSource.aliases(playlists)
-        if (!current) throw DvrFailure(DvrIssue.Authorization)
+        if (!available) throw DvrFailure(DvrIssue.Authorization)
         memberships.value = groups
         playlists
     }
 
     suspend fun refreshAliases() = withContext(Dispatchers.IO) {
         try {
-            if (current) reloadPlaylists()
+            if (available) reloadPlaylists()
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -66,6 +78,7 @@ internal class DvrController private constructor(
         playlist?.let { runtime.refreshes.revision(store, it, PlaylistUpdate.Guide) }
 
     override fun guideVersion(channel: DvrChannel) = flow {
+        if (!available) return@flow
         val playlist = store.playlists().firstOrNull { it.key == channel.playlist }
         emitAll(snapshotFlow { revision(playlist) ?: 0L })
     }.catch { error ->
@@ -78,7 +91,7 @@ internal class DvrController private constructor(
     override val pickerAvailable get() = context.hasLiveFolderPicker()
 
     override fun openAlarmSettings() {
-        if (Build.VERSION.SDK_INT < 31 || !current) return
+        if (Build.VERSION.SDK_INT < 31 || !available) return
         val action = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", context.packageName, null))
         runCatching { context.startActivity(action.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure {
             val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, action.data)
@@ -91,7 +104,7 @@ internal class DvrController private constructor(
     }
 
     private suspend fun change(block: suspend () -> DvrIssue) = withContext(Dispatchers.IO) {
-        if (!current) return@withContext DvrIssue.Authorization
+        if (!available) return@withContext DvrIssue.Authorization
         try {
             block()
         } catch (cancel: CancellationException) {
@@ -109,17 +122,17 @@ internal class DvrController private constructor(
     override fun abandon(uri: Uri) { runtime.launch { withGrants { release(uri.toString()) } } }
 
     override suspend fun space(destination: DvrDestination) = withContext(Dispatchers.IO) {
-        if (current) runtime.storage.check(destination) else DvrSpace(null, DvrIssue.Authorization)
+        if (available) runtime.storage.check(destination) else DvrSpace(null, DvrIssue.Authorization)
     }
 
-    override suspend fun channels() = guide.channels()
+    override suspend fun channels() = if (available) guide.channels() else emptyList()
     override suspend fun currentTransport(channel: DvrChannel) = withContext(Dispatchers.IO) {
         val source = reloadPlaylists().firstOrNull { it.enabled && it.key == channel.playlist }
         // Only change the format of this exact subscription. The review
         // must still find the channel and check the rendition before save.
         if (source == null) channel else channel.copy(hls = source.transport == LiveTransport.Hls)
     }
-    override suspend fun search(query: String) = guide.search(query, dvrNow())
+    override suspend fun search(query: String) = if (available) guide.search(query, dvrNow()) else emptyList()
     override suspend fun updateGuide(playlist: String) = change {
         val issue = guide.update(playlist)
         runtime.reconcileGuide(owner, false)
@@ -131,7 +144,7 @@ internal class DvrController private constructor(
         transform: (DvrLibrary) -> DvrLibrary,
     ): DvrIssue {
         val result = runtime.serialize {
-            if (!current) return@serialize DvrIssue.Authorization
+            if (!available) return@serialize DvrIssue.Authorization
             repository.change(owner, transform)
             reschedule()
             DvrIssue.None
@@ -162,9 +175,19 @@ internal class DvrController private constructor(
 
     override suspend fun settings(settings: DvrSettings, token: DvrReviewToken?) = change {
         val before = snapshot(token)
-        val destination = requireNotNull(settings.destination)
         if (token == null && before.settings.destination != null && settings != before.settings)
             return@change DvrIssue.ReviewChanged
+        val enabling = settings.recordWhileLocked && !before.settings.recordWhileLocked
+        if (enabling && !runtime.sessions.canEnableLockedRecording(owner)) return@change DvrIssue.Authorization
+        // Padding and profile permission are independent of selecting a folder.
+        // Never turn the suggested internal folder into an implicit choice.
+        if (settings.destination == null && before.settings.destination == null && token != null) {
+            return@change edit(refresh = false) { state ->
+                if (enabling && !runtime.sessions.unlockedPin(owner)) throw DvrFailure(DvrIssue.Authorization)
+                token.checked(state, aliases.value, null) { DvrSchedule.settings(it, settings, dvrNow()) }
+            }
+        }
+        val destination = requireNotNull(settings.destination)
         // A disconnected USB drive cannot veto a privacy change. Never move
         // timers, retry a failed airing or change the folder on this path.
         if (token != null && settings.onlyRevokesPermission(before.settings)) {
@@ -180,8 +203,6 @@ internal class DvrController private constructor(
         val checked = runtime.storage.check(destination, estimate.minimum)
         if (checked.issue != DvrIssue.None) return@change checked.issue
         val guard = confirmation(token, before, planned)
-        val enabling = settings.recordWhileLocked && !before.settings.recordWhileLocked
-        if (enabling && !runtime.sessions.canEnableLockedRecording(owner)) return@change DvrIssue.Authorization
         val result = edit { state ->
             if (enabling && !runtime.sessions.unlockedPin(owner)) throw DvrFailure(DvrIssue.Authorization)
             guard.checked(state, aliases.value, null) { DvrSchedule.settings(it, settings, dvrNow()) }
@@ -205,7 +226,7 @@ internal class DvrController private constructor(
         candidate: DvrAiring? = null,
         propose: suspend (DvrLibrary) -> DvrLibrary,
     ): DvrReview = withContext(Dispatchers.IO) {
-        if (!current) return@withContext DvrReview(issue = DvrIssue.Authorization)
+        if (!available) return@withContext DvrReview(issue = DvrIssue.Authorization)
         try {
             val before = library.value
             val playlists = reloadPlaylists()
@@ -245,7 +266,7 @@ internal class DvrController private constructor(
             val effective = updated.rules.firstOrNull { it.id == rule?.id }
             val automatic = source != null && store.updatePolicy(source.playlist).guideHours > 0
             val token = DvrReviewToken(before, updated, groups, version, admission?.willSwitch == true)
-            if (!current) return@withContext DvrReview(issue = DvrIssue.Authorization)
+            if (!available) return@withContext DvrReview(issue = DvrIssue.Authorization)
             if (!token.matches(library.value, aliases.value) || revision(guideSource) != version)
                 return@withContext DvrReview(issue = DvrIssue.ReviewChanged)
             DvrReview(proposed, overlaps, estimate.display.takeIf { proposed.isNotEmpty() }, checked.available,
@@ -285,8 +306,9 @@ internal class DvrController private constructor(
 
     override suspend fun review(settings: DvrSettings): DvrReview {
         val before = library.value
-        if (settings.onlyRevokesPermission(before.settings)) {
-            if (!current) return DvrReview(issue = DvrIssue.Authorization)
+        if (settings.onlyRevokesPermission(before.settings) ||
+            settings.destination == null && before.settings.destination == null) {
+            if (!available) return DvrReview(issue = DvrIssue.Authorization)
             return DvrReview(token = DvrReviewToken(before, before.copy(settings = settings), aliases.value))
         }
         return preview { DvrSchedule.settings(it, settings, dvrNow()) }
@@ -311,7 +333,7 @@ internal class DvrController private constructor(
                 // Storage and source checks have passed. A same-channel preview
                 // would otherwise force two back-to-back account requests.
                 val released = withContext(Dispatchers.Main.immediate) {
-                    if (!current) throw DvrFailure(DvrIssue.Authorization)
+                    if (!available) throw DvrFailure(DvrIssue.Authorization)
                     if (token != null) {
                         token.checked(library.value, aliases.value,
                             revision(resolved.playlist.takeIf { airing.program.guide })) { planned }
@@ -320,7 +342,7 @@ internal class DvrController private constructor(
                 }
                 if (released) delay(350)
                 pending = withContext(Dispatchers.Main.immediate) {
-                    if (!current) throw DvrFailure(DvrIssue.Authorization)
+                    if (!available) throw DvrFailure(DvrIssue.Authorization)
                     runtime.connections.startCheck(owner, row, resolved)
                 }
                 val counts = resolved.usage()
@@ -328,7 +350,7 @@ internal class DvrController private constructor(
                 // closing socket. Never infer a free slot by subtracting it.
                 if (released && (counts.active ?: 0) >= resolved.limit(counts)) {
                     delay(450)
-                    if (!current || !store.isCurrent(resolved.playlist)) throw DvrFailure(DvrIssue.Authorization)
+                    if (!available || !store.isCurrent(resolved.playlist)) throw DvrFailure(DvrIssue.Authorization)
                     resolved.usage()
                 } else counts
             })
@@ -347,7 +369,7 @@ internal class DvrController private constructor(
         val playlist = source.playlist.takeIf { airing.program.guide }
         val guard = confirmation(token, before, planned, playlist)
         val result = runtime.serialize {
-            if (!current) return@serialize DvrIssue.Authorization
+            if (!available) return@serialize DvrIssue.Authorization
             val saved = repository.change(owner) { state ->
                 guard.checked(state, aliases.value, revision(playlist)) {
                     it.planAiring(airing, guideSnapshot, dvrNow())
@@ -401,7 +423,7 @@ internal class DvrController private constructor(
         val guard = confirmation(token, before, before.replace(extended))
         runtime.serialize {
             val job = jobs[id] ?: return@serialize DvrIssue.Invalid
-            if (!current || job.owner != owner || original.status == DvrStatus.Finishing) return@serialize DvrIssue.Invalid
+            if (!available || job.owner != owner || original.status == DvrStatus.Finishing) return@serialize DvrIssue.Invalid
             repository.change(owner) { state ->
                 guard.checked(state, aliases.value, null) { it.replace(extended) }
             }
@@ -414,7 +436,7 @@ internal class DvrController private constructor(
         runtime.serialize {
             val job = jobs[id]?.takeIf { it.owner == owner } ?: return@serialize DvrIssue.Invalid
             val row = repository.read(owner).airing(id)?.takeIf { it.active } ?: return@serialize DvrIssue.Invalid
-            if (!current) return@serialize DvrIssue.Authorization
+            if (!available) return@serialize DvrIssue.Authorization
             repository.change(owner) { it.replace(row.copy(status = DvrStatus.Finishing, issue = DvrIssue.None)) }
             job.cancel(DvrIssue.None)
             DvrIssue.None
@@ -433,7 +455,7 @@ internal class DvrController private constructor(
             validate(id)
             return@change DvrIssue.Interrupted
         }
-        if (!current) return@change DvrIssue.Authorization
+        if (!available) return@change DvrIssue.Authorization
         if (media != null) {
             // The folder picker can be revoked mid-delete. Keep the original media index
             // and a durable retry action even when only some files have been removed.
@@ -443,7 +465,7 @@ internal class DvrController private constructor(
                 state.replace(row.copy(deletionPending = true))
             }
             if (marked != DvrIssue.None) return@change marked
-            if (!current) return@change DvrIssue.Authorization
+            if (!available) return@change DvrIssue.Authorization
             if (!runtime.storage.delete(row.destination, media)) return@change DvrIssue.Delete
         }
         val result = edit(false) { DvrSchedule.dismiss(it, id) }
@@ -470,7 +492,7 @@ internal class DvrController private constructor(
                 }
                 if (saved != DvrIssue.None) return@change saved
             }
-            if (!current) return@change DvrIssue.Authorization
+            if (!available) return@change DvrIssue.Authorization
             damaged = row.finished && check.issue in setOf(DvrIssue.Storage, DvrIssue.Invalid)
             readable = when {
                 check.issue == DvrIssue.None -> media
@@ -502,7 +524,7 @@ internal class DvrController private constructor(
         lastResume[id] = update
         runtime.launch {
             repository.change(owner) { state ->
-                if (!lastResume.remove(id, update) || !current) return@change state
+                if (!lastResume.remove(id, update) || !available) return@change state
                 val media = state.recordings[id] ?: return@change state
                 state.index(media.copy(resumeMs = position.coerceIn(0, media.durationMs)))
             }
@@ -510,15 +532,15 @@ internal class DvrController private constructor(
     }
 
     companion object {
-        suspend fun open(store: LiveTvStore): DvrController? = withContext(Dispatchers.IO) {
-            val runtime = DvrRuntime.current ?: return@withContext null
+        suspend fun open(store: LiveTvStore, runtime: DvrRuntime? = DvrRuntime.current): DvrController? = withContext(Dispatchers.IO) {
+            if (runtime == null) return@withContext null
             val owner = runtime.attach(store) ?: return@withContext null
             val library = runtime.repository.observe(owner)
-            if (library.value.recordings.values.any { it.summary?.partCount == -1 }) {
-                runtime.launch { repository.backfill(owner) }
+            if (runtime.recordingsEnabled.value && library.value.recordings.values.any { it.summary?.partCount == -1 }) {
+                runtime.launch { repository.backfill(owner) { recordingsEnabled.value } }
             }
             if (!store.identityCurrent) return@withContext null
-            val aliases = try {
+            val aliases = if (!runtime.recordingsEnabled.value) emptyMap() else try {
                 DvrSource.aliases(store.playlists())
             } catch (cancel: CancellationException) {
                 throw cancel

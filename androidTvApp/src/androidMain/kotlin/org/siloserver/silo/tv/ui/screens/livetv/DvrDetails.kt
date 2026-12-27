@@ -5,12 +5,6 @@ import androidx.core.net.toUri
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -29,19 +23,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import org.siloserver.silo.common.livetv.clockSeconds
-import org.siloserver.silo.common.ui.theme.LocalUiStyle
-import org.siloserver.silo.common.ui.theme.palette
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.dvr.DvrAiring
 import org.siloserver.silo.tv.dvr.DvrCheckedMedia
@@ -52,9 +41,6 @@ import org.siloserver.silo.tv.dvr.DvrRecording
 import org.siloserver.silo.tv.dvr.DvrRule
 import org.siloserver.silo.tv.dvr.DvrStatus
 import org.siloserver.silo.tv.dvr.hasStarted
-import org.siloserver.silo.tv.ui.components.TvNavigationGlowRadius
-import org.siloserver.silo.tv.ui.components.tvDialogSurface
-import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 
 private enum class Confirm { Stop, Delete, Skip, StopRecovery }
 
@@ -134,6 +120,10 @@ internal fun DvrDetails(
             if (airing.finished && !playable && !disconnected && !damaged && (!inspect || validation != null))
                 DvrHint(stringResource(R.string.dvr_no_media))
             if (program.description.isNotBlank()) DvrHint(program.description)
+        }, footer = { first ->
+            val safeBack = !canPlay && broken == null && (airing.status == DvrStatus.Finishing ||
+                airing.finished && (hasFiles || disconnected))
+            DvrRow(stringResource(R.string.dvr_back), first = first.takeIf { safeBack }, onClick = onBack)
         }) { first ->
             // The writer can finalize and replace the action list under the player.
             // Wait for both the dialog window and the fresh media check before
@@ -156,7 +146,10 @@ internal fun DvrDetails(
                     airing.active -> stringResource(R.string.dvr_watch_from_start)
                     else -> stringResource(R.string.dvr_play)
                 }
-                DvrRow(label, first = first, icon = Icons.Filled.PlayArrow) { onPlay(target, resume) }
+                DvrRow(label, first = first, icon = Icons.Filled.PlayArrow,
+                    help = if (airing.active && resume == 0L) stringResource(R.string.dvr_watch_hint) else null) {
+                    onPlay(target, resume)
+                }
                 if (resume > 0) DvrRow(stringResource(R.string.dvr_start_over)) { onPlay(target, 0L) }
             }
             if (broken != null) {
@@ -175,8 +168,9 @@ internal fun DvrDetails(
             when {
                 airing.active && airing.status != DvrStatus.Finishing -> {
                     DvrRow(stringResource(R.string.dvr_extend), first = next, icon = Icons.Filled.AccessTime,
-                        onClick = onExtend)
-                    DvrRow(stringResource(R.string.dvr_stop_keep), icon = Icons.Filled.Stop) { confirm = Confirm.Stop }
+                        help = stringResource(R.string.dvr_extend_hint), opens = true, onClick = onExtend)
+                    DvrRow(stringResource(R.string.dvr_stop_keep), icon = Icons.Filled.Stop,
+                        help = stringResource(R.string.dvr_stop_hint)) { confirm = Confirm.Stop }
                 }
                 recovering -> {
                     val retry = alarm && broken == null && airing.status == DvrStatus.Attention
@@ -225,9 +219,6 @@ internal fun DvrDetails(
                 DvrRow(stringResource(if (rule.series) R.string.dvr_series else R.string.dvr_repeating_times),
                     detail = rule.program.title, icon = Icons.Filled.Repeat) { onRule(rule.id) }
             }
-            DvrRow(stringResource(R.string.dvr_back),
-                first = next.takeIf { airing.status == DvrStatus.Finishing || airing.finished &&
-                    (hasFiles || disconnected) }, onClick = onBack)
         }
     }
     val date = dvrWhen(airing.start)
@@ -256,8 +247,10 @@ internal fun DvrDetails(
             close = { showOverlaps = false }, choose = { showOverlaps = false })
     }
     if (gaps) {
-        DvrDialog(stringResource(R.string.dvr_interruptions), onBack = { gaps = false }) { first ->
-            DvrRow(stringResource(R.string.dvr_back), first = first) { gaps = false }
+        DvrEditorDialog(stringResource(R.string.dvr_interruptions), onBack = { gaps = false },
+            summary = { DvrHint(program.title) }, footer = { first ->
+                DvrRow(stringResource(R.string.dvr_back), first = first) { gaps = false }
+            }) {
             for (gap in media?.gaps.orEmpty()) {
                 DvrRow(dvrWindow(gap.start, gap.end),
                     detail = DateUtils.formatElapsedTime((gap.end - gap.start).coerceAtLeast(0))) { gaps = false }
@@ -355,7 +348,7 @@ internal fun DvrRuleDetails(
                     if (rule.through == null) R.string.dvr_waiting else R.string.dvr_no_matches))
                 DvrHint(stringResource(R.string.dvr_episode_hint))
             }
-        }) { first ->
+        }, footer = { DvrRow(stringResource(R.string.dvr_back), onClick = onBack) }) { first ->
         if (future.isNotEmpty()) DvrRow(stringResource(R.string.dvr_view_schedule), first = first,
             detail = dvrWindow(future.first().start, future.first().end)) { showList = true }
         DvrRow(stringResource(if (rule.suspended) R.string.dvr_restart_rule else R.string.dvr_edit_rule),
@@ -365,7 +358,6 @@ internal fun DvrRuleDetails(
             operation.run { controls.updateGuide(rule.program.channel.playlist) }
         }
         DvrRow(stringResource(R.string.dvr_stop_rule)) { stop = true }
-        DvrRow(stringResource(R.string.dvr_back), onClick = onBack)
     }
     if (stop) DvrConfirm(stringResource(R.string.dvr_stop_rule),
         stringResource(R.string.dvr_stop_rule_confirm, rule.program.title), { stop = false }) {
@@ -375,17 +367,7 @@ internal fun DvrRuleDetails(
     showList?.let { pending ->
         val list = if (pending) future else saved
         if (list.isEmpty()) LaunchedEffect(pending) { showList = null }
-        else TvNavigationDialog(onDismissRequest = { showList = null }) {
-            val first = remember { FocusRequester() }
-            LazyColumn(Modifier.width(460.dp).heightIn(max = 380.dp)
-                .tvDialogSurface(stylePalette = LocalUiStyle.current.palette),
-                contentPadding = PaddingValues(TvNavigationGlowRadius), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                itemsIndexed(list, key = { _, row -> row.id }) { index, row ->
-                    DvrRow(dvrWindow(row.start, row.end), detail = row.status.label(),
-                        first = first.takeIf { index == 0 }) { onDetails(row.id) }
-                }
-            }
-            LaunchedEffect(first) { first.requestFocus() }
-        }
+        else DvrTimesDialog(stringResource(if (pending) R.string.dvr_scheduled else R.string.dvr_recordings),
+            list, close = { showList = null }) { onDetails(it.id) }
     }
 }

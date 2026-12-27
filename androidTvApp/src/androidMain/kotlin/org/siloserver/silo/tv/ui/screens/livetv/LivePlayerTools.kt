@@ -1,7 +1,5 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
-import androidx.compose.material.icons.rounded.FiberManualRecord
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -91,12 +89,10 @@ internal fun LivePlayerTools(
     state: LiveBannerState,
     tracks: LiveTracks,
     player: Player,
-    onSearch: () -> Unit,
+    onSearch: (() -> Unit)? = null,
     nerdStatistics: Boolean,
     onMultiview: (() -> Unit)? = null,
-    onRecord: (() -> Unit)? = null,
-    recording: Boolean = false,
-    onSettings: () -> Unit,
+    onSettings: (() -> Unit)? = null,
 ) {
     val chrome = TvPlayerChrome
     val captions = tracks.captions
@@ -105,8 +101,8 @@ internal fun LivePlayerTools(
     val showVideo = video.size > 1
     val fixedVideo = if (showVideo) tracks.fixedVideo(player) else null
     val showMultiview = onMultiview != null
-    val size = when (listOf(showMultiview, showVideo, nerdStatistics, onRecord != null).count { it }) {
-        4, 3 -> ToolSize.Seven
+    val size = when (listOf(showMultiview, showVideo, nerdStatistics).count { it }) {
+        3 -> ToolSize.Seven
         2 -> ToolSize.Six
         1 -> ToolSize.Compact
         else -> ToolSize.Regular
@@ -118,7 +114,6 @@ internal fun LivePlayerTools(
     val settingsFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
     val multiviewFocus = remember { FocusRequester() }
-    val recordFocus = remember { FocusRequester() }
     val statsFocus = remember { FocusRequester() }
     var shortcutFocus by remember { mutableStateOf<FocusRequester?>(null) }
     val picking = state.panel == LiveBanner.Picker
@@ -134,7 +129,7 @@ internal fun LivePlayerTools(
     LaunchedEffect(state.panel, tracks, nerdStatistics, showMultiview) {
         if (removedShortcut) {
             withFrameNanos { }
-            shortcutFocus = searchFocus
+            shortcutFocus = searchFocus.takeIf { onSearch != null }
         }
         if (state.panel != LiveBanner.Tools) return@LaunchedEffect
         val target = shortcutFocus ?: when {
@@ -142,7 +137,9 @@ internal fun LivePlayerTools(
             audio.size > 1 && (state.trackTool == LiveTrackTool.Audio || captions.isEmpty()) -> audioFocus
             captions.isNotEmpty() -> ccFocus
             showVideo -> videoFocus
-            else -> settingsFocus
+            onSettings != null -> settingsFocus
+            nerdStatistics -> statsFocus
+            else -> return@LaunchedEffect
         }
         target.requestFocus()
     }
@@ -253,18 +250,13 @@ internal fun LivePlayerTools(
                         state.panel = LiveBanner.Picker
                     }
                 }
-                ToolButton(Modifier.weight(shortcutWeight), Icons.Rounded.Settings, stringResource(CommonR.string.menu_settings),
+                if (onSettings != null) ToolButton(Modifier.weight(shortcutWeight), Icons.Rounded.Settings, stringResource(CommonR.string.menu_settings),
                     true, settingsFocus, size, { shortcutFocus = settingsFocus }, action = onSettings)
-                ToolButton(Modifier.weight(shortcutWeight), Icons.Rounded.Search, stringResource(CommonR.string.topBar_search),
+                if (onSearch != null) ToolButton(Modifier.weight(shortcutWeight), Icons.Rounded.Search, stringResource(CommonR.string.topBar_search),
                     true, searchFocus, size, { shortcutFocus = searchFocus }, action = onSearch)
                 if (onMultiview != null) {
                     ToolButton(Modifier.weight(9f), Icons.Rounded.GridView, stringResource(R.string.live_tv_multiview),
                         true, multiviewFocus, size, { shortcutFocus = multiviewFocus }, action = onMultiview)
-                }
-                if (onRecord != null) {
-                    val label = if (recording) R.string.dvr_recording else R.string.dvr_record
-                    ToolButton(Modifier.weight(shortcutWeight), Icons.Rounded.FiberManualRecord, stringResource(label),
-                        true, recordFocus, size, { shortcutFocus = recordFocus }, action = onRecord)
                 }
                 if (nerdStatistics) {
                     ToolButton(Modifier.weight(if (showMultiview) 9f else 1f), Icons.Rounded.BarChart, stringResource(R.string.live_tv_nerd_statistics),

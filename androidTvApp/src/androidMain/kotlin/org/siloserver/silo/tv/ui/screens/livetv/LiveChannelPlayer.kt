@@ -1,12 +1,10 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import org.siloserver.silo.tv.dvr.DvrPage
-import org.siloserver.silo.tv.dvr.DvrRuntime
 import org.siloserver.silo.tv.dvr.DvrTicket
 import org.siloserver.silo.tv.dvr.DvrViewing
 
 import android.os.SystemClock
-import android.view.ViewConfiguration
 import android.widget.Toast
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.AnimatedVisibility
@@ -16,9 +14,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,12 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -122,8 +116,6 @@ import org.siloserver.silo.tv.data.preferences.DEFAULT_PRELOAD_NEXT_REPLAY
 import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 import org.siloserver.silo.tv.ui.screens.player.ProvideTvPlayerChrome
-import org.siloserver.silo.tv.ui.screens.player.TvRemoteShortcutPressHandler
-import org.siloserver.silo.tv.ui.screens.player.tvRemoteShortcutButton
 import org.siloserver.silo.updates.UpdatePlayback
 
 // Re-evaluate the same choice on OK in case Timeshift has evicted the start.
@@ -154,7 +146,7 @@ internal fun LiveChannelPlayer(
     adaptiveBuffering: Boolean,
     replay: ReplayRequest?,
     onReplay: (ReplayRequest) -> Unit,
-    onLive: () -> Unit,
+    onLive: (fromButton: Boolean) -> Unit,
     adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Default,
     adaptiveSpeed: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
     liveHls: Boolean = false,
@@ -189,7 +181,7 @@ internal fun LiveChannelPlayer(
     val dvr by rememberUpdatedState(LocalDvr.current)
     fun viewerOwner() = if (profileSelectionRequired?.value == true || wake?.awaitingDestination() == true) null
         else dvr?.controls?.takeIf { it.current }?.owner
-    val connections = DvrRuntime.current?.connections
+    val connections = enabledDvrRuntime()?.connections
     val isFull by rememberUpdatedState(fullscreen)
     val recordingRelease by rememberUpdatedState(onRecordingRelease)
     val http = remember { liveTvHttpClient() }
@@ -207,8 +199,6 @@ internal fun LiveChannelPlayer(
     var rendered by remember(channel.key, replay) { mutableStateOf(false) }
     var videoPlaying by remember(channel.key, replay) { mutableStateOf(false) }
     var tracks by remember(channel.key, replay) { mutableStateOf(LiveTracks(Tracks.EMPTY)) }
-    var openingKey by remember(bannerState) { mutableIntStateOf(AndroidKeyEvent.KEYCODE_UNKNOWN) }
-    var interaction by remember { mutableIntStateOf(0) }
     var playing by remember(channel.key, replay) { mutableStateOf(replay?.paused != true) }
     var nextPositionMs by remember(channel.key, replay) { mutableStateOf<Long?>(null) }
     var estimatedFps by remember(channel.key, replay) { mutableFloatStateOf(-1f) }
@@ -261,7 +251,7 @@ internal fun LiveChannelPlayer(
     LifecycleResumeEffect(provider, channel.key, replay, liveSession, localTimeshift, bufferSize, playbackBuffer,
         adaptiveTarget.takeIf { useAdaptive }, adaptiveSpeed.takeIf { useAdaptive },
         preferSurroundSound, requestHls, preloader, useStorage, rewindFolder, rewindMinutes, multiview,
-        profileSelectionRequired, wake, resumeAttempt) {
+        profileSelectionRequired, wake, resumeAttempt, connections) {
         // The old navigation entry can resume before Compose sees a wake.
         // Popping it cancels this wait. Reusing it must preserve pausedPosition.
         if (wake != null && wake.awaitingDestination()) {
@@ -363,7 +353,7 @@ internal fun LiveChannelPlayer(
                 },
                 onEvent = { event ->
                     when (event) {
-                        ReplayEvent.Live -> onLive()
+                        ReplayEvent.Live -> onLive(false)
                         ReplayEvent.Next -> nextPositionMs = 0L
                         ReplayEvent.Reconnecting -> status = R.string.live_tv_reconnecting
                         ReplayEvent.Skipping -> status = R.string.live_tv_recovery_skip
@@ -793,7 +783,7 @@ internal fun LiveChannelPlayer(
             val request = next.awaitContinuation(offset) { player === engine && engine.playWhenReady }
             if (player !== engine || nextPositionMs != offset) return@LaunchedEffect
             if (request == null) {
-                onLive()
+                onLive(false)
                 return@LaunchedEffect
             }
             if (engine.playbackState == Player.STATE_ENDED) preloader?.continueWith(request, archiveDays)
@@ -840,25 +830,20 @@ internal fun LiveChannelPlayer(
             bannerState.panel = LiveBanner.Info
         }
     }
-    LaunchedEffect(bannerState, banner, status, playing, interaction) {
-        if (fullscreen && status == null && playing) {
-            val timeout = when (banner) {
-                LiveBanner.Hidden, LiveBanner.Seek, LiveBanner.Picker, LiveBanner.Statistics, LiveBanner.ShortcutStatistics -> return@LaunchedEffect
-                LiveBanner.Details -> 20_000L
-                LiveBanner.Recent, LiveBanner.Tools -> 12_000L
-                else -> 5_000L
-            }
-            delay(timeout)
-            bannerState.hide()
-        }
-    }
     // The D-pad and the banner must use the same schedule, including any EPG assignment.
     val bannerVisible = remember(bannerState) { MutableTransitionState(false) }
     bannerVisible.targetState = fullscreen && !searchOpen && banner != LiveBanner.Hidden && !banner.showingTools
-    val listings = if (bannerVisible.targetState || bannerVisible.currentState || banner.showingTools && replay == null && dvr != null) {
+    val listings = if (bannerVisible.targetState || bannerVisible.currentState) {
         schedules.listings(channel, archiveDays, checkArchiveAt = bannerState.previousArchiveAt)
     } else GuideListings(emptyList(), null)
     val broadcasts = if (schedules.providerOnly && schedules.assignment(channel) == null) listings.api?.programs.orEmpty() else listings.programs
+    fun recordNow() {
+        val host = dvr ?: return
+        if (!host.hasRecordingDestination || viewerOwner() != host.controls.owner) return
+        // Even in Timeshift or catch-up the recorder opens the current live feed.
+        val now = clockSeconds()
+        host.open(recordingChannel, broadcasts.firstOrNull { now in it.start until it.end })
+    }
     val hlsRewind = usingHls && localTimeshift
     fun behindLiveMs() = liveDelay.manualAt(SystemClock.elapsedRealtime())
     fun programRange(program: GuideProgram): ProgramSeekRange {
@@ -880,10 +865,12 @@ internal fun LiveChannelPlayer(
         liveDelay = liveDelay.afterSeek(behind, SystemClock.elapsedRealtime())
         player?.seekTo(target)
     }
-    fun returnToLive() {
-        if (replay != null) onLive() else {
+    fun returnToLive(fromButton: Boolean) {
+        if (replay != null) {
+            onLive(fromButton)
+        } else {
             // Dropping a paused live TS buffer requires a new live connection.
-            bannerState.panel = LiveBanner.Info
+            if (fromButton) bannerState.control = LiveControl.PlayPause else bannerState.panel = LiveBanner.Info
             liveSession++
         }
     }
@@ -907,7 +894,7 @@ internal fun LiveChannelPlayer(
                     if (retained()) {
                         seekLocal(target, 0L)
                         engine.play()
-                    } else returnToLive()
+                    } else returnToLive(fromButton = false)
                 }
             }
             ProgramSeekSource.Local -> seekLocal(target, behind)
@@ -962,21 +949,6 @@ internal fun LiveChannelPlayer(
             activeReplay?.seek(target)
         }
     }
-    val windowInfo = LocalWindowInfo.current
-    val shortcutEligible by rememberUpdatedState {
-        fullscreen && !searchOpen && windowInfo.isWindowFocused && bannerState.panel.passive &&
-            !split.active && !split.modal
-    }
-    val shortcutFor by rememberUpdatedState(liveShortcutFor)
-    // Buttons with a long-press shortcut defer the short press until release.
-    val shortPress by rememberUpdatedState<(Int) -> Unit> { code ->
-        val switchChannel = replay == null && bannerState.panel.passive
-        when {
-            switchChannel && code == AndroidKeyEvent.KEYCODE_DPAD_UP -> onStep(1)
-            switchChannel && code == AndroidKeyEvent.KEYCODE_DPAD_DOWN -> onStep(-1)
-            else -> bannerState.panel = LiveBanner.Controls
-        }
-    }
     fun handlePlaybackKey(code: Int) {
         val engine = player ?: return
         if (unavailable || tuningLive || !engine.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)) return
@@ -986,146 +958,40 @@ internal fun LiveChannelPlayer(
             AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> if (engine.playWhenReady) engine.pause() else engine.play()
         }
     }
-    val shortcutHold by rememberUpdatedState<(LiveTvShortcutAction) -> Unit> { action ->
-        interaction++
-        when (action) {
-            LiveTvShortcutAction.Default, LiveTvShortcutAction.None -> Unit
-            LiveTvShortcutAction.PreviousChannel -> recent.firstOrNull()?.let(onRecall)
-            LiveTvShortcutAction.ChannelUp -> onStep(1)
-            LiveTvShortcutAction.ChannelDown -> onStep(-1)
-            LiveTvShortcutAction.ProgramDetails ->
-                bannerState.panel = if (replay == null) LiveBanner.Info else LiveBanner.ReplayInfo
-            LiveTvShortcutAction.RecentChannels -> recent.firstOrNull()?.let {
-                bannerState.recentFocus = RecentFocus.Station(it.key)
-                bannerState.panel = LiveBanner.Recent
-            }
-            LiveTvShortcutAction.PlayerTools -> if (player != null) bannerState.panel = LiveBanner.Tools
-            LiveTvShortcutAction.NerdStatistics -> if (player != null && activeTrace != null) {
-                bannerState.panel = LiveBanner.ShortcutStatistics
-            }
-            LiveTvShortcutAction.PlayPause -> handlePlaybackKey(AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-        }
-    }
-    val shortcutPresses = remember(scope) {
-        TvRemoteShortcutPressHandler(
-            scope = scope,
-            holdTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong(),
-            isEligible = { shortcutEligible() },
-            actionFor = { button -> shortcutFor(button).resolve(button) },
-            onTap = { shortPress(it) },
-            onHold = { shortcutHold(it) },
-            buttonFor = { if (it == AndroidKeyEvent.KEYCODE_BUTTON_A) TvRemoteButton.Select else tvRemoteShortcutButton(it) },
-        )
-    }
-    LifecycleResumeEffect(shortcutPresses, channel.key, replay) {
-        onPauseOrDispose { shortcutPresses.cancelPending() }
-    }
-    LaunchedEffect(fullscreen, searchOpen, replay, bannerState, banner, windowInfo.isWindowFocused) {
-        if (!shortcutEligible()) shortcutPresses.cancelPending()
-    }
-    val remote = if (fullscreen && !searchOpen) Modifier.onPreviewKeyEvent { event ->
-        val key = event.nativeKeyEvent
-        if (multiviewSources != null && split.handle(key, channel, onRecall)) return@onPreviewKeyEvent true
-        if (status == R.string.dvr_connection_busy && (key.keyCode == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
-                key.keyCode == AndroidKeyEvent.KEYCODE_ENTER || key.keyCode == AndroidKeyEvent.KEYCODE_MEDIA_PLAY)) {
-            if (key.action == AndroidKeyEvent.ACTION_UP && !key.isCanceled) resumeAttempt++
-            return@onPreviewKeyEvent true
-        }
-        if (shortcutPresses.dispatch(key.keyCode, key.action, key.repeatCount, key.downTime, key.eventTime, key.isCanceled)) {
-            return@onPreviewKeyEvent true
-        }
-        val down = key.action == AndroidKeyEvent.ACTION_DOWN
-        val first = down && key.repeatCount == 0
-        val code = key.keyCode
-        when (code) {
-            AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_MEDIA_PLAY,
-            AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                // Own the entire press. Otherwise Android can send it to the library
-                // media session, which can take audio focus away from Live TV.
-                if (first && !key.isCanceled) {
-                    interaction++
-                    handlePlaybackKey(code)
+    val remote = Modifier.livePlayerRemote(
+        bannerState, focus, detailScroll, autoHide = fullscreen && status == null && playing,
+        liveShortcutFor = liveShortcutFor, onPlaybackKey = ::handlePlaybackKey,
+        position = { window.position(player?.currentPosition ?: 0L) }, seekLimit = ::seekLimit, onSeek = ::seekReplay,
+        hasTools = player != null, hasStatistics = player != null && activeTrace != null,
+        sessionKey = channel.key to replay, enabled = fullscreen && !searchOpen, shortcutsEnabled = !split.active && !split.modal,
+        live = replay == null, firstRecent = recent.firstOrNull()?.key, onStep = onStep,
+        previousChannel = { recent.firstOrNull()?.let(onRecall) },
+        intercept = { key ->
+            when {
+                multiviewSources != null && split.handle(key, channel, onRecall) -> true
+                status == R.string.dvr_connection_busy && (key.keyCode == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
+                    key.keyCode == AndroidKeyEvent.KEYCODE_ENTER || key.keyCode == AndroidKeyEvent.KEYCODE_MEDIA_PLAY) -> {
+                    if (key.action == AndroidKeyEvent.ACTION_UP && !key.isCanceled) resumeAttempt++
+                    true
                 }
-                true
+                else -> false
             }
-            AndroidKeyEvent.KEYCODE_CHANNEL_UP, AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> {
-                if (first && bannerState.panel != LiveBanner.Picker) {
-                    onStep(if (code == AndroidKeyEvent.KEYCODE_CHANNEL_UP) 1 else -1)
-                    interaction++
-                }
-                true
+        },
+        beginLiveSeek = {
+            val liveSeek = replay == null && !unavailable && !tuningLive
+            if (liveSeek) {
+                val behind = behindLiveMs()
+                val at = (System.currentTimeMillis() - liveDelay.adaptiveMs - behind) / 1000L
+                val show = broadcasts.firstOrNull { at in it.start until it.end }
+                    ?: listings.programs.firstOrNull { at in it.start until it.end }
+                val range = show?.let(::programRange) ?: listings.timeshiftHour(at, broadcasts, ::programRange)
+                if (range != null) bannerState.beginLiveSeek(range, behind, hourly = show == null)
+                else bannerState.up(0, 0)
             }
-            AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_DPAD_DOWN,
-            AndroidKeyEvent.KEYCODE_DPAD_LEFT, AndroidKeyEvent.KEYCODE_DPAD_RIGHT,
-            AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER,
-            AndroidKeyEvent.KEYCODE_NUMPAD_ENTER, AndroidKeyEvent.KEYCODE_BUTTON_A -> {
-                if (down) interaction++
-                val panel = bannerState.panel
-                val right = code == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
-                // Consume the entire opening press, including repeats after focus moves.
-                if (first) {
-                    if (openingKey == code) openingKey = AndroidKeyEvent.KEYCODE_UNKNOWN
-                    if (panel.passive) {
-                        openingKey = code
-                        shortPress(code)
-                    }
-                }
-                if (openingKey == code) {
-                    if (!down) openingKey = AndroidKeyEvent.KEYCODE_UNKNOWN
-                    return@onPreviewKeyEvent true
-                }
-                when {
-                    panel.passive || panel.showingStatistics -> true
-                    panel == LiveBanner.Picker -> false
-                    code == AndroidKeyEvent.KEYCODE_DPAD_UP -> {
-                        if (first) {
-                            if (panel == LiveBanner.Controls && replay == null && !unavailable && !tuningLive) {
-                                val behind = behindLiveMs()
-                                val at = (System.currentTimeMillis() - liveDelay.adaptiveMs - behind) / 1000L
-                                val show = broadcasts.firstOrNull { at in it.start until it.end }
-                                    ?: listings.programs.firstOrNull { at in it.start until it.end }
-                                val range = show?.let(::programRange)
-                                    ?: listings.timeshiftHour(at, broadcasts, ::programRange)
-                                if (range != null) bannerState.beginLiveSeek(range, behind, hourly = show == null)
-                                else bannerState.up(0, 0)
-                            } else bannerState.up(window.position(player?.currentPosition ?: 0L), seekLimit())
-                        }
-                        true
-                    }
-                    code == AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (first) bannerState.down(recent.firstOrNull()?.key)
-                        true
-                    }
-                    panel == LiveBanner.Seek -> {
-                        val range = bannerState.seekSpan?.let(::programRange)
-                        val limit = range?.last ?: seekLimit()
-                        if (down && (right || code == AndroidKeyEvent.KEYCODE_DPAD_LEFT)) {
-                            bannerState.moveMarker(if (right) 1 else -1, key.repeatCount, limit, range)
-                        } else if (first && (limit > 0 || bannerState.seekHour != null)) {
-                            // If the entire pinned hour expired, OK still closes the marker.
-                            openingKey = code
-                            val target = range?.let(bannerState::liveMarker) ?: bannerState.seekTarget
-                            bannerState.back()
-                            if (range != null) {
-                                if (range.canSeek && target != null) seekProgram(range, target)
-                            } else target?.let { seekReplay(it.coerceAtMost(limit)) }
-                        }
-                        true
-                    }
-                    panel == LiveBanner.Details -> {
-                        if (down && (right || code == AndroidKeyEvent.KEYCODE_DPAD_LEFT)) {
-                            detailScroll.dispatchRawDelta(detailScroll.viewportSize * if (right) .85f else -.85f)
-                        }
-                        true
-                    }
-                    else -> false
-                }
-            }
-            else -> false
-        }
-    }.focusRequester(focus).onFocusChanged {
-        if (!it.hasFocus) shortcutPresses.cancelPending()
-    }.focusable() else Modifier
+            liveSeek
+        },
+        programRange = ::programRange, seekProgram = ::seekProgram,
+    )
     Box(modifier.background(Color.Black).then(remote)) {
         // The new primary already has a decoded picture. Its lifecycle effect
         // takes ownership after this composition, so use its player immediately.
@@ -1179,16 +1045,7 @@ internal fun LiveChannelPlayer(
                 replay != null -> R.string.live_tv_no_replay
                 else -> R.string.live_tv_unavailable
             }
-            if (message != null) {
-                Text(
-                    text = stringResource(message),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.align(Alignment.TopStart).padding(horizontal = 48.dp, vertical = 28.dp)
-                        .background(Color.Black.copy(alpha = .78f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
+            LivePlayerMessage(message)
             AnimatedVisibility(
                 visibleState = bannerVisible,
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -1216,6 +1073,7 @@ internal fun LiveChannelPlayer(
                         nextPositionMs = it
                     },
                     onLive = ::returnToLive,
+                    onRecord = if (dvr?.hasRecordingDestination == true) ::recordNow else null,
                 )
             }
             val engine = player
@@ -1234,13 +1092,7 @@ internal fun LiveChannelPlayer(
                 exit = fadeOut() + slideOutVertically { it },
             ) {
                 player?.let { engine ->
-                    val host = dvr
                     LivePlayerTools(bannerState, tracks, engine, onSearch, nerdStatistics,
-                        recording = host?.matching(channel, null)?.active == true,
-                        onRecord = if (host == null || replay != null) null else ({
-                            val listing = broadcasts.firstOrNull { clockSeconds() in it.start until it.end }
-                            host.open(recordingChannel, listing)
-                        }),
                         onMultiview = if (canSplit && multiviewSources != null) ({
                             bannerState.hide()
                             split.open()
@@ -1254,5 +1106,19 @@ internal fun LiveChannelPlayer(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun BoxScope.LivePlayerMessage(message: Int?) {
+    if (message != null) {
+        Text(
+            text = stringResource(message),
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.align(Alignment.TopStart).padding(horizontal = 48.dp, vertical = 28.dp)
+                .background(Color.Black.copy(alpha = .78f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        )
     }
 }

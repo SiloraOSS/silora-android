@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -17,6 +18,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import kotlinx.coroutines.CancellationException
@@ -83,9 +87,11 @@ internal fun DvrScreen(
     onPlay: (target: DvrPlayTarget, positionMs: Long) -> Unit,
     onClose: () -> Unit,
     playbackShowing: Boolean = false,
+    shelf: DvrShelf = remember(controls, page) { DvrShelf() },
+    previewSpace: Dp = 0.dp,
+    onRecordingSettings: ((DvrShelf) -> Unit)? = null,
 ) = key(controls, page) {
     val library by controls.library.collectAsStateWithLifecycle()
-    val shelf = remember { DvrShelf() }
     val stack = remember {
         mutableStateListOf(when (page) {
             DvrPage.Library -> DvrView.Library
@@ -107,14 +113,15 @@ internal fun DvrScreen(
         if (stack.lastOrNull() !is DvrView.Library && stack.lastOrNull() !is DvrView.Rule) stack.clear()
         stack.add(if (rule) DvrView.Rule(id) else DvrView.Details(id))
     }
-    key(view) {
+    DvrScene(view) {
         val scope = rememberCoroutineScope()
         val operation = remember { DvrOperation(scope) }
         val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
         BackHandler { if (!operation.busy) back() }
-        // DvrHost owns a separate dialog window. An extra modal focus boundary here
-        // prevents the D-pad from crossing between the scrolling rail and the list.
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        // The library shares the guide window with the preview. Its full-screen
+        // submenus cover the player without moving it or reopening the stream.
+        Box(Modifier.fillMaxSize().zIndex(if (view == DvrView.Library) 0f else 1f)
+            .background(MaterialTheme.colorScheme.background)
             .onPreviewKeyEvent { operation.busy }
             .dismissGuideDialogOnBack { backDispatcher?.onBackPressed() ?: back() }) {
             when (view) {
@@ -123,11 +130,13 @@ internal fun DvrScreen(
                     onDetails = { stack.add(DvrView.Details(it)) },
                     onRule = { stack.add(DvrView.Rule(it)) },
                     onAdd = { stack.add(DvrView.Add) },
-                    onSetup = { stack.add(DvrView.Setup) },
+                    onSetup = { onRecordingSettings?.invoke(shelf) },
+                    previewSpace = previewSpace,
+                    storageSummary = dvrStorageSummary(library.settings.destination),
                 )
                 DvrView.Setup -> DvrSettingsScreen(controls, library.settings, operation,
                     onSaved = { if (!setup) back() }, onCancel = ::back)
-                DvrView.Add -> DvrAddSchedule(controls, onCurrent = {
+                DvrView.Add -> DvrAddSchedule(controls, onCancel = ::back, onCurrent = {
                     stack.add(DvrView.Record(DvrPage.Record(it.channel, it)))
                 }, onEdit = { program, series -> stack.add(DvrView.Edit(program, series)) })
                 is DvrView.Record -> {
@@ -186,4 +195,9 @@ internal fun DvrScreen(
             }
         }
     }
+}
+
+@Composable
+private fun DvrScene(view: DvrView, content: @Composable () -> Unit) = key(view) {
+    CompositionLocalProvider(LocalDvrEditorFlow provides (view != DvrView.Library), content = content)
 }

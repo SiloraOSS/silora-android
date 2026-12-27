@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -80,7 +81,6 @@ import org.siloserver.silo.common.livetv.TimeshiftBuffer
 import org.siloserver.silo.common.livetv.adjacent
 import org.siloserver.silo.common.livetv.archiveRewindStep
 import org.siloserver.silo.common.livetv.clockSeconds
-import org.siloserver.silo.common.livetv.progressAt
 import org.siloserver.silo.common.livetv.seekLimit
 import org.siloserver.silo.common.livetv.sportsDescription
 import org.siloserver.silo.common.livetv.sportsDisplayText
@@ -88,6 +88,7 @@ import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.player.audioChannelLayoutLabel
 import org.siloserver.silo.common.player.audioFormatShortName
+import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 import org.siloserver.silo.tv.ui.theme.TvUiFontScale
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -122,10 +123,11 @@ internal fun NowPlayingBanner(
     onReconnect: (() -> Unit)?,
     bufferedSeek: (Long) -> Boolean,
     onNextProgram: (Long) -> Unit,
-    onLive: () -> Unit,
+    onLive: (fromButton: Boolean) -> Unit,
     interruptedAtMs: Long? = null,
     onClearRecents: (() -> Unit)? = null,
     hideSportsScores: Boolean = false,
+    onRecord: (() -> Unit)? = null,
 ) = key(channel.key, replay) {
     val (programs, api) = listings
     var now by remember { mutableLongStateOf(replay?.start ?: clockSeconds()) }
@@ -166,26 +168,8 @@ internal fun NowPlayingBanner(
     val locale = currentFormatLocale()
     val times = remember(context, locale, DateFormat.is24HourFormat(context)) { DateFormat.getTimeFormat(context) }
     fun time(seconds: Long) = times.format(Date(seconds * 1000))
-    val frameRate = remember(locale) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 } }
-    val resources = LocalResources.current
-    val audioLabel = remember(audioFormat, resources, showAudioCodec) {
-        audioFormat?.liveAudioLabel(resources, showAudioCodec)
-    }
-    val videoLabels = buildList {
-        videoFormat?.let {
-            if (it.width > 0 && it.height > 0) add("${it.width}×${it.height}")
-            if (it.frameRate.isFinite() && it.frameRate > 0f) add(stringResource(R.string.live_tv_fps, frameRate.format(it.frameRate)))
-            else if (estimatedFps.isFinite() && estimatedFps > 0f) add(stringResource(R.string.live_tv_estimated_fps, frameRate.format(estimatedFps)))
-        }
-    }
     val panel = state.panel
-    val expanded = panel == LiveBanner.Details
-    val infoOnly = state.showingInfo(replay = replay != null)
-    val focus = remember { LiveControl.entries.associateWith { FocusRequester() } }
-    fun control(id: LiveControl) = Modifier
-        .focusProperties { if (state.panel != LiveBanner.Controls) canFocus = false }
-        .focusRequester(focus.getValue(id))
-        .onFocusChanged { if (it.isFocused) state.control = id }
+    val focus = rememberPlaybackFocus()
     val pauseAvailable = available && canPause
     val scope = rememberCoroutineScope()
     val skips = remember(player, window) { ReplaySkips(scope) }
@@ -269,14 +253,16 @@ internal fun NowPlayingBanner(
         onLocalSeek(target, manualDelayMs)
         return true
     }
-    fun goLive() {
+    fun goLive(fromButton: Boolean = false) {
         skips.cancel()
+        // A pause keeps accruing delay between the banner's progress samples.
+        manualDelayMs = liveDelay.manualAt(SystemClock.elapsedRealtime())
         if (manualDelayMs > 0 && seekLocal(manualDelayMs)) {
             player?.play()
             return
         }
         // A pending rewind hasn't left the live feed yet.
-        if (replay != null || manualDelayMs > 0) onLive()
+        if (replay != null || manualDelayMs > 0) onLive(fromButton)
     }
     fun skip(deltaMs: Long) {
         val engine = player ?: return
@@ -311,6 +297,173 @@ internal fun NowPlayingBanner(
             if (replay == null) onReplay(it) else onSeek(it.positionMs)
         }
     }
+    val title = current?.title?.sportsDisplayText(hideSportsScores)?.ifBlank { stringResource(R.string.live_tv_guide_untitled) }
+        ?: stringResource(if (api == null) R.string.live_tv_loading else R.string.live_tv_no_information)
+    val upNext = next?.let {
+        val nextTitle = it.title.sportsDisplayText(hideSportsScores).ifBlank { stringResource(R.string.live_tv_guide_untitled) }
+        stringResource(R.string.live_tv_up_next, time(it.start), nextTitle)
+    }
+    val rawDescription = current?.description?.takeIf { it.isNotBlank() }
+        ?: programs.firstOrNull { it.start == current?.start }?.description
+    val description = remember(rawDescription, hideSportsScores) {
+        rawDescription?.sportsDescription(hideSportsScores)?.takeIf { it.isNotBlank() }
+    }
+    val info = current?.let {
+        val remaining = stringResource(R.string.live_tv_minutes_left, (it.end - now + 59) / 60)
+        "${time(it.start)} – ${time(it.end)} · $remaining"
+    }
+    val timing = timeline?.let { program ->
+        val target = state.seekTarget?.takeIf { panel == LiveBanner.Seek }
+        val range = if (target != null) hour ?: state.seekProgram?.let(programRange) else null
+        val aimed = pending?.takeIf { it.program == program }?.positionMs
+        val elapsed = (timelineNow - program.start).coerceAtLeast(0) * 1000L
+        val playback = if (replay == null) elapsed else positionMs
+        PlaybackTimeline(
+            window = "${time(program.start)} – ${time(program.end)}",
+            remaining = stringResource(R.string.live_tv_minutes_left, (program.end - timelineNow + 59) / 60),
+            elapsedMs = elapsed,
+            durationMs = (program.end - program.start) * 1000L,
+            markerMs = range?.let(state::liveMarker) ?: target ?: aimed ?: playback,
+            limit = if (target == null) null else range?.last ?: program.seekLimit(durationMs, clockSeconds(), positionMs),
+            first = range?.first ?: 0L,
+            airing = range?.airing == true,
+        )
+    }
+    val positionOverride = when {
+        pending != null && replay == null -> {
+            val behind = System.currentTimeMillis() - liveDelay.adaptiveMs - pending.program.start * 1000 - pending.positionMs
+            "−" + DateUtils.formatElapsedTime(behind.coerceAtLeast(0L) / 1000)
+        }
+        pending != null -> DateUtils.formatElapsedTime(pending.positionMs / 1000)
+        (rewindEnabled || adaptiveBuffering) && behindLive ->
+            stringResource(R.string.live_tv_behind_live, DateUtils.formatElapsedTime(manualDelayMs / 1000))
+        else -> null
+    }
+    PlaybackBanner(
+        state = state, detailScroll = detailScroll, focus = focus, infoOnly = state.showingInfo(replay != null),
+        channelLabel = if (replay != null) stringResource(R.string.live_tv_replay_channel, channel.name) else channel.name,
+        title = title, metadata = upNext, description = description, info = info, logo = logo,
+        videoFormat = videoFormat, estimatedFps = estimatedFps, audioFormat = audioFormat, showAudioCodec = showAudioCodec,
+        timeline = timing, positionOverride = positionOverride,
+        recent = recent, onRecall = onRecall, onClearRecents = onClearRecents,
+        playing = playing, rewindStep = rewindStep, forwardSkip = forwardSkip,
+        actions = PlaybackActions(
+            previous = if (canPrevious) ({ jumpAdjacent(forward = false) }) else null,
+            next = if (canNext) ({ jumpAdjacent(forward = true) }) else null,
+            rewind = if (canRewind) ({ skip(-LIVE_REWIND_STEP_MS) }) else null,
+            forward = if (canForward) ({ skip(forwardStepMs) }) else null,
+            live = if (canGoLive) ({ goLive(fromButton = true) }) else null,
+            record = onRecord?.let { record -> { skips.cancel(); record() } },
+            playPause = if (pauseAvailable) ({
+                skips.cancel()
+                if (player?.playWhenReady == true) player.pause() else player?.play()
+            }) else null,
+            restart = if (canRestart) ({
+                skips.cancel()
+                when {
+                    onReconnect != null -> {
+                        state.control = LiveControl.PlayPause
+                        onReconnect()
+                    }
+                    replay == null -> jumpTo(current)
+                    else -> onSeek(0L)
+                }
+            }) else null,
+        ),
+        reconnect = onReconnect != null, unavailable = !available,
+    )
+}
+
+internal class PlaybackTimeline(
+    val window: String,
+    val remaining: String,
+    val elapsedMs: Long,
+    val durationMs: Long,
+    val markerMs: Long,
+    val limit: Long?,
+    val first: Long = 0L,
+    val airing: Boolean = false,
+) {
+    fun progressAt(positionMs: Long) = (positionMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+}
+
+// Unavailable transport controls keep their place. Record is optional and
+// the live indicator becomes a button only while behind live.
+internal class PlaybackActions(
+    val playPause: (() -> Unit)?,
+    val rewind: (() -> Unit)?,
+    val forward: (() -> Unit)?,
+    val restart: (() -> Unit)?,
+    val previous: (() -> Unit)? = null,
+    val next: (() -> Unit)? = null,
+    val live: (() -> Unit)? = null,
+    val record: (() -> Unit)? = null,
+) {
+    operator fun get(control: LiveControl): (() -> Unit)? = when (control) {
+        LiveControl.Previous -> previous
+        LiveControl.Next -> next
+        LiveControl.PlayPause -> playPause
+        LiveControl.Rewind -> rewind
+        LiveControl.Forward -> forward
+        LiveControl.Record -> record
+        LiveControl.Restart -> restart
+        LiveControl.Live -> live
+    }
+}
+
+@Composable
+private fun rememberPlaybackFocus() = remember { LiveControl.entries.associateWith { FocusRequester() } }
+
+/** The renderer is source independent. A local recording needs no guide, archive or provider session. */
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+internal fun PlaybackBanner(
+    state: LiveBannerState,
+    detailScroll: ScrollState,
+    channelLabel: String,
+    title: String,
+    metadata: String?,
+    description: String?,
+    infoOnly: Boolean,
+    info: String?,
+    videoFormat: Format?,
+    audioFormat: Format?,
+    estimatedFps: Float,
+    showAudioCodec: Boolean,
+    timeline: PlaybackTimeline?,
+    playing: Boolean,
+    forwardSkip: LiveForwardSkip,
+    actions: PlaybackActions,
+    rewindStep: Long = LIVE_REWIND_STEP_MS,
+    logo: ChannelLogo? = null,
+    positionOverride: String? = null,
+    focus: Map<LiveControl, FocusRequester> = rememberPlaybackFocus(),
+    recent: List<LiveChannel> = emptyList(),
+    onRecall: (LiveChannel) -> Unit = {},
+    onClearRecents: (() -> Unit)? = null,
+    reconnect: Boolean = false,
+    unavailable: Boolean = false,
+    isRecordingPlayback: Boolean = false,
+) {
+    val locale = currentFormatLocale()
+    val panel = state.panel
+    val frameRate = remember(locale) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 } }
+    val resources = LocalResources.current
+    val audioLabel = remember(audioFormat, resources, showAudioCodec) {
+        audioFormat?.liveAudioLabel(resources, showAudioCodec)
+    }
+    val videoLabels = buildList {
+        videoFormat?.let {
+            if (it.width > 0 && it.height > 0) add("${it.width}×${it.height}")
+            if (it.frameRate.isFinite() && it.frameRate > 0f) add(stringResource(R.string.live_tv_fps, frameRate.format(it.frameRate)))
+            else if (estimatedFps.isFinite() && estimatedFps > 0f) add(stringResource(R.string.live_tv_estimated_fps, frameRate.format(estimatedFps)))
+        }
+    }
+    val expanded = panel == LiveBanner.Details
+    fun control(id: LiveControl) = Modifier
+        .focusProperties { if (state.panel != LiveBanner.Controls) canFocus = false }
+        .focusRequester(focus.getValue(id))
+        .onFocusChanged { if (it.isFocused) state.control = id }
     val chrome = TvPlayerChrome
     val text = chrome.OverlayText
     val secondary = chrome.palette?.mutedText ?: text.copy(alpha = .82f)
@@ -322,33 +475,21 @@ internal fun NowPlayingBanner(
             if (logo != null) LiveChannelLogo(logo, Modifier.size(97.dp, 72.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(if (replay != null) stringResource(R.string.live_tv_replay_channel, channel.name) else channel.name,
+                    Text(channelLabel,
                         modifier = Modifier.weight(1f, fill = false), color = secondary,
                         style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (current != null) AnimatedVisibility(
+                    if (info != null) AnimatedVisibility(
                         visible = infoOnly,
                         enter = fadeIn(tween(panelTransitionMs)),
                         exit = fadeOut(tween(panelTransitionMs)),
                     ) {
-                        val remaining = stringResource(R.string.live_tv_minutes_left, (current.end - now + 59) / 60)
-                        Text("${time(current.start)} – ${time(current.end)} · $remaining", color = secondary,
+                        Text(info, color = secondary,
                             style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                val title = current?.title?.sportsDisplayText(hideSportsScores)?.ifBlank { stringResource(R.string.live_tv_guide_untitled) }
-                    ?: stringResource(if (api == null) R.string.live_tv_loading else R.string.live_tv_no_information)
                 Text(title, color = text, style = MaterialTheme.typography.headlineMedium, maxLines = if (expanded) 2 else 1, overflow = TextOverflow.Ellipsis)
-                val upNext = next?.let {
-                    val nextTitle = it.title.sportsDisplayText(hideSportsScores).ifBlank { stringResource(R.string.live_tv_guide_untitled) }
-                    stringResource(R.string.live_tv_up_next, time(it.start), nextTitle)
-                }
-                ProgramMetadataRow(upNext, videoLabels, audioLabel, text, secondary)
+                ProgramMetadataRow(metadata, videoLabels, audioLabel, text, secondary)
             }
-        }
-        val rawDescription = current?.description?.takeIf { it.isNotBlank() }
-            ?: programs.firstOrNull { it.start == current?.start }?.description
-        val description = remember(rawDescription, hideSportsScores) {
-            rawDescription?.sportsDescription(hideSportsScores)?.takeIf { it.isNotBlank() }
         }
         // Keep the shared header mounted while the body changes height under it.
         AnimatedContent(
@@ -383,124 +524,101 @@ internal fun NowPlayingBanner(
                             }
                         }
                     }
-                    timeline?.let { program ->
+                    timeline?.let { timing ->
                         Spacer(Modifier.height(sectionGap))
-                        val target = state.seekTarget?.takeIf { panel == LiveBanner.Seek }
-                        val range = if (target != null) hour ?: state.seekProgram?.let(programRange) else null
-                        val aimed = pending?.takeIf { it.program == program }?.positionMs
-                        val playback = if (replay == null) (timelineNow - program.start) * 1000L else positionMs
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("${time(program.start)} – ${time(program.end)}", color = secondary, style = MaterialTheme.typography.labelMedium)
-                            ProgramProgress(
-                                program, range?.let(state::liveMarker) ?: target ?: aimed ?: playback,
-                                accent, Modifier.weight(1f),
-                                limit = if (target == null) null else range?.last ?: program.seekLimit(durationMs, clockSeconds(), positionMs),
-                                first = range?.first ?: 0L, airing = range?.airing == true,
-                            )
-                            Text(stringResource(R.string.live_tv_minutes_left, (program.end - timelineNow + 59) / 60), color = secondary, style = MaterialTheme.typography.labelMedium)
+                            Text(timing.window, color = secondary, style = MaterialTheme.typography.labelMedium)
+                            ProgramProgress(timing, accent, Modifier.weight(1f))
+                            Text(timing.remaining, color = secondary, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                     Spacer(Modifier.height(sectionGap))
                     PlayerDock(state, recent, onRecall, onClearRecents) {
                         Box(Modifier.weight(1f)) {
-                            if (pending != null) {
-                                val target = if (replay == null) {
-                                    val behind = System.currentTimeMillis() - liveDelay.adaptiveMs - pending.program.start * 1000 - pending.positionMs
-                                    "−" + DateUtils.formatElapsedTime(behind.coerceAtLeast(0L) / 1000)
-                                } else DateUtils.formatElapsedTime(pending.positionMs / 1000)
-                                Text(target, color = text, style = MaterialTheme.typography.labelLarge)
-                            } else if ((rewindEnabled || adaptiveBuffering) && behindLive) {
-                                Text(stringResource(R.string.live_tv_behind_live, DateUtils.formatElapsedTime(manualDelayMs / 1000)),
-                                    color = text, style = MaterialTheme.typography.labelLarge)
+                            if (positionOverride != null) {
+                                Text(positionOverride, color = text, style = MaterialTheme.typography.labelLarge)
                             } else timeline?.let {
-                                val elapsed = DateUtils.formatElapsedTime((timelineNow - it.start).coerceAtLeast(0))
-                                val length = DateUtils.formatElapsedTime(it.end - it.start)
+                                val elapsed = DateUtils.formatElapsedTime(it.elapsedMs / 1000)
+                                val length = DateUtils.formatElapsedTime(it.durationMs / 1000)
                                 Text("$elapsed / $length", color = secondary, style = MaterialTheme.typography.labelLarge)
                             }
                         }
-                        val forwardLabel = stringResource(R.string.live_tv_skip_duration, forwardSkip.seconds)
                         val rewindSeconds = (rewindStep + 999) / 1000
                         BannerControl(
                             Icons.Rounded.SkipPrevious, stringResource(R.string.live_tv_previous_program),
-                            canPrevious, control(LiveControl.Previous),
-                        ) { jumpAdjacent(forward = false) }
+                            actions.previous, control(LiveControl.Previous),
+                        )
                         Spacer(Modifier.width(8.dp))
                         BannerControl(
-                            Icons.Rounded.FastRewind,
-                            stringResource(R.string.live_tv_rewind, rewindSeconds),
-                            canRewind, control(LiveControl.Rewind),
+                            Icons.Rounded.FastRewind, stringResource(R.string.live_tv_rewind, rewindSeconds),
+                            actions.rewind, control(LiveControl.Rewind),
                             stringResource(R.string.live_tv_rewind_live_duration, rewindSeconds),
-                        ) { skip(-LIVE_REWIND_STEP_MS) }
+                        )
                         Spacer(Modifier.width(10.dp))
                         BannerControl(
                             if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             stringResource(if (playing) R.string.live_tv_pause else R.string.live_tv_play),
-                            pauseAvailable,
-                            control(LiveControl.PlayPause),
-                        ) {
-                            skips.cancel()
-                            if (player?.playWhenReady == true) player.pause() else player?.play()
-                        }
+                            actions.playPause, control(LiveControl.PlayPause),
+                        )
                         Spacer(Modifier.width(10.dp))
                         BannerControl(
-                            Icons.Rounded.FastForward,
-                            stringResource(R.string.live_tv_forward, forwardSkip.seconds),
-                            canForward,
-                            control(LiveControl.Forward),
-                            forwardLabel,
-                        ) {
-                            skip(forwardStepMs)
-                        }
+                            Icons.Rounded.FastForward, stringResource(R.string.live_tv_forward, forwardSkip.seconds),
+                            actions.forward, control(LiveControl.Forward),
+                            stringResource(R.string.live_tv_skip_duration, forwardSkip.seconds),
+                        )
                         Spacer(Modifier.width(8.dp))
                         BannerControl(
                             Icons.Rounded.SkipNext, stringResource(R.string.live_tv_next_program),
-                            canNext, control(LiveControl.Next),
-                        ) { jumpAdjacent(forward = true) }
-                        // Keep the scaled Live button and focus ring inside the dock's animation clip.
+                            actions.next, control(LiveControl.Next),
+                        )
+                        // Equal side weights keep the transport centered with or without Record.
                         Row(
                             Modifier.weight(1f).padding(end = DockPadding),
-                            horizontalArrangement = Arrangement.End,
+                            horizontalArrangement = Arrangement.spacedBy(if (reconnect) 8.dp else 10.dp, Alignment.End),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val restartLabel = stringResource(if (onReconnect != null) R.string.live_tv_reconnect else R.string.live_tv_restart)
-                            BannerControl(
-                                if (onReconnect != null) Icons.Rounded.Refresh else Icons.Rounded.Replay, restartLabel,
-                                canRestart, control(LiveControl.Restart),
-                                caption = restartLabel,
-                            ) {
-                                skips.cancel()
-                                when {
-                                    onReconnect != null -> {
-                                        state.control = LiveControl.PlayPause
-                                        onReconnect()
-                                    }
-                                    replay == null -> jumpTo(current)
-                                    else -> onSeek(0L)
-                                }
+                            actions.record?.let { record ->
+                                val label = stringResource(R.string.dvr_record)
+                                BannerControl(
+                                    Icons.Rounded.FiberManualRecord, label, record, control(LiveControl.Record),
+                                    caption = label, record = true, horizontalPadding = 8.dp,
+                                )
                             }
-                            Spacer(Modifier.width(10.dp))
+                            val restartLabel = stringResource(when {
+                                reconnect -> R.string.live_tv_reconnect
+                                isRecordingPlayback -> R.string.live_tv_restart
+                                else -> R.string.live_tv_player_restart
+                            })
                             BannerControl(
-                                Icons.Rounded.FiberManualRecord, stringResource(R.string.live_tv_return_live), canGoLive,
-                                control(LiveControl.Live),
-                                caption = stringResource(R.string.live_tv_return_live), live = true, onClick = ::goLive,
+                                if (reconnect) Icons.Rounded.Refresh else Icons.Rounded.Replay, restartLabel,
+                                actions.restart, control(LiveControl.Restart), caption = restartLabel,
+                                horizontalPadding = if (reconnect) 6.dp else 8.dp,
                             )
+                            when {
+                                isRecordingPlayback -> {
+                                    val label = stringResource(R.string.live_tv_return_live)
+                                    BannerControl(Icons.Rounded.Sensors, label, null, control(LiveControl.Live), caption = label)
+                                }
+                                actions.live != null -> {
+                                    val label = stringResource(R.string.live_tv_go_live)
+                                    BannerControl(null, label, actions.live, control(LiveControl.Live),
+                                        caption = label, contentWidth = LiveButtonWidth, horizontalPadding = 0.dp)
+                                }
+                                else -> LiveIndicator()
+                            }
                         }
-                        val enabled = when (state.control) {
-                            LiveControl.Previous -> canPrevious
-                            LiveControl.Next -> canNext
-                            LiveControl.PlayPause -> pauseAvailable
-                            LiveControl.Rewind -> canRewind
-                            LiveControl.Forward -> canForward
-                            LiveControl.Restart -> canRestart
-                            LiveControl.Live -> canGoLive
-                        }
-                        LaunchedEffect(panel, enabled, pauseAvailable, canGoLive, available, onReconnect) {
+                        val enabled = actions[state.control] != null
+                        val pauseAvailable = actions.playPause != null
+                        val canGoLive = actions.live != null
+                        LaunchedEffect(panel, enabled, pauseAvailable, canGoLive, unavailable, reconnect) {
                             if (panel == LiveBanner.Controls) {
                                 val target = when {
-                                    onReconnect != null -> LiveControl.Restart
+                                    reconnect -> LiveControl.Restart
                                     enabled -> state.control
                                     pauseAvailable -> LiveControl.PlayPause
-                                    !available && canGoLive -> LiveControl.Live
+                                    unavailable && canGoLive -> LiveControl.Live
+                                    state.control == LiveControl.Record || state.control == LiveControl.Live ->
+                                        LiveControl.entries.firstOrNull { actions[it] != null }
                                     else -> null
                                 }
                                 target?.let { focus.getValue(it).requestFocus() }
@@ -561,23 +679,23 @@ internal fun Format.liveAudioLabel(resources: Resources, showCodec: Boolean): St
 
 @Composable
 private fun ProgramMetadataRow(
-    upNext: String?,
+    metadata: String?,
     videoLabels: List<String>,
     audioLabel: String?,
     text: Color,
     secondary: Color,
 ) {
     val hasBadges = videoLabels.isNotEmpty() || audioLabel != null
-    if (upNext == null && !hasBadges) return
+    if (metadata == null && !hasBadges) return
     Row(
         // Keep the title steady as format information arrives during tuning.
         Modifier.fillMaxWidth().heightIn(min = 26.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (upNext != null) {
+        if (metadata != null) {
             Text(
-                upNext, modifier = Modifier.weight(1f), color = secondary,
+                metadata, modifier = Modifier.weight(1f), color = secondary,
                 style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -648,17 +766,19 @@ private fun PlayerDock(
 
 @Composable
 private fun ProgramProgress(
-    program: GuideProgram, position: Long, accent: Color, modifier: Modifier,
-    limit: Long?, first: Long, airing: Boolean,
+    timing: PlaybackTimeline, accent: Color, modifier: Modifier,
 ) {
+    val position = timing.markerMs
+    val limit = timing.limit
+    val airing = timing.airing
     val chrome = TvPlayerChrome
     // Keep the same track between the time labels. The thumb and its readout
     // use the space above the controls without resizing the row or the banner.
     BoxWithConstraints(modifier.height(16.dp), contentAlignment = Alignment.CenterStart) {
-        val start = maxWidth * program.progressAt(first)
-        val end = if (limit == null) maxWidth else maxWidth * program.progressAt(limit)
+        val start = maxWidth * timing.progressAt(timing.first)
+        val end = if (limit == null) maxWidth else maxWidth * timing.progressAt(limit)
         val unavailable = maxWidth - end
-        val marker = maxWidth * program.progressAt(position)
+        val marker = maxWidth * timing.progressAt(position)
         val track = chrome.OverlayText.copy(alpha = .28f)
         Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)) {
             Box(Modifier.fillMaxHeight().width(end).background(track))
@@ -773,34 +893,56 @@ internal fun liveControlBorder(shape: Shape) = TvPlayerChrome.FocusOutline?.let 
     ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(2.dp, outline), shape = shape))
 } ?: ClickableSurfaceDefaults.border()
 
+private val LiveButtonWidth = 78.dp
+private val LiveRed = Color(0xffff525b)
+
+// Reserve the Go live button's space without giving the status a button background or focus.
+@Composable
+private fun LiveIndicator() {
+    Row(
+        Modifier.size(LiveButtonWidth, 36.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(Icons.Rounded.Sensors, contentDescription = null, tint = LiveRed, modifier = Modifier.size(20.dp))
+        Text(stringResource(R.string.live_tv_live_status), color = TvPlayerChrome.OverlayText,
+            style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun BannerControl(
-    icon: ImageVector,
+    icon: ImageVector?,
     description: String,
-    enabled: Boolean,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     caption: String? = null,
-    live: Boolean = false,
-    onClick: () -> Unit,
+    record: Boolean = false,
+    contentWidth: Dp = Dp.Unspecified,
+    horizontalPadding: Dp = 10.dp,
 ) {
+    val enabled = onClick != null
+    val shape = uiStyleButtonShape(CircleShape)
     Surface(
-        onClick = onClick,
+        onClick = onClick ?: {},
         enabled = enabled,
         modifier = modifier.focusProperties { canFocus = enabled }
             .semantics { contentDescription = description },
-        shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
         colors = liveControlColors(Color.White.copy(alpha = .17f)),
-        border = liveControlBorder(CircleShape),
+        border = liveControlBorder(shape),
     ) {
         Row(
-            Modifier.height(if (caption == null) 44.dp else 36.dp).padding(horizontal = if (live) 12.dp else 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+            Modifier.size(width = contentWidth, height = if (caption == null) 44.dp else 36.dp)
+                .padding(horizontal = horizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         ) {
-            if (live) {
-                Icon(icon, contentDescription = null, tint = Color(0xfffa5656), modifier = Modifier.size(10.dp))
-            } else {
+            if (icon != null && record) {
+                Icon(icon, contentDescription = null, tint = LiveRed, modifier = Modifier.size(12.dp))
+            } else if (icon != null) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(if (caption == null) 24.dp else 20.dp))
             }
             if (caption != null) Text(caption, style = MaterialTheme.typography.labelLarge, maxLines = 1)

@@ -22,8 +22,6 @@
     <string name="dvr_ended">Press OK to play again</string>
     <string name="dvr_following">Waiting for more recorded video…</string>
     <string name="dvr_loading_media">Loading recording…</string>
-    <string name="dvr_pause_hint">OK to pause · Left or Right to skip 15 seconds</string>
-    <string name="dvr_play_hint">OK to play · Left or Right to skip 15 seconds</string>
     <string name="dvr_impact_remove">This TV will cancel upcoming recordings (%1$d) and repeating rules (%3$d) and stop active recordings (%2$d). Saved video stays on the device or drive.</string>
     <string name="dvr_impact_unknown">This TV could not count affected recordings. Scheduled and active recordings may stop.</string>
     <string name="dvr_impact_source">This will pause upcoming recordings (%1$d) and rules (%3$d) across affected profiles on this TV. Active recordings will stop (%2$d). Saved video stays available. Review paused schedules in Recordings to start them again.</string>

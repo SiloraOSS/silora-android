@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
@@ -90,6 +91,8 @@ class LiveRecoveryPlayerTest {
         delay: LivePlaybackDelay,
         oldestLocalMs: Long? = null,
         replay: GuideProgram? = null,
+        onLive: (Boolean) -> Unit = {},
+        onRecord: (() -> Unit)? = null,
         onProgramSeek: (ProgramSeekRange, Long) -> Unit = { _, _ -> },
     ) {
         NowPlayingBanner(
@@ -99,7 +102,7 @@ class LiveRecoveryPlayerTest {
             showAudioCodec = false, onLocalSeek = { _, _ -> },
             programRange = { ProgramSeekRange(it, now * 1000, oldestLocalMs, 3, adaptiveDelayMs = delay.adaptiveMs) },
             onProgramSeek = onProgramSeek, window = ReplayWindow(), onSeek = {}, onReconnect = null,
-            bufferedSeek = { false }, onNextProgram = {}, onLive = {},
+            bufferedSeek = { false }, onNextProgram = {}, onLive = onLive, onRecord = onRecord,
         )
     }
 
@@ -159,25 +162,100 @@ class LiveRecoveryPlayerTest {
         ui.onNodeWithText("· Current", substring = true).assertExists()
     }
 
+    @Test fun goLiveAfterRestartKeepsTheExpandedBannerThroughoutTheRetune() {
+        val now = clockSeconds()
+        val show = GuideProgram(now - 1800, now + 1800, "News", "Compact description", "2026-12-26:16-00", true)
+        var replay by mutableStateOf<ReplayRequest?>(null)
+        var banner by mutableStateOf(LiveBannerState().apply { panel = LiveBanner.Controls })
+        ui.setContent {
+            LiveControls(now, listOf(show), banner, LivePlaybackDelay(), replay = replay?.program,
+                onProgramSeek = { range, offset ->
+                    val request = ReplayRequest(range.program, offset)
+                    banner = banner.forPlaybackChange(replay, request)
+                    replay = request
+                },
+                onLive = { fromButton ->
+                    banner = banner.forPlaybackChange(replay, null, fromButton)
+                    replay = null
+                })
+        }
+        val restart = ui.onNode(hasContentDescription("Restart"))
+        restart.assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        val catchUp = ui.runOnIdle {
+            assertEquals(show, replay?.program)
+            assertEquals(LiveBanner.Info, banner.forPlaybackChange(replay, null).panel)
+            banner.panel = LiveBanner.Controls
+            banner
+        }
+        val goLive = ui.onNode(hasContentDescription("Go live"))
+        goLive.performSemanticsAction(SemanticsActions.RequestFocus)
+        goLive.assertIsFocused()
+        val top = restart.fetchSemanticsNode().boundsInRoot.top
+        ui.mainClock.autoAdvance = false
+        try {
+            goLive.performSemanticsAction(SemanticsActions.OnClick)
+            repeat(20) {
+                ui.mainClock.advanceTimeByFrame()
+                // Replacing the banner restarts its fade even if the final panel is correct.
+                assertSame(catchUp, banner)
+                assertEquals(LiveBanner.Controls, banner.panel)
+                assertEquals(top, restart.fetchSemanticsNode().boundsInRoot.top, 1f)
+                ui.onNodeWithText("Compact description").assertDoesNotExist()
+            }
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
+        ui.onNodeWithText("LIVE").assertExists()
+        goLive.assertDoesNotExist()
+        ui.runOnIdle {
+            assertNull(replay)
+            assertEquals(LiveControl.PlayPause, banner.control)
+        }
+    }
+
     @Test fun liveControlsIgnoreAutomaticDelayEvenBeyondTheForwardInterval() {
         val now = clockSeconds()
         val show = GuideProgram(now - 1800, now + 1800, "News", "", "2026-12-16:16-00")
         val banner = LiveBannerState().apply { panel = LiveBanner.Controls }
         var delay by mutableStateOf(LivePlaybackDelay(adaptiveMs = 90_000))
-        ui.setContent { LiveControls(now, listOf(show), banner, delay) }
-        val live = ui.onNode(hasContentDescription(ui.activity.getString(R.string.live_tv_return_live)))
+        var recordings = 0
+        var liveReturns = 0
+        var configured by mutableStateOf(false)
+        ui.setContent {
+            LiveControls(now, listOf(show), banner, delay,
+                onLive = {
+                    liveReturns++
+                    delay = delay.afterSeek(0, 0)
+                },
+                onRecord = if (configured) ({ recordings++ }) else null,
+            )
+        }
+        val status = ui.onNodeWithText("LIVE")
+        val goLive = ui.onNode(hasText("Go live") and hasContentDescription("Go live"))
+        val record = ui.onNode(hasText("Record") and hasContentDescription("Record"))
         val forward = ui.onNode(hasContentDescription(ui.activity.getString(R.string.live_tv_forward, 30)))
         val behind = ui.onNodeWithText(ui.activity.getString(R.string.live_tv_behind_live, "00:15"))
-        live.assertIsNotEnabled()
+        status.assertExists()
+        goLive.assertDoesNotExist()
+        ui.onNodeWithText("Record").assertDoesNotExist()
         forward.assertIsNotEnabled()
+        ui.runOnIdle { configured = true }
+        record.assertIsEnabled()
         ui.runOnIdle { delay = delay.afterSeek(15_000, 0) }
         behind.assertExists()
-        live.assertIsEnabled()
+        status.assertDoesNotExist()
         forward.assertIsEnabled()
-        ui.runOnIdle { delay = delay.afterSeek(0, 0) }
+        record.performSemanticsAction(SemanticsActions.OnClick)
+        ui.runOnIdle {
+            assertEquals(1, recordings)
+            assertEquals(0, liveReturns)
+        }
+        goLive.assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
         behind.assertDoesNotExist()
-        live.assertIsNotEnabled()
+        status.assertExists()
+        goLive.assertDoesNotExist()
         forward.assertIsNotEnabled()
+        ui.runOnIdle { assertEquals(1, liveReturns) }
     }
 
     @androidx.annotation.OptIn(UnstableApi::class)
@@ -261,7 +339,9 @@ class LiveRecoveryPlayerTest {
             ui.waitForIdle()
             assertEquals(LiveBanner.Controls, banner.panel)
             ui.onNode(reconnect).assertIsFocused()
-            ui.onNode(hasContentDescription(context.getString(R.string.live_tv_restart))).assertDoesNotExist()
+            ui.onNodeWithText("Restart").assertDoesNotExist()
+            ui.onNodeWithText("Start from beginning").assertDoesNotExist()
+            ui.onNodeWithText("Go live").assertIsEnabled()
             assertEquals(previous, paths.size)
             pressOk()
             ui.waitUntil(5_000) { paths.size > previous }
@@ -493,7 +573,7 @@ class LiveRecoveryPlayerTest {
             val right = KeyEvent.KEYCODE_DPAD_RIGHT
             val up = KeyEvent.KEYCODE_DPAD_UP
             val down = KeyEvent.KEYCODE_DPAD_DOWN
-            val restart = hasContentDescription(context.getString(R.string.live_tv_restart))
+            val restart = hasText("Restart") and hasContentDescription("Restart")
             // The shortcut is independent of the Player tools button and debug logging.
             val stats = ui.onNodeWithText(context.getString(R.string.live_tv_stats_ahead))
             val tools = ui.onNodeWithText(context.getString(R.string.live_tv_tools))
@@ -676,6 +756,9 @@ class LiveRecoveryPlayerTest {
             clear.assertIsFocused()
             press(down)
             ui.runOnIdle { assertEquals(LiveBanner.Tools, banner.panel) }
+            tools.assertExists()
+            ui.onNodeWithText(context.getString(R.string.dvr_record)).assertDoesNotExist()
+            ui.onNodeWithText(context.getString(R.string.dvr_recording)).assertDoesNotExist()
             press(up)
             clear.assertIsFocused()
             press(select)

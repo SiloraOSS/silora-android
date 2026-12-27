@@ -2,7 +2,6 @@
     <string name="dvr_recordings">Recordings</string>
     <string name="dvr_record_now">Record now</string>
     <string name="dvr_record">Record</string>
-    <string name="dvr_recording_settings">Recording</string>
     <string name="dvr_watch_from_start">Watch from start</string>
     <string name="dvr_view_schedule">View schedule</string>
     <string name="dvr_record_airing">Record this airing</string>
@@ -175,10 +174,9 @@
     <string name="dvr_program_empty">Enter a title to search upcoming airings.</string>
     <string name="dvr_upcoming_hint">Search the guide or set a time for a channel with no listings.</string>
     <string name="dvr_what_record">What would you like to record?</string>
-    <string name="dvr_select">Select</string>
 
     <string name="dvr_repeating_times">Repeating times</string>
-    <string name="dvr_empty_recordings">Hold OK on a channel in the guide and choose Record now, or open Record in Player tools.</string>
+    <string name="dvr_empty_recordings">Hold OK on a channel in the guide and choose Record now. Once you choose a folder, Record also appears in the main player controls.</string>
     <string name="dvr_empty_scheduled">Choose Add schedule to record a program or set a timer.</string>
     <string name="dvr_empty_series">Choose Record series on a future program to follow it in the guide.</string>
     <string name="dvr_empty_repeats">Set a manual timer for every day or selected weekdays.</string>

@@ -1,13 +1,14 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -35,7 +36,7 @@ internal fun DvrRemovalCheck(
     profile: String? = null,
     content: @Composable (String?) -> Unit,
 ) {
-    val runtime = DvrRuntime.current
+    val runtime = enabledDvrRuntime()
     if (runtime == null) {
         content(null)
         return
@@ -84,11 +85,14 @@ internal class DvrChangeGuard {
         fun valid() = store == null || (store.identityCurrent && account != null && profile != null &&
             store.matchesOwner(account.serverId, account.localAccountId, profile))
         if (!valid() || prompt != null) return false
+        val wasEnabled = runtime.recordingsEnabled.value
         val match: (DvrOwner) -> Boolean = { store == null || account != null && it.belongsTo(account) }
         val key = playlist?.key
         try {
             val initial = runtime.serialize { impact(match, key) }
-            if (initial.any) {
+            // With recording off there is no work to interrupt or announce. Still
+            // revoke removed sources so their timers cannot run on re-enable.
+            if (wasEnabled && initial.any) {
                 val decision = Prompt(initial, CompletableDeferred())
                 prompt = decision
                 try {
@@ -98,7 +102,7 @@ internal class DvrChangeGuard {
                 }
             }
             val cleared = runtime.serialize {
-                if (!valid()) return@serialize false
+                if (!valid() || recordingsEnabled.value != wasEnabled) return@serialize false
                 val latest = impact(match, key)
                 // Do not stop a recording that wasn't included in the confirmation.
                 if (latest.active > initial.active || latest.pending > initial.pending || latest.rules > initial.rules) {
@@ -107,12 +111,12 @@ internal class DvrChangeGuard {
                 if (latest.any) {
                     val issue = if (key == null) DvrIssue.Authorization else DvrIssue.Source
                     repository.owners().filter(match).forEach { suspendOwner(it, issue, key) }
-                    reschedule()
+                    if (wasEnabled) reschedule()
                 }
                 true
             }
             if (!cleared) throw IOException()
-            if (initial.active > 0) {
+            if (wasEnabled && initial.active > 0) {
                 val finalized = withTimeoutOrNull(10_000L) {
                     while (runtime.serialize { impact(match, key).active > 0 }) delay(100)
                     true
@@ -132,6 +136,10 @@ internal class DvrChangeGuard {
 internal fun rememberDvrChangeGuard(): DvrChangeGuard {
     val guard = remember { DvrChangeGuard() }
     guard.prompt?.let { prompt ->
+        if (enabledDvrRuntime() == null) {
+            SideEffect { prompt.answer.complete(false) }
+            return@let
+        }
         val impact = prompt.impact
         DvrConfirm(
             stringResource(if (impact.active > 0) R.string.dvr_stop_and_pause else R.string.dvr_pause_timers),

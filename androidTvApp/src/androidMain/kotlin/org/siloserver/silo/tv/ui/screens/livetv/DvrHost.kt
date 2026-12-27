@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,11 +18,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -42,10 +46,12 @@ import org.siloserver.silo.tv.dvr.DvrController
 import org.siloserver.silo.tv.dvr.DvrIssue
 import org.siloserver.silo.tv.dvr.DvrPage
 import org.siloserver.silo.tv.dvr.DvrProgram
+import org.siloserver.silo.tv.dvr.DvrRuntime
 import org.siloserver.silo.tv.dvr.DvrStatus
 import org.siloserver.silo.tv.dvr.canArm
 import org.siloserver.silo.tv.dvr.channel
 import org.siloserver.silo.tv.dvr.dvrNow
+import org.siloserver.silo.tv.dvr.live
 import org.siloserver.silo.tv.dvr.preflight
 import org.siloserver.silo.tv.dvr.restore
 import org.siloserver.silo.tv.ui.components.TvDialog
@@ -54,11 +60,27 @@ import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 
 internal val LocalDvr = staticCompositionLocalOf<DvrVisit?> { null }
 
-internal class DvrVisit(val controls: DvrController) {
+// Admission must see the switch even before this profile's library has loaded.
+// Settings opens its controller separately so it can turn recordings back on.
+@Composable
+internal fun enabledDvrRuntime(): DvrRuntime? {
+    val runtime = DvrRuntime.current ?: return null
+    return if (runtime.recordingsEnabled.collectAsState().value) runtime else null
+}
+
+// The Live TV back-stack entry survives a trip to Settings. Keep only the
+// library position and filters there, never a player, editor or controller.
+internal class DvrLibraryVisit : ViewModel() {
+    val shelf = mutableStateOf<DvrShelf?>(null)
+}
+
+internal class DvrVisit(val controls: DvrController, visit: DvrLibraryVisit) {
+    var shelf by visit.shelf
     var page by mutableStateOf<DvrPage?>(null)
     var playback by mutableStateOf<Pair<DvrPlayTarget, Long>?>(null)
     var sources: Map<String, PlaylistGuide> = emptyMap()
     var markers by mutableStateOf<Map<ChannelKey, List<DvrAiring>>>(emptyMap())
+    var hasRecordingDestination by mutableStateOf(controls.library.value.settings.destination != null)
     var blocked by mutableStateOf(false)
     var returnToChannel by mutableStateOf<Pair<String, () -> Unit>?>(null)
 
@@ -69,6 +91,7 @@ internal class DvrVisit(val controls: DvrController) {
     }
 
     fun open(channel: LiveChannel, listing: GuideProgram?, series: Boolean = false) {
+        if (!controls.runtime.recordingsEnabled.value || !controls.current) return
         val target = sources[channel.playlist]?.playlist ?: return
         val selected = DvrChannel(channel.playlist, channel.id, channel.name, target.name, target.transport == LiveTransport.Hls)
         val program = listing?.let { DvrProgram(selected, it.start, it.end, it.title, it.description) }
@@ -84,16 +107,36 @@ internal class DvrVisit(val controls: DvrController) {
     }
 }
 
+/** Shares the Live TV window with the guide's existing preview player. */
 @Composable
-internal fun DvrHost(store: LiveTvStore, initial: DvrPage? = null, dismiss: () -> Unit = {}, navigation: LiveNavigation? = null, content: @Composable () -> Unit) {
-    var visit by remember(store) { mutableStateOf<DvrVisit?>(null) }
+internal fun DvrVisit.Recordings(shelf: DvrShelf, navigation: LiveNavigation, previewSpace: Dp = 0.dp) {
+    val selecting by (navigation.profileSelectionRequired ?: controls.runtime.sessions.selectionRequired).collectAsState()
+    if (selecting || navigation.wake?.awaitingDestination() == true || !controls.current) return
+    CompositionLocalProvider(LocalDvrLogo provides { channel -> sources[channel.playlist]?.logo(channel.live) }) {
+        DvrScreen(
+            controls, DvrPage.Library,
+            onPlay = { target, position -> playback = target to position },
+            onClose = { this.shelf = null },
+            playbackShowing = playback != null,
+            shelf = shelf,
+            previewSpace = previewSpace,
+            onRecordingSettings = { (navigation.onRecordingSettings ?: navigation.onSettings)() },
+        )
+    }
+}
+
+@Composable
+internal fun rememberDvrController(store: LiveTvStore, onFailure: (() -> Unit)? = null): DvrController? {
+    var controller by remember(store) { mutableStateOf<DvrController?>(null) }
     var failure by remember(store) { mutableStateOf(DvrIssue.None) }
     LaunchedEffect(store) {
         try {
             val controls = DvrController.open(store)
             if (controls != null) {
-                visit = DvrVisit(controls).also { it.page = initial }
-                controls.runtime.launch { reconcileGuide(controls.owner, false) }
+                controller = controls
+                if (controls.runtime.recordingsEnabled.value) {
+                    controls.runtime.launch { reconcileGuide(controls.owner, false) }
+                }
             } else failure = DvrIssue.Authorization
         } catch (cancel: CancellationException) {
             throw cancel
@@ -101,34 +144,45 @@ internal fun DvrHost(store: LiveTvStore, initial: DvrPage? = null, dismiss: () -
             failure = DvrIssue.Storage
         }
     }
-    val host = visit
-    CompositionLocalProvider(LocalDvr provides host) { content() }
-    if (failure != DvrIssue.None && initial != null) {
-        TvDialog(stringResource(R.string.dvr_recordings), dismiss,
-            listOf(TvDialogAction(stringResource(R.string.dvr_back), dismiss)),
+    if (failure != DvrIssue.None && onFailure != null) {
+        TvDialog(stringResource(R.string.dvr_recordings), onFailure,
+            listOf(TvDialogAction(stringResource(R.string.dvr_back), onFailure)),
             message = dvrIssueText(failure), useNavigationActions = true)
-        return
     }
+    val controls = controller ?: return null
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (controls.runtime.recordingsEnabled.value) controls.runtime.launch { restore() }
+    }
+    return controls
+}
+
+@Composable
+internal fun DvrHost(store: LiveTvStore, navigation: LiveNavigation? = null, content: @Composable () -> Unit) {
+    val enabled = enabledDvrRuntime() != null
+    val controller = if (enabled) rememberDvrController(store) else null
+    val visit = viewModel(key = "recordings:${store.profileVisitKey}") { DvrLibraryVisit() }
+    // Back from Recordings settings must return to the guide after disabling.
+    if (!enabled) SideEffect { visit.shelf.value = null }
+    val host = remember(controller, visit) { controller?.let { DvrVisit(it, visit) } }
+    CompositionLocalProvider(LocalDvr provides host) { content() }
     if (host == null) return
     val controls = host.controls
     val selection = navigation?.profileSelectionRequired ?: controls.runtime.sessions.selectionRequired
     val selecting by selection.collectAsState()
     val wake = navigation?.wake
     val library by controls.library.collectAsStateWithLifecycle()
+    SideEffect { host.hasRecordingDestination = library.settings.destination != null }
     LaunchedEffect(library.airings) {
         host.markers = library.airings.filter { it.pending || it.active }
             .groupBy { ChannelKey(it.channel.playlist, it.channel.id) }
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        controls.runtime.launch { restore() }
     }
     fun close() {
         // A missed-recording dialog can return to Live TV over a saved
         // episode. Drop the local player before restoring the live tune.
         host.playback = null
         host.page = null
+        host.shelf = null
         host.returnToChannel = null
-        if (initial != null) dismiss()
     }
     // Dialogs have their own windows. The activity's profile cover cannot obscure them.
     if (selecting || wake?.awaitingDestination() == true || !controls.current) return
@@ -138,13 +192,17 @@ internal fun DvrHost(store: LiveTvStore, initial: DvrPage? = null, dismiss: () -
         // Keep the guide, its pending D-pad target and its exact focus under the modal. The
         // player's recording path is independent of both the guide and this window.
         TvNavigationDialog(::close, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
-            Box(Modifier.fillMaxSize()) {
-                DvrScreen(controls, page, { target, position -> host.playback = target to position }, ::close, playbackShowing = host.playback != null)
-                val playing = host.playback
-                if (playing != null) DvrPlayback(controls, playing.first, playing.second,
-                    allowed = { !selection.value && wake?.awaitingDestination() != true }) { host.playback = null }
+            CompositionLocalProvider(LocalDvrLogo provides { channel -> host.sources[channel.playlist]?.logo(channel.live) }) {
+                Box(Modifier.fillMaxSize()) {
+                    DvrScreen(controls, page, { target, position -> host.playback = target to position }, ::close, playbackShowing = host.playback != null)
+                }
             }
         }
+    }
+    // Playback owns its own window, whether opened from the library or a guide action.
+    host.playback?.let { playing ->
+        DvrPlayback(controls, playing.first, playing.second,
+            allowed = { !selection.value && wake?.awaitingDestination() != true }) { host.playback = null }
     }
     if (host.blocked) {
         TvDialog(stringResource(R.string.dvr_connection_busy), { host.blocked = false },
@@ -172,7 +230,7 @@ private fun DvrWarnings(controls: DvrController, ownAiring: (String) -> DvrAirin
     // Only a foreground screen with an attached live viewer can receive a warning. A timer
     // in standby never starts an activity. A late tune is checked on the next pass.
     LaunchedEffect(controls) {
-        while (isActive) {
+        while (isActive && runtime.recordingsEnabled.value) {
             val pending = try {
                 connections.warnUpcoming(controls.aliases.value, runtime::recordingLibraries) { owner, next ->
                     try {
@@ -203,7 +261,8 @@ private fun DvrWarnings(controls: DvrController, ownAiring: (String) -> DvrAirin
         }
     }
     val notice = warning ?: return
-    fun visible() = !runtime.sessions.selectionRequired.value && controls.current && runtime.sessions.canRecord(notice.owner) &&
+    fun visible() = runtime.recordingsEnabled.value && !runtime.sessions.selectionRequired.value &&
+        controls.current && runtime.sessions.canRecord(notice.owner) &&
         connections.presentedTo(notice, controls.owner)
     if (!visible()) return
     // Resolve private metadata only from the viewing profile. A generic

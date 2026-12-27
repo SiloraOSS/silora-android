@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import androidx.compose.ui.window.DialogProperties
@@ -196,13 +197,15 @@ fun TvDialogCard(
             )
         }
         if (actions.isNotEmpty()) {
+            // Four guide actions, including Back to guide, should fit before focus moves.
+            val compact = useNavigationActions && actions.size >= 4
             // Keep every action at its natural width. The focused button scrolls
             // into view even with longer translations or larger accessibility text.
             val overflow = if (useNavigationActions) Modifier.horizontalScroll(rememberScrollState())
                 .padding(TvNavigationGlowRadius) else Modifier
             Row(
                 modifier = Modifier.padding(top = 24.dp).then(overflow),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
             ) {
                 actions.forEachIndexed { index, action ->
                     val focus = Modifier
@@ -219,10 +222,11 @@ fun TvDialogCard(
                             modifier = focus.height(44.dp).semantics { role = Role.Button },
                         ) {
                             Text(action.label, color = LocalContentColor.current, maxLines = 1,
-                                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp))
+                                fontSize = if (compact) TvPlayerType.Button.fontSize else TextUnit.Unspecified,
+                                modifier = Modifier.align(Alignment.Center).padding(horizontal = if (compact) 14.dp else 24.dp))
                         }
                     } else {
-                        TvDialogButton(action.label, action.onClick, focus, action.style)
+                        TvDialogButton(action.label, action.onClick, focus, action.style, compact = compact)
                     }
                 }
             }
@@ -242,6 +246,7 @@ fun TvDialogButton(
     modifier: Modifier = Modifier,
     style: TvDialogActionStyle = TvDialogActionStyle.Default,
     enabled: Boolean = true,
+    compact: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -273,7 +278,7 @@ fun TvDialogButton(
                 onClick = onClick,
             )
             .alpha(if (enabled) 1f else 0.4f)
-            .padding(horizontal = 26.dp),
+            .padding(horizontal = if (compact) 14.dp else 26.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text = label, style = TvPlayerType.Button, color = textColor, maxLines = 1)
