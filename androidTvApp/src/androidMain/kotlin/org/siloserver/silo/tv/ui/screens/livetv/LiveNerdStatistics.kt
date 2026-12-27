@@ -32,12 +32,12 @@ import org.siloserver.silo.tv.R
 @Composable
 internal fun LiveNerdStatistics(
     player: ExoPlayer,
-    trace: ChannelTrace,
+    trace: ChannelTrace? = null,
     status: Int?,
-    bufferSize: LiveBufferSize,
-    timeshift: TimeshiftBuffer?,
-    replay: GuideProgram?,
-    liveDelay: LivePlaybackDelay,
+    bufferSize: LiveBufferSize? = null,
+    timeshift: TimeshiftBuffer? = null,
+    replay: GuideProgram? = null,
+    liveDelay: LivePlaybackDelay? = null,
     estimatedFps: Float,
     modifier: Modifier = Modifier,
 ) {
@@ -49,6 +49,11 @@ internal fun LiveNerdStatistics(
         val samples = ArrayDeque<Pair<Long, Long>>()
         while (true) {
             now = SystemClock.elapsedRealtime()
+            if (trace == null) {
+                // Local files have player counters but no live transport or network throughput.
+                delay(1_000)
+                continue
+            }
             val bytes = trace.bytesRead
             samples.firstOrNull()?.let { (time, count) ->
                 if (now > time) receiveMbps = (bytes - count) * .008 / (now - time)
@@ -58,8 +63,10 @@ internal fun LiveNerdStatistics(
             delay(1_000)
         }
     }
-    val behind = if (replay == null) {
-        liveDelay.totalAt(now)
+    // Read the tick even for local playback so player-only counters refresh.
+    val sampledAt = now
+    val behind = if (replay == null || trace == null) {
+        liveDelay?.totalAt(sampledAt)
     } else {
         System.currentTimeMillis() - replay.start * 1000 - trace.window.position(player.currentPosition)
     }
@@ -75,7 +82,7 @@ internal fun LiveNerdStatistics(
         MimeTypes.VIDEO_MP2T -> "MPEG-TS"
         MimeTypes.VIDEO_MP4 -> "MP4"
         MimeTypes.VIDEO_MATROSKA -> "Matroska"
-        else -> if (trace.hasTsPackets) "MPEG-TS" else null
+        else -> if (trace?.hasTsPackets == true) "MPEG-TS" else null
     }
     val locale = currentFormatLocale()
     fun seconds(ms: Long) = "%.1f s".format(locale, ms / 1000.0)
@@ -91,14 +98,18 @@ internal fun LiveNerdStatistics(
         }
         Spacer(Modifier.height(4.dp))
         Statistic(R.string.live_tv_stats_ahead, seconds(player.totalBufferedDuration), highlight = true)
-        trace.averageAheadMs?.let { Statistic(R.string.live_tv_stats_average, seconds(it)) }
-        Statistic(R.string.live_tv_stats_max, "${bufferSize.seconds} s")
-        timeshift?.let { Statistic(R.string.live_tv_timeshift, seconds(it.historyMs(player.currentPosition, behind))) }
-        Statistic(R.string.live_tv_stats_delay, DateUtils.formatElapsedTime(behind.coerceAtLeast(0L) / 1000))
+        trace?.averageAheadMs?.let { Statistic(R.string.live_tv_stats_average, seconds(it)) }
+        bufferSize?.let { Statistic(R.string.live_tv_stats_max, "${it.seconds} s") }
+        if (behind != null) {
+            timeshift?.let { Statistic(R.string.live_tv_timeshift, seconds(it.historyMs(player.currentPosition, behind))) }
+            Statistic(R.string.live_tv_stats_delay, DateUtils.formatElapsedTime(behind.coerceAtLeast(0L) / 1000))
+        }
         Statistic(R.string.live_tv_stats_speed, "%.3f×".format(locale, player.playbackParameters.speed))
         SectionRule()
-        Statistic(R.string.live_tv_stats_delivery,
-            listOfNotNull(stringResource(R.string.live_tv_stats_direct), "HLS".takeIf { trace.hls }, container).joinToString(" · "))
+        if (trace != null) {
+            Statistic(R.string.live_tv_stats_delivery,
+                listOfNotNull(stringResource(R.string.live_tv_stats_direct), "HLS".takeIf { trace.hls }, container).joinToString(" · "))
+        } else container?.let { Statistic(R.string.live_tv_stats_delivery, it) }
         video?.let {
             val fps = when {
                 it.frameRate.isFinite() && it.frameRate > 0 -> "%.2f fps".format(locale, it.frameRate)
@@ -116,15 +127,16 @@ internal fun LiveNerdStatistics(
             val label = listOfNotNull(format, channels).joinToString(" · ")
             if (label.isNotEmpty()) Statistic(R.string.live_tv_audio, label)
         }
-        trace.audioOutput?.let { Statistic(R.string.live_tv_stats_output, it) }
+        trace?.audioOutput?.let { Statistic(R.string.live_tv_stats_output, it) }
         receiveMbps?.let { Statistic(R.string.live_tv_stats_download, "%.2f Mbps".format(locale, it)) }
         player.videoDecoderCounters?.let {
             it.ensureUpdated()
             Statistic(R.string.live_tv_stats_dropped, it.droppedBufferCount.toString())
         }
+        if (trace == null) return@Column
         SectionRule()
         trace.firstFrameMs?.let { Statistic(R.string.live_tv_stats_first_frame, seconds(it)) }
-        Statistic(R.string.live_tv_stats_stalls, "${trace.stallCount} · ${seconds(trace.stallDurationMs(now))}")
+        Statistic(R.string.live_tv_stats_stalls, "${trace.stallCount} · ${seconds(trace.stallDurationMs(sampledAt))}")
         Statistic(R.string.live_tv_stats_longest, seconds(trace.longestReadMs))
         Statistic(R.string.live_tv_stats_retries, trace.retries.toString())
         trace.lastFailure?.let { Statistic(R.string.live_tv_stats_failure, it, highlight = true) }

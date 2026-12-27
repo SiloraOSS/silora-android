@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.components
 
+import org.siloserver.silo.tv.ui.screens.livetv.DvrRemovalCheck
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,6 +33,7 @@ fun TvSignOutDialog(
     accountName: String? = null,
     serverName: String? = null,
     serverId: String? = null,
+    localAccountId: String? = null,
 ) {
     val registry = remember { GlobalContext.getOrNull()?.getOrNull<ServerRegistry>() }
     val activeAccount = registry?.activeAccount?.collectAsState()?.value
@@ -41,29 +43,31 @@ fun TvSignOutDialog(
     val server = serverName ?: activeEntry?.displayName
     val targetServerId = serverId ?: activeEntry?.id
     val offerRemoveServer = targetServerId != null && accounts.count { it.serverId == targetServerId } <= 1
-    TvDialog(
-        title = tvSignOutTitle(account, server),
-        message = stringResource(
-            if (offerRemoveServer) CommonR.string.shell_signOut_messageTvRemoveServer else CommonR.string.shell_signOut_messageTv,
-        ),
-        onDismissRequest = onDismiss,
-        // Wide enough for the third label to sit on the same row.
-        width = if (offerRemoveServer) 640.dp else TvDialogDefaults.Width,
-        actions = listOfNotNull(
-            TvDialogAction(label = stringResource(CommonR.string.common_cancel), onClick = onDismiss),
-            TvDialogAction(
-                label = stringResource(CommonR.string.shell_signOut_confirm),
-                onClick = { onSignOut(false) },
-                style = TvDialogActionStyle.Destructive,
+    DvrRemovalCheck(account = accounts.firstOrNull { it.localAccountId == localAccountId } ?: activeAccount) { notice ->
+        TvDialog(
+            title = tvSignOutTitle(account, server),
+            message = listOfNotNull(stringResource(
+                if (offerRemoveServer) CommonR.string.shell_signOut_messageTvRemoveServer else CommonR.string.shell_signOut_messageTv,
+            ), notice).joinToString("\n\n"),
+            onDismissRequest = onDismiss,
+            // Wide enough for the third label to sit on the same row.
+            width = if (offerRemoveServer) 640.dp else TvDialogDefaults.Width,
+            actions = listOfNotNull(
+                TvDialogAction(label = stringResource(CommonR.string.common_cancel), onClick = onDismiss),
+                TvDialogAction(
+                    label = stringResource(CommonR.string.shell_signOut_confirm),
+                    onClick = { onSignOut(false) },
+                    style = TvDialogActionStyle.Destructive,
+                ),
+                TvDialogAction(
+                    label = stringResource(CommonR.string.shell_signOut_confirmRemoveServer),
+                    onClick = { onSignOut(true) },
+                    style = TvDialogActionStyle.Destructive,
+                ).takeIf { offerRemoveServer },
             ),
-            TvDialogAction(
-                label = stringResource(CommonR.string.shell_signOut_confirmRemoveServer),
-                onClick = { onSignOut(true) },
-                style = TvDialogActionStyle.Destructive,
-            ).takeIf { offerRemoveServer },
-        ),
-        initialFocusIndex = 0,
-    )
+            initialFocusIndex = 0,
+        )
+    }
 }
 
 /** "Sign out of alex on Home?", dropping whichever part is unknown. */

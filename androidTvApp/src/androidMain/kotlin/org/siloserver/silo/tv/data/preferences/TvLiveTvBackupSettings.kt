@@ -14,9 +14,10 @@ import org.siloserver.silo.common.livetv.LiveTvBackupSettings.Timeshift
 import org.siloserver.silo.common.livetv.LiveTvSettingsChange
 import org.siloserver.silo.model.server.AccountEntry
 
-// The v2–5 reader rejects new JSON fields. Reserve a non-button ID in the
-// extensible TV map. Older TVs ignore unknown IDs and phones skip the map.
-// Only the Playback category restores this value, independently of shortcuts.
+// The v2–5 reader rejects new JSON fields. Older TVs ignore unknown IDs
+// in the extensible TV map and phones skip it. Restore these settings with
+// their own categories even when remote shortcuts are excluded.
+private const val CLASSIC_PLAYER_OSD = "guide_classic_player_osd"
 private const val KEEP_MULTIVIEW_PLAYING = "playback_keep_multiview_playing"
 
 internal class TvLiveTvBackupSettings(
@@ -68,14 +69,22 @@ internal class TvLiveTvBackupSettings(
                 },
                 rewindMinutes = rewindMinutes,
             ),
-            shortcuts.backupMappings(account) + (KEEP_MULTIVIEW_PLAYING to keepMultiviewPlaying.toString()),
+            buildMap {
+                putAll(shortcuts.backupMappings(account))
+                put(KEEP_MULTIVIEW_PLAYING, keepMultiviewPlaying.toString())
+                if (playerOsdStyle == PlayerOsdStyle.Classic) put(CLASSIC_PLAYER_OSD, "true")
+            },
         )
     }
 
     override fun prepare(settings: LiveTvBackupSettings, categories: Set<LiveTvBackupCategory>): LiveTvSettingsChange {
         settings.validate()
         val device = live.restoreChange(
-            settings.guide.takeIf { LiveTvBackupCategory.Guide in categories },
+            settings.guide.takeIf { LiveTvBackupCategory.Guide in categories }?.let { guide ->
+                // Also accept backups made by the first DVR builds.
+                val classic = settings.shortcuts[CLASSIC_PLAYER_OSD]?.toBooleanStrictOrNull()
+                if (classic == null) guide else guide.copy(classicPlayerOsd = classic)
+            },
             settings.playback.takeIf { LiveTvBackupCategory.Playback in categories },
             includeTvControls = settings.includesTvControls,
             keepMultiviewPlaying = settings.shortcuts[KEEP_MULTIVIEW_PLAYING]?.toBooleanStrictOrNull(),
@@ -124,6 +133,7 @@ internal fun LiveGuideOptions.withGuide(settings: Guide) = copy(
     confirmExit = settings.confirmExit,
     inactivityTimeout = LiveGuideInactivityTimeout.entries.first { it.minutes == settings.inactivityMinutes },
     showAudioCodec = settings.showAudioCodec,
+    playerOsdStyle = if (settings.classicPlayerOsd) PlayerOsdStyle.Classic else PlayerOsdStyle.Refined,
 )
 
 internal fun LiveGuideOptions.withPlayback(settings: Playback) = copy(

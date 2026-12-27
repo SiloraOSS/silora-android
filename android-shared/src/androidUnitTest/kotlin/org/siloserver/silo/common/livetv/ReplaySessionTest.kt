@@ -97,6 +97,29 @@ class ReplaySessionTest {
         }
     }
 
+    @Test fun onlyAnExplicitSeekToLiveUsesTheSeekCallback() = runTest {
+        val now = clockSeconds()
+        val show = GuideProgram(now - 180, now + 1620, "News", "", "2026-12-26:16-00")
+        Recording(this, start = 0L, show = show).use { recording ->
+            var returns = 0
+            recording.session.seek(90_000L) { returns++ }
+            assertEquals(0, returns)
+            recording.session.seek(179_999L) { returns++ }
+            assertEquals(1, returns)
+            assertTrue(recording.events.isEmpty())
+            assertEquals(listOf(0L, 90_000L), recording.opens)
+        }
+        Recording(this, start = 0L, show = show).use { recording ->
+            recording.session.seek(179_999L)
+            assertEquals(ReplayEvent.Live, recording.events.single())
+        }
+        Recording(this, start = 0L, show = show).use { recording ->
+            recording.local = 179_999L
+            recording.session.onEnded(played = true)
+            assertEquals(ReplayEvent.Live, recording.events.single())
+        }
+    }
+
     @Test fun lastFractionOfASecondStillCountsAsTheEndOfACompletedShow() = runTest {
         Recording(this, start = 0L).use { recording ->
             recording.session.onSeek(3_598_700)
@@ -143,8 +166,11 @@ class ReplaySessionTest {
 
     // Use real archive source construction and transport ownership, but never
     // start a loader. Drive the exact order of player callbacks under test.
-    private class Recording(scope: CoroutineScope, start: Long = 605_000L) : AutoCloseable {
-        private val show = GuideProgram(100, 3700, "Test", "", "2026-12-17:21-35")
+    private class Recording(
+        scope: CoroutineScope,
+        start: Long = 605_000L,
+        show: GuideProgram = GuideProgram(100, 3700, "Test", "", "2026-12-17:21-35"),
+    ) : AutoCloseable {
         private val http = OkHttpClient()
         private val provider = XtreamProvider("https://test.invalid", "user", "test", http)
         private val tune = LiveTune(scope, LiveMultiview<AutoCloseable>()) {}
@@ -156,7 +182,7 @@ class ReplaySessionTest {
             ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java),
         ) { _, method, args ->
             when (method.name) {
-                "isPlaying", "isCurrentMediaItemSeekable" -> true
+                "isPlaying", "isCurrentMediaItemSeekable", "getPlayWhenReady" -> true
                 "getPlaybackState" -> Player.STATE_READY
                 "getCurrentPosition", "getBufferedPosition" -> local
                 "getDuration" -> 3_600_000L - window.startMs

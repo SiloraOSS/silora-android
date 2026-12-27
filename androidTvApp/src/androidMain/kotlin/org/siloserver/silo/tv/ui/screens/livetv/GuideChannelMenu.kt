@@ -1,5 +1,7 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import androidx.compose.material.icons.filled.FiberManualRecord
+
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,15 +74,17 @@ internal fun GuideChannelMenu(
     hide: () -> Unit,
     restart: (() -> Unit)?,
     help: () -> Unit,
+    recording: Pair<Int, () -> Unit>? = null,
 ) {
     GuideActionMenu(channel, category, dismiss, verticalMargin = 24.dp) { first ->
-        // Fit all ten actions below the title without shrinking only the final row.
+        // Fit all actions below the title without shrinking only the final row.
         val row = Modifier.weight(1f, fill = false)
         GuideMenuAction(
             if (favorite) R.string.live_tv_remove_favorite else R.string.live_tv_add_favorite,
             if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
             toggle, row.focusRequester(first),
         )
+        if (recording != null) GuideMenuAction(recording.first, Icons.Filled.FiberManualRecord, recording.second, row)
         GuideMenuAction(R.string.live_tv_manage_favorites, Icons.AutoMirrored.Filled.PlaylistAddCheck, manage, row)
         GuideMenuAction(R.string.live_tv_reorder, Icons.Filled.SwapVert, reorder, row)
         GuideMenuAction(R.string.live_tv_channels_manage, Icons.Outlined.Visibility, manageChannels, row)

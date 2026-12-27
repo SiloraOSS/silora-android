@@ -316,12 +316,13 @@ class ReplaySession(
             window.contains(target, position(), window.position(engine.bufferedPosition), historyMs)
     }
 
-    fun seek(target: Long) {
+    // Hosts can handle a deliberate seek to live separately from the archive ending.
+    fun seek(target: Long, onLive: () -> Unit = { onEvent(ReplayEvent.Live) }) {
         if (target == position()) return
         reconnect = null
         cancelPreload("seek")
         if (target > position() && replay.program.nearLive(System.currentTimeMillis(), target)) {
-            onEvent(ReplayEvent.Live)
+            onLive()
         } else if (bufferedSeek(target)) {
             engine.seekTo(window.local(target))
         } else {

@@ -137,6 +137,7 @@ fun TvHoldSeekIndicator(
                     modifier = Modifier
                         .width(260.dp)
                         .height(2.dp)
+                        .seekbarGlow(TvPlayerChrome.FocusOutline, progress)
                         .clip(RoundedCornerShape(1.dp))
                         .background(TvPlayerChrome.Highlight.copy(alpha = 0.22f)),
                 ) {

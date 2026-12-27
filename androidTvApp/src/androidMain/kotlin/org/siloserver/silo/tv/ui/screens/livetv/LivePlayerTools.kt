@@ -21,7 +21,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -89,10 +88,10 @@ internal fun LivePlayerTools(
     state: LiveBannerState,
     tracks: LiveTracks,
     player: Player,
-    onSearch: () -> Unit,
+    onSearch: (() -> Unit)? = null,
     nerdStatistics: Boolean,
     onMultiview: (() -> Unit)? = null,
-    onSettings: () -> Unit,
+    onSettings: (() -> Unit)? = null,
 ) {
     val chrome = TvPlayerChrome
     val captions = tracks.captions
@@ -101,10 +100,10 @@ internal fun LivePlayerTools(
     val showVideo = video.size > 1
     val fixedVideo = if (showVideo) tracks.fixedVideo(player) else null
     val showMultiview = onMultiview != null
-    val size = when {
-        showMultiview && showVideo && nerdStatistics -> ToolSize.Seven
-        showMultiview && (showVideo || nerdStatistics) -> ToolSize.Six
-        showMultiview || (showVideo && nerdStatistics) -> ToolSize.Compact
+    val size = when (listOf(showMultiview, showVideo, nerdStatistics).count { it }) {
+        3 -> ToolSize.Seven
+        2 -> ToolSize.Six
+        1 -> ToolSize.Compact
         else -> ToolSize.Regular
     }
     val captionOn = captions.any { it.selected }
@@ -129,7 +128,7 @@ internal fun LivePlayerTools(
     LaunchedEffect(state.panel, tracks, nerdStatistics, showMultiview) {
         if (removedShortcut) {
             withFrameNanos { }
-            shortcutFocus = searchFocus
+            shortcutFocus = searchFocus.takeIf { onSearch != null }
         }
         if (state.panel != LiveBanner.Tools) return@LaunchedEffect
         val target = shortcutFocus ?: when {
@@ -137,18 +136,18 @@ internal fun LivePlayerTools(
             audio.size > 1 && (state.trackTool == LiveTrackTool.Audio || captions.isEmpty()) -> audioFocus
             captions.isNotEmpty() -> ccFocus
             showVideo -> videoFocus
-            else -> settingsFocus
+            onSettings != null -> settingsFocus
+            nerdStatistics -> statsFocus
+            else -> return@LaunchedEffect
         }
         target.requestFocus()
     }
     // Retain the shortcut focus while the overlay replaces the tools row.
     if (state.panel.showingStatistics) return
     Column(
-        Modifier.fillMaxWidth().background(Brush.verticalGradient(
-            0f to Color.Transparent, .3f to chrome.VideoScrim.copy(alpha = .7f), 1f to chrome.VideoScrim.copy(alpha = .94f),
-        ))
+        Modifier.fillMaxWidth()
             .padding(horizontal = if (size == ToolSize.Regular) 48.dp else 28.dp)
-            .padding(top = 60.dp, bottom = 28.dp),
+            .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (picking) {
@@ -206,7 +205,7 @@ internal fun LivePlayerTools(
             val unavailable = stringResource(R.string.live_tv_unavailable_track)
             val audioValue = if (audio.size > 1) audio.firstOrNull { it.selected }?.label
                 ?: stringResource(R.string.live_tv_select_track) else unavailable
-            // Leave room for track labels and values even when all seven tools are present.
+            // Keep track labels readable as optional shortcuts appear.
             val ccWeight = when {
                 showMultiview -> 13f
                 nerdStatistics || showVideo -> 1.35f
@@ -248,9 +247,9 @@ internal fun LivePlayerTools(
                         state.panel = LiveBanner.Picker
                     }
                 }
-                ToolButton(Modifier.weight(shortcutWeight), Icons.Rounded.Settings, stringResource(CommonR.string.menu_settings),
+                if (onSettings != null) ToolButton(Modifier.weight(shortcutWeight), Icons.Rounded.Settings, stringResource(CommonR.string.menu_settings),
                     true, settingsFocus, size, { shortcutFocus = settingsFocus }, action = onSettings)
-                ToolButton(Modifier.weight(shortcutWeight), Icons.Rounded.Search, stringResource(CommonR.string.topBar_search),
+                if (onSearch != null) ToolButton(Modifier.weight(shortcutWeight), Icons.Rounded.Search, stringResource(CommonR.string.topBar_search),
                     true, searchFocus, size, { shortcutFocus = searchFocus }, action = onSearch)
                 if (onMultiview != null) {
                     ToolButton(Modifier.weight(9f), Icons.Rounded.GridView, stringResource(R.string.live_tv_multiview),

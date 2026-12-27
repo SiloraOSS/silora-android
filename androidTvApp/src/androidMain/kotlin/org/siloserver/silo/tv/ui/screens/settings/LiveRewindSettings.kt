@@ -25,19 +25,24 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.siloserver.silo.common.livetv.INTERNAL_REWIND_FOLDER
+import org.siloserver.silo.common.livetv.LiveFolder
+import org.siloserver.silo.common.livetv.LiveStorageUse
 import org.siloserver.silo.common.livetv.RewindHistoryMinutes
 import org.siloserver.silo.common.livetv.validateRewindFolder
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.dvr.DvrRuntime
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.ui.screens.livetv.LiveStoragePicker
+import org.siloserver.silo.tv.ui.screens.livetv.compactPath
+import org.siloserver.silo.tv.ui.screens.livetv.hasLiveFolderPicker
+import org.siloserver.silo.tv.ui.screens.livetv.label
 
 private enum class RewindMode(val label: Int, val detail: Int? = null) {
     Off(R.string.live_tv_rewind_off),
     Memory(R.string.live_tv_rewind_memory, R.string.live_tv_rewind_memory_detail),
     Storage(R.string.live_tv_rewind_storage, R.string.live_tv_rewind_storage_detail),
 }
-
-internal enum class RewindLocation { Internal, Folder }
 
 private object LocalFolderPicker : ActivityResultContracts.OpenDocumentTree() {
     override fun createIntent(context: Context, input: Uri?): Intent =
@@ -47,14 +52,21 @@ private object LocalFolderPicker : ActivityResultContracts.OpenDocumentTree() {
 private const val FolderAccess = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
 private fun Context.releaseFolder(folder: String) {
-    if (folder == INTERNAL_REWIND_FOLDER) return
-    // Permission can already have been revoked in Android settings.
-    runCatching { contentResolver.releasePersistableUriPermission(folder.toUri(), FolderAccess) }
+    if (!folder.startsWith("content://")) return
+    // Persistable grants are app-wide. A recording or a timer can still use this exact tree.
+    val runtime = DvrRuntime.current
+    val resolver = contentResolver
+    fun releaseRewindGrant() {
+        runCatching { resolver.releasePersistableUriPermission(folder.toUri(), FolderAccess) }
+    }
+    if (runtime == null) releaseRewindGrant() else runtime.launch {
+        withGrants { if (sessions.rewindFolder != folder && !retains(folder)) releaseRewindGrant() }
+    }
 }
 
 private suspend fun saveRewindFolder(context: Context, liveTv: LiveTvExperiment, folder: String): Boolean {
     val previous = liveTv.guide.value.rewindFolder
-    if (folder != INTERNAL_REWIND_FOLDER) {
+    if (folder.startsWith("content://")) {
         try {
             context.contentResolver.takePersistableUriPermission(folder.toUri(), FolderAccess)
         } catch (_: RuntimeException) {
@@ -77,7 +89,7 @@ private suspend fun saveRewindFolder(context: Context, liveTv: LiveTvExperiment,
     }
 }
 
-internal val LocalRewindFolderPicker = compositionLocalOf<((RewindLocation) -> Unit)?> { null }
+internal val LocalRewindFolderPicker = compositionLocalOf<(() -> Unit)?> { null }
 
 // Returning from DocumentsUI can replace the settings route with profile
 // selection. The device-local folder grant must finish independently of it.
@@ -93,7 +105,6 @@ internal fun ProvideRewindFolderPicker(content: @Composable () -> Unit) {
             try {
                 val message = when {
                     saveRewindFolder(context, liveTv, folder) -> R.string.live_tv_rewind_folder_saved
-                    folder == INTERNAL_REWIND_FOLDER -> R.string.live_tv_rewind_internal_error
                     else -> R.string.live_tv_rewind_folder_error
                 }
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
@@ -112,13 +123,8 @@ internal fun ProvideRewindFolderPicker(content: @Composable () -> Unit) {
     }
     fun chooseFolder() {
         try {
-            // The Google TV stub just posts an Android error and returns a cancellation.
-            // Let Android launch real pickers even if package visibility hides the handler.
-            val handler = LocalFolderPicker.createIntent(context, null).resolveActivity(context.packageManager)
-            if (handler?.packageName != "com.android.tv.frameworkpackagestubs") {
-                picker.launch(null)
-                return
-            }
+            picker.launch(null)
+            return
         } catch (_: ActivityNotFoundException) {
             // No folder picker installed.
         } catch (_: SecurityException) {
@@ -126,18 +132,13 @@ internal fun ProvideRewindFolderPicker(content: @Composable () -> Unit) {
         }
         Toast.makeText(context, R.string.live_tv_rewind_picker_missing, Toast.LENGTH_LONG).show()
     }
-    val launch: (RewindLocation) -> Unit = { location ->
-        when (location) {
-            RewindLocation.Internal -> checkFolder(INTERNAL_REWIND_FOLDER)
-            RewindLocation.Folder -> chooseFolder()
-        }
-    }
-    CompositionLocalProvider(LocalRewindFolderPicker provides launch.takeUnless { checking }, content = content)
+    CompositionLocalProvider(LocalRewindFolderPicker provides if (checking) null else ::chooseFolder, content = content)
 }
 
 @Composable
 private fun rewindFolderLabel(folder: String?): String {
     if (folder == INTERNAL_REWIND_FOLDER) return stringResource(R.string.live_tv_rewind_internal)
+    LiveFolder.parse(folder)?.let { return it.label() }
     // Only Android's local external storage provider is accepted by the write probe.
     val id = remember(folder) {
         folder?.let { runCatching { DocumentsContract.getTreeDocumentId(it.toUri()) }.getOrNull() }
@@ -155,7 +156,7 @@ private fun rewindFolderLabel(folder: String?): String {
 internal fun LiveRewindRows(
     guide: LiveGuideOptions,
     liveTv: LiveTvExperiment,
-    chooseFolder: ((RewindLocation) -> Unit)?,
+    chooseFolder: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val modeFocus = remember { FocusRequester() }
@@ -190,28 +191,23 @@ internal fun LiveRewindRows(
         )
     }
     if (choosingLocation) {
-        TvSettingsPickerSheet(
-            title = stringResource(R.string.live_tv_rewind_location),
-            options = listOf(
-                PickerOption(
-                    RewindLocation.Internal.name, stringResource(R.string.live_tv_rewind_internal),
-                    stringResource(R.string.live_tv_rewind_internal_detail),
-                ),
-                PickerOption(
-                    RewindLocation.Folder.name, stringResource(R.string.live_tv_rewind_choose_folder),
-                    stringResource(R.string.live_tv_rewind_folder_detail),
-                ),
-            ),
-            selectedId = when {
-                guide.rewindFolderNeedsSelection || guide.rewindFolder == null -> ""
-                guide.rewindFolder == INTERNAL_REWIND_FOLDER -> RewindLocation.Internal.name
-                else -> RewindLocation.Folder.name
-            },
-            onSelect = {
-                choosingLocation = false
-                chooseFolder?.invoke(RewindLocation.valueOf(it))
-            },
+        val saved = guide.rewindFolder.takeUnless { guide.rewindFolderNeedsSelection }
+        val systemAvailable = remember(context) { context.hasLiveFolderPicker() }
+        LiveStoragePicker(
+            use = LiveStorageUse.Timeshift,
+            current = if (saved == INTERNAL_REWIND_FOLDER) LiveFolder.Internal else LiveFolder.parse(saved),
+            systemSelected = saved?.startsWith("content://") == true,
+            onSystemPicker = chooseFolder.takeIf { systemAvailable },
             onDismiss = { choosingLocation = false },
+            onChoose = { location ->
+                val folder = if (location == LiveFolder.Internal) INTERNAL_REWIND_FOLDER else location.key
+                when {
+                    saveRewindFolder(context, liveTv, folder) -> null
+                    location.primary && location.default -> R.string.live_tv_rewind_internal_error
+                    location.default -> R.string.live_tv_rewind_folder_error
+                    else -> R.string.live_storage_denied
+                }
+            },
         )
     }
     if (choosingHistory) {
@@ -236,9 +232,12 @@ internal fun LiveRewindRows(
     )
     SettingsFooterText(stringResource(R.string.live_tv_timeshift_footer))
     if (mode == RewindMode.Storage) {
+        val chosen = LiveFolder.parse(guide.rewindFolder)?.takeUnless { it.default }
         SettingsValueRow(
             label = stringResource(R.string.live_tv_rewind_location),
-            value = rewindFolderLabel(guide.rewindFolder),
+            value = if (chosen == null) rewindFolderLabel(guide.rewindFolder)
+                else stringResource(if (chosen.primary) R.string.live_tv_rewind_internal else R.string.live_storage_usb),
+            supportingText = chosen?.path?.compactPath(),
             onClick = { if (chooseFolder != null) choosingLocation = true },
         )
         SettingsValueRow(

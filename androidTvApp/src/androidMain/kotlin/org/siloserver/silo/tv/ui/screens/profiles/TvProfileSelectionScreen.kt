@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.profiles
 
+import org.siloserver.silo.tv.ui.screens.livetv.DvrRemovalCheck
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -462,24 +463,27 @@ fun TvProfileSelectionScreen(
     // not delete the profile and its history.
     val deleteCandidate = state.deleteCandidate
     if (deleteCandidate != null) {
-        TvOptionDialog(
-            title = stringResourceWithNames(CommonR.string.profiles_delete_confirmTitle, deleteCandidate.name),
-            options = listOf(
-                TvDialogOption(
-                    key = "delete",
-                    title = stringResource(CommonR.string.profiles_delete_option),
-                    subtitle = stringResource(CommonR.string.profiles_delete_body),
-                    onClick = { viewModel.confirmDelete() },
+        DvrRemovalCheck(profile = deleteCandidate.id) { notice ->
+            TvOptionDialog(
+                message = notice,
+                title = stringResourceWithNames(CommonR.string.profiles_delete_confirmTitle, deleteCandidate.name),
+                options = listOf(
+                    TvDialogOption(
+                        key = "delete",
+                        title = stringResource(CommonR.string.profiles_delete_option),
+                        subtitle = stringResource(CommonR.string.profiles_delete_body),
+                        onClick = { viewModel.confirmDelete() },
+                    ),
+                    TvDialogOption(
+                        key = "cancel",
+                        title = stringResource(CommonR.string.common_cancel),
+                        onClick = { viewModel.dismissDelete() },
+                    ),
                 ),
-                TvDialogOption(
-                    key = "cancel",
-                    title = stringResource(CommonR.string.common_cancel),
-                    onClick = { viewModel.dismissDelete() },
-                ),
-            ),
-            onDismiss = { viewModel.dismissDelete() },
-            initialFocusKey = "cancel",
-        )
+                onDismiss = { viewModel.dismissDelete() },
+                initialFocusKey = "cancel",
+            )
+        }
     }
 }
 

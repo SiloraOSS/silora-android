@@ -1,5 +1,6 @@
 package org.siloserver.silo.common.livetv
 
+import android.annotation.SuppressLint
 import android.content.ContentResolver
 import android.content.Context
 import android.content.SharedPreferences
@@ -20,7 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Device-local choice. All other destinations must be granted document trees. */
+/** Existing private destination, distinct from a mounted volume or a granted tree. */
 const val INTERNAL_REWIND_FOLDER = "silora:internal-timeshift"
 
 private const val IV_BYTES = 12
@@ -70,14 +71,15 @@ internal class RewindFolder private constructor(
 
     companion object {
         // A new tune can start while a prior tune is still closing. Only
-        // recover documents recorded before this process opened any folder.
+        // recover files recorded before this process opened any folder.
         private var leftovers: Map<String, *>? = null
 
+        private fun previousFiles(pending: SharedPreferences) = synchronized(this) {
+            leftovers ?: pending.all.also { leftovers = it }
+        }
+
         private fun recover(resolver: ContentResolver, directory: Uri, pending: SharedPreferences) {
-            val previous = synchronized(this) {
-                leftovers ?: pending.all.also { leftovers = it }
-            }
-            for ((id, parent) in previous) {
+            for ((id, parent) in previousFiles(pending)) {
                 if (parent != directory.toString() || !pending.contains(id)) continue
                 val uri = id.toUri()
                 if (uri.authority != directory.authority ||
@@ -94,11 +96,34 @@ internal class RewindFolder private constructor(
             }
         }
 
+        private fun recoverLocal(directory: File, folder: String, pending: SharedPreferences) {
+            val remaining by lazy { directory.list()?.toSet() }
+            for ((id, parent) in previousFiles(pending)) {
+                if (parent != folder || !segmentName.matches(id) || !pending.contains(id)) continue
+                val file = directory.resolve(id)
+                // Process death can also land between unlink and the preference
+                // update. Forget an absent name only after a successful listing.
+                val gone = if (!file.exists()) remaining?.contains(id) == false
+                    else file.isFile && file.canonicalFile == directory.canonicalFile.resolve(id) && file.delete()
+                if (gone) pending.edit { remove(id) }
+            }
+        }
+
         fun open(context: Context, folder: String): RewindFolder = storageIo {
             if (folder == INTERNAL_REWIND_FOLDER) {
                 val directory = context.noBackupFilesDir.resolve("timeshift")
                 if (!directory.mkdirs() && !directory.isDirectory) throw IOException()
                 return@storageIo RewindFolder { internalFile(directory) }
+            }
+            val pending = context.getSharedPreferences("live_rewind_pending", Context.MODE_PRIVATE)
+            val local = LiveFolder.parse(folder)
+            if (local != null) {
+                val directory = local.directory(context, LiveStorageUse.Timeshift, create = true)
+                recoverLocal(directory, folder, pending)
+                return@storageIo RewindFolder {
+                    // Check the exact drive again at each rotation, including after a remount.
+                    localFile(local.directory(context, LiveStorageUse.Timeshift), folder, pending)
+                }
             }
             val tree = folder.toUri()
             // Both device storage and portable USB folders use this local
@@ -113,7 +138,6 @@ internal class RewindFolder private constructor(
             }
             if (!granted) throw IOException()
             val directory = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-            val pending = context.getSharedPreferences("live_rewind_pending", Context.MODE_PRIVATE)
             recover(resolver, directory, pending)
             RewindFolder { documentFile(resolver, directory, pending) }
         }
@@ -132,6 +156,25 @@ internal class RewindFolder private constructor(
                 return SegmentFile(handle)
             } catch (e: Exception) {
                 handle.close()
+                throw e
+            }
+        }
+
+        private val segmentName = Regex("silora-rewind-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.tmp")
+
+        @SuppressLint("UseKtx") // The KTX helper discards the commit result needed before the first write.
+        private fun localFile(directory: File, folder: String, pending: SharedPreferences): SegmentFile {
+            val file = directory.resolve("silora-rewind-${UUID.randomUUID()}.tmp")
+            if (!file.createNewFile()) throw IOException()
+            fun unlink() {
+                if (!file.delete()) throw IOException()
+                pending.edit { remove(file.name) }
+            }
+            try {
+                if (!pending.edit().putString(file.name, folder).commit()) throw IOException()
+                return SegmentFile(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE), ::unlink)
+            } catch (e: Exception) {
+                unlink()
                 throw e
             }
         }
@@ -252,7 +295,7 @@ internal class RewindFolder private constructor(
     }
 }
 
-/** Open private storage or a granted document tree lazily on the storage worker. */
+/** Open the chosen destination lazily on the storage worker. */
 fun folderRewindStorage(
     context: Context,
     folder: String,

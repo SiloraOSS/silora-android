@@ -30,6 +30,7 @@ internal class LiveNavigation(
     val onRoot: (TvRootDestination) -> Unit,
     val profileSelectionRequired: StateFlow<Boolean>? = null,
     val wake: LiveWakeSession? = null,
+    val onRecordingSettings: (() -> Unit)? = null,
 )
 
 internal class LiveTvStartup(val profile: String, val fullscreen: Boolean)

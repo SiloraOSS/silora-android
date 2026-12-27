@@ -98,13 +98,12 @@ fun TvSkipSeekIndicator(
 
             if (showTrack && snapshot.durationSec > 0.0) {
                 val progress = (snapshot.targetSec / snapshot.durationSec).toFloat().coerceIn(0f, 1f)
-                // Mirrors TvPlayerScrubber's resting track exactly: 4dp
-                // capsule, White@0.22 rail, solid Paper fill — so the line is
-                // visually the same bar the transport shows in this spot.
+                // Mirror TvPlayerScrubber's resting track in the same spot.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(4.dp)
+                        .seekbarGlow(TvPlayerChrome.ProgressGlow, progress)
                         .clip(RoundedCornerShape(percent = 50))
                         .background(TvPlayerChrome.Highlight.copy(alpha = 0.22f)),
                 ) {

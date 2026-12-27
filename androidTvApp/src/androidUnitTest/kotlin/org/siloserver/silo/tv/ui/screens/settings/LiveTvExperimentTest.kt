@@ -1,7 +1,13 @@
 package org.siloserver.silo.tv.ui.screens.settings
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ResolveInfo
+import android.os.Environment
+import android.os.Process
+import android.os.storage.StorageManager
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
@@ -27,8 +33,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowEnvironment
+import org.robolectric.shadows.StorageVolumeBuilder
 import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
 import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.INTERNAL_REWIND_FOLDER
@@ -37,6 +46,7 @@ import org.siloserver.silo.common.livetv.LiveForwardSkip
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
 import org.siloserver.silo.common.livetv.RewindHistoryMinutes
 import org.siloserver.silo.common.watchparty.WatchPartyExperiment
+import org.siloserver.silo.tv.BuildConfig
 import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
 import org.siloserver.silo.tv.data.preferences.GuideFocusStyle
@@ -44,6 +54,7 @@ import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
 import org.siloserver.silo.tv.ui.screens.livetv.MULTIVIEW_BACKGROUND_MS
+import org.siloserver.silo.tv.ui.screens.livetv.hasLiveFolderPicker
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -156,27 +167,64 @@ class LiveTvExperimentTest {
         assertNull(LiveTvExperiment(prefs).guide.value.rewindFolder)
     }
 
-    @Test fun choosingStorageWithoutReturningAFolderLeavesLegacyMemoryEnabled() {
+    @Test
+    @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-mdpi")
+    fun frameworkStubStillAllowsUsbBrowsingAndCancelKeepsMemoryEnabled() {
+        ShadowEnvironment.addExternalDir("primary")
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        val manager = shadowOf(ui.activity.packageManager)
+        val stub = ComponentName("com.android.tv.frameworkpackagestubs", "DocumentsStub")
+        val handler = manager.addActivityIfNotPresent(stub)
+        manager.setResolveInfosForIntent(intent, listOf(ResolveInfo().apply { activityInfo = handler }))
+        assertEquals(stub, intent.resolveActivity(ui.activity.packageManager))
+        assertFalse(ui.activity.hasLiveFolderPicker())
+        val usb = ui.activity.cacheDir.resolve("usb").apply { mkdir() }
+        usb.resolve("Download").mkdir()
+        val storage = checkNotNull(ui.activity.getSystemService(StorageManager::class.java))
+        shadowOf(storage).addStorageVolume(
+            StorageVolumeBuilder("test", usb, "Test USB", Process.myUserHandle(), Environment.MEDIA_MOUNTED)
+                .setFsUuid("ABCD-1234").setIsRemovable(true).setIsEmulated(false).setIsPrimary(false).build(),
+        )
         val prefs = ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("live_tv_rewind_cancel_test", Context.MODE_PRIVATE)
         prefs.edit().putBoolean("live_tv_local_timeshift", true).apply()
         val liveTv = LiveTvExperiment(prefs)
-        var requested: RewindLocation? = null
+        var requested = false
         ui.setContent {
             val guide by liveTv.guide.collectAsState()
-            Column { LiveRewindRows(guide, liveTv) { requested = it } }
+            Column { LiveRewindRows(guide, liveTv) { requested = true } }
         }
         ui.onNodeWithText("Timeshift").performSemanticsAction(SemanticsActions.OnClick)
         ui.onNodeWithText("Storage").performSemanticsAction(SemanticsActions.OnClick)
         ui.waitForIdle()
-        assertNull(requested)
-        ui.onNodeWithText("Choose folder").performSemanticsAction(SemanticsActions.OnClick)
+        awaitLocation("USB drive")
+        ui.onNodeWithText("Android folder picker").assertDoesNotExist()
+        if (BuildConfig.ALL_FILES_ACCESS_SUPPORTED) {
+            awaitLocation("All files access")
+            ui.onNodeWithText("All files access").performSemanticsAction(SemanticsActions.OnClick)
+            awaitLocation("Open Android settings")
+            ui.onNodeWithText("Cancel").performSemanticsAction(SemanticsActions.OnClick)
+            awaitLocation("USB drive")
+            assertNull(shadowOf(ui.activity.application).nextStartedActivity)
+        }
+        ui.onNodeWithText("USB drive").performSemanticsAction(SemanticsActions.OnClick)
+        awaitLocation("Browse")
+        ui.onNodeWithText("Browse").performSemanticsAction(SemanticsActions.OnClick)
+        awaitLocation("Download")
+        ui.onNodeWithText("Use this folder").assertDoesNotExist()
+        ui.onNodeWithText("Download").performSemanticsAction(SemanticsActions.OnClick)
+        awaitLocation("Use this folder")
+        ui.onNodeWithText("Cancel").performSemanticsAction(SemanticsActions.OnClick)
         ui.waitForIdle()
-        assertEquals(RewindLocation.Folder, requested)
+        assertFalse(requested)
         val restored = LiveTvExperiment(prefs).guide.value
         assertTrue(restored.localTimeshift)
         assertFalse(restored.storageRewind)
         assertNull(restored.rewindFolder)
+    }
+
+    private fun awaitLocation(label: String) = ui.waitUntil(5_000) {
+        ui.onAllNodes(hasText(label) and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty()
     }
 
     @Test fun restoredStorageNeedsAnExplicitChoiceEvenWithASavedInternalLocation() {
@@ -185,16 +233,17 @@ class LiveTvExperimentTest {
         val liveTv = LiveTvExperiment(prefs)
         val restored = liveTv.guide.value.copy(rewindFolder = INTERNAL_REWIND_FOLDER, rewindFolderNeedsSelection = true)
         liveTv.setGuide(restored)
-        var requested: RewindLocation? = null
+        var requested = false
         ui.setContent {
             val guide by liveTv.guide.collectAsState()
-            Column { LiveRewindRows(guide, liveTv) { requested = it } }
+            Column { LiveRewindRows(guide, liveTv) { requested = true } }
         }
         ui.onNodeWithText("Timeshift").performSemanticsAction(SemanticsActions.OnClick)
         ui.onNodeWithText("Storage").performSemanticsAction(SemanticsActions.OnClick)
+        awaitLocation("Internal storage")
         ui.onNodeWithText("Internal storage").performSemanticsAction(SemanticsActions.OnClick)
-        ui.waitForIdle()
-        assertEquals(RewindLocation.Internal, requested)
+        awaitLocation("Default folder")
+        assertFalse(requested)
         // Only a successful storage probe may enable writes.
         assertEquals(restored, LiveTvExperiment(prefs).guide.value)
     }

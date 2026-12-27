@@ -75,9 +75,42 @@ class LiveTvStoreTest {
         assertNull(open(account))
         tokens.signOutCurrentServer()
         assertFailsWith<CancellationException> { open(account) }
+        assertFailsWith<CancellationException> { first.accountPlaylists() }
         assertFailsWith<CancellationException> { first.recordChannel(news) }
         assertFailsWith<CancellationException> { first.clearRecentChannels(setOf(news.key)) }
         Unit
+    }
+
+    @Test fun backgroundPlaylistReadLeavesLegacyLoginAndBothProfilesFirstGuideVisitsIntact() = runBlocking {
+        val legacy = AndroidServerRegistry.accountScopedKey("a", "1", "live_tv.v1.login")
+        prefs.edit().putString(legacy, Json.encodeToString(listOf(login.address, login.username, login.password))).commit()
+        val owner = store("a", "1", "first", legacyLiveHls = true, legacyGenreColors = true)
+        val viewer = store("a", "1", "second", legacyLiveHls = true, legacyGenreColors = true)
+        val second = news.copy(id = 42L, name = "Weather")
+        owner.saveChannelOrder(source, "all", listOf(news))
+        viewer.saveChannelOrder(source, "all", listOf(second, news))
+        viewer.saveChannelOrder(source, "favorites", listOf(second))
+        val expected = listOf(LivePlaylist(login, transport = LiveTransport.Hls, genreColors = true))
+
+        val legacySettings = prefs.all
+        assertEquals(expected, viewer.accountPlaylists())
+        assertEquals(emptyList(), store("a", "2", "second").accountPlaylists())
+        assertEquals(emptyList(), store("b", "1", "second").accountPlaylists())
+        assertEquals(legacySettings, prefs.all)
+        assertTrue(prefs.contains(legacy))
+
+        assertEquals(expected, owner.playlists())
+        assertFalse(prefs.contains(legacy))
+        assertEquals(listOf(news.key), owner.channelOrder(null, "all"))
+        val migratedSettings = prefs.all
+        assertEquals(expected, viewer.accountPlaylists())
+        assertEquals(migratedSettings, prefs.all)
+        assertTrue(viewer.channelOrder(null, "all").isEmpty())
+        assertTrue(viewer.channelOrder(null, "favorites").isEmpty())
+        assertEquals(expected, viewer.playlists())
+        assertEquals(listOf(second.key, news.key), viewer.channelOrder(null, "all"))
+        assertEquals(listOf(second.key), viewer.channelOrder(null, "favorites"))
+        assertEquals(listOf(news.key), owner.channelOrder(null, "all"))
     }
 
     @Test fun migratesExistingLoginOnceWithoutChangingLineupOrProfileKeys() = runBlocking {

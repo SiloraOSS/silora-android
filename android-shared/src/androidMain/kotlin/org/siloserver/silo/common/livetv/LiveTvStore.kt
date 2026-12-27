@@ -292,6 +292,10 @@ class LiveTvStore(
         if (!edit.commit()) throw LiveTvStorageFailure()
     }
 
+    /** Background work can read subscriptions without migrating the login or
+     * seeding the selected profile's guide before its first visit. */
+    suspend fun accountPlaylists() = access { readPlaylists(migrate = false) }
+
     suspend fun playlists(): List<LivePlaylist> = access {
         val saved = readPlaylists()
         // Seed the two new global views once from the profile's old guide.

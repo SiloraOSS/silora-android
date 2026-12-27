@@ -121,6 +121,26 @@ class LivePlayerToolsTest {
         }
     }
 
+    @Test fun playerToolsMovesDirectlyFromSearchToStatisticsWithoutRecord() {
+        val tracks = LiveTracks(Tracks.EMPTY)
+        val banner = LiveBannerState().apply { panel = LiveBanner.Tools }
+        val player = ui.runOnIdle { ExoPlayer.Builder(ui.activity).build() }
+        try {
+            ui.setContent { LivePlayerTools(banner, tracks, player, {}, true) {} }
+            ui.onNodeWithText("Record").assertDoesNotExist()
+            ui.onNodeWithText("Recording").assertDoesNotExist()
+            ui.onNodeWithText("Settings").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            ui.onNodeWithText("Search").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            ui.onNodeWithText("Nerd statistics").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            ui.onNodeWithText("Search").assertIsFocused()
+        } finally {
+            ui.runOnIdle { player.release() }
+        }
+    }
+
     @Test fun videoChoiceUsesOriginalIndexAndAutoPreservesAudioCaptionsAndPausedPosition() {
         fun video(width: Int, height: Int) = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264)
             .setWidth(width).setHeight(height).setFrameRate(60f).build()

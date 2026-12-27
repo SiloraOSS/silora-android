@@ -110,6 +110,7 @@ class SiloTvApplication : Application(), Configuration.Provider, SingletonImageL
         }.onFailure {
             android.util.Log.w("SiloTvApplication", "WorkManager.initialize failed (already initialised?)", it)
         }
+        org.siloserver.silo.tv.dvr.DvrRuntime.initialize(this, koinApp.koin)
         // Refresh the launcher's Watch Next row whenever playback ends. Built off
         // the main thread, since it creates the playback session managers.
         // Guarded: without it the hourly refresh still runs.

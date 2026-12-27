@@ -1,5 +1,6 @@
 package org.siloserver.silo.tv.ui.screens.servers
 
+import org.siloserver.silo.tv.ui.screens.livetv.DvrRemovalCheck
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -206,6 +207,7 @@ fun TvAccountsScreen(
             accountName = account.username?.takeIf { it.isNotBlank() } ?: stringResource(CommonR.string.servers_thisAccount),
             serverName = serverName(account.serverId),
             serverId = account.serverId,
+            localAccountId = account.localAccountId,
             onSignOut = { removeServer ->
                 confirmSignOut = null
                 viewModel.onSignOut(account, removeServer)
@@ -231,27 +233,30 @@ fun TvAccountsScreen(
     }
 
     confirmRemove?.let { server ->
-        TvOptionDialog(
-            title = stringResourceWithNames(CommonR.string.accounts_remove_title, server.displayName),
-            options = listOf(
-                TvDialogOption(
-                    key = "confirm",
-                    title = stringResource(CommonR.string.accounts_remove_server),
-                    subtitle = stringResource(CommonR.string.servers_remove_optionDetail),
-                    onClick = {
-                        confirmRemove = null
-                        viewModel.onRemoveServer(server.id)
-                    },
+        DvrRemovalCheck(server = server.id) { notice ->
+            TvOptionDialog(
+                message = notice,
+                title = stringResourceWithNames(CommonR.string.accounts_remove_title, server.displayName),
+                options = listOf(
+                    TvDialogOption(
+                        key = "confirm",
+                        title = stringResource(CommonR.string.accounts_remove_server),
+                        subtitle = stringResource(CommonR.string.servers_remove_optionDetail),
+                        onClick = {
+                            confirmRemove = null
+                            viewModel.onRemoveServer(server.id)
+                        },
+                    ),
+                    TvDialogOption(
+                        key = "cancel",
+                        title = stringResource(CommonR.string.common_cancel),
+                        onClick = { confirmRemove = null },
+                    ),
                 ),
-                TvDialogOption(
-                    key = "cancel",
-                    title = stringResource(CommonR.string.common_cancel),
-                    onClick = { confirmRemove = null },
-                ),
-            ),
-            onDismiss = { confirmRemove = null },
-            initialFocusKey = "cancel",
-        )
+                onDismiss = { confirmRemove = null },
+                initialFocusKey = "cancel",
+            )
+        }
     }
 }
 

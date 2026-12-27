@@ -406,6 +406,38 @@ class MultiviewCarouselControlsTest {
         }
     }
 
+    @Test fun recordingTheExpandedPrimaryReturnsToTheSurvivingPicturesWithoutAnError() {
+        press(KeyEvent.KEYCODE_DPAD_CENTER, held = true)
+        ui.runOnIdle {
+            assertTrue(controls.expanded)
+            val original = primary
+            assertTrue(controls.releaseForRecording(primary, primary.key, ::promote))
+            assertFalse(controls.expanded)
+            assertFalse(controls.modal)
+            assertEquals(channels.slice(1..2), controls.pictures(owner, primary, null).map { it.channel })
+            assertFalse(primary == original)
+        }
+    }
+
+    @Test fun recordingTheHiddenPrimaryPreservesTheExpandedPictureAndBackDestination() {
+        expandSecond()
+        ui.runOnIdle {
+            val selected = controls.pictures(owner, primary, null).single { it.selected }.engine
+            assertTrue(controls.releaseForRecording(primary, primary.key, ::promote))
+            assertSame(selected, owner)
+            assertTrue(controls.expanded)
+            assertFalse(controls.modal)
+            controls.leave(onTune)
+        }
+        repeat(2) { ui.runOnIdle { playback.advanceUntilIdle() } }
+        ui.runOnIdle {
+            assertFalse(controls.expanded)
+            assertFalse(controls.modal)
+            controls.leave(onTune)
+            assertEquals(channels.first(), primary)
+        }
+    }
+
     @Test fun aMutedPrimaryFailureKeepsTheExpandedPlayerAndTheOriginalDeadline() {
         expandSecond()
         val before = ui.runOnIdle { controls.pictures(owner, primary, null) }

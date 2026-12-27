@@ -49,6 +49,7 @@ class PlaylistRefreshesTest {
     @Volatile private var accountResponse: String? =
         """{"user_info":{"auth":1,"status":"Active","exp_date":2100000000,"max_connections":3}}"""
     @Volatile private var guideId = "news"
+    @Volatile private var onChannels: () -> Unit = {}
     @Volatile private var onGuide: () -> Unit = {}
     private val client = OkHttpClient.Builder().addInterceptor { chain ->
         val url = chain.request().url
@@ -62,6 +63,7 @@ class PlaylistRefreshesTest {
             }
             url.queryParameter("action") == "get_live_streams" -> {
                 channels.incrementAndGet()
+                onChannels()
                 """[{"stream_id":20,"name":"News","epg_channel_id":"$guideId"}]"""
             }
             url.queryParameter("action") == "get_live_categories" -> {
@@ -169,6 +171,58 @@ class PlaylistRefreshesTest {
         owner.saveUpdatePolicy(playlist, off.copy(guideOnStart = true))
         session().visit()
         assertRequests(2, 2)
+    }
+
+    @Test fun activitySessionsRunStartupOnceEachWithTheSameProcessCoordinator() = runBlocking {
+        val updates = initial(off)
+        owner.saveUpdatePolicy(playlist, off.copy(channelsOnStart = true, guideOnStart = true))
+        val secondProfile = store("second")
+        suspend fun visit(session: PlaylistRefreshes.Session, store: LiveTvStore): Boolean {
+            val first = updates.beginVisit(store, listOf(playlist), session)
+            updates.check(store, playlist, context.cacheDir, provider, startup = false)
+            return first
+        }
+
+        val first = PlaylistRefreshes.Session()
+        assertTrue(visit(first, owner))
+        assertFalse(visit(first, secondProfile))
+        assertRequests(2, 2)
+
+        // Finishing the activity ends the session even when DVR keeps the process alive.
+        val next = PlaylistRefreshes.Session()
+        assertTrue(visit(next, secondProfile))
+        assertFalse(visit(next, owner))
+        assertRequests(3, 3)
+    }
+
+    @Test fun olderCheckCannotConsumePendingUpdatesFromANewActivity() = runBlocking {
+        val updates = initial(off)
+        owner.saveUpdatePolicy(playlist, off.copy(channelsOnStart = true, guideOnStart = true))
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        onChannels = {
+            entered.complete(Unit)
+            if (!release.await(10, TimeUnit.SECONDS)) throw IOException()
+        }
+        val enabled = listOf(playlist)
+        assertTrue(updates.beginVisit(owner, enabled, PlaylistRefreshes.Session()))
+        val checking = async { updates.check(owner, playlist, context.cacheDir, provider, startup = false) }
+        val next = PlaylistRefreshes.Session()
+        try {
+            withTimeout(10_000) { entered.await() }
+            assertTrue(updates.beginVisit(owner, enabled, next))
+        } finally {
+            release.countDown()
+        }
+        checking.await()
+        assertRequests(2, 2)
+
+        // The second guide was dismissed before its check started. A later visit
+        // in that same activity still owes both updates, even with intervals Off.
+        assertFalse(updates.beginVisit(owner, enabled, next))
+        updates.check(owner, playlist, context.cacheDir, provider, startup = false)
+        updates.check(owner, playlist, context.cacheDir, provider, startup = false)
+        assertRequests(3, 3)
     }
 
     @Test fun bothUpdatesKeepTheLastSuccessfulReport() = runBlocking {

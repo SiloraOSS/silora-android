@@ -28,6 +28,14 @@ import kotlinx.coroutines.withContext
 import org.siloserver.silo.common.livetv.LiveTvBackupFile
 import org.siloserver.silo.model.server.AccountEntry
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.ui.screens.livetv.hasLivePicker
+
+private const val BACKUP_MIME = "application/octet-stream"
+
+internal fun Context.hasBackupPicker(save: Boolean): Boolean = hasLivePicker(
+    if (save) ActivityResultContracts.CreateDocument(BACKUP_MIME).createIntent(this, DEFAULT_BACKUP_NAME)
+    else ActivityResultContracts.OpenDocument().createIntent(this, arrayOf("*/*")),
+)
 
 internal data class BackupTarget(val server: String, val account: String, val profile: String) {
     fun matches(active: AccountEntry?): Boolean =
@@ -35,8 +43,18 @@ internal data class BackupTarget(val server: String, val account: String, val pr
             active.localAccountId == account && active.profileId == profile
 }
 
-// A null URI means the viewer must confirm a lookup in Downloads.
-internal data class BackupRequest(val target: BackupTarget, val uri: Uri?, val missingPicker: Boolean = false)
+internal sealed interface BackupSource {
+    fun read(context: Context): ByteArray
+}
+
+internal data class BackupDocument(val uri: Uri) : BackupSource {
+    override fun read(context: Context) = context.contentResolver.readLiveTvBackup(uri)
+}
+
+// A null source means the viewer must confirm a lookup in Downloads.
+internal data class BackupRequest(val target: BackupTarget, val source: BackupSource?, val missingPicker: Boolean = false) {
+    constructor(target: BackupTarget, uri: Uri) : this(target, BackupDocument(uri))
+}
 
 internal fun Context.grantedBackupUri(intent: Intent): Uri? {
     if (intent.action != Intent.ACTION_VIEW || intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION == 0) return null
@@ -52,6 +70,7 @@ internal fun Context.grantedBackupUri(intent: Intent): Uri? {
 internal class BackupDocuments(
     val save: (ByteArray) -> Unit,
     val open: (BackupTarget) -> Unit,
+    val local: (BackupTarget, LocalBackupFile) -> Unit,
     val downloads: (BackupTarget) -> Unit,
     val selected: BackupRequest?,
     val dismiss: () -> Unit,
@@ -84,10 +103,10 @@ internal fun ProvideLiveTvBackupPicker(
     var selected by remember { mutableStateOf<BackupRequest?>(null) }
     fun notify(message: Int) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     LaunchedEffect(incoming) {
-        val uri = incoming?.uri ?: return@LaunchedEffect
+        val uri = (incoming?.source as? BackupDocument)?.uri ?: return@LaunchedEffect
         try {
             val name = withContext(Dispatchers.IO) { context.contentResolver.backupDisplayName(uri) }
-            if (name.endsWith(".silora", ignoreCase = true) && selected == null && opening == null) {
+            if (isBackupName(name) && selected == null && opening == null) {
                 selected = incoming
             } else {
                 notify(R.string.live_tv_backup_read_error)
@@ -99,7 +118,7 @@ internal fun ProvideLiveTvBackupPicker(
         }
         consume()
     }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri ->
         val bytes = outgoing
         outgoing = null
         if (uri == null) return@rememberLauncherForActivityResult
@@ -149,6 +168,9 @@ internal fun ProvideLiveTvBackupPicker(
                 if (Build.VERSION.SDK_INT >= 29) selected = BackupRequest(owner, null, missingPicker = true)
                 else notify(R.string.live_tv_backup_picker_error)
             }
+        },
+        local = { owner, file ->
+            if (opening == null && selected == null) selected = BackupRequest(owner, file)
         },
         downloads = { owner -> selected = BackupRequest(owner, null) },
         selected = selected,

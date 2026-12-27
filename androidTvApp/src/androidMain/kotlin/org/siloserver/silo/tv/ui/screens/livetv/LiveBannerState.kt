@@ -50,7 +50,7 @@ internal enum class LiveBanner {
     val passive get() = this == Hidden || this == Info || this == ReplayInfo
 }
 
-internal enum class LiveControl { Previous, Rewind, PlayPause, Forward, Next, Restart, Live }
+internal enum class LiveControl { Previous, Rewind, PlayPause, Forward, Next, Record, Restart, Live }
 
 internal sealed interface RecentFocus {
     data class Station(val key: ChannelKey) : RecentFocus
@@ -79,6 +79,17 @@ internal class LiveBannerState {
     var control by mutableStateOf(LiveControl.PlayPause)
     var previousArchiveAt by mutableStateOf<Long?>(null)
     var trackTool by mutableStateOf(LiveTrackTool.Captions)
+
+    // The visibility animation belongs to this banner. Keep it mounted when
+    // Go live or a manual seek replaces the active controls with their live state.
+    fun forPlaybackChange(before: ReplayRequest?, after: ReplayRequest?, goLive: Boolean = false): LiveBannerState {
+        if ((before == null) == (after == null)) return this
+        if (goLive && after == null && panel == LiveBanner.Controls) {
+            control = LiveControl.PlayPause
+            return this
+        }
+        return LiveBannerState()
+    }
 
     fun hide() {
         dismissedPanel = panel

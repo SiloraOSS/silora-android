@@ -260,6 +260,20 @@ internal class MultiviewControls(
     private fun LiveTile.usable() = ready && !player.isReleased && player.playerError == null &&
         player.playbackState != Player.STATE_ENDED
 
+    // A scheduled writer takes only the required subscription slot. Promote a surviving
+    // picture, even in Standard layout, when the primary is the only matching channel.
+    fun releaseForRecording(primary: LiveChannel, key: ChannelKey, tune: (LiveChannel) -> Unit): Boolean {
+        if (key == primary.key) {
+            val survivor = survivor(primary, key) ?: return false
+            promoteSurvivor(primary, survivor, tune)
+            return true
+        }
+        losingExtra(primary, key)
+        session.removeOne(key)
+        dismiss()
+        return true
+    }
+
     // Select a successor before the failed player's audio renderer goes
     // away. Otherwise the audio owner would briefly return to the primary.
     fun losingExtra(primary: LiveChannel, key: ChannelKey) {
@@ -283,19 +297,29 @@ internal class MultiviewControls(
             if (visit?.returning == true) exit()
             return false
         }
+        promoteSurvivor(primary, next, tune, problem ?: MultiviewProblem.Playback)
+        return true
+    }
+
+    private fun promoteSurvivor(
+        primary: LiveChannel,
+        next: LiveChannel,
+        tune: (LiveChannel) -> Unit,
+        problem: MultiviewProblem? = null,
+    ) {
+        val visit = expansion
         // An outstanding account check captures the old primary. Once open,
         // even a tile awaiting its first frame belongs to the surviving group.
         session.slots.filter { it.tile == null }.forEach { session.removeOne(it.channel.key) }
         if (visit != null && next.key == visit.channel.key) {
-            // The background owner failed. Keep watching the selected stream
-            // and include the missing channel in the eventual return.
+            // The background owner left. Keep the selected picture and its Back destination.
             promoteExpanded(primary, visit, tune, keepOthers = true)
-            return true
+        } else {
+            expansion = null
+            promote(next, tune, keepOthers = true)
+            // A deliberate handoff to a recording has no playback error to report.
+            refused = problem
         }
-        expansion = null
-        promote(next, tune, keepOthers = true)
-        refused = problem ?: MultiviewProblem.Playback
-        return true
     }
 
     fun leave(tune: (LiveChannel) -> Unit) {

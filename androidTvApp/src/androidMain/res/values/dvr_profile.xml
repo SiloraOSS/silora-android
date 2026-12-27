@@ -1,0 +1,8 @@
+<resources>
+    <string name="dvr_record_while_locked">Record while profile is locked</string>
+    <string name="dvr_record_while_locked_on">On · Scheduled recordings can start even if another profile is watching.</string>
+    <string name="dvr_record_while_locked_off">Off · Keep this profile selected and unlocked when recording starts.</string>
+    <string name="dvr_profile_privacy">Recordings stay private to this profile in Silora. Recording never switches the viewer’s profile.</string>
+    <string name="dvr_profile_required">This profile must be selected and unlocked when recording starts.</string>
+    <string name="dvr_shared_conflict">Another recording may need the same connection. If there’s no free connection, this recording could start late or be missed.</string>
+</resources>

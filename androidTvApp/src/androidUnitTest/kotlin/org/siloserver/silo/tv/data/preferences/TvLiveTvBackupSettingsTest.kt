@@ -116,6 +116,26 @@ class TvLiveTvBackupSettingsTest {
         assertTrue(live.guide.value.rewindFolderNeedsSelection)
     }
 
+    @Test fun classicOsdUsesTheTvMapAndRestoresOnlyWithGuideIncludingEarlyDvrBackups() {
+        val refined = adapter.snapshot()
+        live.setGuide(live.guide.value.copy(playerOsdStyle = PlayerOsdStyle.Classic))
+        val classic = adapter.snapshot()
+        assertEquals(refined.guide, classic.guide)
+        assertEquals("true", classic.shortcuts["guide_classic_player_osd"])
+        val guide = setOf(LiveTvBackupCategory.Guide)
+        val early = refined.copy(guide = refined.guide.copy(classicPlayerOsd = true))
+        for (backup in listOf(classic, early)) {
+            adapter.prepare(refined, guide).apply()
+            adapter.prepare(backup, setOf(LiveTvBackupCategory.Playback, LiveTvBackupCategory.Shortcuts)).apply()
+            assertEquals(PlayerOsdStyle.Refined, live.guide.value.playerOsdStyle)
+            val restore = adapter.prepare(backup, guide)
+            restore.apply()
+            assertEquals(PlayerOsdStyle.Classic, LiveTvExperiment(local).guide.value.playerOsdStyle)
+            restore.rollback()
+            assertEquals(PlayerOsdStyle.Refined, live.guide.value.playerOsdStyle)
+        }
+    }
+
     @Test fun onlyPlaybackFromATvWithTheMultiviewSettingRestoresIt() = runBlocking {
         val enabled = adapter.snapshot()
         live.setGuide(live.guide.value.copy(keepMultiviewPlaying = false))
@@ -155,6 +175,7 @@ class TvLiveTvBackupSettingsTest {
             )
         }
         val destination = LiveGuideOptions(
+            playerOsdStyle = PlayerOsdStyle.Classic,
             changeGroupsOnFocus = true, reverseGuidePaging = true, showLogos = false,
             focusStyle = GuideFocusStyle.Solid, bufferSize = LiveBufferSize.ExtraLarge, preloadNextReplay = false,
             localTimeshift = true, storageRewind = true, rewindMinutes = 30, rewindFolder = "content://local/selected",

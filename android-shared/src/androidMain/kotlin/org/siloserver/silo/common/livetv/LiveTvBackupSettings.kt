@@ -33,6 +33,7 @@ data class LiveTvBackupSettings(
         val genreMarkers: Boolean = true,
         val genreFills: Boolean = true,
         val plainOutline: Boolean = false,
+        val classicPlayerOsd: Boolean = false,
     )
 
     @Serializable

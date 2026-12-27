@@ -379,6 +379,7 @@ private fun SearchResults(
                     liveNamesFor(source.key).groups["group-$id"] ?: source.groups?.firstOrNull { it.id == id }?.name
                 }
                 val program = hit.program
+                val marker = LocalDvr.current?.matching(channel, program)
                 val label = if (program == null) group else airtime(program) + "   ·   " + channel.displayName
                 SearchButton(Modifier.fillMaxWidth().height(60.dp).focusProperties {
                     if (index == 0) up = activeTab
@@ -400,6 +401,7 @@ private fun SearchResults(
                         if (label != null) Text(label, color = ink.copy(alpha = .82f),
                             style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    if (marker != null) Text("● " + marker.status.label(), color = ink, style = MaterialTheme.typography.labelMedium)
                     Text(source.playlist.name, modifier = Modifier.widthIn(max = 230.dp), color = ink.copy(alpha = .84f),
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

@@ -207,6 +207,7 @@ import org.siloserver.silo.viewmodel.HomeViewModel
  * screen genuinely has nothing focusable and retrying cannot help.
  */
 private const val CONTENT_HANDOFF_ATTEMPTS = 3
+private const val OPEN_RECORDING_SETTINGS = "open_recording_settings"
 
 /**
  * Main authenticated TV shell. Mirrors `TVMainTabView` on tvOS: a content
@@ -1375,6 +1376,14 @@ internal fun TvMainShell(
             wake = wake,
             onProfile = focusState::enterProfileMenu,
             onSettings = { nestedNav.navigate(TvMainRoute.Settings.route) { launchSingleTop = true } },
+            onRecordingSettings = {
+                if (isShowing(TvMainRoute.LiveTv)) {
+                    nestedNav.navigate(TvMainRoute.Settings.route) { launchSingleTop = true }
+                    // Scope the shortcut to this Settings visit, including during a transition.
+                    nestedNav.currentBackStackEntry?.takeIf { it.destination.route == TvMainRoute.Settings.route }
+                        ?.savedStateHandle?.set(OPEN_RECORDING_SETTINGS, true)
+                }
+            },
             onRoot = { destination ->
                 nestedNav.popBackStack()
                 onSelectRoot(destination)
@@ -1763,8 +1772,15 @@ internal fun TvMainShell(
                     val fromLiveTv = remember(entry) {
                         nestedNav.previousBackStackEntry?.destination?.route == TvMainRoute.LiveTv.route
                     }
+                    val openRecordings = remember(entry) {
+                        fromLiveTv && entry.savedStateHandle.get<Boolean>(OPEN_RECORDING_SETTINGS) == true
+                    }
+                    LaunchedEffect(entry) {
+                        if (openRecordings) entry.savedStateHandle.remove<Boolean>(OPEN_RECORDING_SETTINGS)
+                    }
                     TvSettingsScreen(
                         initialLiveTvFocus = fromLiveTv,
+                        initialRecordingSettings = openRecordings,
                         onManageServers = onManageServers,
                         onOpenDiagnosticsReport = onOpenDiagnosticsReport,
                         initialManageServersFocus = returnToManageServers,

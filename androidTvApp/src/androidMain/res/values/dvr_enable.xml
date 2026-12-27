@@ -1,0 +1,8 @@
+<resources>
+    <string name="dvr_enable_recordings">Enable recordings</string>
+    <string name="dvr_enable_recordings_hint">Applies to all profiles on this TV.</string>
+    <string name="dvr_choose_folder">Choose a folder</string>
+    <string name="dvr_disable_title">Turn off recordings?</string>
+    <string name="dvr_disable_message">This stops active recordings and pauses schedules for all profiles on this TV. Silora will keep your recordings and settings.</string>
+    <string name="dvr_disable_confirm">Turn off</string>
+</resources>

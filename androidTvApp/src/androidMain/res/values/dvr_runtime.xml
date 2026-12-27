@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dvr_transfer">Saving a Live TV recording</string>
+    <string name="dvr_connection_busy">A recording is using this connection</string>
+    <string name="dvr_tune_retry">A recording blocked playback. Press OK to retry or Back to return to the guide.</string>
+    <string name="dvr_return_channel">Return to channel</string>
+    <plurals name="dvr_other_profile_warning">
+        <item quantity="one">A recording needs this connection. The affected stream will stop in %1$d second.</item>
+        <item quantity="other">A recording needs this connection. The affected stream will stop in %1$d seconds.</item>
+    </plurals>
+    <plurals name="dvr_multiview_warning">
+        <item quantity="one">Recording starts at %1$s. Multiview will close %3$s in %2$d second.</item>
+        <item quantity="other">Recording starts at %1$s. Multiview will close %3$s in %2$d seconds.</item>
+    </plurals>
+    <plurals name="dvr_switch_warning">
+        <item quantity="one">Recording starts at %1$s. Live TV will stop in %2$d second.</item>
+        <item quantity="other">Recording starts at %1$s. Live TV will stop in %2$d seconds.</item>
+    </plurals>
+    <string name="dvr_as_planned">Record as planned</string>
+    <string name="dvr_settings_summary">Choose where this TV saves recordings and adjust start and stop times.</string>
+    <string name="dvr_play_error">Unable to read this recording. Go back and check the drive.</string>
+    <string name="dvr_ended">Press OK to play again</string>
+    <string name="dvr_following">Waiting for more recorded video…</string>
+    <string name="dvr_loading_media">Loading recording…</string>
+    <string name="dvr_impact_remove">This TV will cancel upcoming recordings (%1$d) and repeating rules (%3$d) and stop active recordings (%2$d). Saved video stays on the device or drive.</string>
+    <string name="dvr_impact_unknown">This TV could not count affected recordings. Scheduled and active recordings may stop.</string>
+    <string name="dvr_impact_source">This will pause upcoming recordings (%1$d) and rules (%3$d) across affected profiles on this TV. Active recordings will stop (%2$d). Saved video stays available. Review paused schedules in Recordings to start them again.</string>
+    <string name="dvr_pause_timers">Pause schedules and continue</string>
+    <string name="dvr_stop_and_pause">Stop recordings and continue</string>
+</resources>

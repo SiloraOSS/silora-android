@@ -48,6 +48,7 @@ internal fun Modifier.playerFocusBorder(focused: Boolean, shape: Shape): Modifie
 }
 
 internal class TvPlayerColors(palette: UiStylePalette?) : PlayerOsdColors(palette) {
+    val ProgressGlow = Progress.takeIf { FocusOutline != null }
     val PanelGlass = (palette?.chrome ?: Color(0xFF1A1A1A)).copy(alpha = 0.88f)
     val GlassStroke = palette?.border ?: Color.White.copy(alpha = 0.14f)
     val PillGlass = (palette?.raised ?: Color(0xFF2C2C2C)).copy(alpha = 0.72f)

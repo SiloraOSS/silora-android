@@ -1,6 +1,6 @@
 # Silora fork preservation checklist
 
-Updated December 26, 2026. This is the source/test map for active IDs in
+Updated December 27, 2026. This is the source/test map for active IDs in
 [FORK_DIFFERENCES.md](../../../../FORK_DIFFERENCES.md), not a separate approval
 list. Required behavior and status belong in that manifest. Recheck these
 pointers against current code when integrating upstream; do not use an old
@@ -779,7 +779,22 @@ file when replacing. Test collisions and rollback in `LiveTvBackupPickerTest`.
 In `LiveTvBackupSettings.kt` keep Cancel focused before lookup. Distinguish a
 missing picker from an empty result. Check the TV manifest, `MainTvActivity`
 and `LiveTvBackupPicker.kt` for a granted content URI, a .silora display name
-and the same account checks and confirmation as the picker. No broad file access.
+and the same account checks and confirmation as the picker. The Downloads
+lookup and Open with Silora must work without requesting All files access.
+
+Keep **Choose where to save** and **Restore** in `LiveTvBackupSettings.kt`
+on the same `LiveStoragePicker.kt` browser as Timeshift and Recordings.
+Backups go directly to shared folders so they survive uninstall. Keep the
+Android file picker optional. Check the manifest and resolve OPEN_DOCUMENT
+and CREATE_DOCUMENT separately, filtering out the Google TV stub.
+`LiveTvBackupStorage.kt` creates exclusive dated copies and verifies the
+encrypted bytes. Recheck the volume and relative path before opening the
+file again for review. Allow .silora files at the root and on read-only
+drives for restore. Keep writes inside a chosen subfolder on a writable
+drive. Never convert an external file URI into a local selection.
+Run `LiveBackupStoragePickerTest`, `LiveTvBackupStorageTest`,
+`LiveTvBackupPickerTest` and `LiveStorageTest` for D-pad navigation,
+password and review, USB removal, invalid paths, collisions and cancellation.
 
 Following 3A, keep the
 Android code in `android-shared` independent of TV resources and remote input.
@@ -1012,7 +1027,10 @@ original Back destination. Reopen missing channels serially through
 `LiveMultiview.add` on return. Cancel on exit and profile change. Check
 `MultiviewCarouselControlsTest`, `MultiviewCarouselLayoutTest` and the
 [MV3 probe](../../../../scripts/multiview/README.md#mv3-viewer-controls)
-with either the primary or a secondary expanded.
+with either the primary or a secondary expanded. Exercise a DVR handoff
+with both. Taking the expanded primary should show the surviving pictures
+without an error. Taking a hidden primary should preserve the expanded
+picture and the original Back destination if readmission succeeds.
 
 Check the default-on Playback switch in `LiveTvPlaybackRows` and
 `LiveTvExperimentTest`. Keep the v2–5 JSON shape. `TvLiveTvBackupSettings`
@@ -1124,10 +1142,21 @@ between Stay and Leave in a custom style. In Arabic and Hebrew, verify that
 the TV shell mirrors while the guide, sidebars and Multiview still follow the
 physical D-pad directions. See `LeftToRight` around `LiveTvRoute` in `TvMainShell.kt`.
 
-In `TvSettingsScreen`, keep the three `LiveTvSection` entries in order.
+In `TvSettingsScreen`, keep the four `LiveTvSection` entries in order.
 General contains playlists, startup, exit confirmation and diagnostics.
 Playback owns buffering, preloading, audio selection, skipping and Timeshift.
 Interface & EPG contains guide behavior and appearance plus the audio badge.
+Recordings uses the same right pane as General. Keep the Live TV header,
+rail and fourth menu position. Focus **Enable recordings** first. While
+off, dim all other rows, skip them on the D-pad and avoid probing storage.
+Checking storage or changing padding must leave an unset destination unset.
+`DvrSettingsRows` shares storage checks
+and review with `DvrStorageSettings`. Save valid inline choices immediately
+with the current review token. Keep focus on the edited row and always
+confirm a locked-profile permission change or a change to existing timers.
+Cancel must keep previous values and release any unused grant. Keep Save
+and Cancel on the separate first-use editor. Run `DvrSettingsPaneTest` for
+delayed profile loading, PIN consent, affected timers, Back and focus.
 Check OK on each section and Back from a picker, the last row and the section
 menu. Back from a section must refocus its menu row. Left then Right through
 the rail must restore the same control. Preserve all saved preferences.
@@ -1239,7 +1268,7 @@ Check `ReplayRecovery` for bounded retries and large seek errors after
 buffering. Verify pause preservation and cancellation on a new seek, Live,
 a channel change or leaving Live TV. Use one stream on the TV.
 After a terminal mid-program catch-up failure, `LiveChannelPlayer` offers
-Reconnect in the Start from beginning slot in `NowPlayingBanner`. Verify
+Reconnect in the Restart slot in `NowPlayingBanner`. Verify
 the controls open with Reconnect focused and one OK press reopens the same
 archive at the saved program position even when duration is unknown.
 Check `LiveRecoveryPlayerTest` for the failed whole-program fallback.
@@ -1355,21 +1384,37 @@ video to disk. For Storage, use `DEFAULT_REWIND_HISTORY_MINUTES` (120) in
 `LiveGuideOptions`, `LiveChannelPlayer` and `RewindStorage`. Preserve saved
 30- and 60-minute limits, including during restore. Check these defaults in
 `LiveTvExperimentTest` and `TvLiveTvBackupSettingsTest`.
-In `LiveRewindSettings.kt`, offer **Internal storage** and
-**Choose folder** under Storage and Storage location. Validate the location
-before enabling writes. Keep the TV manifest query for `OPEN_DOCUMENT_TREE`.
-When Android resolves it to the Google TV framework stub, explain how to use
-Internal storage. Allow real pickers to launch and preserve the current
-selection on cancellation. Check both choices in `LiveTvExperimentTest`,
-plus persistent grants, replacement and forgetting the location on TV.
-Keep the picker handler in
-`MainTvActivity` above navigation so it survives the profile prompt when
-returning from DocumentsUI. In `RewindFolder.kt`, only `INTERNAL_REWIND_FOLDER`
-selects Silora's private directory under `noBackupFilesDir`. Unlink private
-segments before writing. All other choices require a local document tree
-with persisted read/write permission. The SHIELD rejects writes after unlink
-on picked volumes, so unlink those segments after the last write. Recover
-interrupted writes by exact document reference. Both paths encrypt blocks
+Keep the same themed `LiveStoragePicker.kt` in `LiveRewindSettings.kt`,
+`DvrStorageSettings.kt` and the backup flows above. Discover mounted local drives in shared
+`LiveStorage.kt`. Bind a direct location to the volume ID and a validated
+relative path. Reject ambiguous drives, traversal, hidden folders, Android
+app data and symlinks. Never use a drive root as a destination. For
+Timeshift and recordings, Default folder uses
+private internal storage or the matching USB app directory. Check write,
+seek, read and deletion before changing the selection. Preserve the TV
+manifest query for `OPEN_DOCUMENT_TREE` and offer a real picker separately.
+For Android 11+ sideloaded TV APKs, keep the optional All files access
+action on the drive list and after a rejected shared folder. The TV
+`build.gradle.kts` gates both `src/androidSideload/AndroidManifest.xml`
+and `BuildConfig.ALL_FILES_ACCESS_SUPPORTED`. Verify the merged manifest
+includes `MANAGE_EXTERNAL_STORAGE` on sideload and dev APKs and omits it
+on bundles and the Play release channel. Require an explicit action
+after explaining the app-wide grant. Try the package settings first,
+then the general access list. Refresh from Android on resume. A permission
+change alone must never save a folder, enable Timeshift, write a backup
+or start a restore.
+Verify the Google TV stub leaves Browse usable, Back cancels in-flight
+checks and saved locations survive relaunch in `LiveStorageTest`,
+`LiveTvExperimentTest` and `DvrNavigationTest`. Verify D-pad navigation and
+both UI styles on a TV.
+Keep the system picker handler in `MainTvActivity` above navigation so it
+survives the profile prompt. In `RewindFolder.kt`, only
+`INTERNAL_REWIND_FOLDER` selects private `noBackupFilesDir` storage. Unlink
+those segments before writing. Resolve direct folders on the original
+volume at each rotation. Require persisted local read/write access for
+Android trees. The SHIELD rejects writes after unlink on mounted volumes,
+so remove each name after the last write. Recover only the exact recorded
+temporary file or document after an interruption. All paths encrypt blocks
 with an in-memory per-tune key and retain read descriptors until eviction.
 Close all files on release. Keep the 512 MiB reserve. `RewindStorage.kt` serializes IO
 outside the RAM lock and bounds retained segments per tune. Keep folder
@@ -1893,7 +1938,8 @@ In `TvSettingsScreen.LiveTvGenreRows`, always show both switches and both
 percentages. Enable all four only when `LiveTvStore.hasGenreColors()` finds
 an enabled playlist using colors on the active account. With none, keep
 the playlist hint readable and check Down from Program focus skips all
-four rows to Show codec in audio badge. Check Up in reverse. Change the
+four rows to Player OSD Style, then reaches Show codec in audio badge.
+Check Up in reverse. Change the
 last qualifying playlist in General → Playlists and recheck on return.
 With fills off, keep both values editable and preview the fill without
 changing either switch. **Genre color strength** ranges from 0–100% and
@@ -2089,25 +2135,53 @@ a held arrow, delayed release delivery and an intentional hold.
 In full-screen live TV, `NowPlayingBanner` shows the time range and minutes
 remaining beside the channel name and up to three description lines during
 `LiveBanner.Info`. Keep the progress bar and controls in the full OSD.
-Use `TvPlayerChrome.VideoScrim` for the fades over video in `NowPlayingBanner`
-and `LivePlayerTools`. Check the compact panel, controls, tools and track picker
+Keep **Player OSD Style** in Live TV → Interface & EPG in `TvSettingsScreen`.
+Verify Refined when `LiveTvExperiment` has no saved choice or an unknown
+value. Switch to Classic, restart, reopen the picker and check Back cancels.
+Test both choices in `LiveTvExperimentTest` and `TvLiveTvBackupSettingsTest`.
+Round-trip `LiveGuideOptions.playerOsdStyle` through the Guide category using
+the `guide_classic_player_osd` entry in the TV map for Classic. Still read
+`LiveTvBackupSettings.Guide.classicPlayerOsd` from early DVR backups.
+An absent flag in a TV backup means Refined. Restoring Playback alone
+or importing a phone backup must leave the local style in place.
+
+Pass the choice from `TvLiveScreen` through `LiveChannelPlayer` and from
+`DvrPlayback` to `LivePlayerPanels.kt`. Keep one `TvPlayerChrome.VideoScrim`
+backdrop around the banner and `LivePlayerTools` in every theme. In Refined,
+leave 100 dp above the content when space permits. Reach 15% black at 43 dp
+and 60% at 108 dp, then darken smoothly to 96.5% at the bottom. In Classic,
+keep 36 dp above the banner and 60 dp above Player tools. Check that both
+reach 70% black in the first 25 dp, including during the transition and
+with the track picker open. Below that fade, interpolate between the banner
+(84% halfway down and 95% at the bottom) and tools (94% at the bottom).
+In both styles keep the top edge aligned
+to the changing panel height and fade the backdrop only on OSD entry and exit.
+On bright video, press Down twice from Controls, then Up or Back. Check
+that the bottom stays dim throughout the 220 ms transition and focus returns
+to the same recent channel. Repeat with no recent channels and in DVR playback
+using one Down press. Keep listings available until the outgoing banner
+finishes fading. Verify Tools dismissal and the statistics shortcut never
+flash the controls. Check the compact panel, controls, tools and track picker
 on a letterboxed clip in Silora Purple and Silo. The bars should stay black
 while the buttons, focus, timeline and picker surface keep their theme.
-In `NowPlayingBanner.kt`, keep the first gradient stop after transparent
-at 25 dp in `BannerColumn` by dividing its pixel height by the current
-banner height. Preserve 70% black there, 84% halfway down and 95% at the
-bottom. On a seekable program, press OK, Up, Up, then Down. Check that the
-fade moves with the header and holds at 25 dp throughout the animation.
+On a seekable program, press OK, Up, Up, then Down. Check that the fade
+moves with the header and the seek timestamp clears the thumb and controls.
+Allow a long expanded description to take space from the top of the fade.
 Keep the shared program header mounted during the animated switch from Info
 to the controls. `LiveRecoveryPlayerTest` checks the header position partway
 through the transition after one OK press. Confirm Play/Pause receives focus
 without toggling playback on the TV.
-Keep 28 dp side margins in `NowPlayingBanner`. In the shared header, fit
+In `NowPlayingBanner`, compare both styles against the original layouts.
+For Classic use 28 dp side margins, the original channel casing and the
+smaller title. For Refined keep 34 dp side margins. In the shared header, fit
 `LiveChannelLogo` into 97 × 72 dp with a 16 dp gap to the text. Verify the
-channel name, title and Up Next start 141 dp from the left in both Info
-and Controls. With no logo, omit the box and gap so text starts at the
-28 dp margin. Align badges on the right
-beside Up Next in both panels. Check long listings with and without logos,
+channel name, title and Up Next start 147 dp from the left in both Info
+and Controls in Refined, 141 dp in Classic. With no logo, omit the box and
+gap so text starts at the panel margin. In Refined, use the brighter of
+Highlight and Progress for the uppercase
+channel name above the 34 sp title. Preserve the provider's spelling for
+accessibility. Keep the original resolution, frame rate and audio badges
+aligned on the right beside Up Next. Check long listings with and without logos,
 catch-up with and without a following listing and each missing badge.
 During replay, base Up Next on the recording's start in both Controls and
 ReplayInfo. Verify `LiveRecoveryPlayerTest.replayShowsUpNextAndCanReturnToAnUnconfirmedShowAfterPrevious`.
@@ -2115,8 +2189,30 @@ Hide the row only when it has neither a listing nor any badges. Preserve Play/Pa
 Keep the font override inside `NowPlayingBanner.kt` in `BannerColumn`.
 Use the current display density and `TvUiFontScale` from `Theme.kt` for the
 compact panel and full live and catch-up controls. Compare both panels at
-100% and 115% system text size. Check the full Live label and its focus
-outline next to Start from beginning, including when Live is disabled.
+100% and 115% system text size. Check Record, Restart and LIVE at 960×540 dp
+with the selected style's shape and focus outline. Keep the transport centered
+when Record disappears. For Classic in `PlaybackBanner`, use equal weights
+for elapsed and total time, separate buttons in `TransportControls` and a
+LIVE background at one third of the usual opacity. In Refined, emphasize
+elapsed time on the left and use one `bannerSurface` for the five keys.
+Check focus on the keys and separate actions in both Blueprint and Midnight
+Cinema. Keep `LiveIndicator` in the same 78 dp slot as Go live. In Refined,
+fade the button background over 150 ms, keeping the red signal and LIVE text
+at full strength without a background at rest. In both, skip LIVE in D-pad navigation,
+including with an adaptive buffer alone. Verify pause, Timeshift
+and catch-up show a focusable Go live button in the same space. Check Go
+live after Restart, OK on a catch-up seek to the live edge and a Forward
+skip to live. Keep the expanded controls
+visible without a fade or a flash of the compact description. Route
+`ReplaySession.seek`'s live callback and `NowPlayingBanner` actions through
+`LiveChannelPlayer.returnToLive`. Preserve the same `LiveBannerState` in
+`TvLiveScreen` so the visibility animation survives the retune. Leave
+`ReplayEvent.Live` for automatic completion and the default phone behavior.
+Channel changes still open their normal banners. Verify LIVE, Play/Pause
+focus and a five-second timeout starting when playback resumes. Run
+`ReplaySessionTest`, `LivePlaybackControlsTest` and `LiveRecoveryPlayerTest`,
+including `goLiveAfterRestartKeepsTheExpandedBannerThroughoutTheRetune` and
+`confirmingCatchUpSeekToLiveKeepsControlsThroughTuningAndUntilTimeout`.
 The guide, player tools and regular Silora player still use the system scale.
 Keep **Select surround sound track by default** off per TV in Live TV Playback.
 Pass `preferSurroundSound` from `LiveTvExperiment` through `TvLiveScreen` to
@@ -2184,10 +2280,10 @@ Verify Timeshift off and a scheduled channel in `GuidePositionTest` and
 Check the progress fill and seek marker on live and catch-up over light and
 dark video, including the stock style and themes with a custom progress fill.
 In `NowPlayingBanner`, read Play/Pause availability before the first focus
-request. Reserve automatic focus on Live for unavailable playback. Let the
+request. Reserve automatic focus on Go live for unavailable playback. Let the
 controls time out during replay, then open them and press OK to pause.
 Hide with Back, reopen, and press OK to resume. Check that the same replay
-continues and that moving to Live intentionally still returns to the broadcast.
+continues and that selecting Go live still returns to the broadcast.
 From live or catch-up with the controls hidden, hold Right to tune exactly
 one previous channel live. Test no history, two successive switches, and
 normal Right presses in the controls, seek bar and recent row. Keep Channel
@@ -2234,12 +2330,12 @@ focuses the marker. Check `ProgramSeekRangeTest` for the seek bounds and
 `GuidePositionTest` for marker movement. Verify
 hold acceleration, cancellation, a single seek on OK and pause preservation.
 After a channel key press, check the new channel's archive days and listing.
-Test Start from beginning and Live. `GuideProgram.rewindLive` targets 75
+Test Restart and Go live. `GuideProgram.rewindLive` targets 75
 seconds behind the broadcast on the first press, then rewinds move 15 seconds.
 Check an eligible previous program at a boundary and the one-minute minimum
 age for restart. In `NowPlayingBanner`, `ReplaySkips` should combine four
 rapid taps into one two-minute rewind after 350 ms. Check immediate local
-seeks and cancellation on Pause, Live or leaving the controls. Skip disabled
+seeks and cancellation on Pause, Record, Go live or leaving the controls. Skip disabled
 controls during D-pad navigation. Verify an archive and a live-only channel.
 Preserve the animated focus outline and aligned time ruler. In `LiveGuide`,
 draw one 50% opacity Now line over the grid using the same position as the
@@ -2248,6 +2344,295 @@ scrolling, ends at the last populated row and disappears when Now is
 outside the visible time range. Read
 `stream_icon` from the Xtream lineup and reuse it for favorites by stream ID.
 `LiveTvStoreTest` covers account-scoped logo caching. Phone support is deferred.
+
+## TV recordings (`tv-dvr`)
+
+Keep the opt-in in `DvrRuntime` local to this TV, off by default even on
+upgrade, independent of the profile library, Live TV, Timeshift and backups.
+Use `DvrSettingsRows.kt` and `dvr_enable.xml` for the switch and a
+confirmation across profiles without revealing their titles. Check that
+disabling releases the wake alarm, guide work, warnings and active writers.
+Reject late service, receiver and worker deliveries. Preserve playable
+footage, destinations, padding and rules. On re-enable, recheck owners,
+PIN consent and source access before rearming. Keep account removal and
+playlist revocation effective while off. Run `DvrDispatchTest`,
+`DvrSessionsTest`, `DvrSettingsPaneTest` and `DvrNavigationTest`.
+
+Keep the recording code in `androidTvApp/src/androidMain/kotlin/org/siloserver/silo/tv/dvr/`.
+`DvrModels.kt` separates timers, rules, destinations, immutable playback ranges,
+gaps and outcomes. Keep the Kotlin serialization plugin and its existing Kotlin
+version lock. `DvrCapture.kt`, `DvrTs.kt` and `DvrHls.kt` retain complete transport
+units and handle bounded cancellation, playlist rollover and missing media.
+`DvrStorage.kt` and `DvrStorageUsb.kt` probe the selected destination, reserve
+headroom and retain private receipts for files this app wrote. Preserve
+non-recursive cleanup. Require matching ownership receipts for every surviving
+file, allow a confirmed removal to resume after process loss, and never fall
+back to another volume. Count available blocks without reclaiming caches.
+In `DvrStorageSettings.kt`, keep Change location available without a
+system picker. Use `LiveStoragePicker.kt` and shared `LiveStorage.kt` as
+described in `tv-iptv`. Retain the serialized `tree` key and the same
+receipt identity for existing recordings. Separate direct paths from
+Android URI grants and offer reauthorization only for a real tree. Probe
+a folder again when selected after an All files access change. Verify
+Cancel and grant refresh in `DvrNavigationTest`. Test
+a .ts file in a fresh recording directory on direct paths. Verify the
+mounted drive at each checkpoint, keep receipts on loss and never
+recreate a missing shared folder. In `DvrPolicy.kt`, count reservations
+on the same physical drive across both kinds of folder. Exercise
+`DvrStorageUsbTest`, `DvrDispatchTest` and `DvrNavigationTest` plus a cold
+restart, recovery, playback seek and deletion on an actual USB drive.
+Exercise a delayed but continuous HLS retry as well as an actual missing
+sequence. Only the latter should add a gap. `DvrMedia.kt`
+exposes only committed ranges to Media3 without credentials or a network URL.
+
+Run `DvrMediaTest`, `DvrMediaSourceTest` and `DvrStorageUsbTest` in the TV
+unit tests. Check unaligned stop, interrupted recovery, a seek across a part
+boundary, files over 4 GiB, growing playback through finalization, missing
+HLS segments, HTTP/1.0 master and rendition refresh, rejected transports, low space, revoked grants and unrelated
+files on the destination. Keep the working fixtures and captured media local.
+
+The production recording path is independent of the debug trial. Preserve
+`SiloTvApplication` initialization after Koin, the two non-exported components
+in `androidTvApp/src/androidMain/AndroidManifest.xml`, `SCHEDULE_EXACT_ALARM`
+and the `dataSync` foreground service type and permission. Keep the DVR1A
+shell receiver and trial service out of release. Never start an activity or
+player from a recording alarm. The wake listener remains opt-in.
+
+- `DvrRepository`, `DvrSessions`, `DvrRuntime`, `DvrControls` and
+  `DvrController` bind a private no-backup database to the authorized
+  server/account/profile and login generation. Verify PIN and sign-out,
+  pairing identity backfill, returning users, storage retry, earlier media
+  and safe handling of access changes.
+- `DvrSchedule`, `DvrRules`, `DvrGuide` and `DvrGuideWork` keep independent
+  timers, rule matches, exceptions and files distinct. TV shares in-flight
+  `PlaylistRefreshes` work with the foreground. A closed-app guide update
+  must honor the source interval and never consume a foreground startup
+  check. Test DST, guide corrections, shortened coverage and new episodes.
+- `DvrAlarms`, `DvrQueue`, `RecordingService` and `DvrJob` validate the
+  ticket, reserve capacity, release locks and protect the updater across
+  bounded retries and finalization. Preserve `DvrPolicy` estimates,
+  `DvrConnections` admission and local reconnect holds. Recheck both
+  source and storage before releasing a viewer. Do not evict another
+  device or automatically retry an unauthorized recording. Preserve the
+  release signal across reconnects and use it to shorten the backoff of
+  a waiting timer on the same subscription. Verify that `DvrJob` rechecks
+  manifests before switching a viewer and `DvrQueue` schedules a single
+  passive guide restore per eligible owner.
+- Keep the 20-second DVR account timeout in `DvrSource.usage` and
+  `XtreamProvider.connections` for both the coroutine and socket read.
+  Other callers keep five seconds. Verify that a slow account check can
+  succeed, a failed check shows a single provider message, and an actual
+  media failure still follows stream recovery. Run `DvrConnectionsTest`
+  and `XtreamProviderTest`. Record now can pass the confirmation count to
+  its first reservation for up to two seconds with the same owner, ticket,
+  login, aliases and viewers and no competing writer. Recheck at reservation
+  and fetch fresh usage after a release, a delay, a restart or a retry.
+  In `DvrController.save`, only the confirmed owner's single matching
+  MPEG-TS guide preview can close before that check. Review and Cancel
+  must leave it playing. Test `DvrConnections.releaseMatchingPreview`
+  with changed profiles, other channels, aliases, HLS, catch-up, timers,
+  Multiview and a competing writer. Never subtract a closing reader from
+  the provider total. Capture first-write timing with the preview active
+  and then absent on the same channel.
+
+Run the TV `DvrRepositoryTest`, `DvrSessionsTest`, `DvrDispatchTest`,
+`DvrScheduleTest`, `DvrGuideTest`, `DvrConnectionsTest` and shared
+`PlaylistRefreshesTest`. Check one durable alarm after reboot and package
+replacement, zero readers for a cancelled timer, idle dispatch without
+a screen wake, delayed counts and playback protection through retries.
+While capture is running, check that adjacent timers dispatch even if
+Android defers a second idle alarm. Keep the alarm as a backup for a
+process exit and never wait for a future timer in an idle service.
+
+Keep TV controls in `ui/screens/livetv`. `DvrHost` gates overlays and player
+access by device opt-in and profile. While off, check that only Settings
+exposes Recordings, with no sidebar shortcut, markers, warnings, player or
+guide actions. D-pad navigation must skip every hidden control. Test Back
+after disabling from the library. In `LiveGuide.kt` and `TvDialog.kt`, keep
+all four future program actions on one row. Run `GuideProgramActionsTest`
+with both Default and Midnight Cinema at 130% text size before scrolling.
+`DvrScreen`, `DvrLibrary`, `DvrDetails`, `DvrRows` and
+`DvrPlayback` own the library, focus and local playback. Preserve the normal
+tap/hold distinction in `GuideChannelMenu`, `LiveGuide`, `LiveSearchScreen`
+and `LivePlayerTools`, and keep `LiveNavigationSidebar` and `TvLiveScreen`
+accessible with no enabled source. In `LiveNavigationSidebarTest`, keep the
+full Profile row visible with Recordings, Movies and Series. Verify all
+eleven shortcuts fit at 960 × 540dp, including the focused avatar and
+outline. On shorter screens the destinations can scroll above the pinned
+Settings and Profile rows. Check `DvrRecordNow`, `DvrTimerEditor`,
+`DvrScheduleSearch`, `DvrTimePicker`, `DvrReviewPanel` and `DvrStorageSettings`
+with one-off, repeated and series times, overlap, missing USB, disabled
+automatic guide updates and denied alarm access. Verify focus and selection
+in both plain and glowing styles, localized times, and Back after deletion.
+
+Use `DvrEditor.kt` for the Record now and Add schedule flows through
+review and Watch from start. Check the opaque full screen, left controls,
+focused details, pinned Save and Cancel, and D-pad access to every field
+in long forms. Preserve the separate review and consent checks. Verify
+`LiveEventRow` in `TvSportsGuide.kt` and `DvrLibrary.kt` with a valid,
+missing and failed full-color channel logo. Resolve artwork inside the
+active owner's enabled playlists. Keep URLs out of recording metadata.
+
+Keep the library inline in `TvLiveScreen` beside the same `LiveChannelPlayer`.
+Check EPG → Recordings → Back with a moving preview and with previews off.
+Preserve the tuned channel even when a different row has focus. Keep the
+release for local playback and recording handoffs. Check the shared
+`liveGuideHeader`, `SportsButton` and `dvr_library.xml` at 960 × 540dp.
+The drive summary in `DvrStorageSettings` reads free space without a write
+test. Verify `LiveTvRoute` → `TvMainShell` → `TvSettingsScreen` opens the
+real Live TV → Recordings pane once. Return to the same profile's section,
+filters and Settings button. Run `DvrSettingsPaneTest` and `DvrNavigationTest`.
+
+Check that `DvrHost` exposes the current profile's destination availability
+to `LiveChannelPlayer`. With no destination, skip Record entirely in the
+full-screen controls. Keep Record and Recording out of `LivePlayerTools`
+even with a destination. Check Down through Recents to Tools and movement
+between the remaining shortcuts. With storage configured, press Record
+on the main OSD during Timeshift across a guide boundary. Pass the
+tuned channel and current wall-clock listing to `DvrVisit.open`, never the
+delayed program. In `DvrRecordNow` and `DvrReviewPanel`, verify the displayed
+start advances until confirmation while existing recordings retain their
+start. Run `DvrNavigationTest`. Keep the live-only buttons out of saved playback.
+
+`DvrPlayback.kt` uses `LivePlayerRemote.kt`, `NowPlayingBanner.kt`,
+`LivePlayerTools.kt` and `LiveNerdStatistics.kt` with local playback.
+Run `DvrPlaybackTest`, `LivePlayerToolsTest` and `LiveRecoveryPlayerTest`.
+Check Info, Controls, seek, tracks, statistics, completion and Back on
+saved, partial and growing media. Unavailable actions must be hidden or
+dimmed and inert. Verify Live TV and catch-up shortcuts after any merge.
+
+Keep the `DvrChangeGuard` warnings on settings, playlist changes, restore,
+sign-out and account or server removal. Keep `LiveChannelPlayer` and
+`MultiviewControls` admission and release tied to actual player lifetimes.
+`LiveMultiview` shares its fresh admission only during open. Count
+`ReplayPreload` separately. Phone retains its normal behavior. Preserve
+`PlaylistRefresh` activity visits alongside DVR guide downloads. Run
+`DvrLibraryTest`, `DvrNavigationTest`, `PlaylistRefreshTest` and affected
+TV and shared playback tests. Recheck single-reader local playback, return
+to Live TV after failure, updater waiting, and private DVR2–4 qualification.
+
+Check DvrReviewTest and DvrNavigationTest for changes while a review is
+open, old and updated guide times, concurrent estimates, unknown space,
+grant recovery and focus. Keep the wide, horizontally scrollable action
+row opt-in for Guide and recording conflicts. Verify the last button
+and the return path on the TV with both plain and glowing focus styles.
+A storage warning about a past interruption must not say that a drive
+which has since reconnected is still missing.
+
+Exercise DvrConnectionsTest for the deferred HLS handoff. A pending
+warning or a writer waiting for a slot must not poll the media playlist.
+After the warning, check the master and variant before giving up a viewer.
+Refresh provider counts and recheck the destination before releasing.
+Verify a running HLS writer can extend without another master request.
+
+Check DvrConnections.warnUpcoming with simultaneous unrelated timers,
+a failed storage probe and a last-slot warning on a mirror. LiveChannelPlayer
+must claim a promoted Multiview tile before checking admission for a new
+reader. Verify a transfer on a full account opens no new stream. In
+DvrStorageSettings cancel a blocked picker call as the profile changes,
+then check cold cleanup preserves all grants referenced by other owners,
+old recordings or Timeshift. See DvrConnectionsTest and DvrNavigationTest.
+
+DvrScheduleTest covers a TS to HLS change, a missing guide, independent
+requests on the same airing, edited exceptions, old refresh callbacks and
+both activation orders of a paused clock and series. Keep the reviewed
+transport on the writer. Check DvrTimerEditor and DvrReviewPanel show that
+format before saving. See DvrNavigationTest.
+
+Run adjacent timers in standby on a one-slot fixture that counts a
+socket briefly after close. DvrConnections.justReleased is only a hint
+to shorten the first delay in DvrJob, never permission to admit a writer.
+The account must still report actual capacity before any new reader starts.
+Test the same short backoff for viewer handoffs. Check DvrHost warns
+which Multiview channel will close and only shows its name to the matching
+owner. In LiveChannelPlayer keep the surviving tile and its audio without
+a second tune. DvrConnectionsTest includes cross-subscription warnings.
+
+Keep DvrRepository's version 2 summaries and lazy migration. A list or
+alarm scan should leave completed extent payloads on disk. Keep unfinished
+checkpoints whole across DvrQueue recovery, including two concurrent
+restores. Recheck a mounted USB folder with one missing segment file.
+Expose intact preceding files without overwriting the full bookmark or
+index and refresh after a failed delete. Restore the file and verify full
+playback and resume. See DvrRepositoryTest, DvrDispatchTest, DvrMediaTest,
+DvrStorageUsbTest and DvrNavigationTest.
+
+Verify DvrHost uses navigation styles for blocked playback, failed
+handoffs and library errors. Return to channel must clear any nested
+DvrPlayback first. Check DvrReviewPanel and DvrRows with an overnight
+window in 12-hour and 24-hour locales. DvrNavigationTest covers the date
+break. Retain the storage setup hint about closely spaced starts. Even a
+successful exact alarm request can be deferred while the device sleeps.
+
+On a verified return to Home or selection in TvAppNavigation and
+MainTvActivity, call DvrRuntime.profileSelected for the same generation.
+Never mint this permission on a headless alarm. A retained profile id
+without a token cannot unlock a PIN owner. Test a cancelled prompt, a
+timed away interval and Every Time while the previously selected profile
+is still cached. Keep that profile from consuming the next idle wake
+unless recording is authorized. DvrProfileImpactTest checks that only a
+generic warning and the viewer’s own storage estimate reach reviews.
+DvrPolicy uses eligible timers from the other profiles in admission.
+
+Verify DvrSessions.forDispatch, canRecord and openForRecording across
+Every Time, a cold process, an open picker and a switch from A to B. Only
+the same signed-in account and a known profile can record in the background.
+Require an unlocked profile and its verified profile token to opt in for a
+PIN owner. Check DvrStorageSettings, DvrReviewPanel and DvrController.
+Revoking this local permission alone must work with a disconnected drive.
+Keep the PIN and tokens out of DVR storage. Test removal and sign-out.
+Check DvrSessionsTest, DvrRepositoryTest and shared LiveTvStoreTest.
+Use accountPlaylists for background work without changing viewer preferences.
+DvrQueue, RecordingReceiver, RecordingService, DvrJob and DvrGuideWork must
+recheck eligibility. A generation change requires a fresh preflight.
+Test a generic last-slot warning in DvrHost with no title, link or skip
+action for another profile. DvrConnectionsTest covers distinct readers,
+session changes, retries, aliases, pending tiles and warning priority.
+Never hand another profile the recording as its live player.
+
+On API 31+
+with alarm access denied, a manual capture already claimed may resume
+only on a promoted START_STICKY null-intent delivery with an intact
+checkpoint, verified source and a free connection. Keep DvrJob admission
+and DvrQueue expiry checks together. DvrDispatchTest covers the bounded
+restart interval, permission changes, stale delivery, timeout, stop and
+missing checkpoint. An ordinary scheduled start still needs alarm access.
+
+DvrJob retries after 2, 4 and 8 seconds. With playable footage, allow
+a further 15 seconds and three 30-second waits. Share this limit across
+preflight and transfer. Stop on cancellation or the original deadline.
+Renew the budget only after the same reader has both run and saved at
+least 30 seconds. A stall or burst of old segments cannot reset it.
+Exercise repeated disconnects across one show in DvrDispatchTest.
+DvrTs and DvrCapture must preserve the good direct prefix when
+synchronization is lost and keep rejecting unsupported formats.
+For previously playable HLS, skip lost, truncated or dependent segments
+to the next independent one. Only committed data resets the idle check.
+Six consecutive unusable segments return to the bounded network retries.
+Run DvrMediaTest and check decoded frame counts across reconnects.
+
+## TV standby recording trial (`tv-dvr-standby`)
+
+Keep the DVR1A fixture components in `androidTvApp/src/debug`. The TV main
+manifest declares the exact alarm and dataSync permissions for `tv-dvr`.
+Check the merged release manifest for accidental exposure. The explicit
+`DvrTestReceiver` requires `android.permission.DUMP`. Keep `DvrAlarmReceiver`
+and `DvrRecordingService` private. A persisted one-shot wake alarm prepares
+the writer 15 seconds before the scheduled start. Boot and grant changes
+can rearm a pending alarm without opening an activity. Keep startup and
+playback independent. See `tv-startup` and `tv-iptv`.
+
+Use a disposable TV debug application ID and
+`python3 scripts/dvr-standby-feed.py --bind LAN_IP` on a trusted network.
+Send an explicit shell broadcast to
+`$PACKAGE/org.siloserver.silo.tv.dvr.DvrTestReceiver` with
+`--es command schedule --es host LAN_IP`. Defaults are 300 seconds until
+start and 300 seconds of video. Use `status`, `restore` or `cancel` for
+pending timers. Verify denial of exact alarm access, stale delivery, cold
+process start, both wake settings and offline playback of `files/<id>.ts`.
+Compare timestamps, request count, HDMI events, power history and cleanup.
+The separate Live TV plan owns qualification and overnight requirements.
+Retire the shell-only fixture path when a supported recorder covers them.
 
 ## TV startup routing (`tv-startup`)
 
@@ -3025,6 +3410,17 @@ the opening control. Exercise the Remote Shortcuts actions and Player Stats.
 Verify Sigma's muted green progress fill and sage focus ring, Pokémon's
 yellow progress and red focus ring, and the monochrome controls in stock Silo.
 Subtitle previews and chapter marker bands retain their own colors.
+
+Keep the TV seek bar glow in `TvSeekbarGlow.kt` tied to `FocusOutline` in
+`TvPlayerChrome.kt`. Preserve each bar's original fill and the 60% glow strength
+with an 8dp spread. The layers combine to about 32% opacity at the track edge.
+In Midnight Cinema and Seahawks, check the played segments in
+`TvPlayerScrubber.kt`, skip and hold
+feedback in `TvSkipSeekIndicator.kt` and `TvHoldSeekIndicator.kt`, and the
+Live TV, catch-up and recording timeline in `NowPlayingBanner.kt`. Check zero
+and full progress, chapter gaps and both limits of a live seek window. Only
+the played, available spans should glow. Verify Default and Silo stay flat.
+
 Use black `VideoScrim` for the picture behind controls and menus in
 `PlayerControls.kt`, `PlayerMenu.kt`, `TvPlayerScreen.kt`, and `TvPlayerHud.kt`.
 Check a letterboxed video with Sigma and Silo, including the TV picker.
