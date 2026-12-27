@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -143,7 +144,7 @@ internal fun LivePictures(
         sources?.hideSportsScores() != false || split?.scoresProtected == true
     } else true
     val idle = count > 1 && split?.idle?.dimmed == true && !split.modal
-    MultiviewLayout(pictures, inset, split?.carousel == true, hideScores, idle)
+    MultiviewLayout(pictures, inset, split?.carousel == true, hideScores, idle, expanded = split?.expanded == true)
     if (split?.checkingAddition == true) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.live_tv_tuning), color = Color.White, style = TvPlayerType.Row,
@@ -160,8 +161,9 @@ internal fun MultiviewLayout(
     carousel: Boolean,
     hideScores: Boolean,
     idle: Boolean,
+    expanded: Boolean = false,
 ) {
-    val count = pictures.size
+    val count = if (expanded) 1 else pictures.size
     val pip = inset != null
     val surfaces = pictureSurfaces(pictures.map { it.channel.key }, pip)
     val center = if (carousel && count in 3..4) pictures.indexOfFirst { it.selected } else -1
@@ -203,7 +205,7 @@ internal fun MultiviewLayout(
                 val position = if (center >= 0) carouselPosition(count, center, index) else null
                 val surface = surfaces.getValue(picture.channel.key)
                 key(surface) {
-                    Picture(picture, index, count, inset, chrome, hideScores, position, surface)
+                    Picture(picture, index, count, if (expanded) null else inset, chrome, hideScores, position, surface)
                 }
             }
         }
@@ -258,7 +260,11 @@ private fun BoxScope.Picture(
             target, tween(200), label = "Multiview picture",
         )
     }
+    val window = LocalWindowInfo.current.containerSize
     val cell = when {
+        // Keep the decoder attached and presenting frames. A SurfaceView can
+        // draw above its siblings even when its Compose parent is transparent.
+        count == 1 && !picture.selected -> Modifier.fillMaxSize(.5f).absoluteOffset { IntOffset(-window.width, 0) }
         target != null -> Modifier.carouselCell { motion?.value ?: target }
         inset != null && index == 1 -> Modifier.align(inset.alignment)
             .absolutePadding(
@@ -283,7 +289,6 @@ private fun BoxScope.Picture(
         Column(Modifier.fillMaxWidth()) {
             val frame = if (count == 1 || overlay) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
             Box(frame, contentAlignment = Alignment.Center) {
-                val window = LocalWindowInfo.current.containerSize
                 AndroidView(
                     factory = {
                         PlayerView(it).apply {
@@ -401,6 +406,22 @@ private fun CarouselHint(button: String, action: Int) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         RemoteButton(button)
         Text(stringResource(action), style = TvPlayerType.RowDetail, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+internal fun ExpandedPictureHints(channel: LiveChannel, source: String?, hideScores: Boolean) {
+    Box(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 24.dp), contentAlignment = Alignment.BottomCenter) {
+        Row(
+            Modifier.background(Color.Black.copy(alpha = .85f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            MultiviewTileLabel(channel, selected = true, Modifier.weight(1f), source, hideScores = hideScores)
+            RemoteHint(stringResource(R.string.live_mv_back), R.string.live_tv_multiview)
+            RemoteHint(stringResource(R.string.live_mv_hold_ok), R.string.live_mv_exit)
+        }
     }
 }
 

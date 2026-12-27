@@ -453,6 +453,7 @@ internal fun LiveChannelPlayer(
                 if (waitingForStart) startAfterDelay()
             }
             status = if (waitMs == null) {
+                if (split.expanded) split.exit()
                 trace?.sample(if (temporary) "exhausted" else "permanent", engine)
                 R.string.live_tv_unavailable
             } else {
@@ -563,7 +564,9 @@ internal fun LiveChannelPlayer(
                 if (tune.transport?.reportedFailure != true) trace?.playerError(error.errorCode)
                 trace?.sample("error code=${error.errorCode}", engine)
                 when {
-                    replay == null && timeshift?.expired == true -> liveSession++
+                    replay == null && timeshift?.expired == true -> {
+                        if (!split.expanded || !split.losingPrimary(channel, recall, null)) liveSession++
+                    }
                     // Android can reclaim the original decoder instead of
                     // rejecting the new one. Recover the original alone.
                     multiview.extra != null &&
@@ -995,7 +998,8 @@ internal fun LiveChannelPlayer(
         val incoming = split.incomingPlayer(channel.key)
         LivePictures(incoming ?: player, channel, if (multiviewSources != null && canSplit) split else null, multiviewSources)
         // A decoded frame may arrive while the tune timer is still running.
-        if (tuningLive && incoming == null) Box(Modifier.fillMaxSize().background(Color.Black))
+        val background = split.expandedKey?.let { it != channel.key } == true
+        if (tuningLive && incoming == null && !background) Box(Modifier.fillMaxSize().background(Color.Black))
         if (!fullscreen) {
             val caption = when (status) {
                 R.string.live_tv_unavailable, R.string.live_tv_replay_ended ->
@@ -1032,7 +1036,7 @@ internal fun LiveChannelPlayer(
             }
             // Buffering can start and stop during a seek. Keep it independent of the banner's layout and focus.
             val message = when {
-                incoming != null -> null
+                incoming != null || background -> null
                 !unavailable -> status
                 banner == LiveBanner.Hidden || banner.showingTools -> null
                 reconnectReplay != null -> R.string.live_tv_replay_interrupted

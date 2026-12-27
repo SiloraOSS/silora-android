@@ -35,6 +35,8 @@
     <string name="live_tv_adaptive_buffering_footer">Slows live TV slightly to build a reserve, adding up to 90 seconds of delay. On supported devices, Dolby audio plays as decoded PCM instead of passthrough.</string>
     <string name="live_tv_preload_next_replay">Preload next catch-up show</string>
     <string name="live_tv_preload_next_replay_footer">Reduces the pause between shows by loading the next one into memory once the current show finishes downloading.</string>
+    <string name="live_tv_keep_multiview_playing">Keep other Multiview streams playing in full screen</string>
+    <string name="live_tv_keep_multiview_playing_footer">Other streams play silently for 15 minutes. Turn this off to free connections immediately. Press Back to return to Multiview and reconnect any stopped streams.</string>
     <string name="live_tv_buffer_size">Maximum buffer size</string>
     <string name="live_tv_buffer_small">Small · %1$d seconds</string>
     <string name="live_tv_buffer_default">Default · %1$d seconds</string>

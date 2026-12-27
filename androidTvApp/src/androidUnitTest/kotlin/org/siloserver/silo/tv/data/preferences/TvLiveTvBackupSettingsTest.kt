@@ -9,6 +9,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -17,10 +18,14 @@ import org.siloserver.silo.common.livetv.AdaptiveBufferSpeed
 import org.siloserver.silo.common.livetv.AdaptiveBufferTarget
 import org.siloserver.silo.common.livetv.LiveBufferSize
 import org.siloserver.silo.common.livetv.LivePlaybackBuffer
+import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTvBackupCategory
 import org.siloserver.silo.common.livetv.LiveTvBackupSettings.Timeshift
+import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.ProviderLogin
 import org.siloserver.silo.model.server.AccountEntry
 import org.siloserver.silo.model.server.ServerEntry
+import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -109,6 +114,36 @@ class TvLiveTvBackupSettingsTest {
         assertEquals(memory.playback, adapter.snapshot().playback)
         assertEquals(LivePlaybackBuffer.Smart, live.guide.value.playbackBuffer)
         assertTrue(live.guide.value.rewindFolderNeedsSelection)
+    }
+
+    @Test fun onlyPlaybackFromATvWithTheMultiviewSettingRestoresIt() = runBlocking {
+        val enabled = adapter.snapshot()
+        live.setGuide(live.guide.value.copy(keepMultiviewPlaying = false))
+        val gate = DefaultIdentityTransitionBarrier()
+        val store = LiveTvStore(context.getSharedPreferences("multiview-backup", 0), context.filesDir,
+            "server", "account", "viewer", gate, gate.generation.value)
+        store.savePlaylists(emptyList(), listOf(LivePlaylist(ProviderLogin("https://tv.example", "test", "test"))))
+        val password = "multiview test".toCharArray()
+        val disabled = store.createBackup(password, adapter)
+        val playback = setOf(LiveTvBackupCategory.Playback)
+        val legacy = enabled.copy(shortcuts = shortcuts.backupMappings(account))
+        val phone = enabled.copy(shortcuts = emptyMap())
+        for (backup in listOf(legacy, phone)) {
+            adapter.prepare(backup, playback).apply()
+            assertFalse(LiveTvExperiment(local).guide.value.keepMultiviewPlaying)
+        }
+        adapter.prepare(enabled, setOf(LiveTvBackupCategory.Guide, LiveTvBackupCategory.Shortcuts)).apply()
+        assertFalse(live.guide.value.keepMultiviewPlaying)
+        val change = adapter.prepare(enabled, playback)
+        change.apply()
+        assertTrue(LiveTvExperiment(local).guide.value.keepMultiviewPlaying)
+        change.rollback()
+        assertFalse(live.guide.value.keepMultiviewPlaying)
+        live.setGuide(live.guide.value.copy(keepMultiviewPlaying = true))
+        val preview = store.previewBackup(disabled, password, adapter)
+        assertFalse(LiveTvBackupCategory.Playback in preview.selected)
+        store.restoreBackup(store.selectBackup(preview, playback))
+        assertFalse(LiveTvExperiment(local).guide.value.keepMultiviewPlaying)
     }
 
     @Test fun mobileBackupChangesOnlyPortableSettingsEvenWhenAllCategoriesAreSelected() {

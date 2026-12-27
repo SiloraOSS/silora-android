@@ -3198,7 +3198,7 @@ private enum class LiveTvSection(@StringRes val title: Int, @StringRes val summa
     Interface(R.string.live_tv_interface_epg, R.string.live_tv_interface_summary),
 }
 
-private enum class LiveTvPicker {
+internal enum class LiveTvPicker {
     StartupBuffer, MaximumBuffer, AdaptiveTarget, AdaptiveSpeed,
     ForwardSkip, GuideInactivity, PlaylistLayout, ProgramFocus,
 }
@@ -3528,7 +3528,7 @@ private fun LiveTvGeneralRows(
 }
 
 @Composable
-private fun LiveTvPlaybackRows(
+internal fun LiveTvPlaybackRows(
     guide: LiveGuideOptions,
     liveTv: LiveTvExperiment,
     firstFocusRequester: FocusRequester,
@@ -3577,6 +3577,12 @@ private fun LiveTvPlaybackRows(
         onCheckedChange = { liveTv.setGuide(guide.copy(preloadNextReplay = it)) },
     )
     SettingsFooterText(stringResource(R.string.live_tv_preload_next_replay_footer))
+    SettingsToggleRow(
+        label = stringResource(R.string.live_tv_keep_multiview_playing),
+        checked = guide.keepMultiviewPlaying,
+        onCheckedChange = { liveTv.setGuide(guide.copy(keepMultiviewPlaying = it)) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_keep_multiview_playing_footer))
     SettingsToggleRow(
         label = stringResource(R.string.live_tv_prefer_surround_sound),
         checked = guide.preferSurroundSound,

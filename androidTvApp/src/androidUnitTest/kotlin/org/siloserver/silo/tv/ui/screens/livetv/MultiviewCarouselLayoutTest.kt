@@ -11,9 +11,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -22,6 +24,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.allViews
 import androidx.media3.ui.PlayerView
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -76,6 +79,69 @@ class MultiviewCarouselLayoutTest {
             ui.mainClock.advanceTimeByFrame()
             label("Two").top
         }
+    }
+
+    @Test fun expandedCarouselCenterKeepsItsSurfaceAcrossBothImmediateAndTimedOutReturns() {
+        checkFullScreenReturn(pictures(4, 1).reversed(), inset = null)
+    }
+
+    @Test fun expandedSwappedInsetKeepsItsSurfaceAcrossBothImmediateAndTimedOutReturns() {
+        checkFullScreenReturn(pictures(2, 0).reversed(), inset = InsetCorner.BottomLeft)
+    }
+
+    private fun checkFullScreenReturn(original: List<MultiviewPicture>, inset: InsetCorner?) {
+        val lineup = mutableStateOf(original)
+        val expanded = mutableStateOf(false)
+        ui.setContent {
+            MultiviewLayout(lineup.value, inset = inset?.takeIf { lineup.value.size == 2 },
+                carousel = inset == null, hideScores = false, idle = false, expanded = expanded.value)
+        }
+        val before = playerBounds()
+        assertEquals(original.size, before.size)
+        val selected = original.single { it.selected }
+        val watched = if (inset == null) before.maxBy { it.value.width() }.key
+            else before.minBy { it.value.width() }.key
+        val surface = ui.runOnIdle { checkNotNull(watched.videoSurfaceView) }
+        val screen = ui.runOnIdle { checkNotNull(ui.activity.findViewById<View>(android.R.id.content)).windowBounds() }
+        val labels = original.map { label(it.channel.name) }
+
+        fun checkExpanded(expected: Set<PlayerView>) {
+            val zoom = playerBounds()
+            assertEquals(expected, zoom.keys)
+            assertEquals(screen, zoom.getValue(watched))
+            zoom.filterKeys { it !== watched }.values.forEach { assertTrue(it.right <= screen.left) }
+            original.forEach { ui.onNodeWithText(it.channel.name).assertDoesNotExist() }
+            arrow("Down").assertDoesNotExist()
+            ui.runOnIdle {
+                assertSame(surface, watched.videoSurfaceView)
+                assertTrue(surface.isAttachedToWindow)
+            }
+        }
+
+        ui.runOnIdle { expanded.value = true }
+        checkExpanded(before.keys)
+        ui.runOnIdle { expanded.value = false }
+        assertEquals(before, playerBounds())
+        assertEquals(labels, original.map { label(it.channel.name) })
+
+        // At timeout the selected player becomes the sole primary. Back restores
+        // every physical position before the returning channels have a frame.
+        ui.runOnIdle { expanded.value = true }
+        checkExpanded(before.keys)
+        ui.runOnIdle { lineup.value = listOf(selected) }
+        checkExpanded(setOf(watched))
+        ui.runOnIdle {
+            lineup.value = original.map { if (it.selected) it else it.copy(loading = true) }
+            expanded.value = false
+        }
+        val loading = playerBounds()
+        assertEquals(before.getValue(watched), loading.getValue(watched))
+        assertEquals(before.values.toSet(), loading.values.toSet())
+        ui.onAllNodesWithText("Tuning…").assertCountEquals(original.size - 1)
+        ui.runOnIdle { lineup.value = original }
+        assertEquals(loading, playerBounds())
+        assertEquals(labels, original.map { label(it.channel.name) })
+        ui.runOnIdle { assertSame(surface, watched.videoSurfaceView) }
     }
 
     @Test fun movingTheInsetKeepsBothViewsAndClearsTheMainLabelAtEveryPhysicalCornerInRtl() {

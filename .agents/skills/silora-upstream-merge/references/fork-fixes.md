@@ -962,6 +962,27 @@ on independent accounts and the lowest limit across mirrors. Count local
 reservations even when active_cons is zero. Keep provider checks off the
 browsing path and wait for transport release before reusing a slot.
 
+For temporary TV full screen, keep the selected player and the background
+surfaces attached in `LivePictures`. In `MultiviewControls`, the menu and
+hold-OK share one expansion. Holding OK again exits to the visible player. Bypass the
+30-second wake press here. Back in `TvLiveScreen` should reveal the existing
+pictures, including the selected sound, swaps and inset corner. After 15
+minutes regardless of input, or immediately with background playback off,
+promote a selected secondary using its existing transport and release only
+the other players. Preserve playlist-qualified order, sports origin and the
+original Back destination. Reopen missing channels serially through
+`LiveMultiview.add` on return. Cancel on exit and profile change. Check
+`MultiviewCarouselControlsTest`, `MultiviewCarouselLayoutTest` and the
+[MV3 probe](../../../../scripts/multiview/README.md#mv3-viewer-controls)
+with either the primary or a secondary expanded.
+
+Check the default-on Playback switch in `LiveTvPlaybackRows` and
+`LiveTvExperimentTest`. Keep the v2–5 JSON shape. `TvLiveTvBackupSettings`
+uses the extensible TV map for `playback_keep_multiview_playing`. Only
+restoring Playback applies it. Older files and phone exports omit the entry
+and keep the destination value. Verify both values, rollback and category
+selection in `TvLiveTvBackupSettingsTest`.
+
 Keep Carousel TV-only under `tv-iptv`. Standard is the default for three
 pictures and the grid. Save explicit changes with `LiveTvStore` per account
 and profile. In `MultiviewControls` and `MultiviewPanels`, offer Carousel

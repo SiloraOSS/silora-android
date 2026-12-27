@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,6 +50,19 @@ private sealed interface Panel {
 private class EventPicker(val replacing: ChannelKey?)
 
 internal const val MULTIVIEW_IDLE_MS = 30_000L
+internal const val MULTIVIEW_BACKGROUND_MS = 15 * 60_000L
+
+// Keep only channel metadata across the timeout. The session owns all players.
+private class ExpandedPicture(
+    val channel: LiveChannel,
+    val lineup: List<LiveChannel>,
+    val sports: Set<ChannelKey>,
+    keepPlaying: Boolean,
+) {
+    val deadline = if (keepPlaying) SystemClock.uptimeMillis() + MULTIVIEW_BACKGROUND_MS else null
+    var returning by mutableStateOf(false)
+    var hints by mutableIntStateOf(1)
+}
 
 // The activity handles Back before the player. Both paths must consume the
 // whole wake-up press, including long-press repeats and the matching release.
@@ -102,6 +116,8 @@ internal class MultiviewControls(
     val session: LiveMultiview<LiveTile>,
     private val store: LiveTvStore? = null,
     private val delayed: () -> Boolean = { false },
+    private val primaryFromSports: () -> Boolean = { false },
+    private val keepPlaying: () -> Boolean = { true },
     private val showLogos: () -> Boolean = { true },
     private val onStorageFailure: () -> Unit = {},
 ) {
@@ -114,6 +130,9 @@ internal class MultiviewControls(
     private class Selection(val key: ChannelKey, val replacing: Boolean)
     private var selectNew by mutableStateOf<Selection?>(null)
     private var order by mutableStateOf(emptyList<ChannelKey>())
+    private var expansion by mutableStateOf<ExpandedPicture?>(null)
+    val expandedKey get() = expansion?.takeUnless { it.returning }?.channel?.key
+    val expanded get() = expandedKey != null
     private var preferCarousel by mutableStateOf<Boolean?>(if (store == null) false else null)
     private var pair by mutableStateOf(if (store == null) TvMultiviewPair() else null)
     private val layoutWrites = Mutex()
@@ -141,12 +160,14 @@ internal class MultiviewControls(
         val choice = pair ?: return null
         if (!choice.pip || !active) return null
         // Keep the pair in place while a third picture awaits admission.
-        val extras = if (checkingAddition) session.slots.count { it.tile != null }
+        val extras = expansion?.let { it.lineup.size - 1 }
+            ?: if (checkingAddition) session.slots.count { it.tile != null }
             else session.slots.size + if (replacement != null) 1 else 0
         if (extras != 1) return null
         return (panel as? Panel.MoveInset)?.corner ?: choice.corner
     }
     val carousel get() = preferCarousel == true && when {
+        expansion != null -> order.size >= 3
         // Reserve the outgoing primary's place across the composition in
         // which a survivor takes ownership, before the next tune starts.
         replacement != null -> session.slots.isNotEmpty()
@@ -158,8 +179,9 @@ internal class MultiviewControls(
     // Don't rearrange the existing pictures just to check provider capacity.
     val checkingAddition get() = preferCarousel == true && selectNew?.replacing == false &&
         session.slots.any { it.channel.key == selectNew?.key && it.tile == null }
-    val active get() = session.reserved != null || replacement != null
-    val modal get() = panel != null || session.problem != null || refused != null
+    val active get() = session.reserved != null || replacement != null || expansion != null
+    private val issue get() = if (expansion == null) session.problem ?: refused else null
+    val modal get() = panel != null || issue != null
 
     fun open() {
         playlist = null
@@ -185,6 +207,7 @@ internal class MultiviewControls(
     fun exit() {
         dismiss()
         idle.reset()
+        expansion = null
         pendingSound = null
         returnReplacement = null
         session.remove()
@@ -240,6 +263,7 @@ internal class MultiviewControls(
     // Select a successor before the failed player's audio renderer goes
     // away. Otherwise the audio owner would briefly return to the primary.
     fun losingExtra(primary: LiveChannel, key: ChannelKey) {
+        if (expansion?.channel?.key == key) expansion = null
         if (carousel && (selected(primary).key == key || pendingSound != null)) {
             survivor(primary, key)?.let { listen(primary, it.key) }
         }
@@ -251,18 +275,43 @@ internal class MultiviewControls(
         // An ending callback from the outgoing player must not start a
         // reconnect while a new primary is waiting for its lifecycle effect.
         if (incoming != null) return true
-        if (!carousel) return false
-        val next = survivor(primary, primary.key) ?: return false
+        val visit = expansion
+        if (visit == null && !carousel) return false
+        val next = survivor(primary, primary.key) ?: run {
+            // A provider check for the old player cannot continue through a
+            // primary reconnect. Leave recovery in charge of the only feed.
+            if (visit?.returning == true) exit()
+            return false
+        }
         // An outstanding account check captures the old primary. Once open,
         // even a tile awaiting its first frame belongs to the surviving group.
         session.slots.filter { it.tile == null }.forEach { session.removeOne(it.channel.key) }
+        if (visit != null && next.key == visit.channel.key) {
+            // The background owner failed. Keep watching the selected stream
+            // and include the missing channel in the eventual return.
+            promoteExpanded(primary, visit, tune, keepOthers = true)
+            return true
+        }
+        expansion = null
         promote(next, tune, keepOthers = true)
         refused = problem ?: MultiviewProblem.Playback
         return true
     }
 
     fun leave(tune: (LiveChannel) -> Unit) {
+        val visit = expansion
+        if (visit != null && !visit.returning) {
+            ok.cancel()
+            session.clearProblem()
+            // A release can be between promotion and claim when Back arrives.
+            if (incoming == null && session.slots.size == visit.lineup.size - 1) expansion = null
+            else visit.returning = true
+            return
+        }
         if (incoming != null) return
+        // A second Back can arrive after the original picture has returned
+        // but while a different subscription check is still pending.
+        expansion = null
         val replacement = returnReplacement?.let(::tile)
         if (replacement?.usable() == true) promote(replacement.channel, tune, keepOthers = false)
         else exit()
@@ -270,8 +319,9 @@ internal class MultiviewControls(
 
     fun pictures(engine: ExoPlayer?, primary: LiveChannel, sources: MultiviewSources?): List<MultiviewPicture> {
         if (!active) return listOf(MultiviewPicture(engine, primary, selected = true, loading = false, source = null))
-        val center = selected(primary).key
-        return channels(primary).mapNotNull { channel ->
+        val items = expansion?.takeIf { it.returning }?.lineup ?: channels(primary)
+        val center = expansion?.channel?.key?.takeIf { key -> items.any { it.key == key } } ?: selected(primary).key
+        return items.mapNotNull { channel ->
             val original = channel.key == primary.key
             val extra = tile(channel.key)
             if (!original && extra == null && checkingAddition) return@mapNotNull null
@@ -312,14 +362,72 @@ internal class MultiviewControls(
 
     private fun expand(primary: LiveChannel, tune: (LiveChannel) -> Unit) {
         val current = selected(primary)
-        if (current.key == primary.key) exit() else promote(current, tune, keepOthers = false)
+        val lineup = channels(primary)
+        if (lineup.size < 2 || session.slots.any { it.tile?.usable() != true }) return dismiss()
+        val sports = buildSet {
+            if (primaryFromSports()) add(primary.key)
+            for (slot in session.slots) if (slot.fromSports) add(slot.channel.key)
+        }
+        dismiss()
+        idle.reset()
+        // The first decoded Carousel frame can precede the sound effect in Panels.
+        if (pendingSound != null || selectNew != null) listen(primary, current.key)
+        selectNew = null
+        order = lineup.map { it.key }
+        val visit = ExpandedPicture(current, lineup, sports, keepPlaying())
+        expansion = visit
+        if (visit.deadline == null) releaseBackground(primary, visit, tune)
+    }
+
+    private fun releaseBackground(primary: LiveChannel, visit: ExpandedPicture, tune: (LiveChannel) -> Unit) {
+        // The original owner can fail just before the deadline. The selected
+        // tile is already out of the session even before the next composition.
+        if (tile(visit.channel.key) == null) session.remove()
+        else promoteExpanded(primary, visit, tune, keepOthers = false)
+    }
+
+    private fun promoteExpanded(
+        primary: LiveChannel,
+        visit: ExpandedPicture,
+        tune: (LiveChannel) -> Unit,
+        keepOthers: Boolean,
+    ) {
+        // A subsequent Back from the restored layout still exits to the original picture.
+        returnReplacement = (returnReplacement ?: primary.key).takeUnless { it == visit.channel.key }
+        promote(visit.channel, tune, keepOthers)
+    }
+
+    private suspend fun restorePictures(visit: ExpandedPicture, primary: ChannelKey) {
+        // Admission is serialized. Give each subscription its own chance even
+        // when an earlier one is unavailable. Keep the first refusal with the
+        // correct playlist for the Connection limit action.
+        var failure: MultiviewProblem? = null
+        for (channel in visit.lineup) {
+            if (expansion !== visit || incoming != null) return
+            if (channel.key == primary || tile(channel.key) != null) continue
+            session.add(channel, afterPromotion = true, fromSports = channel.key in visit.sports)
+            snapshotFlow { session.slots.none { it.tile == null } }.first { it }
+            if (expansion !== visit || incoming != null) return
+            if (session.problem != null && failure == null) {
+                failure = session.problem
+                playlist = channel.playlist
+            }
+        }
+        session.clearProblem()
+        refused = failure
+        expansion = null
     }
 
     fun incomingPlayer(key: ChannelKey): ExoPlayer? =
         incoming?.takeIf { it.channel.key == key && it.usable() }?.player
 
     fun claim(key: ChannelKey): PromotedChannel? {
-        val tile = incoming ?: return null
+        val tile = incoming ?: run {
+            // A fresh tune can replace an owner without a normal promotion.
+            val visit = expansion
+            if (visit != null && (visit.returning || visit.channel.key != key)) exit()
+            return null
+        }
         incoming = null
         if (tile.channel.key != key || tile.player.playerError != null || tile.player.playbackState == Player.STATE_ENDED) {
             tile.close()
@@ -337,6 +445,27 @@ internal class MultiviewControls(
 
     fun handle(key: KeyEvent, primary: LiveChannel, tune: (LiveChannel) -> Unit): Boolean {
         if (!active && !modal) return false
+        val visit = expansion
+        if (visit != null) {
+            // The ordinary controls belong to the original tune, which may
+            // be off screen. Hold OK again to keep only the visible picture.
+            when (key.keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                KeyEvent.KEYCODE_BUTTON_A -> if (!visit.returning && incoming == null) {
+                    ok.handle(key, { visit.hints++ }) {
+                        expansion = null
+                        if (visit.channel.key == primary.key) exit()
+                        else promote(visit.channel, tune, keepOthers = false)
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN,
+                KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                KeyEvent.KEYCODE_INFO -> if (key.action == KeyEvent.ACTION_DOWN && key.repeatCount == 0) visit.hints++
+                else -> return false
+            }
+            return true
+        }
         if (active && !modal && idle.consume(key)) return true
         if (key.keyCode == KeyEvent.KEYCODE_BACK) return false
         val move = panel as? Panel.MoveInset
@@ -384,7 +513,7 @@ internal class MultiviewControls(
     @Composable
     fun Panels(primary: LiveChannel, sources: MultiviewSources, tune: (LiveChannel) -> Unit) {
         val latestSources by rememberUpdatedState(sources)
-        val problem = session.problem ?: refused
+        val problem = issue
         val pending = selectNew?.key?.let(::tile)
         val slots = session.slots
         val scope = rememberCoroutineScope()
@@ -416,8 +545,11 @@ internal class MultiviewControls(
             delay(target.deadline - SystemClock.uptimeMillis())
             if (pendingSound === target) listen(primary, target.key)
         }
-        idle.Track(active && !modal)
-        LaunchedEffect(slots, pending?.ready, active, problem, replacement, primary.key, incoming) {
+        idle.Track(active && !modal && expansion == null)
+        val visit = expansion
+        if (visit != null) ExpandedPlayback(visit, primary, sources, tune)
+        LaunchedEffect(slots, pending?.ready, active, problem, replacement, primary.key, incoming, visit) {
+            if (expansion != null) return@LaunchedEffect
             // A promotion can finish between composition and this effect.
             // Read both sides of the handoff from the same snapshot.
             val remaining = session.slots.map { it.channel.key } + listOfNotNull(replacement?.channel?.key)
@@ -447,6 +579,7 @@ internal class MultiviewControls(
         }
         val limit = {
             session.clearProblem()
+            refused = null
             panel = Panel.Limit
         }
         if (problem != null) {
@@ -631,6 +764,35 @@ internal class MultiviewControls(
             }
             Panel.Limit -> Limit(sources, source)
             null -> Unit
+        }
+    }
+
+    @Composable
+    private fun ExpandedPlayback(
+        visit: ExpandedPicture,
+        primary: LiveChannel,
+        sources: MultiviewSources,
+        tune: (LiveChannel) -> Unit,
+    ) {
+        if (visit.returning) {
+            if (incoming == null) LaunchedEffect(visit, primary.key) { restorePictures(visit, primary.key) }
+            return
+        }
+        val latestPrimary by rememberUpdatedState(primary)
+        val latestTune by rememberUpdatedState(tune)
+        if (visit.deadline != null) LaunchedEffect(visit) {
+            delay(visit.deadline - SystemClock.uptimeMillis())
+            if (expansion !== visit || visit.returning) return@LaunchedEffect
+            releaseBackground(latestPrimary, visit, latestTune)
+        }
+        if (visit.hints != 0) {
+            LaunchedEffect(visit, visit.hints) {
+                delay(4_000)
+                visit.hints = 0
+            }
+            ExpandedPictureHints(visit.channel,
+                sources.takeIf { it.keys.size > 1 }?.name(visit.channel.playlist),
+                sources.hideSportsScores() || scoresProtected)
         }
     }
 

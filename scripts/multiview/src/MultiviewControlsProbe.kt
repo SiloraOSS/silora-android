@@ -44,6 +44,7 @@ class MultiviewControlsProbe : ComponentActivity() {
             showPreview = intent.getBooleanExtra("preview", true),
             localTimeshift = intent.getBooleanExtra("rewind", false),
             adaptiveBuffering = intent.getBooleanExtra("adaptive", false),
+            keepMultiviewPlaying = intent.getBooleanExtra("keepPlaying", true),
             showChannelNumbers = true,
             showLogos = false,
             debugLogging = true,

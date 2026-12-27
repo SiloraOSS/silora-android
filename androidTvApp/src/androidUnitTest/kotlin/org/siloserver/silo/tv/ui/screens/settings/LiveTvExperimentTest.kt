@@ -7,9 +7,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -40,6 +43,7 @@ import org.siloserver.silo.tv.data.preferences.GuideFocusStyle
 import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
 import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
+import org.siloserver.silo.tv.ui.screens.livetv.MULTIVIEW_BACKGROUND_MS
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -239,6 +243,29 @@ class LiveTvExperimentTest {
         assertTrue(saved.adaptiveBuffering)
         liveTv.setGuide(saved.copy(preferSurroundSound = false))
         assertFalse(LiveTvExperiment(prefs).guide.value.preferSurroundSound)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-mdpi")
+    fun keepMultiviewPlayingDefaultsOnAndPersistsIndependentlyOfPreload() {
+        val prefs = ui.activity.getSharedPreferences("live_tv_multiview_playback", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("live_tv_preload_next_replay", false).apply()
+        val liveTv = LiveTvExperiment(prefs)
+        val focus = FocusRequester()
+        ui.setContent {
+            val guide by liveTv.guide.collectAsState()
+            Column { LiveTvPlaybackRows(guide, liveTv, focus) {} }
+        }
+        val toggle = ui.onNodeWithText("Keep other Multiview streams playing in full screen")
+        ui.onNodeWithText("play silently for ${MULTIVIEW_BACKGROUND_MS / 60_000L} minutes", substring = true).assertExists()
+        toggle.assertIsOn().performSemanticsAction(SemanticsActions.OnClick)
+        toggle.assertIsOff()
+        assertFalse(LiveTvExperiment(prefs).guide.value.keepMultiviewPlaying)
+        toggle.performSemanticsAction(SemanticsActions.OnClick)
+        toggle.assertIsOn()
+        val saved = LiveTvExperiment(prefs).guide.value
+        assertTrue(saved.keepMultiviewPlaying)
+        assertFalse(saved.preloadNextReplay)
     }
 
     @Test fun guideInactivityDefaultsToTenMinutesAndCanBeTurnedOff() {

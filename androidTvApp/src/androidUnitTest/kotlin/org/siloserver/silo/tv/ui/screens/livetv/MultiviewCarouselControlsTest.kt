@@ -69,7 +69,8 @@ class MultiviewCarouselControlsTest {
         LiveChannel(index + 1L, name, playlist = playlist.key)
     }
     private val session = LiveMultiview<LiveTile>()
-    private var controls by mutableStateOf(MultiviewControls(session))
+    private var keepPlaying = true
+    private var controls by mutableStateOf(MultiviewControls(session, keepPlaying = { keepPlaying }))
     private lateinit var store: LiveTvStore
     private val playback = TestCoroutineScheduler()
     private val scope = CoroutineScope(StandardTestDispatcher(playback))
@@ -184,6 +185,309 @@ class MultiviewCarouselControlsTest {
         ui.onNodeWithText("Move small picture").assertDoesNotExist()
         click("Picture in picture")
         ui.runOnIdle { assertEquals(InsetCorner.TopRight, controls.inset) }
+    }
+
+    @Test fun fullScreenMenuAndBackKeepBothSwappedPicturesAndTheirSoundAfterIdle() {
+        startInset()
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Swap positions")
+        val before = ui.runOnIdle { controls.pictures(owner, primary, null) }
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Full screen")
+        ui.mainClock.advanceTimeBy(MULTIVIEW_IDLE_MS + 500)
+        ui.runOnIdle {
+            assertTrue(controls.expanded)
+            assertFalse(controls.idle.dimmed)
+            assertFalse(controls.modal)
+            assertEquals(before, controls.pictures(owner, primary, null))
+            expectOnlyAudio("Two")
+            controls.leave(onTune)
+            assertFalse(controls.expanded)
+            assertEquals(InsetCorner.TopRight, controls.inset)
+            assertEquals(before, controls.pictures(owner, primary, null))
+        }
+        ui.mainClock.advanceTimeBy(MULTIVIEW_BACKGROUND_MS)
+        ui.runOnIdle { assertEquals(before, controls.pictures(owner, primary, null)) }
+    }
+
+    @Test fun holdingOkThroughARotationKeepsTheCenterAndOnlyReopensOthersAfterFifteenMinutes() {
+        addFourth()
+        val before = ui.runOnIdle { controls.pictures(owner, primary, null) }
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        press(KeyEvent.KEYCODE_DPAD_CENTER, held = true)
+        ui.mainClock.advanceTimeBy(14 * 60_000L)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        ui.runOnIdle {
+            assertTrue(controls.expanded)
+            assertEquals(before.map { it.engine }, controls.pictures(owner, primary, null).map { it.engine })
+            expectOnlyAudio("Three")
+        }
+        ui.mainClock.advanceTimeBy(61_000)
+        ui.runOnIdle {
+            assertTrue(controls.expanded)
+            assertSame(before[2].engine, owner)
+            assertTrue(before.filterIndexed { i, _ -> i != 2 }.all { it.engine!!.isReleased })
+            assertTrue(session.slots.isEmpty())
+            assertTrue(owner.audioEnabled)
+            controls.leave(onTune)
+            assertEquals(before.map { it.channel }, controls.pictures(owner, primary, null).map { it.channel })
+        }
+        repeat(3) { ui.runOnIdle { playback.advanceUntilIdle() } }
+        ui.runOnIdle {
+            assertFalse(controls.expanded)
+            assertTrue(controls.carousel)
+            val after = controls.pictures(owner, primary, null)
+            assertEquals(before.map { it.channel }, after.map { it.channel })
+            assertSame(before[2].engine, after[2].engine)
+            assertTrue(after.all { it.engine?.isReleased == false })
+            expectOnlyAudio("Three")
+            controls.leave(onTune)
+            assertSame(after.first().engine, owner)
+        }
+    }
+
+    private fun expandSecond() {
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        ui.mainClock.advanceTimeBy(300)
+        press(KeyEvent.KEYCODE_DPAD_CENTER, held = true)
+        ui.runOnIdle {
+            assertTrue(controls.expanded)
+            expectOnlyAudio("Two")
+        }
+    }
+
+    @Test fun disabledBackgroundPlaybackReleasesImmediatelyAndBackRestoresTheSwappedPair() {
+        keepPlaying = false
+        startInset()
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Swap positions")
+        val before = ui.runOnIdle { controls.pictures(owner, primary, null) }
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Full screen")
+        ui.runOnIdle {
+            assertTrue(controls.expanded)
+            assertSame(before.first().engine, owner)
+            assertTrue(before.last().engine!!.isReleased)
+            assertTrue(session.slots.isEmpty())
+            controls.leave(onTune)
+        }
+        ui.runOnIdle { playback.advanceUntilIdle() }
+        ui.runOnIdle {
+            assertEquals(before.map { it.channel }, controls.pictures(owner, primary, null).map { it.channel })
+            assertSame(before.first().engine, owner)
+            assertEquals(InsetCorner.TopRight, controls.inset)
+            expectOnlyAudio("Two")
+        }
+    }
+
+    @Test fun backDuringTheImmediateHandoffWaitsForTheSelectedPlayerToBeClaimed() {
+        keepPlaying = false
+        val before = ui.runOnIdle { controls.pictures(owner, primary, null) }
+        var requested: LiveChannel? = null
+        onTune = { requested = it }
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_DPAD_CENTER, held = true)
+        ui.runOnIdle {
+            assertEquals(channels[1], requested)
+            assertTrue(session.slots.isEmpty())
+            controls.leave(onTune)
+        }
+        ui.runOnIdle {
+            assertTrue(session.slots.isEmpty())
+            promote(checkNotNull(requested))
+        }
+        repeat(2) { ui.runOnIdle { playback.advanceUntilIdle() } }
+        ui.runOnIdle {
+            val after = controls.pictures(owner, primary, null)
+            assertEquals(before.map { it.channel }, after.map { it.channel })
+            assertTrue(controls.carousel)
+            assertSame(before[1].engine, owner)
+            assertTrue(after.all { it.engine?.isReleased == false })
+            expectOnlyAudio("Two")
+        }
+    }
+
+    @Test fun disablingBackgroundPlaybackAlsoKeepsTheOriginalPrimaryWithoutRetuning() {
+        keepPlaying = false
+        val original = owner
+        press(KeyEvent.KEYCODE_DPAD_CENTER, held = true)
+        ui.runOnIdle {
+            assertTrue(controls.expanded)
+            assertTrue(session.slots.isEmpty())
+            assertSame(original, owner)
+            controls.leave(onTune)
+        }
+        repeat(2) { ui.runOnIdle { playback.advanceUntilIdle() } }
+        ui.runOnIdle {
+            assertSame(original, owner)
+            assertTrue(controls.carousel)
+            expectOnlyAudio("One")
+        }
+    }
+
+    @Test fun expandedControlsPassThroughVolumeAndLetTheViewerKeepOnlyTheSelectedStream() {
+        expandSecond()
+        val selected = ui.runOnIdle {
+            assertFalse(controls.handle(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP), primary, onTune))
+            checkNotNull(session.extra).player
+        }
+        ui.mainClock.advanceTimeBy(5_000)
+        ui.onNodeWithText("Exit Multiview").assertDoesNotExist()
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        ui.onNodeWithText("Exit Multiview").assertExists()
+        ui.runOnIdle {
+            assertTrue(controls.expanded)
+            controls.handle(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER), primary, onTune)
+            val held = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 1)
+            controls.handle(KeyEvent.changeFlags(held, KeyEvent.FLAG_LONG_PRESS), primary, onTune)
+            assertFalse(controls.active)
+            assertSame(selected, owner)
+            assertTrue(owner.audioEnabled)
+            assertTrue(session.slots.isEmpty())
+        }
+    }
+
+    @Test fun secondBackDuringRestoreKeepsTheReadmittedOriginalAndCancelsRemainingChecks() {
+        addFourth()
+        press(KeyEvent.KEYCODE_DPAD_CENTER, held = true)
+        ui.mainClock.advanceTimeBy(MULTIVIEW_BACKGROUND_MS + 500)
+        ui.runOnIdle {
+            assertEquals("Four", primary.name)
+            assertTrue(session.slots.isEmpty())
+            controls.leave(onTune)
+        }
+        // One has opened, Two is waiting on the provider and Three is still queued.
+        ui.runOnIdle { playback.advanceUntilIdle() }
+        val original = ui.runOnIdle {
+            val restored = checkNotNull(session.extra)
+            assertEquals("One", restored.channel.name)
+            assertTrue(session.slots.single { it.channel.name == "Two" }.tile == null)
+            controls.leave(onTune)
+            assertFalse(controls.active)
+            restored.player
+        }
+        ui.runOnIdle { playback.advanceUntilIdle() }
+        ui.runOnIdle {
+            assertSame(original, owner)
+            assertTrue(owner.audioEnabled)
+            assertFalse(controls.active)
+            assertFalse(controls.modal)
+            assertTrue(session.slots.isEmpty())
+        }
+    }
+
+    @Test fun aMutedSecondaryFailureWaitsForBackAndOnlyReopensThatPicture() {
+        expandSecond()
+        val before = ui.runOnIdle { controls.pictures(owner, primary, null) }
+        ui.runOnIdle {
+            checkNotNull(session.slots.last().tile).onPlaybackStateChanged(Player.STATE_ENDED)
+            shadowOf(Looper.getMainLooper()).idle()
+            playback.advanceUntilIdle()
+        }
+        ui.runOnIdle {
+            assertTrue(controls.expanded)
+            assertFalse(controls.modal)
+            assertTrue(before.last().engine!!.isReleased)
+            assertEquals(before.take(2), controls.pictures(owner, primary, null))
+            expectOnlyAudio("Two")
+            controls.leave(onTune)
+        }
+        ui.runOnIdle { playback.advanceUntilIdle() }
+        ui.runOnIdle {
+            val after = controls.pictures(owner, primary, null)
+            assertEquals(before.map { it.channel }, after.map { it.channel })
+            assertEquals(before.take(2), after.take(2))
+            assertTrue(after.last().engine?.isReleased == false)
+            assertTrue(controls.carousel)
+            assertFalse(controls.modal)
+            expectOnlyAudio("Two")
+        }
+    }
+
+    @Test fun aMutedPrimaryFailureKeepsTheExpandedPlayerAndTheOriginalDeadline() {
+        expandSecond()
+        val before = ui.runOnIdle { controls.pictures(owner, primary, null) }
+        ui.mainClock.advanceTimeBy(14 * 60_000L)
+        ui.runOnIdle {
+            assertTrue(controls.losingPrimary(primary, ::promote, null))
+            assertSame(before[1].engine, owner)
+            assertSame(before[2].engine, session.extra?.player)
+            assertTrue(before[0].engine!!.isReleased)
+            assertTrue(controls.expanded)
+            assertFalse(controls.modal)
+            expectOnlyAudio("Two")
+        }
+        ui.mainClock.advanceTimeBy(61_000)
+        ui.runOnIdle {
+            assertTrue(controls.expanded)
+            assertTrue(before[2].engine!!.isReleased)
+            assertSame(before[1].engine, owner)
+            assertTrue(owner.audioEnabled)
+            controls.leave(onTune)
+        }
+        repeat(2) { ui.runOnIdle { playback.advanceUntilIdle() } }
+        ui.runOnIdle {
+            val after = controls.pictures(owner, primary, null)
+            assertEquals(before.map { it.channel }, after.map { it.channel })
+            assertSame(before[1].engine, after[1].engine)
+            assertTrue(after.all { it.engine?.isReleased == false })
+            expectOnlyAudio("Two")
+        }
+    }
+
+    @Test fun restoringAfterTheLimitDropsKeepsTheFullScreenPrimaryAndReportsTheRefusal() {
+        val original = owner
+        press(KeyEvent.KEYCODE_DPAD_CENTER, held = true)
+        ui.mainClock.advanceTimeBy(MULTIVIEW_BACKGROUND_MS + 500)
+        ui.runOnIdle {
+            assertTrue(session.slots.isEmpty())
+            counts = XtreamConnections(2, 1)
+            controls.leave(onTune)
+        }
+        repeat(2) { ui.runOnIdle { playback.advanceUntilIdle() } }
+        ui.onNodeWithText(ui.activity.getString(org.siloserver.silo.tv.R.string.live_mv_full)).assertExists()
+        ui.runOnIdle {
+            assertTrue(controls.modal)
+            controls.back()
+            assertSame(original, owner)
+            assertTrue(owner.audioEnabled)
+            assertEquals(listOf("One", "Two"), controls.pictures(owner, primary, null).map { it.channel.name })
+        }
+    }
+
+    @Test fun losingTheOnlyPlayerDuringReturnCancelsChecksBeforeNormalRecovery() {
+        keepPlaying = false
+        expandSecond()
+        ui.runOnIdle { controls.leave(onTune) }
+        ui.runOnIdle {
+            assertEquals(channels.first().key, session.reserved)
+            assertFalse(controls.losingPrimary(primary, onTune, null))
+            playback.advanceUntilIdle()
+        }
+        ui.runOnIdle {
+            assertFalse(controls.active)
+            assertFalse(controls.modal)
+            assertTrue(session.slots.isEmpty())
+        }
+    }
+
+    @Test fun leavingLiveTvDuringReadmissionCancelsTheLineupAndAnyPendingConnections() {
+        press(KeyEvent.KEYCODE_DPAD_CENTER, held = true)
+        ui.mainClock.advanceTimeBy(MULTIVIEW_BACKGROUND_MS + 500)
+        ui.runOnIdle { controls.leave(onTune) }
+        ui.runOnIdle {
+            assertEquals(channels[1].key, session.reserved)
+            controls.dispose()
+            playback.advanceUntilIdle()
+        }
+        ui.runOnIdle {
+            assertFalse(controls.active)
+            assertFalse(controls.expanded)
+            assertFalse(controls.modal)
+            assertTrue(session.slots.isEmpty())
+        }
     }
 
     @Test fun returningFromCarouselOrStartingANewPairRestoresTheConfirmedInset() {
@@ -421,6 +725,24 @@ class MultiviewCarouselControlsTest {
         requestFourth()
         ui.runOnIdle { playback.runCurrent() }
         ui.waitForIdle()
+        expect("Four")
+    }
+
+    @Test fun holdingOkOnTheFirstFrameCommitsSoundToTheNewCenterBeforeExpanding() {
+        renderOnOpen = false
+        requestFourth()
+        ui.runOnIdle { playback.runCurrent() }
+        // Freeze Compose between the first frame and the automatic sound switch.
+        ui.mainClock.autoAdvance = false
+        ui.runOnUiThread { checkNotNull(session.slots.last().tile).onRenderedFirstFrame() }
+        expect("Four", sound = "One")
+        press(KeyEvent.KEYCODE_DPAD_CENTER, held = true)
+        ui.runOnUiThread {
+            assertTrue(controls.expanded)
+            expectOnlyAudio("Four")
+            controls.leave(onTune)
+        }
+        ui.mainClock.advanceTimeBy(300)
         expect("Four")
     }
 

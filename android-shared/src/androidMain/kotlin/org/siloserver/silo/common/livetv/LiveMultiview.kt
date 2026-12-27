@@ -55,7 +55,7 @@ class LiveMultiview<T : AutoCloseable>(
         val open: (LiveChannel, (MultiviewProblem) -> Unit) -> T?,
     )
 
-    class Slot<T> internal constructor(val channel: LiveChannel, internal val fromSports: Boolean) {
+    class Slot<T> internal constructor(val channel: LiveChannel, val fromSports: Boolean) {
         internal var check: Job? = null
         var tile by mutableStateOf<T?>(null)
             internal set

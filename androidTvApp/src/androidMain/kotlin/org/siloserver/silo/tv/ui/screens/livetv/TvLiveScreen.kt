@@ -609,8 +609,11 @@ private fun LiveBrowser(
     val guideInteraction = remember { mutableIntStateOf(0) }
     val pageHold = remember { GuidePageHold() }
     val showLogos by rememberUpdatedState(guide.showLogos)
+    val keepMultiviewPlaying by rememberUpdatedState(guide.keepMultiviewPlaying)
     val split = remember(sources, store) {
         MultiviewControls(LiveMultiview(scope), store, delayed = { sports.scoresProtected },
+            primaryFromSports = { tuned?.fromSports == true },
+            keepPlaying = { keepMultiviewPlaying },
             showLogos = { showLogos }, onStorageFailure = { saveFailed = true })
     }
     var pickerSource by remember(sources) { mutableStateOf<String?>(null) }

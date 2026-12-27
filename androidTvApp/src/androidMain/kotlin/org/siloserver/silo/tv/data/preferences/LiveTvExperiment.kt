@@ -74,6 +74,7 @@ internal data class LiveGuideOptions(
     val adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Default,
     val adaptiveSpeed: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
     val preloadNextReplay: Boolean = DEFAULT_PRELOAD_NEXT_REPLAY,
+    val keepMultiviewPlaying: Boolean = true,
     val forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
     val confirmExit: Boolean = true,
     val inactivityTimeout: LiveGuideInactivityTimeout = LiveGuideInactivityTimeout.TenMinutes,
@@ -146,6 +147,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             adaptiveSpeed = AdaptiveBufferSpeed.entries.firstOrNull { it.slowdownPercent == slowdownPercent }
                 ?: defaults.adaptiveSpeed,
             preloadNextReplay = prefs.getBoolean(PRELOAD_NEXT_REPLAY, defaults.preloadNextReplay),
+            keepMultiviewPlaying = prefs.getBoolean(KEEP_MULTIVIEW_PLAYING, defaults.keepMultiviewPlaying),
             localTimeshift = prefs.getBoolean(TIMESHIFT, defaults.localTimeshift),
             storageRewind = prefs.getBoolean(STORAGE_REWIND, defaults.storageRewind),
             rewindFolder = prefs.getString(REWIND_FOLDER, null),
@@ -209,6 +211,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         prefs.edit()
             .putLiveValues(options.guideValues())
             .putLiveValues(options.playbackValues())
+            .putBoolean(KEEP_MULTIVIEW_PLAYING, options.keepMultiviewPlaying)
             .putBoolean(MUTE_NAVIGATION, options.muteNavigationDuringPlayback)
             .putBoolean(DEBUG_LOGGING, options.debugLogging)
             .putBoolean(NERD_STATISTICS, options.nerdStatistics)
@@ -221,6 +224,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         guide: LiveTvBackupSettings.Guide?,
         playback: LiveTvBackupSettings.Playback?,
         includeTvControls: Boolean,
+        keepMultiviewPlaying: Boolean?,
     ) = synchronized(prefs) {
         val current = guideState.value
         val values = buildMap {
@@ -229,6 +233,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
                 else put(CHANNEL_NUMBERS, guide.showChannelNumbers)
             }
             if (playback != null) {
+                if (keepMultiviewPlaying != null) put(KEEP_MULTIVIEW_PLAYING, keepMultiviewPlaying)
                 // A phone cannot replace an active or pending TV storage mode.
                 val storage = current.storageRewind || current.rewindFolderNeedsSelection
                 putAll(current.withPlayback(playback).playbackValues(
@@ -276,6 +281,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val ADAPTIVE_TARGET_MS = "live_tv_adaptive_target_ms"
         const val ADAPTIVE_SLOWDOWN_PERCENT = "live_tv_adaptive_slowdown_percent"
         const val PRELOAD_NEXT_REPLAY = "live_tv_preload_next_replay"
+        const val KEEP_MULTIVIEW_PLAYING = "live_tv_keep_multiview_playing"
         const val LIVE_HLS = "live_tv_hls"
         const val TIMESHIFT = "live_tv_local_timeshift"
         const val STORAGE_REWIND = "live_tv_storage_rewind"

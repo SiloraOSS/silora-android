@@ -14,6 +14,11 @@ import org.siloserver.silo.common.livetv.LiveTvBackupSettings.Timeshift
 import org.siloserver.silo.common.livetv.LiveTvSettingsChange
 import org.siloserver.silo.model.server.AccountEntry
 
+// The v2–5 reader rejects new JSON fields. Reserve a non-button ID in the
+// extensible TV map. Older TVs ignore unknown IDs and phones skip the map.
+// Only the Playback category restores this value, independently of shortcuts.
+private const val KEEP_MULTIVIEW_PLAYING = "playback_keep_multiview_playing"
+
 internal class TvLiveTvBackupSettings(
     private val live: LiveTvExperiment,
     private val shortcuts: TvRemoteShortcutsStore,
@@ -63,7 +68,7 @@ internal class TvLiveTvBackupSettings(
                 },
                 rewindMinutes = rewindMinutes,
             ),
-            shortcuts.backupMappings(account),
+            shortcuts.backupMappings(account) + (KEEP_MULTIVIEW_PLAYING to keepMultiviewPlaying.toString()),
         )
     }
 
@@ -73,6 +78,7 @@ internal class TvLiveTvBackupSettings(
             settings.guide.takeIf { LiveTvBackupCategory.Guide in categories },
             settings.playback.takeIf { LiveTvBackupCategory.Playback in categories },
             includeTvControls = settings.includesTvControls,
+            keepMultiviewPlaying = settings.shortcuts[KEEP_MULTIVIEW_PLAYING]?.toBooleanStrictOrNull(),
         )
         val remote = if (settings.includesTvControls && LiveTvBackupCategory.Shortcuts in categories) {
             shortcuts.restoreChange(account, settings.shortcuts)
