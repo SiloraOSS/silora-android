@@ -28,6 +28,8 @@ import androidx.core.view.allViews
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ApplicationProvider
 import com.sun.net.httpserver.HttpServer
@@ -91,7 +93,7 @@ class LiveRecoveryPlayerTest {
         delay: LivePlaybackDelay,
         oldestLocalMs: Long? = null,
         replay: GuideProgram? = null,
-        onLive: (Boolean) -> Unit = {},
+        onLive: () -> Unit = {},
         onRecord: (() -> Unit)? = null,
         onProgramSeek: (ProgramSeekRange, Long) -> Unit = { _, _ -> },
     ) {
@@ -174,8 +176,8 @@ class LiveRecoveryPlayerTest {
                     banner = banner.forPlaybackChange(replay, request)
                     replay = request
                 },
-                onLive = { fromButton ->
-                    banner = banner.forPlaybackChange(replay, null, fromButton)
+                onLive = {
+                    banner = banner.forPlaybackChange(replay, null, goLive = true)
                     replay = null
                 })
         }
@@ -210,6 +212,85 @@ class LiveRecoveryPlayerTest {
         ui.runOnIdle {
             assertNull(replay)
             assertEquals(LiveControl.PlayPause, banner.control)
+        }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test fun confirmingCatchUpSeekToLiveKeepsControlsThroughTuningAndUntilTimeout() {
+        val context = ui.activity
+        val store = LiveTvStore(context.getSharedPreferences("seek-to-live", 0), context.filesDir,
+            "server", "test", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val release = CountDownLatch(1)
+        server.createContext("/") { exchange -> exchange.use { release.await(15, TimeUnit.SECONDS) } }
+        server.start()
+        try {
+            val provider = XtreamProvider("http://127.0.0.1:${server.address.port}", "test", "test", liveTvHttpClient())
+            val schedules = GuideSchedules(provider, store)
+            val now = clockSeconds()
+            val show = GuideProgram(now - 180, now + 1620, "News", "", "2026-12-26:16-00", true)
+            var replay by mutableStateOf<ReplayRequest?>(ReplayRequest(show))
+            val original = LiveBannerState().apply { panel = LiveBanner.Controls }
+            var banner by mutableStateOf(original)
+            var visible by mutableStateOf(true)
+            ui.setContent {
+                if (visible) LiveChannelPlayer(
+                    provider, LiveChannel(1, "Test"), null, schedules, true, banner, emptyList(),
+                    {}, {}, Modifier, 3, false, LiveBufferSize.Default, LivePlaybackBuffer.None,
+                    false, replay, { error("Changed program") }, { keepControls ->
+                        banner = banner.forPlaybackChange(replay, null, keepControls)
+                        replay = null
+                    }, onStep = {},
+                )
+            }
+            // Supply a seekable timeline without depending on a provider or a video decoder.
+            fun startPlayback() {
+                val engine = ui.runOnIdle {
+                    val view = context.window.decorView.allViews.filterIsInstance<PlayerView>().single()
+                    (view.player as ExoPlayer).apply {
+                        setMediaSource(SilenceMediaSource.Factory().setDurationUs(180_000_000L).createMediaSource())
+                        prepare()
+                    }
+                }
+                ui.waitUntil(5_000) {
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+                    ui.runOnUiThread {
+                        engine.playerError?.let { throw it }
+                        engine.isCurrentMediaItemSeekable && engine.isPlaying
+                    }
+                }
+            }
+            fun press(code: Int) = ui.runOnIdle {
+                context.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                context.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            }
+            startPlayback()
+            press(KeyEvent.KEYCODE_DPAD_UP)
+            repeat(18) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+            ui.runOnIdle { assertEquals(179_999L, banner.seekTarget) }
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            ui.runOnIdle {
+                assertNull(replay)
+                assertEquals(LiveBanner.Controls, banner.panel)
+                assertSame(original, banner)
+                assertNull(banner.seekTarget)
+            }
+            ui.mainClock.advanceTimeBy(6_000)
+            ui.onNodeWithText("LIVE").assertExists()
+            ui.onNode(hasContentDescription("Restart")).assertExists()
+            startPlayback()
+            ui.onNode(hasContentDescription("Pause")).assertIsFocused()
+            ui.mainClock.advanceTimeBy(4_000)
+            ui.runOnIdle { assertEquals(LiveBanner.Controls, banner.panel) }
+            ui.mainClock.advanceTimeBy(1_200)
+            ui.runOnIdle {
+                assertEquals(LiveBanner.Hidden, banner.panel)
+                visible = false
+            }
+            ui.waitForIdle()
+        } finally {
+            release.countDown()
+            server.stop(0)
         }
     }
 

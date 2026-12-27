@@ -1,6 +1,6 @@
 # Silora fork preservation checklist
 
-Updated December 26, 2026. This is the source/test map for active IDs in
+Updated December 27, 2026. This is the source/test map for active IDs in
 [FORK_DIFFERENCES.md](../../../../FORK_DIFFERENCES.md), not a separate approval
 list. Required behavior and status belong in that manifest. Recheck these
 pointers against current code when integrating upstream; do not use an old
@@ -2085,15 +2085,18 @@ the default white at 17% opacity, then divide the fill alpha by three.
 Keep the red signal and LIVE text at full strength and skip D-pad focus,
 including with an adaptive buffer alone. Verify pause, Timeshift
 and catch-up show Go live in the same space with the selected style's normal
-button fill and focus outline. After Restart, press Go live and check the
-transition frame by frame. Keep the expanded controls visible without a
-fade or a flash of the compact description. In `TvLiveScreen` preserve the
-same `LiveBannerState` for this action so `LiveChannelPlayer` keeps its
-visibility animation. Reset the media session independently. Automatic
-catch-up completion and channel changes still open their normal banners.
-Verify LIVE and Play/Pause focus after a local seek or retune. Run
-`LivePlaybackControlsTest` and `LiveRecoveryPlayerTest`, including
-`goLiveAfterRestartKeepsTheExpandedBannerThroughoutTheRetune`.
+button fill and focus outline. Check Go live after Restart, OK on a catch-up
+seek to the live edge and a Forward skip to live. Keep the expanded controls
+visible without a fade or a flash of the compact description. Route
+`ReplaySession.seek`'s live callback and `NowPlayingBanner` actions through
+`LiveChannelPlayer.returnToLive`. Preserve the same `LiveBannerState` in
+`TvLiveScreen` so the visibility animation survives the retune. Leave
+`ReplayEvent.Live` for automatic completion and the default phone behavior.
+Channel changes still open their normal banners. Verify LIVE, Play/Pause
+focus and a five-second timeout starting when playback resumes. Run
+`ReplaySessionTest`, `LivePlaybackControlsTest` and `LiveRecoveryPlayerTest`,
+including `goLiveAfterRestartKeepsTheExpandedBannerThroughoutTheRetune` and
+`confirmingCatchUpSeekToLiveKeepsControlsThroughTuningAndUntilTimeout`.
 The guide, player tools and regular Silora player still use the system scale.
 Keep **Select surround sound track by default** off per TV in Live TV Playback.
 Pass `preferSurroundSound` from `LiveTvExperiment` through `TvLiveScreen` to

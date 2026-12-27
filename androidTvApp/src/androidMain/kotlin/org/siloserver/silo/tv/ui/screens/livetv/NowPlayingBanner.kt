@@ -123,7 +123,7 @@ internal fun NowPlayingBanner(
     onReconnect: (() -> Unit)?,
     bufferedSeek: (Long) -> Boolean,
     onNextProgram: (Long) -> Unit,
-    onLive: (fromButton: Boolean) -> Unit,
+    onLive: () -> Unit,
     interruptedAtMs: Long? = null,
     onClearRecents: (() -> Unit)? = null,
     hideSportsScores: Boolean = false,
@@ -253,7 +253,7 @@ internal fun NowPlayingBanner(
         onLocalSeek(target, manualDelayMs)
         return true
     }
-    fun goLive(fromButton: Boolean = false) {
+    fun goLive() {
         skips.cancel()
         // A pause keeps accruing delay between the banner's progress samples.
         manualDelayMs = liveDelay.manualAt(SystemClock.elapsedRealtime())
@@ -262,7 +262,7 @@ internal fun NowPlayingBanner(
             return
         }
         // A pending rewind hasn't left the live feed yet.
-        if (replay != null || manualDelayMs > 0) onLive(fromButton)
+        if (replay != null || manualDelayMs > 0) onLive()
     }
     fun skip(deltaMs: Long) {
         val engine = player ?: return
@@ -352,7 +352,7 @@ internal fun NowPlayingBanner(
             next = if (canNext) ({ jumpAdjacent(forward = true) }) else null,
             rewind = if (canRewind) ({ skip(-LIVE_REWIND_STEP_MS) }) else null,
             forward = if (canForward) ({ skip(forwardStepMs) }) else null,
-            live = if (canGoLive) ({ goLive(fromButton = true) }) else null,
+            live = if (canGoLive) ::goLive else null,
             record = onRecord?.let { record -> { skips.cancel(); record() } },
             playPause = if (pauseAvailable) ({
                 skips.cancel()

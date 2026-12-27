@@ -146,7 +146,7 @@ internal fun LiveChannelPlayer(
     adaptiveBuffering: Boolean,
     replay: ReplayRequest?,
     onReplay: (ReplayRequest) -> Unit,
-    onLive: (fromButton: Boolean) -> Unit,
+    onLive: (keepControls: Boolean) -> Unit,
     adaptiveTarget: AdaptiveBufferTarget = AdaptiveBufferTarget.Default,
     adaptiveSpeed: AdaptiveBufferSpeed = AdaptiveBufferSpeed.Default,
     liveHls: Boolean = false,
@@ -865,12 +865,12 @@ internal fun LiveChannelPlayer(
         liveDelay = liveDelay.afterSeek(behind, SystemClock.elapsedRealtime())
         player?.seekTo(target)
     }
-    fun returnToLive(fromButton: Boolean) {
+    fun returnToLive() {
         if (replay != null) {
-            onLive(fromButton)
+            onLive(true)
         } else {
             // Dropping a paused live TS buffer requires a new live connection.
-            if (fromButton) bannerState.control = LiveControl.PlayPause else bannerState.panel = LiveBanner.Info
+            bannerState.control = LiveControl.PlayPause
             liveSession++
         }
     }
@@ -894,7 +894,7 @@ internal fun LiveChannelPlayer(
                     if (retained()) {
                         seekLocal(target, 0L)
                         engine.play()
-                    } else returnToLive(fromButton = false)
+                    } else returnToLive()
                 }
             }
             ProgramSeekSource.Local -> seekLocal(target, behind)
@@ -946,7 +946,7 @@ internal fun LiveChannelPlayer(
     fun seekReplay(target: Long) {
         resumeReplay {
             if (status == R.string.live_tv_recovery_skip) status = R.string.live_tv_tuning
-            activeReplay?.seek(target)
+            activeReplay?.seek(target, onLive = ::returnToLive)
         }
     }
     fun handlePlaybackKey(code: Int) {

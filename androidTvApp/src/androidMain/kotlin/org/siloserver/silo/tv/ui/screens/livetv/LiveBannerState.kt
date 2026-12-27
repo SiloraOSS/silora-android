@@ -81,7 +81,7 @@ internal class LiveBannerState {
     var trackTool by mutableStateOf(LiveTrackTool.Captions)
 
     // The visibility animation belongs to this banner. Keep it mounted when
-    // Go live replaces the focused button with the nonfocusable LIVE status.
+    // Go live or a manual seek replaces the active controls with their live state.
     fun forPlaybackChange(before: ReplayRequest?, after: ReplayRequest?, goLive: Boolean = false): LiveBannerState {
         if ((before == null) == (after == null)) return this
         if (goLive && after == null && panel == LiveBanner.Controls) {
