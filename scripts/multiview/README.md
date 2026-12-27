@@ -72,7 +72,8 @@ Change the simulated account with `curl --noproxy '*' http://127.0.0.1:18761/sce
 
 - With `two`, `three` or `stale-low`, add B, request duplicates and try adding C. Replace B with C and then B. Confirm one audio track, no retune of A and a peak of two media requests. Change to `full` before replacing again. The second slot should empty and stay closed.
 - With `single`, `full`, `auth-fail`, `rejected` or `server-error`, only A should open. With `unknown` or `missing-active`, require explicit verification. Check that a previously known single-connection limit still wins if the next response omits it.
-- With `slow`, remove or retune during the account check. Separately let it time out. With `slow-tune`, cancel B during the three-second header delay. With `fail-tune`, check one failed request and no automatic retries. Restore `two` before adding again.
+- With `slow`, let the account check finish after 12 seconds. B should open once. Repeat and remove or retune during the wait to check cancellation. With `timeout`, the provider takes 25 seconds. Check that the request stops at 20 seconds, A keeps playing and B never opens.
+- With `slow-tune`, cancel B during the three-second header delay. With `fail-tune`, check one failed request and no automatic retries. Restore `two` before adding again.
 - While both are playing, request `/drop-a` or `/drop-b` on the same host. Check that a lost B leaves A alone and a lost A closes B before recovery. Try preview, a primary retune and Home. Check that released requests drain, no third request overlaps and Home returns the host to zero.
 
 ## MV3 viewer controls

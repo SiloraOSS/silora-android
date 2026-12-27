@@ -107,6 +107,7 @@ import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.folderRewindStorage
 import org.siloserver.silo.common.livetv.forLivePlayback
 import org.siloserver.silo.common.livetv.listings
+import org.siloserver.silo.common.livetv.multiviewConnections
 import org.siloserver.silo.common.livetv.replayLoadControl
 import org.siloserver.silo.common.livetv.seekLimit
 import org.siloserver.silo.common.livetv.standardLiveRenderers
@@ -599,7 +600,7 @@ internal fun LiveChannelPlayer(
                     when {
                         catalog != null -> catalog.account(playlist)
                         playlist == channel.playlist -> MultiviewAccount(playlist, verified, provider.knownLimit) {
-                            provider.connections(verified)
+                            provider.multiviewConnections(verified)
                         }
                         else -> null
                     }

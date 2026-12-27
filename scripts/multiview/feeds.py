@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 SCENARIOS = {
     "two": (2, 1), "full": (2, 2), "single": (1, 0), "three": (3, 2),
     "unknown": (None, None), "missing-active": (2, None), "stale-low": (2, 0),
-    "slow": (2, 1), "rejected": (2, 1), "auth-fail": (2, 1), "server-error": (2, 1),
+    "slow": (2, 1), "timeout": (2, 1), "rejected": (2, 1), "auth-fail": (2, 1), "server-error": (2, 1),
     "slow-tune": (2, 1), "fail-tune": (2, 1), "four": (4, 1),
 }
 STATIONS = {
@@ -290,7 +290,8 @@ class Request(BaseHTTPRequestHandler):
             return
         # These GETs have no body. A readable socket during the delay means
         # the client left, so do not start more work for a cancelled request.
-        if scenario == "slow" and select.select([self.connection], [], [], 7)[0]:
+        delay = {"slow": 12, "timeout": 25}.get(scenario)
+        if delay and select.select([self.connection], [], [], delay)[0]:
             return
         limit, active = SCENARIOS[scenario]
         if scenario == "four" or user == "harbor":

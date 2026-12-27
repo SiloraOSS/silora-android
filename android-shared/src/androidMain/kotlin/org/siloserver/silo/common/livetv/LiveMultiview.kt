@@ -34,6 +34,10 @@ internal fun XtreamConnections.blocked(
     }
 }
 
+// Check fresh counts for each extra stream, including those reopened on Back.
+suspend fun XtreamProvider.multiviewConnections(verified: Int?) =
+    connections(verified, timeoutMillis = 20_000L)
+
 class MultiviewAccount(
     val subscription: String,
     val verified: Int?,

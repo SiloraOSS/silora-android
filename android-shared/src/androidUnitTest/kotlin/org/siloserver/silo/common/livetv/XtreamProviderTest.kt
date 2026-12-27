@@ -1,12 +1,16 @@
 package org.siloserver.silo.common.livetv
 
 import java.io.IOException
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import okhttp3.CacheControl
 import okhttp3.Call
@@ -123,6 +127,35 @@ class XtreamProviderTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun multiviewWaitsTwentySecondsForCountsAndCancelsTheTimedOutCall() = runTest {
+        val started = ArrayBlockingQueue<Pair<Call, Int>>(1)
+        val release = CountDownLatch(1)
+        val http = OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).addInterceptor { chain ->
+            started.add(chain.call() to chain.readTimeoutMillis())
+            release.await(5, TimeUnit.SECONDS)
+            throw IOException("cancelled")
+        }.build()
+        val provider = XtreamProvider("https://test.invalid", "user", "pass", http)
+        val check = async { assertFailsWith<ProviderFailure> { provider.multiviewConnections(null) } }
+        try {
+            runCurrent()
+            val (call, readTimeout) = checkNotNull(started.poll(3, TimeUnit.SECONDS))
+            assertEquals(20_000, readTimeout)
+            assertEquals(5_000, http.readTimeoutMillis)
+            testScheduler.advanceTimeBy(19_999L)
+            assertTrue(check.isActive)
+            assertFalse(call.isCanceled())
+            testScheduler.advanceTimeBy(1L)
+            runCurrent()
+            assertTrue(check.isCompleted)
+            assertEquals(ProviderProblem.PROVIDER, check.await().problem)
+            assertTrue(call.isCanceled())
+        } finally {
+            release.countDown()
+        }
+    }
+
     @Test fun leavingMultiviewCancelsAnInFlightAccountCheck() = runBlocking {
         val started = CompletableDeferred<Call>()
         val release = CountDownLatch(1)
@@ -131,7 +164,7 @@ class XtreamProviderTest {
             release.await(5, TimeUnit.SECONDS)
             throw IOException("cancelled")
         }.build()
-        val check = async { XtreamProvider("https://test.invalid", "user", "pass", http).connections() }
+        val check = async { XtreamProvider("https://test.invalid", "user", "pass", http).multiviewConnections(null) }
         try {
             val call = withTimeout(3_000L) { started.await() }
             check.cancelAndJoin()

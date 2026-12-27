@@ -45,7 +45,7 @@ class MultiviewSources(
 
     fun account(key: String): MultiviewAccount? {
         val provider = provider(key) ?: return null
-        return MultiviewAccount(subscription(key), verified(key), cap(key)) { provider.connections(verified(key)) }
+        return MultiviewAccount(subscription(key), verified(key), cap(key)) { provider.multiviewConnections(verified(key)) }
     }
 
     fun guide(key: String) = sources.getValue(key)

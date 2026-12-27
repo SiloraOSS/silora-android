@@ -4,6 +4,7 @@ import android.util.JsonReader
 import android.util.JsonToken
 import java.io.IOException
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -128,10 +129,6 @@ class XtreamProvider(
     private fun JsonObject.maximum() =
         field("max_connections")?.trim()?.toIntOrNull()?.takeIf { it > 0 }
 
-    private suspend fun <T : Any> accountRequest(parse: (JsonElement) -> T): T = withTimeoutOrNull(5_000L) {
-        readResponse(apiUrl().build(), fresh = true) { source -> parse(source.json(64L * 1024)) }
-    } ?: throw ProviderFailure(ProviderProblem.PROVIDER)
-
     private fun JsonObject.subscriptionDetails(): XtreamSubscription {
         val status = when (field("status")?.trim()?.lowercase()) {
             "active" -> SubscriptionStatus.ACTIVE
@@ -147,10 +144,18 @@ class XtreamProvider(
 
     // Fetch only on an explicit request for another stream. A missing or zero
     // maximum does not establish that a second connection is available.
-    suspend fun connections(verified: Int? = null): XtreamConnections = accountRequest { response ->
+    suspend fun connections(verified: Int? = null, timeoutMillis: Long = 5_000L): XtreamConnections {
+        // Some panels delay consecutive account requests even while live video
+        // is fast. A longer caller budget must also cover the socket read.
+        val client = if (http.readTimeoutMillis in 1 until timeoutMillis) {
+            http.newBuilder().readTimeout(timeoutMillis, TimeUnit.MILLISECONDS).build()
+        } else http
+        val response = withTimeoutOrNull(timeoutMillis) {
+            readResponse(apiUrl().build(), fresh = true, client = client) { it.json(64L * 1024) }
+        } ?: throw ProviderFailure(ProviderProblem.PROVIDER)
         val account = authenticatedAccount(response)
         checkPlayback(account)
-        XtreamConnections(
+        return XtreamConnections(
             limit = account.maximum() ?: knownLimit?.takeIf { verified != null },
             active = account.field("active_cons")?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
         )

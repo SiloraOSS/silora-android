@@ -621,7 +621,8 @@ listening to B, expand a channel from another playlist and return from a
 filtered search. Expect the survivor’s original request, identity and guide,
 one focus owner, fresh memory rewind on promotion and the 2.5-second
 release wait before replacement. Include failure of another tile during
-the account check in `LiveMultiviewTest`.
+the account check in `LiveMultiviewTest`. Keep `PhonePlayback` on the shared
+`MultiviewSources.account` path for the 20-second check described in `tv-iptv`.
 
 For 3I interruptions run `PhoneMultiviewPipTest` and
 `PictureInPictureActionsTest`. Confirm the add clears the mobile
@@ -961,6 +962,13 @@ Group aliases via `XtreamProvider.sharesSubscription`. Test overlapping IDs
 on independent accounts and the lowest limit across mirrors. Count local
 reservations even when active_cons is zero. Keep provider checks off the
 browsing path and wait for transport release before reusing a slot.
+
+Use `XtreamProvider.multiviewConnections` in `LiveMultiview.kt` for both
+`MultiviewSources.account` and the single-playlist fallback in `LiveChannelPlayer`.
+Allow 20 seconds per fresh account request, including the HTTP read. Keep the
+separate five-second wait for the promoted player to become ready. Run
+`XtreamProviderTest` and check the MV2 `slow` and `timeout` scenarios in
+`scripts/multiview/README.md`. Verify cancellation and refusal on a full account.
 
 For Add channel and Change channel, pass the selected playlist’s
 `GuideSchedules` from `MultiviewControls` to `MultiviewPicker` in
