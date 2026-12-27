@@ -2079,8 +2079,11 @@ Use the current display density and `TvUiFontScale` from `Theme.kt` for the
 compact panel and full live and catch-up controls. Compare both panels at
 100% and 115% system text size. Check Record, Restart and LIVE at 960×540 dp
 with the selected style's shape and focus outline. Keep the transport centered
-when Record disappears. The red signal and LIVE have no background and skip
-D-pad focus, including with an adaptive buffer alone. Verify pause, Timeshift
+when Record disappears. In `NowPlayingBanner.kt`, keep `LiveIndicator` at
+the size and shape of Go live. Use the selected palette’s raised color or
+the default white at 17% opacity, then divide the fill alpha by three.
+Keep the red signal and LIVE text at full strength and skip D-pad focus,
+including with an adaptive buffer alone. Verify pause, Timeshift
 and catch-up show Go live in the same space with the selected style's normal
 button fill and focus outline. After Restart, press Go live and check the
 transition frame by frame. Keep the expanded controls visible without a

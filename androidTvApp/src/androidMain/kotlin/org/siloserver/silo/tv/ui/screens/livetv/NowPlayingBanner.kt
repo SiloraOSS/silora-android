@@ -896,11 +896,13 @@ internal fun liveControlBorder(shape: Shape) = TvPlayerChrome.FocusOutline?.let 
 private val LiveButtonWidth = 78.dp
 private val LiveRed = Color(0xffff525b)
 
-// Reserve the Go live button's space without giving the status a button background or focus.
+// Keep the live status out of the focus tree and soften only its background.
 @Composable
 private fun LiveIndicator() {
+    val fill = TvPlayerChrome.palette?.raised ?: Color.White.copy(alpha = .17f)
     Row(
-        Modifier.size(LiveButtonWidth, 36.dp),
+        Modifier.size(LiveButtonWidth, 36.dp)
+            .background(fill.copy(alpha = fill.alpha / 3f), uiStyleButtonShape(CircleShape)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
     ) {
