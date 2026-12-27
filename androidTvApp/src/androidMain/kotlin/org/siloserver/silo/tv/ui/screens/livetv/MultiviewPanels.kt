@@ -52,11 +52,15 @@ import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import kotlinx.coroutines.delay
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.GuideSchedules
 import org.siloserver.silo.common.livetv.LiveChannel
 import org.siloserver.silo.common.livetv.MultiviewProblem
+import org.siloserver.silo.common.livetv.clockSeconds
 import org.siloserver.silo.common.livetv.displayName
+import org.siloserver.silo.common.livetv.listings
 import org.siloserver.silo.common.livetv.sportsDisplayText
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.components.TvDialog
@@ -182,6 +186,7 @@ internal fun MultiviewPicker(
     onLiveEvents: (() -> Unit)? = null,
     restoreEvents: Boolean = false,
     hideScores: Boolean = false,
+    schedules: GuideSchedules? = null,
 ) {
     var filter by remember(playlistIndex) { mutableStateOf(ChannelList.Group) }
     var choosingGroup by remember(playlistIndex) { mutableStateOf(false) }
@@ -348,7 +353,7 @@ internal fun MultiviewPicker(
                                 if (event.action == KeyEvent.ACTION_DOWN) tabs.getValue(filter).requestFocus()
                                 true
                             } else Modifier
-                        PanelButton(Modifier.fillMaxWidth().height(42.dp).then(entry), enabled = enabled,
+                        PanelButton(Modifier.fillMaxWidth().heightIn(min = 42.dp).then(entry), enabled = enabled,
                             onClick = {
                                 if (filter == ChannelList.Group && groups != null) groups.onSelectChannel(channel)
                                 else onSelect(channel)
@@ -360,8 +365,13 @@ internal fun MultiviewPicker(
                             }
                             val display = channel.displayName.sportsDisplayText(hideScores,
                                 stringResource(CommonR.string.sports_channel_fallback))
-                            Text(display, Modifier.weight(1f), color = tint, style = TvPlayerType.Row,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Column(Modifier.weight(1f)) {
+                                Text(display, color = tint, style = TvPlayerType.Row,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val title = schedules?.currentTitle(channel)?.sportsDisplayText(hideScores)
+                                if (!title.isNullOrBlank()) Text(title, color = tint.copy(alpha = .8f),
+                                    style = TvPlayerType.RowDetail, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                             if (!enabled) Text(stringResource(R.string.live_mv_playing), color = tint, style = TvPlayerType.Value)
                         }
                     }
@@ -394,6 +404,21 @@ internal fun MultiviewPicker(
             )
         }
     }
+}
+
+@Composable
+private fun GuideSchedules.currentTitle(channel: LiveChannel): String? {
+    var now by remember { mutableLongStateOf(clockSeconds()) }
+    val programs = listings(channel, days = 0, browsingAt = now, localOnly = true).programs
+    // The guide is ordered. Wake this row when the show changes or a gap ends.
+    val next = programs.firstOrNull { it.end > now } ?: return null
+    val onAir = next.start <= now
+    val boundary = if (onAir) next.end else next.start
+    LaunchedEffect(boundary) {
+        delay(boundary * 1000L - System.currentTimeMillis())
+        now = clockSeconds()
+    }
+    return if (onAir) next.title.trim() else null
 }
 
 @Composable

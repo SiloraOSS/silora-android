@@ -711,7 +711,8 @@ internal class MultiviewControls(
                     }
                 }
                 val initial = origins[current.key]?.takeIf { source == current.playlist }
-                val page = multiviewGroupPage(sources.guide(source), store, lineup, playing, initial,
+                val guide = sources.guide(source)
+                val page = multiviewGroupPage(guide, store, lineup, playing, initial,
                     sources.hiddenChannels, ::select)
                 val picker = events
                 if (picker != null) {
@@ -760,6 +761,7 @@ internal class MultiviewControls(
                     },
                     restoreEvents = restoreEvents,
                     hideScores = hidden,
+                    schedules = guide.schedules,
                 )
             }
             Panel.Limit -> Limit(sources, source)

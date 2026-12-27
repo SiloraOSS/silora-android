@@ -962,6 +962,14 @@ on independent accounts and the lowest limit across mirrors. Count local
 reservations even when active_cons is zero. Keep provider checks off the
 browsing path and wait for transport release before reusing a slot.
 
+For Add channel and Change channel, pass the selected playlist’s
+`GuideSchedules` from `MultiviewControls` to `MultiviewPicker` in
+`MultiviewPanels.kt`. Use `listings(localOnly = true)` for visible rows
+to honor EPG assignments and source priority without polling providers.
+Check title changes at program boundaries, gaps, score hiding, long titles,
+the Playing label and D-pad focus across groups, Favorites and Recents.
+Run `MultiviewPickerTest` and check matching IDs on two different playlists.
+
 For temporary TV full screen, keep the selected player and the background
 surfaces attached in `LivePictures`. In `MultiviewControls`, the menu and
 hold-OK share one expansion. Holding OK again exits to the visible player. Bypass the

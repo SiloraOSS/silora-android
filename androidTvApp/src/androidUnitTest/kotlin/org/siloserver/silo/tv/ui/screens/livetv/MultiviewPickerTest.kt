@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -16,12 +18,23 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.siloserver.silo.common.livetv.GuideProgram
+import org.siloserver.silo.common.livetv.GuideSchedules
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LivePlaylist
+import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.ProviderLogin
+import org.siloserver.silo.common.livetv.ScheduleEntry
+import org.siloserver.silo.common.livetv.XtreamProvider
+import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.network.DefaultIdentityTransitionBarrier
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], qualifiers = "w960dp-h540dp-land-television-mdpi")
@@ -93,6 +106,60 @@ class MultiviewPickerTest {
         send("Recents", Key.DirectionDown)
         send("Three", Key.DirectionCenter)
         ui.runOnIdle { assertEquals(c, chosen) }
+    }
+
+    @Test fun currentTitlesKeepChannelFocusAndRespectScorePrivacy() {
+        val store = LiveTvStore(ui.activity.getSharedPreferences("picker-guide", 0), ui.activity.filesDir,
+            "server", "picker", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val login = ProviderLogin("https://guide.invalid", "viewer", "example")
+        val playlist = LivePlaylist(login)
+        val http = OkHttpClient.Builder().addInterceptor { error("Fresh listings must stay local") }.build()
+        val guide = GuideSchedules(XtreamProvider(login.address, login.username, login.password, http), store)
+        val channels = listOf("One", "Two", "Three", "Four").mapIndexed { index, name ->
+            LiveChannel(index + 1L, name, playlist = playlist.key)
+        }
+        val now = clockSeconds()
+        val news = GuideProgram(now - 600, now + 600, "Local news", "")
+        val score = "East 3–2 West"
+        val past = GuideProgram(now - 1800, now - 600, "Earlier", "")
+        val next = GuideProgram(now + 600, now + 1800, "Later", "")
+        runBlocking {
+            store.savePlaylists(emptyList(), listOf(playlist))
+            store.cacheSchedule(channels[0].key, ScheduleEntry(listOf(past, news, next), now))
+            store.cacheSchedule(channels[1].key, ScheduleEntry(listOf(news.copy(title = score)), now))
+            store.cacheSchedule(channels[2].key, ScheduleEntry(listOf(past, next), now))
+            store.cacheSchedule(channels[3].key, ScheduleEntry(listOf(news.copy(title = "   ")), now))
+        }
+        val schedules = mutableStateOf<GuideSchedules?>(null)
+        val hideScores = mutableStateOf(false)
+        var chosen: LiveChannel? = null
+        ui.setContent {
+            MultiviewPicker(channels, emptyList(), emptyList(), setOf(channels.first().key),
+                false, null, { chosen = it }, {}, {}, hideScores = hideScores.value, schedules = schedules.value)
+        }
+        ui.onNodeWithText("Two").assertIsFocused()
+        ui.runOnIdle { schedules.value = guide }
+        ui.waitUntil(5_000) {
+            ui.onAllNodesWithText(score).fetchSemanticsNodes().isNotEmpty() &&
+                ui.onAllNodesWithText(news.title).fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.onNodeWithText("One").assertIsNotEnabled().assertTextEquals("One", news.title, "Playing")
+        ui.onNodeWithText("Two").assertIsFocused().assertTextEquals("Two", score)
+        ui.runOnIdle { hideScores.value = true }
+        ui.onNodeWithText(score).assertDoesNotExist()
+        send("Two", Key.DirectionDown)
+        ui.waitUntil(5_000) { ui.runOnIdle { guide.cached(channels[2]) != null } }
+        ui.onNodeWithText("Three").assertIsFocused().assertTextEquals("Three")
+        send("Three", Key.DirectionDown)
+        ui.waitUntil(5_000) { ui.runOnIdle { guide.cached(channels[3]) != null } }
+        ui.onNodeWithText("Four").assertIsFocused().assertTextEquals("Four")
+        send("Four", Key.DirectionUp)
+        send("Three", Key.DirectionUp)
+        send("Two", Key.DirectionUp)
+        send("Current group", Key.DirectionDown)
+        ui.runOnIdle { assertNull(chosen) }
+        send("Two", Key.DirectionCenter)
+        ui.runOnIdle { assertEquals(channels[1], chosen) }
     }
 
     @Test fun switchPlaylistsWithoutTuningAndAllowSameIdOnAnotherSubscription() {

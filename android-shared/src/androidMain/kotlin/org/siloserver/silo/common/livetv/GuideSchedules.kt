@@ -30,6 +30,7 @@ fun GuideSchedules.listings(
     browsingAt: Long? = null,
     checkArchiveAt: Long? = null,
     forGrid: Boolean = false,
+    localOnly: Boolean = false,
 ): GuideListings {
     val assigned = assignment(channel)
     val order = enabledIds
@@ -53,13 +54,17 @@ fun GuideSchedules.listings(
         // The player can check the previous broadcast without browsing guide history.
         val archiveAt = checkArchiveAt?.takeIf { days > 0 }
         val sourceArchiveAt = archiveAt.takeIf { assigned == null && providerEnabled }
-        val api by produceState(cached(source), sourceArchiveAt) {
-            if (providerEnabled) {
+        val api by produceState(cached(source), sourceArchiveAt, localOnly) {
+            // Browsing Multiview should use the same guide without starting
+            // a provider poll for every channel scrolled past during playback.
+            if (!providerEnabled) value = ScheduleEntry(emptyList(), clockSeconds())
+            else if (localOnly) value = restore(source)
+            else {
                 val covered = browsingAt != null && (cachedXml ?: saved).covers(browsingAt)
                 observe(source, covered, sourceArchiveAt) { value = it }
-            } else value = ScheduleEntry(emptyList(), clockSeconds())
+            }
         }
-        val archive = if (days > 0 && (assigned != null || !providerEnabled) && order.isNotEmpty()) {
+        val archive = if (!localOnly && days > 0 && (assigned != null || !providerEnabled) && order.isNotEmpty()) {
             val native by produceState(cached(channel), archiveAt) {
                 observe(channel, archiveAt = archiveAt) { value = it }
             }
@@ -193,7 +198,7 @@ class GuideSchedules(private val provider: XtreamProvider, private val store: Li
         index = null
     }
 
-    private suspend fun restore(channel: LiveChannel): ScheduleEntry? {
+    internal suspend fun restore(channel: LiveChannel): ScheduleEntry? {
         cached(channel)?.let { return it }
         val saved = store.cachedSchedule(channel.key) ?: return null
         if (Log.isLoggable(GUIDE_LOG_TAG, Log.DEBUG)) Log.d(GUIDE_LOG_TAG, "restored schedule")
