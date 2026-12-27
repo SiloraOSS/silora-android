@@ -2065,10 +2065,11 @@ Pass the choice from `TvLiveScreen` through `LiveChannelPlayer` and from
 backdrop around the banner and `LivePlayerTools` in every theme. In Refined,
 leave 100 dp above the content when space permits. Reach 15% black at 43 dp
 and 60% at 108 dp, then darken smoothly to 96.5% at the bottom. In Classic,
-keep 36 dp above the banner with 70% black at 25 dp, 84% halfway down and
-95% at the bottom. For Classic tools, use 60 dp above the content and reach
-70% black at 30% of the height and 94% at the bottom. Interpolate between
-these gradients on panel changes. In both styles keep the top edge aligned
+keep 36 dp above the banner and 60 dp above Player tools. Check that both
+reach 70% black in the first 25 dp, including during the transition and
+with the track picker open. Below that fade, interpolate between the banner
+(84% halfway down and 95% at the bottom) and tools (94% at the bottom).
+In both styles keep the top edge aligned
 to the changing panel height and fade the backdrop only on OSD entry and exit.
 On bright video, press Down twice from Controls, then Up or Back. Check
 that the bottom stays dim throughout the 220 ms transition and focus returns

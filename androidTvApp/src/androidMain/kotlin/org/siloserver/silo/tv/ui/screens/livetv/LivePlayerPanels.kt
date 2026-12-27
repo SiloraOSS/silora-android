@@ -37,15 +37,15 @@ internal val LocalPlayerOsdStyle = staticCompositionLocalOf { PlayerOsdStyle.Ref
 private val visibilityFade = spring<Float>(stiffness = Spring.StiffnessMediumLow)
 private const val PanelSwapMillis = 220
 
-// Classic has separate gradients for the banner and tools. Move the stops
-// between those two profiles without fading the whole backdrop in between.
-private fun classicGradient(scrim: Color, bannerFadeEnd: Float, tools: Float): Brush {
+// Keep the top fade fixed as the panel changes height. Only the shading below it varies.
+private fun classicGradient(scrim: Color, fadeEnd: Float, tools: Float): Brush {
+    val topFade = fadeEnd to scrim.copy(alpha = .70f)
     if (tools == 1f) return Brush.verticalGradient(
-        0f to Color.Transparent, .3f to scrim.copy(alpha = .70f), 1f to scrim.copy(alpha = .94f),
+        0f to Color.Transparent, topFade, 1f to scrim.copy(alpha = .94f),
     )
     return Brush.verticalGradient(
         0f to Color.Transparent,
-        lerp(bannerFadeEnd, .3f, tools) to scrim.copy(alpha = .70f),
+        topFade,
         lerp(.5f, 1f, tools) to scrim.copy(alpha = lerp(.84f, .94f, tools)),
         1f to scrim.copy(alpha = lerp(.95f, .94f, tools)),
     )
