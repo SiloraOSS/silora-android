@@ -2250,7 +2250,11 @@ access by profile. `DvrScreen`, `DvrLibrary`, `DvrDetails`, `DvrRows` and
 `DvrPlayback` own the library, focus and local playback. Preserve the normal
 tap/hold distinction in `GuideChannelMenu`, `LiveGuide`, `LiveSearchScreen`
 and `LivePlayerTools`, and keep `LiveNavigationSidebar` and `TvLiveScreen`
-accessible with no enabled source. Check `DvrRecordNow`, `DvrTimerEditor`,
+accessible with no enabled source. In `LiveNavigationSidebarTest`, keep the
+full Profile row visible with Recordings, Movies and Series. Verify all
+eleven shortcuts fit at 960 × 540dp, including the focused avatar and
+outline. On shorter screens the destinations can scroll above the pinned
+Settings and Profile rows. Check `DvrRecordNow`, `DvrTimerEditor`,
 `DvrScheduleSearch`, `DvrTimePicker`, `DvrReviewPanel` and `DvrStorageSettings`
 with one-off, repeated and series times, overlap, missing USB, disabled
 automatic guide updates and denied alarm access. Verify focus and selection

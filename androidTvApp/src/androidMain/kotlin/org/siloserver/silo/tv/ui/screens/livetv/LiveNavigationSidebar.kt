@@ -1,7 +1,5 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
-import androidx.compose.material.icons.filled.VideoLibrary
-
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,9 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -30,6 +29,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +61,7 @@ import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import org.siloserver.silo.common.R as CommonR
 import org.siloserver.silo.tv.R
+import org.siloserver.silo.tv.ui.components.TvNavigationGlowRadius
 import org.siloserver.silo.tv.ui.components.TvNavigationSurface
 import org.siloserver.silo.tv.ui.shell.TvLibraryTabType
 import org.siloserver.silo.tv.ui.shell.TvProfileAvatar
@@ -92,6 +93,7 @@ internal fun LiveNavigationSidebar(
         returningFromProfile = navigation.profileOpen
     }
     val colors = MaterialTheme.colorScheme
+    val spacing = Arrangement.spacedBy(5.dp)
     Column(
         Modifier.fillMaxHeight()
             .layout { measurable, constraints ->
@@ -107,7 +109,7 @@ internal fun LiveNavigationSidebar(
                 }
             }
             .background(colors.surfaceVariant)
-            .padding(horizontal = 12.dp, vertical = 20.dp)
+            .padding(horizontal = 12.dp).padding(bottom = 20.dp)
             .onFocusChanged { if (it.hasFocus) onFocused() }
             .focusGroup()
             .onPreviewKeyEvent {
@@ -121,36 +123,43 @@ internal fun LiveNavigationSidebar(
                     else -> false
                 }
             },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = spacing,
     ) {
-        Shortcut(
-            stringResource(CommonR.string.topBar_search), Icons.Filled.Search, expanded, onSearch,
-            Modifier.onPreviewKeyEvent {
-                it.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_UP
-            },
-        )
-        Shortcut(
-            stringResource(R.string.live_tv), Icons.Filled.LiveTv, expanded, onGuide,
-            Modifier.focusRequester(liveFocus),
-            active = true,
-        )
-        Shortcut(stringResource(CommonR.string.sports_guide), Icons.Filled.EmojiEvents, expanded, onSports)
-        if (onRecordings != null) {
-            Shortcut(stringResource(R.string.dvr_recordings), Icons.Filled.VideoLibrary, expanded, onRecordings)
-        }
-        for (root in navigation.roots) {
-            val (label, icon) = when (root) {
-                TvRootDestination.Home -> CommonR.string.topBar_home to Icons.Filled.Home
-                TvRootDestination.ForYou -> CommonR.string.topBar_forYou to Icons.Filled.AutoAwesome
-                TvRootDestination.Calendar -> CommonR.string.topBar_calendar to Icons.Filled.CalendarMonth
-                is TvRootDestination.LibraryType -> when (root.type) {
-                    TvLibraryTabType.Movies, TvLibraryTabType.Series -> root.type.titleRes to root.type.icon
-                    else -> continue
-                }
+        // Reserve the footer first. All eleven shortcuts fit at 540dp, and
+        // shorter viewports can scroll the destinations without shrinking Profile.
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState(), enabled = expanded)
+                .padding(top = 20.dp, bottom = TvNavigationGlowRadius),
+            verticalArrangement = spacing,
+        ) {
+            Shortcut(
+                stringResource(CommonR.string.topBar_search), Icons.Filled.Search, expanded, onSearch,
+                Modifier.onPreviewKeyEvent {
+                    it.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_UP
+                },
+            )
+            Shortcut(
+                stringResource(R.string.live_tv), Icons.Filled.LiveTv, expanded, onGuide,
+                Modifier.focusRequester(liveFocus),
+                active = true,
+            )
+            Shortcut(stringResource(CommonR.string.sports_guide), Icons.Filled.EmojiEvents, expanded, onSports)
+            if (onRecordings != null) {
+                Shortcut(stringResource(R.string.dvr_recordings), Icons.Filled.VideoLibrary, expanded, onRecordings)
             }
-            Shortcut(stringResource(label), icon, expanded, { navigation.onRoot(root) })
+            for (root in navigation.roots) {
+                val (label, icon) = when (root) {
+                    TvRootDestination.Home -> CommonR.string.topBar_home to Icons.Filled.Home
+                    TvRootDestination.ForYou -> CommonR.string.topBar_forYou to Icons.Filled.AutoAwesome
+                    TvRootDestination.Calendar -> CommonR.string.topBar_calendar to Icons.Filled.CalendarMonth
+                    is TvRootDestination.LibraryType -> when (root.type) {
+                        TvLibraryTabType.Movies, TvLibraryTabType.Series -> root.type.titleRes to root.type.icon
+                        else -> continue
+                    }
+                }
+                Shortcut(stringResource(label), icon, expanded, { navigation.onRoot(root) })
+            }
         }
-        Spacer(Modifier.weight(1f))
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.onSurfaceVariant.copy(alpha = .18f)))
         Shortcut(stringResource(CommonR.string.menu_settings), Icons.Filled.Settings, expanded, navigation.onSettings)
         Shortcut(
@@ -159,7 +168,7 @@ internal fun LiveNavigationSidebar(
                 it.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
             },
         ) {
-            TvProfileAvatar(navigation.account, Modifier.size(28.dp).background(colors.surface, CircleShape))
+            TvProfileAvatar(navigation.account, Modifier.size(26.dp).background(colors.surface, CircleShape))
         }
     }
 }
@@ -178,7 +187,7 @@ private fun Shortcut(
     TvNavigationSurface(
         selected = active,
         focused = focused,
-        modifier = modifier.fillMaxWidth().height(42.dp)
+        modifier = modifier.fillMaxWidth().height(38.dp)
             .semantics {
                 contentDescription = label
                 selected = active
@@ -196,7 +205,7 @@ private fun Shortcut(
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
                 if (icon != null) {
-                    Icon(icon, null, Modifier.size(21.dp), tint = style.color)
+                    Icon(icon, null, Modifier.size(20.dp), tint = style.color)
                 } else {
                     avatar?.invoke()
                 }
@@ -212,7 +221,7 @@ private fun Shortcut(
                 BasicText(
                     label, Modifier.padding(end = 7.dp),
                     style = style,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 18.sp),
+                    autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 17.sp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
