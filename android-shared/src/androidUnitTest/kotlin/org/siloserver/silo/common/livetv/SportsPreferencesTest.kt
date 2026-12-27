@@ -565,6 +565,32 @@ class SportsPreferencesTest {
         for (unsupported in listOf(null, "Q5", "P3", "Q3 final")) assertEquals("3 – 1", line("NFL", unsupported))
     }
 
+    @Test fun startingSoonKeepsTimedEventsUntilLiveOrTenMinutesAfterStart() {
+        val kickoff = SportsEvent("nfl", "NFL", now, "Panthers vs Steelers",
+            SportsParticipant("Panthers"), SportsParticipant("Steelers"), SportsStatus.SCHEDULED)
+        for (event in listOf(kickoff, kickoff.copy(status = SportsStatus.UNKNOWN))) {
+            assertEquals(SportsSection.UPCOMING, event.section(now - 3_601))
+            assertEquals(SportsSection.SOON, event.section(now - 3_600))
+            assertEquals(SportsSection.SOON, event.section(now))
+            assertEquals(SportsSection.SOON, event.section(now + 599))
+            assertEquals(SportsSection.OTHER, event.section(now + 600))
+        }
+        assertEquals(SportsSection.OTHER, kickoff.copy(start = 0).section(now))
+        fun card(status: SportsStatus, start: Long = now - 180) =
+            show().card(SportsRowText(SportsListing(kickoff.copy(start = start, status = status), emptyList())))
+        assertTrue(card(SportsStatus.SCHEDULED, now + 1).warnEarlyTune)
+        val pending = card(SportsStatus.SCHEDULED)
+        assertEquals("Starting soon", pending.section)
+        assertFalse(pending.live)
+        assertFalse(pending.upcoming)
+        assertFalse(pending.warnEarlyTune)
+        assertEquals("Live now", card(SportsStatus.LIVE).section)
+        assertEquals("On the schedule", card(SportsStatus.DELAYED).section)
+        assertEquals("On the schedule", card(SportsStatus.POSTPONED).section)
+        assertEquals("Finished", card(SportsStatus.CANCELED).section)
+        assertEquals("Finished", card(SportsStatus.FINAL).section)
+    }
+
     @Test fun aScheduledKickoffDoesNotGoLiveAndStaleResultsAreIdentified() {
         val event = SportsListing(game, emptyList())
         val old = show(SportsPreferences(false), stale = true).card(SportsRowText(event))
@@ -574,8 +600,6 @@ class SportsPreferencesTest {
             show().card(SportsRowText(event.copy(event = game.copy(status = status))))
         }
         assertEquals(1, rows.count { it.live })
-        assertEquals(SportsSection.SOON, game.copy(status = SportsStatus.SCHEDULED, start = now + 1).section(now))
-        assertEquals(SportsSection.OTHER, game.copy(status = SportsStatus.SCHEDULED).section(now))
         val checked = SportsMetadata(listOf(game), now)
         assertFalse(checked.forDisplay(now, now + 120).stale)
         assertTrue(checked.forDisplay(now, now + 1800).stale)

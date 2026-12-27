@@ -145,6 +145,14 @@ and playback behavior. Verify the following after upstream changes.
   offset must never remove an otherwise eligible channel from the full
   list. Check coverage starting 30 minutes before puck drop and make
   sure a second scheduled matchup still blocks ambiguous choices.
+- **Starting soon.** In `SportsPresentation.kt`, keep timed events with
+  scheduled or unknown status in **Starting soon** through 9:59 after the
+  start. At 10:00 use **On the schedule**. Fresh live status and explicit
+  delays, postponements, cancellations or finals take priority. Stop the
+  early tune warning at the scheduled start. Check `SportsPreferencesTest`
+  and `SportsScanTest` on both sides of the cutoff. In `SportsGuideState.kt`,
+  wake the display at the cutoff without forcing a channel scan or score
+  request. Verify the phone and TV guides and both Multiview pickers.
 - **Live game omissions.** Keep the shared service's bulk score request and
   two-minute refresh. In `../silora-sports-service`, verify `guide.go` and
   `upstream.go` against `missing_scores_test.go`. A fresh bulk response can

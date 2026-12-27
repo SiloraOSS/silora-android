@@ -249,12 +249,15 @@ internal enum class SportsSection(val text: Int) {
     DATE_ONLY(R.string.sports_date_only),
 }
 
+// Give the live feed time to catch up without inferring play from the schedule.
+internal val SportsEvent.startingSoonUntil: Long get() = start + 10 * 60L
+
 internal fun SportsEvent.section(now: Long): SportsSection = when {
     dateOnlyRace -> SportsSection.DATE_ONLY
     status == SportsStatus.LIVE -> SportsSection.LIVE
     status == SportsStatus.FINAL || status == SportsStatus.CANCELED -> SportsSection.COMPLETE
     status == SportsStatus.DELAYED || status == SportsStatus.POSTPONED -> SportsSection.OTHER
-    start <= now -> SportsSection.OTHER
+    start <= 0L || now >= startingSoonUntil -> SportsSection.OTHER
     start <= now + 3_600 -> SportsSection.SOON
     else -> SportsSection.UPCOMING
 }
@@ -490,17 +493,17 @@ internal class SportsPresentation(
         val score = if (hidden) null else latest.visibleScore()?.let {
             if (stale) context.getString(R.string.sports_stale_score, it) else it
         }
+        val upcoming = event.start > now && (section == SportsSection.SOON || section == SportsSection.UPCOMING)
         return SportsCard(
             event.id, displayTitle(row), sportsLeagues[event.league]?.name ?: event.league, event.league,
             text(group.text), status, timeLabel, section == SportsSection.LIVE,
-            section == SportsSection.SOON || section == SportsSection.UPCOMING, count, feeds, bouts,
+            upcoming, count, feeds, bouts,
             people, people.any { it.key in favorites }, score, total > 0,
             groupedAffiliates = if (details && localAffiliates == LocalAffiliates.Collapsed && total > localCount)
                 localCount else 0,
             playlistOrder = playlistOrder,
             progress = if (score != null && !stale) latest.liveProgress() else null,
-            warnEarlyTune = section == SportsSection.SOON || section == SportsSection.UPCOMING ||
-                event.dateOnlyRace && feeds.any { (it.coverageStart ?: 0L) > now },
+            warnEarlyTune = upcoming || event.dateOnlyRace && feeds.any { (it.coverageStart ?: 0L) > now },
         )
     }
 

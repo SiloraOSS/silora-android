@@ -18,6 +18,15 @@ import kotlinx.coroutines.test.runTest
 class SportsScanTest {
     private val rows = SportsSchedule(emptyList(), true)
 
+    @Test fun displayWakesAtTheStartingSoonCutoffWithoutMovingTheScanDeadline() {
+        val game = SportsEvent("game", "NFL", 100, "A vs B", status = SportsStatus.SCHEDULED)
+        val schedule = rows.copy(listings = listOf(SportsListing(game, emptyList())))
+        assertEquals(30L, schedule.secondsToNextDisplayTick(600, null))
+        assertEquals(5L, schedule.secondsToNextDisplayTick(690, 695))
+        assertEquals(10L, schedule.secondsToNextDisplayTick(690, 720))
+        assertEquals(20L, schedule.secondsToNextDisplayTick(700, 720))
+    }
+
     @Test fun scorePollsAndQuickReturnsDoNotRenewTheFourMinuteListingWindow() = runTest {
         val game = SportsEvent("game", "NFL", 100, "A vs B", status = SportsStatus.LIVE, period = "Q2")
         var events = listOf(game)

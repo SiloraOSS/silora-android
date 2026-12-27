@@ -70,6 +70,17 @@ internal fun List<SportsEvent>.sameSlate(other: List<SportsEvent>): Boolean {
 
 private const val SPORTS_LISTING_SECONDS = 240L
 
+// Regroup the visible cards at the cutoff without expiring the channel scan.
+internal fun SportsSchedule.secondsToNextDisplayTick(now: Long, expiresAt: Long?): Long {
+    var next = now + 30L
+    if (expiresAt != null && expiresAt > now) next = minOf(next, expiresAt)
+    for ((event) in listings) {
+        val cutoff = event.startingSoonUntil
+        if (cutoff > now && cutoff < next && event.section(now) == SportsSection.SOON) next = cutoff
+    }
+    return next - now
+}
+
 // Keep only the most recent discovery for this Live TV session. XMLTV readers
 // and catalogs are replaced as units. The small provider cache, however,
 // may change independently as the player or ordinary guide reads a row.
@@ -457,14 +468,11 @@ class SportsGuideState(private val session: Session = Session()) {
         val until = day.plusDays(1).atStartOfDay(zone).toEpochSecond()
 
         val expiresAt = lastRead?.expiresAt(schedule)
-        LaunchedEffect(this, store, active, expiresAt) {
+        LaunchedEffect(this, store, active, expiresAt, schedule.listings) {
             if (!active) return@LaunchedEffect
             while (true) {
                 now = clockSeconds()
-                // Wake at an intervening program boundary even if it falls
-                // between display ticks or while a score request is pending.
-                val seconds = expiresAt?.minus(now)?.takeIf { it > 0 } ?: 30L
-                delay(minOf(seconds, 30L) * 1000)
+                delay(schedule.secondsToNextDisplayTick(now, expiresAt) * 1000)
             }
         }
         LaunchedEffect(enabled) {
