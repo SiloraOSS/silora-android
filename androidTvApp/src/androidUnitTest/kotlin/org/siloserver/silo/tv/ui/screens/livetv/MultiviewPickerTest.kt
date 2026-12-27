@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -13,7 +14,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.media3.common.util.UnstableApi
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -28,8 +31,12 @@ import org.robolectric.annotation.Config
 import org.siloserver.silo.common.livetv.GuideProgram
 import org.siloserver.silo.common.livetv.GuideSchedules
 import org.siloserver.silo.common.livetv.LiveChannel
+import org.siloserver.silo.common.livetv.LiveGroup
+import org.siloserver.silo.common.livetv.LiveMultiview
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.LiveTvStore
+import org.siloserver.silo.common.livetv.MultiviewSources
+import org.siloserver.silo.common.livetv.PlaylistGuide
 import org.siloserver.silo.common.livetv.ProviderLogin
 import org.siloserver.silo.common.livetv.ScheduleEntry
 import org.siloserver.silo.common.livetv.XtreamProvider
@@ -62,23 +69,23 @@ class MultiviewPickerTest {
             }
             ui.waitForIdle()
         }
-        ui.mainClock.advanceTimeBy(29_000)
+        ui.mainClock.advanceTimeBy(14_000)
         ui.runOnIdle {
             assertFalse(idle.dimmed)
             idle.consume(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU))
         }
         ui.waitForIdle()
-        ui.mainClock.advanceTimeBy(29_000)
+        ui.mainClock.advanceTimeBy(14_000)
         ui.runOnIdle { assertFalse(idle.dimmed) }
         ui.mainClock.advanceTimeBy(2_000)
         press(KeyEvent.KEYCODE_DPAD_RIGHT, wakeOnly = false)
-        ui.mainClock.advanceTimeBy(31_000)
+        ui.mainClock.advanceTimeBy(16_000)
         press(KeyEvent.KEYCODE_DPAD_CENTER, wakeOnly = true)
-        ui.mainClock.advanceTimeBy(31_000)
+        ui.mainClock.advanceTimeBy(16_000)
         press(KeyEvent.KEYCODE_BACK, wakeOnly = true)
         ui.runOnIdle { watching.value = false }
         ui.waitForIdle()
-        ui.mainClock.advanceTimeBy(31_000)
+        ui.mainClock.advanceTimeBy(16_000)
         ui.runOnIdle { assertFalse(idle.dimmed) }
     }
 
@@ -185,6 +192,46 @@ class MultiviewPickerTest {
         ui.runOnIdle { assertNull(chosen) }
         send("Two", Key.DirectionCenter)
         ui.runOnIdle { assertEquals(other, chosen) }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    @Test fun groupChoicesFollowPlaylistAndGroupIdsUntilThePickerSessionEnds() {
+        val store = LiveTvStore(ui.activity.getSharedPreferences("picker-groups", 0), ui.activity.filesDir,
+            "server", "picker", "profile", DefaultIdentityTransitionBarrier(), 0)
+        val http = OkHttpClient.Builder().addInterceptor { error("Unexpected provider request") }.build()
+        val categories = listOf(LiveGroup("1", "Sports"), LiveGroup("2", "Movies"))
+        fun guide(name: String): PlaylistGuide {
+            val login = ProviderLogin("https://guide.invalid", name, "example")
+            val provider = XtreamProvider(login.address, login.username, login.password, http)
+            return PlaylistGuide(LivePlaylist(login, name), provider, store, categories).apply {
+                catalog = categories.map { LiveChannel(it.id.toLong(), "$name ${it.name}", groupId = it.id) }
+            }
+        }
+        val east = guide("East")
+        val west = guide("West")
+        val sources = MultiviewSources(listOf(east, west).associateBy { it.key }, store::saveConnectionLimit,
+            emptyList(), emptyMap(), emptyList())
+        val primary = LiveChannel(1, "East Sports", playlist = east.key)
+        val controls = MultiviewControls(LiveMultiview())
+        ui.setContent { controls.Panels(primary, sources) { error("Unexpected tune") } }
+        fun choose(label: String) {
+            ui.onNodeWithText("All Channels").performSemanticsAction(SemanticsActions.OnClick)
+            ui.onNodeWithText(label).performSemanticsAction(SemanticsActions.OnClick)
+            send(label, Key.DirectionUp)
+        }
+        ui.runOnIdle { controls.open() }
+        choose("Sports")
+        send("East", Key.DirectionRight)
+        choose("Movies")
+        ui.runOnIdle { east.groups = listOf(categories.last(), LiveGroup("1", "Athletics")) }
+        send("West", Key.DirectionLeft)
+        ui.onNodeWithText("Athletics").assertExists()
+        send("East", Key.DirectionRight)
+        ui.onNodeWithText("Movies").assertExists()
+        send("West", Key.Back)
+        ui.onNodeWithText("West").assertDoesNotExist()
+        ui.runOnIdle { controls.open() }
+        ui.onNodeWithText("All Channels").assertExists()
     }
 
     @Test fun changeGroupRestoresTabAndOnlySelectingAChannelReplacesTheTile() {

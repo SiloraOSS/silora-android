@@ -550,6 +550,32 @@ class MultiviewCarouselControlsTest {
         ui.runOnIdle { assertEquals(InsetCorner.BottomRight, controls.inset) }
     }
 
+    @Test fun addingAThirdChannelKeepsTheSelectedInsetLargeAndAudibleInCarousel() {
+        startInset()
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        expect("Two")
+        renderOnOpen = false
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        click("Add channel")
+        click("Three")
+        ui.runOnIdle {
+            assertTrue(controls.checkingAddition)
+            assertEquals(InsetCorner.TopRight, controls.inset)
+            playback.advanceUntilIdle()
+            assertTrue(controls.carousel)
+            val pictures = controls.pictures(owner, primary, null)
+            assertTrue(pictures.last().loading)
+            assertEquals("Two", pictures.single { it.selected }.channel.name)
+            checkNotNull(session.slots.last().tile).onRenderedFirstFrame()
+            assertEquals("Two", controls.pictures(owner, primary, null).single { it.selected }.channel.name)
+        }
+        ui.runOnIdle { expectOnlyAudio("Two") }
+        expect("Two")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        ui.mainClock.advanceTimeBy(300)
+        expect("Three")
+    }
+
     @Test fun checkingAndRefusingAThirdChannelKeepsTheCurrentInset() {
         startInset()
         val players = ui.runOnIdle { controls.pictures(owner, primary, null).map { it.engine } }

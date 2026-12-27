@@ -992,7 +992,10 @@ and the `MultiviewSources` picker in `TvLiveScreen` together. Check the
 enabled playlists and groups without tuning, moving guide selection or
 updating history. Verify saved order, groups beyond the All Channels limit,
 the metadata fallback when category IDs are missing, retry and Back. Preserve
-the selected tile's group when expanding for channel surfing. Keep original
+the last group chosen for each playlist across Add, Change and temporary
+full screen. Use playlist keys and group IDs even when labels or order change.
+Check canceling the first picker and exiting the split both reset these choices.
+Keep the selected tile's own lineup when expanding for channel surfing. Keep original
 channel keys and names when recalling a picture from another playlist. Verify and clear limits
 via `LiveTvStore.saveConnectionLimit` with its account generation guard.
 Group aliases via `XtreamProvider.sharesSubscription`. Test overlapping IDs
@@ -1018,7 +1021,7 @@ Run `MultiviewPickerTest` and check matching IDs on two different playlists.
 For temporary TV full screen, keep the selected player and the background
 surfaces attached in `LivePictures`. In `MultiviewControls`, the menu and
 hold-OK share one expansion. Holding OK again exits to the visible player. Bypass the
-30-second wake press here. Back in `TvLiveScreen` should reveal the existing
+15-second wake press here. Back in `TvLiveScreen` should reveal the existing
 pictures, including the selected sound, swaps and inset corner. After 15
 minutes regardless of input, or immediately with background playback off,
 promote a selected secondary using its existing transport and release only
@@ -1076,7 +1079,10 @@ the original and the active picture independently. Preserve the
 `LiveMultiview.add` handoff before releasing an accepted replacement.
 Guard a pending primary transfer until `LiveChannelPlayer` claims it.
 Keep the lineup unchanged while checking admission. Give an admitted
-player a visible lower slot and select it on its first frame. A direction
+player a visible lower slot. When a third picture starts Carousel, keep
+the selected picture large and audible through the first frame. Try OK
+on either member of the pair, including the inset. A fourth addition or
+replacement still takes focus and sound on its first frame. A direction
 on that frame takes priority. Verify a real surface on both TVs. Hidden
 surfaces can leave a playing tile without any frames. On primary loss,
 cancel unstarted account checks but keep already admitted players, even
@@ -1101,8 +1107,10 @@ for cold launches of two profiles, stream and player identity, motion and
 audio timing. Recheck a stalled center, a lost lower channel and promotion
 without retrying the old primary. Keep the fixtures out of the regular app.
 
+Use 45% black for compact `MultiviewTileLabel` backgrounds in
+`MultiviewPanels`. Check the score under a label in PiP, grid and Carousel.
 Keep `MultiviewIdle` shared by the guide's Back handler and the player.
-With no dialog open, wait 30 seconds and check that only the audio outline
+With no dialog open, wait 15 seconds and check that only the audio outline
 remains. In `LivePictures`, reduce its RGB values to 85% and opacity to 16%
 while idle. Video brightness, position and playback stay unchanged.
 A direction wakes and acts in one press. In Carousel, restart the short

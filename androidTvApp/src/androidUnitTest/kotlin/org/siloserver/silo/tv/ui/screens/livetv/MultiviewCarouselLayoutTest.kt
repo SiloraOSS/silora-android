@@ -285,7 +285,7 @@ class MultiviewCarouselLayoutTest {
         }
     }
 
-    @Test fun aSlowThirdPictureStartsAtBottomRightUntilItsFirstFrame() = checkDelayedAddition(3)
+    @Test fun aSlowThirdPictureStaysAtBottomRightUntilSelected() = checkDelayedAddition(3)
 
     @Test fun aSlowFourthPictureStartsAtBottomCenterUntilItsFirstFrame() = checkDelayedAddition(4)
 
@@ -318,6 +318,10 @@ class MultiviewCarouselLayoutTest {
             ui.mainClock.advanceTimeBy(500)
             assertEquals(loading, playerBounds(), "A slow channel moved before its first frame")
             ui.onNodeWithContentDescription("Two, center picture, 2 of $count, sound on").assertExists()
+            if (count == 3) {
+                sampleTwo(6) { lineup.value = pictures(count, center = 1) }
+                assertEquals(loading, playerBounds(), "A third picture moved the selected channel on its first frame")
+            }
             val glide = sampleTwo(6) { lineup.value = next }
             val moving = playerBounds().getValue(added)
             assertTrue(moving.top > center.top && moving.top < lower.top, "Expected $lower moving up, got $moving")

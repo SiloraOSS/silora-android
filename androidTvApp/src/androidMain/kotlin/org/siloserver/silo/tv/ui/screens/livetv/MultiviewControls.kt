@@ -49,7 +49,7 @@ private sealed interface Panel {
 
 private class EventPicker(val replacing: ChannelKey?)
 
-internal const val MULTIVIEW_IDLE_MS = 30_000L
+internal const val MULTIVIEW_IDLE_MS = 15_000L
 internal const val MULTIVIEW_BACKGROUND_MS = 15 * 60_000L
 
 // Keep only channel metadata across the timeout. The session owns all players.
@@ -130,6 +130,11 @@ internal class MultiviewControls(
     private class Selection(val key: ChannelKey, val replacing: Boolean)
     private var selectNew by mutableStateOf<Selection?>(null)
     private var order by mutableStateOf(emptyList<ChannelKey>())
+    // Track the third feed through admission, but keep the selected picture
+    // and its sound when a pair becomes a Carousel.
+    private val selectionTarget get() = selectNew?.takeUnless {
+        preferCarousel == true && !it.replacing && order.size == 3
+    }?.key
     private var expansion by mutableStateOf<ExpandedPicture?>(null)
     val expandedKey get() = expansion?.takeUnless { it.returning }?.channel?.key
     val expanded get() = expandedKey != null
@@ -233,7 +238,7 @@ internal class MultiviewControls(
     private fun selected(primary: LiveChannel): LiveChannel {
         if (incoming?.channel?.key == primary.key) return primary
         // Use the new center on the first frame, before Panels commits sound.
-        if (incoming == null && carousel) selectNew?.key?.let(::tile)?.takeIf { it.ready }?.let { return it.channel }
+        if (incoming == null && carousel) selectionTarget?.let(::tile)?.takeIf { it.ready }?.let { return it.channel }
         pendingSound?.key?.let { key ->
             if (key == primary.key) return primary
             tile(key)?.let { return it.channel }
@@ -591,10 +596,13 @@ internal class MultiviewControls(
             val requested = selectNew?.key
             if (requested == null || !active || requested !in remaining) selectNew = null
             else if (incoming == null && tile(requested)?.ready == true) {
-                listen(primary, requested)
+                selectionTarget?.let { listen(primary, it) }
                 selectNew = null
             }
         }
+        // The initial picker precedes the first tile. Keep its choices through Add,
+        // Change and temporary full screen, then forget them on return to one channel.
+        val groupChoices = remember(this, active || modal) { mutableStateMapOf<String, GroupChoice>() }
         val source = playlist ?: primary.playlist
         val picking = panel == Panel.Add || panel == Panel.Change
         DisposableEffect(if (picking) source else null) {
@@ -737,7 +745,7 @@ internal class MultiviewControls(
                 val initial = origins[current.key]?.takeIf { source == current.playlist }
                 val guide = sources.guide(source)
                 val page = multiviewGroupPage(guide, store, lineup, playing, initial,
-                    sources.hiddenChannels, ::select)
+                    groupChoices[source], { groupChoices[source] = it }, sources.hiddenChannels, ::select)
                 val picker = events
                 if (picker != null) {
                     val locked = scoresProtected

@@ -29,10 +29,10 @@ internal data class MultiviewGroups(
 // Preserve the lineup of a picked tile for channel surfing after expansion.
 internal class MultiviewOrigin(val group: LiveGroup?, val channels: List<LiveChannel>)
 
-private sealed interface Browse {
-    data object All : Browse
-    data object Current : Browse
-    data class Group(val id: String) : Browse
+internal sealed interface GroupChoice {
+    data object All : GroupChoice
+    data object Current : GroupChoice
+    data class Group(val id: String) : GroupChoice
 }
 
 internal class MultiviewGroupPage(
@@ -48,6 +48,8 @@ internal fun multiviewGroupPage(
     lineup: MultiviewLineup,
     playing: Set<ChannelKey>,
     initial: MultiviewOrigin?,
+    choice: GroupChoice?,
+    onChoose: (GroupChoice) -> Unit,
     hiddenChannels: Set<ChannelKey>,
     select: (LiveChannel, MultiviewOrigin?) -> Unit,
 ): MultiviewGroupPage {
@@ -59,36 +61,34 @@ internal fun multiviewGroupPage(
         val id = lineup.group.firstOrNull()?.groupId
         fun visible(row: LiveChannel) = hiddenChannels.isEmpty() || ChannelKey(guide.key, row.id) !in hiddenChannels
         when {
-            lineup.allChannels || lineup.group.isEmpty() -> Browse.All
+            lineup.allChannels || lineup.group.isEmpty() -> GroupChoice.All
             id != null && groups.any { it.id == id } && lineup.group.all { it.groupId == id } &&
-                catalog?.count { it.groupId == id && visible(it) } == lineup.group.size -> Browse.Group(id)
+                catalog?.count { it.groupId == id && visible(it) } == lineup.group.size -> GroupChoice.Group(id)
             catalog != null && lineup.group.size in
                 minOf(ALL_CHANNELS_LIMIT, catalog.size - hiddenChannels.size)..minOf(ALL_CHANNELS_LIMIT, catalog.size) -> {
                 val ids = catalog.asSequence().filter(::visible).take(ALL_CHANNELS_LIMIT).map { it.id }.toHashSet()
-                if (ids.size == lineup.group.size && lineup.group.all { it.id in ids }) Browse.All else Browse.Current
+                if (ids.size == lineup.group.size && lineup.group.all { it.id in ids }) GroupChoice.All else GroupChoice.Current
             }
-            else -> Browse.Current
+            else -> GroupChoice.Current
         }
     }
     val names = liveNamesFor(guide.key).groups
     val allName = names["all"] ?: stringResource(R.string.live_tv_all_channels)
     val currentName = stringResource(R.string.live_mv_group)
     val (choices, labels) = remember(groups, current, allName, currentName, names) {
-        buildList<Pair<Browse, String>> {
-            add(Browse.All to allName)
-            if (current == Browse.Current) add(Browse.Current to currentName)
-            groups.forEach { add(Browse.Group(it.id) to (names["group-${it.id}"] ?: it.name)) }
+        buildList<Pair<GroupChoice, String>> {
+            add(GroupChoice.All to allName)
+            if (current == GroupChoice.Current) add(GroupChoice.Current to currentName)
+            groups.forEach { add(GroupChoice.Group(it.id) to (names["group-${it.id}"] ?: it.name)) }
         }.unzip()
     }
-    // Reopen on the audible tile's group, even when it differs from the guide.
-    var choice by remember(guide) {
-        mutableStateOf<Browse?>(initial?.let { it.group?.let { group -> Browse.Group(group.id) } ?: Browse.All })
-    }
-    val selected = choice?.takeIf { it in choices } ?: when {
-        lineup.group.size <= playing.size && lineup.group.all { it.key in playing } -> Browse.All
+    // A playlist's explicit choice takes priority over the audible tile's original lineup.
+    val origin = initial?.let { it.group?.let { group -> GroupChoice.Group(group.id) } ?: GroupChoice.All }
+    val selected = choice?.takeIf { it in choices } ?: origin?.takeIf { it in choices } ?: when {
+        lineup.group.size <= playing.size && lineup.group.all { it.key in playing } -> GroupChoice.All
         else -> current
     }
-    val group = (selected as? Browse.Group)?.let { option -> groups.first { it.id == option.id } }
+    val group = (selected as? GroupChoice.Group)?.let { option -> groups.first { it.id == option.id } }
     val useCurrent = selected == current && !lineup.allChannels
     var retry by remember(guide, selected) { mutableIntStateOf(0) }
     var rows by remember(guide, selected, catalog, retry, useCurrent, hiddenChannels) { mutableStateOf<List<LiveChannel>?>(null) }
@@ -114,12 +114,12 @@ internal fun multiviewGroupPage(
     val unavailable = failed || (!useCurrent && group == null && catalogFailed)
     return MultiviewGroupPage(
         channels.orEmpty(), loading = channels == null && !unavailable,
-        groups = MultiviewGroups(labels, choices.indexOf(selected), { choice = choices[it] }, unavailable,
+        groups = MultiviewGroups(labels, choices.indexOf(selected), { onChoose(choices[it]) }, unavailable,
             onRetry = {
                 if (catalogFailed && group == null) guide.catalogAttempt++ else retry++
             },
             onSelectChannel = { channel ->
-                select(channel, if (selected == Browse.Current) null else MultiviewOrigin(group, channels.orEmpty()))
+                select(channel, if (selected == GroupChoice.Current) null else MultiviewOrigin(group, channels.orEmpty()))
             },
         ),
     )

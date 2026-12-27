@@ -115,6 +115,7 @@ adb shell am start -W -S -n org.silora.app.mv1/org.siloserver.silo.tv.ui.screens
 Horizons and Harbor reuse all four channel IDs. Both call the first channel Trail Sports. In the four-slot scenario Horizons reports its actual open media count including its mirror. Harbor always reports its own count, even when changing the Horizons scenario. C and D use 720p30, separate tones and the codec chosen by `--b`.
 
 - Start with Horizons 1 and 2 on a fresh profile. In **Side by side**, tap OK and choose **Picture in picture**. The first inset starts at the top right.
+- With `--ez mixed true`, open **Add channel** and choose **Outdoors** on Horizons and **All Channels** on Harbor. Switch between playlists and check each group name. Back out, expand a picture, return and repeat in **Change channel**. Exit Multiview completely and check that a new session starts with the guide defaults.
 - Tap OK on either picture and choose **Move small picture**. Press Down, Left, Up and Right. Check all four corners, including the main label staying clear of the inset. While moving, both players and video views should stay the same, sound should stay on the same channel and the host should see no new requests.
 - Move to the bottom left and press OK. Open **Move small picture** again, move up, then press Back. The small picture should return to the bottom left. With the controls closed, Left or Down should select its sound and Right or Up should select the large picture. Swap positions and switch to side by side and back. Verify that the same corner and sound are retained. Exit Multiview and start another pair. It should open in PiP at the bottom left.
 - For cold launches, use the [Carousel command](#carousel-on-tv) with `--ez persist true` each time. Add a third channel, select Carousel, then remove one channel. Check the saved PiP corner. Relaunch as profile 2, verify Side by side, then choose PiP and confirm a different corner. Relaunch profile 1 and check the original corner. Choose Side by side and relaunch profile 1 again. Confirm Side by side opens, PiP still uses the bottom left and the third channel still brings back Carousel.
@@ -140,7 +141,10 @@ adb -s "$ANDROID_SERIAL" logcat -b main --pid="$(adb -s "$ANDROID_SERIAL" shell 
    keys and rapid reversals. Switch back to **Standard layout** and check the
    original order and current sound.
 2. Select Carousel again. Drop to two, exit and press Home. Relaunch with
-   `-S` as above and add the third channel. Carousel should return. Repeat
+   `-S` as above and add the third channel. Carousel should return with
+   the picture selected before Add still large and audible. Repeat with
+   the other picture selected. Wait 15 seconds for the controls to fade,
+   then check that a direction wakes them and moves the selection. Repeat
    with `--ei profile 2` for Standard, then revisit profile 1 and explicitly
    select Standard. Verify that choice survives another cold launch. Both
    profiles share the same test account and playlist. Keep the same `mixed`
@@ -186,7 +190,8 @@ The synthetic current hour on Horizons and its mirror includes one NFL
 listing on Sky Weather and one NBA listing on Coast Travel. Harbor keeps its
 usual schedule. With Carousel saved and the first two channels playing, open
 **Add channel → Live events**. Choose the NFL game and its channel. The third
-picture should take center and sound. Open Live events again and verify that
+picture should stay below the selected picture. Promote it with the indicated
+direction and verify it has sound. Open Live events again and verify that
 the same listing is locked as already playing. Add the NBA game for four
 pictures. Check Back in each picker and confirm the selected feed stays live
 when switching layouts. Never use provider credentials for this check.

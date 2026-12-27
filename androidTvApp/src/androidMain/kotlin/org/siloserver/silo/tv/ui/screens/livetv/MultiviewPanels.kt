@@ -91,7 +91,7 @@ internal fun MultiviewTileLabel(
     button: CarouselButton? = null,
 ) {
     val chrome = TvPlayerChrome
-    val style = if (compact) Modifier.height(30.dp).background(Color.Black.copy(alpha = .75f), RoundedCornerShape(6.dp))
+    val style = if (compact) Modifier.height(30.dp).background(Color.Black.copy(alpha = .45f), RoundedCornerShape(6.dp))
         else Modifier.height(36.dp)
     Row(
         modifier.then(style).padding(horizontal = 7.dp).semantics { this.selected = selected },
