@@ -1923,7 +1923,7 @@ internal fun TvMainShell(
                 .zIndex(1f),
         )
 
-        if (reachabilityState.status == ServerReachabilityStatus.Unreachable) {
+        if (!inLiveTv && reachabilityState.status == ServerReachabilityStatus.Unreachable) {
             TvServerOfflinePill(
                 onRetry = { panelScope.launch { reachabilityMonitor.retryNow() } },
                 modifier = Modifier

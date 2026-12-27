@@ -703,6 +703,13 @@ backgrounding release media and that no two requests overlap.
 
 ## Android TV IPTV prototype (`tv-iptv`)
 
+In `TvMainShell.kt`, keep `TvServerOfflinePill` out of the focus tree when
+`inLiveTv` is true. Keep `ServerReachabilityMonitor` running. With the IPTV
+feed still available, take Silo offline during full-screen playback. Check
+OK, channel changes and Back to the guide. The retry prompt should appear
+on Home, disappear on re-entry to Live TV and clear on Home after recovery.
+Run `TvLiveTopMenuTest`, `LiveTvCacheReturnTest` and `ServerReachabilityMonitorTest`.
+
 Pass `ProfileAwayTracker.selectionRequired` through `TvMainShell`,
 `LiveNavigation` and `TvLiveScreen` to `LiveChannelPlayer`. Check its current
 value at resume, before creating a player. With Every Time and two test
