@@ -3287,6 +3287,15 @@ the opening control. Exercise the Remote Shortcuts actions and Player Stats.
 Verify Sigma's muted green progress fill and sage focus ring, Pokémon's
 yellow progress and red focus ring, and the monochrome controls in stock Silo.
 Subtitle previews and chapter marker bands retain their own colors.
+
+Keep the TV seek bar glow in `TvSeekbarGlow.kt` tied to `FocusOutline` in
+`TvPlayerChrome.kt`. Preserve each bar's original fill. In Midnight Cinema and
+Seahawks, check the played segments in `TvPlayerScrubber.kt`, skip and hold
+feedback in `TvSkipSeekIndicator.kt` and `TvHoldSeekIndicator.kt`, and the
+Live TV, catch-up and recording timeline in `NowPlayingBanner.kt`. Check zero
+and full progress, chapter gaps and both limits of a live seek window. Only
+the played, available spans should glow. Verify Default and Silo stay flat.
+
 Use black `VideoScrim` for the picture behind controls and menus in
 `PlayerControls.kt`, `PlayerMenu.kt`, `TvPlayerScreen.kt`, and `TvPlayerHud.kt`.
 Check a letterboxed video with Sigma and Silo, including the TV picker.

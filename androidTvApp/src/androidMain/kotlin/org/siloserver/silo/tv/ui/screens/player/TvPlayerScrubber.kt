@@ -420,6 +420,7 @@ fun TvPlayerScrubber(
                     trackColor = chrome.OverlayText.copy(alpha = trackAlpha),
                     bufferedColor = chrome.OverlayText.copy(alpha = 0.20f),
                     playedColor = chrome.Progress,
+                    playedGlow = chrome.ProgressGlow,
                     playedFraction = totalProgress,
                     bufferedFraction = bufferedFrac.coerceAtLeast(totalProgress),
                     bands = markerBands,
@@ -561,6 +562,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTvSegmentedTrac
     trackColor: Color,
     bufferedColor: Color,
     playedColor: Color,
+    playedGlow: Color?,
     playedFraction: Float,
     bufferedFraction: Float,
     bands: List<Triple<Float, Float, Color>>,
@@ -580,6 +582,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTvSegmentedTrac
         add(width)
     }
     val segments = edges.zipWithNext()
+    val playedEnd = playedFraction * width
     segments.forEachIndexed { index, (rawStart, rawEnd) ->
         val start = if (index == 0) rawStart else rawStart + gap / 2f
         val end = if (index == segments.lastIndex) rawEnd else rawEnd - gap / 2f
@@ -591,9 +594,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTvSegmentedTrac
                 drawRoundRect(color = color, topLeft = topLeft, size = segmentSize, cornerRadius = radius)
             }
         }
+        drawSeekbarGlow(playedGlow, start, minOf(end, playedEnd))
         drawRoundRect(color = trackColor, topLeft = topLeft, size = segmentSize, cornerRadius = radius)
         fill(bufferedColor, bufferedFraction * width)
-        fill(playedColor, playedFraction * width)
+        fill(playedColor, playedEnd)
         bands.forEach { (from, to, color) -> fill(color, untilX = to * width, fromX = maxOf(start, from * width)) }
     }
 }

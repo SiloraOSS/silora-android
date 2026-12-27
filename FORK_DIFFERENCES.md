@@ -174,8 +174,11 @@ alongside themed selection and focus. On phone and TV, video player controls, se
 and playback menus use the active palette. This includes the phone’s separate Audio and
 Subtitles actions and the unlock button. All styles use black fades and dimming over
 the video behind controls and playback menus to preserve picture colors and black
-letterbox bars. TV transport buttons show the theme’s focus outline. Default and Silo
-use the original monochrome player. The player’s Up Next overlay uses the themed
+letterbox bars. TV transport buttons show the theme’s focus outline. In styles with
+that outline, the filled portion of TV video seek bars casts a subtle glow in its
+existing color. The glow stops at chapter gaps and excludes buffered-only,
+unplayed and unavailable sections. Default and Silo use the original monochrome
+player. The player’s Up Next overlay uses the themed
 backdrop, action colors, and countdown ring.
 
 **Spotlight** is TV-only. It reveals a full panel when Continue Watching receives focus, with a
@@ -216,7 +219,9 @@ Implementation references include `UiStyleStore.kt`, `UiStyle.kt`, `UiStyleSetti
 `TvSquaredButtons.kt`, `TvSeasonPicker.kt`,
 `TvEpisodeGapCard.kt`, `PlayerOsdColors.kt`, `PlayerChrome.kt`, `PlayerControls.kt`,
 `PlayerProgressBar.kt`, `PlayerTouchLock.kt`, `TvPlayerChrome.kt`, `PlayerNextUpScreen.kt`,
-`TvPlayerScreen.kt`, `TvSkylineSectionFeed.kt`, `TvMediaRow.kt`, `TvReferenceShelfCard.kt`,
+`TvPlayerScreen.kt`, `TvPlayerScrubber.kt`, `TvSeekbarGlow.kt`, `NowPlayingBanner.kt`,
+`TvSkipSeekIndicator.kt`, `TvHoldSeekIndicator.kt`,
+`TvSkylineSectionFeed.kt`, `TvMediaRow.kt`, `TvReferenceShelfCard.kt`,
 `TvSpotlightPreview.kt`, `HiFi.kt`, `CatalogGrid.kt`, `TvLibraryDetailScreen.kt`, `TvDetailHero.kt`, `TvChip.kt`,
 `TvSearchScreen.kt`, `TvMainShell.kt`.
 

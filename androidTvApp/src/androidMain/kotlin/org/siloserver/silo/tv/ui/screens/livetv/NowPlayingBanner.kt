@@ -87,6 +87,7 @@ import org.siloserver.silo.common.livetv.sportsDisplayText
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.ui.screens.player.TvPlayerChrome
 import org.siloserver.silo.tv.ui.screens.player.audioChannelLayoutLabel
+import org.siloserver.silo.tv.ui.screens.player.seekbarGlow
 import org.siloserver.silo.common.player.audioFormatShortName
 import org.siloserver.silo.common.ui.theme.uiStyleButtonShape
 import org.siloserver.silo.tv.ui.theme.TvUiFontScale
@@ -775,12 +776,17 @@ private fun ProgramProgress(
     // Keep the same track between the time labels. The thumb and its readout
     // use the space above the controls without resizing the row or the banner.
     BoxWithConstraints(modifier.height(16.dp), contentAlignment = Alignment.CenterStart) {
-        val start = maxWidth * timing.progressAt(timing.first)
-        val end = if (limit == null) maxWidth else maxWidth * timing.progressAt(limit)
+        val first = timing.progressAt(timing.first)
+        val last = limit?.let(timing::progressAt) ?: 1f
+        val progress = timing.progressAt(position)
+        val start = maxWidth * first
+        val end = maxWidth * last
         val unavailable = maxWidth - end
-        val marker = maxWidth * timing.progressAt(position)
+        val marker = maxWidth * progress
         val track = chrome.OverlayText.copy(alpha = .28f)
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)) {
+        Box(Modifier.fillMaxWidth().height(4.dp)
+            .seekbarGlow(chrome.ProgressGlow, minOf(progress, last), first)
+            .clip(CircleShape)) {
             Box(Modifier.fillMaxHeight().width(end).background(track))
             Box(Modifier.fillMaxHeight().width(marker).background(accent))
             if (start > 0.dp) Box(Modifier.fillMaxHeight().width(start).background(chrome.Scrim.copy(alpha = .65f)))
