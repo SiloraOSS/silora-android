@@ -312,6 +312,19 @@ and playback behavior. Verify the following after upstream changes.
   and `PhoneSportsGuideTest` check the NFL filter through playback and the
   regular guide. Check defaults in a new session and leave the existing
   profile preferences intact.
+- **Playlist and EPG refresh.** In `SportsGuideState.observe`, request a
+  check per enabled playlist on entry, resume and Refresh in the guide and
+  Multiview Live events. Keep this independent of score polls and matching.
+  Run shared `PlaylistGuide.observeSportsChecks` alongside the regular
+  checks in TV `PlaylistGuide.LoadGuide` and mobile `PhonePlaylistReader`
+  while resumed. In `PlaylistRefreshes.check`, reuse each successful catalog
+  and enabled XMLTV source for four minutes. Preserve Off, retry delays,
+  shared downloads and startup triggers. Run `PlaylistRefreshesTest`.
+  Hold the playlist response and open a cached game, then release only
+  the lineup. Verify updated names and tuning while XMLTV is still held,
+  including when the regular guide started the download. Check that the
+  final EPG updates the open game without losing focus. Revalidate a
+  pending tune against any replacement inputs.
 - **Freshness.** In `SportsGuideState` reuse a complete `SportsRead` for up
   to 240 seconds from the original scan start. Reopening cannot extend it.
   Keep previous rows visible on expiry, coalesce slow reads and restart

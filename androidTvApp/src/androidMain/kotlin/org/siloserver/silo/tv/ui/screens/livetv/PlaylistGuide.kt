@@ -15,6 +15,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
@@ -105,6 +106,7 @@ internal fun PlaylistGuide.LoadGuide(
     LaunchedEffect(this, lifecycle, refreshes.sourcesRevision(store, playlist)) {
         var setupGroups = initialGroups
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            launch { observeSportsChecks(refreshes, directory) }
             while (true) {
                 try {
                     refreshes.check(store, playlist, directory, provider, startup = false,

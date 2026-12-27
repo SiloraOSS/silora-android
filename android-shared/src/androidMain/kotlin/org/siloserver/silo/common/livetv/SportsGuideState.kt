@@ -68,7 +68,7 @@ internal fun List<SportsEvent>.sameSlate(other: List<SportsEvent>): Boolean {
     }
 }
 
-private const val SPORTS_LISTING_SECONDS = 240L
+internal const val SPORTS_LISTING_SECONDS = 240L
 
 // Regroup the visible cards at the cutoff without expiring the channel scan.
 internal fun SportsSchedule.secondsToNextDisplayTick(now: Long, expiresAt: Long?): Long {
@@ -444,6 +444,12 @@ class SportsGuideState(private val session: Session = Session()) {
         val store = sources.values.firstOrNull()?.store
         val ownerScope = rememberCoroutineScope()
         val enabled = sources.values.filter { it.playlist.enabled }
+        // Ask each Live TV reader once on entry, resume or Refresh. Don't key
+        // this to the scan inputs: publishing a new catalog must not request it again.
+        val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
+        LaunchedEffect(this, enabled, resumed, refreshRequest) {
+            if (resumed) enabled.forEach { it.requestSportsCheck() }
+        }
         val inputs = enabled.map { it.sportsInput() }
         val latestInputs by rememberUpdatedState(inputs)
         // Keep matching evidence intact. Changing visibility only affects the displayed and selectable feeds.
@@ -596,7 +602,9 @@ class SportsGuideState(private val session: Session = Session()) {
         }
 
         val request = pending
-        LaunchedEffect(this, request, active) {
+        // An arriving playlist or EPG can replace a reader mid-check.
+        // Validate the same choice against the new rows before handing it off.
+        LaunchedEffect(this, request, active, inputs) {
             if (request == null || !active) return@LaunchedEffect
             val channel = request.feed.channel
             val source = sources[channel.playlist]

@@ -15,6 +15,9 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
@@ -49,6 +52,7 @@ class PlaylistRefreshesTest {
     @Volatile private var accountResponse: String? =
         """{"user_info":{"auth":1,"status":"Active","exp_date":2100000000,"max_connections":3}}"""
     @Volatile private var guideId = "news"
+    @Volatile private var channelName = "News"
     @Volatile private var onChannels: () -> Unit = {}
     @Volatile private var onGuide: () -> Unit = {}
     private val client = OkHttpClient.Builder().addInterceptor { chain ->
@@ -64,7 +68,7 @@ class PlaylistRefreshesTest {
             url.queryParameter("action") == "get_live_streams" -> {
                 channels.incrementAndGet()
                 onChannels()
-                """[{"stream_id":20,"name":"News","epg_channel_id":"$guideId"}]"""
+                """[{"stream_id":20,"name":"$channelName","epg_channel_id":"$guideId"}]"""
             }
             url.queryParameter("action") == "get_live_categories" -> {
                 groups.incrementAndGet()
@@ -85,6 +89,9 @@ class PlaylistRefreshesTest {
 
     private suspend fun PlaylistRefreshes.visit(store: LiveTvStore = owner) =
         check(store, playlist, context.cacheDir, provider, startup = beginVisit(store))
+
+    private suspend fun PlaylistRefreshes.openSports() =
+        check(owner, playlist, context.cacheDir, provider, startup = false, sports = true)
 
     private fun assertRequests(catalog: Int, guide: Int) {
         assertEquals(catalog, groups.get(), "categories")
@@ -223,6 +230,113 @@ class PlaylistRefreshesTest {
         updates.check(owner, playlist, context.cacheDir, provider, startup = false)
         updates.check(owner, playlist, context.cacheDir, provider, startup = false)
         assertRequests(3, 3)
+    }
+
+    @Test fun sportsUsesTheAgeOfEachFileAndRespectsOffWithoutChangingRegularChecks() = runBlocking {
+        val updates = initial(PlaylistUpdatePolicy())
+        val times = checkNotNull(owner.fullUpdateTimes(playlist))
+        now = minOf(checkNotNull(times.channelsMillis), checkNotNull(times.guideMillis)) + 239_999
+        updates.openSports()
+        assertRequests(1, 1)
+
+        now = checkNotNull(times.channelsMillis) + 240_000
+        updates.visit()
+        assertRequests(1, 1)
+        owner.saveUpdatePolicy(playlist, off.copy(channelsHours = 24))
+        updates.openSports()
+        assertRequests(2, 1)
+        now = checkNotNull(times.guideMillis) + 240_000
+        owner.saveUpdatePolicy(playlist, off.copy(guideHours = 24))
+        updates.openSports()
+        assertRequests(2, 2)
+
+        owner.saveUpdatePolicy(playlist, off.copy(channelsOnStart = true, guideOnStart = true))
+        val next = session()
+        next.beginVisit(owner, listOf(playlist))
+        next.openSports()
+        assertRequests(2, 2)
+        next.visit()
+        assertRequests(3, 3)
+    }
+
+    @Test fun sportsPublishesTheNewLineupBeforeXmltvAndKeepsTheOldGuideUntilReplacement() = runBlocking {
+        val updates = initial(PlaylistUpdatePolicy())
+        val before = checkNotNull(owner.fullUpdateTimes(playlist))
+        val guideRevision = updates.revision(owner, playlist, PlaylistUpdate.Guide)
+        val channelRevision = updates.revision(owner, playlist, PlaylistUpdate.Channels)
+        now += 240_000
+        channelName = "NFL B 15: 20:20 SNF Lions at Vikings"
+        guideId = "football"
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        onGuide = {
+            entered.complete(Unit)
+            if (!release.await(10, TimeUnit.SECONDS)) throw IOException()
+        }
+        val refresh = async { updates.openSports() }
+        try {
+            withTimeout(10_000) { entered.await() }
+            assertEquals(channelRevision + 1, updates.revision(owner, playlist, PlaylistUpdate.Channels))
+            assertEquals(guideRevision, updates.revision(owner, playlist, PlaylistUpdate.Guide))
+            assertEquals(before.guideMillis, owner.fullUpdateTimes(playlist)?.guideMillis)
+            assertEquals("Evening News", owner.openGuide(playlist)?.use { it.programs(20L).single().title })
+            val source = PlaylistGuide(playlist, provider, owner)
+            source.catalogLoaded(checkNotNull(owner.cachedCatalog(playlist)).lineup)
+            source.schedules.restoreIndex(playlist)
+            try {
+                val at = now / 1000
+                val matches = discoverSportsEvents(emptyList(), listOf(source.sportsInput().search),
+                    at - 3600, at + 3600, at)
+                assertEquals(channelName, matches.listings.single().feeds.single().channel.name)
+            } finally {
+                source.schedules.closeIndex()
+            }
+        } finally {
+            release.countDown()
+        }
+        refresh.await()
+        assertEquals(guideRevision + 1, updates.revision(owner, playlist, PlaylistUpdate.Guide))
+        assertEquals("football", owner.openGuide(playlist)?.use { it.ids[20L] })
+        assertRequests(2, 2)
+    }
+
+    @Test fun openingAndReopeningSportsCanRefreshChannelsDuringOneSlowGuideDownload() = runBlocking {
+        val updates = initial(PlaylistUpdatePolicy(24, 1))
+        val source = PlaylistGuide(playlist, provider, owner)
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        onGuide = {
+            entered.complete(Unit)
+            if (!release.await(10, TimeUnit.SECONDS)) throw IOException()
+        }
+        now += 3_600_000
+        val regular = async { updates.visit() }
+        val reader = launch { source.observeSportsChecks(updates, context.cacheDir) }
+        suspend fun openWith(name: String) {
+            val revision = updates.revision(owner, playlist, PlaylistUpdate.Channels)
+            channelName = name
+            source.requestSportsCheck()
+            withTimeout(3_000) {
+                while (updates.revision(owner, playlist, PlaylistUpdate.Channels) == revision) delay(10)
+            }
+            assertEquals(channelName, owner.cachedCatalog(playlist)?.lineup?.channels?.single()?.name)
+            assertEquals(PlaylistUpdateStatus.Updating, updates.status(owner, playlist, PlaylistUpdate.Guide))
+        }
+        try {
+            withTimeout(10_000) { entered.await() }
+            assertRequests(1, 2)
+            openWith("NFL B 05: 13:00 Colts vs Titans")
+            now += 240_000
+            openWith("NFL B 05: 13:00 Giants vs Patriots")
+            // Closing the sports reader cannot cancel the scheduled download.
+            reader.cancelAndJoin()
+        } finally {
+            release.countDown()
+            reader.cancel()
+        }
+        regular.await()
+        assertEquals(PlaylistUpdateStatus.Updated, updates.status(owner, playlist, PlaylistUpdate.Guide))
+        assertRequests(3, 2)
     }
 
     @Test fun bothUpdatesKeepTheLastSuccessfulReport() = runBlocking {

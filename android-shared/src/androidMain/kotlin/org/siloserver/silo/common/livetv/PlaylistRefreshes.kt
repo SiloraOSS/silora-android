@@ -135,6 +135,7 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
         missingCatalog: Boolean = false,
         damagedSources: Set<String> = emptySet(),
         initialGroups: List<LiveGroup>? = null,
+        sports: Boolean = false,
     ) {
         if (!playlist.enabled) return
         // Snapshot both before any suspension. A new session may begin while
@@ -149,13 +150,21 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
         suspend fun runDue(kind: PlaylistUpdate, last: Long?, check: Check) {
             val state = check.state
             val starting = startup || check.startup != null
+            // A Sports Guide visit checks each enabled file against the
+            // match window without consuming the normal startup trigger.
+            if (sports && policy.hours(kind) == 0) return
+            fun needsUpdate(saved: Long?): Boolean {
+                val at = now()
+                if (!sports) return policy.due(kind, saved, at, starting)
+                return saved == null || at < saved || at - saved >= SPORTS_LISTING_SECONDS * 1_000L
+            }
             val due = if (kind == PlaylistUpdate.Guide) {
                 store.guideTimes(playlist, forUpdate = policy.guideHours != 0).filter { (source, time) ->
                     val retryAt = synchronized(this) { state.retries[source.id]?.after ?: 0L }
-                    now() >= retryAt && policy.due(kind, time?.takeUnless { source.id in damagedSources }, now(), starting)
+                    now() >= retryAt && needsUpdate(time?.takeUnless { source.id in damagedSources })
                 }.keys
             } else null
-            if (due?.isNotEmpty() ?: policy.due(kind, last, now(), starting)) {
+            if (due?.isNotEmpty() ?: needsUpdate(last)) {
                 try {
                     request(store, playlist, directory, kind, provider, check.revision, initialGroups, due)
                 } catch (_: CancellationException) {
@@ -167,7 +176,7 @@ class PlaylistRefreshes(private val now: () -> Long = System::currentTimeMillis)
                     // The failed update keeps its last successful data and timer.
                 }
             }
-            synchronized(this) {
+            if (!sports) synchronized(this) {
                 if (state.startupPending === check.startup) state.startupPending = null
             }
         }

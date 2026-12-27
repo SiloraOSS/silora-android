@@ -14,6 +14,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.siloserver.silo.common.livetv.ChannelKey
@@ -157,7 +158,10 @@ internal class PhonePlaylistReader(
         LaunchedEffect(listings) { readGuide(listings) }
         DisposableEffect(Unit) { onDispose { guide.schedules.closeIndex() } }
         LaunchedEffect(lifecycle) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { checkUpdates() }
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                launch { guide.observeSportsChecks(refreshes, directory) }
+                checkUpdates()
+            }
         }
     }
 }
