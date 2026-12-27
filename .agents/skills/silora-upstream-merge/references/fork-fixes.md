@@ -1276,21 +1276,35 @@ video to disk. For Storage, use `DEFAULT_REWIND_HISTORY_MINUTES` (120) in
 `LiveGuideOptions`, `LiveChannelPlayer` and `RewindStorage`. Preserve saved
 30- and 60-minute limits, including during restore. Check these defaults in
 `LiveTvExperimentTest` and `TvLiveTvBackupSettingsTest`.
-In `LiveRewindSettings.kt`, offer **Internal storage** and
-**Choose folder** under Storage and Storage location. Validate the location
-before enabling writes. Keep the TV manifest query for `OPEN_DOCUMENT_TREE`.
-When Android resolves it to the Google TV framework stub, explain how to use
-Internal storage. Allow real pickers to launch and preserve the current
-selection on cancellation. Check both choices in `LiveTvExperimentTest`,
-plus persistent grants, replacement and forgetting the location on TV.
-Keep the picker handler in
-`MainTvActivity` above navigation so it survives the profile prompt when
-returning from DocumentsUI. In `RewindFolder.kt`, only `INTERNAL_REWIND_FOLDER`
-selects Silora's private directory under `noBackupFilesDir`. Unlink private
-segments before writing. All other choices require a local document tree
-with persisted read/write permission. The SHIELD rejects writes after unlink
-on picked volumes, so unlink those segments after the last write. Recover
-interrupted writes by exact document reference. Both paths encrypt blocks
+Keep the same themed `LiveStoragePicker.kt` in `LiveRewindSettings.kt` and
+`DvrStorageSettings.kt`. Discover mounted local drives in shared
+`LiveStorage.kt`. Bind a direct location to the volume ID and a validated
+relative path. Reject ambiguous drives, traversal, hidden folders, Android
+app data and symlinks. The root offers browsing only. Default folder uses
+private internal storage or the matching USB app directory. Check write,
+seek, read and deletion before changing the selection. Preserve the TV
+manifest query for `OPEN_DOCUMENT_TREE` and offer a real picker separately.
+For Android 11+ sideloaded TV APKs, keep the optional All files access
+action on the drive list and after a rejected shared folder. The TV
+`build.gradle.kts` gates both `src/androidSideload/AndroidManifest.xml`
+and `BuildConfig.ALL_FILES_ACCESS_SUPPORTED`. Verify the merged manifest
+includes `MANAGE_EXTERNAL_STORAGE` on sideload and dev APKs and omits it
+on bundles and the Play release channel. Require an explicit action
+after explaining the app-wide grant. Try the package settings first,
+then the general access list. Refresh from Android on resume. A permission
+change alone must never save a folder or enable Timeshift.
+Verify the Google TV stub leaves Browse usable, Back cancels in-flight
+checks and saved locations survive relaunch in `LiveStorageTest`,
+`LiveTvExperimentTest` and `DvrNavigationTest`. Verify D-pad navigation and
+both UI styles on a TV.
+Keep the system picker handler in `MainTvActivity` above navigation so it
+survives the profile prompt. In `RewindFolder.kt`, only
+`INTERNAL_REWIND_FOLDER` selects private `noBackupFilesDir` storage. Unlink
+those segments before writing. Resolve direct folders on the original
+volume at each rotation. Require persisted local read/write access for
+Android trees. The SHIELD rejects writes after unlink on mounted volumes,
+so remove each name after the last write. Recover only the exact recorded
+temporary file or document after an interruption. All paths encrypt blocks
 with an in-memory per-tune key and retain read descriptors until eviction.
 Close all files on release. Keep the 512 MiB reserve. `RewindStorage.kt` serializes IO
 outside the RAM lock and bounds retained segments per tune. Keep folder
@@ -2182,6 +2196,19 @@ headroom and retain private receipts for files this app wrote. Preserve
 non-recursive cleanup. Require matching ownership receipts for every surviving
 file, allow a confirmed removal to resume after process loss, and never fall
 back to another volume. Count available blocks without reclaiming caches.
+In `DvrStorageSettings.kt`, keep Change location available without a
+system picker. Use `LiveStoragePicker.kt` and shared `LiveStorage.kt` as
+described in `tv-iptv`. Retain the serialized `tree` key and the same
+receipt identity for existing recordings. Separate direct paths from
+Android URI grants and offer reauthorization only for a real tree. Probe
+a folder again when selected after an All files access change. Verify
+Cancel and grant refresh in `DvrNavigationTest`. Test
+a .ts file in a fresh recording directory on direct paths. Verify the
+mounted drive at each checkpoint, keep receipts on loss and never
+recreate a missing shared folder. In `DvrPolicy.kt`, count reservations
+on the same physical drive across both kinds of folder. Exercise
+`DvrStorageUsbTest`, `DvrDispatchTest` and `DvrNavigationTest` plus a cold
+restart, recovery, playback seek and deletion on an actual USB drive.
 Exercise a delayed but continuous HLS retry as well as an actual missing
 sequence. Only the latter should add a gap. `DvrMedia.kt`
 exposes only committed ranges to Media3 without credentials or a network URL.

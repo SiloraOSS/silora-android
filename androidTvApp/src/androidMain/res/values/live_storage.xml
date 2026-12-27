@@ -1,0 +1,28 @@
+<resources>
+    <string name="live_storage_recordings">Recording location</string>
+    <string name="live_storage_timeshift">Timeshift location</string>
+    <string name="live_storage_choose">Choose storage on this TV or a connected USB drive.</string>
+    <string name="live_storage_usb">USB drive</string>
+    <string name="live_storage_drive_name">%1$s · %2$s</string>
+    <string name="live_storage_default">Default folder</string>
+    <string name="live_storage_default_detail">Use Silora’s app folder. Clearing app data or uninstalling Silora removes these files.</string>
+    <string name="live_storage_usb_default_hint">Keep the USB drive connected. Clearing app data or uninstalling Silora removes these files.</string>
+    <string name="live_storage_shared_hint">Other apps with access to this folder can read your recordings.</string>
+    <string name="live_storage_browse">Browse</string>
+    <string name="live_storage_browse_detail">Select a folder and check write access.</string>
+    <string name="live_storage_android">Android folder picker</string>
+    <string name="live_storage_system_detail">Use Android to grant access to another folder.</string>
+    <string name="live_storage_access">All files access</string>
+    <string name="live_storage_access_off">Off · Optional access to more shared folders</string>
+    <string name="live_storage_access_on">On · Manage in Android settings</string>
+    <string name="live_storage_access_explain">Android can let Silora read, change and delete files across shared storage on this TV and connected drives. This applies to all Silora profiles and extends beyond the folder you choose.\n\nYou can use the default folder without this permission. After changing access in Android settings, select your folder again.</string>
+    <string name="live_storage_access_unavailable">This TV can’t open the All files access setting. Try the default folder, Download or Documents.</string>
+    <string name="live_storage_use">Use this folder</string>
+    <string name="live_storage_up">Up one level</string>
+    <string name="live_storage_open">Open a folder to choose it.</string>
+    <string name="live_storage_empty">No subfolders available.</string>
+    <string name="live_storage_unavailable">Can’t open this location. Check the drive or choose another folder.</string>
+    <string name="live_storage_denied">Silora can’t write here. Try Download, Documents or the default folder.</string>
+    <string name="live_storage_change">Change location</string>
+    <string name="live_storage_drive_missing">Connect the original USB drive and try again.</string>
+</resources>

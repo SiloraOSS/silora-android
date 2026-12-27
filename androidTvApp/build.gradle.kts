@@ -85,6 +85,9 @@ val isBuildingBundle = gradle.startParameter.taskNames.any {
     it.contains("bundle", ignoreCase = true)
 }
 
+// Keep the optional DVR and Timeshift permission out of Play manifests.
+val includeAllFilesAccess = !isBuildingBundle && siloReleaseChannel.get() != "release"
+
 android {
     val allowDebugReleaseSigning = providers
         .gradleProperty("allowDebugReleaseSigning")
@@ -119,6 +122,7 @@ android {
         // row, so both name the same build the way Play and TestFlight do:
         // "Silo Android TV 1.0.0 (5)".
         buildConfigField("String", "BUILD_NUMBER", "\"${siloBuildNumber.get()}\"")
+        buildConfigField("boolean", "ALL_FILES_ACCESS_SUPPORTED", includeAllFilesAccess.toString())
         // Shadow the android-shared BuildConfig field so per-app flavors can
         // override without rebuilding the shared module. See androidApp's
         // build.gradle.kts for rationale.
@@ -257,6 +261,11 @@ android {
 // by a flaky test in another module aborting `gradlew test` before the release
 // task was ever reached.
 androidComponents {
+    if (includeAllFilesAccess) {
+        onVariants { variant ->
+            variant.sources.manifests.addStaticManifestFile("src/androidSideload/AndroidManifest.xml")
+        }
+    }
     beforeVariants(selector().withBuildType("release")) { variant ->
         // Host-tests API rather than `variant.enableUnitTest`, which AGP 8.10.1
         // deprecates and AGP 9.0 removes.

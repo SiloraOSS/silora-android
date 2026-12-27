@@ -15,13 +15,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import org.siloserver.silo.common.livetv.LiveFolder
+import org.siloserver.silo.common.livetv.LiveStorageUse
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.dvr.DvrControls
 import org.siloserver.silo.tv.dvr.DvrDestination
@@ -93,7 +94,8 @@ internal fun DvrSettingsScreen(
     var lockedChoice by remember(pinProtected) { mutableStateOf<Boolean?>(null) }
     val recordWhileLocked = pinProtected && (lockedChoice ?: settings.recordWhileLocked)
     var attempt by remember { mutableIntStateOf(0) }
-    var space by remember(destination, attempt) { mutableStateOf<DvrSpace?>(null) }
+    var space by remember { mutableStateOf<DvrSpace?>(null) }
+    var choosing by remember { mutableStateOf(false) }
     var reviewing by remember { mutableStateOf(false) }
     var pickerAvailable by remember { mutableStateOf(controls.pickerAvailable) }
     val choice = remember(controls) { DvrFolderChoice(controls) }
@@ -102,12 +104,13 @@ internal fun DvrSettingsScreen(
         if (uri != null) {
             operation.run(onSuccess = {
                 destination = DvrDestination(uri.toString())
+                space = null
                 attempt++
             }) { choice.select(uri) }
         }
     }
     LaunchedEffect(destination, attempt) {
-        space = controls.space(destination)
+        if (space == null) space = controls.space(destination)
     }
     val target = settings.copy(destination = destination, padding = draft, recordWhileLocked = recordWhileLocked)
     fun save(token: DvrReviewToken? = null) = operation.run(onSuccess = {
@@ -126,66 +129,89 @@ internal fun DvrSettingsScreen(
         return
     }
 
-    key(pickerAvailable) {
-        DvrPanel(stringResource(R.string.dvr_destination), stringResource(R.string.dvr_setup), operation, summary = {
-            DvrHint(stringResource(R.string.dvr_local_hint))
-            DvrHint(stringResource(if (destination.usb) R.string.dvr_usb_hint else R.string.dvr_internal_hint))
-            val result = space
-            when {
-                result == null -> DvrHint(stringResource(R.string.dvr_checking))
-                result.issue != DvrIssue.None -> DvrNotice(dvrIssueText(result.issue))
-                else -> {
-                    DvrHint(stringResource(R.string.dvr_ready))
-                    DvrHint(result.available?.let { stringResource(R.string.dvr_available, dvrBytes(it)) }
-                        ?: stringResource(R.string.dvr_unknown_space))
+    if (choosing) {
+        LiveStoragePicker(
+            use = LiveStorageUse.Recordings,
+            current = if (destination.folder == null) LiveFolder.Internal else destination.local,
+            systemSelected = destination.tree != null,
+            onSystemPicker = if (!pickerAvailable) null else ({
+                try {
+                    picker.launch(dvrPickerStart(destination.tree?.let(Uri::parse)))
+                } catch (_: ActivityNotFoundException) {
+                    pickerAvailable = false
+                    operation.issue = DvrIssue.Drive
+                } catch (_: SecurityException) {
+                    operation.issue = DvrIssue.Drive
                 }
-            }
-            if (!pickerAvailable) DvrNotice(stringResource(R.string.dvr_usb_unavailable))
-            if (pinProtected) DvrHint(stringResource(R.string.dvr_profile_privacy))
-        }) { first ->
-            DvrRow(stringResource(R.string.dvr_internal), icon = Icons.Filled.Storage, selected = !destination.usb,
-                first = first.takeUnless { initial.destination?.usb == true && pickerAvailable }) {
-                choice.discard()
-                destination = DvrDestination()
-                operation.issue = DvrIssue.None
-                attempt++
-            }
-            if (pickerAvailable) {
-                DvrRow(stringResource(R.string.dvr_usb), icon = Icons.Filled.Usb, selected = destination.usb,
-                    detail = stringResource(R.string.dvr_choose_usb),
-                    first = first.takeIf { initial.destination?.usb == true }) {
-                    try {
-                        picker.launch(dvrPickerStart(destination.tree?.let(Uri::parse)))
-                    } catch (_: ActivityNotFoundException) {
-                        pickerAvailable = false
-                    } catch (_: SecurityException) {
-                        operation.issue = DvrIssue.Drive
+            }),
+            onDismiss = { choosing = false },
+            onChoose = { folder ->
+                val next = DvrDestination(folder.takeUnless { it == LiveFolder.Internal }?.key)
+                val checked = controls.space(next)
+                when (checked.issue) {
+                    DvrIssue.None -> {
+                        choice.discard()
+                        destination = next
+                        space = checked
+                        operation.issue = DvrIssue.None
+                        null
                     }
+                    DvrIssue.NoSpace -> R.string.dvr_no_space
+                    DvrIssue.Authorization -> R.string.dvr_unauthorized
+                    else -> if (folder.default) R.string.live_storage_unavailable else R.string.live_storage_denied
                 }
+            },
+        )
+    }
+    fun recheck() {
+        operation.issue = DvrIssue.None
+        space = null
+        attempt++
+    }
+
+    DvrPanel(stringResource(R.string.dvr_destination), stringResource(R.string.dvr_setup), operation, summary = {
+        DvrHint(stringResource(R.string.dvr_local_hint))
+        DvrHint(stringResource(when {
+            destination.folder == null -> R.string.dvr_internal_hint
+            destination.local?.default == true -> R.string.live_storage_usb_default_hint
+            destination.usb -> R.string.dvr_usb_hint
+            else -> R.string.live_storage_shared_hint
+        }))
+        val result = space
+        when {
+            result == null -> DvrHint(stringResource(R.string.dvr_checking))
+            result.issue != DvrIssue.None -> DvrNotice(dvrIssueText(result.issue))
+            else -> {
+                DvrHint(stringResource(R.string.dvr_ready))
+                DvrHint(result.available?.let { stringResource(R.string.dvr_available, dvrBytes(it)) }
+                    ?: stringResource(R.string.dvr_unknown_space))
             }
-            DvrRow(stringResource(R.string.dvr_check), icon = Icons.Filled.SdStorage) {
-                operation.issue = DvrIssue.None
-                attempt++
-            }
-            DvrPaddingRows(draft, onChange = { draft = it })
-            if (pinProtected) {
-                DvrRow(stringResource(R.string.dvr_record_while_locked), icon = Icons.Filled.Lock,
-                    selected = recordWhileLocked, detail = dvrLockedProfileDetail(recordWhileLocked)) {
-                    lockedChoice = !recordWhileLocked
-                }
-            }
-            DvrRow(stringResource(R.string.dvr_save), icon = Icons.Filled.Check) {
-                val current = controls.library.value.settings
-                when {
-                    target.onlyRevokesPermission(current) -> reviewing = true
-                    space?.issue != DvrIssue.None -> attempt++
-                    pinProtected && current.recordWhileLocked != recordWhileLocked -> reviewing = true
-                    current.destination != null && current != target -> reviewing = true
-                    else -> save()
-                }
-            }
-            DvrRow(stringResource(R.string.dvr_cancel), onClick = onCancel)
         }
+        if (pinProtected) DvrHint(stringResource(R.string.dvr_profile_privacy))
+    }) { first ->
+        DvrRow(stringResource(R.string.live_storage_change), icon = if (destination.usb) Icons.Filled.Usb else Icons.Filled.Storage,
+            detail = destination.label(), first = first) {
+            choosing = true
+        }
+        DvrRow(stringResource(R.string.dvr_check), icon = Icons.Filled.SdStorage, onClick = ::recheck)
+        DvrPaddingRows(draft, onChange = { draft = it })
+        if (pinProtected) {
+            DvrRow(stringResource(R.string.dvr_record_while_locked), icon = Icons.Filled.Lock,
+                selected = recordWhileLocked, detail = dvrLockedProfileDetail(recordWhileLocked)) {
+                lockedChoice = !recordWhileLocked
+            }
+        }
+        DvrRow(stringResource(R.string.dvr_save), icon = Icons.Filled.Check) {
+            val current = controls.library.value.settings
+            when {
+                target.onlyRevokesPermission(current) -> reviewing = true
+                space?.issue != DvrIssue.None -> recheck()
+                pinProtected && current.recordWhileLocked != recordWhileLocked -> reviewing = true
+                current.destination != null && current != target -> reviewing = true
+                else -> save()
+            }
+        }
+        DvrRow(stringResource(R.string.dvr_cancel), onClick = onCancel)
     }
 }
 

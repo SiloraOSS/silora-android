@@ -114,7 +114,7 @@ internal fun DvrStatus.label() = stringResource(when (this) {
 })
 
 @Composable
-internal fun DvrDestination.label() = stringResource(if (usb) R.string.dvr_usb else R.string.dvr_internal)
+internal fun DvrDestination.label() = local?.label() ?: stringResource(if (usb) R.string.dvr_usb else R.string.dvr_internal)
 
 @Composable
 internal fun dvrBytes(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)

@@ -24,6 +24,7 @@ import org.siloserver.silo.common.livetv.LiveTransport
 import org.siloserver.silo.common.livetv.LiveTvStore
 import org.siloserver.silo.common.livetv.PlaylistUpdate
 import org.siloserver.silo.common.livetv.XtreamConnections
+import org.siloserver.silo.tv.ui.screens.livetv.hasLiveFolderPicker
 import org.siloserver.silo.tv.ui.screens.livetv.liveTvHttpClient
 
 /** One authorized screen visit. The controller can be discarded with the screen. Only the
@@ -74,8 +75,7 @@ internal class DvrController private constructor(
 
     override val alarmAccess get() = runtime.alarms.allowed
     override val pinProtected get() = runtime.sessions.pinProtected(owner)
-    override val pickerAvailable get() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-        .resolveActivity(context.packageManager)?.packageName?.let { it != "com.android.tv.frameworkpackagestubs" } == true
+    override val pickerAvailable get() = context.hasLiveFolderPicker()
 
     override fun openAlarmSettings() {
         if (Build.VERSION.SDK_INT < 31 || !current) return

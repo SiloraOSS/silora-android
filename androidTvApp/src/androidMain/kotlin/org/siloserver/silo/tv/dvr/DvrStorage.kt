@@ -13,6 +13,8 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
+import org.siloserver.silo.common.livetv.LiveStorageUse
+import org.siloserver.silo.common.livetv.directory
 
 internal data class DvrSpace(val available: Long?, val issue: DvrIssue = DvrIssue.None)
 
@@ -40,15 +42,30 @@ internal interface DvrFolder {
     fun removeIfEmpty()
 }
 
-private class InternalFolder(private val directory: File) : DvrFolder {
+private class FileFolder(private val directory: File) : DvrFolder {
     override fun create(name: String): DvrOutput {
         val file = directory.child(name)
         if (!file.createNewFile()) throw IOException()
-        return DvrOutput(FileOutputStream(file, true)) { directory.availableToApp() }
+        return try {
+            DvrOutput(FileOutputStream(file, true)) { directory.availableToApp() }
+        } catch (failure: Exception) {
+            file.delete()
+            throw failure
+        }
     }
     override fun read(name: String) = directory.child(name).inputStream()
     override fun remove(name: String) = directory.child(name).delete()
-    override fun existing(names: Set<String>) = names.filterTo(mutableSetOf()) { directory.child(it).exists() }
+    override fun existing(names: Set<String>): Set<String> {
+        // An unreadable or disconnected directory must not count as an
+        // empty recording. Only its parent can confirm it was removed.
+        val files = directory.list()?.toSet()
+        if (files == null) {
+            val parent = directory.parentFile?.list() ?: throw IOException()
+            if (directory.name in parent) throw IOException()
+            return emptySet()
+        }
+        return names.filterTo(mutableSetOf()) { directory.child(it).name in files }
+    }
     override fun removeIfEmpty() { directory.delete() } // Never recursive.
 }
 
@@ -86,12 +103,14 @@ private fun digest(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA
  */
 internal class DvrStorage private constructor(
     private val base: File,
-    private val usb: DvrStorageUsb?,
+    private val context: Context?,
     private val rotateAfter: Long,
     private val spaceOverride: (() -> Long?)?,
 ) {
+    private val usb = context?.let(::DvrStorageUsb)
+
     constructor(context: Context) : this(
-        context.noBackupFilesDir.resolve("recordings"), DvrStorageUsb(context.applicationContext), ROTATE_AFTER, null,
+        context.noBackupFilesDir.resolve("recordings"), context.applicationContext, ROTATE_AFTER, null,
     )
 
     internal constructor(root: File, rotateAfter: Long = ROTATE_AFTER, space: () -> Long?) :
@@ -102,14 +121,29 @@ internal class DvrStorage private constructor(
 
     fun releaseUnused(retain: Set<String>) { usb?.releaseUnused(retain) }
 
+    private fun mediaDirectory(destination: DvrDestination, create: Boolean): File {
+        val local = destination.local
+        if (local != null) return local.directory(checkNotNull(context), LiveStorageUse.Recordings, create)
+        check(destination.folder == null)
+        val media = base.child("media")
+        return if (create) media.directory() else media
+    }
+
+    private fun verify(destination: DvrDestination) {
+        val tree = destination.tree
+        if (tree != null) checkNotNull(usb).verify(tree)
+        else if (destination.local != null) mediaDirectory(destination, create = false)
+    }
+
     private fun folder(destination: DvrDestination, id: String? = null, create: Boolean = false): DvrFolder {
         val subfolder = id?.let { "Silora-${name(it)}" }
-        if (destination.tree != null) {
-            return usb?.folder(destination.tree, subfolder, create) ?: throw DvrFailure(DvrIssue.Drive)
+        destination.tree?.let { tree ->
+            return usb?.folder(tree, subfolder, create) ?: throw DvrFailure(DvrIssue.Drive)
         }
-        val media = base.child("media")
+        val media = mediaDirectory(destination, create)
         val path = subfolder?.let(media::child) ?: media
-        return InternalFolder(if (create) path.directory() else path)
+        if (create && !path.isDirectory && !path.mkdir() && !path.isDirectory) throw IOException()
+        return FileFolder(path)
     }
 
     private fun available(output: DvrOutput) =
@@ -121,36 +155,47 @@ internal class DvrStorage private constructor(
     /** Probe the actual chosen volume. Never infer USB capacity from the app's own data partition. */
     fun check(destination: DvrDestination, requiredBytes: Long = 0): DvrSpace = try {
         destination.io {
-            val directory = folder(destination, create = true)
             val token = dvrId()
-            val path = "silora-test-$token.tmp"
-            val output = directory.create(path)
-            val bytes = token.toByteArray()
-            val free = try {
-                val space = output.stream.use { file ->
-                    val remaining = available(output)
-                    if (enough(remaining, bytes.size.toLong())) {
-                        file.write(bytes)
-                        file.fd.sync()
-                    }
-                    remaining
-                }
-                if (enough(space, bytes.size.toLong())) {
-                    directory.read(path).use { file ->
-                        file.channel.position(1)
-                        val buffer = ByteArray(bytes.size - 1)
-                        DataInputStream(file).readFully(buffer)
-                        if (!buffer.contentEquals(bytes.copyOfRange(1, bytes.size))) throw IOException()
-                    }
-                }
-                space
+            // Scoped storage may allow video but reject arbitrary temporary
+            // files (for example in Movies). Exercise the real directory layout.
+            val local = destination.local != null
+            val directory = folder(destination, token.takeIf { local }, create = true)
+            val path = if (local) "silora-test-$token.ts" else "silora-test-$token.tmp"
+            try {
+                probe(directory, path, token.toByteArray(), requiredBytes)
             } finally {
-                if (!directory.remove(path)) throw IOException()
+                if (local) directory.removeIfEmpty()
             }
-            DvrSpace(free, if (enough(free, maxOf(requiredBytes, bytes.size.toLong()))) DvrIssue.None else DvrIssue.NoSpace)
         }
     } catch (failure: DvrFailure) {
         DvrSpace(null, failure.issue)
+    }
+
+    private fun probe(directory: DvrFolder, path: String, bytes: ByteArray, requiredBytes: Long): DvrSpace {
+        val output = directory.create(path)
+        val free = try {
+            val space = output.stream.use { file ->
+                val remaining = available(output)
+                if (enough(remaining, bytes.size.toLong())) {
+                    file.write(bytes)
+                    file.fd.sync()
+                }
+                remaining
+            }
+            if (enough(space, bytes.size.toLong())) {
+                directory.read(path).use { file ->
+                    file.channel.position(1)
+                    val buffer = ByteArray(bytes.size - 1)
+                    DataInputStream(file).readFully(buffer)
+                    if (!buffer.contentEquals(bytes.copyOfRange(1, bytes.size))) throw IOException()
+                }
+            }
+            space
+        } finally {
+            if (!directory.remove(path)) throw IOException()
+        }
+        val enoughSpace = enough(free, maxOf(requiredBytes, bytes.size.toLong()))
+        return DvrSpace(free, if (enoughSpace) DvrIssue.None else DvrIssue.NoSpace)
     }
 
     private fun index(id: String) = base.child("index").child(name(id))
@@ -174,7 +219,7 @@ internal class DvrStorage private constructor(
         try {
             staging.outputStream().use { output ->
                 DataOutputStream(output).apply {
-                    writeUTF(destination.tree.orEmpty())
+                    writeUTF(destination.folder.orEmpty())
                     writeLong(start)
                     writeBoolean(hls)
                     writeInt(prefix.size)
@@ -191,7 +236,7 @@ internal class DvrStorage private constructor(
 
     private fun receipt(destination: DvrDestination, id: String, location: String): Receipt =
         DataInputStream(receipt(id, location).inputStream()).use {
-            if (it.readUTF() != destination.tree.orEmpty()) throw IOException()
+            if (it.readUTF() != destination.folder.orEmpty()) throw IOException()
             Receipt(it.readLong(), it.readBoolean(), it.readInt().also { length ->
                 if (length !in DVR_PACKET..PREFIX) throw IOException()
             }, ByteArray(32).apply(it::readFully))
@@ -216,10 +261,11 @@ internal class DvrStorage private constructor(
         require(recording.summary == null)
         tails(recording)
         for (location in locations(recording)) receipt(destination, recording.id, location)
-        if (destination.tree != null) {
-            usb?.verify(destination.tree) ?: throw DvrFailure(DvrIssue.Drive)
+        val tree = destination.tree
+        if (tree != null) {
+            usb?.verify(tree) ?: throw DvrFailure(DvrIssue.Drive)
         } else {
-            val media = base.child("media").directory()
+            val media = mediaDirectory(destination, create = true)
             val free = if (spaceOverride == null) media.availableToApp() else spaceOverride.invoke()
             if (!enough(free, SPACE_CHECK)) throw DvrFailure(DvrIssue.NoSpace)
         }
@@ -300,7 +346,11 @@ internal class DvrStorage private constructor(
             return DvrInspection(DvrIssue.None, readable)
         } catch (failure: Exception) {
             val issue = (failure as? DvrFailure)?.issue ?: DvrIssue.Storage
-            if (destination.tree != null && usb?.accessible(destination.tree, "Silora-${recording.id}") != true)
+            val tree = destination.tree
+            if (tree != null && usb?.accessible(tree, "Silora-${recording.id}") != true)
+                return DvrInspection(DvrIssue.Drive, 0)
+            if (destination.local != null && destination.usb &&
+                runCatching { folder(destination, recording.id).existing(emptySet()) }.isFailure)
                 return DvrInspection(DvrIssue.Drive, 0)
             return DvrInspection(issue, readable)
         }
@@ -329,14 +379,14 @@ internal class DvrStorage private constructor(
             }
             for ((location, metadata) in owned) {
                 if ("$location.ts" !in present) continue
-                if (destination.usb) open(directory, location, metadata).close()
+                if (destination.folder != null) open(directory, location, metadata).close()
                 if (!directory.remove("$location.ts")) throw IOException()
             }
             // Keep the receipts if the provider acknowledged a delete but a file
             // remains, or if the drive vanished before we could verify removal.
             if (directory.existing(names).isNotEmpty()) throw IOException()
             directory.removeIfEmpty()
-            if (destination.tree != null) checkNotNull(usb).verify(destination.tree)
+            verify(destination)
             for (location in owned.keys) {
                 val note = receipt(recording.id, location)
                 if (note.exists() && !note.delete()) throw IOException()
@@ -450,7 +500,7 @@ internal class DvrStorage private constructor(
         fun retain(length: Long) = destination.io {
             require(length in 0..bytes && length % DVR_PACKET == 0L)
             if (length == bytes) return@io
-            if (destination.tree != null) checkNotNull(usb).verify(destination.tree)
+            verify(destination)
             if (length == 0L && offset == 0L) {
                 // Nothing in this new file was playable. Match its actual prefix
                 // before removing it, just as for a viewer-initiated deletion.
@@ -471,7 +521,7 @@ internal class DvrStorage private constructor(
             check(durationMs > 0 && bytes > 0)
             // An open descriptor can outlive the viewer's grant. Revalidate the
             // chosen volume before each new range becomes visible to a reader.
-            if (destination.tree != null) checkNotNull(usb).verify(destination.tree)
+            verify(destination)
             checkNotNull(buffer).flush()
             checkNotNull(output).stream.fd.sync()
             if (offset == 0L) {

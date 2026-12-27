@@ -168,11 +168,12 @@ internal fun DvrLibrary.estimate(
     others: Collection<DvrLibrary> = emptyList(),
 ): DvrEstimate {
     val reviewed = affected.associateBy { it.id }
-    val selected = reviewed.values.filter { !it.finished && it.destination == destination && it.end > maxOf(now, it.start) }
+    val volume = destination.volume
+    val selected = reviewed.values.filter { !it.finished && it.destination.volume == volume && it.end > maxOf(now, it.start) }
     if (selected.isEmpty()) return DvrEstimate(0, true)
     val reservations = selected.toMutableList()
     contenders(reviewed.keys, others, now) { row, _ ->
-        if (row.destination == destination && selected.any(row::overlaps)) reservations.add(row)
+        if (row.destination.volume == volume && selected.any(row::overlaps)) reservations.add(row)
     }
     // Read the newest usable sample once per relevant channel, without
     // walking other recordings' potentially hours-long extent lists.

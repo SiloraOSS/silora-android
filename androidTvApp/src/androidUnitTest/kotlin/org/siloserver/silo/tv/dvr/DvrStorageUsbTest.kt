@@ -36,6 +36,8 @@ import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.shadows.ShadowStatFs
 import org.robolectric.shadows.StorageVolumeBuilder
+import org.siloserver.silo.common.livetv.LiveFolder
+import org.siloserver.silo.common.livetv.liveVolumes
 
 private const val HOST = "com.android.externalstorage.documents"
 private const val DRIVE = "ABCD-1234"
@@ -78,6 +80,40 @@ class DvrStorageUsbTest {
             }
         }
         return DvrRecording(id, parts)
+    }
+
+    @Test fun browsedUsbNeedsNoGrantAndNeverSubstitutesAnotherDriveOrFolder() {
+        mount()
+        ShadowStatFs.registerStats(disk.root, 1_000_000, 900_000, 800_000)
+        val directory = disk.newFolder("Download", "Live TV")
+        val volume = liveVolumes(app).single { !it.primary }
+        assertEquals(listOf("Download"), volume.folders(""))
+        assertEquals(listOf("Live TV"), volume.folders("Download"))
+        val selected = DvrDestination(LiveFolder(volume.id, "Download/Live TV").key)
+        assertTrue(selected.usb && selected.tree == null)
+        assertEquals(usb.volume, selected.volume)
+        val storage = DvrStorage(app)
+        assertEquals(DvrIssue.None, storage.check(selected).issue)
+        assertTrue(directory.list().orEmpty().isEmpty())
+        val media = recording(storage, selected)
+        val folder = directory.resolve("Silora-${media.id}")
+        val unrelated = folder.resolve("other.ts").apply { writeText("unrelated") }
+        assertTrue(app.contentResolver.persistedUriPermissions.isEmpty())
+        val other = DvrDestination(LiveFolder(volume.id, "Download").key)
+        assertFalse(storage.delete(other, media))
+        val manager = checkNotNull(app.getSystemService(StorageManager::class.java))
+        shadowOf(manager).resetStorageVolumeList()
+        assertEquals(DvrIssue.Drive, storage.check(selected).issue)
+        assertEquals(DvrInspection(DvrIssue.Drive, 0), storage.inspect(selected, media))
+        assertFalse(storage.delete(selected, media))
+        assertFalse(app.noBackupFilesDir.resolve("recordings/media").exists())
+        mount()
+        val reopened = DvrStorage(app)
+        assertEquals(DvrIssue.None, reopened.validate(selected, media))
+        assertEquals(DVR_SYNC, reopened.open(selected, media.id, media.parts.last()).use { it.read() })
+        assertTrue(reopened.delete(selected, media))
+        assertEquals("unrelated", unrelated.readText())
+        assertEquals(listOf("other.ts"), folder.list()?.toList())
     }
 
     @Test fun lostMiddleFileHidesTheTailUntilTheOriginalIsRestored() {
@@ -240,8 +276,15 @@ class DvrStorageUsbTest {
         mount()
         val storage = DvrStorage(app)
         assertEquals(DvrIssue.None, storage.persist(tree))
+        checkInterruptedWriter(storage, usb)
+        disk.newFolder("Download")
+        ShadowStatFs.registerStats(disk.root, 1_000_000, 900_000, 800_000)
+        checkInterruptedWriter(storage, DvrDestination(LiveFolder(DRIVE.lowercase(), "Download").key))
+    }
+
+    private fun checkInterruptedWriter(storage: DvrStorage, selected: DvrDestination) {
         val id = dvrId()
-        val before = storage.Writer(usb, id, false).use { writer ->
+        val before = storage.Writer(selected, id, false).use { writer ->
             DvrTs.packets(dvrPackets().inputStream(), { false }) { writer.append(it, 1) }
             val part = writer.commit(1000, false)
             DvrTs.packets(dvrPackets(5, 90_000L).inputStream(), { false }) { writer.append(it, 2) }
@@ -251,16 +294,16 @@ class DvrStorageUsbTest {
             assertEquals(DvrIssue.Drive, failure.issue)
             DvrRecording(id, parts = listOf(part), resumeMs = 350)
         }
-        assertEquals(DvrIssue.Drive, storage.validate(usb, before))
-        assertEquals(before, storage.recover(usb, before))
-        assertFalse(storage.delete(usb, before))
+        assertEquals(DvrIssue.Drive, storage.validate(selected, before))
+        assertEquals(before, storage.recover(selected, before))
+        assertFalse(storage.delete(selected, before))
         assertFalse(app.noBackupFilesDir.resolve("recordings/media").exists())
         mount()
-        val repaired = storage.recover(usb, before)
+        val repaired = storage.recover(selected, before)
         assertEquals(1500, repaired.durationMs)
         assertEquals(350, repaired.resumeMs)
-        assertEquals(DvrIssue.None, storage.validate(usb, repaired))
-        assertTrue(storage.delete(usb, repaired))
+        assertEquals(DvrIssue.None, storage.validate(selected, repaired))
+        assertTrue(storage.delete(selected, repaired))
     }
 
     @Test fun removingDvrAccessPreservesAReadGrantItDidNotAcquire() {

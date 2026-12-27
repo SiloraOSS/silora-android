@@ -1,8 +1,11 @@
 package org.siloserver.silo.tv.ui.screens.livetv
 
+import android.app.AppOpsManager
 import android.app.Application
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.Settings
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.key.Key
@@ -18,10 +21,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
 import androidx.tv.material3.Text
 import java.time.ZoneId
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -31,8 +37,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowEnvironment
+import org.siloserver.silo.common.livetv.LiveStorageUse
 import org.siloserver.silo.common.livetv.clockSeconds
+import org.siloserver.silo.tv.BuildConfig
 import org.siloserver.silo.tv.dvr.DvrAiring
 import org.siloserver.silo.tv.dvr.DvrCheckedMedia
 import org.siloserver.silo.tv.dvr.index
@@ -740,11 +751,100 @@ class DvrNavigationTest {
         ui.runOnIdle { assertEquals(null, controls.skipped) }
     }
 
+    private fun awaitStorageRow(text: String) = ui.waitUntil(5_000) {
+        ui.onAllNodes(hasText(text) and isFocused()).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test fun allFilesAccessOpensSettingsOnlyOnConfirmationAndRefreshesWithoutChoosingAFolder() {
+        val app = ui.activity.application
+        val android = shadowOf(app)
+        val ops = shadowOf(checkNotNull(app.getSystemService(AppOpsManager::class.java)))
+        fun access(mode: Int) =
+            ops.setMode("android:manage_external_storage", app.applicationInfo.uid, app.packageName, mode)
+        access(AppOpsManager.MODE_IGNORED)
+        ShadowEnvironment.addExternalDir("primary")
+        ui.setContent {
+            SiloTvTheme {
+                LiveStoragePicker(LiveStorageUse.Recordings, null, false, null,
+                    onDismiss = { error("Unexpected dismissal") }, onChoose = { error("Unexpected write probe") })
+            }
+        }
+        awaitStorageRow("Internal storage")
+        if (!BuildConfig.ALL_FILES_ACCESS_SUPPORTED) {
+            action("All files access").assertDoesNotExist()
+            return
+        }
+        action("All files access").assertExists()
+        send("Internal storage", Key.DirectionDown)
+        send("All files access")
+        awaitStorageRow("Cancel")
+        send("Cancel")
+        awaitStorageRow("All files access")
+        assertNull(android.nextStartedActivity)
+        send("All files access")
+        awaitStorageRow("Cancel")
+        assertNull(android.nextStartedActivity)
+        send("Cancel", Key.DirectionDown)
+        send("Open Android settings")
+        val intent = assertNotNull(android.nextStartedActivity)
+        assertEquals(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, intent.action)
+        assertEquals("package:${app.packageName}", intent.dataString)
+
+        ui.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        access(AppOpsManager.MODE_ALLOWED)
+        ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        ui.waitUntil(5_000) {
+            ui.onAllNodes(hasText("On · Manage in Android settings")).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertNull(android.nextStartedActivity)
+    }
+
+    @Test fun backCancelsInAppProbeWithoutApplyingItsResult() {
+        val pending = CompletableDeferred<Unit>()
+        var accepted = false
+        var cancelled = false
+        val visible = mutableStateOf(true)
+        ui.setContent {
+            SiloTvTheme {
+                if (visible.value) LiveStoragePicker(LiveStorageUse.Recordings, null, false, null,
+                    onDismiss = { visible.value = false },
+                    onChoose = {
+                        try {
+                            pending.await()
+                            accepted = true
+                            null
+                        } finally {
+                            cancelled = !accepted
+                        }
+                    })
+            }
+        }
+        awaitStorageRow("Internal storage")
+        send("Internal storage")
+        awaitStorageRow("Default folder")
+        send("Default folder")
+        ui.onNodeWithText("Checking storage…").assertExists()
+        ui.runOnIdle {
+            val dialog = ShadowDialog.getShownDialogs().last { it.isShowing }
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+            pending.complete(Unit)
+        }
+        ui.waitForIdle()
+        assertFalse(visible.value || accepted)
+        assertTrue(cancelled)
+    }
+
     @Test fun changedDefaultsRequireReviewBeforeMovingFutureWrites() {
         val usb = DvrDestination("tree")
         val controls = Controls(library.copy(settings = DvrSettings(usb)))
-        launch(controls, DvrPage.Setup)
+        launch(controls, DvrPage.Setup, dialog = true)
+        send("USB folder")
+        awaitStorageRow("Internal storage")
+        action("Android folder picker").assertDoesNotExist()
         send("Internal storage")
+        awaitStorageRow("Default folder")
+        send("Default folder")
         send("Internal storage", Key.DirectionDown)
         send("Check storage", Key.DirectionDown)
         send("Start early", Key.DirectionDown)

@@ -17,6 +17,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 import org.siloserver.silo.common.livetv.ChannelKey
+import org.siloserver.silo.common.livetv.LiveFolder
 import org.siloserver.silo.common.livetv.LivePlaylist
 import org.siloserver.silo.common.livetv.ProviderLogin
 import org.siloserver.silo.common.livetv.XtreamConnections
@@ -327,6 +328,21 @@ class DvrDispatchTest {
         val separate = library.replace(unknown.copy(destination = DvrDestination("external")))
         assertEquals(90_000_000, separate.estimate(item, start + 30).display)
         assertEquals(60_000_000, separate.replace(other.copy(start = item.end)).estimate(item, start).display)
+    }
+
+    @Test fun sharedAppAndGrantedFoldersReserveSpaceOnTheSamePhysicalDrive() {
+        val usb = DvrDestination(LiveFolder("aaaa-2222").key)
+        val browsed = DvrDestination(LiveFolder("aaaa-2222", "Download").key)
+        val granted = DvrDestination("content://com.android.externalstorage.documents/tree/AAAA-2222%3ALive")
+        val separate = DvrDestination(LiveFolder("aaaa-3333", "Download").key)
+        val local = DvrDestination(LiveFolder(LiveFolder.PRIMARY, "Movies").key)
+        val rows = listOf(usb, browsed, granted, separate, local).mapIndexed { i, d ->
+            item.copy(id = "timer-$i", destination = d)
+        }
+        val library = DvrLibrary(airings = rows + item, recordings = mapOf(item.id to watch))
+        assertEquals(180_000_000, library.estimate(rows.first(), start).display)
+        assertEquals(60_000_000, library.estimate(rows[3], start).display)
+        assertEquals(120_000_000, library.estimate(item, start).display)
     }
 
     @Test fun reviewTotalsEveryAffectedWindowAndEachOverlappingReservationOnceOnTheChosenDrive() {

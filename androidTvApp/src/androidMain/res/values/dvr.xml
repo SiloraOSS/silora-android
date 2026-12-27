@@ -68,7 +68,6 @@
     <string name="dvr_usb">USB folder</string>
     <string name="dvr_internal_hint">Only Silora can access these files. Clearing app data or uninstalling Silora removes them.</string>
     <string name="dvr_usb_hint">Other apps with access to the folder can read shared files. Keep the drive connected.</string>
-    <string name="dvr_usb_unavailable">This TV doesn’t have a working folder picker. Choose internal storage.</string>
     <string name="dvr_choose_usb">Choose a folder on a USB drive</string>
     <string name="dvr_available">%1$s available</string>
     <string name="dvr_ready">Write check passed</string>

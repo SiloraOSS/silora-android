@@ -1,7 +1,10 @@
 package org.siloserver.silo.tv.dvr
 
+import java.net.URI
 import java.util.UUID
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import org.siloserver.silo.common.livetv.LiveFolder
 
 // All wall-clock instants are Unix seconds, like GuideProgram. Playback positions are milliseconds.
 // The owner is the digest of a server, local account and profile. No URL or login belongs here.
@@ -29,8 +32,24 @@ internal data class DvrProgram(
 )
 
 @Serializable
-internal data class DvrDestination(val tree: String? = null) {
-    val usb get() = tree != null
+internal data class DvrDestination(@SerialName("tree") val folder: String? = null) {
+    // Keep existing rows and receipts byte-compatible. Only real document
+    // trees participate in grant retention and the system reconnect action.
+    val local get() = LiveFolder.parse(folder)
+    val tree get() = folder?.takeIf { local == null }
+    val usb get() = folder != null && local?.primary != true
+
+    // Space reservations follow the drive even when the folders differ or
+    // an older timer still uses Android's picker on that same USB drive.
+    val volume: String get() {
+        if (folder == null) return LiveFolder.PRIMARY
+        local?.let { return it.volume }
+        return runCatching {
+            URI(folder).takeIf { it.authority == "com.android.externalstorage.documents" }
+                ?.path?.substringAfter("/tree/")?.substringBefore(':')?.lowercase()
+        }.getOrNull() ?: folder
+    }
+
     override fun toString() = if (usb) "USB" else "Internal"
 }
 
