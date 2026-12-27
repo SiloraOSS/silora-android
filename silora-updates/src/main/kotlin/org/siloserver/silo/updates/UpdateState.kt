@@ -73,6 +73,12 @@ data class UpdateState(
 
     val canShowForegroundPrompt: Boolean
         get() = !busy || whatChanged != null && status == UpdateStatus.CHECKING
+
+    /** Settings can still show and install [release] when automatic offers are suppressed. */
+    val releaseForPrompt: SiloraRelease?
+        get() = release?.takeUnless {
+            settings.interval == UpdateCheckInterval.OFF || status == UpdateStatus.NEEDS_STORAGE
+        }
 }
 
 internal enum class InstallPhase { INSTALLING, AWAITING_CONFIRMATION, CONFIRMATION_OPENED }

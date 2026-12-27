@@ -159,10 +159,10 @@ class SiloraUpdates private constructor(private val context: Context) {
         val current = state.value
         if (!current.canShowForegroundPrompt) return null
 
-        val release = current.release
+        val release = current.releaseForPrompt
         val prompt = when {
             current.whatChanged != null -> UpdatePrompt.WHAT_CHANGED
-            release != null && current.status != UpdateStatus.NEEDS_STORAGE && offerPolicy.visible(
+            release != null && offerPolicy.visible(
                 release.versionCode, current.settings.interval.hours, System.currentTimeMillis(),
             ) -> UpdatePrompt.UPDATE_AVAILABLE
             current.standaloneUpdaterNoticePending -> UpdatePrompt.STANDALONE_UPDATER

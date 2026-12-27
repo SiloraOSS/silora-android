@@ -328,7 +328,7 @@ internal fun TvUpdateDialogs(updates: SiloraUpdates, ready: Boolean, launch: Int
     val playerHolder = koinInject<ActivePlayerHolder>()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val state by updates.state.collectAsState()
-    val release = state.release
+    val release = state.releaseForPrompt
     val noticePending = state.standaloneUpdaterNoticePending
     val whatChanged = state.whatChanged
     var prompt by remember { mutableStateOf<UpdatePrompt?>(null) }
@@ -345,7 +345,7 @@ internal fun TvUpdateDialogs(updates: SiloraUpdates, ready: Boolean, launch: Int
         }
     }
     LaunchedEffect(updates, lifecycle, ready, launch, release, noticePending, whatChanged,
-        state.canShowForegroundPrompt, state.settings.interval.hours) {
+        state.canShowForegroundPrompt, state.settings.interval) {
         prompt = null
         if (!ready || !state.canShowForegroundPrompt ||
             (release == null && !noticePending && whatChanged == null)

@@ -2731,6 +2731,13 @@ migrating the Android Gradle plugin. Compile the phone with and without
 - `UpdateState.kt` and `UpdateSchedule.kt` own defaults, the launch-only
   cooldown, custom local-hour scheduling, and disabling automatic installs in
   both unscheduled modes. Keep Off and On launch distinct.
+- Keep `UpdateState.releaseForPrompt` in `SiloraUpdates.foregroundPrompt`,
+  `PhoneUpdates.Dialogs` and `TvUpdateDialogs`. Off suppresses offers for
+  cached and manually discovered builds. Settings uses `state.release` for
+  status and manual installation. In `UpdatePolicyTest`, check a relaunch
+  with a saved release, a manual check returning the same or a newer build,
+  and switching back to On launch or scheduled checks. Off and On launch
+  both have zero hours, so compare the interval itself.
 - `SiloraReleaseSource.kt`, `UpdateHttp.kt`, and `UpdateInstaller.kt` match
   GitHub Latest, build metadata, APK checksum, expected package and code, and
   the installed signer. Keep per-host backoff and reuse only verified downloads.

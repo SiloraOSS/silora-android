@@ -43,6 +43,37 @@ class UpdatePolicyTest {
     }
 
     @Test
+    fun offKeepsCachedAndManuallyCheckedUpdatesInSettingsWithoutPrompting() {
+        val cached = SiloraRelease("cached", "2", 5L, "unused", 1L, "unused")
+        val off = UpdateSettings(interval = UpdateCheckInterval.fromSavedHours(0))
+        val restored = UpdateState(settings = off, currentVersion = "1", release = cached)
+        assertEquals(cached, restored.release)
+        assertNull(restored.releaseForPrompt)
+
+        val newer = cached.copy(tag = "newer", versionName = "3", versionCode = 7L)
+        for (result in listOf(cached, newer)) {
+            val checked = restored.copy(release = result, status = UpdateStatus.AVAILABLE)
+            assertEquals(result, checked.release)
+            assertNull(checked.releaseForPrompt)
+        }
+    }
+
+    @Test
+    fun switchingOffHidesAnOfferAndReenablingChecksRestoresIt() {
+        val release = SiloraRelease("fixture", "2", 5L, "unused", 1L, "unused")
+        val available = UpdateState(UpdateSettings(), "1", release, status = UpdateStatus.AVAILABLE)
+        assertEquals(release, available.releaseForPrompt)
+        val off = available.copy(settings = available.settings.copy(interval = UpdateCheckInterval.OFF))
+        assertNull(off.releaseForPrompt)
+
+        for (interval in UpdateCheckInterval.entries - UpdateCheckInterval.OFF) {
+            val enabled = off.copy(settings = off.settings.copy(interval = interval))
+            assertEquals(release, enabled.releaseForPrompt)
+            assertNull(enabled.copy(status = UpdateStatus.NEEDS_STORAGE).releaseForPrompt)
+        }
+    }
+
+    @Test
     fun failedCheckSuppressesLaunchOnlyModeForOneHour() {
         val now = TimeUnit.HOURS.toMillis(24)
         val hourAgo = now - TimeUnit.HOURS.toMillis(1)

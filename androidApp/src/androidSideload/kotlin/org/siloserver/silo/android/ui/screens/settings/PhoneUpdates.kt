@@ -276,7 +276,7 @@ internal object PhoneUpdates {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val updates = remember(context) { SiloraUpdates.get(context) }
         val state by updates.state.collectAsStateWithLifecycle()
-        val release = state.release
+        val release = state.releaseForPrompt
         val noticePending = state.standaloneUpdaterNoticePending
         val whatChanged = state.whatChanged
         var prompt by remember { mutableStateOf<UpdatePrompt?>(null) }
@@ -294,7 +294,7 @@ internal object PhoneUpdates {
             }
         }
         LaunchedEffect(updates, lifecycle, ready, launch, release, noticePending, whatChanged,
-            state.canShowForegroundPrompt, state.settings.interval.hours) {
+            state.canShowForegroundPrompt, state.settings.interval) {
             prompt = null
             if (!ready || !state.canShowForegroundPrompt ||
                 (release == null && !noticePending && whatChanged == null)
