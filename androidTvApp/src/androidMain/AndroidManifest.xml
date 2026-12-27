@@ -27,9 +27,17 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
-        <!-- Distinguish a real Timeshift folder picker from Android TV's placeholder. -->
+        <!-- Offer Android's folder and backup file pickers only when a real handler is visible. -->
         <intent>
             <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.OPEN_DOCUMENT" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.CREATE_DOCUMENT" />
+            <data android:mimeType="application/octet-stream" />
         </intent>
     </queries>
 

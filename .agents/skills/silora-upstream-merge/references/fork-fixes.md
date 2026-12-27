@@ -735,7 +735,22 @@ file when replacing. Test collisions and rollback in `LiveTvBackupPickerTest`.
 In `LiveTvBackupSettings.kt` keep Cancel focused before lookup. Distinguish a
 missing picker from an empty result. Check the TV manifest, `MainTvActivity`
 and `LiveTvBackupPicker.kt` for a granted content URI, a .silora display name
-and the same account checks and confirmation as the picker. No broad file access.
+and the same account checks and confirmation as the picker. The Downloads
+lookup and Open with Silora must work without requesting All files access.
+
+Keep **Choose where to save** and **Restore** in `LiveTvBackupSettings.kt`
+on the same `LiveStoragePicker.kt` browser as Timeshift and Recordings.
+Backups go directly to shared folders so they survive uninstall. Keep the
+Android file picker optional. Check the manifest and resolve OPEN_DOCUMENT
+and CREATE_DOCUMENT separately, filtering out the Google TV stub.
+`LiveTvBackupStorage.kt` creates exclusive dated copies and verifies the
+encrypted bytes. Recheck the volume and relative path before opening the
+file again for review. Allow .silora files at the root and on read-only
+drives for restore. Keep writes inside a chosen subfolder on a writable
+drive. Never convert an external file URI into a local selection.
+Run `LiveBackupStoragePickerTest`, `LiveTvBackupStorageTest`,
+`LiveTvBackupPickerTest` and `LiveStorageTest` for D-pad navigation,
+password and review, USB removal, invalid paths, collisions and cancellation.
 
 Following 3A, keep the
 Android code in `android-shared` independent of TV resources and remote input.
@@ -1286,11 +1301,12 @@ video to disk. For Storage, use `DEFAULT_REWIND_HISTORY_MINUTES` (120) in
 `LiveGuideOptions`, `LiveChannelPlayer` and `RewindStorage`. Preserve saved
 30- and 60-minute limits, including during restore. Check these defaults in
 `LiveTvExperimentTest` and `TvLiveTvBackupSettingsTest`.
-Keep the same themed `LiveStoragePicker.kt` in `LiveRewindSettings.kt` and
-`DvrStorageSettings.kt`. Discover mounted local drives in shared
+Keep the same themed `LiveStoragePicker.kt` in `LiveRewindSettings.kt`,
+`DvrStorageSettings.kt` and the backup flows above. Discover mounted local drives in shared
 `LiveStorage.kt`. Bind a direct location to the volume ID and a validated
 relative path. Reject ambiguous drives, traversal, hidden folders, Android
-app data and symlinks. The root offers browsing only. Default folder uses
+app data and symlinks. Never use a drive root as a destination. For
+Timeshift and recordings, Default folder uses
 private internal storage or the matching USB app directory. Check write,
 seek, read and deletion before changing the selection. Preserve the TV
 manifest query for `OPEN_DOCUMENT_TREE` and offer a real picker separately.
@@ -1302,7 +1318,8 @@ includes `MANAGE_EXTERNAL_STORAGE` on sideload and dev APKs and omits it
 on bundles and the Play release channel. Require an explicit action
 after explaining the app-wide grant. Try the package settings first,
 then the general access list. Refresh from Android on resume. A permission
-change alone must never save a folder or enable Timeshift.
+change alone must never save a folder, enable Timeshift, write a backup
+or start a restore.
 Verify the Google TV stub leaves Browse usable, Back cancels in-flight
 checks and saved locations survive relaunch in `LiveStorageTest`,
 `LiveTvExperimentTest` and `DvrNavigationTest`. Verify D-pad navigation and

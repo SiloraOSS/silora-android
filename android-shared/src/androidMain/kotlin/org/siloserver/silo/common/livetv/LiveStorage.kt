@@ -88,22 +88,42 @@ class LiveVolume internal constructor(
         return directory
     }
 
-    /** List one level only. Never descend through a symlink or expose app data. */
-    fun folders(path: String): List<String> {
+    class Contents(val folders: List<String>, val files: List<String>)
+
+    /** One pass over the current directory, even for slow USB drives. Files
+     * are omitted unless the caller supplies a filter. */
+    fun contents(path: String, includeFile: ((String) -> Boolean)? = null): Contents {
         val directory = sharedDirectory(path)
-        val entries = directory.listFiles() ?: throw IOException()
-        return entries.mapNotNull { entry ->
+        val folders = mutableListOf<String>()
+        val files = mutableListOf<String>()
+        for (entry in directory.listFiles() ?: throw IOException()) {
             val relative = if (path.isEmpty()) entry.name else "$path/${entry.name}"
-            if (!validPath(relative) || !entry.isDirectory || !entry.canRead()) return@mapNotNull null
-            try {
-                directory.child(entry.name).name
-            } catch (_: IOException) {
-                null
+            if (!validPath(relative)) continue
+            val list = when {
+                entry.isDirectory -> folders
+                includeFile?.invoke(entry.name) == true && entry.isFile -> files
+                else -> continue
             }
-        }.sortedWith(compareBy<String> {
+            if (!entry.canRead()) continue
+            try {
+                list += directory.child(entry.name).name
+            } catch (_: IOException) {
+                // Skip symlinks and entries that disappeared during the scan.
+            }
+        }
+        folders.sortWith(compareBy<String> {
             // Scoped storage typically permits both types of file here.
             if (path.isEmpty() && (it == Environment.DIRECTORY_DOWNLOADS || it == Environment.DIRECTORY_DOCUMENTS)) 0 else 1
         }.then(String.CASE_INSENSITIVE_ORDER))
+        files.sortWith(String.CASE_INSENSITIVE_ORDER)
+        return Contents(folders, files)
+    }
+
+    /** A single named file in the shared browser, never an app-specific default. */
+    fun sharedFile(path: String, name: String): File {
+        val relative = if (path.isEmpty()) name else "$path/$name"
+        if (name.isEmpty() || '/' in name || !validPath(relative)) throw IOException()
+        return sharedDirectory(path).child(name)
     }
 
     internal fun resolve(folder: LiveFolder, use: LiveStorageUse, create: Boolean): File {
@@ -124,10 +144,12 @@ private fun StorageVolume.id(): String? = when {
     else -> null
 }
 
-/** Mounted, writable local drives only. Never infer drive identity from slot order. */
-fun liveVolumes(context: Context): List<LiveVolume> {
+/** Writers require a writable mount. A file browser can also read a write-protected drive. */
+fun liveVolumes(context: Context, includeReadOnly: Boolean = false): List<LiveVolume> {
     val manager = context.getSystemService(StorageManager::class.java) ?: return emptyList()
-    val mounted = manager.storageVolumes.filter { it.state == Environment.MEDIA_MOUNTED }
+    val mounted = manager.storageVolumes.filter {
+        it.state == Environment.MEDIA_MOUNTED || includeReadOnly && it.state == Environment.MEDIA_MOUNTED_READ_ONLY
+    }
     val appDirectories = context.getExternalFilesDirs(null).filterNotNull().mapNotNull { directory ->
         // One drive disappearing during discovery must not hide the other drives.
         val id = runCatching { manager.getStorageVolume(directory)?.id() }.getOrNull()

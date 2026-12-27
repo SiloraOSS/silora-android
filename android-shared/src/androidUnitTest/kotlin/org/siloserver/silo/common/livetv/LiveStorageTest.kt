@@ -56,15 +56,42 @@ class LiveStorageTest {
         val target = disk.newFolder("elsewhere")
         Files.createSymbolicLink(root.resolve("alias").toPath(), target.toPath())
         val drive = LiveVolume("abc1-2345", "", root, null)
-        assertEquals(listOf("Download"), drive.folders(""))
+        assertEquals(listOf("Download"), drive.contents("").folders)
+        assertTrue(drive.contents("").files.isEmpty())
         val folder = LiveFolder(drive.id, chosen.name)
         assertEquals(chosen, drive.resolve(folder, LiveStorageUse.Recordings, create = true))
         assertTrue(chosen.delete())
         assertFailsWith<IOException> { drive.resolve(folder, LiveStorageUse.Recordings, create = true) }
         assertFalse(chosen.exists())
         Files.createSymbolicLink(chosen.toPath(), target.toPath())
-        assertFailsWith<IOException> { drive.folders(chosen.name) }
+        assertFailsWith<IOException> { drive.contents(chosen.name) }
         assertFailsWith<IOException> { drive.resolve(folder, LiveStorageUse.Timeshift, create = true) }
         assertTrue(target.list().orEmpty().isEmpty())
+    }
+
+    @Test fun sharedFilesAreSingleReadableLeavesWithinTheChosenFolder() {
+        val root = disk.newFolder("drive")
+        val drive = LiveVolume("abcd-1234", "", root, null)
+        val documents = root.resolve("Documents").apply { mkdir() }
+        val outside = disk.newFile("outside.silora")
+        val first = documents.resolve("alpha.SILORA").apply { writeText("one") }
+        documents.resolve("Beta.silora").writeText("two")
+        documents.resolve("nested.silora").mkdir()
+        documents.resolve("other.txt").writeText("other")
+        documents.resolve(".hidden.silora").writeText("hidden")
+        Files.createSymbolicLink(documents.resolve("alias.silora").toPath(), outside.toPath())
+        Files.createSymbolicLink(root.resolve("redirect").toPath(), documents.toPath())
+        val listing = drive.contents("Documents") { it.endsWith(".silora", true) }
+        assertEquals(listOf("alpha.SILORA", "Beta.silora"), listing.files)
+        assertEquals(first, drive.sharedFile("Documents", first.name))
+        assertEquals(listOf("nested.silora"), listing.folders)
+        for (invalid in listOf("", "../outside.silora", "/absolute.silora", "sub/file.silora", ".hidden.silora",
+            "alias.silora", "a\\b.silora", "name\n.silora", "x".repeat(256))) {
+            assertFailsWith<IOException> { drive.sharedFile("Documents", invalid) }
+        }
+        for (invalid in listOf("Android/data", "redirect", "../drive", "Documents/..", "missing")) {
+            assertFailsWith<IOException> { drive.contents(invalid) { true } }
+            assertFailsWith<IOException> { drive.sharedFile(invalid, first.name) }
+        }
     }
 }

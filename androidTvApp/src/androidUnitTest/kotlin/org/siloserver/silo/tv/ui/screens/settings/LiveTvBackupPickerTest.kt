@@ -3,11 +3,13 @@ package org.siloserver.silo.tv.ui.screens.settings
 import android.app.Activity
 import android.app.Application
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
@@ -17,6 +19,7 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -75,6 +78,24 @@ class LiveTvBackupPickerTest {
             }
         }
         return picker
+    }
+
+    @Test fun androidFallbackChecksOpenAndCreateSeparatelyAndSkipsTheTvStub() {
+        val manager = shadowOf(ui.activity.packageManager)
+        val open = ActivityResultContracts.OpenDocument().createIntent(ui.activity, arrayOf("*/*"))
+        val save = ActivityResultContracts.CreateDocument("application/octet-stream")
+            .createIntent(ui.activity, DEFAULT_BACKUP_NAME)
+        fun handler(pkg: String) = ResolveInfo().apply {
+            activityInfo = manager.addActivityIfNotPresent(ComponentName(pkg, "Picker"))
+        }
+        manager.setResolveInfosForIntent(open, listOf(handler("com.android.tv.frameworkpackagestubs")))
+        manager.setResolveInfosForIntent(save, listOf(handler("test.documents")))
+        assertFalse(ui.activity.hasBackupPicker(save = false))
+        assertTrue(ui.activity.hasBackupPicker(save = true))
+        manager.setResolveInfosForIntent(open, listOf(handler("test.documents")))
+        manager.setResolveInfosForIntent(save, emptyList())
+        assertTrue(ui.activity.hasBackupPicker(save = false))
+        assertFalse(ui.activity.hasBackupPicker(save = true))
     }
 
     @Test fun missingPickerOffersLookupButCancellationDoesNot() {

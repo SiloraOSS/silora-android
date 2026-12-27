@@ -87,8 +87,8 @@ class DvrStorageUsbTest {
         ShadowStatFs.registerStats(disk.root, 1_000_000, 900_000, 800_000)
         val directory = disk.newFolder("Download", "Live TV")
         val volume = liveVolumes(app).single { !it.primary }
-        assertEquals(listOf("Download"), volume.folders(""))
-        assertEquals(listOf("Live TV"), volume.folders("Download"))
+        assertEquals(listOf("Download"), volume.contents("").folders)
+        assertEquals(listOf("Live TV"), volume.contents("Download").folders)
         val selected = DvrDestination(LiveFolder(volume.id, "Download/Live TV").key)
         assertTrue(selected.usb && selected.tree == null)
         assertEquals(usb.volume, selected.volume)

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Settings
@@ -76,12 +77,16 @@ import org.siloserver.silo.tv.ui.components.tvDialogSurface
 import org.siloserver.silo.tv.ui.focus.TvContentInitialFocusMaxAttempts
 import org.siloserver.silo.tv.ui.focus.TvNavigationDialog
 import org.siloserver.silo.tv.ui.focus.requestFocusUntilObserved
+import org.siloserver.silo.tv.ui.screens.settings.LocalBackupFile
+import org.siloserver.silo.tv.ui.screens.settings.isBackupName
 
-// Some Google TV images resolve OPEN_DOCUMENT_TREE to a stub that only
+// Some Google TV images resolve document picker intents to a stub that only
 // shows an error. It has no bearing on the in-app browser.
-internal fun Context.hasLiveFolderPicker() =
-    Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).resolveActivity(packageManager)?.packageName
+internal fun Context.hasLivePicker(intent: Intent) =
+    intent.resolveActivity(packageManager)?.packageName
         ?.let { it != "com.android.tv.frameworkpackagestubs" } == true
+
+internal fun Context.hasLiveFolderPicker() = hasLivePicker(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE))
 
 // This is an Android app-wide grant. Never store a copy in profile or DVR settings.
 private fun allFilesAccess(): Boolean? {
@@ -120,10 +125,20 @@ internal fun LiveFolder.label(): String {
 // Keep the selected leaf visible even when a deep path would push it off screen.
 internal fun String.compactPath(): String = if (length <= 64) this else "…" + takeLast(63)
 
+private enum class StorageMode(val title: Int) {
+    Recordings(R.string.live_storage_recordings),
+    Timeshift(R.string.live_storage_timeshift),
+    Save(R.string.live_tv_backup_location),
+    Restore(R.string.live_tv_restore_file),
+    ;
+
+    val backup get() = this == Save || this == Restore
+}
+
 private data class StoragePage(val drive: String? = null, val path: String? = null, val returnTo: String? = null) {
-    fun parent(): StoragePage? = when {
+    fun parent(mode: StorageMode): StoragePage? = when {
         drive == null -> null
-        path == null -> StoragePage(returnTo = "drive/$drive")
+        path == null || mode.backup && path.isEmpty() -> StoragePage(returnTo = "drive/$drive")
         path.isEmpty() -> StoragePage(drive, returnTo = "browse")
         else -> StoragePage(drive, path.substringBeforeLast('/', ""), "folder/${path.substringAfterLast('/')}")
     }
@@ -132,20 +147,24 @@ private data class StoragePage(val drive: String? = null, val path: String? = nu
 private class StorageListing(
     val drives: List<LiveVolume>,
     val drive: LiveVolume?,
-    val folders: List<String>?,
+    val contents: LiveVolume.Contents?,
     val available: Map<String, Long?>,
 )
 
-private fun StoragePage.load(context: Context): StorageListing {
+private fun StoragePage.load(context: Context, mode: StorageMode): StorageListing {
     val mounted = try {
-        liveVolumes(context)
+        liveVolumes(context, includeReadOnly = mode == StorageMode.Restore)
     } catch (_: Exception) {
         emptyList()
     }
-    val drives = if (mounted.any { it.primary }) mounted else listOf(LiveVolume.Internal) + mounted
+    val drives = when {
+        mode.backup -> mounted.filter { it.canBrowse }
+        mounted.any { it.primary } -> mounted
+        else -> listOf(LiveVolume.Internal) + mounted
+    }
     val selected = drives.singleOrNull { it.id == drive }
     val children = if (path == null) null else try {
-        selected?.folders(path)
+        selected?.contents(path, if (mode == StorageMode.Restore) ::isBackupName else null)
     } catch (_: Exception) {
         null
     }
@@ -167,8 +186,7 @@ private class StorageAction(
     val click: () -> Unit,
 )
 
-/** A single D-pad browser for the two writers. Each checks its own file
- * operations before accepting a choice. Back during a probe cancels it. */
+/** Recording and Timeshift destinations must pass their own writer checks. */
 @Composable
 internal fun LiveStoragePicker(
     use: LiveStorageUse,
@@ -178,6 +196,39 @@ internal fun LiveStoragePicker(
     onDismiss: () -> Unit,
     onChoose: suspend (LiveFolder) -> Int?,
 ) {
+    val mode = when (use) {
+        LiveStorageUse.Recordings -> StorageMode.Recordings
+        LiveStorageUse.Timeshift -> StorageMode.Timeshift
+    }
+    StorageBrowser(mode, current, systemSelected, onSystemPicker, onDismiss) { folder, _ -> onChoose(folder) }
+}
+
+/** Portable backups use shared storage. An empty path here is the drive
+ * root for reading a file, never a private default destination. */
+@Composable
+internal fun LiveBackupStoragePicker(
+    onDismiss: () -> Unit,
+    onSystemPicker: (() -> Unit)?,
+    onSave: (suspend (LiveFolder) -> Int?)? = null,
+    onOpen: (suspend (LocalBackupFile) -> Int?)? = null,
+) {
+    require((onSave == null) != (onOpen == null))
+    val mode = if (onOpen == null) StorageMode.Save else StorageMode.Restore
+    StorageBrowser(mode, null, false, onSystemPicker, onDismiss) { folder, name ->
+        if (onOpen != null) onOpen(LocalBackupFile(folder.volume, folder.path, checkNotNull(name)))
+        else checkNotNull(onSave)(folder)
+    }
+}
+
+@Composable
+private fun StorageBrowser(
+    mode: StorageMode,
+    current: LiveFolder?,
+    systemSelected: Boolean,
+    onSystemPicker: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    onChoose: suspend (LiveFolder, String?) -> Int?,
+) {
     val context = LocalContext.current
     var page by remember { mutableStateOf(StoragePage()) }
     var revision by remember { mutableIntStateOf(0) }
@@ -186,7 +237,7 @@ internal fun LiveStoragePicker(
     // A settings result code cannot tell us whether the switch actually changed.
     // Refresh the listing on a change and let the viewer explicitly retry the folder.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = allFilesAccess() }
-    var error by remember(page.drive, page.path, access) { mutableStateOf<Int?>(null) }
+    var error by remember(page.drive, page.path, access, revision) { mutableStateOf<Int?>(null) }
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) { revision++ }
@@ -203,7 +254,7 @@ internal fun LiveStoragePicker(
     }
     var probe by remember { mutableStateOf<Job?>(null) }
     fun back() {
-        val parent = page.parent()
+        val parent = page.parent(mode)
         if (parent == null || probe != null) {
             probe?.cancel()
             onDismiss()
@@ -215,12 +266,14 @@ internal fun LiveStoragePicker(
             explainAccess = false
         }
         val accessLabel = stringResource(R.string.live_storage_access)
-        val message = stringResource(R.string.live_storage_access_explain)
+        val message = stringResource(if (mode.backup) R.string.live_tv_backup_access_explain
+            else R.string.live_storage_access_explain)
         @Composable fun buttons(first: FocusRequester) {
             DvrRow(stringResource(R.string.dvr_cancel), first = first, onClick = ::close)
             DvrRow(stringResource(R.string.tv_launch_settings), icon = Icons.Filled.Settings) {
                 close()
-                if (!context.openAllFilesSettings()) error = R.string.live_storage_access_unavailable
+                if (!context.openAllFilesSettings()) error = if (mode.backup) R.string.live_tv_backup_access_unavailable
+                    else R.string.live_storage_access_unavailable
             }
         }
         if (LocalDvrEditorFlow.current) {
@@ -234,12 +287,12 @@ internal fun LiveStoragePicker(
     }
     TvNavigationDialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val scope = rememberCoroutineScope()
-        fun choose(folder: LiveFolder) {
+        fun choose(folder: LiveFolder, name: String?) {
             if (probe != null) return
             error = null
             probe = scope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    error = onChoose(folder)
+                    error = onChoose(folder, name)
                     if (error == null) onDismiss()
                 } finally {
                     probe = null
@@ -247,22 +300,25 @@ internal fun LiveStoragePicker(
             }
             probe?.start()
         }
-        val recording = use == LiveStorageUse.Recordings
-        val title = stringResource(if (recording) R.string.live_storage_recordings else R.string.live_storage_timeshift)
+        val title = stringResource(mode.title)
         @Composable fun locations() {
             key(page, revision, access) {
                 var listing by remember { mutableStateOf<StorageListing?>(null) }
                 LaunchedEffect(Unit) {
                     val request = page
-                    listing = withContext(Dispatchers.IO) { request.load(context) }
+                    listing = withContext(Dispatchers.IO) { request.load(context, mode) }
                 }
                 val loaded = listing
-                if (loaded == null || probe != null) DvrHint(stringResource(R.string.dvr_checking))
+                if (loaded == null || probe != null) DvrHint(stringResource(when {
+                    mode == StorageMode.Save && probe != null -> R.string.live_tv_backup_saving
+                    mode == StorageMode.Restore && probe != null -> R.string.live_tv_backup_opening
+                    else -> R.string.dvr_checking
+                }))
                 error?.let { DvrNotice(stringResource(it)) }
                 if (loaded != null) {
-                    StorageActions(page, loaded, current, systemSelected, recording,
+                    StorageActions(page, loaded, current, systemSelected, mode,
                         onSystemPicker = onSystemPicker?.let { { onDismiss(); it() } },
-                        access = access, denied = error == R.string.live_storage_denied,
+                        access = access, denied = error == R.string.live_storage_denied || mode.backup && error != null,
                         onAccess = { explainAccess = true },
                         onNavigate = { page = it }, onChoose = ::choose, onDismiss = onDismiss, busy = probe != null)
                 }
@@ -291,13 +347,13 @@ private fun StorageActions(
     listing: StorageListing,
     current: LiveFolder?,
     systemSelected: Boolean,
-    recording: Boolean,
+    mode: StorageMode,
     onSystemPicker: (() -> Unit)?,
     access: Boolean?,
     denied: Boolean,
     onAccess: () -> Unit,
     onNavigate: (StoragePage) -> Unit,
-    onChoose: (LiveFolder) -> Unit,
+    onChoose: (LiveFolder, String?) -> Unit,
     onDismiss: () -> Unit,
     busy: Boolean,
 ) {
@@ -320,19 +376,26 @@ private fun StorageActions(
     val back = Icons.AutoMirrored.Filled.ArrowBack
     when {
         page.drive == null -> {
-            if (current != null && listing.drives.none { it.id == current.volume }) {
+            if (listing.drives.isEmpty()) {
+                DvrNotice(stringResource(R.string.live_storage_unavailable))
+            } else if (current != null && listing.drives.none { it.id == current.volume }) {
                 DvrNotice(stringResource(R.string.live_storage_drive_missing))
             } else DvrHint(stringResource(R.string.live_storage_choose))
             for (volume in listing.drives) {
                 actions += StorageAction("drive/${volume.id}", driveName(volume),
                     if (volume.primary) Icons.Filled.Storage else Icons.Filled.Usb,
                     detail = space(volume), selected = volume.id == current?.volume) {
-                    onNavigate(StoragePage(volume.id))
+                    // A backup must survive uninstall, so skip the app-folder page.
+                    onNavigate(StoragePage(volume.id, if (mode.backup) "" else null))
                 }
             }
-            if (onSystemPicker != null) actions += StorageAction("system", stringResource(R.string.live_storage_android),
-                Icons.Filled.FolderOpen, stringResource(if (recording) R.string.dvr_choose_usb
-                    else R.string.live_storage_system_detail), systemSelected, onSystemPicker)
+            if (onSystemPicker != null) actions += StorageAction("system",
+                stringResource(if (mode.backup) R.string.live_tv_backup_android else R.string.live_storage_android),
+                Icons.Filled.FolderOpen, stringResource(when (mode) {
+                    StorageMode.Recordings -> R.string.dvr_choose_usb
+                    StorageMode.Timeshift -> R.string.live_storage_system_detail
+                    else -> R.string.live_tv_backup_android_detail
+                }), systemSelected, onSystemPicker)
             if (settings != null) actions += settings
         }
         drive == null -> DvrNotice(stringResource(R.string.live_storage_drive_missing))
@@ -340,9 +403,9 @@ private fun StorageActions(
             DvrHint(space(drive)?.let { stringResource(R.string.live_storage_drive_name, driveName(drive), it) }
                 ?: driveName(drive))
             if (drive.hasDefault) actions += StorageAction("default", stringResource(R.string.live_storage_default),
-                Icons.Filled.Folder, stringResource(if (!recording && drive.primary) R.string.live_tv_rewind_internal_detail
+                Icons.Filled.Folder, stringResource(if (mode == StorageMode.Timeshift && drive.primary) R.string.live_tv_rewind_internal_detail
                     else R.string.live_storage_default_detail), selected = current == LiveFolder(drive.id)) {
-                onChoose(LiveFolder(drive.id))
+                onChoose(LiveFolder(drive.id), null)
             }
             if (drive.canBrowse) actions += StorageAction("browse", stringResource(R.string.live_storage_browse),
                 Icons.Filled.FolderOpen, stringResource(R.string.live_storage_browse_detail),
@@ -355,27 +418,39 @@ private fun StorageActions(
             Text(listOfNotNull(drive.rootPath, path.takeIf { it.isNotEmpty() }).joinToString("/").compactPath(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val folders = listing.folders
-            if (folders == null) {
+            val contents = listing.contents
+            if (contents == null) {
                 DvrNotice(stringResource(R.string.live_storage_unavailable))
                 if (access == false && settings != null) actions += settings
             } else {
-                if (path.isEmpty()) DvrHint(stringResource(R.string.live_storage_open))
-                else actions += StorageAction("use", stringResource(R.string.live_storage_use), Icons.Filled.Check,
-                    selected = current == LiveFolder(drive.id, path)) { onChoose(LiveFolder(drive.id, path)) }
+                if (mode == StorageMode.Restore) {
+                    if (contents.files.isEmpty()) DvrHint(stringResource(R.string.live_tv_restore_no_files))
+                    for (name in contents.files) {
+                        actions += StorageAction("file/$name", name, Icons.Filled.Description) {
+                            onChoose(LiveFolder(drive.id, path), name)
+                        }
+                    }
+                } else {
+                    if (path.isEmpty()) DvrHint(stringResource(R.string.live_storage_open))
+                    else actions += StorageAction("use", stringResource(R.string.live_storage_use), Icons.Filled.Check,
+                        detail = if (mode == StorageMode.Save) stringResource(R.string.live_tv_backup_new_copy) else null,
+                        selected = current == LiveFolder(drive.id, path)) { onChoose(LiveFolder(drive.id, path), null) }
+                    if (contents.folders.isEmpty()) DvrHint(stringResource(R.string.live_storage_empty))
+                }
                 if (denied && access == false && settings != null) actions += settings
-                if (folders.isEmpty()) DvrHint(stringResource(R.string.live_storage_empty))
-                for (folder in folders) {
+                for (folder in contents.folders) {
                     val next = if (path.isEmpty()) folder else "$path/$folder"
                     actions += StorageAction("folder/$folder", folder, Icons.Filled.Folder,
                         selected = current?.volume == drive.id && current.path == next) {
                         onNavigate(StoragePage(drive.id, next))
                     }
                 }
+                // Android may hide another installation's backups even in a non-empty folder.
+                if (mode == StorageMode.Restore && !denied && access == false && settings != null) actions += settings
             }
         }
     }
-    val parent = page.parent()
+    val parent = page.parent(mode)
     if (parent != null) actions += StorageAction("up", stringResource(R.string.live_storage_up), back) {
         onNavigate(parent)
     }

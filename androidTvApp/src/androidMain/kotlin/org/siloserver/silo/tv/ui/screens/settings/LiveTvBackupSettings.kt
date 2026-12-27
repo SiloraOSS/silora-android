@@ -71,23 +71,49 @@ import org.siloserver.silo.tv.data.preferences.TvRemoteShortcutsStore
 import org.siloserver.silo.tv.ui.components.TvSelectToShowImeHost
 import org.siloserver.silo.tv.ui.components.marquee.TvMarqueeField
 import org.siloserver.silo.tv.ui.components.tvDialogSurface
+import org.siloserver.silo.tv.ui.screens.livetv.LiveBackupStoragePicker
 import org.siloserver.silo.tv.ui.screens.livetv.LiveTvAccount
 import org.siloserver.silo.tv.ui.screens.livetv.dvrGuideChanged
 
 @Composable
 internal fun LiveTvBackupRows() {
     val documents = LocalBackupDocuments.current ?: return
-    val active by koinInject<ServerRegistry>().activeAccount.collectAsState()
+    val registry = koinInject<ServerRegistry>()
+    val away = koinInject<ProfileAwayTracker>()
+    val selecting by away.selectionRequired.collectAsState()
+    val active by registry.activeAccount.collectAsState()
     val account = active?.takeUnless { it.needsSignIn } ?: return
     val target = BackupTarget(account.serverId, account.localAccountId, account.profileId ?: return)
-    var backingUp by remember(target) { mutableStateOf(false) }
+    var backingUp by remember(target, selecting) { mutableStateOf(false) }
+    var browsing by remember(target, selecting) { mutableStateOf(false) }
     SettingsActionRow(stringResource(R.string.live_tv_backup), onClick = { backingUp = true })
-    SettingsActionRow(stringResource(R.string.live_tv_restore), onClick = { documents.open(target) })
+    SettingsActionRow(stringResource(R.string.live_tv_restore), onClick = { browsing = true })
     if (Build.VERSION.SDK_INT >= 29) {
         SettingsActionRow(stringResource(R.string.live_tv_restore_downloads), { documents.downloads(target) })
     }
+    if (selecting) return
     if (backingUp) {
         BackupForProfile(account, target, documents, file = null, dismiss = { backingUp = false })
+    } else if (browsing) {
+        val context = LocalContext.current
+        val systemPicker = remember(context) { context.hasBackupPicker(save = false) }
+        LiveBackupStoragePicker(
+            onDismiss = { browsing = false },
+            onSystemPicker = if (systemPicker) ({ documents.open(target) }) else null,
+            onOpen = { file ->
+                try {
+                    withContext(Dispatchers.IO) { file.checkReadable(context) }
+                    if (!away.selectionRequired.value && target.matches(registry.activeAccount.value)) {
+                        documents.local(target, file)
+                    }
+                    null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    R.string.live_tv_backup_read_error
+                }
+            },
+        )
     }
 }
 
@@ -105,10 +131,10 @@ internal fun PendingLiveTvRestore(account: AccountEntry) {
         LaunchedEffect(request) { documents.dismiss() }
         return
     }
-    var file by remember(request) { mutableStateOf(request.uri) }
+    var file by remember(request) { mutableStateOf(request.source) }
     if (file == null) {
         if (Build.VERSION.SDK_INT >= 29) {
-            DownloadsPrompt(request.missingPicker, documents.dismiss, onFound = { file = it })
+            DownloadsPrompt(request.missingPicker, documents.dismiss, onFound = { file = BackupDocument(it) })
         }
         return
     }
@@ -173,7 +199,7 @@ private fun BackupForProfile(
     account: AccountEntry,
     target: BackupTarget,
     documents: BackupDocuments,
-    file: Uri?,
+    file: BackupSource?,
     dismiss: () -> Unit,
 ) {
     LiveTvAccount(onExit = dismiss) { store ->
@@ -198,7 +224,7 @@ internal fun LiveTvBackupDialog(
     store: LiveTvStore,
     account: AccountEntry,
     device: TvLiveTvBackupSettings,
-    file: Uri?,
+    file: BackupSource?,
     save: (ByteArray) -> Unit,
     dismiss: () -> Unit,
 ) {
@@ -222,7 +248,30 @@ internal fun LiveTvBackupDialog(
     val minimum = LiveTvBackupFile.MIN_PASSWORD_LENGTH
 
     var conflict by remember { mutableStateOf<PendingReplacement?>(null) }
+    var prepared by remember { mutableStateOf<ByteArray?>(null) }
     val canDownload = exporting && Build.VERSION.SDK_INT >= 29
+
+    val backup = prepared
+    if (backup != null) {
+        val systemPicker = remember(context) { context.hasBackupPicker(save = true) }
+        LiveBackupStoragePicker(
+            onDismiss = dismiss,
+            onSystemPicker = if (systemPicker) ({ if (store.identityCurrent) save(backup) }) else null,
+            onSave = { folder ->
+                try {
+                    check(store.identityCurrent)
+                    val name = saveLocalBackup(context, folder, backup)
+                    Toast.makeText(context, strings.getString(R.string.live_tv_backup_local_saved, name), Toast.LENGTH_LONG).show()
+                    null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    R.string.live_tv_backup_write_error
+                }
+            },
+        )
+        return
+    }
 
     @RequiresApi(29)
     suspend fun download(encrypted: ByteArray, dated: Boolean, previous: Uri? = null) {
@@ -319,12 +368,11 @@ internal fun LiveTvBackupDialog(
                     if (toDownloads && Build.VERSION.SDK_INT >= 29) {
                         download(encrypted, dated)
                     } else {
-                        dismiss()
-                        save(encrypted)
+                        prepared = encrypted
                     }
                 } else {
                     preview = withContext(Dispatchers.IO) {
-                        val encrypted = context.contentResolver.readLiveTvBackup(file)
+                        val encrypted = file.read(context)
                         store.previewBackup(encrypted, secret, device)
                     }
                 }
@@ -401,13 +449,12 @@ internal fun LiveTvBackupDialog(
                     busy && exporting -> R.string.live_tv_backup_preparing
                     busy -> R.string.live_tv_backup_opening
                     !exporting -> R.string.live_tv_backup_unlock
-                    canDownload -> R.string.live_tv_backup_download
                     else -> R.string.live_tv_backup_pick
                 }
-                SettingsActionRow(stringResource(label), { submit(canDownload) }, focusRequester = action)
+                SettingsActionRow(stringResource(label), { submit(toDownloads = false) }, focusRequester = action)
                 if (canDownload) {
-                    SettingsActionRow(stringResource(R.string.live_tv_backup_dated), { submit(true, dated = true) })
-                    SettingsActionRow(stringResource(R.string.live_tv_backup_elsewhere), { submit(false) })
+                    SettingsActionRow(stringResource(R.string.live_tv_backup_download), { submit(true) })
+                    SettingsActionRow(stringResource(R.string.live_tv_backup_dated_download), { submit(true, dated = true) })
                 }
                 SettingsActionRow(stringResource(R.string.live_tv_cancel), onClick = dismiss)
             }
