@@ -47,6 +47,7 @@ internal class TvLiveTvBackupSettings(
                 confirmExit = confirmExit,
                 inactivityMinutes = inactivityTimeout.minutes,
                 showAudioCodec = showAudioCodec,
+                classicPlayerOsd = playerOsdStyle == PlayerOsdStyle.Classic,
             ),
             Playback(
                 bufferSeconds = bufferSize.seconds,
@@ -118,6 +119,7 @@ internal fun LiveGuideOptions.withGuide(settings: Guide) = copy(
     confirmExit = settings.confirmExit,
     inactivityTimeout = LiveGuideInactivityTimeout.entries.first { it.minutes == settings.inactivityMinutes },
     showAudioCodec = settings.showAudioCodec,
+    playerOsdStyle = if (settings.classicPlayerOsd) PlayerOsdStyle.Classic else PlayerOsdStyle.Refined,
 )
 
 internal fun LiveGuideOptions.withPlayback(settings: Playback) = copy(

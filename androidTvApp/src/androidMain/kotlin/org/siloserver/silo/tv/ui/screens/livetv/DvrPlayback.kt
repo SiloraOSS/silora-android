@@ -2,11 +2,6 @@ package org.siloserver.silo.tv.ui.screens.livetv
 
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -267,30 +262,20 @@ internal fun DvrPlayback(controls: DvrController, target: DvrPlayTarget, initial
                     else -> null
                 }
                 LivePlayerMessage(message)
-                AnimatedVisibility(
-                    visible = panel != LiveBanner.Hidden && !panel.showingTools,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    enter = fadeIn(), exit = fadeOut(),
-                ) {
+                LivePlayerPanels(rememberLivePlayerPanels(state), style = guide.playerOsdStyle, banner = {
                     DvrPlaybackBanner(
                         state, detailScroll, airing, media, target.damaged, position, limit, playing, actions(),
                         guide.forwardSkip, guide.showAudioCodec, engine, estimatedFps,
                     )
-                }
+                }, tools = {
+                    if (engine != null) LivePlayerTools(state, tracks, engine, nerdStatistics = guide.nerdStatistics)
+                })
                 if (panel.showingStatistics && engine != null) {
                     LiveNerdStatistics(
                         player = engine, status = if (buffering) R.string.live_tv_buffering else null,
                         estimatedFps = estimatedFps,
                         modifier = Modifier.align(Alignment.TopEnd).padding(horizontal = 28.dp, vertical = 20.dp),
                     )
-                }
-                AnimatedVisibility(
-                    visible = panel.showingTools && panel != LiveBanner.ShortcutStatistics,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    enter = fadeIn() + slideInVertically { it },
-                    exit = fadeOut() + slideOutVertically { it },
-                ) {
-                    if (engine != null) LivePlayerTools(state, tracks, engine, nerdStatistics = guide.nerdStatistics)
                 }
             }
         }

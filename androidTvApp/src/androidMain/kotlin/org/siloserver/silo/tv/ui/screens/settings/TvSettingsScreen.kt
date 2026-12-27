@@ -11,6 +11,7 @@ import org.siloserver.silo.tv.data.preferences.GuideFocusStyle
 import org.siloserver.silo.tv.data.preferences.LiveGuideInactivityTimeout
 import org.siloserver.silo.tv.data.preferences.LiveGuideOptions
 import org.siloserver.silo.tv.data.preferences.LiveTvExperiment
+import org.siloserver.silo.tv.data.preferences.PlayerOsdStyle
 import org.siloserver.silo.tv.data.preferences.PlaylistLayout
 import org.siloserver.silo.tv.data.preferences.TvTrailerButtonPreference
 import org.siloserver.silo.tv.data.preferences.TvStartupScreen
@@ -3212,7 +3213,7 @@ private enum class LiveTvSection(@StringRes val title: Int, @StringRes val summa
 
 private enum class LiveTvPicker {
     StartupBuffer, MaximumBuffer, AdaptiveTarget, AdaptiveSpeed,
-    ForwardSkip, GuideInactivity, PlaylistLayout, ProgramFocus,
+    ForwardSkip, GuideInactivity, PlaylistLayout, ProgramFocus, PlayerOsdStyle,
 }
 
 private enum class GenreSlider { Strength, Darkness }
@@ -3445,6 +3446,18 @@ internal fun LiveTvSettingsPane(
             selectedId = guide.focusStyle.name,
             onSelect = {
                 liveTv.setGuide(guide.copy(focusStyle = GuideFocusStyle.valueOf(it)))
+                picker = null
+            },
+            onDismiss = { picker = null },
+        )
+        LiveTvPicker.PlayerOsdStyle -> TvSettingsPickerSheet(
+            title = stringResource(R.string.live_tv_player_osd_style),
+            options = PlayerOsdStyle.entries.map {
+                PickerOption(it.name, stringResource(it.label), stringResource(it.detail))
+            },
+            selectedId = guide.playerOsdStyle.name,
+            onSelect = {
+                liveTv.setGuide(guide.copy(playerOsdStyle = PlayerOsdStyle.valueOf(it)))
                 picker = null
             },
             onDismiss = { picker = null },
@@ -3719,6 +3732,12 @@ private fun LiveTvInterfaceRows(
         onClick = { onPick(LiveTvPicker.ProgramFocus) },
     )
     LiveTvGenreRows(guide, liveTv)
+    SettingsValueRow(
+        label = stringResource(R.string.live_tv_player_osd_style),
+        value = stringResource(guide.playerOsdStyle.label),
+        onClick = { onPick(LiveTvPicker.PlayerOsdStyle) },
+    )
+    SettingsFooterText(stringResource(R.string.live_tv_player_osd_style_footer))
     SettingsToggleRow(
         label = stringResource(R.string.live_tv_show_audio_codec),
         checked = guide.showAudioCodec,

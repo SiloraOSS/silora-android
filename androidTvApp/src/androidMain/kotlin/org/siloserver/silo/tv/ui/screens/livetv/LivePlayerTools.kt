@@ -21,7 +21,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -146,11 +145,9 @@ internal fun LivePlayerTools(
     // Retain the shortcut focus while the overlay replaces the tools row.
     if (state.panel.showingStatistics) return
     Column(
-        Modifier.fillMaxWidth().background(Brush.verticalGradient(
-            0f to Color.Transparent, .3f to chrome.VideoScrim.copy(alpha = .7f), 1f to chrome.VideoScrim.copy(alpha = .94f),
-        ))
+        Modifier.fillMaxWidth()
             .padding(horizontal = if (size == ToolSize.Regular) 48.dp else 28.dp)
-            .padding(top = 60.dp, bottom = 28.dp),
+            .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (picking) {

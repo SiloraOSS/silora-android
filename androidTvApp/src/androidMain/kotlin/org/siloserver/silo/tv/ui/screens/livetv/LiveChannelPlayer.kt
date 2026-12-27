@@ -8,11 +8,8 @@ import android.os.SystemClock
 import android.widget.Toast
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
@@ -114,6 +111,7 @@ import org.siloserver.silo.common.livetv.timeshiftBytes
 import org.siloserver.silo.tv.R
 import org.siloserver.silo.tv.data.preferences.DEFAULT_PRELOAD_NEXT_REPLAY
 import org.siloserver.silo.tv.data.preferences.LiveTvShortcutAction
+import org.siloserver.silo.tv.data.preferences.PlayerOsdStyle
 import org.siloserver.silo.tv.data.preferences.TvRemoteButton
 import org.siloserver.silo.tv.ui.screens.player.ProvideTvPlayerChrome
 import org.siloserver.silo.updates.UpdatePlayback
@@ -156,6 +154,7 @@ internal fun LiveChannelPlayer(
     preloadNextReplay: Boolean = DEFAULT_PRELOAD_NEXT_REPLAY,
     forwardSkip: LiveForwardSkip = LiveForwardSkip.Thirty,
     preferSurroundSound: Boolean = false,
+    playerOsdStyle: PlayerOsdStyle = PlayerOsdStyle.Refined,
     showAudioCodec: Boolean = false,
     nerdStatistics: Boolean = false,
     debugLogging: Boolean = false,
@@ -831,9 +830,8 @@ internal fun LiveChannelPlayer(
         }
     }
     // The D-pad and the banner must use the same schedule, including any EPG assignment.
-    val bannerVisible = remember(bannerState) { MutableTransitionState(false) }
-    bannerVisible.targetState = fullscreen && !searchOpen && banner != LiveBanner.Hidden && !banner.showingTools
-    val listings = if (bannerVisible.targetState || bannerVisible.currentState) {
+    val panels = rememberLivePlayerPanels(bannerState, enabled = fullscreen && !searchOpen)
+    val listings = if (panels.targetState == LivePlayerPanel.Banner || panels.currentState == LivePlayerPanel.Banner) {
         schedules.listings(channel, archiveDays, checkArchiveAt = bannerState.previousArchiveAt)
     } else GuideListings(emptyList(), null)
     val broadcasts = if (schedules.providerOnly && schedules.assignment(channel) == null) listings.api?.programs.orEmpty() else listings.programs
@@ -1046,12 +1044,7 @@ internal fun LiveChannelPlayer(
                 else -> R.string.live_tv_unavailable
             }
             LivePlayerMessage(message)
-            AnimatedVisibility(
-                visibleState = bannerVisible,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
+            LivePlayerPanels(panels, style = playerOsdStyle, banner = {
                 NowPlayingBanner(
                     channel, logo, listings, broadcasts, player, estimatedFps, !unavailable && !tuningLive, playing, bannerState, detailScroll, recent, onRecall,
                     archiveDays, replay?.program, liveDelay, onReplay,
@@ -1075,22 +1068,7 @@ internal fun LiveChannelPlayer(
                     onLive = ::returnToLive,
                     onRecord = if (dvr?.hasRecordingDestination == true) ::recordNow else null,
                 )
-            }
-            val engine = player
-            val trace = activeTrace
-            if (banner.showingStatistics && engine != null && trace != null) {
-                LiveNerdStatistics(
-                    engine, trace, status, bufferSize, timeshift, replay?.program, liveDelay, estimatedFps,
-                    Modifier.align(Alignment.TopEnd).padding(horizontal = 28.dp, vertical = 20.dp),
-                )
-            }
-            AnimatedVisibility(
-                // Only statistics opened from Player tools need the row kept alive to restore focus.
-                visible = banner.showingTools && banner != LiveBanner.ShortcutStatistics,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                enter = fadeIn() + slideInVertically { it },
-                exit = fadeOut() + slideOutVertically { it },
-            ) {
+            }, tools = {
                 player?.let { engine ->
                     LivePlayerTools(bannerState, tracks, engine, onSearch, nerdStatistics,
                         onMultiview = if (canSplit && multiviewSources != null) ({
@@ -1104,6 +1082,14 @@ internal fun LiveChannelPlayer(
                         onSettings(resume)
                     }
                 }
+            })
+            val engine = player
+            val trace = activeTrace
+            if (banner.showingStatistics && engine != null && trace != null) {
+                LiveNerdStatistics(
+                    engine, trace, status, bufferSize, timeshift, replay?.program, liveDelay, estimatedFps,
+                    Modifier.align(Alignment.TopEnd).padding(horizontal = 28.dp, vertical = 20.dp),
+                )
             }
         }
     }

@@ -27,6 +27,11 @@ internal enum class GuideFocusStyle(val label: Int) {
     val usesOutline get() = this != Solid
 }
 
+internal enum class PlayerOsdStyle(val label: Int, val detail: Int) {
+    Refined(R.string.live_tv_player_osd_refined, R.string.live_tv_player_osd_refined_detail),
+    Classic(R.string.live_tv_player_osd_classic, R.string.live_tv_player_osd_classic_detail),
+}
+
 internal enum class PlaylistLayout(val label: Int) {
     Stacked(R.string.live_tv_playlist_layout_stacked),
     OneAtATime(R.string.live_tv_playlist_layout_one),
@@ -76,6 +81,7 @@ internal data class LiveGuideOptions(
     val confirmExit: Boolean = true,
     val inactivityTimeout: LiveGuideInactivityTimeout = LiveGuideInactivityTimeout.TenMinutes,
     val preferSurroundSound: Boolean = false,
+    val playerOsdStyle: PlayerOsdStyle = PlayerOsdStyle.Refined,
     val showAudioCodec: Boolean = false,
     val debugLogging: Boolean = false,
     val nerdStatistics: Boolean = false,
@@ -111,6 +117,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         val slowdownPercent = prefs.getInt(ADAPTIVE_SLOWDOWN_PERCENT, defaults.adaptiveSpeed.slowdownPercent)
         val forwardSeconds = prefs.getInt(FORWARD_SKIP_SECONDS, defaults.forwardSkip.seconds)
         val inactivityMinutes = prefs.getInt(INACTIVITY_MINUTES, defaults.inactivityTimeout.minutes)
+        val osdStyle = prefs.getString(PLAYER_OSD_STYLE, null)
         return LiveGuideOptions(
             showPreview = prefs.getBoolean(PREVIEW, defaults.showPreview),
             muteNavigationDuringPlayback = prefs.getBoolean(MUTE_NAVIGATION, defaults.muteNavigationDuringPlayback),
@@ -130,6 +137,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
             genreColorDarkness = prefs.getInt(GENRE_COLOR_DARKNESS, defaults.genreColorDarkness)
                 .takeIf { it in GenreColorDarknesses } ?: defaults.genreColorDarkness,
             preferSurroundSound = prefs.getBoolean(PREFER_SURROUND_SOUND, defaults.preferSurroundSound),
+            playerOsdStyle = PlayerOsdStyle.entries.firstOrNull { it.name == osdStyle } ?: defaults.playerOsdStyle,
             showAudioCodec = prefs.getBoolean(SHOW_AUDIO_CODEC, defaults.showAudioCodec),
             debugLogging = prefs.getBoolean(DEBUG_LOGGING, defaults.debugLogging),
             nerdStatistics = prefs.getBoolean(NERD_STATISTICS, defaults.nerdStatistics),
@@ -174,6 +182,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         GENRE_FILLS to genreFills,
         GENRE_COLOR_STRENGTH to genreColorStrength,
         GENRE_COLOR_DARKNESS to genreColorDarkness,
+        PLAYER_OSD_STYLE to playerOsdStyle.name,
         SHOW_AUDIO_CODEC to showAudioCodec,
         TWO_LINES to twoLineNames,
         SCROLL to scrollNames,
@@ -246,6 +255,7 @@ internal class LiveTvExperiment(private val prefs: SharedPreferences) {
         const val GENRE_COLOR_STRENGTH = "live_tv_guide_genre_color_strength"
         const val GENRE_COLOR_DARKNESS = "live_tv_guide_genre_color_darkness"
         const val PREFER_SURROUND_SOUND = "live_tv_prefer_surround_sound"
+        const val PLAYER_OSD_STYLE = "live_tv_player_osd_style"
         const val SHOW_AUDIO_CODEC = "live_tv_show_audio_codec"
         const val DEBUG_LOGGING = "live_tv_debug_logging"
         const val NERD_STATISTICS = "live_tv_nerd_statistics"

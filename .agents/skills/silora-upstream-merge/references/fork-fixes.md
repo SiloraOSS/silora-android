@@ -1855,7 +1855,8 @@ In `TvSettingsScreen.LiveTvGenreRows`, always show both switches and both
 percentages. Enable all four only when `LiveTvStore.hasGenreColors()` finds
 an enabled playlist using colors on the active account. With none, keep
 the playlist hint readable and check Down from Program focus skips all
-four rows to Show codec in audio badge. Check Up in reverse. Change the
+four rows to Player OSD Style, then reaches Show codec in audio badge.
+Check Up in reverse. Change the
 last qualifying playlist in General → Playlists and recheck on return.
 With fills off, keep both values editable and preview the fill without
 changing either switch. **Genre color strength** ranges from 0–100% and
@@ -2051,25 +2052,50 @@ a held arrow, delayed release delivery and an intentional hold.
 In full-screen live TV, `NowPlayingBanner` shows the time range and minutes
 remaining beside the channel name and up to three description lines during
 `LiveBanner.Info`. Keep the progress bar and controls in the full OSD.
-Use `TvPlayerChrome.VideoScrim` for the fades over video in `NowPlayingBanner`
-and `LivePlayerTools`. Check the compact panel, controls, tools and track picker
+Keep **Player OSD Style** in Live TV → Interface & EPG in `TvSettingsScreen`.
+Verify Refined when `LiveTvExperiment` has no saved choice or an unknown
+value. Switch to Classic, restart, reopen the picker and check Back cancels.
+Test both choices in `LiveTvExperimentTest` and `TvLiveTvBackupSettingsTest`.
+Round-trip `LiveGuideOptions.playerOsdStyle` through the Guide category using
+`LiveTvBackupSettings.Guide.classicPlayerOsd`. An absent flag means Refined.
+Restoring Playback alone must leave the local style in place.
+
+Pass the choice from `TvLiveScreen` through `LiveChannelPlayer` and from
+`DvrPlayback` to `LivePlayerPanels.kt`. Keep one `TvPlayerChrome.VideoScrim`
+backdrop around the banner and `LivePlayerTools` in every theme. In Refined,
+leave 100 dp above the content when space permits. Reach 15% black at 43 dp
+and 60% at 108 dp, then darken smoothly to 96.5% at the bottom. In Classic,
+keep 36 dp above the banner with 70% black at 25 dp, 84% halfway down and
+95% at the bottom. For Classic tools, use 60 dp above the content and reach
+70% black at 30% of the height and 94% at the bottom. Interpolate between
+these gradients on panel changes. In both styles keep the top edge aligned
+to the changing panel height and fade the backdrop only on OSD entry and exit.
+On bright video, press Down twice from Controls, then Up or Back. Check
+that the bottom stays dim throughout the 220 ms transition and focus returns
+to the same recent channel. Repeat with no recent channels and in DVR playback
+using one Down press. Keep listings available until the outgoing banner
+finishes fading. Verify Tools dismissal and the statistics shortcut never
+flash the controls. Check the compact panel, controls, tools and track picker
 on a letterboxed clip in Silora Purple and Silo. The bars should stay black
 while the buttons, focus, timeline and picker surface keep their theme.
-In `NowPlayingBanner.kt`, keep the first gradient stop after transparent
-at 25 dp in `BannerColumn` by dividing its pixel height by the current
-banner height. Preserve 70% black there, 84% halfway down and 95% at the
-bottom. On a seekable program, press OK, Up, Up, then Down. Check that the
-fade moves with the header and holds at 25 dp throughout the animation.
+On a seekable program, press OK, Up, Up, then Down. Check that the fade
+moves with the header and the seek timestamp clears the thumb and controls.
+Allow a long expanded description to take space from the top of the fade.
 Keep the shared program header mounted during the animated switch from Info
 to the controls. `LiveRecoveryPlayerTest` checks the header position partway
 through the transition after one OK press. Confirm Play/Pause receives focus
 without toggling playback on the TV.
-Keep 28 dp side margins in `NowPlayingBanner`. In the shared header, fit
+In `NowPlayingBanner`, compare both styles against the original layouts.
+For Classic use 28 dp side margins, the original channel casing and the
+smaller title. For Refined keep 34 dp side margins. In the shared header, fit
 `LiveChannelLogo` into 97 × 72 dp with a 16 dp gap to the text. Verify the
-channel name, title and Up Next start 141 dp from the left in both Info
-and Controls. With no logo, omit the box and gap so text starts at the
-28 dp margin. Align badges on the right
-beside Up Next in both panels. Check long listings with and without logos,
+channel name, title and Up Next start 147 dp from the left in both Info
+and Controls in Refined, 141 dp in Classic. With no logo, omit the box and
+gap so text starts at the panel margin. In Refined, use the brighter of
+Highlight and Progress for the uppercase
+channel name above the 34 sp title. Preserve the provider's spelling for
+accessibility. Keep the original resolution, frame rate and audio badges
+aligned on the right beside Up Next. Check long listings with and without logos,
 catch-up with and without a following listing and each missing badge.
 During replay, base Up Next on the recording's start in both Controls and
 ReplayInfo. Verify `LiveRecoveryPlayerTest.replayShowsUpNextAndCanReturnToAnUnconfirmedShowAfterPrevious`.
@@ -2079,14 +2105,18 @@ Use the current display density and `TvUiFontScale` from `Theme.kt` for the
 compact panel and full live and catch-up controls. Compare both panels at
 100% and 115% system text size. Check Record, Restart and LIVE at 960×540 dp
 with the selected style's shape and focus outline. Keep the transport centered
-when Record disappears. In `NowPlayingBanner.kt`, keep `LiveIndicator` at
-the size and shape of Go live. Use the selected palette’s raised color or
-the default white at 17% opacity, then divide the fill alpha by three.
-Keep the red signal and LIVE text at full strength and skip D-pad focus,
+when Record disappears. For Classic in `PlaybackBanner`, use equal weights
+for elapsed and total time, separate buttons in `TransportControls` and a
+LIVE background at one third of the usual opacity. In Refined, emphasize
+elapsed time on the left and use one `bannerSurface` for the five keys.
+Check focus on the keys and separate actions in both Blueprint and Midnight
+Cinema. Keep `LiveIndicator` in the same 78 dp slot as Go live. In Refined,
+fade the button background over 150 ms, keeping the red signal and LIVE text
+at full strength without a background at rest. In both, skip LIVE in D-pad navigation,
 including with an adaptive buffer alone. Verify pause, Timeshift
-and catch-up show Go live in the same space with the selected style's normal
-button fill and focus outline. Check Go live after Restart, OK on a catch-up
-seek to the live edge and a Forward skip to live. Keep the expanded controls
+and catch-up show a focusable Go live button in the same space. Check Go
+live after Restart, OK on a catch-up seek to the live edge and a Forward
+skip to live. Keep the expanded controls
 visible without a fade or a flash of the compact description. Route
 `ReplaySession.seek`'s live callback and `NowPlayingBanner` actions through
 `LiveChannelPlayer.returnToLive`. Preserve the same `LiveBannerState` in
